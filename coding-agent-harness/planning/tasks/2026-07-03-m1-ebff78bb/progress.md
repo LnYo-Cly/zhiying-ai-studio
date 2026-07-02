@@ -46,3 +46,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：n/a
+
+### [2026-07-02 16:57] - task-log
+
+- 做了什么：完成轻量分镜板实现并验证：新增分镜选择、上移、下移、复制；选中分镜驱动草稿编辑和 Adapter JSON。
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：diff:TARGET:web/components/studio/m1-asset-workbench.tsx:新增轻量分镜板与 selectedShotId 状态
