@@ -13,7 +13,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | ID | Scope | Module | Task | State | Queues | Plan | Review | Lessons Check | Closeout | Residual | Updated |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | HL-YYYY-MM-DD-001 | task | none | Short operational title | planned | none | {{paths.harnessRoot}}/planning/tasks/.../task_plan.md | pending | pending | pending | none | YYYY-MM-DD |
-| HL-2026-07-02-harness-a0ccc6c4 | task | none | 初始化项目 Harness | active | none | coding-agent-harness/planning/tasks/2026-07-02-harness-a0ccc6c4/task_plan.md | pending | pending | pending | 验证通过；仅剩初始仓库未提交 dirty-state 残余 | 2026-07-02 |
+| HL-2026-07-02-harness-a0ccc6c4 | task | none | 初始化项目 Harness | closed | none | coding-agent-harness/planning/tasks/2026-07-02-harness-a0ccc6c4/task_plan.md | pending | pending | pending | Harness 初始化完成：zh-CN/core/solo-orchestrator；Chatfire 文档已摄取为 integration/external-context；build 与 harness check 通过；README/docs/web 初始项目基线仍未提交，作为 R-001 残余。 | 2026-07-02 |
 
 ## Field Rules
 

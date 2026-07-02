@@ -1,6 +1,6 @@
 # 初始化项目 Harness - 进度
 
-## 状态：进行中
+## 状态：已完成
 
 `## 状态` 是受控机器字段，只能使用以下值之一：
 
@@ -74,3 +74,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：command:web:npm run build --prefix web passed; command:.:harness check --profile target-project . passed; command:.:harness status --json . checkStatus=warn dirty-state only
+
+### [2026-07-02 10:43] - task-complete
+
+- 做了什么：Harness 初始化完成：zh-CN/core/solo-orchestrator；Chatfire 文档已摄取为 integration/external-context；build 与 harness check 通过；README/docs/web 初始项目基线仍未提交，作为 R-001 残余。
+- 验证结果：已记录
+- 下一步：完成
+- 证据：n/a
