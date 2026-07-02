@@ -9,6 +9,7 @@ import {
   Sparkles,
   WandSparkles,
 } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -74,9 +75,12 @@ export default function Home() {
           <Button variant="ghost" className="hidden rounded-full px-4 md:inline-flex">
             登录
           </Button>
-          <Button className="h-11 rounded-full bg-black px-6 text-white hover:bg-zinc-800">
+          <Link
+            href="/studio"
+            className="inline-flex h-11 items-center justify-center rounded-full bg-black px-6 text-sm font-medium text-white transition hover:bg-zinc-800"
+          >
             开始创作
-          </Button>
+          </Link>
         </div>
       </nav>
 
@@ -89,10 +93,13 @@ export default function Home() {
           面向短剧、漫剧、AI 影像创作者的一致性创作助手。把角色、场景和参考图变成可控的连续镜头。
         </p>
 
-        <Button className="mt-8 h-14 w-56 rounded-2xl bg-cyan-400 text-base font-semibold text-zinc-950 hover:bg-cyan-300 md:hidden">
+        <Link
+          href="/studio"
+          className="mt-8 inline-flex h-14 w-56 items-center justify-center gap-2 rounded-2xl bg-cyan-400 text-base font-semibold text-zinc-950 transition hover:bg-cyan-300 md:hidden"
+        >
           <WandSparkles className="size-5" />
           开始创作
-        </Button>
+        </Link>
 
         <div className="mt-8 hidden w-full max-w-4xl rounded-[1.75rem] border border-zinc-200/80 bg-white/92 p-3 text-left shadow-[0_28px_90px_rgba(15,23,42,0.13)] backdrop-blur md:mt-12 md:block md:rounded-[2rem] md:p-4">
           <textarea
@@ -111,10 +118,13 @@ export default function Home() {
               <PromptTool icon={<Clapperboard className="size-4" />} label="Seedance / Kling" />
             </div>
 
-            <Button className="h-12 w-full rounded-full bg-black px-7 text-base text-white hover:bg-zinc-800 md:w-auto">
+            <Link
+              href="/studio"
+              className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-black px-7 text-base font-medium text-white transition hover:bg-zinc-800 md:w-auto"
+            >
               <WandSparkles className="size-5" />
               立即开始
-            </Button>
+            </Link>
           </div>
         </div>
 
