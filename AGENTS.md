@@ -64,6 +64,7 @@
 | --- | --- | --- |
 | Chatfire API | OpenAI 兼容中转；M1 用于 Seedance + Kling 视频生成/查询验证 | `coding-agent-harness/context/integrations/chatfire-video-api.md` |
 | ai4j | 用户自有并持续维护的 Java AI SDK；后端优先通过它接入 Chat/Image/RAG/Agent 能力，VideoService 等新能力以该 SDK 最新实现为准 | `coding-agent-harness/context/development/external-context/ai4j-sdk.md` |
+| 易支付 / Trovebox Pay | 后续微信/支付宝收款、会员和 credits 充值；密钥只进 `.env` | `coding-agent-harness/context/integrations/epay-payment-api.md` |
 
 ## 当前残余
 

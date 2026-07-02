@@ -20,6 +20,9 @@ Confidence: high
 | --- | --- | --- | --- |
 | `CHATFIRE_API_KEY` | yes for live generation | Chatfire Bearer token; never commit | `.env.example`, `coding-agent-harness/context/integrations/chatfire-video-api.md` |
 | `CHATFIRE_BASE_URL` | optional | Defaults to `https://api.chatfire.cn` if omitted | Chatfire docs, `README.md` |
+| `EPAY_BASE_URL` | no until billing milestone | 易支付网关地址，当前记录为 `https://pay.trovebox.online/` | user-provided |
+| `EPAY_PID` | no until billing milestone | 易支付商户 ID；不要硬编码 | user-provided |
+| `EPAY_KEY` | no until billing milestone | 易支付签名密钥；只放 `.env`，不要提交 | user-provided secret |
 
 ## Notes
 
