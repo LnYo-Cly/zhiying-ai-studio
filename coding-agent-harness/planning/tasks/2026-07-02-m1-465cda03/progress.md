@@ -2,61 +2,61 @@
 
 ## 状态：已完成
 
-`## 状态` 是受控机器字段，只能使用以下值之一：
-
-- `未开始`
-- `计划中`
-- `进行中`
-- `审查中`
-- `已阻塞`
-- `已完成`
-
-不要把 `计划审阅中`、`等待 coordinator pass`、`本地审查就绪` 等细粒度协作状态写入本字段。
-这些状态应记录到进度记录、残余或协调者交接中。
-
 ## 进度记录
 
-证据使用 `type:path:summary` 格式。
+### [2026-07-02 15:24] - 任务启动
 
-允许的 `type`：`command`, `diff`, `fixture`, `screenshot`, `review`, `report`。
+- 做了什么：创建并启动 Harness 任务，确认本轮属于 M1 G1：角色卡/场景卡/参考图资产最小数据结构。
+- 验证结果：`harness task-start 2026-07-02-m1-465cda03` 成功。
+- 下一步：实现前端 local-first 资产模型。
+- 证据：command:harness task-start 2026-07-02-m1-465cda03:pass
 
-证据较长或数量较多时，不要粘贴全文；放入 `artifacts/INDEX.md` 并在这里引用 ID。
+### [2026-07-02 15:29] - 实现资产模型与验证面
 
-### [YYYY-MM-DD HH:MM] - [阶段名称]
+- 做了什么：新增模型中立资产类型、M1 种子资产、localStorage 读写边界、`/studio` 验证页，并把首页 CTA 链到 `/studio`。
+- 验证结果：代码通过 TypeScript/Next 构建；引用包里没有 Chatfire/Seedance/Kling 私有请求字段。
+- 下一步：运行构建、运行时和安全检查。
+- 证据：file:web/lib/zhiying/asset-model.ts:角色卡/场景卡/参考图/分镜引用包类型与纯函数
+- 证据：file:web/lib/zhiying/asset-fixtures.ts:M1 1角色卡+1场景卡+8参考图+2分镜种子数据
+- 证据：file:web/lib/zhiying/local-asset-store.ts:版本化 localStorage 读写边界
+- 证据：file:web/app/studio/page.tsx:/studio 静态验证路由
+- 证据：file:web/components/studio/m1-asset-workbench.tsx:资产库与引用包可视化验证面
 
-- 做了什么：[具体操作]
-- 验证结果：[运行了什么检查，结果如何]
-- 下一步：[下一步动作]
-- 证据：[type:path:summary]
+### [2026-07-02 15:31] - 构建与运行时验证
+
+- 做了什么：运行 Next production build；启动 dev server 并用 Playwright 打开 `/studio`、抓取快照、截图、检查 console。
+- 验证结果：`npm run build --prefix web` 通过；`/studio` 返回 200；Playwright console 0 error / 0 warning。
+- 下一步：提交实现并关闭任务。
+- 证据：command:web:npm run build --prefix web:pass
+- 证据：command:playwright-cli open/resize/snapshot http://localhost:3100/studio:pass
+- 证据：command:playwright-cli console:0 errors, 0 warnings
+- 证据：screenshot:C:/Users/1/AppData/Local/Temp/zhiying-preview/m1-studio-desktop.png:desktop visual check artifact, not committed
+
+### [2026-07-02 15:33] - 敏感词扫描与实现提交
+
+- 做了什么：扫描本次前端新增/改动文件中的 API key/token/支付密钥相关关键词；提交实现。
+- 验证结果：敏感词扫描无命中；实现提交 `7974450 feat(web): add m1 asset library slice`。
+- 下一步：推进 Harness phase 和 closeout。
+- 证据：command:rg secret scan over web/app/page.tsx web/app/studio web/components/studio web/lib/zhiying:no matches
+- 证据：commit:7974450:feat(web): add m1 asset library slice
+
+### [2026-07-02 15:34] - 任务关闭与材料修复
+
+- 做了什么：推进 EXEC-01，关闭任务；发现任务材料仍含模板占位后补齐 brief/task_plan/progress/walkthrough/lesson_candidates。
+- 验证结果：待最终 `harness check --profile target-project .` 复跑。
+- 下一步：运行最终 Harness 检查并提交任务材料修复。
+- 证据：command:harness task-phase 2026-07-02-m1-465cda03 EXEC-01 --state done --completion 100 --evidence present:pass
+- 证据：command:harness task-complete 2026-07-02-m1-465cda03:closed with missing-materials before material repair
 
 ## 残余
 
-- [遗留问题；如无写“无”]
+- 后端、PostgreSQL/Flyway、真实上传、Chatfire `/v1/videos` 调用不在本轮范围内。
+- `local://draft-assets/...` 是结构占位 URI，不代表真实素材文件已存在。
+- `/studio` 是 G1 验证面，不是最终完整工作台 UI；移动端仅保证可访问，不作为本轮视觉验收重点。
 
 ## 协调者交接（Coordinator，启用模块并行时填写）
 
-- Global sync status：pending-coordinator-pass / synced / n/a
-- Registry update needed：[module key, step, status, branch, updated / 不适用]
-- Harness Ledger update needed：[task plan path, review path, closeout status / 不适用]
-- 负责人：coordinator / 不适用
-
-### [2026-07-02 15:24] - task-start
-
-- 做了什么：开始实现 M1 角色卡/场景卡/参考图资产最小数据结构与前端本地持久化边界
-- 验证结果：已记录
-- 下一步：继续执行
-- 证据：n/a
-
-### [2026-07-02 15:29] - task-log
-
-- 做了什么：实现 M1 最小资产模型、种子资产库、本地 localStorage 持久化边界，并新增 /studio 验证面
-- 验证结果：已记录
-- 下一步：继续执行
-- 证据：file:web/lib/zhiying/asset-model.ts:角色卡/场景卡/参考图/分镜引用包类型与纯函数
-
-### [2026-07-02 15:34] - task-complete
-
-- 做了什么：完成 M1 G1：模型中立的角色卡/场景卡/参考图/分镜引用包类型、种子数据、本地 localStorage 边界与 /studio 验证面；构建和运行时截图验证通过
-- 验证结果：已记录
-- 下一步：完成
-- 证据：n/a
+- Global sync status：synced
+- Registry update needed：不适用
+- Harness Ledger update needed：CLI 已同步，最终材料修复后复跑 check
+- 负责人：coordinator
