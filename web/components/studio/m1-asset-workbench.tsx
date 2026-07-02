@@ -1,7 +1,8 @@
 "use client";
 
-import { Check, Clipboard, Database, Film, Home, RotateCcw, Save, Sparkles } from "lucide-react";
+import { Check, Clipboard, Database, Download, Film, Home, RotateCcw, Save, Sparkles } from "lucide-react";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ import {
   buildGenerationReferencePackage,
   getActiveCostume,
   getAssetSummary,
+  serializeAssetLibrary,
   type AssetLibrary,
   type CharacterCard,
   type ReferenceImageAsset,
@@ -24,6 +26,8 @@ const persistenceCopy = {
   saved: "已保存到本机 localStorage。",
   reset: "已清除本机草稿并恢复默认样例。",
   copied: "引用包 JSON 已复制。",
+  edited: "已有未保存修改，点击保存写入本机。",
+  exported: "资产库 JSON 已导出。",
 };
 
 type PersistenceState = keyof typeof persistenceCopy;
@@ -62,9 +66,49 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
     setPersistenceState("reset");
   }
 
+  function patchCharacter(patch: Partial<CharacterCard>) {
+    setLibrary((current) => ({
+      ...current,
+      characters: current.characters.map((character, index) =>
+        index === 0 ? { ...character, ...patch } : character
+      ),
+    }));
+    setPersistenceState("edited");
+  }
+
+  function patchScene(patch: Partial<SceneCard>) {
+    setLibrary((current) => ({
+      ...current,
+      scenes: current.scenes.map((scene, index) => (index === 0 ? { ...scene, ...patch } : scene)),
+    }));
+    setPersistenceState("edited");
+  }
+
+  function patchShot(patch: { title?: string; prompt?: string; targetSeconds?: number }) {
+    setLibrary((current) => ({
+      ...current,
+      storyboardShots: current.storyboardShots.map((shot, index) =>
+        index === 0 ? { ...shot, ...patch } : shot
+      ),
+    }));
+    setPersistenceState("edited");
+  }
+
   async function handleCopyReferencePackage() {
     await navigator.clipboard.writeText(referencePackageJson);
     setPersistenceState("copied");
+  }
+
+  function handleExportLibrary() {
+    const url = URL.createObjectURL(
+      new Blob([serializeAssetLibrary(library)], { type: "application/json" })
+    );
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${library.projectId}-asset-library.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setPersistenceState("exported");
   }
 
   return (
@@ -103,6 +147,10 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
               <Save className="size-4" />
               保存到本机
             </Button>
+            <Button className="h-10 rounded-full" variant="outline" onClick={handleExportLibrary}>
+              <Download className="size-4" />
+              导出 JSON
+            </Button>
             <Button className="h-10 rounded-full" variant="outline" onClick={handleReset}>
               <RotateCcw className="size-4" />
               恢复默认
@@ -137,6 +185,31 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
           </aside>
 
           <section className="flex min-w-0 flex-col gap-4">
+            <Card className="rounded-[1.75rem] border-white/80 bg-white shadow-sm">
+              <CardHeader>
+                <CardTitle className="text-base font-bold">草稿编辑</CardTitle>
+              </CardHeader>
+              <CardContent className="grid gap-3 md:grid-cols-3">
+                <EditBlock title="角色卡">
+                  <EditInput label="姓名" value={library.characters[0]?.name ?? ""} onChange={(value) => patchCharacter({ name: value })} />
+                  <EditInput label="一句话" value={library.characters[0]?.oneLine ?? ""} onChange={(value) => patchCharacter({ oneLine: value })} />
+                  <EditArea label="视觉锚点" value={library.characters[0]?.visualIdentity ?? ""} onChange={(value) => patchCharacter({ visualIdentity: value })} />
+                  <EditArea label="注入说明" value={library.characters[0]?.injectionNotes ?? ""} onChange={(value) => patchCharacter({ injectionNotes: value })} />
+                </EditBlock>
+                <EditBlock title="场景卡">
+                  <EditInput label="名称" value={library.scenes[0]?.name ?? ""} onChange={(value) => patchScene({ name: value })} />
+                  <EditInput label="地点" value={library.scenes[0]?.location ?? ""} onChange={(value) => patchScene({ location: value })} />
+                  <EditArea label="光照" value={library.scenes[0]?.lighting ?? ""} onChange={(value) => patchScene({ lighting: value })} />
+                  <EditArea label="注入说明" value={library.scenes[0]?.injectionNotes ?? ""} onChange={(value) => patchScene({ injectionNotes: value })} />
+                </EditBlock>
+                <EditBlock title="分镜">
+                  <EditInput label="标题" value={activeShot?.title ?? ""} onChange={(value) => patchShot({ title: value })} />
+                  <EditInput label="秒数" type="number" value={String(activeShot?.targetSeconds ?? 8)} onChange={(value) => patchShot({ targetSeconds: Number(value) || 1 })} />
+                  <EditArea label="Prompt" value={activeShot?.prompt ?? ""} onChange={(value) => patchShot({ prompt: value })} />
+                </EditBlock>
+              </CardContent>
+            </Card>
+
             <Card className="rounded-[1.75rem] border-white/80 bg-white shadow-sm">
               <CardHeader>
                 <div className="flex items-center justify-between gap-3">
@@ -248,6 +321,52 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
         </div>
       </section>
     </main>
+  );
+}
+
+function EditBlock({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div className="space-y-3 rounded-3xl border border-zinc-100 bg-zinc-50 p-4">
+      <h2 className="text-sm font-bold text-zinc-950">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+function EditInput({
+  label,
+  value,
+  onChange,
+  type = "text",
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: "text" | "number";
+}) {
+  return (
+    <label className="block text-xs font-medium text-zinc-500">
+      {label}
+      <input
+        className="mt-1 h-9 w-full rounded-xl border border-zinc-200 bg-white px-3 text-sm text-zinc-950 outline-none transition focus:border-cyan-300 focus:ring-2 focus:ring-cyan-100"
+        type={type}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
+  );
+}
+
+function EditArea({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+  return (
+    <label className="block text-xs font-medium text-zinc-500">
+      {label}
+      <textarea
+        className="mt-1 min-h-20 w-full resize-none rounded-xl border border-zinc-200 bg-white px-3 py-2 text-sm leading-5 text-zinc-950 outline-none transition focus:border-cyan-300 focus:ring-2 focus:ring-cyan-100"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </label>
   );
 }
 
@@ -364,3 +483,4 @@ function referenceTone(role: ReferenceImageAsset["role"]) {
 function formatIso(value: string) {
   return value.replace("T", " ").slice(0, 19);
 }
+
