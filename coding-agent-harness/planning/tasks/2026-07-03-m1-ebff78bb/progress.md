@@ -1,6 +1,6 @@
 # M1 轻量分镜板 - 进度
 
-## 状态：进行中
+## 状态：已完成
 
 `## 状态` 是受控机器字段，只能使用以下值之一：
 
@@ -57,3 +57,10 @@
 - Registry update needed：不适用
 - Harness Ledger update needed：由 Harness CLI 同步
 - 负责人：coordinator
+
+### [2026-07-02 16:59] - task-complete
+
+- 做了什么：完成 M1 轻量分镜板：本地分镜选择、上移、下移、复制，验证构建与页面冒烟均通过；未做画布、未接 /v1/videos。
+- 验证结果：已记录
+- 下一步：完成
+- 证据：n/a
