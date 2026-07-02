@@ -13,7 +13,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | ID | Scope | Module | Task | State | Queues | Plan | Review | Lessons Check | Closeout | Residual | Updated |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | HL-YYYY-MM-DD-001 | task | none | Short operational title | planned | none | {{paths.harnessRoot}}/planning/tasks/.../task_plan.md | pending | pending | pending | none | YYYY-MM-DD |
-| HL-2026-07-02-harness-a0ccc6c4 | task | none | 初始化项目 Harness | active | none | coding-agent-harness/planning/tasks/2026-07-02-harness-a0ccc6c4/task_plan.md | pending | pending | pending | 开始按 zh-CN + solo-orchestrator + core 初始化项目 Harness，并摄取 Chatfire API 文档 | 2026-07-02 |
+| HL-2026-07-02-harness-a0ccc6c4 | task | none | 初始化项目 Harness | active | none | coding-agent-harness/planning/tasks/2026-07-02-harness-a0ccc6c4/task_plan.md | pending | pending | pending | 已创建 core harness 骨架；harness init 在中文路径留下临时 preset 目录后已清理；status/check 可运行 | 2026-07-02 |
 
 ## Field Rules
 

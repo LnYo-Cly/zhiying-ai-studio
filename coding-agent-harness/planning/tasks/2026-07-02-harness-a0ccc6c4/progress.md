@@ -46,3 +46,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：n/a
+
+### [2026-07-02 10:37] - task-log
+
+- 做了什么：已创建 core harness 骨架；harness init 在中文路径留下临时 preset 目录后已清理；status/check 可运行
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：command:.:harness init --locale zh-CN --capabilities core .; cleaned .coding-agent-harness/presets/.version-upgrade.install-*
