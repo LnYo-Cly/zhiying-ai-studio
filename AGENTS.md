@@ -63,7 +63,7 @@
 | 依赖 | 用途 | 契约文档 |
 | --- | --- | --- |
 | Chatfire API | OpenAI 兼容中转；M1 用于 Seedance + Kling 视频生成/查询验证 | `coding-agent-harness/context/integrations/chatfire-video-api.md` |
-| ai4j | 后端规划使用的 Java LLM SDK；当前仓尚未建后端 | `docs/project-context/README.md` |
+| ai4j | 用户自有并持续维护的 Java AI SDK；后端优先通过它接入 Chat/Image/RAG/Agent 能力，VideoService 等新能力以该 SDK 最新实现为准 | `coding-agent-harness/context/development/external-context/ai4j-sdk.md` |
 
 ## 当前残余
 

@@ -24,6 +24,7 @@ Confidence: high
 
 | Dependency | Why It Matters | Architecture Link | Integration Link | Development Link |
 | --- | --- | --- | --- | --- |
+| ai4j SDK | 用户自有并持续维护的 Java AI SDK；后端规划核心 SDK，能力变化优先看该仓最新文档 | `README.md` | n/a | `coding-agent-harness/context/development/external-context/ai4j-sdk.md` |
 | Chatfire API | M1 视频模型中转；验证 Seedance + Kling 适配器 | `docs/project-context/10-foundation/architecture.md` | `coding-agent-harness/context/integrations/chatfire-video-api.md` | `coding-agent-harness/context/development/external-context/chatfire-api.md` |
 | Seedance | M1 目标视频模型之一 | `docs/project-context/30-roadmap/milestones/m1-consistency-slice/00-overview.md` | `coding-agent-harness/context/integrations/chatfire-video-api.md` | `coding-agent-harness/context/development/external-context/chatfire-api.md` |
 | Kling | M1 目标视频模型之一 | `docs/project-context/30-roadmap/milestones/m1-consistency-slice/00-overview.md` | `coding-agent-harness/context/integrations/chatfire-video-api.md` | `coding-agent-harness/context/development/external-context/chatfire-api.md` |
