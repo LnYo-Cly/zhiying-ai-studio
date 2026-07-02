@@ -46,3 +46,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：n/a
+
+### [2026-07-02 16:41] - task-log
+
+- 做了什么：实现 /studio 草稿编辑、保存与 JSON 导出，不接 /v1/videos
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：file:web/components/studio/m1-asset-workbench.tsx:新增角色卡/场景卡/分镜编辑区与导出 JSON
