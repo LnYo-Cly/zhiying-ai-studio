@@ -53,3 +53,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：command:.:harness init --locale zh-CN --capabilities core .; cleaned .coding-agent-harness/presets/.version-upgrade.install-*
+
+### [2026-07-02 10:37] - task-log
+
+- 做了什么：已用浏览器渲染 Chatfire 文档并抽取 M1 相关 Seedance/Kling 视频接口事实
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：url:https://api.chatfire.cn/doc:source for Chatfire Apifox docs; endpoint pages oneapis.apifox.cn/369966278e0,369966279e0,386953776e0,386953778e0,315186397e0,315186399e0
