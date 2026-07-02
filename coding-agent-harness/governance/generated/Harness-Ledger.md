@@ -16,7 +16,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | HL-2026-07-02-harness-a0ccc6c4 | task | none | 初始化项目 Harness | closed | none | coding-agent-harness/planning/tasks/2026-07-02-harness-a0ccc6c4/task_plan.md | pending | pending | pending | Harness 初始化完成：zh-CN/core/solo-orchestrator；Chatfire 文档已摄取为 integration/external-context；build 与 harness check 通过；README/docs/web 初始项目基线仍未提交，作为 R-001 残余。 | 2026-07-02 |
 | HL-2026-07-02-item-6cd3b27a | task | none | 首页首屏与移动端设计调整 | closed | none | coding-agent-harness/planning/tasks/2026-07-02-item-6cd3b27a/task_plan.md | pending | pending | pending | 首页响应式调整完成：桌面端保留 prompt 创作入口，移动端简化为主视觉 + 单 CTA；build 与截图检查通过；baseline 未提交导致 lifecycle CLI 写域检查阻塞，任务材料手工补齐。 | 2026-07-02 |
 | HL-2026-07-02-m1-465cda03 | task | none | M1 角色卡场景卡最小数据结构 | closed | none | coding-agent-harness/planning/tasks/2026-07-02-m1-465cda03/task_plan.md | pending | pending | pending | 完成 M1 G1：模型中立的角色卡/场景卡/参考图/分镜引用包类型、种子数据、本地 localStorage 边界与 /studio 验证面；构建和运行时截图验证通过 | 2026-07-02 |
-| HL-2026-07-03-m1-37647c7d | task | none | M1 资产草稿编辑导出 | planned | none | coding-agent-harness/planning/tasks/2026-07-03-m1-37647c7d/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-03 |
+| HL-2026-07-03-m1-37647c7d | task | none | M1 资产草稿编辑导出 | active | none | coding-agent-harness/planning/tasks/2026-07-03-m1-37647c7d/task_plan.md | pending | pending | pending | 开始实现 /studio 资产草稿编辑、保存和导出 JSON；明确不接 /v1/videos | 2026-07-03 |
 
 ## Field Rules
 
