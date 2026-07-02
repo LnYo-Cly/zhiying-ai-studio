@@ -1,6 +1,19 @@
 "use client";
 
-import { Check, Clipboard, Database, Download, Film, Home, RotateCcw, Save, Sparkles } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  Clipboard,
+  Copy,
+  Database,
+  Download,
+  Film,
+  Home,
+  RotateCcw,
+  Save,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState } from "react";
@@ -17,6 +30,8 @@ import {
   type CharacterCard,
   type ReferenceImageAsset,
   type SceneCard,
+  type StoryboardShot,
+  type StoryboardShotId,
 } from "@/lib/zhiying/asset-model";
 import { clearAssetLibrary, loadAssetLibrary, saveAssetLibrary } from "@/lib/zhiying/local-asset-store";
 
@@ -34,18 +49,34 @@ type PersistenceState = keyof typeof persistenceCopy;
 
 export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibrary }) {
   const [library, setLibrary] = useState(() => initialLibrary);
+  const [selectedShotId, setSelectedShotId] = useState<StoryboardShotId | null>(
+    () => initialLibrary.storyboardShots[0]?.id ?? null
+  );
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("seed");
 
   useEffect(() => {
     const storedLibrary = loadAssetLibrary(window.localStorage);
     if (storedLibrary) {
       setLibrary(storedLibrary);
+      setSelectedShotId(storedLibrary.storyboardShots[0]?.id ?? null);
       setPersistenceState("loaded");
     }
   }, []);
 
+  useEffect(() => {
+    if (library.storyboardShots.length === 0) {
+      setSelectedShotId(null);
+      return;
+    }
+
+    if (!library.storyboardShots.some((shot) => shot.id === selectedShotId)) {
+      setSelectedShotId(library.storyboardShots[0].id);
+    }
+  }, [library.storyboardShots, selectedShotId]);
+
   const summary = useMemo(() => getAssetSummary(library), [library]);
-  const activeShot = library.storyboardShots[0];
+  const activeShot =
+    library.storyboardShots.find((shot) => shot.id === selectedShotId) ?? library.storyboardShots[0];
   const referencePackage = useMemo(
     () => (activeShot ? buildGenerationReferencePackage(library, activeShot) : null),
     [activeShot, library]
@@ -63,6 +94,7 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
   function handleReset() {
     clearAssetLibrary(window.localStorage);
     setLibrary(initialLibrary);
+    setSelectedShotId(initialLibrary.storyboardShots[0]?.id ?? null);
     setPersistenceState("reset");
   }
 
@@ -85,12 +117,67 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
   }
 
   function patchShot(patch: { title?: string; prompt?: string; targetSeconds?: number }) {
+    if (!activeShot) {
+      return;
+    }
+
     setLibrary((current) => ({
       ...current,
-      storyboardShots: current.storyboardShots.map((shot, index) =>
-        index === 0 ? { ...shot, ...patch } : shot
+      storyboardShots: current.storyboardShots.map((shot) =>
+        shot.id === activeShot.id ? { ...shot, ...patch } : shot
       ),
     }));
+    setPersistenceState("edited");
+  }
+
+  function moveShot(shotId: StoryboardShotId, direction: -1 | 1) {
+    const currentIndex = library.storyboardShots.findIndex((shot) => shot.id === shotId);
+    const targetIndex = currentIndex + direction;
+
+    if (currentIndex < 0 || targetIndex < 0 || targetIndex >= library.storyboardShots.length) {
+      return;
+    }
+
+    setLibrary((current) => {
+      const nextShots = [...current.storyboardShots];
+      [nextShots[currentIndex], nextShots[targetIndex]] = [nextShots[targetIndex], nextShots[currentIndex]];
+
+      return {
+        ...current,
+        storyboardShots: normalizeStoryboardIndexes(nextShots),
+      };
+    });
+    setSelectedShotId(shotId);
+    setPersistenceState("edited");
+  }
+
+  function duplicateShot(shotId: StoryboardShotId) {
+    const sourceIndex = library.storyboardShots.findIndex((shot) => shot.id === shotId);
+    const sourceShot = library.storyboardShots[sourceIndex];
+
+    if (!sourceShot) {
+      return;
+    }
+
+    const nextShotId: StoryboardShotId = `shot_${Date.now().toString(36)}_${Math.random()
+      .toString(36)
+      .slice(2, 7)}`;
+    const duplicatedShot: StoryboardShot = {
+      ...sourceShot,
+      id: nextShotId,
+      title: `${sourceShot.title} · 副本`,
+    };
+
+    setLibrary((current) => {
+      const nextShots = [...current.storyboardShots];
+      nextShots.splice(sourceIndex + 1, 0, duplicatedShot);
+
+      return {
+        ...current,
+        storyboardShots: normalizeStoryboardIndexes(nextShots),
+      };
+    });
+    setSelectedShotId(nextShotId);
     setPersistenceState("edited");
   }
 
@@ -185,6 +272,14 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
           </aside>
 
           <section className="flex min-w-0 flex-col gap-4">
+            <StoryboardBoard
+              shots={library.storyboardShots}
+              selectedShotId={activeShot?.id ?? null}
+              onSelect={setSelectedShotId}
+              onMove={moveShot}
+              onDuplicate={duplicateShot}
+            />
+
             <Card className="rounded-[1.75rem] border-white/80 bg-white shadow-sm">
               <CardHeader>
                 <CardTitle className="text-base font-bold">草稿编辑</CardTitle>
@@ -202,7 +297,13 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
                   <EditArea label="光照" value={library.scenes[0]?.lighting ?? ""} onChange={(value) => patchScene({ lighting: value })} />
                   <EditArea label="注入说明" value={library.scenes[0]?.injectionNotes ?? ""} onChange={(value) => patchScene({ injectionNotes: value })} />
                 </EditBlock>
-                <EditBlock title="分镜">
+                <EditBlock
+                  title={
+                    activeShot
+                      ? `当前分镜 · Shot ${activeShot.index.toString().padStart(2, "0")}`
+                      : "当前分镜"
+                  }
+                >
                   <EditInput label="标题" value={activeShot?.title ?? ""} onChange={(value) => patchShot({ title: value })} />
                   <EditInput label="秒数" type="number" value={String(activeShot?.targetSeconds ?? 8)} onChange={(value) => patchShot({ targetSeconds: Number(value) || 1 })} />
                   <EditArea label="Prompt" value={activeShot?.prompt ?? ""} onChange={(value) => patchShot({ prompt: value })} />
@@ -321,6 +422,135 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
         </div>
       </section>
     </main>
+  );
+}
+
+function StoryboardBoard({
+  shots,
+  selectedShotId,
+  onSelect,
+  onMove,
+  onDuplicate,
+}: {
+  shots: StoryboardShot[];
+  selectedShotId: StoryboardShotId | null;
+  onSelect: (shotId: StoryboardShotId) => void;
+  onMove: (shotId: StoryboardShotId, direction: -1 | 1) => void;
+  onDuplicate: (shotId: StoryboardShotId) => void;
+}) {
+  return (
+    <Card className="overflow-hidden rounded-[1.75rem] border-white/80 bg-white shadow-sm">
+      <CardHeader className="border-b border-zinc-100 bg-[radial-gradient(circle_at_12%_0%,rgba(34,211,238,0.16),transparent_34%),linear-gradient(180deg,#ffffff,#f8fafc)]">
+        <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <Film className="size-4" />
+              轻量分镜板
+            </CardTitle>
+            <p className="mt-2 text-sm leading-6 text-zinc-600">
+              先用镜头带管理 3-5 个分镜：选中、上移、下移、复制。这里不是画布，不引入拖拽依赖。
+            </p>
+          </div>
+          <Badge variant="outline" className="w-fit border-cyan-200 bg-cyan-50 text-cyan-800">
+            Board, not canvas
+          </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-2 p-3">
+        {shots.length > 0 ? (
+          shots.map((shot, index) => {
+            const isActive = shot.id === selectedShotId;
+
+            return (
+              <div
+                key={shot.id}
+                className={`grid gap-2 rounded-3xl border p-2.5 transition md:grid-cols-[minmax(0,1fr)_auto] ${
+                  isActive
+                    ? "border-zinc-950 bg-zinc-950 text-white shadow-[0_18px_42px_rgba(15,23,42,0.22)]"
+                    : "border-zinc-100 bg-zinc-50 text-zinc-950 hover:border-cyan-200 hover:bg-cyan-50/50"
+                }`}
+              >
+                <button
+                  type="button"
+                  className="min-w-0 rounded-2xl px-2 py-1 text-left outline-none transition focus-visible:ring-2 focus-visible:ring-cyan-300"
+                  aria-pressed={isActive}
+                  onClick={() => onSelect(shot.id)}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-black tracking-[0.14em] ${
+                        isActive ? "bg-cyan-300 text-zinc-950" : "bg-white text-zinc-500"
+                      }`}
+                    >
+                      SHOT {shot.index.toString().padStart(2, "0")}
+                    </span>
+                    <span className={`text-xs ${isActive ? "text-white/62" : "text-zinc-500"}`}>
+                      {shot.targetSeconds}s · {shot.modelPreference}
+                    </span>
+                  </div>
+                  <div className="mt-2 truncate text-base font-black tracking-[-0.04em]">{shot.title}</div>
+                  <p className={`mt-1 line-clamp-2 text-sm leading-5 ${isActive ? "text-white/72" : "text-zinc-600"}`}>
+                    {shot.prompt}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    <ShotChip active={isActive}>{shot.characterIds.length} 角色</ShotChip>
+                    <ShotChip active={isActive}>{shot.referenceImageIds.length} 风格参考</ShotChip>
+                    <ShotChip active={isActive}>{shot.incomingFrameRefId ? "有首帧" : "无首帧"}</ShotChip>
+                    <ShotChip active={isActive}>{shot.expectedTailFrameRefId ? "预期尾帧" : "尾帧待回写"}</ShotChip>
+                  </div>
+                </button>
+
+                <div className="flex items-center justify-end gap-1 self-center md:flex-col">
+                  <Button
+                    type="button"
+                    variant={isActive ? "secondary" : "ghost"}
+                    size="icon-sm"
+                    aria-label="上移分镜"
+                    disabled={index === 0}
+                    onClick={() => onMove(shot.id, -1)}
+                  >
+                    <ArrowUp className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={isActive ? "secondary" : "ghost"}
+                    size="icon-sm"
+                    aria-label="下移分镜"
+                    disabled={index === shots.length - 1}
+                    onClick={() => onMove(shot.id, 1)}
+                  >
+                    <ArrowDown className="size-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={isActive ? "secondary" : "ghost"}
+                    size="icon-sm"
+                    aria-label="复制分镜"
+                    onClick={() => onDuplicate(shot.id)}
+                  >
+                    <Copy className="size-4" />
+                  </Button>
+                </div>
+              </div>
+            );
+          })
+        ) : (
+          <p className="rounded-3xl bg-zinc-50 p-4 text-sm text-zinc-500">暂无分镜。</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function ShotChip({ active, children }: { active: boolean; children: ReactNode }) {
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+        active ? "bg-white/10 text-white/70" : "bg-white text-zinc-500"
+      }`}
+    >
+      {children}
+    </span>
   );
 }
 
@@ -482,5 +712,12 @@ function referenceTone(role: ReferenceImageAsset["role"]) {
 
 function formatIso(value: string) {
   return value.replace("T", " ").slice(0, 19);
+}
+
+function normalizeStoryboardIndexes(shots: StoryboardShot[]): StoryboardShot[] {
+  return shots.map((shot, index) => ({
+    ...shot,
+    index: index + 1,
+  }));
 }
 
