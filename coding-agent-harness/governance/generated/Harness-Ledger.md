@@ -13,7 +13,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | ID | Scope | Module | Task | State | Queues | Plan | Review | Lessons Check | Closeout | Residual | Updated |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | HL-YYYY-MM-DD-001 | task | none | Short operational title | planned | none | {{paths.harnessRoot}}/planning/tasks/.../task_plan.md | pending | pending | pending | none | YYYY-MM-DD |
-| HL-2026-07-02-harness-a0ccc6c4 | task | none | 初始化项目 Harness | active | none | coding-agent-harness/planning/tasks/2026-07-02-harness-a0ccc6c4/task_plan.md | pending | pending | pending | 已用浏览器渲染 Chatfire 文档并抽取 M1 相关 Seedance/Kling 视频接口事实 | 2026-07-02 |
+| HL-2026-07-02-harness-a0ccc6c4 | task | none | 初始化项目 Harness | active | none | coding-agent-harness/planning/tasks/2026-07-02-harness-a0ccc6c4/task_plan.md | pending | pending | pending | 配置根 AGENTS、本仓上下文、本地启动、Regression SSoT、Chatfire external context 与 video API 契约摘要 | 2026-07-02 |
 
 ## Field Rules
 

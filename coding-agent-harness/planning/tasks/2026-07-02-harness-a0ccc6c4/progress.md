@@ -60,3 +60,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：url:https://api.chatfire.cn/doc:source for Chatfire Apifox docs; endpoint pages oneapis.apifox.cn/369966278e0,369966279e0,386953776e0,386953778e0,315186397e0,315186399e0
+
+### [2026-07-02 10:42] - task-log
+
+- 做了什么：配置根 AGENTS、本仓上下文、本地启动、Regression SSoT、Chatfire external context 与 video API 契约摘要
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：file:AGENTS.md:project entry configured; file:coding-agent-harness/context/integrations/chatfire-video-api.md:Chatfire contract summary
