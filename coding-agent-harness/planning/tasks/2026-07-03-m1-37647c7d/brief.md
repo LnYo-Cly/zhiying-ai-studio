@@ -10,42 +10,45 @@
 
 ## 一句话结果
 
-用一句话说明这个任务完成后会产生什么具体结果。
+让 `/studio` 里的 M1 资产草稿可直接编辑、保存到本机并导出完整资产库 JSON，同时明确不接 `/v1/videos`。
 
 ## 完成后能得到什么
 
-用 100-300 字说明这个任务完成后，用户、项目或下一轮 agent 能直接拿到什么结果。
-说明这个结果能用于什么决策、交付、验证或继续开发。聚焦可用结果，不要展开实现过程，
-除非实现方式本身就是交付物。
+用户可以在当前前端页面修改第一个角色卡、场景卡和分镜 prompt，点击“保存到本机”写入版本化 localStorage，也可以点击“导出 JSON”下载当前 `AssetLibrary`。下一轮 adapter 或后端任务可以拿导出的 JSON 做输入，但本轮不接 Chatfire、不创建后端、不引入上传流程。
 
 ## 交付物
 
-- 可见产物：
-- 修改位置：
-- 验证证据：
+- 可见产物：`/studio` 草稿编辑区、保存按钮、导出 JSON 按钮。
+- 修改位置：`web/components/studio/m1-asset-workbench.tsx`。
+- 验证证据：Next build 通过；Playwright 编辑姓名后保存，localStorage 返回新值；导出文件事件出现；console 0 error / 0 warning。
 
 ## 第一眼应该看什么
 
-写明人或下一轮 agent 打开任务后，应该先读哪些文件、证据或生成产物。
+1. `web/components/studio/m1-asset-workbench.tsx`：本轮唯一代码改动。
+2. `progress.md`：构建和 Playwright 证据。
+3. `walkthrough.md`：收口边界。
 
 ## 边界
 
-- 范围内：本任务允许修改的文件、行为、文档或验证内容。
-- 范围外：不能顺手塞进来的工作。
-- 停止条件：遇到不确定性、风险或缺少权限时，必须回到 coordinator 或用户确认。
+- 范围内：编辑第一个角色卡、场景卡、分镜的核心文本字段；保存本机；导出完整资产库 JSON。
+- 范围外：真实图片上传、素材管理、多角色 CRUD、后端、数据库、Chatfire `/v1/videos` 请求、Seedance/Kling adapter。
+- 停止条件：需要服务端持久化、真实素材文件或模型调用时停止，不顺手实现。
 
 ## 完成判断
 
-列出 3-5 条能证明目标结果已经达成的具体条件。完整执行计划保留在 `task_plan.md`。
+- `/studio` 有草稿编辑区。
+- 修改角色名后保存，localStorage 中 `characters[0].name` 变为新值。
+- 点击导出 JSON 会下载 `zhiying-m1-demo-asset-library.json`。
+- `npm run build --prefix web` 通过。
+- `harness check --profile target-project .` 通过。
 
 ## 执行合同
 
 - Owner：coordinator
-- 生命周期状态：未开始
-- 必需文件：`INDEX.md`、`task_plan.md`、`execution_strategy.md`、`visual_map.md`、
-  `progress.md`、`findings.md`、`review.md`
-- 完成条件：验证证据必须记录到 `progress.md`
+- 生命周期状态：已完成
+- 必需文件：`INDEX.md`、`task_plan.md`、`visual_map.md`、`progress.md`、`walkthrough.md`、`lesson_candidates.md`
+- 完成条件：代码提交、验证证据和 Harness 检查都完成
 
 ## 当前下一步
 
-写明开始实现前的第一个具体动作。
+后续如继续 M1，应做“手动分镜多条编辑/选择”或“adapter 请求预览”，但仍先不发 `/v1/videos`。
