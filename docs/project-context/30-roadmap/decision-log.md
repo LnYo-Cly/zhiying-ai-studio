@@ -20,6 +20,7 @@
 | D-012 | **世界书回写 = R3 混合** | 防 intent-model drift | round 9 | 【定】 |
 | D-013 | **修订 D-006**:一致性打分移出 v1,楔子改押**强参考注入**;打分移 v1.5 gated on 实测崩脸率 | 打分是 v1 最高风险;注入是更大杠杆(生成前 > 生成后);去险 + 简化 m1 | round 10 | 【定】 |
 | D-014 | **技术栈**:后端 **Java 17 + Maven 3.9 + Spring Boot 3 + ai4j**(`io.github.lnyo-cly:ai4j-spring-boot-starter`,用户自有 SDK;Chat/Responses/Embedding/Rerank/Audio/**Image**/Realtime + RAG/VectorStore/MCP/Agent;**暂无 Video service → TODO 用户日后实现**);前端 **Web(Next.js + TS + shadcn/ui + Tailwind,npm)**;视频走 **chatfire**(OpenAI 兼容 `/v1/videos`,模型 `doubao-seedance-1-0-pro-fast_480p`,¥0.03/s);密钥进 `.env`(gitignored) | 用户指定;env 实测锁 Java17/Maven/npm;chatfire 兼容 OpenAI 且便宜;m1 三视图可走 ai4j Image service | round 11 | 【硬】 |
+| D-015 | **图片生成接在资产生产链路,不接在视频生成主链路**:经 ai4j Image service 生成角色三视图/表情/姿态/服饰/场景/道具/风格/首帧草图 → 人确认后锁定为 `ReferenceImageAsset`;图片先本地文件存储,后续再换 OSS/MinIO/RustFS;禁止“点生成视频时临时生图再喂视频模型” | 资产必须可复用、可确认、可注入;临时生图会破坏一致性和资产沉淀;本地文件足够支撑早期验证 | round 12 | 【硬】 |
 
 ## 被否决方案表(防借尸还魂)
 
@@ -36,6 +37,7 @@
 | v1 接所有模型 | 先 2 模型验证适配器架构 | D-006 |
 | v1 含一致性打分 | 行业未解题 + 最高风险;移 v1.5 | D-013 |
 | 带货商品资产进 v1 | v1 叙事漫剧;带货 v1.5 | D-007 |
+| 视频生成前自动临时生参考图 | 破坏资产确认与一致性沉淀;图片生成只能先进入资产库 | D-015 |
 
 ## 权威优先级表
 
