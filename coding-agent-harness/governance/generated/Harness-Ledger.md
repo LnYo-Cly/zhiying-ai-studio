@@ -19,6 +19,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | HL-2026-07-03-m1-37647c7d | task | none | M1 资产草稿编辑导出 | closed | none | coding-agent-harness/planning/tasks/2026-07-03-m1-37647c7d/task_plan.md | pending | pending | pending | 完成 /studio 资产草稿编辑、保存到本机、导出 JSON；未接 /v1/videos；build、Playwright、敏感词扫描通过 | 2026-07-03 |
 | HL-2026-07-03-m1-ebff78bb | task | none | M1 轻量分镜板 | closed | none | coding-agent-harness/planning/tasks/2026-07-03-m1-ebff78bb/task_plan.md | pending | pending | pending | 完成 M1 轻量分镜板：本地分镜选择、上移、下移、复制，验证构建与页面冒烟均通过；未做画布、未接 /v1/videos。 | 2026-07-03 |
 | HL-2026-07-05-m1-ux-3c24e6f2 | task | none | M1 快选候选与结果抽屉 UX | planned | none | coding-agent-harness/planning/tasks/2026-07-05-m1-ux-3c24e6f2/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-05 |
+| HL-2026-07-05-ui-5a3b2bae | task | none | 项目总览页 UI 原型 | planned | none | coding-agent-harness/planning/tasks/2026-07-05-ui-5a3b2bae/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-05 |
 
 ## Field Rules
 
