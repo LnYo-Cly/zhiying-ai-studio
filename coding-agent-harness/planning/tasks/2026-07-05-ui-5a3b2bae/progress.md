@@ -53,3 +53,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：diff:web/app/page.tsx:项目总览页替换旧首页
+
+### [2026-07-05 04:53] - task-log
+
+- 做了什么：截图验证：首页可通过 dev server 打开；Playwright/Chrome 生成截图，浏览器控制台错误 0；生产 build 本地仍卡在 Next/Turbopack optimized production build 阶段
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：screenshot:.codex-artifacts/project-overview.png:项目总览页截图
