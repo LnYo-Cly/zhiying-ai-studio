@@ -9,6 +9,7 @@ import {
   Clapperboard,
   Copy,
   Film,
+  Folder,
   HelpCircle,
   ImageIcon,
   Library,
@@ -31,7 +32,7 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-import { type ComponentType, type ReactNode, useEffect, useMemo, useState } from "react";
+import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   addWorkflowNode,
@@ -42,14 +43,12 @@ import {
   getWorkflowNode,
   getWorkflowNodeEdges,
   getWorkflowNodeTemplate,
-  getWorkflowSummary,
   getWorkflowVisibleEdges,
   getWorkflowVisibleNodes,
   removeWorkflowEdge,
   removeWorkflowNode,
   serializeWorkflow,
   workflowNodeTemplates,
-  type WorkflowAction,
   type WorkflowDocument,
   type WorkflowEdge,
   type WorkflowEdgeId,
@@ -71,7 +70,8 @@ const nodeMenu = [
   { label: "文本", sub: "提示词、旁白、备注", icon: Type, img: "/_design-refs/xyq/home-1440.png" },
 ];
 
-const tabs = ["生成参数", "参考资产", "快选结果"];
+const tabs = ["生成参数", "参考资产", "快选结果"] as const;
+type InspectorTab = (typeof tabs)[number];
 
 type ConnectionDraft = {
   nodeId: WorkflowNodeId;
@@ -89,16 +89,29 @@ type DragDraft = {
   moved: boolean;
 };
 
+type InspectorAsset = {
+  src: string;
+  title: string;
+  meta: string;
+};
+
+type ConnectionPreview = {
+  nodeId: WorkflowNodeId;
+  side: WorkflowPortSide;
+  x: number;
+  y: number;
+};
+
 const canvasHelp = "先点输出口，再点输入口；也可以反过来。";
 const defaultPrompt = "雨夜天台短剧，角色在护栏边回头，镜头缓慢推进。";
 
 const nodeKindMeta = {
-  character: { label: "角色卡", icon: UserRound, port: "bg-cyan-300", badge: "border-cyan-300/20 bg-cyan-300/10 text-cyan-100", shell: "border-cyan-300/25 bg-[#14181d]", selected: "border-cyan-300/70 ring-2 ring-cyan-300/12", preview: "from-cyan-400/18 to-transparent" },
-  scene: { label: "场景卡", icon: Boxes, port: "bg-emerald-300", badge: "border-emerald-300/20 bg-emerald-300/10 text-emerald-100", shell: "border-emerald-300/25 bg-[#14181d]", selected: "border-emerald-300/70 ring-2 ring-emerald-300/12", preview: "from-emerald-400/18 to-transparent" },
-  shot: { label: "分镜脚本", icon: Clapperboard, port: "bg-violet-300", badge: "border-violet-300/20 bg-violet-300/10 text-violet-100", shell: "border-violet-300/25 bg-[#14181d]", selected: "border-violet-300/70 ring-2 ring-violet-300/12", preview: "from-violet-400/18 to-transparent" },
-  image: { label: "图片节点", icon: ImageIcon, port: "bg-amber-300", badge: "border-amber-300/20 bg-amber-300/10 text-amber-100", shell: "border-amber-300/25 bg-[#14181d]", selected: "border-amber-300/70 ring-2 ring-amber-300/12", preview: "from-amber-400/18 to-transparent" },
-  video: { label: "视频生成", icon: Film, port: "bg-fuchsia-300", badge: "border-fuchsia-300/20 bg-fuchsia-300/10 text-fuchsia-100", shell: "border-fuchsia-300/25 bg-[#14181d]", selected: "border-fuchsia-300/70 ring-2 ring-fuchsia-300/12", preview: "from-fuchsia-400/18 to-transparent" },
-  script: { label: "脚本汇聚", icon: Type, port: "bg-slate-200", badge: "border-slate-200/20 bg-slate-200/10 text-slate-100", shell: "border-slate-200/25 bg-[#14181d]", selected: "border-slate-200/70 ring-2 ring-slate-200/12", preview: "from-slate-300/18 to-transparent" },
+  character: { label: "角色", icon: UserRound, port: "bg-[#4dd7e8]", badge: "border-[#c9edf1] bg-[#effbfc] text-[#16717b]", shell: "border-[#ececec] bg-white/92", selected: "border-[#8fdfe9] ring-2 ring-[#68d7e8]/20", preview: "from-[#eefbfc] to-white" },
+  scene: { label: "场景", icon: Boxes, port: "bg-[#6ee7b7]", badge: "border-[#d6f4e6] bg-[#f1fbf6] text-[#16734e]", shell: "border-[#ececec] bg-white/92", selected: "border-[#86dfbd] ring-2 ring-[#6ee7b7]/20", preview: "from-[#f0fbf6] to-white" },
+  shot: { label: "分镜", icon: Clapperboard, port: "bg-[#a78bfa]", badge: "border-[#e4ddff] bg-[#f7f4ff] text-[#6652b9]", shell: "border-[#ececec] bg-white/92", selected: "border-[#b6a4fb] ring-2 ring-[#a78bfa]/20", preview: "from-[#f7f4ff] to-white" },
+  image: { label: "图片", icon: ImageIcon, port: "bg-[#fbbf24]", badge: "border-[#f5e2af] bg-[#fff9e8] text-[#8a5a00]", shell: "border-[#ececec] bg-white/92", selected: "border-[#f7cf62] ring-2 ring-[#fbbf24]/20", preview: "from-[#fff8e5] to-white" },
+  video: { label: "视频", icon: Film, port: "bg-[#8b5cf6]", badge: "border-[#ded5ff] bg-[#f6f2ff] text-[#6545c3]", shell: "border-[#ececec] bg-white/92", selected: "border-[#9f86f8] ring-2 ring-[#8b5cf6]/20", preview: "from-[#f6f2ff] to-white" },
+  script: { label: "思考", icon: Type, port: "bg-[#d4d4d8]", badge: "border-[#e7e7ea] bg-[#f7f7f8] text-[#5f6368]", shell: "border-[#ececec] bg-white/92", selected: "border-[#b9b9c0] ring-2 ring-[#a1a1aa]/20", preview: "from-[#f7f7f8] to-white" },
 } satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
   label: string;
   icon: ComponentType<{ className?: string }>;
@@ -110,10 +123,10 @@ const nodeKindMeta = {
 }>;
 
 const edgeKindMeta = {
-  reference: { stroke: "rgba(103,232,249,0.90)", badge: "border-cyan-300/20 bg-cyan-300/10 text-cyan-100" },
-  continuity: { stroke: "rgba(74,222,128,0.90)", badge: "border-emerald-300/20 bg-emerald-300/10 text-emerald-100" },
-  compose: { stroke: "rgba(196,181,253,0.92)", badge: "border-violet-300/20 bg-violet-300/10 text-violet-100" },
-  result: { stroke: "rgba(251,191,36,0.90)", badge: "border-amber-300/20 bg-amber-300/10 text-amber-100" },
+  reference: { stroke: "rgba(196,196,196,0.60)", badge: "border-zinc-200 bg-zinc-50 text-zinc-500" },
+  continuity: { stroke: "rgba(124,58,237,0.86)", badge: "border-violet-200 bg-violet-50 text-violet-700" },
+  compose: { stroke: "rgba(196,196,196,0.58)", badge: "border-zinc-200 bg-zinc-50 text-zinc-500" },
+  result: { stroke: "rgba(124,58,237,0.86)", badge: "border-violet-200 bg-violet-50 text-violet-700" },
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
 
 export function XyqCreateFlow({ prompt }: { prompt: string }) {
@@ -127,8 +140,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [menuAnchorNodeId, setMenuAnchorNodeId] = useState<WorkflowNodeId | null>(null);
   const [menuPosition, setMenuPosition] = useState<WorkflowPoint | null>(null);
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
+  const [connectionPreview, setConnectionPreview] = useState<ConnectionPreview | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(tabs[0]);
   const [workflowJsonOpen, setWorkflowJsonOpen] = useState(false);
   const [banner, setBanner] = useState(canvasHelp);
+  const canvasRootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setWorkflow(seedWorkflow);
@@ -139,19 +155,20 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setMenuAnchorNodeId(null);
     setMenuPosition(null);
     setDragDraft(null);
+    setConnectionPreview(null);
+    setInspectorTab(tabs[0]);
     setWorkflowJsonOpen(false);
     setBanner(canvasHelp);
   }, [seedWorkflow]);
 
   const visibleNodes = getWorkflowVisibleNodes(workflow);
   const visibleEdges = getWorkflowVisibleEdges(workflow);
-  const summary = getWorkflowSummary(workflow);
   const workflowJson = serializeWorkflow(workflow);
   const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
   const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
-  const selectedTemplate = selectedNode && isWorkflowTemplateKind(selectedNode.kind) ? getWorkflowNodeTemplate(selectedNode.kind) : undefined;
   const selectedConnections = selectedNode ? getWorkflowNodeEdges(workflow, selectedNode.id) : null;
   const nodeMap = new Map(visibleNodes.map((node) => [node.id, node] as const));
+  const mockAccountCredits = 88; // ponytail: mock badge until billing lands.
   const statusLine = connectionDraft
     ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}`
     : banner;
@@ -160,6 +177,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setConnectionDraft(null);
+    setConnectionPreview(null);
     setMenuOpen(false);
     setMenuAnchorNodeId(null);
     setMenuPosition(null);
@@ -186,6 +204,25 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   function selectEdge(edgeId: WorkflowEdgeId) {
     setSelectedEdgeId(edgeId);
     setSelectedNodeId(null);
+    setMenuOpen(false);
+  }
+
+  function toCanvasPoint(clientX: number, clientY: number) {
+    const rect = canvasRootRef.current?.getBoundingClientRect();
+    if (!rect) {
+      return { x: clientX, y: clientY };
+    }
+
+    return {
+      x: clientX - rect.left,
+      y: clientY - rect.top,
+    };
+  }
+
+  function beginConnectionDraft(nodeId: WorkflowNodeId, side: WorkflowPortSide) {
+    setConnectionDraft((current) => current ?? { nodeId, side });
+    setSelectedNodeId(nodeId);
+    setSelectedEdgeId(null);
     setMenuOpen(false);
   }
 
@@ -248,49 +285,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setBanner(note);
   }
 
-  function performNodeAction(nodeId: WorkflowNodeId, action: WorkflowAction) {
-    const node = getWorkflowNode(workflow, nodeId);
-    if (!node) return;
-
-    switch (action.id) {
-      case "duplicate":
-        duplicateNode(nodeId);
-        return;
-      case "generate":
-        updateNodeStatus(nodeId, "generating", `已提交 ${node.title} 到本地 mock 生成。`);
-        return;
-      case "accept":
-        updateNodeStatus(nodeId, "success", `已采用 ${node.title}。`);
-        return;
-      case "reroll":
-        updateNodeStatus(nodeId, "generating", `已为 ${node.title} 重抽候选。`);
-        return;
-      case "lock":
-        updateNodeStatus(nodeId, "success", `已锁定 ${node.title}。`);
-        return;
-      case "light":
-        updateNodeStatus(nodeId, "active", `已调整 ${node.title} 的光线。`);
-        return;
-      case "reference":
-        updateNodeStatus(nodeId, "success", `已把 ${node.title} 设为参考。`);
-        return;
-      case "hd":
-        updateNodeStatus(nodeId, "success", `已进入 ${node.title} 高清流程。`);
-        return;
-      case "compose":
-        updateNodeStatus(nodeId, "active", `已生成 ${node.title} 的脚本上下文。`);
-        return;
-      case "writeback":
-        updateNodeStatus(nodeId, "success", `已将 ${node.title} 回写给分镜。`);
-        return;
-      case "inject":
-        updateNodeStatus(nodeId, "active", `已把 ${node.title} 注入下游节点。`);
-        return;
-      default:
-        setBanner(`已触发 ${action.label}。`);
-    }
-  }
-
   function deleteSelection() {
     if (selectedEdgeId && selectedEdge) {
       setWorkflow((current) => removeWorkflowEdge(current, selectedEdge.id));
@@ -318,6 +312,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     if (!selectedEdge) return;
 
     setConnectionDraft({ nodeId: selectedEdge.source.nodeId, side: "output", replaceEdgeId: selectedEdge.id });
+    setConnectionPreview(null);
     setSelectedEdgeId(null);
     setSelectedNodeId(selectedEdge.source.nodeId);
     setBanner(`正在重连 ${selectedEdge.label}。请点新的输入口。`);
@@ -325,21 +320,22 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
   function handlePortClick(nodeId: WorkflowNodeId, side: WorkflowPortSide) {
     if (!connectionDraft) {
-      setConnectionDraft({ nodeId, side });
-      setSelectedNodeId(nodeId);
-      setSelectedEdgeId(null);
+      beginConnectionDraft(nodeId, side);
+      setConnectionPreview(null);
       setBanner(side === "output" ? "已选输出口，请再点一个输入口。" : "已选输入口，请再点一个输出口。");
       return;
     }
 
     if (connectionDraft.nodeId === nodeId && connectionDraft.side === side) {
       setConnectionDraft(null);
+      setConnectionPreview(null);
       setBanner("已取消连线。");
       return;
     }
 
     if (connectionDraft.side === side) {
       setConnectionDraft({ nodeId, side, replaceEdgeId: connectionDraft.replaceEdgeId });
+      setConnectionPreview(null);
       setBanner(side === "output" ? "已切换源输出口。" : "已切换目标输入口。");
       return;
     }
@@ -361,14 +357,49 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     const result = connectWorkflowNodes(nextWorkflow, source.nodeId, target.nodeId);
     setWorkflow(result.workflow);
     setConnectionDraft(null);
+    setConnectionPreview(null);
     setSelectedNodeId(target.nodeId);
     setSelectedEdgeId(null);
     setBanner(result.edgeId ? `已连接 ${getNodeTitle(result.workflow, source.nodeId)} → ${getNodeTitle(result.workflow, target.nodeId)}。` : "连接失败，请重试。");
   }
 
+  function handlePortPointerDown(nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) {
+    if (event.button !== 0 || isInteractiveElement(event.target)) {
+      return;
+    }
+
+    event.preventDefault();
+    event.stopPropagation();
+    beginConnectionDraft(nodeId, side);
+    setConnectionPreview({
+      nodeId,
+      side,
+      ...toCanvasPoint(event.clientX, event.clientY),
+    });
+    setBanner("拖拽到另一个端口连接。");
+  }
+
   async function copyWorkflowJson() {
     await navigator.clipboard.writeText(workflowJson);
     setBanner("已复制 workflow JSON。");
+  }
+
+  function triggerMockGenerateCandidates() {
+    if (selectedNode) {
+      updateNodeStatus(selectedNode.id, "generating", `已为 ${selectedNode.title} 生成候选（mock）。`);
+      return;
+    }
+
+    setBanner("已生成候选（mock）。");
+  }
+
+  function triggerMockQuickAccept() {
+    if (selectedNode) {
+      updateNodeStatus(selectedNode.id, "success", `已快速采用 ${selectedNode.title}（mock）。`);
+      return;
+    }
+
+    setBanner("已快速采用当前方案（mock）。");
   }
 
   function handleBackgroundClick(event: React.MouseEvent<HTMLElement>) {
@@ -388,6 +419,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setConnectionDraft(null);
+    setConnectionPreview(null);
     openMenu(null, position);
     setBanner("已从空白画布打开节点菜单。");
   }
@@ -467,56 +499,107 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     };
   }, [dragDraft]);
 
+  useEffect(() => {
+    if (!connectionPreview) return;
+
+    function handlePointerMove(event: PointerEvent) {
+      setConnectionPreview((current) => {
+        if (!current) {
+          return current;
+        }
+
+        return {
+          ...current,
+          ...toCanvasPoint(event.clientX, event.clientY),
+        };
+      });
+    }
+
+    function handlePointerUp() {
+      setConnectionPreview(null);
+    }
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp, { once: true });
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [connectionPreview]);
+
   return (
-    <main className="relative h-screen overflow-hidden bg-[#0a0b0c] text-white">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_53%_42%,rgba(58,58,64,0.20),transparent_32%),linear-gradient(rgba(255,255,255,0.045)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.045)_1px,transparent_1px),radial-gradient(circle,rgba(255,255,255,0.16)_1px,transparent_1.6px)] bg-[size:auto,32px_32px,32px_32px,32px_32px]" />
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,0.08),rgba(0,0,0,0.38))]" />
+    <main className="relative h-screen overflow-hidden bg-[#e9e9e7] text-[#202124]">
+      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(255,255,255,0.48),transparent_38%),linear-gradient(rgba(255,255,255,0.10)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.10)_1px,transparent_1px)] bg-[size:auto,54px_54px,54px_54px]" />
+      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.28),rgba(216,216,214,0.30))]" />
 
-      <header className="absolute left-3 right-3 top-3 z-40 flex flex-col gap-3 rounded-[18px] border border-white/10 bg-[#1c1d20]/92 px-3 py-3 shadow-[0_18px_44px_rgba(0,0,0,0.34)] backdrop-blur-xl md:left-5 md:right-5 md:top-5 md:flex-row md:items-center md:justify-between md:gap-0 md:px-3 md:py-2">
-        <div className="flex min-w-0 items-start gap-2 md:items-center">
-          <Link href="/" className="grid size-10 place-items-center rounded-full bg-white text-zinc-950 transition hover:scale-105" aria-label="返回首页">
-            <ArrowLeft className="size-5" />
-          </Link>
-          <div className="h-7 border-l border-white/10" />
-          <div className="min-w-0">
-            <div className="text-sm font-black tracking-[-0.04em] md:text-base">知影项目</div>
-            <div className="hidden max-w-[220px] truncate text-xs text-white/44 sm:block md:max-w-none">{cleanPrompt}</div>
+      <div className="absolute inset-x-0 top-3 z-40 px-3 md:top-5 md:px-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-white/70 bg-white/78 px-2.5 py-2 shadow-[0_10px_28px_rgba(31,35,40,0.10)] backdrop-blur-xl">
+            <Link href="/" className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-zinc-700 shadow-sm transition hover:scale-[1.02] hover:bg-zinc-50" aria-label="返回首页">
+              <ArrowLeft className="size-5" />
+            </Link>
+            <div className="min-w-0">
+              <div className="truncate text-[15px] font-black tracking-[-0.04em] text-zinc-800">知影项目</div>
+            </div>
+            <button className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-zinc-100/86 px-3 text-sm font-black text-zinc-700 transition hover:bg-white">
+              画布 1 <ChevronDown className="size-3.5 text-white/45" />
+            </button>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-600">
+              <span className="size-2 rounded-full bg-emerald-400" /> 已保存
+            </span>
           </div>
-          <button className="inline-flex h-8 items-center gap-1 rounded-xl bg-white/10 px-2.5 text-sm font-black text-white transition hover:bg-white/14 md:h-9 md:px-3">
-            画布 1 <ChevronDown className="size-3.5 text-white/50" />
-          </button>
-          <span className="ml-1 inline-flex items-center gap-1 text-xs font-bold text-emerald-300">
-            <span className="size-2 rounded-full bg-emerald-400" /> 已保存
-          </span>
-        </div>
 
-        <div className="flex items-center gap-2 text-sm font-black md:justify-end">
-          <button className="hidden h-10 items-center gap-2 rounded-xl px-3 transition hover:bg-white/10 sm:inline-flex">
-            <Sparkles className="size-4" /> 风格库
-          </button>
-          <button className="inline-flex h-9 items-center gap-2 rounded-xl px-2.5 transition hover:bg-white/10 md:h-10 md:px-3">
-            <PanelRight className="size-4" /> 9:16
-          </button>
-          <span className="hidden rounded-full bg-white/5 px-2.5 py-1 text-violet-300 md:inline">{summary.nodes}</span>
-          <button className="hidden h-10 rounded-full bg-white px-5 text-zinc-950 transition hover:bg-zinc-100 sm:inline-flex">开会员</button>
+          <div className="pointer-events-auto flex w-fit items-center gap-2 rounded-full border border-white/70 bg-white/78 px-2.5 py-2 shadow-[0_10px_28px_rgba(31,35,40,0.10)] backdrop-blur-xl">
+            <button className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-black text-zinc-700 transition hover:bg-zinc-100/90">
+              <Sparkles className="size-4" /> 风格库
+            </button>
+            <span className="h-5 w-px bg-zinc-200" />
+            <button className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-black text-zinc-700 transition hover:bg-zinc-100/90">
+              <PanelRight className="size-4" /> 9:16
+            </button>
+            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-violet-100 text-xs font-black text-violet-700">
+              {mockAccountCredits}
+            </span>
+            <button className="h-9 rounded-full bg-zinc-950 px-5 text-sm font-black text-white transition hover:bg-zinc-800">
+              开会员
+            </button>
+          </div>
         </div>
-      </header>
+      </div>
 
       <section className="absolute inset-x-0 bottom-[18px] top-[124px] z-10 sm:top-[108px] md:top-[92px]">
         <button
           onClick={() => openMenu(selectedNodeId)}
-          className="absolute left-5 top-[42%] z-30 grid size-16 -translate-y-1/2 place-items-center rounded-full bg-white text-zinc-950 shadow-[0_18px_44px_rgba(0,0,0,0.38)] transition duration-200 hover:scale-105"
-          aria-label="添加节点"
-          aria-expanded={menuOpen}
-        >
-          <Plus className="size-8" />
-        </button>
+            className="hidden"
+            aria-label="添加节点"
+            aria-expanded={menuOpen}
+          >
+            <Plus className="size-6" />
+          </button>
 
-        <div className="absolute inset-0 z-0" data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_54%_42%,rgba(255,255,255,0.04),transparent_34%),radial-gradient(circle_at_22%_28%,rgba(255,255,255,0.04),transparent_24%)]" />
-          <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true">
-            <WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} onSelectEdge={selectEdge} />
-          </svg>
+          <div ref={canvasRootRef} className="absolute inset-0 z-0" data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
+            <div className="absolute inset-0 bg-[radial-gradient(circle_at_54%_42%,rgba(255,255,255,0.42),transparent_34%),radial-gradient(circle_at_22%_28%,rgba(255,255,255,0.22),transparent_24%),radial-gradient(circle_at_78%_16%,rgba(255,255,255,0.16),transparent_20%)]" />
+            <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true">
+              <WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} />
+            </svg>
+            {connectionPreview ? (
+              <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">
+                {(() => {
+                  const node = getWorkflowNode(workflow, connectionPreview.nodeId);
+                  if (!node) {
+                    return null;
+                  }
+
+                  const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview);
+                  return (
+                    <>
+                      <path d={path} className="fill-none stroke-violet-500/80" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="8 7" />
+                      <circle cx={connectionPreview.x} cy={connectionPreview.y} r="4" fill="rgba(124,58,237,0.95)" />
+                    </>
+                  );
+                })()}
+              </svg>
+            ) : null}
 
           {visibleNodes.map((node) => (
             <WorkflowNodeCard
@@ -527,35 +610,33 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
               onSelect={() => selectNode(node.id)}
               onOpenAdd={() => openMenu(node.id)}
               onPortClick={(side) => handlePortClick(node.id, side)}
+              onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)}
               onDragStart={(event) => startNodeDrag(node.id, event)}
             />
           ))}
 
-          <div className="absolute left-1/2 top-5 z-20 -translate-x-1/2 text-[11px] font-medium tracking-[-0.01em] text-white/52">
-            <span className="font-black uppercase tracking-[0.22em] text-cyan-200">m1 workflow</span>
-            <span className="mx-2 text-white/18">•</span>
-            <span className="hidden sm:inline">{summary.nodes} visible / {summary.edges} edges / {summary.hiddenAnchors} hidden anchors</span>
-            <span className="mx-2 hidden text-white/18 sm:inline">•</span>
-            <span className="hidden lg:inline">{statusLine}</span>
+          <div className="absolute left-4 top-[42%] z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-[22px] border border-white/80 bg-white/82 p-2 text-zinc-500 shadow-[0_10px_24px_rgba(31,35,40,0.10)] backdrop-blur-xl">
+            <button className="grid size-10 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setBanner("素材夹已打开（mock）。")} aria-label="素材夹"><Folder className="size-4" /></button>
+            <button className="grid size-10 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setBanner(canvasHelp)} aria-label="帮助"><HelpCircle className="size-4" /></button>
           </div>
 
-          <div className="absolute bottom-6 left-5 z-20 flex items-center gap-2 rounded-full border border-white/10 bg-[#242529]/92 px-4 py-3 text-sm text-white/68 shadow-[0_18px_44px_rgba(0,0,0,0.34)] backdrop-blur-xl">
-            <button className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-black text-zinc-950 transition hover:bg-zinc-100" onClick={() => openMenu(selectedNodeId)}>
+          <div className="absolute bottom-6 left-5 z-20 flex items-center gap-2 rounded-full border border-white/70 bg-white/82 px-3.5 py-2.5 text-sm text-zinc-500 shadow-[0_10px_24px_rgba(31,35,40,0.12)] backdrop-blur-xl">
+            <button className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-black text-zinc-800 shadow-sm ring-1 ring-zinc-200/80 transition hover:bg-zinc-50" onClick={() => openMenu(selectedNodeId)}>
               <Plus className="size-4" /> 添加节点
             </button>
-            <button className="grid size-9 place-items-center rounded-full transition hover:bg-white/10 hover:text-white" onClick={clearWorkspaceSelection}>
+            <button className="grid size-9 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={clearWorkspaceSelection}>
               <RotateCcw className="size-4" />
             </button>
-            <button className="grid size-9 place-items-center rounded-full transition hover:bg-white/10 hover:text-white" onClick={() => setWorkflowJsonOpen((current) => !current)}>
+            <button className="grid size-9 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setWorkflowJsonOpen((current) => !current)}>
               <RefreshCw className="size-4" />
             </button>
-            <button className="grid size-9 place-items-center rounded-full transition hover:bg-white/10 hover:text-white" onClick={() => setBanner(canvasHelp)}>
+            <button className="grid size-9 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setBanner(canvasHelp)}>
               <HelpCircle className="size-4" />
             </button>
           </div>
 
-          <div className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-[18px] border border-white/10 bg-[#232428]/92 p-2 shadow-[0_18px_44px_rgba(0,0,0,0.34)] backdrop-blur-xl">
-            <WorkflowToolButton active icon={<Plus className="size-6" />} onClick={() => openMenu(selectedNodeId)} />
+          <div className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-[16px] border border-white/70 bg-white/82 p-1.5 shadow-[0_10px_24px_rgba(31,35,40,0.12)] backdrop-blur-xl">
+            <WorkflowToolButton active icon={<Plus className="size-5" />} onClick={() => openMenu(selectedNodeId)} />
             <WorkflowToolButton icon={<Link2 className="size-5" />} onClick={() => setBanner(canvasHelp)} />
             <WorkflowToolButton icon={<Library className="size-5" />} onClick={() => setBanner("左侧节点库已收起，当前以画布+Inspector 为主。")} />
             <WorkflowToolButton icon={<MoveRight className="size-5" />} onClick={() => setBanner("端口规则：左进右出，支持多入。")} />
@@ -574,24 +655,26 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
         ) : null}
 
         <WorkflowInspectorDock
+          workflow={workflow}
           selectedNode={selectedNode}
           selectedEdge={selectedEdge}
-          selectedTemplate={selectedTemplate}
           selectedConnections={selectedConnections}
           workflowJson={workflowJson}
           workflowJsonOpen={workflowJsonOpen}
+          inspectorTab={inspectorTab}
+          onChangeTab={(tab) => setInspectorTab(tab)}
           onToggleJson={() => setWorkflowJsonOpen((current) => !current)}
           onCopyJson={copyWorkflowJson}
           onClearSelection={clearWorkspaceSelection}
           onDeleteSelection={deleteSelection}
           onReconnectSelectedEdge={toggleReconnectSelectedEdge}
-          onOpenAdd={() => openMenu(selectedNodeId)}
-          onPerformAction={performNodeAction}
+          onGenerateCandidates={triggerMockGenerateCandidates}
+          onQuickAccept={triggerMockQuickAccept}
           getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
           statusLine={statusLine}
         />
 
-        <div className="absolute right-5 top-5 z-20 hidden w-[360px] rounded-[22px] border border-white/10 bg-[#17181a]/90 px-4 py-3 text-sm font-medium text-white/54 shadow-[0_18px_44px_rgba(0,0,0,0.24)] backdrop-blur-xl xl:hidden">
+        <div className="absolute right-5 top-5 z-20 hidden w-[360px] rounded-[22px] border border-white/70 bg-white/88 px-4 py-3 text-sm font-medium text-zinc-500 shadow-[0_10px_24px_rgba(31,35,40,0.12)] backdrop-blur-xl xl:hidden">
           当前是桌面画布版；移动端后续会收敛成列表 + 底部抽屉。
         </div>
       </section>
@@ -601,25 +684,25 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
 function AddNodeMenu({ onPick }: { onPick: (label: string) => void }) {
   return (
-    <div className="absolute left-[98px] top-[30%] z-40 w-[340px] overflow-hidden rounded-[26px] border border-white/10 bg-[#242426]/96 shadow-[0_24px_80px_rgba(0,0,0,0.46)] backdrop-blur-2xl">
+    <div className="absolute left-[98px] top-[30%] z-40 w-[332px] overflow-hidden rounded-[22px] border border-white/10 bg-[#242426]/96 shadow-[0_24px_80px_rgba(0,0,0,0.46)] backdrop-blur-2xl">
       <div className="border-b border-white/8 px-4 py-3">
         <div className="text-sm font-black">添加节点</div>
         <p className="mt-1 text-xs text-white/42">复刻小云雀快捷新建，采用 Liblib 节点画布质感。</p>
       </div>
-      <div className="max-h-[430px] space-y-1 overflow-auto p-3">
+      <div className="max-h-[360px] space-y-1 overflow-auto p-2.5">
         {nodeMenu.map((item) => {
           const Icon = item.icon;
           return (
-            <button key={item.label} onClick={() => onPick(item.label)} className="group flex w-full cursor-pointer items-center gap-3 rounded-[18px] px-2.5 py-2.5 text-left transition duration-200 hover:bg-white/8">
-              <span className="relative size-12 overflow-hidden rounded-[16px] bg-white/8">
+            <button key={item.label} onClick={() => onPick(item.label)} className="group flex w-full cursor-pointer items-center gap-3 rounded-[16px] px-2.5 py-2 text-left transition duration-200 hover:bg-white/8">
+              <span className="relative size-10 overflow-hidden rounded-[14px] bg-white/8">
                 <img src={item.img} alt="" className="size-full object-cover opacity-55 transition duration-300 group-hover:scale-105 group-hover:opacity-75" />
-                <span className="absolute inset-0 grid place-items-center bg-black/24"><Icon className="size-5 text-white" /></span>
+                <span className="absolute inset-0 grid place-items-center bg-black/24"><Icon className="size-4 text-white" /></span>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-black text-white">{item.label}</span>
+                <span className="block text-[13px] font-black text-white">{item.label}</span>
                 <span className="mt-0.5 block truncate text-xs text-white/46">{item.sub}</span>
               </span>
-              <Plus className="size-4 text-white/28 transition group-hover:text-white" />
+              <Plus className="size-3.5 text-white/28 transition group-hover:text-white" />
             </button>
           );
         })}
@@ -632,7 +715,7 @@ function CanvasNode({ title, meta, icon: Icon, selected, onClick, children, clas
   return (
     <button
       onClick={onClick}
-      className={`absolute z-10 rounded-[28px] border p-4 text-left shadow-[0_24px_68px_rgba(0,0,0,0.34)] backdrop-blur-xl transition duration-200 hover:-translate-y-1 ${className} ${
+      className={`absolute z-10 rounded-[24px] border p-3.5 text-left shadow-[0_22px_58px_rgba(0,0,0,0.30)] backdrop-blur-xl transition duration-200 hover:-translate-y-1 ${className} ${
         selected
           ? strong
             ? "border-violet-300/70 bg-[#24212b]/96 ring-2 ring-violet-300/12"
@@ -640,26 +723,26 @@ function CanvasNode({ title, meta, icon: Icon, selected, onClick, children, clas
           : "border-white/11 bg-[#1d1e20]/94"
       }`}
     >
-      <div className="mb-3 flex items-start justify-between gap-3">
+      <div className="mb-2.5 flex items-start justify-between gap-3">
         <div className="flex min-w-0 gap-3">
-          <span className="grid size-10 shrink-0 place-items-center rounded-[15px] bg-white/8 text-white/74"><Icon className="size-5" /></span>
+          <span className="grid size-9 shrink-0 place-items-center rounded-[14px] bg-white/8 text-white/74"><Icon className="size-4" /></span>
           <span className="min-w-0">
-            <span className="block text-[19px] font-black tracking-[-0.05em] text-white">{title}</span>
+            <span className="block text-[17px] font-black tracking-[-0.05em] text-white">{title}</span>
             <span className="mt-1 block truncate text-xs font-semibold text-white/44">{meta}</span>
           </span>
         </div>
         <Plus className="mt-1 size-4 shrink-0 text-white/32" />
       </div>
       {children}
-      <span className="absolute -left-3 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#111214] text-white/70">+</span>
-      <span className="absolute -right-3 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#111214] text-white/70">+</span>
+      <span className="absolute -left-2.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#111214] text-white/70">+</span>
+      <span className="absolute -right-2.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#111214] text-white/70">+</span>
     </button>
   );
 }
 
 function NodeFooter({ left, right, warning = false, success = false }: { left: string; right: string; warning?: boolean; success?: boolean }) {
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 text-xs font-black">
+    <div className="mt-2.5 flex items-center justify-between gap-3 text-[11px] font-black">
       <span className="truncate text-white/70">{left}</span>
       <span className={warning ? "text-amber-300" : success ? "text-emerald-300" : "text-white/46"}>{right}</span>
     </div>
@@ -668,53 +751,53 @@ function NodeFooter({ left, right, warning = false, success = false }: { left: s
 
 function ParameterDock({ selected }: { selected: string }) {
   return (
-    <aside className="absolute bottom-0 right-6 top-0 z-20 hidden w-[370px] overflow-hidden rounded-[28px] border border-white/10 bg-[#18191b]/96 shadow-[0_28px_86px_rgba(0,0,0,0.46)] backdrop-blur-2xl md:block">
-      <div className="border-b border-white/8 p-5">
+    <aside className="absolute bottom-0 right-6 top-0 z-20 hidden w-[344px] overflow-hidden rounded-[24px] border border-white/10 bg-[#18191b]/96 shadow-[0_28px_86px_rgba(0,0,0,0.42)] backdrop-blur-2xl md:block">
+      <div className="border-b border-white/8 p-4">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-black tracking-[-0.05em]">节点参数</h2>
+            <h2 className="text-lg font-black tracking-[-0.05em]">节点参数</h2>
             <p className="mt-1 text-xs text-white/46">当前选中：{selected}</p>
           </div>
           <Maximize2 className="size-4 text-white/46" />
         </div>
-        <div className="mt-4 grid grid-cols-3 gap-1 rounded-2xl bg-white/6 p-1">
+        <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-white/6 p-1">
           {tabs.map((tab, index) => (
-            <span key={tab} className={`rounded-xl px-2 py-2 text-center text-xs font-black ${index === 0 ? "bg-white text-zinc-950" : "text-white/52"}`}>{tab}</span>
+            <span key={tab} className={`rounded-xl px-2 py-1.5 text-center text-[11px] font-black ${index === 0 ? "bg-white text-zinc-950" : "text-white/52"}`}>{tab}</span>
           ))}
         </div>
       </div>
 
-      <div className="space-y-4 p-5">
+      <div className="space-y-3.5 p-4">
         <Param label="模型" value="Seedance 2.0 Mini / Kling 1.6" />
         <Param label="参考" value="角色卡、场景卡、上一镜尾帧" />
         <Param label="输出" value="3 个候选 · 每个 5s" />
         <Param label="扣费" value="预估 18 credits" />
 
-        <div className="rounded-[22px] border border-white/8 bg-white/[0.035] p-3">
+        <div className="rounded-[20px] border border-white/8 bg-white/[0.035] p-3">
           <div className="mb-3 flex items-center justify-between text-sm font-black">
             <span>参考资产</span>
             <span className="text-xs text-cyan-200">已固定 4 个</span>
           </div>
           <div className="grid grid-cols-4 gap-2">
             {["/_design-refs/xyq/cards/card-1.png", "/_design-refs/xyq/cards/card-2.png", "/_design-refs/xyq/cards/card-3.png", "/_design-refs/xyq/cards/card-4.png"].map((src) => (
-              <img key={src} src={src} alt="" className="aspect-square rounded-[14px] object-cover" />
+              <img key={src} src={src} alt="" className="aspect-square rounded-[12px] object-cover" />
             ))}
           </div>
         </div>
 
-        <div className="rounded-[22px] bg-[radial-gradient(circle_at_24%_18%,rgba(34,211,238,0.22),transparent_32%),linear-gradient(135deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))] p-4">
+        <div className="rounded-[20px] bg-[radial-gradient(circle_at_24%_18%,rgba(34,211,238,0.18),transparent_32%),linear-gradient(135deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))] p-3.5">
           <div className="flex items-start gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-cyan-300/18 text-cyan-100"><WandSparkles className="size-5" /></span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-2xl bg-cyan-300/18 text-cyan-100"><WandSparkles className="size-4" /></span>
             <div>
-              <div className="text-sm font-black">一致性检查</div>
+              <div className="text-[13px] font-black">一致性检查</div>
               <p className="mt-1 text-xs leading-5 text-white/54">生成后自动对比角色脸型、服装轮廓、雨夜光源和上镜尾帧方向。</p>
             </div>
           </div>
         </div>
 
         <div className="grid grid-cols-2 gap-2 pt-1">
-          <button className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white text-sm font-black text-zinc-950 transition hover:bg-zinc-100"><Sparkles className="size-4" />生成候选</button>
-          <button className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/8 text-sm font-black text-white transition hover:bg-white/12"><CheckCircle2 className="size-4" />快速采用</button>
+          <button className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white text-sm font-black text-zinc-950 transition hover:bg-zinc-100"><Sparkles className="size-4" />生成候选</button>
+          <button className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/8 text-sm font-black text-white transition hover:bg-white/12"><CheckCircle2 className="size-4" />快速采用</button>
         </div>
       </div>
     </aside>
@@ -723,7 +806,7 @@ function ParameterDock({ selected }: { selected: string }) {
 
 function Param({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.065] px-4 py-3 text-sm">
+    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.065] px-3.5 py-2.5 text-sm">
       <span className="text-white/46">{label}</span>
       <span className="truncate font-black text-white/86">{value}</span>
     </div>
@@ -731,7 +814,7 @@ function Param({ label, value }: { label: string; value: string }) {
 }
 
 function ToolButton({ icon, active = false }: { icon: ReactNode; active?: boolean }) {
-  return <button className={`grid size-10 place-items-center rounded-xl transition duration-200 ${active ? "bg-white text-zinc-950" : "text-white/70 hover:bg-white/10 hover:text-white"}`}>{icon}</button>;
+  return <button className={`grid size-9 place-items-center rounded-lg transition duration-200 ${active ? "bg-white text-zinc-950" : "text-white/70 hover:bg-white/10 hover:text-white"}`}>{icon}</button>;
 }
 
 function WorkflowNodeMenu({
@@ -745,46 +828,62 @@ function WorkflowNodeMenu({
   onClose: () => void;
   onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
 }) {
+  const [query, setQuery] = useState("");
+  const visibleTemplates = workflowNodeTemplates.filter((template) =>
+    `${template.label} ${template.subtitle} ${template.menuHint}`.toLowerCase().includes(query.trim().toLowerCase())
+  );
+
   return (
     <div
-      className="absolute z-50 w-[356px] overflow-hidden rounded-[26px] border border-white/10 bg-[#242426]/96 shadow-[0_24px_80px_rgba(0,0,0,0.46)] backdrop-blur-2xl"
+      className="absolute z-50 w-[292px] overflow-hidden rounded-[18px] border border-zinc-200/70 bg-white/96 text-zinc-900 shadow-[0_18px_48px_rgba(31,35,40,0.16)] backdrop-blur-xl"
       data-menu
       style={position ? { left: position.x, top: position.y } : { left: 98, top: "30%" }}
     >
-      <div className="border-b border-white/8 px-4 py-3">
+      <div className="border-b border-zinc-100 px-3 py-3">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="text-sm font-black">添加节点</div>
-            <p className="mt-1 text-xs text-white/42">{anchorLabel ? `基于 ${anchorLabel} 插入` : "从空白处插入，或先选中一个节点。"}</p>
+            <p className="mt-1 text-xs text-zinc-500">{anchorLabel ? `基于 ${anchorLabel} 插入` : "双击画布或点 + 添加"}</p>
           </div>
-          <button className="grid size-9 place-items-center rounded-full bg-white/8 text-white/72 transition hover:bg-white/12" onClick={onClose}>
+          <button className="grid size-8 place-items-center rounded-full bg-zinc-100 text-zinc-500 transition hover:bg-zinc-200" onClick={onClose}>
             <X className="size-4" />
           </button>
         </div>
+        <input
+          className="mt-3 h-9 w-full rounded-full border border-zinc-200 bg-zinc-50 px-3 text-xs font-medium text-zinc-800 outline-none placeholder:text-zinc-400 focus:border-violet-300 focus:bg-white"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索节点 / 功能"
+        />
       </div>
 
-      <div className="max-h-[470px] space-y-1 overflow-auto p-3">
-        {workflowNodeTemplates.map((template) => {
+      <div className="max-h-[340px] space-y-1 overflow-auto p-2">
+        {visibleTemplates.map((template) => {
           const Icon = getTemplateIcon(template.kind);
           return (
             <button
               key={template.kind}
               onClick={() => onPick(template.kind)}
-              className="group flex w-full items-center gap-3 rounded-[18px] px-2.5 py-2.5 text-left transition duration-200 hover:bg-white/8"
+              className="group flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition duration-150 hover:bg-zinc-50"
             >
-              <span className={`relative size-12 overflow-hidden rounded-[16px] ${getTemplateSwatch(template.kind)}`}>
-                <span className="absolute inset-0 grid place-items-center bg-black/20">
-                  <Icon className="size-5" />
+              <span className={`relative size-9 overflow-hidden rounded-[12px] ${getTemplateSwatch(template.kind)}`}>
+                <span className="absolute inset-0 grid place-items-center bg-white/12">
+                  <Icon className="size-4" />
                 </span>
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-sm font-black text-white">{template.label}</span>
-                <span className="mt-0.5 block truncate text-xs text-white/46">{template.menuHint}</span>
+                <span className="block text-[13px] font-black text-zinc-900">{template.label}</span>
+                <span className="mt-0.5 block truncate text-xs text-zinc-500">{template.menuHint}</span>
               </span>
-              <Plus className="size-4 text-white/28 transition group-hover:text-white" />
+              <Plus className="size-3.5 text-zinc-300 transition group-hover:text-zinc-700" />
             </button>
           );
         })}
+        {visibleTemplates.length === 0 ? (
+          <div className="rounded-[14px] bg-zinc-50 px-3 py-4 text-center text-xs text-zinc-400">
+            没找到节点。
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -797,6 +896,7 @@ function WorkflowNodeCard({
   onSelect,
   onOpenAdd,
   onPortClick,
+  onPortPointerDown,
   onDragStart,
 }: {
   node: WorkflowNode;
@@ -805,16 +905,18 @@ function WorkflowNodeCard({
   onSelect: () => void;
   onOpenAdd: () => void;
   onPortClick: (side: WorkflowPortSide) => void;
+  onPortPointerDown: (side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
   onDragStart: (event: React.PointerEvent<HTMLElement>) => void;
 }) {
   const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
   if (!template) return null;
 
   const meta = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">];
+  const busy = node.status === "generating";
 
   return (
     <article
-      className={`absolute z-10 flex h-full cursor-grab select-none flex-col overflow-hidden rounded-[28px] border p-4 text-left shadow-[0_24px_68px_rgba(0,0,0,0.34)] backdrop-blur-xl transition duration-200 hover:-translate-y-1 active:cursor-grabbing ${selected ? meta.selected : meta.shell}`}
+      className={`absolute z-10 flex cursor-grab select-none flex-col overflow-visible rounded-[12px] border bg-white/94 p-1.5 text-left shadow-[0_8px_20px_rgba(31,35,40,0.10)] backdrop-blur-sm transition duration-150 hover:-translate-y-0.5 hover:shadow-[0_12px_26px_rgba(31,35,40,0.13)] active:cursor-grabbing ${selected ? meta.selected : meta.shell}`}
       style={{ left: node.box.x, top: node.box.y, width: node.box.width, height: node.box.height }}
       data-node-card
       role="button"
@@ -829,51 +931,38 @@ function WorkflowNodeCard({
         }
       }}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 gap-3">
-          <span className={`grid size-10 shrink-0 place-items-center rounded-[15px] ${meta.port} text-white`}>
-            <meta.icon className="size-5 text-white" />
+      <div className="mb-1 flex items-center justify-between gap-1.5 px-0.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className={`grid size-4 shrink-0 place-items-center rounded-[5px] ${meta.port} text-white`}>
+            <meta.icon className="size-2.5 text-white" />
           </span>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <div className="truncate text-[19px] font-black tracking-[-0.05em] text-white">{node.title}</div>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-black ${getStatusChipClass(node.status)}`}>{node.status}</span>
-            </div>
-            <div className="mt-1 truncate text-xs font-semibold text-white/44">{node.subtitle}</div>
-          </div>
+          <div className="truncate text-[11px] font-semibold leading-4 text-zinc-700">{node.title}</div>
         </div>
         <button
-          className="grid size-8 shrink-0 place-items-center rounded-full bg-white/8 text-white/72 transition hover:bg-white/12"
+          className="grid size-5 shrink-0 place-items-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700"
           onClick={(event) => {
             event.stopPropagation();
             onOpenAdd();
           }}
           aria-label={`给 ${node.title} 添加后续节点`}
         >
-          <Plus className="size-4" />
+          <Plus className="size-3.5" />
         </button>
       </div>
 
-      <p className="mt-3 line-clamp-2 text-sm leading-6 text-white/70">{node.summary}</p>
-
-      <div className="mt-3 flex-1 min-h-0">{renderPreview(node, meta.preview)}</div>
-
-      <div className="mt-3 flex flex-wrap gap-1.5">
-        {node.tags.map((tag) => (
-          <span key={tag} className={`rounded-full border px-2 py-0.5 text-[11px] font-black ${meta.badge}`}>
-            {tag}
-          </span>
-        ))}
+      <div className="min-h-0 flex-1 overflow-hidden rounded-[9px] border border-zinc-100 bg-zinc-50">
+        {renderMiniPreview(node, meta.preview)}
       </div>
 
-      <div className="mt-3 flex items-center justify-between text-[11px] text-white/42">
-        <span>{node.kind === "script" ? "允许多入" : "左进右出"}</span>
-        <span>{connectionDraft?.nodeId === node.id ? "连线中" : "点击节点选中"}</span>
+      <div className="mt-1 flex items-center justify-between px-0.5 text-[9px] leading-3 text-zinc-400">
+        <span>{busy ? "生成中" : getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
+        <span>{connectionDraft?.nodeId === node.id ? "连线中" : node.metrics[0]?.value ?? ""}</span>
       </div>
 
       <PortButton
         side="input"
         active={connectionDraft?.nodeId === node.id && connectionDraft.side === "input"}
+        onPointerDown={(event) => onPortPointerDown("input", event)}
         onClick={(event) => {
           event.stopPropagation();
           onPortClick("input");
@@ -882,6 +971,7 @@ function WorkflowNodeCard({
       <PortButton
         side="output"
         active={connectionDraft?.nodeId === node.id && connectionDraft.side === "output"}
+        onPointerDown={(event) => onPortPointerDown("output", event)}
         onClick={(event) => {
           event.stopPropagation();
           onPortClick("output");
@@ -894,10 +984,12 @@ function WorkflowNodeCard({
 function PortButton({
   side,
   active,
+  onPointerDown,
   onClick,
 }: {
   side: WorkflowPortSide;
   active: boolean;
+  onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const isInput = side === "input";
@@ -905,18 +997,19 @@ function PortButton({
   return (
     <button
       type="button"
-      className={`absolute top-1/2 z-20 grid size-8 -translate-y-1/2 place-items-center rounded-full border transition duration-200 ${
-        isInput ? "left-3" : "right-3"
+      className={`absolute top-1/2 z-20 grid size-5 -translate-y-1/2 place-items-center rounded-full border transition duration-150 ${
+        isInput ? "-left-2.5" : "-right-2.5"
       } ${
         active
-          ? "border-cyan-300 bg-cyan-300 text-zinc-950 shadow-[0_0_0_6px_rgba(34,211,238,0.14)]"
-          : "border-white/10 bg-[#0f1114] text-white/66 hover:border-white/20 hover:bg-white/10 hover:text-white"
+          ? "border-violet-500 bg-violet-500 text-white shadow-[0_0_0_5px_rgba(124,58,237,0.14)]"
+          : "border-zinc-200 bg-white text-zinc-400 shadow-sm hover:border-violet-300 hover:text-violet-600"
       }`}
       aria-label={isInput ? "连接输入口" : "连接输出口"}
       title={isInput ? "输入口" : "输出口"}
+      onPointerDown={onPointerDown}
       onClick={onClick}
     >
-      <span className={`size-2 rounded-full ${active ? "bg-zinc-950" : "bg-white/75"}`} />
+      <span className={`size-1.5 rounded-full ${active ? "bg-white" : "bg-zinc-400"}`} />
     </button>
   );
 }
@@ -925,11 +1018,13 @@ function WorkflowEdgeLayer({
   edges,
   nodesById,
   selectedEdgeId,
+  selectedNodeId,
   onSelectEdge,
 }: {
   edges: WorkflowEdge[];
   nodesById: Map<WorkflowNodeId, WorkflowNode>;
   selectedEdgeId: WorkflowEdgeId | null;
+  selectedNodeId: WorkflowNodeId | null;
   onSelectEdge: (edgeId: WorkflowEdgeId) => void;
 }) {
   return (
@@ -941,7 +1036,7 @@ function WorkflowEdgeLayer({
 
         const sourcePoint = getPortPoint(source, "output");
         const targetPoint = getPortPoint(target, "input");
-        const selected = selectedEdgeId === edge.id;
+        const selected = selectedEdgeId === edge.id || selectedNodeId === edge.source.nodeId || selectedNodeId === edge.target.nodeId;
         const theme = edgeKindMeta[edge.kind];
 
         return (
@@ -950,11 +1045,11 @@ function WorkflowEdgeLayer({
             <path
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
-              stroke={theme.stroke}
-              strokeWidth={selected ? 3.8 : 2.4}
+              stroke={selected ? "rgba(124,58,237,0.86)" : theme.stroke}
+              strokeWidth={selected ? 2.6 : 1.2}
               strokeLinecap="round"
-              strokeDasharray={selected ? "0" : "5 8"}
-              style={{ filter: "drop-shadow(0 0 12px rgba(255,255,255,0.08))" }}
+              strokeDasharray={selected ? "9 8" : "0"}
+              opacity={selected ? 0.95 : 0.52}
             />
           </g>
         );
@@ -964,196 +1059,212 @@ function WorkflowEdgeLayer({
 }
 
 function WorkflowInspectorDock({
+  workflow,
   selectedNode,
   selectedEdge,
-  selectedTemplate,
   selectedConnections,
   workflowJson,
   workflowJsonOpen,
+  inspectorTab,
+  onChangeTab,
   onToggleJson,
   onCopyJson,
   onClearSelection,
   onDeleteSelection,
   onReconnectSelectedEdge,
-  onOpenAdd,
-  onPerformAction,
+  onGenerateCandidates,
+  onQuickAccept,
   getNodeTitle,
   statusLine,
 }: {
+  workflow: WorkflowDocument;
   selectedNode?: WorkflowNode;
   selectedEdge?: WorkflowEdge;
-  selectedTemplate?: ReturnType<typeof getWorkflowNodeTemplate>;
   selectedConnections: { incoming: WorkflowEdge[]; outgoing: WorkflowEdge[] } | null;
   workflowJson: string;
   workflowJsonOpen: boolean;
+  inspectorTab: InspectorTab;
+  onChangeTab: (tab: InspectorTab) => void;
   onToggleJson: () => void;
   onCopyJson: () => void;
   onClearSelection: () => void;
   onDeleteSelection: () => boolean;
   onReconnectSelectedEdge: () => void;
-  onOpenAdd: () => void;
-  onPerformAction: (nodeId: WorkflowNodeId, action: WorkflowAction) => void;
+  onGenerateCandidates: () => void;
+  onQuickAccept: () => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
   statusLine: string;
 }) {
-  return (
-    <aside className="absolute right-5 top-5 z-30 hidden h-[calc(100vh-126px)] w-[372px] overflow-hidden rounded-[28px] border border-white/10 bg-[#17181a]/96 shadow-[0_28px_86px_rgba(0,0,0,0.46)] backdrop-blur-2xl xl:block">
-      <div className="border-b border-white/8 p-5">
-        <div className="flex items-center justify-between">
+  const selectedLabel = selectedNode
+    ? getCompactNodeLabel(selectedNode.kind as Exclude<WorkflowNodeKind, "start" | "end">)
+    : selectedEdge
+      ? `连线 · ${describeWorkflowEdgeKind(selectedEdge.kind)}`
+      : "未选中任何节点";
+
+  const referenceAssets = useMemo(() => collectInspectorAssets(workflow, selectedNode, selectedConnections), [workflow, selectedNode, selectedConnections]);
+
+  if (!selectedNode && !selectedEdge) {
+    return (
+      <div className="absolute bottom-7 right-7 z-30 hidden items-center gap-3 rounded-full border border-white/80 bg-white/88 px-5 py-3 text-sm font-black text-zinc-800 shadow-[0_12px_34px_rgba(31,35,40,0.12)] backdrop-blur-xl xl:flex">
+        确认角色和场景后，进入分镜脚本生成
+        <MoveRight className="size-4" />
+      </div>
+    );
+  }
+
+  if (selectedEdge) {
+    return (
+      <aside className="absolute left-[31vw] right-5 top-[188px] z-30 hidden overflow-hidden rounded-[28px] border border-white/80 bg-white/94 text-zinc-900 shadow-[0_18px_50px_rgba(31,35,40,0.13)] backdrop-blur-2xl xl:block">
+        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4">
           <div>
-            <h2 className="flex items-center gap-2 text-xl font-black tracking-[-0.05em]">
-              <Maximize2 className="size-4 text-white/46" />
-              Inspector
-            </h2>
-            <p className="mt-1 text-xs text-white/46">节点 / 连线 / JSON 一起看。</p>
+            <div className="text-sm font-black">连线 · {describeWorkflowEdgeKind(selectedEdge.kind)}</div>
+            <p className="mt-1 text-xs text-zinc-500">{selectedEdge.note}</p>
           </div>
-          <button className="grid size-9 place-items-center rounded-full bg-white/8 text-white/72 transition hover:bg-white/12" onClick={onClearSelection}>
+          <button className="grid size-9 place-items-center rounded-full bg-zinc-100 text-zinc-500 transition hover:bg-zinc-200" onClick={onClearSelection}>
+            <X className="size-4" />
+          </button>
+        </div>
+        <div className="grid grid-cols-[1fr_1fr_auto_auto] gap-2 p-4 text-sm">
+          <DrawerParam label="源节点" value={`${getNodeTitle(selectedEdge.source.nodeId)} · output`} />
+          <DrawerParam label="目标节点" value={`${getNodeTitle(selectedEdge.target.nodeId)} · input`} />
+          <button className="rounded-full bg-zinc-950 px-4 font-black text-white" onClick={onReconnectSelectedEdge}>重连</button>
+          <button className="rounded-full border border-zinc-200 px-4 font-black text-zinc-700" onClick={onDeleteSelection}>删除</button>
+        </div>
+      </aside>
+    );
+  }
+
+  if (!selectedNode) return null;
+
+  const mainText = selectedNode.detail || selectedNode.summary || workflow.prompt;
+  const thumbAssets = referenceAssets.length > 0 ? referenceAssets : collectInspectorAssets(workflow, selectedNode, selectedConnections);
+
+  return (
+    <aside className="absolute left-[31vw] right-5 top-[188px] z-30 hidden overflow-hidden rounded-[28px] border border-white/80 bg-white/94 text-zinc-900 shadow-[0_18px_50px_rgba(31,35,40,0.13)] backdrop-blur-2xl xl:block">
+      <div className="px-5 pt-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 gap-2 overflow-hidden">
+            {thumbAssets.slice(0, 7).map((asset, index) => (
+              <div key={`${asset.src}-${index}`} className="relative size-11 shrink-0 overflow-hidden rounded-[12px] border border-zinc-200 bg-zinc-100">
+                <img src={asset.src} alt="" className="size-full object-cover" />
+                {index > 0 ? <span className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-black/45 text-[10px] text-white">×</span> : null}
+              </div>
+            ))}
+          </div>
+          <button className="grid size-8 shrink-0 place-items-center rounded-full bg-zinc-100 text-zinc-500 transition hover:bg-zinc-200" onClick={onClearSelection} aria-label="关闭参数抽屉">
             <X className="size-4" />
           </button>
         </div>
       </div>
 
-      <div className="h-[calc(100%-164px)] overflow-y-auto p-5">
-        {selectedNode ? (
-          <div className="space-y-4">
-            <div className="rounded-[24px] border border-white/8 bg-white/[0.035] p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className={`grid size-10 shrink-0 place-items-center rounded-[16px] ${nodeKindMeta[selectedNode.kind as Exclude<WorkflowNodeKind, "start" | "end">].port} text-white`}>
-                      {(() => {
-                        const Icon = nodeKindMeta[selectedNode.kind as Exclude<WorkflowNodeKind, "start" | "end">].icon;
-                        return <Icon className="size-5" />;
-                      })()}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="truncate text-lg font-black tracking-[-0.04em] text-white">{selectedNode.title}</div>
-                      <div className="truncate text-xs text-white/46">{selectedNode.subtitle}</div>
-                    </div>
-                  </div>
-                  <p className="mt-3 text-sm leading-6 text-white/70">{selectedNode.detail}</p>
-                </div>
-                <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${getStatusChipClass(selectedNode.status)}`}>{selectedNode.status}</span>
-              </div>
+      <div className="max-h-[136px] overflow-auto px-5 py-4 text-[14px] leading-7 text-zinc-800">
+        <p className="font-semibold">【{selectedNode.title}】</p>
+        <p className="mt-1 whitespace-pre-line">{mainText}</p>
+      </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-2">
-                <InfoPill label="输入" value={selectedConnections?.incoming.length ?? 0} />
-                <InfoPill label="输出" value={selectedConnections?.outgoing.length ?? 0} />
-              </div>
+      <div className="flex items-center gap-2 border-t border-zinc-100 px-5 py-3 text-sm text-zinc-700">
+        <button className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-zinc-100" onClick={onToggleJson} title="展开 workflow JSON">
+          <Plus className="size-5" />
+        </button>
+        <DrawerChip active>{selectedNode.kind === "video" ? "2.0 VIP" : "Seedance 2.0"}</DrawerChip>
+        <DrawerChip>21:9（电影）</DrawerChip>
+        <DrawerChip>{selectedNode.config.targetSeconds ? `${selectedNode.config.targetSeconds}s` : "14s"}</DrawerChip>
+        <DrawerChip>720P</DrawerChip>
+        <DrawerChip>美式复古好莱坞</DrawerChip>
+        <DrawerChip>@</DrawerChip>
+        <DrawerChip>全参考</DrawerChip>
+        <DrawerChip>运镜</DrawerChip>
+        <button className="grid size-9 place-items-center rounded-full hover:bg-zinc-100" onClick={onCopyJson} title="复制 workflow JSON">
+          <Copy className="size-4" />
+        </button>
+        <button className="ml-auto inline-flex h-9 items-center gap-2 rounded-full bg-zinc-950 px-4 text-sm font-black text-white shadow-sm transition hover:bg-zinc-800" onClick={onGenerateCandidates}>
+          <Sparkles className="size-4" /> {selectedNode.kind === "video" ? "生成" : "生成候选"}
+        </button>
+        <button className="grid size-10 shrink-0 place-items-center rounded-full bg-zinc-950 text-white transition hover:bg-zinc-800" onClick={onQuickAccept} aria-label="快速采用">
+          <MoveRight className="size-4" />
+        </button>
+      </div>
 
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                {selectedNode.tags.map((tag) => (
-                  <span key={tag} className="rounded-full border border-white/8 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-white/64">
-                    {tag}
-                  </span>
-                ))}
-              </div>
-            </div>
+      {workflowJsonOpen ? (
+        <pre className="mx-5 mb-4 max-h-[160px] overflow-auto rounded-[16px] border border-zinc-200 bg-zinc-50 p-3 text-[10px] leading-5 text-zinc-600">
+          {workflowJson}
+        </pre>
+      ) : null}
 
-            {selectedTemplate ? (
-              <div className="space-y-3 rounded-[24px] border border-white/8 bg-white/[0.035] p-4">
-                <div className="text-sm font-black text-white">节点动作</div>
-                <div className="flex flex-wrap gap-2">
-                  {selectedNode.actions.map((action) => (
-                    <button key={action.id} className={`inline-flex items-center gap-2 rounded-full px-3 py-2 text-xs font-black transition ${getActionButtonClass(action.kind)}`} onClick={() => onPerformAction(selectedNode.id, action)}>
-                      {action.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="grid gap-2 md:grid-cols-2">
-                  {selectedNode.metrics.map((metric) => (
-                    <InfoRow key={metric.label} label={metric.label} value={metric.value} />
-                  ))}
-                </div>
-              </div>
-            ) : null}
-
-            <div className="space-y-3 rounded-[24px] border border-white/8 bg-white/[0.035] p-4">
-              <div className="flex items-center justify-between">
-                <div className="text-sm font-black text-white">节点参数</div>
-                <button className="inline-flex items-center gap-1 rounded-full bg-white/8 px-3 py-1.5 text-xs font-black text-white/72 transition hover:bg-white/12" onClick={onOpenAdd}>
-                  <Plus className="size-3.5" /> 从此加节点
-                </button>
-              </div>
-              <pre className="max-h-56 overflow-auto rounded-[18px] border border-white/8 bg-black/20 p-3 text-xs leading-6 text-white/70">
-                {JSON.stringify(selectedNode.config, null, 2)}
-              </pre>
-              <div className="flex gap-2">
-                <button className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-white text-sm font-black text-zinc-950 transition hover:bg-zinc-100" onClick={() => onPerformAction(selectedNode.id, { id: "duplicate", label: "复制", hint: "", kind: "primary" } as WorkflowAction)}>
-                  <Copy className="size-4" /> 复制节点
-                </button>
-                <button className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/8 text-sm font-black text-white transition hover:bg-white/12" onClick={onDeleteSelection}>
-                  <Trash2 className="size-4" /> 删除节点
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : selectedEdge ? (
-          <div className="space-y-4">
-            <div className="rounded-[24px] border border-white/8 bg-white/[0.035] p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-sm font-black text-white">连线 · {describeWorkflowEdgeKind(selectedEdge.kind)}</div>
-                  <p className="mt-1 text-xs leading-5 text-white/42">{selectedEdge.note}</p>
-                </div>
-                <span className={`rounded-full px-2.5 py-1 text-[11px] font-black ${edgeKindMeta[selectedEdge.kind].badge}`}>{selectedEdge.label}</span>
-              </div>
-              <div className="mt-4 space-y-2 rounded-[20px] border border-white/8 bg-black/20 p-3 text-sm text-white/74">
-                <InfoRow label="源节点" value={`${getNodeTitle(selectedEdge.source.nodeId)} · output`} />
-                <InfoRow label="目标节点" value={`${getNodeTitle(selectedEdge.target.nodeId)} · input`} />
-              </div>
-              <div className="mt-4 flex gap-2">
-                <button className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-white text-sm font-black text-zinc-950 transition hover:bg-zinc-100" onClick={onReconnectSelectedEdge}>
-                  <MoveRight className="size-4" /> 重连
-                </button>
-                <button className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/8 text-sm font-black text-white transition hover:bg-white/12" onClick={onDeleteSelection}>
-                  <Trash2 className="size-4" /> 删除连线
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            <div className="rounded-[24px] border border-white/8 bg-white/[0.035] p-4">
-              <div className="text-sm font-black text-white">未选中任何节点</div>
-              <p className="mt-2 text-sm leading-6 text-white/64">点节点选中，点边查看连线，点端口连接。右侧 JSON 区会随 workflow 变化实时更新。</p>
-            </div>
-            <div className="rounded-[24px] border border-white/8 bg-white/[0.035] p-4">
-              <div className="text-sm font-black text-white">当前草稿</div>
-              <p className="mt-2 text-sm leading-6 text-white/64">{statusLine}</p>
-              <div className="mt-4 rounded-[20px] bg-cyan-300/10 p-3 text-xs leading-5 text-cyan-100">{canvasHelp}</div>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-5 space-y-3 rounded-[24px] border border-white/8 bg-white/[0.035] p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <div className="text-sm font-black text-white">workflow JSON</div>
-              <p className="mt-1 text-xs leading-5 text-white/42">隐藏锚点也会保留在 schema 中。</p>
-            </div>
-            <div className="flex gap-2">
-              <button className="inline-flex h-9 items-center gap-2 rounded-full bg-white/8 px-3 text-xs font-black text-white transition hover:bg-white/12" onClick={onCopyJson}>
-                <Copy className="size-3.5" /> 复制
-              </button>
-              <button className="grid size-9 place-items-center rounded-full bg-white/8 text-white/72 transition hover:bg-white/12" onClick={onToggleJson}>
-                <ChevronDown className={`size-4 transition ${workflowJsonOpen ? "rotate-180" : ""}`} />
-              </button>
-            </div>
-          </div>
-          {workflowJsonOpen ? (
-            <pre className="max-h-[360px] overflow-auto rounded-[18px] border border-white/8 bg-black/24 p-3 text-[11px] leading-5 text-white/72">
-              {workflowJson}
-            </pre>
-          ) : null}
-        </div>
+      <div className="sr-only" aria-live="polite">{inspectorTab} · {selectedLabel} · {statusLine}</div>
+      <div className="hidden">
+        {tabs.map((tab) => (
+          <button key={tab} onClick={() => onChangeTab(tab)}>{tab}</button>
+        ))}
       </div>
     </aside>
   );
 }
 
+function DrawerParam({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-2xl bg-zinc-50 px-3 py-2">
+      <div className="text-[11px] text-zinc-400">{label}</div>
+      <div className="mt-0.5 truncate text-sm font-black text-zinc-800">{value}</div>
+    </div>
+  );
+}
+
+function DrawerChip({ children, active = false }: { children: ReactNode; active?: boolean }) {
+  return (
+    <span className={`inline-flex h-9 shrink-0 items-center rounded-full px-3 text-xs font-semibold ${active ? "bg-zinc-100 text-zinc-900" : "text-zinc-600 hover:bg-zinc-100"}`}>
+      {children}
+    </span>
+  );
+}
+
+function collectInspectorAssets(
+  workflow: WorkflowDocument,
+  selectedNode?: WorkflowNode,
+  selectedConnections?: { incoming: WorkflowEdge[]; outgoing: WorkflowEdge[] } | null
+) {
+  const assets: InspectorAsset[] = [];
+  const seen = new Set<string>();
+
+  const pushAsset = (src?: string, title?: string, meta?: string) => {
+    if (!src || seen.has(src)) {
+      return;
+    }
+
+    seen.add(src);
+    assets.push({
+      src,
+      title: title ?? "参考资产",
+      meta: meta ?? "",
+    });
+  };
+
+  pushAsset(selectedNode?.preview.assets?.[0], selectedNode?.title, selectedNode?.subtitle);
+
+  selectedConnections?.incoming.forEach((edge) => {
+    const sourceNode = getWorkflowNode(workflow, edge.source.nodeId);
+    pushAsset(sourceNode?.preview.assets?.[0], sourceNode?.title, sourceNode?.subtitle);
+  });
+
+  selectedConnections?.outgoing.forEach((edge) => {
+    const targetNode = getWorkflowNode(workflow, edge.target.nodeId);
+    pushAsset(targetNode?.preview.assets?.[0], targetNode?.title, targetNode?.subtitle);
+  });
+
+  const fallbackAssets: InspectorAsset[] = [
+    { src: "/_design-refs/xyq/cards/card-1.png", title: "角色参考", meta: "三视图" },
+    { src: "/_design-refs/xyq/cards/card-2.png", title: "视频候选", meta: "Seedance" },
+    { src: "/_design-refs/xyq/cards/card-3.png", title: "服装细节", meta: "参考图" },
+    { src: "/_design-refs/xyq/cards/card-4.png", title: "场景空间", meta: "天台" },
+  ];
+
+  fallbackAssets.forEach((asset) => pushAsset(asset.src, asset.title, asset.meta));
+
+  return assets.slice(0, 4);
+}
+
 function WorkflowToolButton({ icon, active = false, onClick }: { icon: ReactNode; active?: boolean; onClick: () => void }) {
-  return <button className={`grid size-10 place-items-center rounded-xl transition duration-200 ${active ? "bg-white text-zinc-950" : "text-white/70 hover:bg-white/10 hover:text-white"}`} onClick={onClick}>{icon}</button>;
+  return <button className={`grid size-9 place-items-center rounded-xl transition duration-150 ${active ? "bg-white text-zinc-950 shadow-sm ring-1 ring-zinc-200" : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950"}`} onClick={onClick}>{icon}</button>;
 }
 
 function InfoPill({ label, value }: { label: string; value: string | number }) {
@@ -1175,7 +1286,7 @@ function InfoRow({ label, value }: { label: string; value: string | number }) {
 }
 
 function getDefaultSelectedNodeId(workflow: WorkflowDocument) {
-  return workflow.nodes.find((node) => node.kind === "script")?.id ?? workflow.nodes.find((node) => isRenderableNode(node))?.id ?? null;
+  return workflow.nodes.find((node) => node.kind === "scene")?.id ?? workflow.nodes.find((node) => node.kind === "script")?.id ?? workflow.nodes.find((node) => isRenderableNode(node))?.id ?? null;
 }
 
 function findFallbackSelectedNodeId(workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) {
@@ -1188,6 +1299,23 @@ function getNodeTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
 
 function getNodeDisplayLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
   return nodeKindMeta[kind].label;
+}
+
+function getCompactNodeLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
+  switch (kind) {
+    case "character":
+      return "角色";
+    case "scene":
+      return "场景";
+    case "shot":
+      return "分镜";
+    case "image":
+      return "图片";
+    case "video":
+      return "视频";
+    case "script":
+      return "脚本";
+  }
 }
 
 function getTemplateIcon(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
@@ -1210,19 +1338,6 @@ function getTemplateSwatch(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
       return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#0f172a,#94a3b8)] text-slate-100";
     default:
       return "bg-white/10 text-white";
-  }
-}
-
-function getActionButtonClass(kind: WorkflowAction["kind"]) {
-  switch (kind) {
-    case "primary":
-      return "bg-white text-zinc-950 hover:bg-zinc-100";
-    case "secondary":
-      return "bg-white/8 text-white hover:bg-white/12";
-    case "ghost":
-      return "border border-white/12 bg-transparent text-white/70 hover:bg-white/8";
-    default:
-      return "bg-white/8 text-white";
   }
 }
 
@@ -1334,21 +1449,64 @@ function buildCurve(source: WorkflowPoint, target: WorkflowPoint) {
   return `M ${source.x} ${source.y} C ${source.x + curve * direction} ${source.y}, ${target.x - curve * direction} ${target.y}, ${target.x} ${target.y}`;
 }
 
+function renderMiniPreview(node: WorkflowNode, previewTone: string) {
+  const assets = node.preview.assets ?? [];
+  const primaryAsset = assets[0];
+
+  if (node.preview.kind === "image-grid") {
+    return (
+      <div className="grid size-full grid-cols-3 gap-1 bg-white p-1">
+        {assets.slice(0, 3).map((src) => (
+          <img key={src} src={src} alt="" className="size-full min-w-0 rounded-[7px] object-cover" />
+        ))}
+      </div>
+    );
+  }
+
+  if (node.preview.kind === "image" || node.preview.kind === "stack") {
+    return primaryAsset ? (
+      <img src={primaryAsset} alt="" className="size-full object-cover" />
+    ) : (
+      <div className={`grid size-full place-items-center bg-gradient-to-br ${previewTone} text-[10px] font-semibold text-zinc-400`}>
+        上传参考
+      </div>
+    );
+  }
+
+  if (node.preview.kind === "video") {
+    return (
+      <div className="relative size-full overflow-hidden">
+        <img src={primaryAsset ?? ""} alt="" className="size-full object-cover" />
+        <span className="absolute inset-0 grid place-items-center bg-black/12 text-white">
+          <Film className="size-5 drop-shadow" />
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2`}>
+      <p className="line-clamp-3 text-[10px] leading-4 text-zinc-600">{node.preview.text ?? node.summary}</p>
+      <span className="text-[9px] font-black uppercase tracking-[0.14em] text-zinc-400">{node.preview.caption}</span>
+    </div>
+  );
+}
+
 function renderPreview(node: WorkflowNode, previewTone: string) {
   switch (node.preview.kind) {
     case "image-grid":
       return (
-        <div className={`grid h-full grid-cols-3 gap-1.5 rounded-[20px] bg-gradient-to-br ${previewTone} p-2`}>
+        <div className={`grid h-full grid-cols-3 gap-1 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
           {node.preview.assets?.slice(0, 3).map((src, index) => (
-            <img key={src} src={src} alt="" className={`h-full w-full rounded-[14px] object-cover ${index === 1 ? "object-[45%_50%]" : ""}`} />
+            <img key={src} src={src} alt="" className={`h-full w-full rounded-[12px] object-cover ${index === 1 ? "object-[45%_50%]" : ""}`} />
           ))}
         </div>
       );
     case "image":
       return (
-        <div className={`flex h-full flex-col overflow-hidden rounded-[20px] border border-white/8 bg-gradient-to-br ${previewTone}`}>
-          <img src={node.preview.assets?.[0] ?? ""} alt="" className="h-[150px] w-full object-cover opacity-80 saturate-125" />
-          <div className="flex-1 p-3 text-xs text-white/72">
+        <div className={`flex h-full flex-col overflow-hidden rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone}`}>
+          <img src={node.preview.assets?.[0] ?? ""} alt="" className="h-[128px] w-full object-cover opacity-80 saturate-125" />
+          <div className="flex-1 p-2.5 text-xs text-white/72">
             <div className="font-black text-white">{node.preview.caption}</div>
             <div className="mt-1 leading-5">场景卡用于锁定空间方向与主光源。</div>
           </div>
@@ -1356,27 +1514,27 @@ function renderPreview(node: WorkflowNode, previewTone: string) {
       );
     case "text":
       return (
-        <div className={`flex h-full flex-col justify-between rounded-[20px] border border-white/8 bg-gradient-to-br ${previewTone} p-3`}>
-          <div className="rounded-[16px] bg-black/24 p-3 text-sm leading-6 text-white/76">{node.preview.text}</div>
-          <div className="mt-3 text-[11px] font-black uppercase tracking-[0.18em] text-white/42">{node.preview.caption}</div>
+        <div className={`flex h-full flex-col justify-between rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone} p-2.5`}>
+          <div className="rounded-[14px] bg-black/24 p-2.5 text-[13px] leading-5 text-white/76">{node.preview.text}</div>
+          <div className="mt-2 text-[10px] font-black uppercase tracking-[0.18em] text-white/42">{node.preview.caption}</div>
         </div>
       );
     case "video":
       return (
-        <div className={`grid h-full grid-cols-[1.2fr_0.8fr] gap-2 rounded-[20px] bg-gradient-to-br ${previewTone} p-2`}>
-          <div className="relative overflow-hidden rounded-[16px] bg-black/30">
+        <div className={`grid h-full grid-cols-[1.1fr_0.9fr] gap-1.5 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
+          <div className="relative overflow-hidden rounded-[14px] bg-black/30">
             <img src={node.preview.assets?.[0] ?? ""} alt="" className="size-full object-cover opacity-80" />
             <div className="absolute inset-0 grid place-items-center bg-black/20 text-white/84">
-              <Film className="size-10" />
+              <Film className="size-8" />
             </div>
           </div>
-          <div className="grid gap-2">
-            <img src={node.preview.assets?.[1] ?? node.preview.assets?.[0] ?? ""} alt="" className="h-full min-h-0 rounded-[16px] object-cover opacity-90" />
-            <div className="rounded-[16px] bg-white/10 p-2 text-[11px] font-black text-white/86">
+          <div className="grid gap-1.5">
+            <img src={node.preview.assets?.[1] ?? node.preview.assets?.[0] ?? ""} alt="" className="h-full min-h-0 rounded-[14px] object-cover opacity-90" />
+            <div className="rounded-[14px] bg-white/10 p-1.5 text-[10px] font-black text-white/86">
               {node.preview.caption}
-              <div className="mt-2 grid grid-cols-2 gap-1.5">
+              <div className="mt-1.5 grid grid-cols-2 gap-1">
                 {node.preview.scores?.map((score) => (
-                  <span key={score.label} className="rounded-full bg-white/10 px-2 py-1 text-center text-[10px]">
+                  <span key={score.label} className="rounded-full bg-white/10 px-1.5 py-0.5 text-center text-[9px]">
                     {score.label} {score.value}
                   </span>
                 ))}
@@ -1387,10 +1545,10 @@ function renderPreview(node: WorkflowNode, previewTone: string) {
       );
     case "stack":
       return (
-        <div className={`flex h-full items-center justify-center rounded-[20px] border border-dashed border-white/14 bg-gradient-to-br ${previewTone} p-3`}>
+        <div className={`flex h-full items-center justify-center rounded-[18px] border border-dashed border-white/14 bg-gradient-to-br ${previewTone} p-2.5`}>
           <div className="text-center">
-            <Upload className="mx-auto size-10 text-white/30" />
-            <div className="mt-3 text-sm font-black text-white/72">{node.preview.caption}</div>
+            <Upload className="mx-auto size-8 text-white/30" />
+            <div className="mt-2.5 text-[13px] font-black text-white/72">{node.preview.caption}</div>
             <div className="mt-1 text-xs leading-5 text-white/40">拖入参考图或上传</div>
           </div>
         </div>

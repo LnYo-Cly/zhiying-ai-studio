@@ -1,41 +1,14 @@
-# 对齐小云雀画布细节 - 进度
+# 进度
 
-## 状态：未开始
+## 状态：已完成
 
-`## 状态` 是受控机器字段，只能使用以下值之一：
+### [2026-07-06] - 小云雀画布细节对齐
 
-- `未开始`
-- `计划中`
-- `进行中`
-- `审查中`
-- `已阻塞`
-- `已完成`
-
-不要把 `计划审阅中`、`等待 coordinator pass`、`本地审查就绪` 等细粒度协作状态写入本字段。
-这些状态应记录到进度记录、残余或协调者交接中。
-
-## 进度记录
-
-证据使用 `type:path:summary` 格式。
-
-允许的 `type`：`command`, `diff`, `fixture`, `screenshot`, `review`, `report`。
-
-证据较长或数量较多时，不要粘贴全文；放入 `artifacts/INDEX.md` 并在这里引用 ID。
-
-### [YYYY-MM-DD HH:MM] - [阶段名称]
-
-- 做了什么：[具体操作]
-- 验证结果：[运行了什么检查，结果如何]
-- 下一步：[下一步动作]
-- 证据：[type:path:summary]
+- 做了什么：用 Chrome 抓取小云雀真实画布；把 `/create` 从深色 liblib 风格改为小云雀浅灰画布、小节点、左侧 folder/help 浮条、底部工具胶囊、白色 prompt 参数抽屉；选中节点时相关连线紫色虚线高亮；双击画布仍打开节点菜单。
+- 验证结果：`npm run build --prefix web` 通过；生产态 `http://localhost:3003/create?prompt=rain` 截图完成。
+- 证据：screenshot:.codex-artifacts/create-xyq-aligned.png:小云雀对齐后的 /create；command:npm run build --prefix web:构建通过；Chrome:xiaoyunque-canvas:确认真实画布样式和节点点击浮层。
 
 ## 残余
 
-- [遗留问题；如无写“无”]
-
-## 协调者交接（Coordinator，启用模块并行时填写）
-
-- Global sync status：pending-coordinator-pass / synced / n/a
-- Registry update needed：[module key, step, status, branch, updated / 不适用]
-- Harness Ledger update needed：[task plan path, review path, closeout status / 不适用]
-- 负责人：coordinator / 不适用
+- Liblib 真实创作画布当前被登录弹窗挡住；用户登录后再补实时节点菜单/画布交互。
+- 首页 `/` 和 `/studio` 尚未在本任务继续对齐。
