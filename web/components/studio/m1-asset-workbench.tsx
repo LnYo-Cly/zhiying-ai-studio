@@ -8,11 +8,16 @@ import {
   Copy,
   Database,
   Download,
+  ExternalLink,
   Film,
   Home,
+  Keyboard,
+  Pin,
+  RefreshCw,
   RotateCcw,
   Save,
   Sparkles,
+  WandSparkles,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -28,6 +33,7 @@ import {
   serializeAssetLibrary,
   type AssetLibrary,
   type CharacterCard,
+  type GenerationReferencePackage,
   type ReferenceImageAsset,
   type SceneCard,
   type StoryboardShot,
@@ -47,12 +53,96 @@ const persistenceCopy = {
 
 type PersistenceState = keyof typeof persistenceCopy;
 
+type QuickPickCandidate = {
+  id: string;
+  key: string;
+  title: string;
+  provider: "Auto" | "Seedance" | "Kling";
+  route: string;
+  motion: string;
+  framePlan: string;
+  keep: string;
+  risk: string;
+  durationSeconds: number;
+  consistencyScore: number;
+  continuityScore: number;
+  accent: string;
+  tailFrameLabel: string;
+};
+
+const quickPickBlueprints = [
+  {
+    title: "角色稳态优先",
+    provider: "Seedance",
+    route: "三视图强注入 · 冷色电影感",
+    motion: "中速推进到人物半身，雨丝和发梢高光保持克制。",
+    framePlan: "保留角色正脸锚点，动作幅度较小，适合锁定脸型。",
+    keep: "脸型 / 黑夹克 / 冷色轮廓光",
+    risk: "运动张力偏弱",
+    accent:
+      "bg-[radial-gradient(circle_at_30%_22%,rgba(255,255,255,0.86),transparent_12%),radial-gradient(circle_at_70%_34%,rgba(34,211,238,0.72),transparent_20%),linear-gradient(135deg,#0f172a,#2563eb_48%,#020617)]",
+    consistencyBase: 91,
+    continuityBase: 82,
+  },
+  {
+    title: "动作连续优先",
+    provider: "Kling",
+    route: "首尾帧参 · 护栏动作接镜",
+    motion: "从上镜尾帧的手部动作接入，轻微横移后落到旧钥匙特写。",
+    framePlan: "优先匹配上镜尾帧的手、护栏和雨夜反光。",
+    keep: "手部位置 / 护栏方向 / 积水反光",
+    risk: "脸部细节会短暂偏暗",
+    accent:
+      "bg-[radial-gradient(circle_at_62%_22%,rgba(167,243,208,0.92),transparent_14%),radial-gradient(circle_at_34%_56%,rgba(20,184,166,0.72),transparent_24%),linear-gradient(135deg,#064e3b,#0f172a_58%,#020617)]",
+    consistencyBase: 86,
+    continuityBase: 93,
+  },
+  {
+    title: "氛围张力优先",
+    provider: "Auto",
+    route: "Seedance / Kling 双路择优",
+    motion: "广告牌闪烁照亮人物侧脸，镜头俯冲后快速收束到表情。",
+    framePlan: "更强调戏剧化构图和雨夜悬疑氛围。",
+    keep: "天台空间 / 广告牌光源 / 警觉情绪",
+    risk: "角色服饰边缘需人工复核",
+    accent:
+      "bg-[radial-gradient(circle_at_28%_26%,rgba(240,171,252,0.9),transparent_16%),radial-gradient(circle_at_72%_44%,rgba(251,191,36,0.7),transparent_20%),linear-gradient(135deg,#4c1d95,#111827_56%,#020617)]",
+    consistencyBase: 84,
+    continuityBase: 86,
+  },
+] as const;
+
+const externalProductReferencePins = [
+  {
+    label: "即梦短剧 · 冷色雨夜运镜",
+    source: "现有产品样式参考",
+    uri: "external://product-reference/jimeng/vertical-rain-night",
+    role: "style",
+  },
+  {
+    label: "可灵样片 · 首尾帧接镜节奏",
+    source: "现有产品视频参考",
+    uri: "external://product-reference/kling/frame-continuity",
+    role: "video",
+  },
+  {
+    label: "聚合平台案例 · 多模型候选排布",
+    source: "现有产品 UX 参考",
+    uri: "external://product-reference/multi-model/candidate-layout",
+    role: "ux",
+  },
+] as const;
+
 export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibrary }) {
   const [library, setLibrary] = useState(() => initialLibrary);
   const [selectedShotId, setSelectedShotId] = useState<StoryboardShotId | null>(
     () => initialLibrary.storyboardShots[0]?.id ?? null
   );
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("seed");
+  const [quickPickRoundByShotId, setQuickPickRoundByShotId] = useState<Record<StoryboardShotId, number>>({});
+  const [selectedCandidateByShotId, setSelectedCandidateByShotId] = useState<Record<StoryboardShotId, string>>({});
+  const [acceptedCandidateByShotId, setAcceptedCandidateByShotId] = useState<Record<StoryboardShotId, string>>({});
+  const [quickPickNotice, setQuickPickNotice] = useState("M1 mock 候选已就绪：选中候选后可采用或重抽，不会请求 /v1/videos。");
 
   useEffect(() => {
     const storedLibrary = loadAssetLibrary(window.localStorage);
@@ -85,6 +175,18 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
     () => JSON.stringify(referencePackage, null, 2),
     [referencePackage]
   );
+  const activeQuickPickRound = activeShot ? quickPickRoundByShotId[activeShot.id] ?? 1 : 1;
+  const quickPickCandidates = useMemo(
+    () => (activeShot ? buildQuickPickCandidates(activeShot, activeQuickPickRound) : []),
+    [activeQuickPickRound, activeShot]
+  );
+  const selectedQuickPickCandidate =
+    quickPickCandidates.find(
+      (candidate) => activeShot && candidate.id === selectedCandidateByShotId[activeShot.id]
+    ) ??
+    quickPickCandidates[0] ??
+    null;
+  const acceptedQuickPickCandidateId = activeShot ? acceptedCandidateByShotId[activeShot.id] ?? null : null;
 
   function handleSave() {
     setLibrary(saveAssetLibrary(window.localStorage, library));
@@ -180,6 +282,108 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
     setSelectedShotId(nextShotId);
     setPersistenceState("edited");
   }
+
+  function selectQuickPickCandidate(candidateId: string) {
+    if (!activeShot) {
+      return;
+    }
+
+    setSelectedCandidateByShotId((current) => ({
+      ...current,
+      [activeShot.id]: candidateId,
+    }));
+  }
+
+  function acceptQuickPickCandidate(candidateId = selectedQuickPickCandidate?.id) {
+    if (!activeShot || !candidateId) {
+      return;
+    }
+
+    const candidate = quickPickCandidates.find((item) => item.id === candidateId) ?? selectedQuickPickCandidate;
+
+    setSelectedCandidateByShotId((current) => ({
+      ...current,
+      [activeShot.id]: candidateId,
+    }));
+    setAcceptedCandidateByShotId((current) => ({
+      ...current,
+      [activeShot.id]: candidateId,
+    }));
+    setQuickPickNotice(
+      `已采用 ${candidate?.key ?? "候选"} 作为 Shot ${activeShot.index
+        .toString()
+        .padStart(2, "0")} 的 mock 锁定结果；本轮仅记录 UI 状态。`
+    );
+  }
+
+  function rerollQuickPickCandidates() {
+    if (!activeShot) {
+      return;
+    }
+
+    const nextRound = activeQuickPickRound + 1;
+    const nextCandidates = buildQuickPickCandidates(activeShot, nextRound);
+    const nextSelectedCandidateId = nextCandidates[0]?.id;
+
+    setQuickPickRoundByShotId((current) => ({
+      ...current,
+      [activeShot.id]: nextRound,
+    }));
+    setSelectedCandidateByShotId((current) => ({
+      ...current,
+      ...(nextSelectedCandidateId ? { [activeShot.id]: nextSelectedCandidateId } : {}),
+    }));
+    setAcceptedCandidateByShotId((current) => {
+      const { [activeShot.id]: _removed, ...rest } = current;
+      return rest;
+    });
+    setQuickPickNotice(
+      `已为 Shot ${activeShot.index.toString().padStart(2, "0")} 重抽第 ${nextRound} 轮 mock 候选；真实生成队列待 G2/G3 接入。`
+    );
+  }
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      const target = event.target;
+      const targetElement = target instanceof HTMLElement ? target : null;
+      const isTyping =
+        targetElement?.tagName === "INPUT" ||
+        targetElement?.tagName === "TEXTAREA" ||
+        targetElement?.tagName === "SELECT" ||
+        targetElement?.isContentEditable;
+
+      if (isTyping || !activeShot) {
+        return;
+      }
+
+      const numericIndex = ["1", "2", "3"].indexOf(event.key);
+
+      if (numericIndex >= 0) {
+        const candidate = quickPickCandidates[numericIndex];
+
+        if (candidate) {
+          event.preventDefault();
+          selectQuickPickCandidate(candidate.id);
+        }
+
+        return;
+      }
+
+      if (event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        acceptQuickPickCandidate();
+        return;
+      }
+
+      if (event.key.toLowerCase() === "r") {
+        event.preventDefault();
+        rerollQuickPickCandidates();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  });
 
   async function handleCopyReferencePackage() {
     await navigator.clipboard.writeText(referencePackageJson);
@@ -278,6 +482,19 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
               onSelect={setSelectedShotId}
               onMove={moveShot}
               onDuplicate={duplicateShot}
+            />
+
+            <QuickPickResultDrawer
+              activeShot={activeShot}
+              referencePackage={referencePackage}
+              candidates={quickPickCandidates}
+              selectedCandidate={selectedQuickPickCandidate}
+              acceptedCandidateId={acceptedQuickPickCandidateId}
+              round={activeQuickPickRound}
+              notice={quickPickNotice}
+              onSelectCandidate={selectQuickPickCandidate}
+              onAcceptCandidate={acceptQuickPickCandidate}
+              onReroll={rerollQuickPickCandidates}
             />
 
             <Card className="rounded-[1.75rem] border-white/80 bg-white shadow-sm">
@@ -422,6 +639,317 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
         </div>
       </section>
     </main>
+  );
+}
+
+function QuickPickResultDrawer({
+  activeShot,
+  referencePackage,
+  candidates,
+  selectedCandidate,
+  acceptedCandidateId,
+  round,
+  notice,
+  onSelectCandidate,
+  onAcceptCandidate,
+  onReroll,
+}: {
+  activeShot?: StoryboardShot;
+  referencePackage: GenerationReferencePackage | null;
+  candidates: QuickPickCandidate[];
+  selectedCandidate: QuickPickCandidate | null;
+  acceptedCandidateId: string | null;
+  round: number;
+  notice: string;
+  onSelectCandidate: (candidateId: string) => void;
+  onAcceptCandidate: (candidateId?: string) => void;
+  onReroll: () => void;
+}) {
+  return (
+    <Card className="overflow-hidden rounded-[1.75rem] border-cyan-100 bg-white shadow-sm">
+      <CardHeader className="border-b border-cyan-100 bg-[radial-gradient(circle_at_14%_0%,rgba(34,211,238,0.2),transparent_34%),radial-gradient(circle_at_90%_18%,rgba(168,85,247,0.14),transparent_30%),linear-gradient(180deg,#ffffff,#f8fdff)]">
+        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base font-bold">
+              <WandSparkles className="size-4 text-cyan-600" />
+              M1 快选候选与结果抽屉
+            </CardTitle>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-600">
+              先用 mock 候选验证选片效率：候选卡旁固定角色 / 场景 / 风格 / 外部产品参考钉，并可一键对比上镜尾帧。
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Badge variant="outline" className="w-fit border-cyan-200 bg-cyan-50 text-cyan-800">
+              Round {round}
+            </Badge>
+            <Badge variant="outline" className="w-fit border-amber-200 bg-amber-50 text-amber-800">
+              mock only
+            </Badge>
+          </div>
+        </div>
+      </CardHeader>
+
+      <CardContent className="space-y-4 p-3 md:p-4">
+        {activeShot && selectedCandidate ? (
+          <>
+            <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+              <div className="grid gap-3 md:grid-cols-3">
+                {candidates.map((candidate, index) => (
+                  <QuickPickCandidateCard
+                    key={candidate.id}
+                    candidate={candidate}
+                    index={index}
+                    selected={candidate.id === selectedCandidate.id}
+                    accepted={candidate.id === acceptedCandidateId}
+                    onSelect={() => onSelectCandidate(candidate.id)}
+                  />
+                ))}
+              </div>
+
+              <div className="rounded-3xl border border-zinc-100 bg-zinc-50 p-3">
+                <div className={`relative min-h-40 overflow-hidden rounded-[1.35rem] ${selectedCandidate.accent}`}>
+                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/86 via-black/36 to-transparent p-4 text-white">
+                    <div className="text-xs font-black uppercase tracking-[0.2em] text-cyan-200">
+                      Candidate {selectedCandidate.key}
+                    </div>
+                    <div className="mt-1 text-lg font-black tracking-[-0.05em]">{selectedCandidate.title}</div>
+                    <p className="mt-1 text-xs leading-5 text-white/72">{selectedCandidate.motion}</p>
+                  </div>
+                </div>
+
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <ScorePill label="角色一致" value={selectedCandidate.consistencyScore} />
+                  <ScorePill label="连续性" value={selectedCandidate.continuityScore} />
+                </div>
+
+                <div className="mt-3 rounded-2xl bg-white p-3 text-xs leading-5 text-zinc-600">
+                  <div className="font-bold text-zinc-950">保留重点：{selectedCandidate.keep}</div>
+                  <div className="mt-1">复核风险：{selectedCandidate.risk}</div>
+                </div>
+
+                <div className="mt-3 flex gap-2">
+                  <Button
+                    type="button"
+                    className="h-10 flex-1 rounded-full bg-zinc-950 text-white hover:bg-zinc-800"
+                    onClick={() => onAcceptCandidate(selectedCandidate.id)}
+                  >
+                    <Check className="size-4" />
+                    采用 {selectedCandidate.key}
+                  </Button>
+                  <Button type="button" className="h-10 rounded-full" variant="outline" onClick={onReroll}>
+                    <RefreshCw className="size-4" />
+                    重抽
+                  </Button>
+                </div>
+
+                <div className="mt-3 flex items-start gap-2 rounded-2xl bg-cyan-50 p-3 text-xs leading-5 text-cyan-950">
+                  <Keyboard className="mt-0.5 size-4 shrink-0" />
+                  <span>键盘流：1/2/3 选候选，A 采用，R 重抽。{notice}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_340px]">
+              <ReferencePinDeck referencePackage={referencePackage} />
+              <TailFrameComparison referencePackage={referencePackage} candidate={selectedCandidate} />
+            </div>
+          </>
+        ) : (
+          <p className="rounded-3xl bg-zinc-50 p-4 text-sm text-zinc-500">暂无可快选的分镜。</p>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function QuickPickCandidateCard({
+  candidate,
+  index,
+  selected,
+  accepted,
+  onSelect,
+}: {
+  candidate: QuickPickCandidate;
+  index: number;
+  selected: boolean;
+  accepted: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={`group min-w-0 rounded-3xl border p-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
+        selected
+          ? "border-zinc-950 bg-zinc-950 text-white shadow-[0_18px_48px_rgba(15,23,42,0.22)]"
+          : "border-zinc-100 bg-zinc-50 text-zinc-950 hover:border-cyan-200 hover:bg-cyan-50/50"
+      }`}
+      aria-pressed={selected}
+      onClick={onSelect}
+    >
+      <div className={`h-28 rounded-[1.35rem] ${candidate.accent}`} />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <span className={`rounded-full px-2 py-0.5 text-[11px] font-black ${selected ? "bg-cyan-300 text-zinc-950" : "bg-white text-zinc-500"}`}>
+          {index + 1} · {candidate.key}
+        </span>
+        <span className={`text-xs ${selected ? "text-white/62" : "text-zinc-500"}`}>{candidate.provider}</span>
+        {accepted ? (
+          <span className="rounded-full bg-emerald-400 px-2 py-0.5 text-[11px] font-black text-emerald-950">
+            已采用
+          </span>
+        ) : null}
+      </div>
+      <div className="mt-2 text-base font-black tracking-[-0.04em]">{candidate.title}</div>
+      <p className={`mt-1 line-clamp-2 text-sm leading-5 ${selected ? "text-white/72" : "text-zinc-600"}`}>
+        {candidate.framePlan}
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-1.5">
+        <MiniScore label="角色" value={candidate.consistencyScore} active={selected} />
+        <MiniScore label="连续" value={candidate.continuityScore} active={selected} />
+      </div>
+    </button>
+  );
+}
+
+function ReferencePinDeck({ referencePackage }: { referencePackage: GenerationReferencePackage | null }) {
+  const characterReferences =
+    referencePackage?.characters.flatMap((character) =>
+      character.references.map((reference) => ({
+        id: `${character.id}:${reference.id}`,
+        label: `${character.name} / ${reference.label}`,
+        meta: reference.role,
+        tone: referenceTone(reference.role),
+      }))
+    ) ?? [];
+  const sceneReferences = [
+    referencePackage?.scene?.background
+      ? {
+          id: referencePackage.scene.background.id,
+          label: referencePackage.scene.background.label,
+          meta: "scene-background",
+          tone: referenceTone(referencePackage.scene.background.role),
+        }
+      : undefined,
+    ...(referencePackage?.looseReferences.map((reference) => ({
+      id: reference.id,
+      label: reference.label,
+      meta: reference.role,
+      tone: referenceTone(reference.role),
+    })) ?? []),
+  ].filter(isPinDefined);
+
+  return (
+    <div className="rounded-3xl border border-zinc-100 bg-zinc-50 p-4">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-zinc-950">
+          <Pin className="size-4 text-cyan-600" />
+          候选旁参考图钉
+        </h3>
+        <Badge variant="outline" className="border-zinc-200 bg-white text-zinc-500">
+          pinned refs
+        </Badge>
+      </div>
+      <div className="mt-3 grid gap-2 md:grid-cols-2">
+        {[...characterReferences.slice(0, 4), ...sceneReferences.slice(0, 2)].map((pin) => (
+          <PinRow key={pin.id} label={pin.label} meta={pin.meta} tone={pin.tone} />
+        ))}
+        {externalProductReferencePins.map((pin) => (
+          <PinRow
+            key={pin.uri}
+            label={pin.label}
+            meta={`${pin.source} · ${pin.role}`}
+            tone="bg-[radial-gradient(circle_at_34%_30%,#fed7aa,transparent_28%),linear-gradient(135deg,#7c2d12,#111827)]"
+            external
+          />
+        ))}
+      </div>
+      <p className="mt-3 text-xs leading-5 text-zinc-500">
+        外部产品素材以 URL / 来源 / 用途登记为参考层；不落成本机自有资产，后续可替换为用户上传或授权素材。
+      </p>
+    </div>
+  );
+}
+
+function TailFrameComparison({
+  referencePackage,
+  candidate,
+}: {
+  referencePackage: GenerationReferencePackage | null;
+  candidate: QuickPickCandidate;
+}) {
+  const incomingFrame = referencePackage?.continuity.incomingFrame;
+
+  return (
+    <div className="rounded-3xl border border-zinc-100 bg-zinc-50 p-4">
+      <h3 className="text-sm font-bold text-zinc-950">上镜尾帧对比</h3>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <FramePreview
+          label="上镜尾帧"
+          title={incomingFrame?.label ?? "本镜无上镜尾帧"}
+          tone="bg-[radial-gradient(circle_at_42%_28%,#a7f3d0,transparent_20%),linear-gradient(135deg,#064e3b,#020617)]"
+        />
+        <FramePreview
+          label="候选尾帧"
+          title={candidate.tailFrameLabel}
+          tone={candidate.accent}
+        />
+      </div>
+      <div className="mt-3 rounded-2xl bg-white p-3 text-xs leading-5 text-zinc-600">
+        对比重点：人物手部 / 护栏方向 / 雨夜光源是否能接到下一镜；当前候选连续性 mock 分{" "}
+        <span className="font-black text-zinc-950">{candidate.continuityScore}</span>。
+      </div>
+    </div>
+  );
+}
+
+function PinRow({
+  label,
+  meta,
+  tone,
+  external = false,
+}: {
+  label: string;
+  meta: string;
+  tone: string;
+  external?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-2xl border border-white bg-white p-2.5 shadow-sm">
+      <div className={`size-10 shrink-0 rounded-2xl ${tone}`} />
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-sm font-medium text-zinc-950">{label}</div>
+        <div className="flex items-center gap-1 truncate text-xs text-zinc-500">
+          {external ? <ExternalLink className="size-3 shrink-0" /> : null}
+          <span className="truncate">{meta}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FramePreview({ label, title, tone }: { label: string; title: string; tone: string }) {
+  return (
+    <div className="overflow-hidden rounded-2xl bg-white p-2">
+      <div className={`h-24 rounded-xl ${tone}`} />
+      <div className="mt-2 text-[11px] font-black uppercase tracking-[0.16em] text-zinc-400">{label}</div>
+      <div className="mt-1 line-clamp-2 text-xs font-medium leading-4 text-zinc-700">{title}</div>
+    </div>
+  );
+}
+
+function ScorePill({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-2xl bg-white p-3">
+      <div className="text-xs font-medium text-zinc-500">{label}</div>
+      <div className="mt-1 text-2xl font-black tracking-[-0.05em] text-zinc-950">{value}</div>
+    </div>
+  );
+}
+
+function MiniScore({ label, value, active }: { label: string; value: number; active: boolean }) {
+  return (
+    <div className={`rounded-2xl px-2 py-1.5 text-xs ${active ? "bg-white/10 text-white/76" : "bg-white text-zinc-500"}`}>
+      {label} <span className={active ? "font-black text-cyan-200" : "font-black text-zinc-950"}>{value}</span>
+    </div>
   );
 }
 
@@ -687,6 +1215,42 @@ function ReferenceRow({ reference }: { reference: ReferenceImageAsset }) {
       </div>
     </div>
   );
+}
+
+function buildQuickPickCandidates(shot: StoryboardShot, round: number): QuickPickCandidate[] {
+  return quickPickBlueprints.map((blueprint, index) => {
+    const key = String.fromCharCode(65 + index);
+    const roundOffset = (round - 1) * 3;
+    const shotOffset = shot.index % 4;
+
+    return {
+      id: `${shot.id}:round-${round}:${key}`,
+      key,
+      title: blueprint.title,
+      provider: blueprint.provider,
+      route:
+        shot.modelPreference === "auto"
+          ? blueprint.route
+          : `${shot.modelPreference.toUpperCase()} 指定 · ${blueprint.route}`,
+      motion: blueprint.motion,
+      framePlan: blueprint.framePlan,
+      keep: blueprint.keep,
+      risk: blueprint.risk,
+      durationSeconds: shot.targetSeconds,
+      consistencyScore: clampScore(blueprint.consistencyBase - roundOffset + shotOffset + index),
+      continuityScore: clampScore(blueprint.continuityBase + roundOffset - shotOffset - index),
+      accent: blueprint.accent,
+      tailFrameLabel: `Shot ${shot.index.toString().padStart(2, "0")} 候选 ${key} 尾帧 · ${blueprint.keep}`,
+    };
+  });
+}
+
+function clampScore(value: number) {
+  return Math.max(70, Math.min(98, value));
+}
+
+function isPinDefined<T>(value: T | undefined): value is T {
+  return value !== undefined;
 }
 
 function referenceTone(role: ReferenceImageAsset["role"]) {

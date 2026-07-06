@@ -51,3 +51,6 @@ tmp/
 # === Agent scratch ===
 .playwright-cli/
 .harness/
+web/public/_design-refs/
+.codex-artifacts/
+tmp-chatfire-doc/

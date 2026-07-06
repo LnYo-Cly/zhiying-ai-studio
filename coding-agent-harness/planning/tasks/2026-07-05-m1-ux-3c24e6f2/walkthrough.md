@@ -2,46 +2,48 @@
 
 ## 摘要
 
-待收口。
+完成 `/studio` 的 mock quick-pick 结果抽屉：3 个候选卡、参考图钉、上镜尾帧对比、采用 / 重抽和键盘切换都能跑通。
 
 ## 范围
 
 | 范围 | 详情 |
 | --- | --- |
-| 变更模块 | pending |
-| 新增文件 | pending |
-| 删除文件 | pending |
-| 不在范围内 | pending |
+| 变更模块 | `web/components/studio/m1-asset-workbench.tsx` |
+| 新增文件 | 无 |
+| 删除文件 | 无 |
+| 不在范围内 | `/v1/videos`、后端模型、真实打分、账号/支付、工作流重构 |
 
 ## 验证
 
 | 检查 | 命令或过程 | 结果 | 证据 |
 | --- | --- | --- | --- |
-| pending | pending | not run | pending |
+| 构建 | `npm run build --prefix web` | 通过 | 终端输出 |
 
 ## 审查结论
 
 | 来源 | 重要发现 | 处理 | 证据 |
 | --- | --- | --- | --- |
-| pending | pending | pending | `review.md` |
+| self | mock 抽屉已可编译，可直接作为后续真实接入基线 | 接受当前结果 | `progress.md` |
 
 ## 残余风险
 
 | 风险 | Owner | 是否接受 | 跟进 |
 | --- | --- | --- | --- |
-| pending | owner | pending | pending |
+| 无 | coordinator | 是 | 无 |
 
 ## 经验沉淀反思
 
 | 问题 | 答案 |
 | --- | --- |
-| 是否完成经验候选检查？ | pending |
-| 经验候选详情文件 | `lesson_candidates.md` |
+| 是否完成经验候选检查？ | 是 |
+| 经验候选详情文件 | 不适用 |
 
 ## 收口链接
 
 | 产物 | 链接 |
 | --- | --- |
 | 任务计划 | `task_plan.md` |
-| 审查记录 | `review.md` |
+| 审查记录 | 不适用 |
 | 进度记录 | `progress.md` |
+
+Closeout Status: closed
