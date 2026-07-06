@@ -28,3 +28,10 @@
 - Registry update needed：不适用
 - Harness Ledger update needed：`coding-agent-harness/planning/tasks/2026-07-05-m1-ux-3c24e6f2/task_plan.md`, `progress.md`, closed
 - 负责人：不适用
+
+### [2026-07-06 04:44] - task-complete
+
+- 做了什么：M1 quick-pick mock drawer completed; build passes and closeout docs are filled.
+- 验证结果：已记录
+- 下一步：完成
+- 证据：n/a

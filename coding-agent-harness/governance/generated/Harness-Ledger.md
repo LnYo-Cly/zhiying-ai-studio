@@ -18,7 +18,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | HL-2026-07-02-m1-465cda03 | task | none | M1 角色卡场景卡最小数据结构 | closed | none | coding-agent-harness/planning/tasks/2026-07-02-m1-465cda03/task_plan.md | pending | pending | pending | 完成 M1 G1：模型中立的角色卡/场景卡/参考图/分镜引用包类型、种子数据、本地 localStorage 边界与 /studio 验证面；构建和运行时截图验证通过 | 2026-07-02 |
 | HL-2026-07-03-m1-37647c7d | task | none | M1 资产草稿编辑导出 | closed | none | coding-agent-harness/planning/tasks/2026-07-03-m1-37647c7d/task_plan.md | pending | pending | pending | 完成 /studio 资产草稿编辑、保存到本机、导出 JSON；未接 /v1/videos；build、Playwright、敏感词扫描通过 | 2026-07-03 |
 | HL-2026-07-03-m1-ebff78bb | task | none | M1 轻量分镜板 | closed | none | coding-agent-harness/planning/tasks/2026-07-03-m1-ebff78bb/task_plan.md | pending | pending | pending | 完成 M1 轻量分镜板：本地分镜选择、上移、下移、复制，验证构建与页面冒烟均通过；未做画布、未接 /v1/videos。 | 2026-07-03 |
-| HL-2026-07-05-m1-ux-3c24e6f2 | task | none | M1 快选候选与结果抽屉 UX | planned | none | coding-agent-harness/planning/tasks/2026-07-05-m1-ux-3c24e6f2/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-05 |
+| HL-2026-07-05-m1-ux-3c24e6f2 | task | none | M1 快选候选与结果抽屉 UX | closed | none | coding-agent-harness/planning/tasks/2026-07-05-m1-ux-3c24e6f2/task_plan.md | pending | pending | pending | M1 quick-pick mock drawer completed; build passes and closeout docs are filled. | 2026-07-06 |
 | HL-2026-07-05-ui-5a3b2bae | task | none | 项目总览页 UI 原型 | active | none | coding-agent-harness/planning/tasks/2026-07-05-ui-5a3b2bae/task_plan.md | pending | pending | pending | 截图验证：首页可通过 dev server 打开；Playwright/Chrome 生成截图，浏览器控制台错误 0；生产 build 本地仍卡在 Next/Turbopack optimized production build 阶段 | 2026-07-05 |
 
 ## Field Rules
