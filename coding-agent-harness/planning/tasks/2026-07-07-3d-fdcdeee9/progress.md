@@ -46,3 +46,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：n/a
+
+### [2026-07-07 14:28] - task-log
+
+- 做了什么：实现 /create 3D导演台完整宿主接入：新增 director 工作流节点、全屏 iframe 宿主、postMessage captures 回写、静态发布 LnYo-Cly/storyai-3d-director-desk 构建产物。
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：command:TARGET:npm run build --prefix web:pass

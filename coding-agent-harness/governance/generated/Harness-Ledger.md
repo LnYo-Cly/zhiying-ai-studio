@@ -21,7 +21,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | HL-2026-07-05-m1-ux-3c24e6f2 | task | none | M1 快选候选与结果抽屉 UX | closed | none | coding-agent-harness/planning/tasks/2026-07-05-m1-ux-3c24e6f2/task_plan.md | pending | pending | pending | M1 quick-pick mock drawer completed; build passes and closeout docs are filled. | 2026-07-06 |
 | HL-2026-07-05-ui-5a3b2bae | task | none | 项目总览页 UI 原型 | active | none | coding-agent-harness/planning/tasks/2026-07-05-ui-5a3b2bae/task_plan.md | pending | pending | pending | 截图验证：首页可通过 dev server 打开；Playwright/Chrome 生成截图，浏览器控制台错误 0；生产 build 本地仍卡在 Next/Turbopack optimized production build 阶段 | 2026-07-05 |
 | HL-2026-07-06-item-47ff39a3 | task | none | 对齐小云雀画布细节 | planned | none | coding-agent-harness/planning/tasks/2026-07-06-item-47ff39a3/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-06 |
-| HL-2026-07-07-3d-fdcdeee9 | task | none | 3D导演台完整宿主接入 | active | none | coding-agent-harness/planning/tasks/2026-07-07-3d-fdcdeee9/task_plan.md | pending | pending | pending | 开始实现 /create 3D导演台完整宿主接入：节点入口、全屏 iframe、postMessage 回传。 | 2026-07-07 |
+| HL-2026-07-07-3d-fdcdeee9 | task | none | 3D导演台完整宿主接入 | active | none | coding-agent-harness/planning/tasks/2026-07-07-3d-fdcdeee9/task_plan.md | pending | pending | pending | 实现 /create 3D导演台完整宿主接入：新增 director 工作流节点、全屏 iframe 宿主、postMessage captures 回写、静态发布 LnYo-Cly/storyai-3d-director-desk 构建产物。 | 2026-07-07 |
 
 ## Field Rules
 
