@@ -4,7 +4,7 @@ export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
 export type WorkflowNodeId = `node_${string}`;
 export type WorkflowEdgeId = `edge_${string}`;
 
-export type WorkflowNodeKind = "start" | "character" | "scene" | "shot" | "image" | "video" | "script" | "end";
+export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "end";
 export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
 export type WorkflowPortSide = "input" | "output";
 export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";
@@ -207,6 +207,29 @@ export const workflowNodeTemplates = [
     menuHint: "图生图与参考图",
   },
   {
+    kind: "director",
+    label: "3D导演台",
+    subtitle: "站位 / 姿态 / 机位 / 参考帧",
+    summary: "进入完整 3D 导演空间，摆好人物、场景和机位后拍摄参考图。",
+    detail: "3D导演台节点承接角色、场景、全景图和参考图，输出构图参考帧、机位数据和工程 JSON，再喂给分镜与视频生成节点。",
+    tags: ["3D预演", "机位", "参考帧"],
+    metrics: [
+      { label: "参考帧", value: "0" },
+      { label: "工程", value: "未保存" },
+    ],
+    actions: [
+      { id: "open", label: "进入导演台", hint: "打开完整 3D 导演台", kind: "primary" },
+      { id: "send", label: "发送参考帧", hint: "把截图输出给下游视频节点", kind: "secondary" },
+    ],
+    preview: {
+      kind: "image",
+      assets: ["/_design-refs/xyq/cards/card-4.png"],
+      caption: "3D blocking / camera reference",
+    },
+    box: { width: 154, height: 88 },
+    menuHint: "3D预演与机位参考",
+  },
+  {
     kind: "video",
     label: "视频生成",
     subtitle: "Seedance / Kling 候选",
@@ -300,6 +323,17 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
     },
     createStableWorkflowId("node", prompt, "image")
   );
+  const directorNode = createNodeFromTemplate(
+    "director",
+    { x: 704, y: 408 },
+    {
+      config: {
+        source: "LnYo-Cly/storyai-3d-director-desk",
+        instance: "main",
+      },
+    },
+    createStableWorkflowId("node", prompt, "director")
+  );
   const scriptNode = createNodeFromTemplate(
     "script",
     { x: 730, y: 222 },
@@ -339,13 +373,16 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   );
   const endNode = createSystemNode("end", { x: 1160, y: 252 }, createStableWorkflowId("node", prompt, "end"));
 
-  const nodes = [startNode, characterNode, sceneNode, imageNode, scriptNode, shotNode, videoNode, endNode];
+  const nodes = [startNode, characterNode, sceneNode, imageNode, directorNode, scriptNode, shotNode, videoNode, endNode];
 
   const edges = [
     buildEdge(startNode.id, scriptNode.id, "compose", "入口", "隐藏入口只存在于 workflow schema", createStableWorkflowId("edge", prompt, "start-script")),
     buildEdge(characterNode.id, scriptNode.id, "reference", "角色参考", "角色资产收口到脚本上下文", createStableWorkflowId("edge", prompt, "character-script")),
     buildEdge(sceneNode.id, scriptNode.id, "reference", "场景参考", "场景规则和光线信息注入脚本", createStableWorkflowId("edge", prompt, "scene-script")),
     buildEdge(imageNode.id, scriptNode.id, "reference", "图片参考", "风格图和参考图一起喂给脚本", createStableWorkflowId("edge", prompt, "image-script")),
+    buildEdge(sceneNode.id, directorNode.id, "reference", "空间预演", "场景底图进入 3D 导演台", createStableWorkflowId("edge", prompt, "scene-director")),
+    buildEdge(characterNode.id, directorNode.id, "reference", "角色站位", "角色资产进入 3D 导演台做站位与姿态", createStableWorkflowId("edge", prompt, "character-director")),
+    buildEdge(directorNode.id, shotNode.id, "reference", "构图参考", "3D 导演台输出参考帧与机位给分镜", createStableWorkflowId("edge", prompt, "director-shot")),
     buildEdge(scriptNode.id, shotNode.id, "compose", "脚本拆镜", "脚本输出到分镜节点", createStableWorkflowId("edge", prompt, "script-shot")),
     buildEdge(shotNode.id, videoNode.id, "continuity", "首尾帧连续", "分镜结果继续推给视频候选", createStableWorkflowId("edge", prompt, "shot-video")),
     buildEdge(videoNode.id, endNode.id, "result", "结果收口", "隐藏结束锚点收口最终结果", createStableWorkflowId("edge", prompt, "video-end")),
@@ -534,6 +571,10 @@ export function getWorkflowNodeTemplate(kind: WorkflowNodeTemplate["kind"]) {
 }
 
 export function inferWorkflowEdgeKind(sourceKind: WorkflowNodeKind, targetKind: WorkflowNodeKind): WorkflowEdgeKind {
+  if (sourceKind === "director") {
+    return "reference";
+  }
+
   if (sourceKind === "shot" && targetKind === "video") {
     return "continuity";
   }

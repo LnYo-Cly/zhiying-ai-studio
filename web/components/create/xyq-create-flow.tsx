@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   ArrowLeft,
+  Box,
   Boxes,
   CheckCircle2,
   ChevronDown,
@@ -64,6 +65,7 @@ const nodeMenu = [
   { label: "角色卡", sub: "全剧新角色、已有角色新形象", icon: UserRound, img: "/_design-refs/xyq/cards/card-1.png" },
   { label: "场景卡", sub: "地点、光线、镜头空间", icon: Boxes, img: "/_design-refs/xyq/cards/card-4.png" },
   { label: "分镜脚本", sub: "脚本拆镜、镜头节奏", icon: Clapperboard, img: "/_design-refs/xyq/cards/card-3.png" },
+  { label: "3D导演台", sub: "站位、姿态、机位、参考帧", icon: Box, img: "/_design-refs/xyq/cards/card-4.png" },
   { label: "图片节点", sub: "图生图、三视图、风格参考", icon: ImageIcon, img: "/_design-refs/liblib/image-node.png" },
   { label: "视频生成", sub: "Seedance / Kling 候选", icon: Film, img: "/_design-refs/xyq/cards/card-2.png" },
   { label: "音频", sub: "对白、环境声、BGM", icon: Music, img: "/_design-refs/xyq/short-drama-agent-list.png" },
@@ -95,6 +97,17 @@ type InspectorAsset = {
   meta: string;
 };
 
+type DirectorDeskCapture = {
+  dataUrl: string;
+  fileName: string;
+};
+
+type DirectorDeskState = {
+  nodeId: WorkflowNodeId;
+  captures: DirectorDeskCapture[];
+  ready: boolean;
+};
+
 type ConnectionPreview = {
   nodeId: WorkflowNodeId;
   side: WorkflowPortSide;
@@ -110,6 +123,7 @@ const nodeKindMeta = {
   scene: { label: "场景", icon: Boxes, port: "bg-[#6ee7b7]", badge: "border-[#d6f4e6] bg-[#f1fbf6] text-[#16734e]", shell: "border-[#ececec] bg-white/92", selected: "border-[#86dfbd] ring-2 ring-[#6ee7b7]/20", preview: "from-[#f0fbf6] to-white" },
   shot: { label: "分镜", icon: Clapperboard, port: "bg-[#a78bfa]", badge: "border-[#e4ddff] bg-[#f7f4ff] text-[#6652b9]", shell: "border-[#ececec] bg-white/92", selected: "border-[#b6a4fb] ring-2 ring-[#a78bfa]/20", preview: "from-[#f7f4ff] to-white" },
   image: { label: "图片", icon: ImageIcon, port: "bg-[#fbbf24]", badge: "border-[#f5e2af] bg-[#fff9e8] text-[#8a5a00]", shell: "border-[#ececec] bg-white/92", selected: "border-[#f7cf62] ring-2 ring-[#fbbf24]/20", preview: "from-[#fff8e5] to-white" },
+  director: { label: "3D", icon: Box, port: "bg-[#111827]", badge: "border-[#d7d7dc] bg-[#f4f4f5] text-[#27272a]", shell: "border-[#ececec] bg-white/92", selected: "border-[#111827] ring-2 ring-[#111827]/10", preview: "from-[#f4f4f5] to-white" },
   video: { label: "视频", icon: Film, port: "bg-[#8b5cf6]", badge: "border-[#ded5ff] bg-[#f6f2ff] text-[#6545c3]", shell: "border-[#ececec] bg-white/92", selected: "border-[#9f86f8] ring-2 ring-[#8b5cf6]/20", preview: "from-[#f6f2ff] to-white" },
   script: { label: "思考", icon: Type, port: "bg-[#d4d4d8]", badge: "border-[#e7e7ea] bg-[#f7f7f8] text-[#5f6368]", shell: "border-[#ececec] bg-white/92", selected: "border-[#b9b9c0] ring-2 ring-[#a1a1aa]/20", preview: "from-[#f7f7f8] to-white" },
 } satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
@@ -144,6 +158,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(tabs[0]);
   const [workflowJsonOpen, setWorkflowJsonOpen] = useState(false);
   const [banner, setBanner] = useState(canvasHelp);
+  const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -158,6 +173,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setConnectionPreview(null);
     setInspectorTab(tabs[0]);
     setWorkflowJsonOpen(false);
+    setDirectorDesk(null);
     setBanner(canvasHelp);
   }, [seedWorkflow]);
 
@@ -199,6 +215,53 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
     setMenuOpen(false);
+  }
+
+  function openDirectorDesk(nodeId: WorkflowNodeId) {
+    setSelectedNodeId(nodeId);
+    setSelectedEdgeId(null);
+    setMenuOpen(false);
+    setConnectionDraft(null);
+    setDirectorDesk({ nodeId, captures: [], ready: false });
+    setBanner("已进入 3D 导演台，拍摄参考图后可发送回画布。");
+  }
+
+  function closeDirectorDesk() {
+    setDirectorDesk(null);
+    setBanner("已返回画布。");
+  }
+
+  function receiveDirectorDeskCaptures(nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) {
+    if (captures.length === 0) return;
+
+    setDirectorDesk((current) => (current ? { ...current, captures } : current));
+    setWorkflow((current) => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.map((node) =>
+        node.id === nodeId
+          ? {
+              ...node,
+              status: "success",
+              metrics: [
+                { label: "参考帧", value: String(captures.length) },
+                { label: "工程", value: "已连接" },
+              ],
+              preview: {
+                ...node.preview,
+                assets: captures.map((capture) => capture.dataUrl),
+                caption: `${captures.length} 张 3D 参考帧`,
+              },
+              config: {
+                ...node.config,
+                captureCount: captures.length,
+                lastCaptureFile: captures[0]?.fileName ?? "director-desk-capture.png",
+              },
+            }
+          : node
+      ),
+    }));
+    setBanner(`已从 3D 导演台接收 ${captures.length} 张参考图。`);
   }
 
   function selectEdge(edgeId: WorkflowEdgeId) {
@@ -612,6 +675,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
               onPortClick={(side) => handlePortClick(node.id, side)}
               onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)}
               onDragStart={(event) => startNodeDrag(node.id, event)}
+              onOpenDirector={() => openDirectorDesk(node.id)}
             />
           ))}
 
@@ -678,6 +742,17 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           当前是桌面画布版；移动端后续会收敛成列表 + 底部抽屉。
         </div>
       </section>
+
+      {directorDesk ? (
+        <DirectorDeskHost
+          nodeId={directorDesk.nodeId}
+          ready={directorDesk.ready}
+          captures={directorDesk.captures}
+          onReady={() => setDirectorDesk((current) => (current ? { ...current, ready: true } : current))}
+          onClose={closeDirectorDesk}
+          onCaptures={(captures) => receiveDirectorDeskCaptures(directorDesk.nodeId, captures)}
+        />
+      ) : null}
     </main>
   );
 }
@@ -898,6 +973,7 @@ function WorkflowNodeCard({
   onPortClick,
   onPortPointerDown,
   onDragStart,
+  onOpenDirector,
 }: {
   node: WorkflowNode;
   selected: boolean;
@@ -907,6 +983,7 @@ function WorkflowNodeCard({
   onPortClick: (side: WorkflowPortSide) => void;
   onPortPointerDown: (side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
   onDragStart: (event: React.PointerEvent<HTMLElement>) => void;
+  onOpenDirector: () => void;
 }) {
   const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
   if (!template) return null;
@@ -928,6 +1005,10 @@ function WorkflowNodeCard({
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           onSelect();
+        }
+        if (event.key.toLowerCase() === "o" && node.kind === "director") {
+          event.preventDefault();
+          onOpenDirector();
         }
       }}
     >
@@ -953,6 +1034,19 @@ function WorkflowNodeCard({
       <div className="min-h-0 flex-1 overflow-hidden rounded-[9px] border border-zinc-100 bg-zinc-50">
         {renderMiniPreview(node, meta.preview)}
       </div>
+
+      {node.kind === "director" ? (
+        <button
+          type="button"
+          className="mt-1 h-5 rounded-[7px] bg-zinc-950 text-[9px] font-black text-white transition hover:bg-zinc-800"
+          onClick={(event) => {
+            event.stopPropagation();
+            onOpenDirector();
+          }}
+        >
+          进入导演台
+        </button>
+      ) : null}
 
       <div className="mt-1 flex items-center justify-between px-0.5 text-[9px] leading-3 text-zinc-400">
         <span>{busy ? "生成中" : getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
@@ -1201,6 +1295,97 @@ function WorkflowInspectorDock({
   );
 }
 
+
+function DirectorDeskHost({
+  nodeId,
+  ready,
+  captures,
+  onReady,
+  onClose,
+  onCaptures,
+}: {
+  nodeId: WorkflowNodeId;
+  ready: boolean;
+  captures: DirectorDeskCapture[];
+  onReady: () => void;
+  onClose: () => void;
+  onCaptures: (captures: DirectorDeskCapture[]) => void;
+}) {
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const directorUrl = `/director-desk/index.html?theme=dark&instanceId=${encodeURIComponent(nodeId)}`;
+
+  useEffect(() => {
+    function handleMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin) return;
+
+      if (event.data?.type === "storyai:director-desk-ready") {
+        onReady();
+        iframeRef.current?.contentWindow?.postMessage(
+          { type: "storyai:director-desk-session", payload: { instanceId: nodeId, theme: "dark" } },
+          window.location.origin
+        );
+        return;
+      }
+
+      if (event.data?.type === "storyai:director-desk-close") {
+        onClose();
+        return;
+      }
+
+      if (event.data?.type === "storyai:director-desk-captures-sent") {
+        const rawCaptures = Array.isArray(event.data.payload?.captures) ? event.data.payload.captures : [];
+        const nextCaptures = rawCaptures
+          .map((capture: { dataUrl?: unknown; fileName?: unknown }, index: number) => ({
+            dataUrl: typeof capture.dataUrl === "string" ? capture.dataUrl : "",
+            fileName: typeof capture.fileName === "string" ? capture.fileName : `director-desk-capture-${index + 1}.png`,
+          }))
+          .filter((capture: DirectorDeskCapture) => capture.dataUrl.startsWith("data:image/"));
+
+        onCaptures(nextCaptures);
+      }
+    }
+
+    window.addEventListener("message", handleMessage);
+    return () => window.removeEventListener("message", handleMessage);
+  }, [nodeId, onCaptures, onClose, onReady]);
+
+  function sendSession() {
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "storyai:director-desk-session", payload: { instanceId: nodeId, theme: "dark" } },
+      window.location.origin
+    );
+  }
+
+  return (
+    <section className="fixed inset-0 z-[80] bg-[#050505] text-white">
+      <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center gap-3 border-b border-white/10 bg-black/72 px-4 backdrop-blur-xl">
+        <button className="rounded-full bg-white px-4 py-2 text-sm font-black text-zinc-950" onClick={onClose}>
+          返回画布
+        </button>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-sm font-black">3D导演台 · 完整模式</div>
+          <div className="text-xs text-white/44">LnYo-Cly/storyai-3d-director-desk · {ready ? "已连接" : "等待连接"}</div>
+        </div>
+        <div className="hidden items-center gap-2 text-xs text-white/54 md:flex">
+          <span>{captures.length} 张参考帧</span>
+          <span className="h-4 w-px bg-white/14" />
+          <span>输出到当前 3D 节点</span>
+        </div>
+        <button className="rounded-full border border-white/16 px-4 py-2 text-sm font-black text-white hover:bg-white/10" onClick={sendSession}>
+          重连会话
+        </button>
+      </div>
+      <iframe
+        ref={iframeRef}
+        title="3D导演台"
+        src={directorUrl}
+        className="size-full border-0 pt-14"
+        allow="fullscreen"
+      />
+    </section>
+  );
+}
+
 function DrawerParam({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-2xl bg-zinc-50 px-3 py-2">
@@ -1311,6 +1496,8 @@ function getCompactNodeLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
       return "分镜";
     case "image":
       return "图片";
+    case "director":
+      return "3D";
     case "video":
       return "视频";
     case "script":
@@ -1332,6 +1519,8 @@ function getTemplateSwatch(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
       return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#312e81,#8b5cf6)] text-violet-100";
     case "image":
       return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#78350f,#f59e0b)] text-amber-100";
+    case "director":
+      return "bg-[radial-gradient(circle_at_38%_24%,rgba(255,255,255,0.9),transparent_18%),linear-gradient(135deg,#020617,#334155)] text-slate-100";
     case "video":
       return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#701a75,#d946ef)] text-fuchsia-100";
     case "script":
@@ -1407,6 +1596,7 @@ function getSpawnPosition(
     character: { x: 168, y: 184 },
     scene: { x: 448, y: 128 },
     image: { x: 448, y: 440 },
+    director: { x: 704, y: 408 },
     script: { x: 736, y: 272 },
     shot: { x: 1044, y: 360 },
     video: { x: 1262, y: 156 },
@@ -1557,4 +1747,5 @@ function renderPreview(node: WorkflowNode, previewTone: string) {
       return null;
   }
 }
+
 
