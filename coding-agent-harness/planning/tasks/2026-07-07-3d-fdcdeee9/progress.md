@@ -53,3 +53,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：command:TARGET:npm run build --prefix web:pass
+
+### [2026-07-07 14:37] - task-log
+
+- 做了什么：最终验证：Next build 与 Harness check 均通过；Chrome 插件 native host 未注册，未作为收口 gate。
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：command:TARGET:npm run build --prefix web:pass
