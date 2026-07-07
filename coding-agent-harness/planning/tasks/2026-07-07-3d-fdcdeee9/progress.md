@@ -1,6 +1,6 @@
 # 3D导演台完整宿主接入 - 进度
 
-## 状态：进行中
+## 状态：已完成
 
 `## 状态` 是受控机器字段，只能使用以下值之一：
 
@@ -60,3 +60,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：command:TARGET:npm run build --prefix web:pass
+
+### [2026-07-07 14:37] - task-complete
+
+- 做了什么：完成 /create 3D导演台完整宿主接入：director 节点、iframe 子应用、postMessage 参考帧回写、静态发布 storyai-3d-director-desk，并通过 npm run build --prefix web 与 harness check。
+- 验证结果：已记录
+- 下一步：完成
+- 证据：n/a
