@@ -102,6 +102,26 @@ type DirectorDeskCapture = {
   fileName: string;
 };
 
+type DirectorDeskInput = {
+  id: WorkflowNodeId;
+  kind: WorkflowNodeKind;
+  title: string;
+  summary: string;
+  assets: string[];
+};
+
+type DirectorDeskContext = {
+  prompt: string;
+  inputs: DirectorDeskInput[];
+  panorama?: {
+    edgeId: WorkflowEdgeId;
+    sourceNodeId: WorkflowNodeId;
+    imageUrl: string;
+    fileName: string;
+  };
+  outputTargetTitle: string;
+};
+
 type DirectorDeskState = {
   nodeId: WorkflowNodeId;
   captures: DirectorDeskCapture[];
@@ -218,12 +238,14 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   }
 
   function openDirectorDesk(nodeId: WorkflowNodeId) {
+    const context = buildDirectorDeskContext(workflow, nodeId);
+
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setConnectionDraft(null);
     setDirectorDesk({ nodeId, captures: [], ready: false });
-    setBanner("已进入 3D 导演台，拍摄参考图后可发送回画布。");
+    setBanner(`已进入 3D 导演台，已准备 ${context.inputs.length} 个上游资产。`);
   }
 
   function closeDirectorDesk() {
@@ -256,6 +278,8 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                 ...node.config,
                 captureCount: captures.length,
                 lastCaptureFile: captures[0]?.fileName ?? "director-desk-capture.png",
+                referenceFrames: captures.map((capture) => capture.fileName),
+                outputTarget: getDirectorOutputTargetTitle(current, nodeId),
               },
             }
           : node
@@ -734,6 +758,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           onReconnectSelectedEdge={toggleReconnectSelectedEdge}
           onGenerateCandidates={triggerMockGenerateCandidates}
           onQuickAccept={triggerMockQuickAccept}
+          onOpenDirector={openDirectorDesk}
           getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
           statusLine={statusLine}
         />
@@ -748,9 +773,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           nodeId={directorDesk.nodeId}
           ready={directorDesk.ready}
           captures={directorDesk.captures}
+          context={buildDirectorDeskContext(workflow, directorDesk.nodeId)}
           onReady={() => setDirectorDesk((current) => (current ? { ...current, ready: true } : current))}
           onClose={closeDirectorDesk}
           onCaptures={(captures) => receiveDirectorDeskCaptures(directorDesk.nodeId, captures)}
+          onPanoramaRemoved={() => setBanner("3D 导演台已移除同步场景图，画布节点仍保留输入连线。")}
         />
       ) : null}
     </main>
@@ -1168,6 +1195,7 @@ function WorkflowInspectorDock({
   onReconnectSelectedEdge,
   onGenerateCandidates,
   onQuickAccept,
+  onOpenDirector,
   getNodeTitle,
   statusLine,
 }: {
@@ -1186,6 +1214,7 @@ function WorkflowInspectorDock({
   onReconnectSelectedEdge: () => void;
   onGenerateCandidates: () => void;
   onQuickAccept: () => void;
+  onOpenDirector: (nodeId: WorkflowNodeId) => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
   statusLine: string;
 }) {
@@ -1256,6 +1285,14 @@ function WorkflowInspectorDock({
         <p className="mt-1 whitespace-pre-line">{mainText}</p>
       </div>
 
+      {selectedNode.kind === "director" ? (
+        <DirectorNodeHandoff
+          node={selectedNode}
+          context={buildDirectorDeskContext(workflow, selectedNode.id)}
+          onOpen={() => onOpenDirector(selectedNode.id)}
+        />
+      ) : null}
+
       <div className="flex items-center gap-2 border-t border-zinc-100 px-5 py-3 text-sm text-zinc-700">
         <button className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-zinc-100" onClick={onToggleJson} title="展开 workflow JSON">
           <Plus className="size-5" />
@@ -1300,16 +1337,20 @@ function DirectorDeskHost({
   nodeId,
   ready,
   captures,
+  context,
   onReady,
   onClose,
   onCaptures,
+  onPanoramaRemoved,
 }: {
   nodeId: WorkflowNodeId;
   ready: boolean;
   captures: DirectorDeskCapture[];
+  context: DirectorDeskContext;
   onReady: () => void;
   onClose: () => void;
   onCaptures: (captures: DirectorDeskCapture[]) => void;
+  onPanoramaRemoved: () => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const directorUrl = `/director-desk/index.html?theme=dark&instanceId=${encodeURIComponent(nodeId)}`;
@@ -1320,15 +1361,17 @@ function DirectorDeskHost({
 
       if (event.data?.type === "storyai:director-desk-ready") {
         onReady();
-        iframeRef.current?.contentWindow?.postMessage(
-          { type: "storyai:director-desk-session", payload: { instanceId: nodeId, theme: "dark" } },
-          window.location.origin
-        );
+        sendDirectorDeskContext(iframeRef.current, nodeId, context);
         return;
       }
 
       if (event.data?.type === "storyai:director-desk-close") {
         onClose();
+        return;
+      }
+
+      if (event.data?.type === "storyai:director-desk-panorama-removed") {
+        onPanoramaRemoved();
         return;
       }
 
@@ -1347,13 +1390,10 @@ function DirectorDeskHost({
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [nodeId, onCaptures, onClose, onReady]);
+  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onReady]);
 
   function sendSession() {
-    iframeRef.current?.contentWindow?.postMessage(
-      { type: "storyai:director-desk-session", payload: { instanceId: nodeId, theme: "dark" } },
-      window.location.origin
-    );
+    sendDirectorDeskContext(iframeRef.current, nodeId, context);
   }
 
   return (
@@ -1367,9 +1407,13 @@ function DirectorDeskHost({
           <div className="text-xs text-white/44">LnYo-Cly/storyai-3d-director-desk · {ready ? "已连接" : "等待连接"}</div>
         </div>
         <div className="hidden items-center gap-2 text-xs text-white/54 md:flex">
+          <span>{context.inputs.length} 个输入</span>
+          <span className="h-4 w-px bg-white/14" />
+          <span>{context.panorama ? "场景图已同步" : "无场景图"}</span>
+          <span className="h-4 w-px bg-white/14" />
           <span>{captures.length} 张参考帧</span>
           <span className="h-4 w-px bg-white/14" />
-          <span>输出到当前 3D 节点</span>
+          <span>输出到 {context.outputTargetTitle}</span>
         </div>
         <button className="rounded-full border border-white/16 px-4 py-2 text-sm font-black text-white hover:bg-white/10" onClick={sendSession}>
           重连会话
@@ -1383,6 +1427,75 @@ function DirectorDeskHost({
         allow="fullscreen"
       />
     </section>
+  );
+}
+
+function sendDirectorDeskContext(iframe: HTMLIFrameElement | null, nodeId: WorkflowNodeId, context: DirectorDeskContext) {
+  const target = iframe?.contentWindow;
+  if (!target) return;
+
+  target.postMessage(
+    {
+      type: "storyai:director-desk-session",
+      payload: {
+        instanceId: nodeId,
+        theme: "dark",
+        prompt: context.prompt,
+        inputs: context.inputs.map((input) => ({
+          id: input.id,
+          kind: input.kind,
+          title: input.title,
+          summary: input.summary,
+          assets: input.assets,
+        })),
+      },
+    },
+    window.location.origin
+  );
+
+  if (context.panorama) {
+    target.postMessage({ type: "storyai:director-desk-panorama", payload: context.panorama }, window.location.origin);
+  }
+}
+
+function DirectorNodeHandoff({
+  node,
+  context,
+  onOpen,
+}: {
+  node: WorkflowNode;
+  context: DirectorDeskContext;
+  onOpen: () => void;
+}) {
+  const captureCount = Number(node.config.captureCount ?? 0);
+
+  return (
+    <div className="mx-5 mb-4 rounded-[20px] border border-zinc-100 bg-zinc-50 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-black text-zinc-950">导演台接入</div>
+          <p className="mt-1 text-xs leading-5 text-zinc-500">
+            {context.inputs.length} 个上游资产 · {context.panorama ? "场景图可同步" : "缺场景图"} · 输出到 {context.outputTargetTitle}
+          </p>
+        </div>
+        <button className="h-8 rounded-full bg-zinc-950 px-3 text-xs font-black text-white hover:bg-zinc-800" onClick={onOpen}>
+          进入
+        </button>
+      </div>
+      <div className="mt-3 flex gap-2 overflow-hidden">
+        {context.inputs
+          .flatMap((input) => input.assets.slice(0, 2))
+          .slice(0, 6)
+          .map((src, index) => (
+            <img key={`${src}-${index}`} src={src} alt="" className="size-10 shrink-0 rounded-xl border border-white object-cover shadow-sm" />
+          ))}
+        {captureCount > 0 ? (
+          <span className="grid h-10 min-w-10 place-items-center rounded-xl bg-emerald-100 px-2 text-xs font-black text-emerald-700">
+            {captureCount} 帧
+          </span>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -1484,6 +1597,45 @@ function getNodeTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
 
 function getNodeDisplayLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
   return nodeKindMeta[kind].label;
+}
+
+function buildDirectorDeskContext(workflow: WorkflowDocument, nodeId: WorkflowNodeId): DirectorDeskContext {
+  const edges = getWorkflowNodeEdges(workflow, nodeId);
+  const inputs = edges.incoming
+    .map((edge) => getWorkflowNode(workflow, edge.source.nodeId))
+    .filter((node): node is WorkflowNode => Boolean(node))
+    .map((node) => ({
+      id: node.id,
+      kind: node.kind,
+      title: node.title,
+      summary: node.summary,
+      assets: node.preview.assets ?? [],
+    }));
+  const sceneEdge = edges.incoming.find((edge) => getWorkflowNode(workflow, edge.source.nodeId)?.kind === "scene");
+  const sceneNode = sceneEdge ? getWorkflowNode(workflow, sceneEdge.source.nodeId) : undefined;
+  const sceneAsset = sceneNode?.preview.assets?.[0];
+
+  return {
+    prompt: workflow.prompt,
+    inputs,
+    panorama: sceneEdge && sceneNode && sceneAsset
+      ? {
+          edgeId: sceneEdge.id,
+          sourceNodeId: sceneNode.id,
+          imageUrl: sceneAsset,
+          fileName: `${sceneNode.title}.png`,
+        }
+      : undefined,
+    outputTargetTitle: getDirectorOutputTargetTitle(workflow, nodeId),
+  };
+}
+
+function getDirectorOutputTargetTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
+  const targetNode = getWorkflowNodeEdges(workflow, nodeId).outgoing
+    .map((edge) => getWorkflowNode(workflow, edge.target.nodeId))
+    .find(Boolean);
+
+  return targetNode?.title ?? "下游分镜";
 }
 
 function getCompactNodeLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {

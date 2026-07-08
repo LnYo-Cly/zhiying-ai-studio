@@ -10,42 +10,43 @@
 
 ## 一句话结果
 
-用一句话说明这个任务完成后会产生什么具体结果。
+`/create` 的 3D导演台从“能打开”升级为“能吃上游资产、能回填输出”的工作流节点。
 
 ## 完成后能得到什么
 
-用 100-300 字说明这个任务完成后，用户、项目或下一轮 agent 能直接拿到什么结果。
-说明这个结果能用于什么决策、交付、验证或继续开发。聚焦可用结果，不要展开实现过程，
-除非实现方式本身就是交付物。
+用户进入 3D导演台时，画布会把上游角色/场景输入和场景图同步给 iframe；导演台回传截图后，当前 3D 节点会更新参考帧数量、预览图、输出目标和文件名。Inspector 里新增“导演台接入”卡片，能看到输入资产、场景图是否可同步、输出到哪个分镜，并能直接进入导演台。
 
 ## 交付物
 
-- 可见产物：
-- 修改位置：
-- 验证证据：
+- 可见产物：3D导演台节点 Inspector 接入卡、Host 顶栏输入/场景/输出状态、截图回填。
+- 修改位置：`web/components/create/xyq-create-flow.tsx`
+- 验证证据：`npm run build --prefix web` 通过；Chrome smoke 通过。
 
 ## 第一眼应该看什么
 
-写明人或下一轮 agent 打开任务后，应该先读哪些文件、证据或生成产物。
+`web/components/create/xyq-create-flow.tsx` 中的 `buildDirectorDeskContext`、`DirectorNodeHandoff`、`sendDirectorDeskContext`、`DirectorDeskHost`。
 
 ## 边界
 
-- 范围内：本任务允许修改的文件、行为、文档或验证内容。
-- 范围外：不能顺手塞进来的工作。
-- 停止条件：遇到不确定性、风险或缺少权限时，必须回到 coordinator 或用户确认。
+- 范围内：前端本地 workflow 数据接入和体验提示。
+- 范围外：后端持久化、真实视频生成、重写 3D 子应用、Flowgram runtime。
+- 停止条件：需要改变 `storyai-3d-director-desk` 源码或引入后端时另开任务。
 
 ## 完成判断
 
-列出 3-5 条能证明目标结果已经达成的具体条件。完整执行计划保留在 `task_plan.md`。
+- 3D 节点能收集上游角色/场景输入。
+- 打开导演台时 Host 显示输入数、场景图同步状态和输出目标。
+- 场景图通过既有 `storyai:director-desk-panorama` 传给 iframe。
+- 截图回传后写入节点 preview/config。
+- build 与 Chrome smoke 通过。
 
 ## 执行合同
 
 - Owner：coordinator
-- 生命周期状态：未开始
-- 必需文件：`INDEX.md`、`task_plan.md`、`execution_strategy.md`、`visual_map.md`、
-  `progress.md`、`findings.md`、`review.md`
-- 完成条件：验证证据必须记录到 `progress.md`
+- 生命周期状态：已完成
+- 必需文件：`INDEX.md`、`task_plan.md`、`visual_map.md`、`progress.md`、`walkthrough.md`
+- 完成条件：验证证据记录到 `progress.md`
 
 ## 当前下一步
 
-写明开始实现前的第一个具体动作。
+后续再做“导演台工程 JSON/参考帧持久化到后端”。
