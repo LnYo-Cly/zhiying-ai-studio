@@ -25,7 +25,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | HL-2026-07-08-3d-a2ce6c56 | task | none | 3D导演台数据接入体验 | active | none | coding-agent-harness/planning/tasks/2026-07-08-3d-a2ce6c56/task_plan.md | pending | pending | pending | 实现 3D导演台数据接入体验：主画布把角色/场景输入和场景图同步给 iframe，Host 顶栏显示输入/场景/输出目标，截图回传写入节点 preview/config。 | 2026-07-08 |
 | HL-2026-07-08-item-5a86e4e4 | task | none | 导演台参考帧接入视频节点 | closed | none | coding-agent-harness/planning/tasks/2026-07-08-item-5a86e4e4/task_plan.md | pending | pending | pending | 完成导演台参考帧接入视频节点：截图回传后会同步到可达视频节点的 preview/config。 | 2026-07-08 |
 | HL-2026-07-08-3d-3c145536 | task | none | 视频节点显示3D参考帧 | active | none | coding-agent-harness/planning/tasks/2026-07-08-3d-3c145536/task_plan.md | pending | pending | pending | 视频节点 Inspector 增加 3D 参考帧条；生成按钮在有导演台参考帧时显示带 3D 参考生成。 | 2026-07-08 |
-| HL-2026-07-08-item-ad3417c7 | task | none | 对齐竞品的创作入口栏 | planned | none | coding-agent-harness/planning/tasks/2026-07-08-item-ad3417c7/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-08 |
+| HL-2026-07-08-item-ad3417c7 | task | none | 对齐竞品的创作入口栏 | active | none | coding-agent-harness/planning/tasks/2026-07-08-item-ad3417c7/task_plan.md | pending | pending | pending | 开始基于本地竞品截图审计优化 /create 创作入口栏；只动 xyq-create-flow.tsx 和任务材料。 | 2026-07-08 |
 
 ## Field Rules
 
