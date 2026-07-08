@@ -1,0 +1,11 @@
+{
+  "schema": "distill-candidate/v1",
+  "candidateId": "distill_1783532395270_6ae52301",
+  "taskId": "task_01KX1CHERV69RMTPQVPSH42MC6",
+  "command": "ha distill candidate",
+  "factState": "candidate",
+  "inputPath": "harness/tasks/task_01KX1CHERV69RMTPQVPSH42MC6-harness-anything/closeout.md",
+  "inputSha256": "93244a228313a58ac4ca37d7faad677b2cda4f3679f235f454c38f6e8c38148e",
+  "suggestedClaim": "# Closeout",
+  "createdAt": "2026-07-08T17:39:55.270Z"
+}
