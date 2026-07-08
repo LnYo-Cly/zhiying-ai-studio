@@ -1,6 +1,6 @@
 # 3D导演台数据接入体验 - 进度
 
-## 状态：未开始
+## 状态：进行中
 
 `## 状态` 是受控机器字段，只能使用以下值之一：
 
@@ -39,3 +39,10 @@
 - Registry update needed：[module key, step, status, branch, updated / 不适用]
 - Harness Ledger update needed：[task plan path, review path, closeout status / 不适用]
 - 负责人：coordinator / 不适用
+
+### [2026-07-08 06:23] - task-start
+
+- 做了什么：开始把 3D 导演台从入口接入升级为数据接入体验：上下文注入、输出可见、下一步可用。
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：n/a
