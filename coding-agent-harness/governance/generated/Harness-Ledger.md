@@ -22,6 +22,7 @@ Repo Governance / CI-CD changes remain routed through their reference standards 
 | HL-2026-07-05-ui-5a3b2bae | task | none | 项目总览页 UI 原型 | active | none | coding-agent-harness/planning/tasks/2026-07-05-ui-5a3b2bae/task_plan.md | pending | pending | pending | 截图验证：首页可通过 dev server 打开；Playwright/Chrome 生成截图，浏览器控制台错误 0；生产 build 本地仍卡在 Next/Turbopack optimized production build 阶段 | 2026-07-05 |
 | HL-2026-07-06-item-47ff39a3 | task | none | 对齐小云雀画布细节 | planned | none | coding-agent-harness/planning/tasks/2026-07-06-item-47ff39a3/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-06 |
 | HL-2026-07-07-3d-fdcdeee9 | task | none | 3D导演台完整宿主接入 | closed | none | coding-agent-harness/planning/tasks/2026-07-07-3d-fdcdeee9/task_plan.md | pending | pending | pending | 完成 /create 3D导演台完整宿主接入：director 节点、iframe 子应用、postMessage 参考帧回写、静态发布 storyai-3d-director-desk，并通过 npm run build --prefix web 与 harness check。 | 2026-07-07 |
+| HL-2026-07-08-3d-a2ce6c56 | task | none | 3D导演台数据接入体验 | planned | none | coding-agent-harness/planning/tasks/2026-07-08-3d-a2ce6c56/task_plan.md | pending | pending | pending | task registered by CLI | 2026-07-08 |
 
 ## Field Rules
 
