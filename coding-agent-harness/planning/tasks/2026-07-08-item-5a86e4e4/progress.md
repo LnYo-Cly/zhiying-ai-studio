@@ -46,3 +46,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：n/a
+
+### [2026-07-08 07:33] - task-log
+
+- 做了什么：实现导演台参考帧同步到下游视频节点；视频节点 preview/config 现在记录 3D 参考帧。
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：command:TARGET:npm run build --prefix web:pass
