@@ -505,7 +505,14 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
   function triggerMockGenerateCandidates() {
     if (selectedNode) {
-      updateNodeStatus(selectedNode.id, "generating", `已为 ${selectedNode.title} 生成候选（mock）。`);
+      const referenceCount = selectedNode.kind === "video" ? Number(selectedNode.config.directorReferenceCount ?? 0) : 0;
+      updateNodeStatus(
+        selectedNode.id,
+        "generating",
+        referenceCount > 0
+          ? `已带入 ${referenceCount} 张 3D 参考帧生成视频候选（mock）。`
+          : `已为 ${selectedNode.title} 生成候选（mock）。`
+      );
       return;
     }
 
@@ -1293,6 +1300,7 @@ function WorkflowInspectorDock({
 
   const mainText = selectedNode.detail || selectedNode.summary || workflow.prompt;
   const thumbAssets = referenceAssets.length > 0 ? referenceAssets : collectInspectorAssets(workflow, selectedNode, selectedConnections);
+  const directorReferenceCount = selectedNode.kind === "video" ? Number(selectedNode.config.directorReferenceCount ?? 0) : 0;
 
   return (
     <aside className="absolute left-[31vw] right-5 top-[188px] z-30 hidden overflow-hidden rounded-[28px] border border-white/80 bg-white/94 text-zinc-900 shadow-[0_18px_50px_rgba(31,35,40,0.13)] backdrop-blur-2xl xl:block">
@@ -1325,6 +1333,8 @@ function WorkflowInspectorDock({
         />
       ) : null}
 
+      {directorReferenceCount > 0 ? <VideoDirectorReferenceStrip node={selectedNode} /> : null}
+
       <div className="flex items-center gap-2 border-t border-zinc-100 px-5 py-3 text-sm text-zinc-700">
         <button className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-zinc-100" onClick={onToggleJson} title="展开 workflow JSON">
           <Plus className="size-5" />
@@ -1341,7 +1351,7 @@ function WorkflowInspectorDock({
           <Copy className="size-4" />
         </button>
         <button className="ml-auto inline-flex h-9 items-center gap-2 rounded-full bg-zinc-950 px-4 text-sm font-black text-white shadow-sm transition hover:bg-zinc-800" onClick={onGenerateCandidates}>
-          <Sparkles className="size-4" /> {selectedNode.kind === "video" ? "生成" : "生成候选"}
+          <Sparkles className="size-4" /> {directorReferenceCount > 0 ? "带 3D 参考生成" : selectedNode.kind === "video" ? "生成" : "生成候选"}
         </button>
         <button className="grid size-10 shrink-0 place-items-center rounded-full bg-zinc-950 text-white transition hover:bg-zinc-800" onClick={onQuickAccept} aria-label="快速采用">
           <MoveRight className="size-4" />
@@ -1526,6 +1536,30 @@ function DirectorNodeHandoff({
             {captureCount} 帧
           </span>
         ) : null}
+      </div>
+    </div>
+  );
+}
+
+function VideoDirectorReferenceStrip({ node }: { node: WorkflowNode }) {
+  const files = Array.isArray(node.config.directorReferenceFrames) ? node.config.directorReferenceFrames : [];
+  const source = typeof node.config.directorReferenceSource === "string" ? node.config.directorReferenceSource : "3D导演台";
+
+  return (
+    <div className="mx-5 mb-4 rounded-[20px] border border-violet-100 bg-violet-50/70 p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div>
+          <div className="text-xs font-black text-violet-950">3D 参考帧</div>
+          <p className="mt-1 text-xs leading-5 text-violet-700">
+            来自 {source} · {files.length} 张 · 将作为视频生成参考输入
+          </p>
+        </div>
+        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black text-violet-700">已接入</span>
+      </div>
+      <div className="mt-3 flex gap-2 overflow-hidden">
+        {node.preview.assets?.slice(0, 6).map((src, index) => (
+          <img key={`${src}-${index}`} src={src} alt="" className="size-10 shrink-0 rounded-xl border border-white object-cover shadow-sm" />
+        ))}
       </div>
     </div>
   );
