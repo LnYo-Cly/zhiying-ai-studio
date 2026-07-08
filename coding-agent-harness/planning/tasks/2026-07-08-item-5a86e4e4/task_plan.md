@@ -5,78 +5,60 @@ Task Package Index: required
 
 ## 目标
 
-[用一句话说明本任务完成后应达到的状态。]
+把 3D 导演台回传的参考帧，沿 workflow 连线同步到下游视频生成节点。
 
 ## 范围
 
-- 做什么：[本轮允许修改或交付的内容]
-- 不做什么：[明确排除的内容，避免执行中扩大范围]
-- 主要风险：[当前已知的技术、产品、协作或验证风险]
+- 做什么：在 `receiveDirectorDeskCaptures` 中更新导演台节点，并通过最小 BFS 找到可达 `video` 节点，把截图写入 video preview/config。
+- 不做什么：不改后端、不新增依赖、不改 3D 子应用、不设计新 runtime。
+- 主要风险：状态仍是前端内存态，刷新丢失。
 
 ## 预算选择
 
 选择预算：simple
 
-选择理由：[为什么本任务适合这个预算]
+选择理由：只改一个 React 文件，复用现有 workflow 节点、连线和 config 字段。
 
 ## 上下文包（Context Packet）
 
 | ID | 类型 | 路径 | 为什么需要 | 使用者 |
 | --- | --- | --- | --- | --- |
-| C-001 | public-doc / private-plan / external / code | PUBLIC:path 或 PRIVATE:path 或 TARGET:path 或 EXTERNAL:path 或 URL:https://example.com | [说明这份上下文如何影响任务] | coordinator / reviewer / worker |
+| C-001 | code | `web/components/create/xyq-create-flow.tsx` | 画布状态、导演台回传、节点渲染都在这里 | coordinator |
+| C-002 | code | `web/lib/zhiying/workflow-model.ts` | 节点/连线/config 类型约束 | coordinator |
 
 ## 步骤
 
-1. [步骤 1]
-2. [步骤 2]
-3. [步骤 3]
+1. 在 `receiveDirectorDeskCaptures` 中缓存 capture assets/files。
+2. 增加 `getDownstreamVideoNodeIds`，从导演台节点沿 outgoing edges 找到 video 节点。
+3. 给 video 节点写入 `directorReferenceCount`、`directorReferenceFrames`、`directorReferenceSource`，并更新 preview/metrics。
+4. 运行 build 与 Chrome smoke。
 
 ## 验收标准
 
-- [ ] [标准 1]
-- [ ] [标准 2]
-- [ ] [标准 3]
+- [x] 导演台节点仍记录 captureCount/referenceFrames。
+- [x] 下游 video 节点记录 directorReferenceCount/directorReferenceFrames。
+- [x] video 节点 preview caption 显示 `3D 参考帧已接入`。
+- [x] `npm run build --prefix web` 通过。
+- [x] Chrome CDP smoke 通过。
 
 ## 工作树（Worktree）
 
-- 路径：[worktree 路径，例如 `.worktrees/feat/xxx`]
-- 分支：[分支名]
-- Worker owner：[coordinator / subagent id / 不适用]
-- Worker handoff commit required：[yes / no / 不适用]
-- Coordinator integration branch：[分支名 / 不适用]
-- 未使用 worktree 的原因：[说明]
+- 路径：不适用
+- 分支：`master`
+- 未使用 worktree 的原因：simple 任务，只改一个文件。
 
 ## 长程任务判定
 
-- 是否属于长程任务：[是 / 否]
-- 若是，合同文件：`long-running-task-contract.md`
-- 连续执行权限：[已授权 / 未授权 / 不适用]
-- Stop Condition 摘要：[一句话说明什么时候必须停]
+- 是否属于长程任务：否
+- Stop Condition 摘要：需要后端持久化或真实 API payload 时另开任务。
 
 ## 审查判定
 
-- 是否需要对抗性审查：[是 / 否]
-- 若是，报告文件：`review.md`
-- Reviewer：[self / subagent / external / human / 不适用]
-- No-finding 要求：[例如 reviewer 无重要发现 / 不适用]
+- 是否需要对抗性审查：否
+- Reviewer：self
+- No-finding 要求：build/check/smoke 通过。
 
 ## 关联
 
-- 相关 Regression Gate：[引用]
-- 审查报告：[路径 / 不适用]
-- Generated Ledger：由 lifecycle CLI / `harness governance rebuild` 重建
-- 前置任务：[引用；如无写“无”]
-
-## 模块关联（启用模块并行时填写）
-
-- Module：[module key，例如 reader / graph / 不适用]
-- Step：[step ID，例如 RDR-02 / 不适用]
-- Module Plan：[link to module_plan.md / 不适用]
-
-## 协调者交接（Coordinator，启用模块并行时填写）
-
-- Global sync owner：coordinator / 不适用
-- Global sync status：pending-coordinator-pass / synced / n/a
-- Registry update needed：[module key, step, status, branch, updated / 不适用]
-- Harness Ledger update needed：[task plan path, review path, closeout status / 不适用]
-- Closeout / Regression update needed：[路径或 n/a]
+- 相关 Regression Gate：`npm run build --prefix web`、`harness check --profile target-project .`
+- 前置任务：`2026-07-08-3d-a2ce6c56`

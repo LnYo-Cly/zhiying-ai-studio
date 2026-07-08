@@ -10,42 +10,23 @@
 
 ## 一句话结果
 
-用一句话说明这个任务完成后会产生什么具体结果。
+3D 导演台回传截图后，下游视频生成节点会直接拿到这些 3D 参考帧。
 
 ## 完成后能得到什么
 
-用 100-300 字说明这个任务完成后，用户、项目或下一轮 agent 能直接拿到什么结果。
-说明这个结果能用于什么决策、交付、验证或继续开发。聚焦可用结果，不要展开实现过程，
-除非实现方式本身就是交付物。
+用户在 3D 导演台拍摄参考帧并发送回画布后，导演台节点会保留截图，且可达的 `video` 节点会更新 preview、metrics 和 config：`directorReferenceCount`、`directorReferenceFrames`、`directorReferenceSource`。
 
 ## 交付物
 
-- 可见产物：
-- 修改位置：
-- 验证证据：
-
-## 第一眼应该看什么
-
-写明人或下一轮 agent 打开任务后，应该先读哪些文件、证据或生成产物。
+- 修改位置：`web/components/create/xyq-create-flow.tsx`
+- 可见效果：视频节点预览改为 3D 参考帧，节点指标显示 `3D参考` 数量。
+- 验证：build 通过；Chrome CDP smoke 能在 workflow JSON 看到 video 节点的导演台参考帧字段。
 
 ## 边界
 
-- 范围内：本任务允许修改的文件、行为、文档或验证内容。
-- 范围外：不能顺手塞进来的工作。
-- 停止条件：遇到不确定性、风险或缺少权限时，必须回到 coordinator 或用户确认。
-
-## 完成判断
-
-列出 3-5 条能证明目标结果已经达成的具体条件。完整执行计划保留在 `task_plan.md`。
-
-## 执行合同
-
-- Owner：coordinator
-- 生命周期状态：未开始
-- 必需文件：`INDEX.md`、`task_plan.md`、`execution_strategy.md`、`visual_map.md`、
-  `progress.md`、`findings.md`、`review.md`
-- 完成条件：验证证据必须记录到 `progress.md`
+- 范围内：前端本地 workflow 状态同步。
+- 范围外：后端持久化、真实视频 API、3D 子应用工程 JSON 导出。
 
 ## 当前下一步
 
-写明开始实现前的第一个具体动作。
+后续再把这些参考帧投影成真实 Seedance/Kling 请求 payload。

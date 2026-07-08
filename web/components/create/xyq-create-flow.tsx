@@ -256,13 +256,20 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   function receiveDirectorDeskCaptures(nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) {
     if (captures.length === 0) return;
 
+    const captureAssets = captures.map((capture) => capture.dataUrl);
+    const captureFiles = captures.map((capture) => capture.fileName);
+
     setDirectorDesk((current) => (current ? { ...current, captures } : current));
-    setWorkflow((current) => ({
-      ...current,
-      updatedAt: new Date().toISOString(),
-      nodes: current.nodes.map((node) =>
-        node.id === nodeId
-          ? {
+    setWorkflow((current) => {
+      const downstreamVideoNodeIds = new Set(getDownstreamVideoNodeIds(current, nodeId));
+      const directorTitle = getNodeTitle(current, nodeId);
+
+      return {
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => {
+          if (node.id === nodeId) {
+            return {
               ...node,
               status: "success",
               metrics: [
@@ -271,21 +278,46 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
               ],
               preview: {
                 ...node.preview,
-                assets: captures.map((capture) => capture.dataUrl),
+                assets: captureAssets,
                 caption: `${captures.length} 张 3D 参考帧`,
               },
               config: {
                 ...node.config,
                 captureCount: captures.length,
-                lastCaptureFile: captures[0]?.fileName ?? "director-desk-capture.png",
-                referenceFrames: captures.map((capture) => capture.fileName),
+                lastCaptureFile: captureFiles[0] ?? "director-desk-capture.png",
+                referenceFrames: captureFiles,
                 outputTarget: getDirectorOutputTargetTitle(current, nodeId),
               },
-            }
-          : node
-      ),
-    }));
-    setBanner(`已从 3D 导演台接收 ${captures.length} 张参考图。`);
+            };
+          }
+
+          if (downstreamVideoNodeIds.has(node.id)) {
+            return {
+              ...node,
+              status: node.status === "generating" ? node.status : "active",
+              metrics: [
+                { label: "3D参考", value: String(captures.length) },
+                ...node.metrics.filter((metric) => metric.label !== "3D参考").slice(0, 1),
+              ],
+              preview: {
+                ...node.preview,
+                assets: captureAssets,
+                caption: `${captures.length} 张 3D 参考帧已接入`,
+              },
+              config: {
+                ...node.config,
+                directorReferenceCount: captures.length,
+                directorReferenceFrames: captureFiles,
+                directorReferenceSource: directorTitle,
+              },
+            };
+          }
+
+          return node;
+        }),
+      };
+    });
+    setBanner(`已从 3D 导演台接收 ${captures.length} 张参考图，并同步到下游视频节点。`);
   }
 
   function selectEdge(edgeId: WorkflowEdgeId) {
@@ -1636,6 +1668,30 @@ function getDirectorOutputTargetTitle(workflow: WorkflowDocument, nodeId: Workfl
     .find(Boolean);
 
   return targetNode?.title ?? "下游分镜";
+}
+
+function getDownstreamVideoNodeIds(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
+  const result: WorkflowNodeId[] = [];
+  const seen = new Set<WorkflowNodeId>([nodeId]);
+  const queue = getWorkflowNodeEdges(workflow, nodeId).outgoing.map((edge) => edge.target.nodeId);
+
+  while (queue.length > 0) {
+    const currentNodeId = queue.shift();
+    if (!currentNodeId || seen.has(currentNodeId)) continue;
+
+    seen.add(currentNodeId);
+    const node = getWorkflowNode(workflow, currentNodeId);
+    if (!node) continue;
+
+    if (node.kind === "video") {
+      result.push(node.id);
+      continue;
+    }
+
+    queue.push(...getWorkflowNodeEdges(workflow, currentNodeId).outgoing.map((edge) => edge.target.nodeId));
+  }
+
+  return result;
 }
 
 function getCompactNodeLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
