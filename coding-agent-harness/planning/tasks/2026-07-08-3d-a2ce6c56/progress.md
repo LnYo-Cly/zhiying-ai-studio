@@ -46,3 +46,10 @@
 - 验证结果：已记录
 - 下一步：继续执行
 - 证据：n/a
+
+### [2026-07-08 06:57] - task-log
+
+- 做了什么：实现 3D导演台数据接入体验：主画布把角色/场景输入和场景图同步给 iframe，Host 顶栏显示输入/场景/输出目标，截图回传写入节点 preview/config。
+- 验证结果：已记录
+- 下一步：继续执行
+- 证据：command:TARGET:npm run build --prefix web:pass
