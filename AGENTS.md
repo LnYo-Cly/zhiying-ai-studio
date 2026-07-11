@@ -43,7 +43,7 @@
 2. 读上表最少文件；不要全量加载 `docs/` 和 `node_modules/`。
 3. 找已有组件/工具，优先复用；不要新增依赖，除非现有依赖做不到。
 4. 实现时保持适配器边界：核心资产模型不认识某家 API 的私有字段。
-5. 用 `ha task progress append` 写入关键进展和验证证据。
+5. 用 `ha task progress append` 写入关键进展和验证证据。Windows 本地 CLI 写入前设置 `HARNESS_ACTOR=agent:codex`、`HARNESS_GIT_AUTHOR_NAME=LnYo-Cly`、`HARNESS_GIT_AUTHOR_EMAIL=lnyocly@gmail.com`。
 6. 收口时说明：改了哪些文件、验证命令、残余风险。
 
 ## 本地命令
