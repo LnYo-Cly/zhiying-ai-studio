@@ -134,7 +134,7 @@ export const workflowNodeTemplates = [
       ],
       caption: "角色三视图 / 表情 / 服装",
     },
-    box: { width: 92, height: 98 },
+    box: { width: 196, height: 146 },
     menuHint: "角色一致性锚点",
   },
   {
@@ -157,7 +157,7 @@ export const workflowNodeTemplates = [
       assets: ["/_design-refs/xyq/cards/card-4.png"],
       caption: "场景背景 / 主光源 / 氛围",
     },
-    box: { width: 154, height: 84 },
+    box: { width: 184, height: 126 },
     menuHint: "地点与光线约束",
   },
   {
@@ -180,7 +180,7 @@ export const workflowNodeTemplates = [
       text: "雨夜天台短剧，角色在护栏边回头，镜头缓慢推进。",
       caption: "Shot 01 · 30s 拆镜",
     },
-    box: { width: 148, height: 90 },
+    box: { width: 198, height: 136 },
     menuHint: "脚本拆镜与节奏",
   },
   {
@@ -203,7 +203,7 @@ export const workflowNodeTemplates = [
       assets: ["/_design-refs/liblib/image-node.png"],
       caption: "拖入参考图或上传",
     },
-    box: { width: 136, height: 90 },
+    box: { width: 176, height: 126 },
     menuHint: "图生图与参考图",
   },
   {
@@ -226,7 +226,7 @@ export const workflowNodeTemplates = [
       assets: ["/_design-refs/xyq/cards/card-4.png"],
       caption: "3D blocking / camera reference",
     },
-    box: { width: 154, height: 88 },
+    box: { width: 196, height: 142 },
     menuHint: "3D预演与机位参考",
   },
   {
@@ -256,7 +256,7 @@ export const workflowNodeTemplates = [
       ],
       caption: "Seedance / Kling · 3 候选",
     },
-    box: { width: 140, height: 76 },
+    box: { width: 210, height: 132 },
     menuHint: "视频候选与快选",
   },
   {
@@ -279,7 +279,7 @@ export const workflowNodeTemplates = [
       text: "多输入汇总后输出一段可执行脚本，继续喂给分镜与视频候选。",
       caption: "允许多入的汇聚节点",
     },
-    box: { width: 150, height: 92 },
+    box: { width: 200, height: 132 },
     menuHint: "多输入汇聚",
   },
 ] satisfies ReadonlyArray<WorkflowNodeTemplate>;
@@ -293,7 +293,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   const startNode = createSystemNode("start", { x: 300, y: 252 }, createStableWorkflowId("node", prompt, "start"));
   const characterNode = createNodeFromTemplate(
     "character",
-    { x: 600, y: 92 },
+    { x: 470, y: 72 },
     {
       config: {
         role: "female-lead",
@@ -304,7 +304,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   );
   const sceneNode = createNodeFromTemplate(
     "scene",
-    { x: 492, y: 248 },
+    { x: 360, y: 286 },
     {
       config: {
         location: "rooftop",
@@ -315,7 +315,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   );
   const imageNode = createNodeFromTemplate(
     "image",
-    { x: 410, y: 370 },
+    { x: 330, y: 486 },
     {
       config: {
         referenceType: "style-board",
@@ -325,7 +325,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   );
   const directorNode = createNodeFromTemplate(
     "director",
-    { x: 704, y: 408 },
+    { x: 700, y: 490 },
     {
       config: {
         source: "LnYo-Cly/storyai-3d-director-desk",
@@ -336,7 +336,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   );
   const scriptNode = createNodeFromTemplate(
     "script",
-    { x: 730, y: 222 },
+    { x: 710, y: 252 },
     {
       summary: "把角色、场景和参考图收束成可执行脚本。",
       detail: "多输入汇聚后形成分镜输入，再继续推给视频候选。",
@@ -348,7 +348,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   );
   const shotNode = createNodeFromTemplate(
     "shot",
-    { x: 912, y: 318 },
+    { x: 1010, y: 376 },
     {
       summary: "分镜拆解完成，等候生成候选。",
       detail: prompt,
@@ -362,7 +362,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   );
   const videoNode = createNodeFromTemplate(
     "video",
-    { x: 988, y: 126 },
+    { x: 1030, y: 94 },
     {
       config: {
         provider: "Chatfire",

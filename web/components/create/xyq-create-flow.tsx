@@ -185,7 +185,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     if (!viewport || !window.matchMedia("(max-width: 767px)").matches) return;
 
     const frame = window.requestAnimationFrame(() => {
-      viewport.scrollTo({ left: 500, top: 72 });
+      viewport.scrollTo({ left: 440, top: 72 });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [seedWorkflow]);
@@ -1060,7 +1060,7 @@ function WorkflowNodeCard({
 
   return (
     <article
-      className={`absolute flex cursor-grab select-none flex-col overflow-visible rounded-[12px] border bg-white/94 p-1.5 text-left shadow-[0_8px_20px_rgba(31,35,40,0.10)] backdrop-blur-sm transition duration-150 hover:shadow-[0_12px_26px_rgba(31,35,40,0.13)] active:cursor-grabbing ${selected ? `z-30 ${meta.selected}` : `z-10 ${meta.shell}`}`}
+      className={`absolute flex cursor-grab select-none flex-col overflow-visible rounded-[14px] border bg-white/96 p-2 text-left shadow-[0_8px_20px_rgba(31,35,40,0.10)] backdrop-blur-sm transition duration-150 hover:shadow-[0_12px_26px_rgba(31,35,40,0.13)] active:cursor-grabbing ${selected ? `z-30 ${meta.selected}` : `z-10 ${meta.shell}`}`}
       style={{ left: node.box.x, top: node.box.y, width: node.box.width, height: node.box.height }}
       data-node-card
       role="button"
@@ -1083,12 +1083,12 @@ function WorkflowNodeCard({
         }
       }}
     >
-      <div className="mb-1 flex items-center justify-between gap-1.5 px-0.5">
+      <div className="mb-1.5 flex items-center justify-between gap-2 px-0.5">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className={`grid size-4 shrink-0 place-items-center rounded-[5px] ${meta.port} text-white`}>
-            <meta.icon className="size-2.5 text-white" />
+          <span className={`grid size-[18px] shrink-0 place-items-center rounded-[6px] ${meta.port} text-white`}>
+            <meta.icon className="size-3 text-white" />
           </span>
-          <div className="truncate text-[11px] font-semibold leading-4 text-zinc-700">{node.title}</div>
+          <div className="truncate text-xs font-semibold leading-4 text-zinc-700">{node.title}</div>
         </div>
         <button
           className="relative grid size-5 shrink-0 place-items-center rounded-full text-zinc-400 transition after:absolute after:-inset-3 hover:bg-zinc-100 hover:text-zinc-700"
@@ -1102,14 +1102,14 @@ function WorkflowNodeCard({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[9px] border border-zinc-100 bg-zinc-50">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-[10px] border border-zinc-100 bg-zinc-50">
         {renderMiniPreview(node, meta.preview)}
       </div>
 
       {node.kind === "director" ? (
         <button
           type="button"
-          className="mt-1 h-5 rounded-[7px] bg-zinc-950 text-[9px] font-black text-white transition hover:bg-zinc-800"
+          className="mt-1.5 h-7 rounded-[8px] bg-zinc-950 text-[10px] font-black text-white transition hover:bg-zinc-800"
           onClick={(event) => {
             event.stopPropagation();
             onOpenDirector();
@@ -1119,7 +1119,7 @@ function WorkflowNodeCard({
         </button>
       ) : null}
 
-      <div className="mt-1 flex items-center justify-between px-0.5 text-[9px] leading-3 text-zinc-400">
+      <div className="mt-1.5 flex items-center justify-between px-0.5 text-[10px] leading-3 text-zinc-400">
         <span>{busy ? "生成中" : getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
         <span>{connectionDraft?.nodeId === node.id ? "连线中" : node.metrics[0]?.value ?? ""}</span>
       </div>
@@ -1991,9 +1991,9 @@ function renderMiniPreview(node: WorkflowNode, previewTone: string) {
   }
 
   return (
-    <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2`}>
-      <p className="line-clamp-3 text-[10px] leading-4 text-zinc-600">{node.preview.text ?? node.summary}</p>
-      <span className="text-[9px] font-black uppercase tracking-[0.14em] text-zinc-400">{node.preview.caption}</span>
+    <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2.5`}>
+      <p className="line-clamp-3 text-[11px] leading-[17px] text-zinc-600">{node.preview.text ?? node.summary}</p>
+      <span className="text-[9px] font-black uppercase tracking-[0.12em] text-zinc-400">{node.preview.caption}</span>
     </div>
   );
 }
