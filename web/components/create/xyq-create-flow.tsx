@@ -64,6 +64,8 @@ type DragDraft = {
   startClientY: number;
   startX: number;
   startY: number;
+  maxX: number;
+  maxY: number;
   moved: boolean;
 };
 
@@ -159,6 +161,8 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const suppressCanvasClickRef = useRef(false);
   const suppressNodeClickRef = useRef(false);
+  const suppressPortClickRef = useRef(false);
+  const connectionPointerHadDraftRef = useRef(false);
 
   useEffect(() => {
     setWorkflow(seedWorkflow);
@@ -508,6 +512,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   }
 
   function handlePortClick(nodeId: WorkflowNodeId, side: WorkflowPortSide) {
+    if (suppressPortClickRef.current) {
+      suppressPortClickRef.current = false;
+      return;
+    }
+
     if (!connectionDraft) {
       beginConnectionDraft(nodeId, side);
       setConnectionPreview(null);
@@ -524,10 +533,12 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
     event.preventDefault();
     event.stopPropagation();
-    beginConnectionDraft(nodeId, side);
+    connectionPointerHadDraftRef.current = Boolean(connectionDraft);
+    const draft = connectionDraft ?? { nodeId, side };
+    if (!connectionDraft) beginConnectionDraft(nodeId, side);
     setConnectionPreview({
-      nodeId,
-      side,
+      nodeId: draft.nodeId,
+      side: draft.side,
       ...toCanvasPoint(event.clientX, event.clientY),
     });
     setBanner("拖拽到另一个端口连接。");
@@ -612,6 +623,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
     const node = getWorkflowNode(workflow, nodeId);
     if (!node || !isRenderableNode(node)) return;
+    const canvas = canvasRootRef.current;
 
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
@@ -624,6 +636,8 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
       startClientY: event.clientY,
       startX: node.box.x,
       startY: node.box.y,
+      maxX: Math.max(16, (canvas?.clientWidth ?? 1600) - node.box.width - 16),
+      maxY: Math.max(16, (canvas?.clientHeight ?? 900) - node.box.height - 16),
       moved: false,
     });
   }
@@ -669,8 +683,8 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
       const dx = event.clientX - draft.startClientX;
       const dy = event.clientY - draft.startClientY;
       const moved = draft.moved || Math.abs(dx) > 3 || Math.abs(dy) > 3;
-      const x = clamp(Math.round(draft.startX + dx), 16, 1500);
-      const y = clamp(Math.round(draft.startY + dy), 16, 860);
+      const x = clamp(Math.round(draft.startX + dx), 16, draft.maxX);
+      const y = clamp(Math.round(draft.startY + dy), 16, draft.maxY);
 
       setWorkflow((current) => moveWorkflowNode(current, draft.nodeId, { x, y }));
       if (moved !== draft.moved) {
@@ -680,6 +694,12 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
     function handlePointerUp() {
       if (draft.moved) {
+        suppressCanvasClickRef.current = true;
+        suppressNodeClickRef.current = true;
+        window.setTimeout(() => {
+          suppressCanvasClickRef.current = false;
+          suppressNodeClickRef.current = false;
+        }, 0);
         setBanner(`已移动 ${draft.title}。`);
       }
       setDragDraft(null);
@@ -712,9 +732,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     function handlePointerUp(event: PointerEvent) {
       suppressCanvasClickRef.current = true;
       suppressNodeClickRef.current = true;
+      suppressPortClickRef.current = true;
       window.setTimeout(() => {
         suppressCanvasClickRef.current = false;
         suppressNodeClickRef.current = false;
+        suppressPortClickRef.current = false;
       }, 0);
       const port = document
         .elementFromPoint(event.clientX, event.clientY)
@@ -724,6 +746,16 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
         const nodeId = port.dataset.nodeId as WorkflowNodeId | undefined;
         const side = port.dataset.portSide as WorkflowPortSide | undefined;
         if (nodeId && side) {
+          if (nodeId === connectionDraft.nodeId && side === connectionDraft.side) {
+            setConnectionPreview(null);
+            if (connectionPointerHadDraftRef.current) {
+              setConnectionDraft(null);
+              setBanner("已取消连线。");
+            } else {
+              setBanner(side === "output" ? "已选输出口，请再点一个输入口。" : "已选输入口，请再点一个输出口。");
+            }
+            return;
+          }
           completeConnection(connectionDraft, nodeId, side);
           return;
         }
@@ -789,7 +821,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           </button>
 
         <div ref={canvasViewportRef} className="absolute inset-0 z-0 overflow-auto overscroll-contain" data-canvas-viewport>
-          <div ref={canvasRootRef} className="relative h-[900px] w-[1600px] xl:h-full xl:w-full" data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
+          <div ref={canvasRootRef} className="relative h-[900px] w-[1600px] touch-manipulation xl:h-full xl:w-full" data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_54%_42%,rgba(255,255,255,0.42),transparent_34%),radial-gradient(circle_at_22%_28%,rgba(255,255,255,0.22),transparent_24%),radial-gradient(circle_at_78%_16%,rgba(255,255,255,0.16),transparent_20%)]" />
               <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true">
                 <WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} />
@@ -1059,7 +1091,7 @@ function WorkflowNodeCard({
           <div className="truncate text-[11px] font-semibold leading-4 text-zinc-700">{node.title}</div>
         </div>
         <button
-          className="grid size-5 shrink-0 place-items-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700"
+          className="relative grid size-5 shrink-0 place-items-center rounded-full text-zinc-400 transition after:absolute after:-inset-3 hover:bg-zinc-100 hover:text-zinc-700"
           onClick={(event) => {
             event.stopPropagation();
             onOpenAdd();
@@ -1137,7 +1169,7 @@ function PortButton({
       data-workflow-port
       data-node-id={nodeId}
       data-port-side={side}
-      className={`absolute top-1/2 z-20 grid size-5 -translate-y-1/2 place-items-center rounded-full border transition duration-150 ${
+      className={`absolute top-1/2 z-20 grid size-5 touch-none -translate-y-1/2 place-items-center rounded-full border transition duration-150 after:absolute after:-inset-3 ${
         isInput ? "-left-2.5" : "-right-2.5"
       } ${
         active
@@ -1185,13 +1217,14 @@ function WorkflowEdgeLayer({
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
               stroke="transparent"
-              strokeWidth={20}
+              strokeWidth={32}
               pointerEvents="stroke"
               data-workflow-edge={edge.id}
               onClick={(event) => {
                 event.stopPropagation();
                 onSelectEdge(edge.id);
               }}
+              onDoubleClick={(event) => event.stopPropagation()}
             />
             <path
               d={buildCurve(sourcePoint, targetPoint)}
