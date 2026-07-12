@@ -21,6 +21,7 @@
 6. 非平凡任务使用 `ha task create` 创建/推进任务；简单修文档可直接改，但最终要留下命令或文件证据。
 7. 改 API / 外部模型接入时，同步更新 `harness/context/integrations/` 的契约摘要。
 8. 声称完成前至少跑一个相关检查；现在最小 gate 是 `npm run build --prefix web`。
+9. 分支名使用 `<type>/YYYY-MM-DD-明确目的`，例如 `feature/2026-07-12-canvas-alignment`、`fix/2026-07-12-mobile-menu-overlap`；目的使用简短 ASCII kebab-case。
 
 ## 任务阅读矩阵
 
