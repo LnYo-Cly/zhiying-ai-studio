@@ -5,32 +5,19 @@ import {
   ArrowLeft,
   Box,
   Boxes,
-  CheckCircle2,
   ChevronDown,
   Clapperboard,
   Copy,
   Film,
-  Folder,
-  HelpCircle,
   ImageIcon,
-  Library,
-  Link2,
-  Maximize2,
-  Music,
   MoveRight,
-  PanelRight,
   Plus,
-  RefreshCw,
-  RotateCcw,
   ScanLine,
-  Share2,
-  SlidersHorizontal,
   Sparkles,
   Type,
   Upload,
   UserRound,
   Trash2,
-  WandSparkles,
   X,
 } from "lucide-react";
 import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -60,17 +47,6 @@ import {
   type WorkflowPortSide,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
-
-const nodeMenu = [
-  { label: "角色卡", sub: "全剧新角色、已有角色新形象", icon: UserRound, img: "/_design-refs/xyq/cards/card-1.png" },
-  { label: "场景卡", sub: "地点、光线、镜头空间", icon: Boxes, img: "/_design-refs/xyq/cards/card-4.png" },
-  { label: "分镜脚本", sub: "脚本拆镜、镜头节奏", icon: Clapperboard, img: "/_design-refs/xyq/cards/card-3.png" },
-  { label: "3D导演台", sub: "站位、姿态、机位、参考帧", icon: Box, img: "/_design-refs/xyq/cards/card-4.png" },
-  { label: "图片节点", sub: "图生图、三视图、风格参考", icon: ImageIcon, img: "/_design-refs/liblib/image-node.png" },
-  { label: "视频生成", sub: "Seedance / Kling 候选", icon: Film, img: "/_design-refs/xyq/cards/card-2.png" },
-  { label: "音频", sub: "对白、环境声、BGM", icon: Music, img: "/_design-refs/xyq/short-drama-agent-list.png" },
-  { label: "文本", sub: "提示词、旁白、备注", icon: Type, img: "/_design-refs/xyq/home-1440.png" },
-];
 
 const tabs = ["生成参数", "参考资产", "快选结果"] as const;
 type InspectorTab = (typeof tabs)[number];
@@ -167,7 +143,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const cleanPrompt = prompt.trim() || defaultPrompt;
   const seedWorkflow = useMemo(() => createSeedWorkflow(cleanPrompt), [cleanPrompt]);
   const [workflow, setWorkflow] = useState<WorkflowDocument>(seedWorkflow);
-  const [selectedNodeId, setSelectedNodeId] = useState<WorkflowNodeId | null>(() => getDefaultSelectedNodeId(seedWorkflow));
+  const [selectedNodeId, setSelectedNodeId] = useState<WorkflowNodeId | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<WorkflowEdgeId | null>(null);
   const [connectionDraft, setConnectionDraft] = useState<ConnectionDraft | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -183,7 +159,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
   useEffect(() => {
     setWorkflow(seedWorkflow);
-    setSelectedNodeId(getDefaultSelectedNodeId(seedWorkflow));
+    setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setConnectionDraft(null);
     setMenuOpen(false);
@@ -204,7 +180,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
   const selectedConnections = selectedNode ? getWorkflowNodeEdges(workflow, selectedNode.id) : null;
   const nodeMap = new Map(visibleNodes.map((node) => [node.id, node] as const));
-  const mockAccountCredits = 88; // ponytail: mock badge until billing lands.
   const statusLine = connectionDraft
     ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}`
     : banner;
@@ -528,6 +503,24 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setBanner("已快速采用当前方案（mock）。");
   }
 
+  function startIntentCompose() {
+    const videoNode = visibleNodes.find((node) => node.kind === "video");
+
+    if (!videoNode) {
+      openMenu(null);
+      setBanner("先添加一个视频生成节点，再开始编排。");
+      return;
+    }
+
+    setSelectedNodeId(videoNode.id);
+    setSelectedEdgeId(null);
+    setConnectionDraft(null);
+    setConnectionPreview(null);
+    setMenuOpen(false);
+    setInspectorTab("快选结果");
+    updateNodeStatus(videoNode.id, "generating", "已根据创作意图定位到视频生成节点，开始生成候选（mock）。");
+  }
+
   function handleBackgroundClick(event: React.MouseEvent<HTMLElement>) {
     if (!isBlankCanvasEvent(event)) return;
     clearWorkspaceSelection();
@@ -675,17 +668,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
             </span>
           </div>
 
-          <div className="pointer-events-auto flex w-fit items-center gap-2 rounded-full border border-white/70 bg-white/78 px-2.5 py-2 shadow-[0_10px_28px_rgba(31,35,40,0.10)] backdrop-blur-xl">
-            <button className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-black text-zinc-700 transition hover:bg-zinc-100/90">
-              <Sparkles className="size-4" /> 风格库
-            </button>
-            <span className="h-5 w-px bg-zinc-200" />
-            <button className="inline-flex h-9 items-center gap-2 rounded-full px-3 text-sm font-black text-zinc-700 transition hover:bg-zinc-100/90">
-              <PanelRight className="size-4" /> 9:16
-            </button>
-            <span className="grid size-8 shrink-0 place-items-center rounded-full bg-violet-100 text-xs font-black text-violet-700">
-              {mockAccountCredits}
-            </span>
+          <div className="pointer-events-auto flex w-fit items-center rounded-full border border-white/70 bg-white/78 p-2 shadow-[0_10px_28px_rgba(31,35,40,0.10)] backdrop-blur-xl">
             <button className="h-9 rounded-full bg-zinc-950 px-5 text-sm font-black text-white transition hover:bg-zinc-800">
               开会员
             </button>
@@ -693,7 +676,13 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
         </div>
       </div>
 
-      <section className="absolute inset-x-0 bottom-[18px] top-[124px] z-10 sm:top-[108px] md:top-[92px]">
+      <CreateIntentBar
+        prompt={workflow.prompt}
+        onStartCompose={startIntentCompose}
+        onAddNode={() => openMenu(selectedNodeId)}
+      />
+
+      <section className="absolute inset-x-0 bottom-[18px] top-[196px] z-10 sm:top-[180px] md:top-[164px]">
         <button
           onClick={() => openMenu(selectedNodeId)}
             className="hidden"
@@ -742,33 +731,10 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
             />
           ))}
 
-          <div className="absolute left-4 top-[42%] z-20 flex -translate-y-1/2 flex-col items-center gap-1 rounded-[22px] border border-white/80 bg-white/82 p-2 text-zinc-500 shadow-[0_10px_24px_rgba(31,35,40,0.10)] backdrop-blur-xl">
-            <button className="grid size-10 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setBanner("素材夹已打开（mock）。")} aria-label="素材夹"><Folder className="size-4" /></button>
-            <button className="grid size-10 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setBanner(canvasHelp)} aria-label="帮助"><HelpCircle className="size-4" /></button>
-          </div>
-
-          <div className="absolute bottom-6 left-5 z-20 flex items-center gap-2 rounded-full border border-white/70 bg-white/82 px-3.5 py-2.5 text-sm text-zinc-500 shadow-[0_10px_24px_rgba(31,35,40,0.12)] backdrop-blur-xl">
-            <button className="inline-flex h-9 items-center gap-2 rounded-full bg-white px-4 text-sm font-black text-zinc-800 shadow-sm ring-1 ring-zinc-200/80 transition hover:bg-zinc-50" onClick={() => openMenu(selectedNodeId)}>
-              <Plus className="size-4" /> 添加节点
+          <div className="absolute bottom-6 left-5 z-20">
+            <button className="inline-flex size-12 items-center justify-center rounded-full border border-white/80 bg-white text-zinc-900 shadow-[0_12px_30px_rgba(31,35,40,0.16)] transition hover:scale-[1.02] hover:bg-zinc-50" onClick={() => openMenu(selectedNodeId)} aria-label="添加节点">
+              <Plus className="size-5" />
             </button>
-            <button className="grid size-9 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={clearWorkspaceSelection}>
-              <RotateCcw className="size-4" />
-            </button>
-            <button className="grid size-9 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setWorkflowJsonOpen((current) => !current)}>
-              <RefreshCw className="size-4" />
-            </button>
-            <button className="grid size-9 place-items-center rounded-full transition hover:bg-zinc-100 hover:text-zinc-950" onClick={() => setBanner(canvasHelp)}>
-              <HelpCircle className="size-4" />
-            </button>
-          </div>
-
-          <div className="absolute bottom-6 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1 rounded-[16px] border border-white/70 bg-white/82 p-1.5 shadow-[0_10px_24px_rgba(31,35,40,0.12)] backdrop-blur-xl">
-            <WorkflowToolButton active icon={<Plus className="size-5" />} onClick={() => openMenu(selectedNodeId)} />
-            <WorkflowToolButton icon={<Link2 className="size-5" />} onClick={() => setBanner(canvasHelp)} />
-            <WorkflowToolButton icon={<Library className="size-5" />} onClick={() => setBanner("左侧节点库已收起，当前以画布+Inspector 为主。")} />
-            <WorkflowToolButton icon={<MoveRight className="size-5" />} onClick={() => setBanner("端口规则：左进右出，支持多入。")} />
-            <WorkflowToolButton icon={<WandSparkles className="size-5" />} onClick={() => setBanner("M1 先跑通 workflow schema，再接执行层。")} />
-            <WorkflowToolButton icon={<HelpCircle className="size-5" />} onClick={() => setBanner("快捷键：Esc 清空，Delete 删除选中。")} />
           </div>
         </div>
 
@@ -823,139 +789,61 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   );
 }
 
-function AddNodeMenu({ onPick }: { onPick: (label: string) => void }) {
+function CreateIntentBar({
+  prompt,
+  onStartCompose,
+  onAddNode,
+}: {
+  prompt: string;
+  onStartCompose: () => void;
+  onAddNode: () => void;
+}) {
   return (
-    <div className="absolute left-[98px] top-[30%] z-40 w-[332px] overflow-hidden rounded-[22px] border border-white/10 bg-[#242426]/96 shadow-[0_24px_80px_rgba(0,0,0,0.46)] backdrop-blur-2xl">
-      <div className="border-b border-white/8 px-4 py-3">
-        <div className="text-sm font-black">添加节点</div>
-        <p className="mt-1 text-xs text-white/42">复刻小云雀快捷新建，采用 Liblib 节点画布质感。</p>
-      </div>
-      <div className="max-h-[360px] space-y-1 overflow-auto p-2.5">
-        {nodeMenu.map((item) => {
-          const Icon = item.icon;
-          return (
-            <button key={item.label} onClick={() => onPick(item.label)} className="group flex w-full cursor-pointer items-center gap-3 rounded-[16px] px-2.5 py-2 text-left transition duration-200 hover:bg-white/8">
-              <span className="relative size-10 overflow-hidden rounded-[14px] bg-white/8">
-                <img src={item.img} alt="" className="size-full object-cover opacity-55 transition duration-300 group-hover:scale-105 group-hover:opacity-75" />
-                <span className="absolute inset-0 grid place-items-center bg-black/24"><Icon className="size-4 text-white" /></span>
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-black text-white">{item.label}</span>
-                <span className="mt-0.5 block truncate text-xs text-white/46">{item.sub}</span>
-              </span>
-              <Plus className="size-3.5 text-white/28 transition group-hover:text-white" />
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function CanvasNode({ title, meta, icon: Icon, selected, onClick, children, className, strong = false }: { title: string; meta: string; icon: ComponentType<{ className?: string }>; selected: boolean; onClick: () => void; children: ReactNode; className: string; strong?: boolean }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`absolute z-10 rounded-[24px] border p-3.5 text-left shadow-[0_22px_58px_rgba(0,0,0,0.30)] backdrop-blur-xl transition duration-200 hover:-translate-y-1 ${className} ${
-        selected
-          ? strong
-            ? "border-violet-300/70 bg-[#24212b]/96 ring-2 ring-violet-300/12"
-            : "border-cyan-300/54 bg-[#202429]/96 ring-2 ring-cyan-300/10"
-          : "border-white/11 bg-[#1d1e20]/94"
-      }`}
-    >
-      <div className="mb-2.5 flex items-start justify-between gap-3">
-        <div className="flex min-w-0 gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-[14px] bg-white/8 text-white/74"><Icon className="size-4" /></span>
-          <span className="min-w-0">
-            <span className="block text-[17px] font-black tracking-[-0.05em] text-white">{title}</span>
-            <span className="mt-1 block truncate text-xs font-semibold text-white/44">{meta}</span>
+    <div className="absolute inset-x-0 top-[92px] z-30 px-3 sm:top-[90px] md:top-[92px]">
+      <div className="pointer-events-auto mx-auto max-w-[760px] rounded-[30px] border border-white/75 bg-white/90 p-3 shadow-[0_18px_54px_rgba(31,35,40,0.14)] backdrop-blur-2xl">
+        <button
+          type="button"
+          className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-[24px] bg-zinc-50/82 px-4 text-left ring-1 ring-zinc-200/70 transition hover:bg-white hover:ring-zinc-300"
+          onClick={onStartCompose}
+        >
+          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.02em] text-zinc-500">
+            {prompt}
           </span>
-        </div>
-        <Plus className="mt-1 size-4 shrink-0 text-white/32" />
-      </div>
-      {children}
-      <span className="absolute -left-2.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#111214] text-white/70">+</span>
-      <span className="absolute -right-2.5 top-1/2 grid size-5 -translate-y-1/2 place-items-center rounded-full border border-white/20 bg-[#111214] text-white/70">+</span>
-    </button>
-  );
-}
+        </button>
 
-function NodeFooter({ left, right, warning = false, success = false }: { left: string; right: string; warning?: boolean; success?: boolean }) {
-  return (
-    <div className="mt-2.5 flex items-center justify-between gap-3 text-[11px] font-black">
-      <span className="truncate text-white/70">{left}</span>
-      <span className={warning ? "text-amber-300" : success ? "text-emerald-300" : "text-white/46"}>{right}</span>
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <button
+              type="button"
+              className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-zinc-900 ring-1 ring-zinc-200/80 transition hover:bg-zinc-50"
+              onClick={onAddNode}
+              aria-label="添加节点"
+            >
+              <Plus className="size-4" />
+            </button>
+            <IntentChip label="短剧Agent" icon={<Clapperboard className="size-3.5" />} />
+            <IntentChip label="Seedance 2.0" icon={<ScanLine className="size-3.5" />} />
+          </div>
+          <button
+            type="button"
+            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-zinc-950 px-4 text-sm font-black text-white shadow-[0_10px_24px_rgba(24,24,27,0.18)] transition hover:bg-zinc-800"
+            onClick={onStartCompose}
+          >
+            立即开始
+            <MoveRight className="size-4" />
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
-
-function ParameterDock({ selected }: { selected: string }) {
+function IntentChip({ label, icon }: { label: string; icon: ReactNode }) {
   return (
-    <aside className="absolute bottom-0 right-6 top-0 z-20 hidden w-[344px] overflow-hidden rounded-[24px] border border-white/10 bg-[#18191b]/96 shadow-[0_28px_86px_rgba(0,0,0,0.42)] backdrop-blur-2xl md:block">
-      <div className="border-b border-white/8 p-4">
-        <div className="flex items-center justify-between">
-          <div>
-            <h2 className="text-lg font-black tracking-[-0.05em]">节点参数</h2>
-            <p className="mt-1 text-xs text-white/46">当前选中：{selected}</p>
-          </div>
-          <Maximize2 className="size-4 text-white/46" />
-        </div>
-        <div className="mt-3 grid grid-cols-3 gap-1 rounded-2xl bg-white/6 p-1">
-          {tabs.map((tab, index) => (
-            <span key={tab} className={`rounded-xl px-2 py-1.5 text-center text-[11px] font-black ${index === 0 ? "bg-white text-zinc-950" : "text-white/52"}`}>{tab}</span>
-          ))}
-        </div>
-      </div>
-
-      <div className="space-y-3.5 p-4">
-        <Param label="模型" value="Seedance 2.0 Mini / Kling 1.6" />
-        <Param label="参考" value="角色卡、场景卡、上一镜尾帧" />
-        <Param label="输出" value="3 个候选 · 每个 5s" />
-        <Param label="扣费" value="预估 18 credits" />
-
-        <div className="rounded-[20px] border border-white/8 bg-white/[0.035] p-3">
-          <div className="mb-3 flex items-center justify-between text-sm font-black">
-            <span>参考资产</span>
-            <span className="text-xs text-cyan-200">已固定 4 个</span>
-          </div>
-          <div className="grid grid-cols-4 gap-2">
-            {["/_design-refs/xyq/cards/card-1.png", "/_design-refs/xyq/cards/card-2.png", "/_design-refs/xyq/cards/card-3.png", "/_design-refs/xyq/cards/card-4.png"].map((src) => (
-              <img key={src} src={src} alt="" className="aspect-square rounded-[12px] object-cover" />
-            ))}
-          </div>
-        </div>
-
-        <div className="rounded-[20px] bg-[radial-gradient(circle_at_24%_18%,rgba(34,211,238,0.18),transparent_32%),linear-gradient(135deg,rgba(255,255,255,0.06),rgba(255,255,255,0.02))] p-3.5">
-          <div className="flex items-start gap-3">
-            <span className="grid size-9 shrink-0 place-items-center rounded-2xl bg-cyan-300/18 text-cyan-100"><WandSparkles className="size-4" /></span>
-            <div>
-              <div className="text-[13px] font-black">一致性检查</div>
-              <p className="mt-1 text-xs leading-5 text-white/54">生成后自动对比角色脸型、服装轮廓、雨夜光源和上镜尾帧方向。</p>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 pt-1">
-          <button className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-white text-sm font-black text-zinc-950 transition hover:bg-zinc-100"><Sparkles className="size-4" />生成候选</button>
-          <button className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/10 bg-white/8 text-sm font-black text-white transition hover:bg-white/12"><CheckCircle2 className="size-4" />快速采用</button>
-        </div>
-      </div>
-    </aside>
+    <span className="inline-flex h-10 items-center gap-1.5 rounded-full bg-zinc-100 px-3 text-xs font-black text-zinc-700 ring-1 ring-zinc-200/70">
+      {icon}
+      {label}
+    </span>
   );
-}
-
-function Param({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.065] px-3.5 py-2.5 text-sm">
-      <span className="text-white/46">{label}</span>
-      <span className="truncate font-black text-white/86">{value}</span>
-    </div>
-  );
-}
-
-function ToolButton({ icon, active = false }: { icon: ReactNode; active?: boolean }) {
-  return <button className={`grid size-9 place-items-center rounded-lg transition duration-200 ${active ? "bg-white text-zinc-950" : "text-white/70 hover:bg-white/10 hover:text-white"}`}>{icon}</button>;
 }
 
 function WorkflowNodeMenu({
@@ -969,62 +857,44 @@ function WorkflowNodeMenu({
   onClose: () => void;
   onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
 }) {
-  const [query, setQuery] = useState("");
-  const visibleTemplates = workflowNodeTemplates.filter((template) =>
-    `${template.label} ${template.subtitle} ${template.menuHint}`.toLowerCase().includes(query.trim().toLowerCase())
-  );
-
   return (
     <div
-      className="absolute z-50 w-[292px] overflow-hidden rounded-[18px] border border-zinc-200/70 bg-white/96 text-zinc-900 shadow-[0_18px_48px_rgba(31,35,40,0.16)] backdrop-blur-xl"
+      className="absolute z-50 w-[352px] overflow-hidden rounded-[24px] border border-zinc-200/80 bg-white/98 text-zinc-900 shadow-[0_22px_64px_rgba(31,35,40,0.18)] backdrop-blur-xl"
       data-menu
       style={position ? { left: position.x, top: position.y } : { left: 98, top: "30%" }}
     >
-      <div className="border-b border-zinc-100 px-3 py-3">
+      <div className="border-b border-zinc-100 px-4 py-3.5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-sm font-black">添加节点</div>
-            <p className="mt-1 text-xs text-zinc-500">{anchorLabel ? `基于 ${anchorLabel} 插入` : "双击画布或点 + 添加"}</p>
+            <div className="text-[15px] font-black tracking-[-0.02em]">选择节点类型</div>
+            <p className="mt-1 text-xs leading-5 text-zinc-500">{anchorLabel ? `基于 ${anchorLabel} 插入下游节点` : "选择一种创作能力插入画布"}</p>
           </div>
-          <button className="grid size-8 place-items-center rounded-full bg-zinc-100 text-zinc-500 transition hover:bg-zinc-200" onClick={onClose}>
+          <button className="grid size-8 place-items-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700" onClick={onClose}>
             <X className="size-4" />
           </button>
         </div>
-        <input
-          className="mt-3 h-9 w-full rounded-full border border-zinc-200 bg-zinc-50 px-3 text-xs font-medium text-zinc-800 outline-none placeholder:text-zinc-400 focus:border-violet-300 focus:bg-white"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索节点 / 功能"
-        />
       </div>
 
-      <div className="max-h-[340px] space-y-1 overflow-auto p-2">
-        {visibleTemplates.map((template) => {
+      <div className="max-h-[420px] space-y-1 overflow-auto p-2">
+        {workflowNodeTemplates.map((template) => {
           const Icon = getTemplateIcon(template.kind);
           return (
             <button
               key={template.kind}
               onClick={() => onPick(template.kind)}
-              className="group flex w-full items-center gap-3 rounded-[14px] px-2.5 py-2 text-left transition duration-150 hover:bg-zinc-50"
+              className="group flex w-full items-center gap-3 rounded-[18px] px-3 py-2.5 text-left transition duration-150 hover:bg-violet-50/80 focus-visible:bg-violet-50 focus-visible:outline-none"
             >
-              <span className={`relative size-9 overflow-hidden rounded-[12px] ${getTemplateSwatch(template.kind)}`}>
-                <span className="absolute inset-0 grid place-items-center bg-white/12">
-                  <Icon className="size-4" />
-                </span>
+              <span className={`grid size-10 shrink-0 place-items-center rounded-full ${getTemplateSwatch(template.kind)} text-white shadow-sm`}>
+                <Icon className="size-4" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-black text-zinc-900">{template.label}</span>
-                <span className="mt-0.5 block truncate text-xs text-zinc-500">{template.menuHint}</span>
+                <span className="block text-[13px] font-black text-zinc-950">{template.label}</span>
+                <span className="mt-0.5 block truncate text-xs leading-5 text-zinc-500">{template.menuHint}</span>
               </span>
-              <Plus className="size-3.5 text-zinc-300 transition group-hover:text-zinc-700" />
+              <Plus className="size-3.5 text-zinc-300 transition group-hover:text-violet-600" />
             </button>
           );
         })}
-        {visibleTemplates.length === 0 ? (
-          <div className="rounded-[14px] bg-zinc-50 px-3 py-4 text-center text-xs text-zinc-400">
-            没找到节点。
-          </div>
-        ) : null}
       </div>
     </div>
   );
@@ -1627,10 +1497,6 @@ function collectInspectorAssets(
   return assets.slice(0, 4);
 }
 
-function WorkflowToolButton({ icon, active = false, onClick }: { icon: ReactNode; active?: boolean; onClick: () => void }) {
-  return <button className={`grid size-9 place-items-center rounded-xl transition duration-150 ${active ? "bg-white text-zinc-950 shadow-sm ring-1 ring-zinc-200" : "text-zinc-500 hover:bg-zinc-100 hover:text-zinc-950"}`} onClick={onClick}>{icon}</button>;
-}
-
 function InfoPill({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-[18px] bg-white/[0.06] px-3 py-2">
@@ -1647,10 +1513,6 @@ function InfoRow({ label, value }: { label: string; value: string | number }) {
       <span className="truncate text-sm font-black text-white">{value}</span>
     </div>
   );
-}
-
-function getDefaultSelectedNodeId(workflow: WorkflowDocument) {
-  return workflow.nodes.find((node) => node.kind === "scene")?.id ?? workflow.nodes.find((node) => node.kind === "script")?.id ?? workflow.nodes.find((node) => isRenderableNode(node))?.id ?? null;
 }
 
 function findFallbackSelectedNodeId(workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) {
