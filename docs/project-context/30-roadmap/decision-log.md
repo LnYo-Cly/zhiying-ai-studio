@@ -22,6 +22,11 @@
 | D-014 | **技术栈**:后端 **Java 17 + Maven 3.9 + Spring Boot 3 + ai4j**(`io.github.lnyo-cly:ai4j-spring-boot-starter`,用户自有 SDK;Chat/Responses/Embedding/Rerank/Audio/**Image**/Realtime + RAG/VectorStore/MCP/Agent;**暂无 Video service → TODO 用户日后实现**);前端 **Web(Next.js + TS + shadcn/ui + Tailwind,npm)**;视频走 **chatfire**(OpenAI 兼容 `/v1/videos`,模型 `doubao-seedance-1-0-pro-fast_480p`,¥0.03/s);密钥进 `.env`(gitignored) | 用户指定;env 实测锁 Java17/Maven/npm;chatfire 兼容 OpenAI 且便宜;m1 三视图可走 ai4j Image service | round 11 | 【硬】 |
 | D-015 | **图片生成接在资产生产链路,不接在视频生成主链路**:经 ai4j Image service 生成角色三视图/表情/姿态/服饰/场景/道具/风格/首帧草图 → 人确认后锁定为 `ReferenceImageAsset`;图片先本地文件存储,后续再换 OSS/MinIO/RustFS;禁止“点生成视频时临时生图再喂视频模型” | 资产必须可复用、可确认、可注入;临时生图会破坏一致性和资产沉淀;本地文件足够支撑早期验证 | round 12 | 【硬】 |
 | D-016 | **3D导演台完整接入为独立子应用节点**: `/create` 画布提供 `3D导演台` 节点,双击/点击进入完整 `LnYo-Cly/storyai-3d-director-desk`;通过 iframe + postMessage 接入,输出参考帧/机位/工程 JSON 给分镜与视频节点;不把 Three/R3F 直接揉进 Next 主包 | 用户确认 fork 已足够完整且不能阉割;独立子应用保留完整体验,同时隔离 React18/Vite/Three 与 Next16/React19 主应用风险 | 2026-07-07 | 【定】 |
+| D-017 | **画布主工作区采用 LibTV 式三栏**: 左侧 `画布/资产` Tab, 中间无限画布, 右侧工作区级 Agent;桌面 Agent 默认展开可收起,移动端改底部抽屉 | 同时保留资产、工作流和 Agent 上下文,适合短剧反复编排;不复制小云雀的聊天优先主界面 | 2026-07-13 画布骨架讨论 | 【定】 |
+| D-018 | **视图采用 `工作流/世界书`,不做独立故事板**: 分镜继续作为工作流节点;世界书是结构化编辑视图,与工作流和 Agent 共享数据 | 短剧当前需要工作流编排和叙事脊梁,不再增加一套线性故事板数据 | 2026-07-13 画布骨架讨论 | 【定】 |
+| D-019 | **Agent 修改采用预览→应用→撤销**: 右侧对话流显示紧凑操作块,画布同步高亮;生成/扣费/删除资产二次确认 | 防止 Agent 悄悄改乱工作流,同时保留 Copilot 的主动性 | 2026-07-13 画布骨架讨论 | 【定】 |
+| D-020 | **节点不显示 Inspector/详情面板**: 单击只选中,标题拖动移动,双击设为 Agent 当前对象;资产拖入创建节点,空白双击打开节点菜单 | 保持 LibTV 画布的空间连续性,避免右侧 Agent 被节点详情打断和大卡片膨胀 | 2026-07-13 画布骨架讨论 | 【定】 |
+| D-021 | **世界书注入分两层**: 项目级基调/画风/硬规则自动注入;角色/场景/关系/时间线必须显式 `@` 引用或拖入工作流 | 控制上下文噪声,让 Agent 行为可解释;RAG 切片算法仍单独实现 | 2026-07-13 画布骨架讨论 | 【定】 |
 
 ## 被否决方案表(防借尸还魂)
 
