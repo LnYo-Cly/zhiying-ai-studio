@@ -69,6 +69,14 @@ type DragDraft = {
   moved: boolean;
 };
 
+type PanDraft = {
+  startClientX: number;
+  startClientY: number;
+  startScrollLeft: number;
+  startScrollTop: number;
+  moved: boolean;
+};
+
 type InspectorAsset = {
   src: string;
   title: string;
@@ -152,6 +160,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [menuAnchorNodeId, setMenuAnchorNodeId] = useState<WorkflowNodeId | null>(null);
   const [menuPosition, setMenuPosition] = useState<WorkflowPoint | null>(null);
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
+  const [panDraft, setPanDraft] = useState<PanDraft | null>(null);
   const [connectionPreview, setConnectionPreview] = useState<ConnectionPreview | null>(null);
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>(tabs[0]);
   const [workflowJsonOpen, setWorkflowJsonOpen] = useState(false);
@@ -163,6 +172,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const suppressNodeClickRef = useRef(false);
   const suppressPortClickRef = useRef(false);
   const connectionPointerHadDraftRef = useRef(false);
+  const panMovedRef = useRef(false);
 
   useEffect(() => {
     setWorkflow(seedWorkflow);
@@ -173,6 +183,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setMenuAnchorNodeId(null);
     setMenuPosition(null);
     setDragDraft(null);
+    setPanDraft(null);
     setConnectionPreview(null);
     setInspectorTab(tabs[0]);
     setWorkflowJsonOpen(false);
@@ -642,6 +653,21 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     });
   }
 
+  function startCanvasPan(event: React.PointerEvent<HTMLElement>) {
+    if (event.button !== 0 || event.pointerType !== "mouse" || !isBlankCanvasEvent(event)) return;
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+
+    panMovedRef.current = false;
+    setPanDraft({
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      startScrollLeft: viewport.scrollLeft,
+      startScrollTop: viewport.scrollTop,
+      moved: false,
+    });
+  }
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target;
@@ -712,6 +738,45 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
       window.removeEventListener("pointerup", handlePointerUp);
     };
   }, [dragDraft]);
+
+  useEffect(() => {
+    if (!panDraft) return;
+    const draft = panDraft;
+
+    function handlePointerMove(event: PointerEvent) {
+      const dx = event.clientX - draft.startClientX;
+      const dy = event.clientY - draft.startClientY;
+      const moved = draft.moved || Math.abs(dx) > 3 || Math.abs(dy) > 3;
+      panMovedRef.current ||= moved;
+      const viewport = canvasViewportRef.current;
+
+      if (viewport) {
+        viewport.scrollLeft = draft.startScrollLeft - dx;
+        viewport.scrollTop = draft.startScrollTop - dy;
+      }
+      if (moved !== draft.moved) {
+        setPanDraft((current) => (current ? { ...current, moved } : current));
+      }
+    }
+
+    function handlePointerUp() {
+      if (panMovedRef.current) {
+        suppressCanvasClickRef.current = true;
+        window.setTimeout(() => {
+          suppressCanvasClickRef.current = false;
+        }, 0);
+        setBanner("已平移画布。");
+      }
+      setPanDraft(null);
+    }
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", handlePointerUp, { once: true });
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", handlePointerUp);
+    };
+  }, [panDraft]);
 
   useEffect(() => {
     if (!connectionPreview) return;
@@ -820,7 +885,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
             <Plus className="size-6" />
           </button>
 
-        <div ref={canvasViewportRef} className="absolute inset-0 z-0 overflow-auto overscroll-contain" data-canvas-viewport>
+        <div ref={canvasViewportRef} className="absolute inset-0 z-0 cursor-grab overflow-auto overscroll-contain active:cursor-grabbing" data-canvas-viewport onPointerDown={startCanvasPan}>
           <div ref={canvasRootRef} className="relative h-[900px] w-[1600px] touch-manipulation xl:h-full xl:w-full" data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
               <div className="absolute inset-0 bg-[radial-gradient(circle_at_54%_42%,rgba(255,255,255,0.42),transparent_34%),radial-gradient(circle_at_22%_28%,rgba(255,255,255,0.22),transparent_24%),radial-gradient(circle_at_78%_16%,rgba(255,255,255,0.16),transparent_20%)]" />
               <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true">
