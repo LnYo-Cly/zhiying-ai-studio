@@ -22,6 +22,7 @@
 | D-014 | **技术栈**:后端 **Java 17 + Maven 3.9 + Spring Boot 3 + ai4j**(`io.github.lnyo-cly:ai4j-spring-boot-starter`,用户自有 SDK;Chat/Responses/Embedding/Rerank/Audio/**Image**/Realtime + RAG/VectorStore/MCP/Agent;**暂无 Video service → TODO 用户日后实现**);前端 **Web(Next.js + TS + shadcn/ui + Tailwind,npm)**;视频走 **chatfire**(OpenAI 兼容 `/v1/videos`,模型 `doubao-seedance-1-0-pro-fast_480p`,¥0.03/s);密钥进 `.env`(gitignored) | 用户指定;env 实测锁 Java17/Maven/npm;chatfire 兼容 OpenAI 且便宜;m1 三视图可走 ai4j Image service | round 11 | 【硬】 |
 | D-015 | **图片生成接在资产生产链路,不接在视频生成主链路**:经 ai4j Image service 生成角色三视图/表情/姿态/服饰/场景/道具/风格/首帧草图 → 人确认后锁定为 `ReferenceImageAsset`;图片先本地文件存储,后续再换 OSS/MinIO/RustFS;禁止“点生成视频时临时生图再喂视频模型” | 资产必须可复用、可确认、可注入;临时生图会破坏一致性和资产沉淀;本地文件足够支撑早期验证 | round 12 | 【硬】 |
 | D-016 | **3D导演台完整接入为独立子应用节点**: `/create` 画布提供 `3D导演台` 节点,双击/点击进入完整 `LnYo-Cly/storyai-3d-director-desk`;通过 iframe + postMessage 接入,输出参考帧/机位/工程 JSON 给分镜与视频节点;不把 Three/R3F 直接揉进 Next 主包 | 用户确认 fork 已足够完整且不能阉割;独立子应用保留完整体验,同时隔离 React18/Vite/Three 与 Next16/React19 主应用风险 | 2026-07-07 | 【定】 |
+| D-017 | **3D导演台输出为模型中立参考包**: `frames[] + referenceVideo? + cameraPath? + projectSnapshot?`;运镜视频由两个及以上已保存机位按顺序插值并导出 WebM;下游模型适配器只消费实际 API 支持的参考类型,不得宣称 Seedance/Kling 已支持未验证的视频参考输入 | 3D 预演需同时服务构图、运镜和可追溯工程;模型输入能力异构,必须由适配器降级成参考帧、首尾帧或提示词 | 2026-07-13 | 【定】 |
 
 ## 被否决方案表(防借尸还魂)
 
