@@ -403,6 +403,38 @@ export function serializeWorkflow(workflow: WorkflowDocument) {
   return JSON.stringify(workflow, null, 2);
 }
 
+export function parseWorkflow(rawValue: string | null): WorkflowDocument | null {
+  if (!rawValue) return null;
+
+  try {
+    const value: unknown = JSON.parse(rawValue);
+    if (!isRecord(value) || value.schemaVersion !== WORKFLOW_SCHEMA_VERSION) return null;
+    if (typeof value.projectId !== "string" || typeof value.title !== "string" || typeof value.prompt !== "string" || typeof value.updatedAt !== "string") return null;
+    if (!Array.isArray(value.nodes) || !value.nodes.every(isWorkflowNode) || !Array.isArray(value.edges) || !value.edges.every(isWorkflowEdge)) return null;
+    return value as unknown as WorkflowDocument;
+  } catch {
+    return null;
+  }
+}
+
+export type WorkflowStorage = Pick<Storage, "getItem" | "setItem">;
+
+export function loadWorkflow(storage: WorkflowStorage, projectId: string) {
+  const workflow = parseWorkflow(storage.getItem(getWorkflowStorageKey(projectId)));
+  if (workflow?.projectId === projectId) return workflow;
+
+  const legacyWorkflow = parseWorkflow(storage.getItem(WORKFLOW_STORAGE_KEY));
+  return legacyWorkflow?.projectId === projectId ? legacyWorkflow : null;
+}
+
+export function saveWorkflow(storage: WorkflowStorage, workflow: WorkflowDocument, now = new Date()) {
+  storage.setItem(getWorkflowStorageKey(workflow.projectId), serializeWorkflow({ ...workflow, updatedAt: now.toISOString() }));
+}
+
+function getWorkflowStorageKey(projectId: string) {
+  return `${WORKFLOW_STORAGE_KEY}:${projectId}`;
+}
+
 export function getWorkflowNode(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
   return workflow.nodes.find((node) => node.id === nodeId);
 }
@@ -727,6 +759,32 @@ function clonePreview(preview: WorkflowPreview): WorkflowPreview {
     caption: preview.caption,
     scores: preview.scores ? preview.scores.map((score) => ({ ...score })) : undefined,
   };
+}
+
+function isWorkflowNode(value: unknown) {
+  return isRecord(value) && typeof value.id === "string" && isWorkflowNodeKind(value.kind) && typeof value.title === "string" &&
+    isRecord(value.box) && [value.box.x, value.box.y, value.box.width, value.box.height].every((item) => typeof item === "number") &&
+    Array.isArray(value.tags) && Array.isArray(value.metrics) && Array.isArray(value.actions) && isRecord(value.preview) && isRecord(value.config);
+}
+
+function isWorkflowEdge(value: unknown) {
+  return isRecord(value) && typeof value.id === "string" && isWorkflowEdgeKind(value.kind) && isPortRef(value.source) && isPortRef(value.target) && typeof value.label === "string" && typeof value.note === "string";
+}
+
+function isWorkflowNodeKind(value: unknown): value is WorkflowNodeKind {
+  return typeof value === "string" && ["start", "character", "scene", "director", "shot", "image", "video", "script", "end"].includes(value);
+}
+
+function isWorkflowEdgeKind(value: unknown): value is WorkflowEdgeKind {
+  return typeof value === "string" && ["reference", "continuity", "compose", "result"].includes(value);
+}
+
+function isPortRef(value: unknown) {
+  return isRecord(value) && typeof value.nodeId === "string" && (value.side === "input" || value.side === "output");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
 }
 
 function isRenderableNode(node: WorkflowNode) {

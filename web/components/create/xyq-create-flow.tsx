@@ -33,8 +33,10 @@ import {
   getWorkflowNodeTemplate,
   getWorkflowVisibleEdges,
   getWorkflowVisibleNodes,
+  loadWorkflow,
   removeWorkflowEdge,
   removeWorkflowNode,
+  saveWorkflow,
   serializeWorkflow,
   workflowNodeTemplates,
   type WorkflowDocument,
@@ -50,6 +52,7 @@ import {
 
 const tabs = ["生成参数", "参考资产", "快选结果"] as const;
 type InspectorTab = (typeof tabs)[number];
+type PersistenceState = "loading" | "saved" | "error";
 
 type ConnectionDraft = {
   nodeId: WorkflowNodeId;
@@ -166,6 +169,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [workflowJsonOpen, setWorkflowJsonOpen] = useState(false);
   const [banner, setBanner] = useState(canvasHelp);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
+  const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const suppressCanvasClickRef = useRef(false);
@@ -173,9 +177,22 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const suppressPortClickRef = useRef(false);
   const connectionPointerHadDraftRef = useRef(false);
   const panMovedRef = useRef(false);
+  const workflowLoadedRef = useRef(false);
+  const skipNextSaveRef = useRef(true);
 
   useEffect(() => {
-    setWorkflow(seedWorkflow);
+    workflowLoadedRef.current = false;
+    skipNextSaveRef.current = true;
+    setPersistenceState("loading");
+    let storedWorkflow: WorkflowDocument | null = null;
+    try {
+      storedWorkflow = loadWorkflow(window.localStorage, seedWorkflow.projectId);
+      if (!storedWorkflow) saveWorkflow(window.localStorage, seedWorkflow);
+      setPersistenceState("saved");
+    } catch {
+      setPersistenceState("error");
+    }
+    setWorkflow(storedWorkflow ?? seedWorkflow);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setConnectionDraft(null);
@@ -189,7 +206,22 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setWorkflowJsonOpen(false);
     setDirectorDesk(null);
     setBanner(canvasHelp);
+    workflowLoadedRef.current = true;
   }, [seedWorkflow]);
+
+  useEffect(() => {
+    if (!workflowLoadedRef.current) return;
+    if (skipNextSaveRef.current) {
+      skipNextSaveRef.current = false;
+      return;
+    }
+    try {
+      saveWorkflow(window.localStorage, workflow);
+      setPersistenceState("saved");
+    } catch {
+      setPersistenceState("error");
+    }
+  }, [workflow]);
 
   useEffect(() => {
     const viewport = canvasViewportRef.current;
@@ -856,8 +888,9 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
             <button className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-zinc-100/86 px-3 text-sm font-black text-zinc-700 transition hover:bg-white">
               画布 1 <ChevronDown className="size-3.5 text-white/45" />
             </button>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-600">
-              <span className="size-2 rounded-full bg-emerald-400" /> 已保存
+            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${persistenceState === "error" ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"}`}>
+              <span className={`size-2 rounded-full ${persistenceState === "error" ? "bg-rose-400" : "bg-emerald-400"}`} />
+              {persistenceState === "loading" ? "读取中" : persistenceState === "error" ? "保存失败" : "本机已保存"}
             </span>
           </div>
 

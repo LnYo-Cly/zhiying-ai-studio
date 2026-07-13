@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createSeedWorkflow, loadWorkflow, parseWorkflow, saveWorkflow, WORKFLOW_STORAGE_KEY, type WorkflowStorage } from "./workflow-model.ts";
+
+test("workflow storage rejects invalid or foreign drafts and reports write errors", () => {
+  const workflow = createSeedWorkflow("storage check");
+  const values = new Map<string, string>();
+  const storage: WorkflowStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+  };
+
+  saveWorkflow(storage, workflow, new Date("2026-07-13T00:00:00.000Z"));
+  const restored = loadWorkflow(storage, workflow.projectId);
+  assert.equal(restored?.projectId, workflow.projectId);
+  assert.equal(restored?.updatedAt, "2026-07-13T00:00:00.000Z");
+  assert.equal(restored?.nodes.length, workflow.nodes.length);
+  assert.equal(restored?.edges.length, workflow.edges.length);
+  assert.deepEqual(restored?.nodes[1].box, workflow.nodes[1].box);
+  assert.equal(loadWorkflow(storage, "workflow_foreign"), null);
+  assert.equal(parseWorkflow("{bad-json"), null);
+  assert.equal(parseWorkflow(JSON.stringify({ ...workflow, schemaVersion: 2 })), null);
+  assert.equal(parseWorkflow(JSON.stringify({ ...workflow, nodes: [{ ...workflow.nodes[0], kind: "unknown" }] })), null);
+  assert.throws(() => saveWorkflow({ ...storage, setItem: () => { throw new Error("quota"); } }, workflow), /quota/);
+  assert.ok(values.get(`${WORKFLOW_STORAGE_KEY}:${workflow.projectId}`));
+
+  const foreignWorkflow = createSeedWorkflow("foreign project");
+  saveWorkflow(storage, foreignWorkflow);
+  assert.equal(loadWorkflow(storage, workflow.projectId)?.projectId, workflow.projectId);
+  assert.equal(loadWorkflow(storage, foreignWorkflow.projectId)?.projectId, foreignWorkflow.projectId);
+});
