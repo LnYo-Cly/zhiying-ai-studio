@@ -391,6 +391,12 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setBanner(`已新增世界书条目 ${entry.title}。`);
   }
 
+  function updateProjectTitle(nextTitle: string) {
+    const title = nextTitle.trim() || "未命名项目";
+    setWorkflow((current) => (current.title === title ? current : { ...current, title, updatedAt: new Date().toISOString() }));
+    setBanner(`已将项目命名为 ${title}。`);
+  }
+
   function updateWorldbookEntry(entry: WorldbookEntry) {
     setWorldbook((current) => ({ ...current, entries: current.entries.map((item) => (item.id === entry.id ? entry : item)), updatedAt: new Date().toISOString() }));
   }
@@ -941,6 +947,13 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     });
   }
 
+  function clearAgentConversation() {
+    setAgentMessages([]);
+    setAgentPreview(null);
+    setAgentSnapshots([]);
+    setBanner("已清空 Agent 对话。");
+  }
+
   useEffect(() => {
     canvasZoomRef.current = canvasZoom;
   }, [canvasZoom]);
@@ -1139,10 +1152,22 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     <main className="relative h-screen overflow-hidden bg-[#101112] text-[#f2f2f3]">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
 
+      {persistenceState === "loading" ? (
+        <div className="absolute inset-0 z-[90] grid place-items-center bg-[#101112]/92 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3 text-[#f1f1f2]">
+            <div className="size-10 animate-spin rounded-full border-2 border-white/15 border-t-white/70" />
+            <div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div>
+            <div className="text-[11px] text-[#777c85]">正在读取本地工作流和资产</div>
+          </div>
+        </div>
+      ) : null}
+
       <section className="absolute inset-0 z-10">
         <WorkspaceShell
           view={workspaceView}
           onViewChange={(nextView) => { setWorkspaceView(nextView); setMobileLeftOpen(false); setMobileAgentOpen(false); }}
+          projectTitle={workflow.title}
+          onProjectTitleChange={updateProjectTitle}
           leftOpen={leftOpen}
           agentOpen={agentOpen}
           mobileLeftOpen={mobileLeftOpen}
@@ -1153,7 +1178,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           onToggleMobileAgent={() => { setMobileAgentOpen((current) => !current); setMobileLeftOpen(false); }}
           persistenceLabel={persistenceState === "error" ? "保存失败" : persistenceState === "loading" ? "读取中" : "已保存"}
           leftPanel={workspaceView === "workflow" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onSelectNode={selectNode} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
-          agentPanel={<AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onUndo={undoAgentOperation} />}
+          agentPanel={<AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} />}
           canvas={workspaceView === "workflow" ? (
             <div className="absolute inset-0">
               <div ref={canvasViewportRef} className="absolute inset-0 cursor-grab overflow-auto overscroll-contain bg-[#111214] active:cursor-grabbing" data-canvas-viewport onPointerDown={startCanvasPan} onDragOver={(event) => event.preventDefault()} onDrop={handleCanvasDrop}>
@@ -1237,6 +1262,13 @@ function WorkflowSidebar({
   const normalizedQuery = query.trim().toLowerCase();
   const filteredNodes = normalizedQuery ? nodes.filter((node) => node.title.toLowerCase().includes(normalizedQuery) || node.summary.toLowerCase().includes(normalizedQuery)) : nodes;
   const filteredAssets = normalizedQuery ? library.referenceImages.filter((asset) => asset.label.toLowerCase().includes(normalizedQuery) || (asset.notes ?? "").toLowerCase().includes(normalizedQuery)) : library.referenceImages;
+  const groupedNodes = workflowNodeTemplates
+    .map((template) => ({
+      kind: template.kind,
+      label: template.label,
+      nodes: filteredNodes.filter((node) => node.kind === template.kind),
+    }))
+    .filter((group) => group.nodes.length > 0);
 
   return (
     <div className="flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
@@ -1254,8 +1286,37 @@ function WorkflowSidebar({
       </div>
       {tab === "canvas" ? (
         <div className="min-h-0 flex-1 overflow-auto p-2">
-          {filteredNodes.map((node) => <button key={node.id} type="button" className={`flex w-full items-center gap-2 border-b border-[#27292d] px-2 py-2.5 text-left transition ${selectedNodeId === node.id ? "bg-[#2a2c30]" : "hover:bg-[#222427]"}`} onClick={() => onSelectNode(node.id)}><span className={`size-1.5 rounded-full ${nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">].port}`} /><span className="min-w-0 flex-1 truncate text-xs font-bold text-[#d9dadd]">{node.title}</span><span className="text-[10px] text-[#777c85]">{getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span></button>)}
-          {filteredNodes.length === 0 ? <div className="p-4 text-center text-xs text-[#777c85]">暂无匹配节点</div> : null}
+          {groupedNodes.length > 0 ? groupedNodes.map((group) => {
+            const Icon = nodeKindMeta[group.kind].icon;
+            return (
+              <div key={group.kind} className="mb-2 overflow-hidden rounded-xl border border-[#26282d] bg-[#1b1d20]">
+                <div className="flex items-center justify-between gap-2 border-b border-[#26282d] px-3 py-2">
+                  <span className="flex items-center gap-2 text-[11px] font-black text-[#d9dadd]">
+                    <Icon className="size-3.5 text-[#7dd3fc]" />
+                    {group.label}
+                  </span>
+                  <span className="text-[10px] text-[#777c85]">{group.nodes.length}</span>
+                </div>
+                <div className="divide-y divide-[#26282d]">
+                  {group.nodes.map((node) => (
+                    <button
+                      key={node.id}
+                      type="button"
+                      className={`flex w-full items-start gap-2 px-3 py-2.5 text-left transition ${selectedNodeId === node.id ? "bg-[#26282d]" : "hover:bg-[#202226]"}`}
+                      onClick={() => onSelectNode(node.id)}
+                    >
+                      <span className={`mt-1 size-1.5 shrink-0 rounded-full ${nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">].port}`} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-xs font-bold text-[#f1f1f2]">{node.title}</span>
+                        <span className="mt-0.5 block truncate text-[10px] text-[#777c85]">{node.summary}</span>
+                      </span>
+                      <span className="shrink-0 text-[10px] text-[#777c85]">{getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            );
+          }) : <div className="p-4 text-center text-xs text-[#777c85]">{normalizedQuery ? "暂无匹配节点" : "画布暂无节点"}</div>}
         </div>
       ) : (
         <div className="min-h-0 flex-1 overflow-auto p-2">

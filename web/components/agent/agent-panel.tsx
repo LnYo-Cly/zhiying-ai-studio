@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CornerDownLeft, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, CornerDownLeft, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 
 const agentSuggestions = [
@@ -16,6 +16,7 @@ export function AgentPanel({
   onSubmit,
   onApply,
   onCancel,
+  onClear,
   onUndo,
 }: {
   messages: AgentMessage[];
@@ -24,6 +25,7 @@ export function AgentPanel({
   onSubmit: (text: string) => void;
   onApply: () => void;
   onCancel: () => void;
+  onClear: () => void;
   onUndo: () => void;
 }) {
   return (
@@ -35,15 +37,27 @@ export function AgentPanel({
           </span>
           <span className="text-xs font-black text-[#f1f1f2]">新对话</span>
         </div>
-        <button
-          type="button"
-          className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-bold text-[#858a93] hover:bg-[#25272b] hover:text-white disabled:opacity-40"
-          onClick={onUndo}
-          disabled={!canUndo}
-        >
-          <RotateCcw className="size-3" />
-          撤销
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white"
+            onClick={onClear}
+            aria-label="清空对话"
+            title="清空对话"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white disabled:opacity-40"
+            onClick={onUndo}
+            disabled={!canUndo}
+            aria-label="撤销"
+            title="撤销"
+          >
+            <RotateCcw className="size-3.5" />
+          </button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3">

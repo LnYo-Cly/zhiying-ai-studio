@@ -2,13 +2,15 @@
 
 import Link from "next/link";
 import { Bot, ChevronDown, ChevronLeft, ChevronRight, Library, PanelLeft, PanelRight, Sparkles, Workflow, X } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 export type WorkspaceView = "workflow" | "worldbook";
 
 export function WorkspaceShell({
   view,
   onViewChange,
+  projectTitle,
+  onProjectTitleChange,
   leftPanel,
   canvas,
   agentPanel,
@@ -24,6 +26,8 @@ export function WorkspaceShell({
 }: {
   view: WorkspaceView;
   onViewChange: (view: WorkspaceView) => void;
+  projectTitle: string;
+  onProjectTitleChange: (title: string) => void;
   leftPanel: ReactNode;
   canvas: ReactNode;
   agentPanel: ReactNode;
@@ -46,7 +50,7 @@ export function WorkspaceShell({
       </div>
 
       <aside className={`absolute inset-y-0 left-0 z-40 hidden w-[clamp(248px,22vw,320px)] flex-col border-r border-[#2a2c30] bg-[#18191b] lg:flex ${leftOpen ? "" : "lg:hidden"}`} aria-label="画布和资产">
-        <LeftProjectHeader persistenceLabel={persistenceLabel} leftOpen={leftOpen} onToggleLeft={onToggleLeft} />
+        <LeftProjectHeader projectTitle={projectTitle} onProjectTitleChange={onProjectTitleChange} persistenceLabel={persistenceLabel} leftOpen={leftOpen} onToggleLeft={onToggleLeft} />
         <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
       </aside>
 
@@ -99,23 +103,27 @@ export function WorkspaceShell({
 }
 
 function LeftProjectHeader({
+  projectTitle,
+  onProjectTitleChange,
   persistenceLabel,
   leftOpen,
   onToggleLeft,
 }: {
+  projectTitle: string;
+  onProjectTitleChange: (title: string) => void;
   persistenceLabel: string;
   leftOpen: boolean;
   onToggleLeft: () => void;
 }) {
   return (
-    <div className="flex h-12 shrink-0 items-center gap-2 border-b border-[#2a2c30] px-3">
+    <div className="flex h-14 shrink-0 items-center gap-2 border-b border-[#2a2c30] px-3">
       <Link href="/" className="grid size-7 shrink-0 place-items-center rounded-md bg-white text-[#17181a] transition hover:bg-zinc-100" aria-label="返回首页" title="返回首页">
         <Sparkles className="size-3.5" />
       </Link>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-xs font-black tracking-[-0.01em] text-[#e7e8eb]">知影项目</div>
+        <EditableProjectTitle value={projectTitle} onCommit={onProjectTitleChange} />
         <div className="flex items-center gap-1 text-[10px] text-[#777c85]">
-          <span className="truncate">未命名工作区 · 画布 1</span>
+          <span className="truncate">当前工作区 · 画布 1</span>
           <ChevronDown className="size-3 shrink-0" />
         </div>
       </div>
@@ -124,5 +132,41 @@ function LeftProjectHeader({
         {leftOpen ? <ChevronLeft className="size-4" /> : <PanelLeft className="size-4" />}
       </button>
     </div>
+  );
+}
+
+function EditableProjectTitle({ value, onCommit }: { value: string; onCommit: (title: string) => void }) {
+  const [draft, setDraft] = useState(value);
+
+  useEffect(() => {
+    setDraft(value);
+  }, [value]);
+
+  function commit() {
+    const next = draft.trim() || "未命名项目";
+    if (next === value) {
+      setDraft(value);
+      return;
+    }
+    onCommit(next);
+  }
+
+  return (
+    <input
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+        if (event.key === "Escape") {
+          setDraft(value);
+          event.currentTarget.blur();
+        }
+      }}
+      aria-label="项目名称"
+      autoComplete="off"
+      spellCheck={false}
+      className="-ml-1 w-full min-w-0 rounded px-1 text-xs font-black tracking-[-0.01em] text-[#f1f1f2] outline-none transition placeholder:text-[#777c85] hover:bg-[#202225] focus:bg-[#202225]"
+    />
   );
 }
