@@ -143,6 +143,7 @@ const CANVAS_WORLD_HEIGHT = 1600;
 const CANVAS_MIN_ZOOM = 0.4;
 const CANVAS_MAX_ZOOM = 2;
 const CANVAS_ZOOM_STEP = 0.1;
+const CANVAS_DESKTOP_FIT_ZOOM = 0.9;
 
 const nodeKindMeta = {
   character: { label: "角色", icon: UserRound, port: "bg-[#35c6d8]", badge: "border-[#215d66] bg-[#15383d] text-[#8debf2]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#53d7e3] ring-2 ring-[#35c6d8]/20", preview: "from-[#15383d] to-[#202225]" },
@@ -287,9 +288,12 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     const viewport = canvasViewportRef.current;
     if (!viewport) return;
     const mobile = window.matchMedia("(max-width: 767px)").matches;
+    const initialZoom = mobile ? 1 : CANVAS_DESKTOP_FIT_ZOOM;
+    canvasZoomRef.current = initialZoom;
+    setCanvasZoom(initialZoom);
 
     const frame = window.requestAnimationFrame(() => {
-      viewport.scrollTo({ left: mobile ? 440 : 260, top: mobile ? 72 : 44 });
+      viewport.scrollTo({ left: mobile ? 440 : 292, top: mobile ? 72 : 36 });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [seedWorkflow]);
@@ -922,13 +926,16 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     zoomAroundPoint(1, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2);
   }
 
-  function centerCanvas() {
+  function fitCanvas() {
     const viewport = canvasViewportRef.current;
     if (!viewport) return;
+    const nextZoom = window.matchMedia("(max-width: 767px)").matches ? 1 : CANVAS_DESKTOP_FIT_ZOOM;
 
+    canvasZoomRef.current = nextZoom;
+    setCanvasZoom(nextZoom);
     viewport.scrollTo({
-      left: Math.max(0, (CANVAS_WORLD_WIDTH * canvasZoom - viewport.clientWidth) / 2),
-      top: Math.max(0, (CANVAS_WORLD_HEIGHT * canvasZoom - viewport.clientHeight) / 2),
+      left: window.matchMedia("(max-width: 767px)").matches ? 440 : 292,
+      top: window.matchMedia("(max-width: 767px)").matches ? 72 : 36,
       behavior: "smooth",
     });
   }
@@ -1165,7 +1172,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                 <button type="button" className="min-w-[3.25rem] rounded-md px-1.5 text-center text-[11px] font-bold text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={resetCanvasZoom} title="重置缩放" aria-label={`重置缩放，当前 ${Math.round(canvasZoom * 100)}%`}>{Math.round(canvasZoom * 100)}%</button>
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31] disabled:opacity-40" onClick={() => changeCanvasZoom(CANVAS_ZOOM_STEP)} disabled={canvasZoom >= CANVAS_MAX_ZOOM} aria-label="放大画布" title="放大"><ZoomIn className="size-4" /></button>
                 <span className="mx-1 h-5 w-px bg-[#34363b]" />
-                <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={centerCanvas} aria-label="居中画布" title="居中"><Maximize2 className="size-4" /></button>
+                <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={fitCanvas} aria-label="适配画布" title="适配视图"><Maximize2 className="size-4" /></button>
               </div>
               <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div>
             </div>
