@@ -3,6 +3,8 @@
 import {
   Box,
   Boxes,
+  Bot,
+  ChevronDown,
   Clapperboard,
   Copy,
   Film,
@@ -208,6 +210,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
   const [agentSnapshots, setAgentSnapshots] = useState<WorkflowDocument[]>([]);
+  const [agentFocusToken, setAgentFocusToken] = useState(0);
   const [assetLibrary] = useState<AssetLibrary>(m1SeedAssetLibrary);
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
@@ -403,6 +406,70 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     const title = nextTitle.trim() || "未命名项目";
     setWorkflow((current) => (current.title === title ? current : { ...current, title, updatedAt: new Date().toISOString() }));
     setBanner(`已将项目命名为 ${title}。`);
+  }
+
+  function clearCanvas() {
+    if (visibleNodes.length > 0 && !window.confirm("清空当前画布中的所有节点和连线？")) return;
+
+    setWorkflow((current) => ({
+      ...current,
+      prompt: "",
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.filter((node) => node.visible === false),
+      edges: [],
+    }));
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setConnectionDraft(null);
+    setConnectionPreview(null);
+    setBanner("已清空画布。可以双击空白处添加节点。");
+  }
+
+  function exportWorkflow() {
+    const blob = new Blob([serializeWorkflow(workflow)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${workflow.title.replace(/[\\/:*?"<>|]/gu, "-") || "zhiying-workflow"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setBanner("工作流 JSON 已导出。");
+  }
+
+  function locateNode(nodeId: WorkflowNodeId) {
+    const node = getWorkflowNode(workflow, nodeId);
+    const viewport = canvasViewportRef.current;
+    if (!node || !viewport) return;
+
+    selectNode(nodeId);
+    const zoom = canvasZoomRef.current || 1;
+    window.requestAnimationFrame(() => {
+      viewport.scrollTo({
+        left: Math.max(0, (node.box.x + node.box.width / 2) * zoom - viewport.clientWidth / 2),
+        top: Math.max(0, (node.box.y + node.box.height / 2) * zoom - viewport.clientHeight / 2),
+        behavior: "smooth",
+      });
+    });
+  }
+
+  function focusAgentOnNode(nodeId: WorkflowNodeId, locate = true) {
+    const node = getWorkflowNode(workflow, nodeId);
+    if (!node) return;
+
+    if (locate) {
+      locateNode(nodeId);
+    } else {
+      setSelectedNodeId(nodeId);
+      setSelectedEdgeId(null);
+      setMenuOpen(false);
+    }
+    setAgentOpen(true);
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      setMobileLeftOpen(false);
+      setMobileAgentOpen(true);
+    }
+    setAgentFocusToken((current) => current + 1);
+    setBanner(`已将 ${node.title} 设为 Agent 当前对象。`);
   }
 
   function updateWorldbookEntry(entry: WorldbookEntry) {
@@ -1205,8 +1272,10 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           onToggleMobileLeft={() => { setMobileLeftOpen((current) => !current); setMobileAgentOpen(false); }}
           onToggleMobileAgent={() => { setMobileAgentOpen((current) => !current); setMobileLeftOpen(false); }}
           persistenceLabel={persistenceState === "error" ? "保存失败" : persistenceState === "loading" ? "读取中" : "已保存"}
-          leftPanel={workspaceView === "workflow" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onSelectNode={selectNode} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
-          agentPanel={<AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} />}
+          onExportWorkflow={exportWorkflow}
+          onClearCanvas={clearCanvas}
+          leftPanel={workspaceView === "workflow" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
+          agentPanel={<AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} contextTitle={agentTargetTitle} focusToken={agentFocusToken} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} />}
           canvas={workspaceView === "workflow" ? (
             <div className="absolute inset-0">
               <div ref={canvasViewportRef} className="absolute inset-0 cursor-grab overflow-auto overscroll-contain bg-[#111214] active:cursor-grabbing" data-canvas-viewport onPointerDown={startCanvasPan} onDragOver={(event) => event.preventDefault()} onDrop={handleCanvasDrop}>
@@ -1214,7 +1283,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                   <div ref={canvasRootRef} className="relative shrink-0 touch-manipulation bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.04),transparent_42%),radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:auto,22px_22px]" style={{ width: CANVAS_WORLD_WIDTH, height: CANVAS_WORLD_HEIGHT, transform: `scale(${canvasZoom})`, transformOrigin: "0 0" }} data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
                     <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} /></svg>
                     {connectionPreview ? <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">{(() => { const node = getWorkflowNode(workflow, connectionPreview.nodeId); if (!node) return null; const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview); return <><path d={path} className="fill-none stroke-violet-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={connectionPreview.x} cy={connectionPreview.y} r="3.5" fill="rgba(167,139,250,0.95)" /></>; })()}</svg> : null}
-                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} connectionDraft={connectionDraft} onSelect={() => selectNode(node.id)} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
+                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} connectionDraft={connectionDraft} onSelect={() => selectNode(node.id)} onFocusAgent={() => focusAgentOnNode(node.id, false)} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
                     {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorNodeId ? getNodeTitle(workflow, menuAnchorNodeId) : null} position={menuPosition} zoom={canvasZoom} onClose={() => setMenuOpen(false)} onPick={insertNode} /> : null}
                   </div>
                 </div>
@@ -1278,15 +1347,18 @@ function WorkflowSidebar({
   workflow,
   library,
   selectedNodeId,
-  onSelectNode,
+  onLocateNode,
+  onSendToAgent,
 }: {
   workflow: WorkflowDocument;
   library: AssetLibrary;
   selectedNodeId: WorkflowNodeId | null;
-  onSelectNode: (nodeId: WorkflowNodeId) => void;
+  onLocateNode: (nodeId: WorkflowNodeId) => void;
+  onSendToAgent: (nodeId: WorkflowNodeId) => void;
 }) {
   const [tab, setTab] = useState<"canvas" | "assets">("canvas");
   const [query, setQuery] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const nodes = getWorkflowVisibleNodes(workflow);
   const normalizedQuery = query.trim().toLowerCase();
   const filteredNodes = normalizedQuery ? nodes.filter((node) => node.title.toLowerCase().includes(normalizedQuery) || node.summary.toLowerCase().includes(normalizedQuery)) : nodes;
@@ -1319,30 +1391,34 @@ function WorkflowSidebar({
             const Icon = nodeKindMeta[group.kind].icon;
             return (
               <div key={group.kind} className="mb-2 overflow-hidden rounded-xl border border-[#26282d] bg-[#1b1d20]">
-                <div className="flex items-center justify-between gap-2 border-b border-[#26282d] px-3 py-2">
+                <button type="button" className="flex w-full items-center justify-between gap-2 border-b border-[#26282d] px-3 py-2 text-left hover:bg-[#202226]" onClick={() => setCollapsedGroups((current) => ({ ...current, [group.kind]: !current[group.kind] }))} aria-expanded={!collapsedGroups[group.kind]}>
                   <span className="flex items-center gap-2 text-[11px] font-black text-[#d9dadd]">
+                    <ChevronDown className={`size-3.5 text-[#777c85] transition-transform ${collapsedGroups[group.kind] ? "-rotate-90" : ""}`} />
                     <Icon className="size-3.5 text-[#7dd3fc]" />
                     {group.label}
                   </span>
                   <span className="text-[10px] text-[#777c85]">{group.nodes.length}</span>
-                </div>
-                <div className="divide-y divide-[#26282d]">
+                </button>
+                {!collapsedGroups[group.kind] ? <div className="divide-y divide-[#26282d]">
                   {group.nodes.map((node) => (
-                    <button
+                    <div
                       key={node.id}
-                      type="button"
-                      className={`flex w-full items-start gap-2 px-3 py-2.5 text-left transition ${selectedNodeId === node.id ? "bg-[#26282d]" : "hover:bg-[#202226]"}`}
-                      onClick={() => onSelectNode(node.id)}
+                      className={`group flex w-full items-start gap-2 px-3 py-2.5 text-left transition ${selectedNodeId === node.id ? "bg-[#26282d]" : "hover:bg-[#202226]"}`}
                     >
-                      <span className={`mt-1 size-1.5 shrink-0 rounded-full ${nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">].port}`} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-bold text-[#f1f1f2]">{node.title}</span>
-                        <span className="mt-0.5 block truncate text-[10px] text-[#777c85]">{node.summary}</span>
-                      </span>
-                      <span className="shrink-0 text-[10px] text-[#777c85]">{getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
-                    </button>
+                      <button type="button" className="flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => onLocateNode(node.id)} title="定位到画布节点">
+                        <span className={`mt-1 size-1.5 shrink-0 rounded-full ${nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">].port}`} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-xs font-bold text-[#f1f1f2]">{node.title}</span>
+                          <span className="mt-0.5 block truncate text-[10px] text-[#777c85]">{node.summary}</span>
+                        </span>
+                      </button>
+                      <button type="button" className="grid size-6 shrink-0 place-items-center rounded-md text-[#777c85] opacity-70 transition hover:bg-[#303237] hover:text-white group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onSendToAgent(node.id)} aria-label={`将 ${node.title} 发送给 Agent`} title="发送给 Agent">
+                        <Bot className="size-3.5" />
+                      </button>
+                      <span className="shrink-0 pt-0.5 text-[10px] text-[#777c85]">{getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
+                    </div>
                   ))}
-                </div>
+                </div> : null}
               </div>
             );
           }) : <div className="p-4 text-center text-xs text-[#777c85]">{normalizedQuery ? "暂无匹配节点" : "画布暂无节点"}</div>}
@@ -1461,6 +1537,7 @@ function WorkflowNodeCard({
   selected,
   connectionDraft,
   onSelect,
+  onFocusAgent,
   onOpenAdd,
   onOpenDirector,
   onPortClick,
@@ -1471,6 +1548,7 @@ function WorkflowNodeCard({
   selected: boolean;
   connectionDraft: ConnectionDraft | null;
   onSelect: () => void;
+  onFocusAgent: () => void;
   onOpenAdd: () => void;
   onOpenDirector?: () => void;
   onPortClick: (side: WorkflowPortSide) => void;
@@ -1494,7 +1572,7 @@ function WorkflowNodeCard({
       onClick={onSelect}
       onDoubleClick={(event) => {
         event.stopPropagation();
-        onSelect();
+        onFocusAgent();
       }}
       onPointerDown={onDragStart}
       onKeyDown={(event) => {

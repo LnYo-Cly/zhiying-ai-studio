@@ -1,6 +1,7 @@
 "use client";
 
 import { Check, CornerDownLeft, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 
 const agentSuggestions = [
@@ -18,6 +19,8 @@ export function AgentPanel({
   onCancel,
   onClear,
   onUndo,
+  contextTitle,
+  focusToken,
 }: {
   messages: AgentMessage[];
   preview: AgentOperationPreview | null;
@@ -27,7 +30,15 @@ export function AgentPanel({
   onCancel: () => void;
   onClear: () => void;
   onUndo: () => void;
+  contextTitle?: string | null;
+  focusToken?: number;
 }) {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (focusToken) inputRef.current?.focus();
+  }, [focusToken]);
+
   return (
     <div className="flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#2a2c30] px-4">
@@ -173,9 +184,10 @@ export function AgentPanel({
       >
         <div className="flex items-center gap-2 rounded-lg border border-[#3b3e44] bg-[#202225] px-2.5 py-2 focus-within:border-[#858a93]">
           <input
+            ref={inputRef}
             name="agent-prompt"
             autoComplete="off"
-            placeholder="告诉 Agent 下一步…"
+            placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "告诉 Agent 下一步…"}
             className="min-w-0 flex-1 bg-transparent text-xs text-[#e0e1e4] outline-none placeholder:text-[#777c85]"
           />
           <button
@@ -187,7 +199,6 @@ export function AgentPanel({
             <CornerDownLeft className="size-3.5" />
           </button>
         </div>
-        <div className="mt-1.5 text-[10px] text-[#777c85]">可输入 @ 引用世界书条目</div>
       </form>
     </div>
   );
