@@ -291,6 +291,23 @@ export const workflowNodeTemplates = [
 
 const workflowNodeTemplateMap = new Map(workflowNodeTemplates.map((template) => [template.kind, template]));
 
+export function createEmptyWorkflow(): WorkflowDocument {
+  const now = "2026-07-06T00:00:00.000Z";
+  const projectId = createStableWorkflowId("workflow", "empty");
+  const startNode = createSystemNode("start", { x: 300, y: 252 }, createStableWorkflowId("node", "empty", "start"));
+  const endNode = createSystemNode("end", { x: 1160, y: 252 }, createStableWorkflowId("node", "empty", "end"));
+
+  return {
+    schemaVersion: WORKFLOW_SCHEMA_VERSION,
+    projectId,
+    title: "未命名项目",
+    prompt: "",
+    updatedAt: now,
+    nodes: [startNode, endNode],
+    edges: [],
+  };
+}
+
 export function createSeedWorkflow(prompt: string): WorkflowDocument {
   const now = "2026-07-06T00:00:00.000Z";
   const projectId = createStableWorkflowId("workflow", prompt);

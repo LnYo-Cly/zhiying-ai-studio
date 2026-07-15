@@ -24,6 +24,7 @@ import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   addWorkflowNode,
+  createEmptyWorkflow,
   connectWorkflowNodes,
   createSeedWorkflow,
   describeWorkflowEdgeKind,
@@ -137,7 +138,6 @@ type ConnectionPreview = {
 };
 
 const canvasHelp = "先点输出口，再点输入口；也可以反过来。";
-const defaultPrompt = "雨夜天台短剧，角色在护栏边回头，镜头缓慢推进。";
 const CANVAS_WORLD_WIDTH = 2400;
 const CANVAS_WORLD_HEIGHT = 1600;
 const CANVAS_MIN_ZOOM = 0.4;
@@ -170,9 +170,16 @@ const edgeKindMeta = {
   result: { stroke: "rgba(124,58,237,0.86)", badge: "border-violet-200 bg-violet-50 text-violet-700" },
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
 
+const emptyCanvasSkills = [
+  { kind: "script", title: "故事脚本生成", note: "先写一段可拆镜脚本" },
+  { kind: "character", title: "角色三视图", note: "建立人物一致性锚点" },
+  { kind: "image", title: "首帧图生视频", note: "从参考图开始生成镜头" },
+  { kind: "director", title: "3D 导演台", note: "先摆场景、人物和机位" },
+] satisfies Array<{ kind: Exclude<WorkflowNodeKind, "start" | "end">; title: string; note: string }>;
+
 export function XyqCreateFlow({ prompt }: { prompt: string }) {
-  const cleanPrompt = prompt.trim() || defaultPrompt;
-  const seedWorkflow = useMemo(() => createSeedWorkflow(cleanPrompt), [cleanPrompt]);
+  const cleanPrompt = prompt.trim();
+  const seedWorkflow = useMemo(() => (cleanPrompt ? createSeedWorkflow(cleanPrompt) : createEmptyWorkflow()), [cleanPrompt]);
   const [workflow, setWorkflow] = useState<WorkflowDocument>(seedWorkflow);
   const [selectedNodeId, setSelectedNodeId] = useState<WorkflowNodeId | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<WorkflowEdgeId | null>(null);
@@ -300,6 +307,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
   const visibleNodes = getWorkflowVisibleNodes(workflow);
   const visibleEdges = getWorkflowVisibleEdges(workflow);
+  const isCanvasEmpty = visibleNodes.length === 0;
   const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
   const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
   const nodeMap = new Map(visibleNodes.map((node) => [node.id, node] as const));
@@ -642,6 +650,26 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setMenuAnchorNodeId(null);
     setMenuPosition(null);
     setConnectionDraft(null);
+  }
+
+  function insertSkillNode(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
+    const viewport = canvasViewportRef.current;
+    const zoom = canvasZoomRef.current || 1;
+    const template = getWorkflowNodeTemplate(kind);
+    const width = template?.box.width ?? 180;
+    const height = template?.box.height ?? 120;
+    const position = viewport
+      ? {
+          x: (viewport.scrollLeft + viewport.clientWidth / 2) / zoom - width / 2,
+          y: (viewport.scrollTop + viewport.clientHeight / 2) / zoom - height / 2,
+        }
+      : { x: 720, y: 420 };
+    const inserted = addWorkflowNode(workflow, kind, position, { status: "active" });
+
+    setWorkflow(inserted.workflow);
+    setSelectedNodeId(inserted.nodeId ?? null);
+    setSelectedEdgeId(null);
+    setBanner(`已创建 ${getNodeDisplayLabel(kind)}。`);
   }
 
   function duplicateNode(nodeId: WorkflowNodeId) {
@@ -1191,6 +1219,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                   </div>
                 </div>
               </div>
+              {isCanvasEmpty ? <EmptyCanvasSkillPicker onPick={insertSkillNode} /> : null}
               <div className="absolute bottom-4 left-4 z-20 flex items-center gap-0.5 rounded-lg border border-[#34363b] bg-[#1d1f22]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl">
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#f2f2f3] transition hover:bg-[#2b2d31]" onClick={() => openMenu(selectedNodeId)} aria-label="添加节点" title="添加节点"><Plus className="size-4" /></button>
                 <span className="mx-1 h-5 w-px bg-[#34363b]" />
@@ -1332,6 +1361,43 @@ function WorkflowSidebar({
     </div>
   );
 }
+
+function EmptyCanvasSkillPicker({ onPick }: { onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void }) {
+  return (
+    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
+      <div className="pointer-events-auto w-full max-w-3xl">
+        <div className="mb-7 text-center">
+          <div className="text-sm font-black text-[#d9dadd]">双击画布自由生成节点</div>
+          <div className="mt-1 text-xs text-[#777c85]">或选一个 Skill，让创作更快一步</div>
+        </div>
+        <div className="grid gap-3 md:grid-cols-4">
+          {emptyCanvasSkills.map((skill) => {
+            const meta = nodeKindMeta[skill.kind];
+            const Icon = meta.icon;
+            return (
+              <button
+                key={skill.kind}
+                type="button"
+                className="group overflow-hidden rounded-xl border border-[#303237] bg-[#1b1d20]/92 text-left shadow-[0_12px_32px_rgba(0,0,0,0.24)] transition hover:border-[#555a63] hover:bg-[#22252a]"
+                onClick={() => onPick(skill.kind)}
+              >
+                <div className={`h-16 bg-gradient-to-br ${meta.preview} opacity-90 transition group-hover:opacity-100`} />
+                <div className="p-3">
+                  <div className="flex items-center gap-2 text-xs font-black text-[#f1f1f2]">
+                    <Icon className="size-4 text-[#d9dadd]" />
+                    {skill.title}
+                  </div>
+                  <div className="mt-1 truncate text-[11px] text-[#858a93]">{skill.note}</div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function WorkflowNodeMenu({
   anchorLabel,
   position,
