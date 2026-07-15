@@ -308,6 +308,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const statusLine = connectionDraft
     ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}`
     : banner;
+  const showStatusLine = statusLine !== canvasHelp;
   const selectedWorldbookEntry = worldbook.entries.find((entry) => entry.id === worldbookSelectedId);
   const agentTargetTitle = selectedNode?.title ?? selectedWorldbookEntry?.title ?? null;
 
@@ -1174,7 +1175,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                 <span className="mx-1 h-5 w-px bg-[#34363b]" />
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={fitCanvas} aria-label="适配画布" title="适配视图"><Maximize2 className="size-4" /></button>
               </div>
-              <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div>
+              {showStatusLine ? <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div> : null}
             </div>
             {!menuOpen ? (
               <WorkflowInspectorDock
@@ -1513,10 +1514,10 @@ function WorkflowEdgeLayer({
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
               stroke={selected ? "rgba(124,58,237,0.86)" : theme.stroke}
-              strokeWidth={selected ? 2.2 : 1}
+              strokeWidth={selected ? 2.2 : 0.9}
               strokeLinecap="round"
               strokeDasharray={selected ? "9 8" : "0"}
-              opacity={selected ? 0.95 : 0.52}
+              opacity={selected ? 0.95 : 0.36}
             />
           </g>
         );
