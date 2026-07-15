@@ -410,7 +410,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     if (preview) {
       setAgentPreview(preview);
       setAgentMessages((current) => [...current, { id: `${preview.id}_message`, role: "assistant", text: "我先整理成一组可回看的画布操作，应用前不会修改工作流。" }]);
-      setBanner("Agent 已生成操作预览。");
+      setBanner(canvasHelp);
     } else {
       setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_reply`, role: "assistant", text: "我可以帮你添加节点、整理当前节点，或生成视频候选。请明确要执行的动作。" }]);
     }
