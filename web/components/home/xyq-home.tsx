@@ -44,7 +44,7 @@ export function XyqHome() {
   const createHref = useMemo(() => {
     const query = new URLSearchParams();
     if (prompt.trim()) query.set("prompt", prompt.trim());
-    return `/create${query.toString() ? `?${query.toString()}` : ""}`;
+    return `/canvas${query.toString() ? `?${query.toString()}` : ""}`;
   }, [prompt]);
 
   return (
