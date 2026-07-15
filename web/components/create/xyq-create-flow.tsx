@@ -1,23 +1,24 @@
 "use client";
 
-import Link from "next/link";
 import {
-  ArrowLeft,
   Box,
   Boxes,
-  ChevronDown,
   Clapperboard,
   Copy,
   Film,
   ImageIcon,
+  Maximize2,
   MoveRight,
   Plus,
   Sparkles,
+  Search,
+  Trash2,
   Type,
   Upload,
   UserRound,
-  Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 
@@ -49,9 +50,17 @@ import {
   type WorkflowPortSide,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
+import { m1SeedAssetLibrary } from "@/lib/zhiying/asset-fixtures";
+import type { AssetLibrary } from "@/lib/zhiying/asset-model";
+import { AgentPanel } from "@/components/agent/agent-panel";
+import { createAgentPreview, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
+import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
+import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument, type WorldbookEntry, type WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
 
 const tabs = ["生成参数", "参考资产", "快选结果"] as const;
 type InspectorTab = (typeof tabs)[number];
+
 type PersistenceState = "loading" | "saved" | "error";
 
 type ConnectionDraft = {
@@ -80,15 +89,15 @@ type PanDraft = {
   moved: boolean;
 };
 
+type DirectorDeskCapture = {
+  dataUrl: string;
+  fileName: string;
+};
+
 type InspectorAsset = {
   src: string;
   title: string;
   meta: string;
-};
-
-type DirectorDeskCapture = {
-  dataUrl: string;
-  fileName: string;
 };
 
 type DirectorDeskReferenceVideo = DirectorReferenceVideoMeta & { blob: Blob; url: string };
@@ -129,15 +138,20 @@ type ConnectionPreview = {
 
 const canvasHelp = "先点输出口，再点输入口；也可以反过来。";
 const defaultPrompt = "雨夜天台短剧，角色在护栏边回头，镜头缓慢推进。";
+const CANVAS_WORLD_WIDTH = 2400;
+const CANVAS_WORLD_HEIGHT = 1600;
+const CANVAS_MIN_ZOOM = 0.4;
+const CANVAS_MAX_ZOOM = 2;
+const CANVAS_ZOOM_STEP = 0.1;
 
 const nodeKindMeta = {
-  character: { label: "角色", icon: UserRound, port: "bg-[#4dd7e8]", badge: "border-[#c9edf1] bg-[#effbfc] text-[#16717b]", shell: "border-[#ececec] bg-white/92", selected: "border-[#8fdfe9] ring-2 ring-[#68d7e8]/20", preview: "from-[#eefbfc] to-white" },
-  scene: { label: "场景", icon: Boxes, port: "bg-[#6ee7b7]", badge: "border-[#d6f4e6] bg-[#f1fbf6] text-[#16734e]", shell: "border-[#ececec] bg-white/92", selected: "border-[#86dfbd] ring-2 ring-[#6ee7b7]/20", preview: "from-[#f0fbf6] to-white" },
-  shot: { label: "分镜", icon: Clapperboard, port: "bg-[#a78bfa]", badge: "border-[#e4ddff] bg-[#f7f4ff] text-[#6652b9]", shell: "border-[#ececec] bg-white/92", selected: "border-[#b6a4fb] ring-2 ring-[#a78bfa]/20", preview: "from-[#f7f4ff] to-white" },
-  image: { label: "图片", icon: ImageIcon, port: "bg-[#fbbf24]", badge: "border-[#f5e2af] bg-[#fff9e8] text-[#8a5a00]", shell: "border-[#ececec] bg-white/92", selected: "border-[#f7cf62] ring-2 ring-[#fbbf24]/20", preview: "from-[#fff8e5] to-white" },
-  director: { label: "3D", icon: Box, port: "bg-[#111827]", badge: "border-[#d7d7dc] bg-[#f4f4f5] text-[#27272a]", shell: "border-[#ececec] bg-white/92", selected: "border-[#111827] ring-2 ring-[#111827]/10", preview: "from-[#f4f4f5] to-white" },
-  video: { label: "视频", icon: Film, port: "bg-[#8b5cf6]", badge: "border-[#ded5ff] bg-[#f6f2ff] text-[#6545c3]", shell: "border-[#ececec] bg-white/92", selected: "border-[#9f86f8] ring-2 ring-[#8b5cf6]/20", preview: "from-[#f6f2ff] to-white" },
-  script: { label: "思考", icon: Type, port: "bg-[#d4d4d8]", badge: "border-[#e7e7ea] bg-[#f7f7f8] text-[#5f6368]", shell: "border-[#ececec] bg-white/92", selected: "border-[#b9b9c0] ring-2 ring-[#a1a1aa]/20", preview: "from-[#f7f7f8] to-white" },
+  character: { label: "角色", icon: UserRound, port: "bg-[#35c6d8]", badge: "border-[#215d66] bg-[#15383d] text-[#8debf2]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#53d7e3] ring-2 ring-[#35c6d8]/20", preview: "from-[#15383d] to-[#202225]" },
+  scene: { label: "场景", icon: Boxes, port: "bg-[#4ac994]", badge: "border-[#245b48] bg-[#17362d] text-[#93e9bf]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#55d7a3] ring-2 ring-[#4ac994]/20", preview: "from-[#17362d] to-[#202225]" },
+  shot: { label: "分镜", icon: Clapperboard, port: "bg-[#9a7cf5]", badge: "border-[#514078] bg-[#2b2146] text-[#c9baff]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#ae98ff] ring-2 ring-[#9a7cf5]/20", preview: "from-[#2b2146] to-[#202225]" },
+  image: { label: "图片", icon: ImageIcon, port: "bg-[#e7ad3c]", badge: "border-[#6d5224] bg-[#3b2b12] text-[#f7d995]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#f0c65f] ring-2 ring-[#e7ad3c]/20", preview: "from-[#3b2b12] to-[#202225]" },
+  director: { label: "3D", icon: Box, port: "bg-[#9ca3af]", badge: "border-[#4b5058] bg-[#2b2e33] text-[#d9dde3]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#c6cbd2] ring-2 ring-white/10", preview: "from-[#2b2e33] to-[#202225]" },
+  video: { label: "视频", icon: Film, port: "bg-[#a875f4]", badge: "border-[#5b3d86] bg-[#34224d] text-[#d6b8ff]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#bd8cff] ring-2 ring-[#a875f4]/20", preview: "from-[#34224d] to-[#202225]" },
+  script: { label: "思考", icon: Type, port: "bg-[#9298a3]", badge: "border-[#444951] bg-[#292c31] text-[#d1d4da]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#b5bac4] ring-2 ring-[#9298a3]/20", preview: "from-[#292c31] to-[#202225]" },
 } satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
   label: string;
   icon: ComponentType<{ className?: string }>;
@@ -168,13 +182,28 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
   const [panDraft, setPanDraft] = useState<PanDraft | null>(null);
   const [connectionPreview, setConnectionPreview] = useState<ConnectionPreview | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(tabs[0]);
-  const [workflowJsonOpen, setWorkflowJsonOpen] = useState(false);
   const [banner, setBanner] = useState(canvasHelp);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(tabs[0]);
+  const [workflowJsonOpen, setWorkflowJsonOpen] = useState(false);
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
+  const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [agentOpen, setAgentOpen] = useState(true);
+  const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
+  const [mobileAgentOpen, setMobileAgentOpen] = useState(false);
+  const [worldbook, setWorldbook] = useState<WorldbookDocument>(() => createDefaultWorldbook(seedWorkflow.projectId));
+  const [worldbookSelectedId, setWorldbookSelectedId] = useState<string | null>(null);
+  const [worldbookQuery, setWorldbookQuery] = useState("");
+  const [worldbookKind, setWorldbookKind] = useState<WorldbookEntryKind | "all">("all");
+  const [canvasZoom, setCanvasZoom] = useState(1);
+  const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
+  const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
+  const [agentSnapshots, setAgentSnapshots] = useState<WorkflowDocument[]>([]);
+  const [assetLibrary] = useState<AssetLibrary>(m1SeedAssetLibrary);
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
+  const canvasZoomRef = useRef(1);
   const suppressCanvasClickRef = useRef(false);
   const suppressNodeClickRef = useRef(false);
   const suppressPortClickRef = useRef(false);
@@ -183,6 +212,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const workflowLoadedRef = useRef(false);
   const skipNextSaveRef = useRef(true);
   const directorVideoUrlsRef = useRef(new Map<WorkflowNodeId, string>());
+  const worldbookLoadedRef = useRef(false);
 
   useEffect(() => () => {
     directorVideoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
@@ -214,6 +244,12 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setWorkflowJsonOpen(false);
     setDirectorDesk(null);
     setBanner(canvasHelp);
+    setWorkspaceView("workflow");
+    setWorldbookSelectedId(null);
+    setAgentMessages([]);
+    setAgentPreview(null);
+    setAgentSnapshots([]);
+    setCanvasZoom(1);
     workflowLoadedRef.current = true;
   }, [seedWorkflow]);
 
@@ -232,6 +268,22 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   }, [workflow]);
 
   useEffect(() => {
+    worldbookLoadedRef.current = false;
+    const fallback = createDefaultWorldbook(seedWorkflow.projectId);
+    setWorldbook(loadWorldbook(window.localStorage, fallback));
+    worldbookLoadedRef.current = true;
+  }, [seedWorkflow.projectId]);
+
+  useEffect(() => {
+    if (!worldbookLoadedRef.current) return;
+    try {
+      saveWorldbook(window.localStorage, worldbook);
+    } catch {
+      setBanner("世界书保存失败，当前内容仍保留在页面中。");
+    }
+  }, [worldbook]);
+
+  useEffect(() => {
     const viewport = canvasViewportRef.current;
     if (!viewport || !window.matchMedia("(max-width: 767px)").matches) return;
 
@@ -243,14 +295,16 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
   const visibleNodes = getWorkflowVisibleNodes(workflow);
   const visibleEdges = getWorkflowVisibleEdges(workflow);
-  const workflowJson = serializeWorkflow(workflow);
   const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
   const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
-  const selectedConnections = selectedNode ? getWorkflowNodeEdges(workflow, selectedNode.id) : null;
   const nodeMap = new Map(visibleNodes.map((node) => [node.id, node] as const));
+  const workflowJson = serializeWorkflow(workflow);
+  const selectedConnections = selectedNode ? getWorkflowNodeEdges(workflow, selectedNode.id) : null;
   const statusLine = connectionDraft
     ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}`
     : banner;
+  const selectedWorldbookEntry = worldbook.entries.find((entry) => entry.id === worldbookSelectedId);
+  const agentTargetTitle = selectedNode?.title ?? selectedWorldbookEntry?.title ?? null;
 
   function clearWorkspaceSelection() {
     setSelectedNodeId(null);
@@ -270,13 +324,15 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     let resolvedPosition = position ?? null;
 
     if (viewport) {
-      const menuWidth = 352;
-      const menuHeight = 480;
-      const gutter = 10;
-      const visibleLeft = viewport.scrollLeft + gutter;
-      const visibleTop = viewport.scrollTop + gutter;
-      const maxX = Math.max(visibleLeft, viewport.scrollLeft + viewport.clientWidth - menuWidth - gutter);
-      const maxY = Math.max(visibleTop, viewport.scrollTop + viewport.clientHeight - menuHeight - gutter);
+      const menuWidth = 300 / canvasZoom;
+      const menuHeight = 440 / canvasZoom;
+      const gutter = 10 / canvasZoom;
+      const visibleLeft = viewport.scrollLeft / canvasZoom + gutter;
+      const visibleTop = viewport.scrollTop / canvasZoom + gutter;
+      const visibleWidth = viewport.clientWidth / canvasZoom;
+      const visibleHeight = viewport.clientHeight / canvasZoom;
+      const maxX = Math.max(visibleLeft, visibleLeft + visibleWidth - menuWidth - gutter);
+      const maxY = Math.max(visibleTop, visibleTop + visibleHeight - menuHeight - gutter);
 
       if (resolvedPosition) {
         resolvedPosition = {
@@ -313,6 +369,95 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setMenuOpen(false);
     setInspectorTab(node?.kind === "video" ? "快选结果" : "生成参数");
     setBanner(node ? `已选中 ${node.title}。` : canvasHelp);
+  }
+
+  function selectWorldbookEntry(id: string) {
+    setWorldbookSelectedId(id);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setBanner(`已定位世界书条目 ${worldbook.entries.find((entry) => entry.id === id)?.title ?? ""}。`);
+  }
+
+  function createWorldbookEntry(entry: WorldbookEntry) {
+    setWorldbook((current) => ({ ...current, entries: [...current.entries, entry], updatedAt: new Date().toISOString() }));
+    setWorldbookSelectedId(entry.id);
+    setWorkspaceView("worldbook");
+    setBanner(`已新增世界书条目 ${entry.title}。`);
+  }
+
+  function updateWorldbookEntry(entry: WorldbookEntry) {
+    setWorldbook((current) => ({ ...current, entries: current.entries.map((item) => (item.id === entry.id ? entry : item)), updatedAt: new Date().toISOString() }));
+  }
+
+  function deleteWorldbookEntry(id: string) {
+    const entry = worldbook.entries.find((item) => item.id === id);
+    if (!entry || !window.confirm(`删除世界书条目“${entry.title}”？`)) return;
+    setWorldbook((current) => ({ ...current, entries: current.entries.filter((item) => item.id !== id), updatedAt: new Date().toISOString() }));
+    setWorldbookSelectedId(null);
+    setBanner(`已删除世界书条目 ${entry.title}。`);
+  }
+
+  function handleAgentSubmit(text: string) {
+    const userMessage: AgentMessage = { id: `agent_message_${Date.now()}`, role: "user", text };
+    const preview = createAgentPreview(text, { selectedNodeId, selectedNodeTitle: agentTargetTitle });
+    setAgentMessages((current) => [...current, userMessage]);
+    if (preview) {
+      setAgentPreview(preview);
+      setAgentMessages((current) => [...current, { id: `${preview.id}_message`, role: "assistant", text: "我先整理成一组可回看的画布操作，应用前不会修改工作流。" }]);
+      setBanner("Agent 已生成操作预览。");
+    } else {
+      setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_reply`, role: "assistant", text: "我可以帮你添加节点、整理当前节点，或生成视频候选。请明确要执行的动作。" }]);
+    }
+  }
+
+  function applyAgentPreview() {
+    if (!agentPreview) return;
+    if (agentPreview.operations.some((operation) => operation.confirmRequired) && !window.confirm("该操作会触发生成或额度消耗，确认继续？")) return;
+    setAgentSnapshots((current) => [...current, workflow].slice(-8));
+    let nextWorkflow = workflow;
+    for (const operation of agentPreview.operations) {
+      if (operation.kind === "add-node" && operation.nodeKind) {
+        const anchor = selectedNodeId ? getWorkflowNode(nextWorkflow, selectedNodeId) : undefined;
+        const inserted = addWorkflowNode(nextWorkflow, operation.nodeKind, getSpawnPosition(operation.nodeKind, anchor, nextWorkflow), { connectFromNodeId: anchor?.id, status: "default" });
+        nextWorkflow = inserted.workflow;
+        if (inserted.nodeId) setSelectedNodeId(inserted.nodeId);
+      } else if (operation.kind === "delete-node" && operation.targetNodeId) {
+        nextWorkflow = removeWorkflowNode(nextWorkflow, operation.targetNodeId);
+        setSelectedNodeId(null);
+      } else if (operation.kind === "update-node" && operation.targetNodeId) {
+        nextWorkflow = { ...nextWorkflow, updatedAt: new Date().toISOString(), nodes: nextWorkflow.nodes.map((node) => (node.id === operation.targetNodeId ? { ...node, status: "active" } : node)) };
+      } else if (operation.kind === "generate-video") {
+        const video = nextWorkflow.nodes.find((node) => node.kind === "video");
+        if (video) nextWorkflow = { ...nextWorkflow, updatedAt: new Date().toISOString(), nodes: nextWorkflow.nodes.map((node) => (node.id === video.id ? { ...node, status: "generating" } : node)) };
+      }
+    }
+    setWorkflow(nextWorkflow);
+    setAgentPreview(null);
+    setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_applied`, role: "assistant", text: "已应用到画布，并生成了一个可撤销快照。" }]);
+    setBanner("Agent 操作已应用。");
+  }
+
+  function undoAgentOperation() {
+    const previous = agentSnapshots.at(-1);
+    if (!previous) return;
+    setWorkflow(previous);
+    setAgentSnapshots((current) => current.slice(0, -1));
+    setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_undo`, role: "assistant", text: "已撤销上一组 Agent 操作。" }]);
+    setBanner("已撤销 Agent 操作。");
+  }
+
+  function handleCanvasDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const assetId = event.dataTransfer.getData("application/x-zhiying-asset");
+    const asset = assetLibrary.referenceImages.find((item) => item.id === assetId);
+    if (!asset) return;
+    const point = toCanvasPoint(event.clientX, event.clientY);
+    const kind: Exclude<WorkflowNodeKind, "start" | "end"> = asset.role === "scene-background" ? "scene" : asset.role === "style" ? "image" : "character";
+    const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, undefined, workflow, point), { title: asset.label, summary: asset.notes, config: { assetId: asset.id }, status: "active" });
+    setWorkflow(inserted.workflow);
+    setSelectedNodeId(inserted.nodeId ?? null);
+    setSelectedEdgeId(null);
+    setBanner(`已将资产 ${asset.label} 放入画布。`);
   }
 
   function openDirectorDesk(nodeId: WorkflowNodeId) {
@@ -449,14 +594,16 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   }
 
   function toCanvasPoint(clientX: number, clientY: number) {
-    const rect = canvasRootRef.current?.getBoundingClientRect();
+    const viewport = canvasViewportRef.current;
+    const rect = viewport?.getBoundingClientRect();
     if (!rect) {
       return { x: clientX, y: clientY };
     }
 
+    const zoom = canvasZoomRef.current || 1;
     return {
-      x: clientX - rect.left,
-      y: clientY - rect.top,
+      x: (clientX - rect.left + (viewport?.scrollLeft ?? 0)) / zoom,
+      y: (clientY - rect.top + (viewport?.scrollTop ?? 0)) / zoom,
     };
   }
 
@@ -669,6 +816,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setBanner("已快速采用当前方案（mock）。");
   }
 
+
   function handleBackgroundClick(event: React.MouseEvent<HTMLElement>) {
     if (suppressCanvasClickRef.current) {
       suppressCanvasClickRef.current = false;
@@ -681,11 +829,9 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   function handleCanvasDoubleClick(event: React.MouseEvent<HTMLElement>) {
     if (!isBlankCanvasEvent(event)) return;
 
-    const rect = event.currentTarget.getBoundingClientRect();
-    const position = {
-      x: clamp(event.clientX - rect.left, 16, Math.max(16, rect.width - 376)),
-      y: clamp(event.clientY - rect.top, 16, Math.max(16, rect.height - 520)),
-    };
+    const position = toCanvasPoint(event.clientX, event.clientY);
+    position.x = clamp(position.x, 16, CANVAS_WORLD_WIDTH - 376);
+    position.y = clamp(position.y, 16, CANVAS_WORLD_HEIGHT - 520);
 
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
@@ -734,6 +880,78 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     });
   }
 
+  function zoomAroundPoint(nextZoom: number, clientX: number, clientY: number) {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+
+    const currentZoom = canvasZoomRef.current;
+    const clamped = clamp(Number(nextZoom.toFixed(2)), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM);
+    if (clamped === currentZoom) return;
+
+    const rect = viewport.getBoundingClientRect();
+    const pointerX = clientX - rect.left;
+    const pointerY = clientY - rect.top;
+    const worldX = (viewport.scrollLeft + pointerX) / currentZoom;
+    const worldY = (viewport.scrollTop + pointerY) / currentZoom;
+
+    canvasZoomRef.current = clamped;
+    setCanvasZoom(clamped);
+    window.requestAnimationFrame(() => {
+      viewport.scrollLeft = Math.max(0, worldX * clamped - pointerX);
+      viewport.scrollTop = Math.max(0, worldY * clamped - pointerY);
+    });
+  }
+
+  function changeCanvasZoom(delta: number) {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+
+    const rect = viewport.getBoundingClientRect();
+    zoomAroundPoint(
+      canvasZoomRef.current + delta,
+      rect.left + viewport.clientWidth / 2,
+      rect.top + viewport.clientHeight / 2
+    );
+  }
+
+  function resetCanvasZoom() {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+    const rect = viewport.getBoundingClientRect();
+    zoomAroundPoint(1, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2);
+  }
+
+  function centerCanvas() {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+
+    viewport.scrollTo({
+      left: Math.max(0, (CANVAS_WORLD_WIDTH * canvasZoom - viewport.clientWidth) / 2),
+      top: Math.max(0, (CANVAS_WORLD_HEIGHT * canvasZoom - viewport.clientHeight) / 2),
+      behavior: "smooth",
+    });
+  }
+
+  useEffect(() => {
+    canvasZoomRef.current = canvasZoom;
+  }, [canvasZoom]);
+
+  useEffect(() => {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+
+    function handleWheel(event: WheelEvent) {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      const currentZoom = canvasZoomRef.current;
+      const nextZoom = currentZoom + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP);
+      zoomAroundPoint(nextZoom, event.clientX, event.clientY);
+    }
+
+    viewport.addEventListener("wheel", handleWheel, { passive: false });
+    return () => viewport.removeEventListener("wheel", handleWheel);
+  }, []);
+
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
       const target = event.target;
@@ -773,8 +991,9 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     let didMove = draft.moved;
 
     function handlePointerMove(event: PointerEvent) {
-      const dx = event.clientX - draft.startClientX;
-      const dy = event.clientY - draft.startClientY;
+      const zoom = canvasZoomRef.current || 1;
+      const dx = (event.clientX - draft.startClientX) / zoom;
+      const dy = (event.clientY - draft.startClientY) / zoom;
       const moved = didMove || Math.abs(dx) > 3 || Math.abs(dy) > 3;
       didMove ||= moved;
       const x = clamp(Math.round(draft.startX + dx), 16, draft.maxX);
@@ -908,128 +1127,71 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   }, [connectionPreview]);
 
   return (
-    <main className="relative h-screen overflow-hidden bg-[#e9e9e7] text-[#202124]">
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_42%,rgba(255,255,255,0.48),transparent_38%),linear-gradient(rgba(255,255,255,0.10)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.10)_1px,transparent_1px)] bg-[size:auto,54px_54px,54px_54px]" />
-      <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(255,255,255,0.28),rgba(216,216,214,0.30))]" />
+    <main className="relative h-screen overflow-hidden bg-[#101112] text-[#f2f2f3]">
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
 
-      <div className="absolute inset-x-0 top-3 z-40 px-3 md:top-5 md:px-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-full border border-white/70 bg-white/78 px-2.5 py-2 shadow-[0_10px_28px_rgba(31,35,40,0.10)] backdrop-blur-xl">
-            <Link href="/" className="grid size-11 shrink-0 place-items-center rounded-full bg-white text-zinc-700 shadow-sm transition hover:scale-[1.02] hover:bg-zinc-50" aria-label="返回首页">
-              <ArrowLeft className="size-5" />
-            </Link>
-            <div className="min-w-0">
-              <div className="truncate text-[15px] font-black tracking-[-0.04em] text-zinc-800">知影项目</div>
+      <section className="absolute inset-0 z-10">
+        <WorkspaceShell
+          view={workspaceView}
+          onViewChange={(nextView) => { setWorkspaceView(nextView); setMobileLeftOpen(false); setMobileAgentOpen(false); }}
+          leftOpen={leftOpen}
+          agentOpen={agentOpen}
+          mobileLeftOpen={mobileLeftOpen}
+          mobileAgentOpen={mobileAgentOpen}
+          onToggleLeft={() => setLeftOpen((current) => !current)}
+          onToggleAgent={() => setAgentOpen((current) => !current)}
+          onToggleMobileLeft={() => { setMobileLeftOpen((current) => !current); setMobileAgentOpen(false); }}
+          onToggleMobileAgent={() => { setMobileAgentOpen((current) => !current); setMobileLeftOpen(false); }}
+          persistenceLabel={persistenceState === "error" ? "保存失败" : persistenceState === "loading" ? "读取中" : "已保存"}
+          leftPanel={workspaceView === "workflow" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onSelectNode={selectNode} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
+          agentPanel={<AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onUndo={undoAgentOperation} />}
+          canvas={workspaceView === "workflow" ? (
+            <div className="absolute inset-0">
+              <div ref={canvasViewportRef} className="absolute inset-0 cursor-grab overflow-auto overscroll-contain bg-[#111214] active:cursor-grabbing" data-canvas-viewport onPointerDown={startCanvasPan} onDragOver={(event) => event.preventDefault()} onDrop={handleCanvasDrop}>
+                <div className="relative shrink-0" style={{ width: CANVAS_WORLD_WIDTH * canvasZoom, height: CANVAS_WORLD_HEIGHT * canvasZoom }}>
+                  <div ref={canvasRootRef} className="relative shrink-0 touch-manipulation bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.04),transparent_42%),radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:auto,22px_22px]" style={{ width: CANVAS_WORLD_WIDTH, height: CANVAS_WORLD_HEIGHT, transform: `scale(${canvasZoom})`, transformOrigin: "0 0" }} data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
+                    <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} /></svg>
+                    {connectionPreview ? <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">{(() => { const node = getWorkflowNode(workflow, connectionPreview.nodeId); if (!node) return null; const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview); return <><path d={path} className="fill-none stroke-violet-500/80" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="8 7" /><circle cx={connectionPreview.x} cy={connectionPreview.y} r="4" fill="rgba(124,58,237,0.95)" /></>; })()}</svg> : null}
+                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} connectionDraft={connectionDraft} onSelect={() => selectNode(node.id)} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
+                    {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorNodeId ? getNodeTitle(workflow, menuAnchorNodeId) : null} position={menuPosition} zoom={canvasZoom} onClose={() => setMenuOpen(false)} onPick={insertNode} /> : null}
+                  </div>
+                </div>
+              </div>
+              <div className="absolute bottom-4 left-4 z-20 flex items-center gap-0.5 rounded-lg border border-[#34363b] bg-[#1d1f22]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl">
+                <button type="button" className="grid size-9 place-items-center rounded-md text-[#f2f2f3] transition hover:bg-[#2b2d31]" onClick={() => openMenu(selectedNodeId)} aria-label="添加节点" title="添加节点"><Plus className="size-4" /></button>
+                <span className="mx-1 h-5 w-px bg-[#34363b]" />
+                <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31] disabled:opacity-40" onClick={() => changeCanvasZoom(-CANVAS_ZOOM_STEP)} disabled={canvasZoom <= CANVAS_MIN_ZOOM} aria-label="缩小画布" title="缩小"><ZoomOut className="size-4" /></button>
+                <button type="button" className="min-w-[3.25rem] rounded-md px-1.5 text-center text-[11px] font-bold text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={resetCanvasZoom} title="重置缩放" aria-label={`重置缩放，当前 ${Math.round(canvasZoom * 100)}%`}>{Math.round(canvasZoom * 100)}%</button>
+                <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31] disabled:opacity-40" onClick={() => changeCanvasZoom(CANVAS_ZOOM_STEP)} disabled={canvasZoom >= CANVAS_MAX_ZOOM} aria-label="放大画布" title="放大"><ZoomIn className="size-4" /></button>
+                <span className="mx-1 h-5 w-px bg-[#34363b]" />
+                <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={centerCanvas} aria-label="居中画布" title="居中"><Maximize2 className="size-4" /></button>
+              </div>
+              <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div>
             </div>
-            <button className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-zinc-100/86 px-3 text-sm font-black text-zinc-700 transition hover:bg-white">
-              画布 1 <ChevronDown className="size-3.5 text-white/45" />
-            </button>
-            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${persistenceState === "error" ? "bg-rose-50 text-rose-600" : "bg-emerald-50 text-emerald-600"}`}>
-              <span className={`size-2 rounded-full ${persistenceState === "error" ? "bg-rose-400" : "bg-emerald-400"}`} />
-              {persistenceState === "loading" ? "读取中" : persistenceState === "error" ? "保存失败" : "本机已保存"}
-            </span>
-          </div>
-
-          <div className="pointer-events-auto hidden w-fit items-center rounded-full border border-white/70 bg-white/78 p-2 shadow-[0_10px_28px_rgba(31,35,40,0.10)] backdrop-blur-xl lg:flex">
-            <button className="h-9 rounded-full bg-zinc-950 px-5 text-sm font-black text-white transition hover:bg-zinc-800">
-              开会员
-            </button>
-          </div>
-        </div>
-      </div>
-
-      <section className="absolute inset-x-0 bottom-[18px] top-[116px] z-10">
-        <button
-          onClick={() => openMenu(selectedNodeId)}
-            className="hidden"
-            aria-label="添加节点"
-            aria-expanded={menuOpen}
-          >
-            <Plus className="size-6" />
-          </button>
-
-        <div ref={canvasViewportRef} className="absolute inset-0 z-0 cursor-grab overflow-auto overscroll-contain active:cursor-grabbing" data-canvas-viewport onPointerDown={startCanvasPan}>
-          <div ref={canvasRootRef} className="relative h-[900px] w-[1600px] touch-manipulation xl:h-full xl:w-full" data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_54%_42%,rgba(255,255,255,0.42),transparent_34%),radial-gradient(circle_at_22%_28%,rgba(255,255,255,0.22),transparent_24%),radial-gradient(circle_at_78%_16%,rgba(255,255,255,0.16),transparent_20%)]" />
-              <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true">
-                <WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} />
-              </svg>
-              {connectionPreview ? (
-                <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">
-                  {(() => {
-                    const node = getWorkflowNode(workflow, connectionPreview.nodeId);
-                    if (!node) return null;
-                    const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview);
-                    return (
-                      <>
-                        <path d={path} className="fill-none stroke-violet-500/80" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="8 7" />
-                        <circle cx={connectionPreview.x} cy={connectionPreview.y} r="4" fill="rgba(124,58,237,0.95)" />
-                      </>
-                    );
-                  })()}
-                </svg>
-              ) : null}
-
-              {visibleNodes.map((node) => (
-                <WorkflowNodeCard
-                  key={node.id}
-                  node={node}
-                  selected={selectedNodeId === node.id}
-                  connectionDraft={connectionDraft}
-                  onSelect={() => selectNode(node.id)}
-                  onOpenAdd={() => openMenu(node.id)}
-                  onPortClick={(side) => handlePortClick(node.id, side)}
-                  onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)}
-                  onDragStart={(event) => startNodeDrag(node.id, event)}
-                  onOpenDirector={() => openDirectorDesk(node.id)}
-                />
-              ))}
-
-              {menuOpen ? (
-                <WorkflowNodeMenu
-                  anchorLabel={menuAnchorNodeId ? getNodeTitle(workflow, menuAnchorNodeId) : null}
-                  position={menuPosition}
-                  onClose={() => setMenuOpen(false)}
-                  onPick={insertNode}
-                />
-              ) : null}
-            </div>
-          </div>
-
-          <div className="absolute bottom-6 left-5 z-20">
-            <button className="inline-flex size-12 items-center justify-center rounded-full border border-white/80 bg-white text-zinc-900 shadow-[0_12px_30px_rgba(31,35,40,0.16)] transition hover:scale-[1.02] hover:bg-zinc-50" onClick={() => openMenu(selectedNodeId)} aria-label="添加节点">
-              <Plus className="size-5" />
-            </button>
-          </div>
-
-        {!menuOpen ? (
-          <WorkflowInspectorDock
-            workflow={workflow}
-            selectedNode={selectedNode}
-            selectedEdge={selectedEdge}
-            selectedConnections={selectedConnections}
-            workflowJson={workflowJson}
-            workflowJsonOpen={workflowJsonOpen}
-            inspectorTab={inspectorTab}
-            onChangeTab={(tab) => setInspectorTab(tab)}
-            onToggleJson={() => setWorkflowJsonOpen((current) => !current)}
-            onCopyJson={copyWorkflowJson}
-            onClearSelection={clearWorkspaceSelection}
-            onDeleteSelection={deleteSelection}
-            onReconnectSelectedEdge={toggleReconnectSelectedEdge}
-            onGenerateCandidates={triggerMockGenerateCandidates}
-            onQuickAccept={triggerMockQuickAccept}
-            onOpenDirector={openDirectorDesk}
-            getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
-            statusLine={statusLine}
-          />
-        ) : null}
-
-        {statusLine !== canvasHelp ? (
-          <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 max-w-[calc(100%-96px)] -translate-x-1/2 rounded-full border border-white/80 bg-white/92 px-4 py-2 text-center text-xs font-semibold text-zinc-600 shadow-[0_10px_28px_rgba(31,35,40,0.12)] backdrop-blur-xl" role="status" aria-live="polite">
-            {statusLine}
-          </div>
-        ) : null}
+            {!menuOpen ? (
+              <WorkflowInspectorDock
+                workflow={workflow}
+                selectedNode={selectedNode}
+                selectedEdge={selectedEdge}
+                selectedConnections={selectedConnections}
+                workflowJson={workflowJson}
+                workflowJsonOpen={workflowJsonOpen}
+                inspectorTab={inspectorTab}
+                onChangeTab={(tab) => setInspectorTab(tab)}
+                onToggleJson={() => setWorkflowJsonOpen((current) => !current)}
+                onCopyJson={copyWorkflowJson}
+                onClearSelection={clearWorkspaceSelection}
+                onDeleteSelection={deleteSelection}
+                onReconnectSelectedEdge={toggleReconnectSelectedEdge}
+                onGenerateCandidates={triggerMockGenerateCandidates}
+                onQuickAccept={triggerMockQuickAccept}
+                onOpenDirector={openDirectorDesk}
+                getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
+                statusLine={statusLine}
+              />
+            ) : null}
+          ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
+        />
       </section>
 
       {directorDesk ? (
@@ -1049,52 +1211,107 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   );
 }
 
+function WorkflowSidebar({
+  workflow,
+  library,
+  selectedNodeId,
+  onSelectNode,
+}: {
+  workflow: WorkflowDocument;
+  library: AssetLibrary;
+  selectedNodeId: WorkflowNodeId | null;
+  onSelectNode: (nodeId: WorkflowNodeId) => void;
+}) {
+  const [tab, setTab] = useState<"canvas" | "assets">("canvas");
+  const [query, setQuery] = useState("");
+  const nodes = getWorkflowVisibleNodes(workflow);
+  const normalizedQuery = query.trim().toLowerCase();
+  const filteredNodes = normalizedQuery ? nodes.filter((node) => node.title.toLowerCase().includes(normalizedQuery) || node.summary.toLowerCase().includes(normalizedQuery)) : nodes;
+  const filteredAssets = normalizedQuery ? library.referenceImages.filter((asset) => asset.label.toLowerCase().includes(normalizedQuery) || (asset.notes ?? "").toLowerCase().includes(normalizedQuery)) : library.referenceImages;
+
+  return (
+    <div className="flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
+      <div className="flex h-10 shrink-0 border-b border-[#2a2c30] px-2">
+        <button type="button" className={`flex-1 border-b-2 text-xs font-black ${tab === "canvas" ? "border-white text-white" : "border-transparent text-[#777c85] hover:text-[#d9dadd]"}`} onClick={() => setTab("canvas")}>画布 <span className="ml-1 text-[10px] font-medium text-[#6b7079]">{filteredNodes.length}</span></button>
+        <button type="button" className={`flex-1 border-b-2 text-xs font-black ${tab === "assets" ? "border-white text-white" : "border-transparent text-[#777c85] hover:text-[#d9dadd]"}`} onClick={() => setTab("assets")}>资产 <span className="ml-1 text-[10px] font-medium text-[#6b7079]">{filteredAssets.length}</span></button>
+      </div>
+      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#2a2c30] px-3">
+        <span className="min-w-0 flex-1 truncate text-[11px] font-black text-[#d9dadd]">{tab === "canvas" ? "画布元素" : "个人资产"}</span>
+        <label className="flex h-7 w-[min(58%,190px)] items-center gap-1.5 rounded-md border border-[#303237] bg-[#202225] px-2 text-[#777c85] focus-within:border-[#565b64]">
+          <Search className="size-3.5 shrink-0" />
+          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索" className="min-w-0 flex-1 bg-transparent text-[11px] text-[#e0e1e4] outline-none placeholder:text-[#777c85]" aria-label="搜索画布和资产" />
+          {query ? <button type="button" className="grid size-4 place-items-center rounded text-[#777c85] hover:bg-[#303237] hover:text-white" onClick={() => setQuery("")} aria-label="清空搜索"><X className="size-3" /></button> : null}
+        </label>
+      </div>
+      {tab === "canvas" ? (
+        <div className="min-h-0 flex-1 overflow-auto p-2">
+          {filteredNodes.map((node) => <button key={node.id} type="button" className={`flex w-full items-center gap-2 border-b border-[#27292d] px-2 py-2.5 text-left transition ${selectedNodeId === node.id ? "bg-[#2a2c30]" : "hover:bg-[#222427]"}`} onClick={() => onSelectNode(node.id)}><span className={`size-1.5 rounded-full ${nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">].port}`} /><span className="min-w-0 flex-1 truncate text-xs font-bold text-[#d9dadd]">{node.title}</span><span className="text-[10px] text-[#777c85]">{getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span></button>)}
+          {filteredNodes.length === 0 ? <div className="p-4 text-center text-xs text-[#777c85]">暂无匹配节点</div> : null}
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1 overflow-auto p-2">
+          <div className="px-2 py-2 text-[10px] leading-4 text-[#777c85]">拖入画布即可创建节点</div>
+          {filteredAssets.map((asset) => <div key={asset.id} draggable className="flex cursor-grab items-center gap-2 border-b border-[#27292d] px-2 py-2.5 active:cursor-grabbing" onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData("application/x-zhiying-asset", asset.id); }}><span className={`grid size-8 shrink-0 place-items-center rounded-md text-[10px] font-black ${asset.role === "scene-background" ? "bg-[#17362d] text-[#93e9bf]" : asset.role === "style" ? "bg-[#3b2b12] text-[#f7d995]" : "bg-[#15383d] text-[#8debf2]"}`}>{asset.role === "scene-background" ? "景" : asset.role === "style" ? "风" : "图"}</span><span className="min-w-0"><span className="block truncate text-xs font-bold text-[#d9dadd]">{asset.label}</span><span className="mt-0.5 block truncate text-[10px] text-[#777c85]">{asset.notes}</span></span></div>)}
+          {filteredAssets.length === 0 ? <div className="p-4 text-center text-xs text-[#777c85]">暂无匹配资产</div> : null}
+        </div>
+      )}
+      <div className="flex h-8 shrink-0 items-center justify-between border-t border-[#2a2c30] px-3 text-[10px] text-[#777c85]">
+        <span>{tab === "canvas" ? "画布元素" : "个人资产"}</span>
+        <span>{tab === "canvas" ? filteredNodes.length : filteredAssets.length} 项</span>
+      </div>
+    </div>
+  );
+}
 function WorkflowNodeMenu({
   anchorLabel,
   position,
+  zoom,
   onClose,
   onPick,
 }: {
   anchorLabel: string | null;
   position: WorkflowPoint | null;
+  zoom: number;
   onClose: () => void;
   onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
 }) {
+  const menuStyle = position ? { left: position.x, top: position.y } : { left: 98, top: "30%" };
   return (
     <div
-      className="absolute z-50 w-[352px] overflow-hidden rounded-[24px] border border-zinc-200/80 bg-white/98 text-zinc-900 shadow-[0_22px_64px_rgba(31,35,40,0.18)] backdrop-blur-xl"
+      className="absolute z-50 w-[300px] overflow-hidden rounded-[10px] border border-[#3b3e44] bg-[#1b1d20]/98 text-[#f1f1f2] shadow-[0_18px_48px_rgba(0,0,0,0.42)] backdrop-blur-xl"
       data-menu
-      style={position ? { left: position.x, top: position.y } : { left: 98, top: "30%" }}
+      style={{ ...menuStyle, transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}
     >
-      <div className="border-b border-zinc-100 px-4 py-3.5">
+      <div className="border-b border-[#2d3035] px-3.5 py-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-[15px] font-black tracking-[-0.02em]">选择节点类型</div>
-            <p className="mt-1 text-xs leading-5 text-zinc-500">{anchorLabel ? `基于 ${anchorLabel} 插入下游节点` : "选择一种创作能力插入画布"}</p>
+            <div className="text-[13px] font-black tracking-[-0.01em] text-[#f1f1f2]">添加节点</div>
+            <p className="mt-1 text-[11px] leading-4 text-[#858a93]">{anchorLabel ? `接在 ${anchorLabel} 后面` : "选择创作能力放入画布"}</p>
           </div>
-          <button className="grid size-8 place-items-center rounded-full text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-700" onClick={onClose}>
+          <button type="button" className="grid size-7 place-items-center rounded-md text-[#777c85] transition hover:bg-[#303237] hover:text-white" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
             <X className="size-4" />
           </button>
         </div>
       </div>
 
-      <div className="max-h-[420px] space-y-1 overflow-auto p-2">
+      <div className="max-h-[390px] space-y-0.5 overflow-auto p-1.5">
         {workflowNodeTemplates.map((template) => {
           const Icon = getTemplateIcon(template.kind);
           return (
             <button
+              type="button"
               key={template.kind}
               onClick={() => onPick(template.kind)}
-              className="group flex w-full items-center gap-3 rounded-[18px] px-3 py-2.5 text-left transition duration-150 hover:bg-violet-50/80 focus-visible:bg-violet-50 focus-visible:outline-none"
+              className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition duration-150 hover:bg-[#292c31] focus-visible:bg-[#292c31] focus-visible:outline-none"
             >
-              <span className={`grid size-10 shrink-0 place-items-center rounded-full ${getTemplateSwatch(template.kind)} text-white shadow-sm`}>
-                <Icon className="size-4" />
+              <span className={`grid size-7 shrink-0 place-items-center rounded-md ${getTemplateSwatch(template.kind)} text-white`}>
+                <Icon className="size-3.5" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block text-[13px] font-black text-zinc-950">{template.label}</span>
-                <span className="mt-0.5 block truncate text-xs leading-5 text-zinc-500">{template.menuHint}</span>
+                <span className="block text-xs font-bold text-[#e0e1e4]">{template.label}</span>
+                <span className="mt-0.5 block truncate text-[10px] leading-4 text-[#777c85]">{template.menuHint}</span>
               </span>
-              <Plus className="size-3.5 text-zinc-300 transition group-hover:text-violet-600" />
+              <Plus className="size-3.5 text-[#5f646d] transition group-hover:text-[#f1f1f2]" />
             </button>
           );
         })}
@@ -1109,20 +1326,20 @@ function WorkflowNodeCard({
   connectionDraft,
   onSelect,
   onOpenAdd,
+  onOpenDirector,
   onPortClick,
   onPortPointerDown,
   onDragStart,
-  onOpenDirector,
 }: {
   node: WorkflowNode;
   selected: boolean;
   connectionDraft: ConnectionDraft | null;
   onSelect: () => void;
   onOpenAdd: () => void;
+  onOpenDirector?: () => void;
   onPortClick: (side: WorkflowPortSide) => void;
   onPortPointerDown: (side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
   onDragStart: (event: React.PointerEvent<HTMLElement>) => void;
-  onOpenDirector: () => void;
 }) {
   const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
   if (!template) return null;
@@ -1132,7 +1349,7 @@ function WorkflowNodeCard({
 
   return (
     <article
-      className={`absolute flex cursor-grab select-none flex-col overflow-visible rounded-[14px] border bg-white/96 p-2 text-left shadow-[0_8px_20px_rgba(31,35,40,0.10)] backdrop-blur-sm transition duration-150 hover:shadow-[0_12px_26px_rgba(31,35,40,0.13)] active:cursor-grabbing ${selected ? `z-30 ${meta.selected}` : `z-10 ${meta.shell}`}`}
+      className={`absolute flex cursor-grab select-none flex-col overflow-visible rounded-[10px] border p-2 text-left shadow-[0_10px_24px_rgba(0,0,0,0.24)] backdrop-blur-sm transition duration-150 hover:border-[#4a4d54] active:cursor-grabbing ${selected ? `z-30 ${meta.selected}` : `z-10 ${meta.shell}`}`}
       style={{ left: node.box.x, top: node.box.y, width: node.box.width, height: node.box.height }}
       data-node-card
       role="button"
@@ -1141,17 +1358,13 @@ function WorkflowNodeCard({
       onClick={onSelect}
       onDoubleClick={(event) => {
         event.stopPropagation();
-        if (node.kind === "director") onOpenDirector();
+        onSelect();
       }}
       onPointerDown={onDragStart}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           onSelect();
-        }
-        if (event.key.toLowerCase() === "o" && node.kind === "director") {
-          event.preventDefault();
-          onOpenDirector();
         }
       }}
     >
@@ -1160,10 +1373,13 @@ function WorkflowNodeCard({
           <span className={`grid size-[18px] shrink-0 place-items-center rounded-[6px] ${meta.port} text-white`}>
             <meta.icon className="size-3 text-white" />
           </span>
-          <div className="truncate text-xs font-semibold leading-4 text-zinc-700">{node.title}</div>
+          <div className="truncate text-xs font-semibold leading-4 text-[#e4e5e7]">{node.title}</div>
         </div>
+        {onOpenDirector ? <button type="button" className="relative grid size-5 shrink-0 place-items-center rounded-md text-[#777c85] transition after:absolute after:-inset-2 hover:bg-[#303237] hover:text-white" onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); onOpenDirector(); }} aria-label={`打开 ${node.title}`} title="打开 3D 导演台"><Box className="size-3" /></button> : null}
         <button
-          className="relative grid size-5 shrink-0 place-items-center rounded-full text-zinc-400 transition after:absolute after:-inset-3 hover:bg-zinc-100 hover:text-zinc-700"
+           type="button"
+           className="relative grid size-5 shrink-0 place-items-center rounded-md text-[#777c85] transition after:absolute after:-inset-2 hover:bg-[#303237] hover:text-white"
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
             onOpenAdd();
@@ -1174,26 +1390,13 @@ function WorkflowNodeCard({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-[10px] border border-zinc-100 bg-zinc-50">
+      <div className="min-h-0 flex-1 overflow-hidden rounded-[8px] border border-[#303237] bg-[#191b1e]">
         {renderMiniPreview(node, meta.preview)}
       </div>
 
-      {node.kind === "director" ? (
-        <button
-          type="button"
-          className="mt-1.5 h-7 rounded-[8px] bg-zinc-950 text-[10px] font-black text-white transition hover:bg-zinc-800"
-          onClick={(event) => {
-            event.stopPropagation();
-            onOpenDirector();
-          }}
-        >
-          进入导演台
-        </button>
-      ) : null}
-
       <div className="mt-1.5 flex items-center justify-between px-0.5 text-[10px] leading-3 text-zinc-400">
-        <span>{busy ? "生成中" : getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
-        <span>{connectionDraft?.nodeId === node.id ? "连线中" : node.metrics[0]?.value ?? ""}</span>
+         <span className="text-[#858a93]">{busy ? "生成中" : getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
+         <span className="text-[#858a93]">{connectionDraft?.nodeId === node.id ? "连线中" : node.metrics[0]?.value ?? ""}</span>
       </div>
 
       <PortButton
@@ -1539,15 +1742,38 @@ function DirectorDeskHost({
   onPanoramaRemoved: () => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const embeddedCaptureFingerprintRef = useRef("");
   const directorUrl = `/director-desk/index.html?theme=dark&instanceId=${encodeURIComponent(nodeId)}`;
 
   useEffect(() => {
+    function syncEmbeddedCaptures() {
+      const document = iframeRef.current?.contentDocument;
+      if (!document) return;
+
+      const captures = Array.from(document.querySelectorAll<HTMLImageElement>('img[alt$="缩略图"]'))
+        .map((image, index) => {
+          const dataUrl = image.currentSrc || image.src;
+          const label = image.alt.replace(/\s*缩略图$/u, "").trim();
+          return {
+            dataUrl,
+            fileName: `${label || `director-desk-capture-${index + 1}`}.png`,
+          };
+        })
+        .filter((capture) => capture.dataUrl.startsWith("data:image/"));
+      const fingerprint = captures.map((capture) => `${capture.fileName}:${capture.dataUrl.length}`).join("|");
+
+      if (!fingerprint || fingerprint === embeddedCaptureFingerprintRef.current) return;
+      embeddedCaptureFingerprintRef.current = fingerprint;
+      onCaptures(captures);
+    }
+
     function handleMessage(event: MessageEvent) {
       if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
 
       if (event.data?.type === "storyai:director-desk-ready") {
         onReady();
         sendDirectorDeskContext(iframeRef.current, nodeId, context);
+        window.setTimeout(syncEmbeddedCaptures, 160);
         return;
       }
 
@@ -1563,13 +1789,14 @@ function DirectorDeskHost({
 
       if (event.data?.type === "storyai:director-desk-captures-sent") {
         const rawCaptures = Array.isArray(event.data.payload?.captures) ? event.data.payload.captures : [];
-        const nextCaptures = rawCaptures
+        const nextCaptures: DirectorDeskCapture[] = rawCaptures
           .map((capture: { dataUrl?: unknown; fileName?: unknown }, index: number) => ({
             dataUrl: typeof capture.dataUrl === "string" ? capture.dataUrl : "",
             fileName: typeof capture.fileName === "string" ? capture.fileName : `director-desk-capture-${index + 1}.png`,
           }))
           .filter((capture: DirectorDeskCapture) => capture.dataUrl.startsWith("data:image/"));
 
+        embeddedCaptureFingerprintRef.current = nextCaptures.map((capture) => `${capture.fileName}:${capture.dataUrl.length}`).join("|");
         onCaptures(nextCaptures);
         return;
       }
@@ -1596,7 +1823,11 @@ function DirectorDeskHost({
     }
 
     window.addEventListener("message", handleMessage);
-    return () => window.removeEventListener("message", handleMessage);
+    const captureSyncTimer = window.setInterval(syncEmbeddedCaptures, 750);
+    return () => {
+      window.clearInterval(captureSyncTimer);
+      window.removeEventListener("message", handleMessage);
+    };
   }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onReady, onReferenceVideo]);
 
   function sendSession() {
@@ -1831,6 +2062,72 @@ function findFallbackSelectedNodeId(workflow: WorkflowDocument, removedNodeId: W
   return workflow.nodes.find((node) => node.id !== removedNodeId && isRenderableNode(node))?.id ?? null;
 }
 
+function renderPreview(node: WorkflowNode, previewTone: string) {
+  switch (node.preview.kind) {
+    case "image-grid":
+      return (
+        <div className={`grid h-full grid-cols-3 gap-1 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
+          {node.preview.assets?.slice(0, 3).map((src, index) => (
+            <img key={src} src={src} alt="" className={`h-full w-full rounded-[12px] object-cover ${index === 1 ? "object-[45%_50%]" : ""}`} />
+          ))}
+        </div>
+      );
+    case "image":
+      return (
+        <div className={`flex h-full flex-col overflow-hidden rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone}`}>
+          <img src={node.preview.assets?.[0] ?? ""} alt="" className="h-[128px] w-full object-cover opacity-80 saturate-125" />
+          <div className="flex-1 p-2.5 text-xs text-white/72">
+            <div className="font-black text-white">{node.preview.caption}</div>
+            <div className="mt-1 leading-5">场景卡用于锁定空间方向与主光源。</div>
+          </div>
+        </div>
+      );
+    case "text":
+      return (
+        <div className={`flex h-full flex-col justify-between rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone} p-2.5`}>
+          <div className="rounded-[14px] bg-black/24 p-2.5 text-[13px] leading-5 text-white/76">{node.preview.text}</div>
+          <div className="mt-2 text-[10px] font-black uppercase tracking-[0.18em] text-white/42">{node.preview.caption}</div>
+        </div>
+      );
+    case "video":
+      return (
+        <div className={`grid h-full grid-cols-[1.1fr_0.9fr] gap-1.5 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
+          <div className="relative overflow-hidden rounded-[14px] bg-black/30">
+            <img src={node.preview.assets?.[0] ?? ""} alt="" className="size-full object-cover opacity-80" />
+            <div className="absolute inset-0 grid place-items-center bg-black/20 text-white/84">
+              <Film className="size-8" />
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <img src={node.preview.assets?.[1] ?? node.preview.assets?.[0] ?? ""} alt="" className="h-full min-h-0 rounded-[14px] object-cover opacity-90" />
+            <div className="rounded-[14px] bg-white/10 p-1.5 text-[10px] font-black text-white/86">
+              {node.preview.caption}
+              <div className="mt-1.5 grid grid-cols-2 gap-1">
+                {node.preview.scores?.map((score) => (
+                  <span key={score.label} className="rounded-full bg-white/10 px-1.5 py-0.5 text-center text-[9px]">
+                    {score.label} {score.value}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      );
+    case "stack":
+      return (
+        <div className={`flex h-full items-center justify-center rounded-[18px] border border-dashed border-white/14 bg-gradient-to-br ${previewTone} p-2.5`}>
+          <div className="text-center">
+            <Upload className="mx-auto size-8 text-white/30" />
+            <div className="mt-2.5 text-[13px] font-black text-white/72">{node.preview.caption}</div>
+            <div className="mt-1 text-xs leading-5 text-white/40">拖入参考图或上传</div>
+          </div>
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
 function getNodeTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
   return getWorkflowNode(workflow, nodeId)?.title ?? nodeId;
 }
@@ -1946,25 +2243,6 @@ function getTemplateSwatch(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
   }
 }
 
-function getStatusChipClass(status: WorkflowNode["status"]) {
-  switch (status) {
-    case "success":
-      return "bg-emerald-300/16 text-emerald-100 border border-emerald-300/20";
-    case "generating":
-      return "bg-amber-300/16 text-amber-100 border border-amber-300/20";
-    case "active":
-      return "bg-cyan-300/16 text-cyan-100 border border-cyan-300/20";
-    case "error":
-      return "bg-rose-300/16 text-rose-100 border border-rose-300/20";
-    default:
-      return "bg-white/8 text-white/72 border border-white/10";
-  }
-}
-
-function isWorkflowTemplateKind(kind: WorkflowNodeKind): kind is Exclude<WorkflowNodeKind, "start" | "end"> {
-  return kind !== "start" && kind !== "end";
-}
-
 function isRenderableNode(node: WorkflowNode) {
   return node.visible !== false && node.kind !== "start" && node.kind !== "end";
 }
@@ -2021,8 +2299,8 @@ function getSpawnPosition(
   if (!anchorNode) {
     if (origin && template) {
       return {
-        x: clamp(Math.round(origin.x + 24), 16, 1500 - template.box.width),
-        y: clamp(Math.round(origin.y + 24), 16, 860 - template.box.height),
+        x: clamp(Math.round(origin.x + 24), 16, CANVAS_WORLD_WIDTH - template.box.width),
+        y: clamp(Math.round(origin.y + 24), 16, CANVAS_WORLD_HEIGHT - template.box.height),
       };
     }
 
@@ -2036,8 +2314,8 @@ function getSpawnPosition(
   const offsetX = anchorNode.box.x + anchorNode.box.width + 120;
   const offsetY = anchorNode.box.y + 24;
   return {
-    x: Math.max(80, Math.min(offsetX, 1440 - template.box.width - 80)),
-    y: Math.max(72, Math.min(offsetY, 860 - template.box.height)),
+    x: Math.max(80, Math.min(offsetX, CANVAS_WORLD_WIDTH - template.box.width - 80)),
+    y: Math.max(72, Math.min(offsetY, CANVAS_WORLD_HEIGHT - template.box.height)),
   };
 }
 
@@ -2061,29 +2339,23 @@ function renderMiniPreview(node: WorkflowNode, previewTone: string) {
 
   if (node.preview.kind === "image-grid") {
     return (
-      <div className="grid size-full grid-cols-3 gap-1 bg-white p-1">
-        {assets.slice(0, 3).map((src) => (
-          <img key={src} src={src} alt="" className="size-full min-w-0 rounded-[7px] object-cover" />
+      <div className="grid size-full grid-cols-3 gap-1 bg-[#191b1e] p-1">
+        {[0, 1, 2].map((index) => (
+          <div key={index} className={`size-full min-w-0 rounded-[6px] bg-gradient-to-br ${previewTone} ${index === 1 ? "brightness-125" : ""}`} />
         ))}
       </div>
     );
   }
 
   if (node.preview.kind === "image" || node.preview.kind === "stack") {
-    return primaryAsset ? (
-      <img src={primaryAsset} alt="" className="size-full object-cover" />
-    ) : (
-      <div className={`grid size-full place-items-center bg-gradient-to-br ${previewTone} text-[10px] font-semibold text-zinc-400`}>
-        上传参考
-      </div>
-    );
+    return <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br ${previewTone} text-[10px] font-semibold text-white/45`}><div className="absolute inset-0 bg-[radial-gradient(circle_at_68%_24%,rgba(255,255,255,0.22),transparent_18%),linear-gradient(125deg,transparent_45%,rgba(255,255,255,0.10)_46%,transparent_48%)]" /><span className="relative">{primaryAsset ? "参考图" : "上传参考"}</span></div>;
   }
 
   if (node.preview.kind === "video") {
     return (
-      <div className="relative size-full overflow-hidden">
-        <img src={primaryAsset ?? ""} alt="" className="size-full object-cover" />
-        <span className="absolute inset-0 grid place-items-center bg-black/12 text-white">
+      <div className={`relative size-full overflow-hidden bg-gradient-to-br ${previewTone}`}>
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_60%_26%,rgba(255,255,255,0.24),transparent_16%),linear-gradient(135deg,transparent_40%,rgba(10,10,12,0.46)_41%,transparent_43%)]" />
+        <span className="absolute inset-0 grid place-items-center bg-black/12 text-white/75">
           <Film className="size-5 drop-shadow" />
         </span>
       </div>
@@ -2092,76 +2364,10 @@ function renderMiniPreview(node: WorkflowNode, previewTone: string) {
 
   return (
     <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2.5`}>
-      <p className="line-clamp-3 text-[11px] leading-[17px] text-zinc-600">{node.preview.text ?? node.summary}</p>
-      <span className="text-[9px] font-black uppercase tracking-[0.12em] text-zinc-400">{node.preview.caption}</span>
+      <p className="line-clamp-3 text-[11px] leading-[17px] text-white/72">{node.preview.text ?? node.summary}</p>
+      <span className="text-[9px] font-black uppercase tracking-[0.12em] text-white/36">{node.preview.caption}</span>
     </div>
   );
-}
-
-function renderPreview(node: WorkflowNode, previewTone: string) {
-  switch (node.preview.kind) {
-    case "image-grid":
-      return (
-        <div className={`grid h-full grid-cols-3 gap-1 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
-          {node.preview.assets?.slice(0, 3).map((src, index) => (
-            <img key={src} src={src} alt="" className={`h-full w-full rounded-[12px] object-cover ${index === 1 ? "object-[45%_50%]" : ""}`} />
-          ))}
-        </div>
-      );
-    case "image":
-      return (
-        <div className={`flex h-full flex-col overflow-hidden rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone}`}>
-          <img src={node.preview.assets?.[0] ?? ""} alt="" className="h-[128px] w-full object-cover opacity-80 saturate-125" />
-          <div className="flex-1 p-2.5 text-xs text-white/72">
-            <div className="font-black text-white">{node.preview.caption}</div>
-            <div className="mt-1 leading-5">场景卡用于锁定空间方向与主光源。</div>
-          </div>
-        </div>
-      );
-    case "text":
-      return (
-        <div className={`flex h-full flex-col justify-between rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone} p-2.5`}>
-          <div className="rounded-[14px] bg-black/24 p-2.5 text-[13px] leading-5 text-white/76">{node.preview.text}</div>
-          <div className="mt-2 text-[10px] font-black uppercase tracking-[0.18em] text-white/42">{node.preview.caption}</div>
-        </div>
-      );
-    case "video":
-      return (
-        <div className={`grid h-full grid-cols-[1.1fr_0.9fr] gap-1.5 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
-          <div className="relative overflow-hidden rounded-[14px] bg-black/30">
-            <img src={node.preview.assets?.[0] ?? ""} alt="" className="size-full object-cover opacity-80" />
-            <div className="absolute inset-0 grid place-items-center bg-black/20 text-white/84">
-              <Film className="size-8" />
-            </div>
-          </div>
-          <div className="grid gap-1.5">
-            <img src={node.preview.assets?.[1] ?? node.preview.assets?.[0] ?? ""} alt="" className="h-full min-h-0 rounded-[14px] object-cover opacity-90" />
-            <div className="rounded-[14px] bg-white/10 p-1.5 text-[10px] font-black text-white/86">
-              {node.preview.caption}
-              <div className="mt-1.5 grid grid-cols-2 gap-1">
-                {node.preview.scores?.map((score) => (
-                  <span key={score.label} className="rounded-full bg-white/10 px-1.5 py-0.5 text-center text-[9px]">
-                    {score.label} {score.value}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    case "stack":
-      return (
-        <div className={`flex h-full items-center justify-center rounded-[18px] border border-dashed border-white/14 bg-gradient-to-br ${previewTone} p-2.5`}>
-          <div className="text-center">
-            <Upload className="mx-auto size-8 text-white/30" />
-            <div className="mt-2.5 text-[13px] font-black text-white/72">{node.preview.caption}</div>
-            <div className="mt-1 text-xs leading-5 text-white/40">拖入参考图或上传</div>
-          </div>
-        </div>
-      );
-    default:
-      return null;
-  }
 }
 
 

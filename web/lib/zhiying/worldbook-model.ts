@@ -1,0 +1,102 @@
+export const WORLD_BOOK_SCHEMA_VERSION = 1 as const;
+export const WORLD_BOOK_STORAGE_KEY = "zhiying:workspace:worldbook:v1";
+
+export type WorldbookEntryKind = "character" | "scene" | "relationship" | "rule" | "timeline";
+
+export interface WorldbookEntry {
+  id: string;
+  kind: WorldbookEntryKind;
+  title: string;
+  summary: string;
+  details: string;
+  tags: string[];
+  hard: boolean;
+  updatedAt: string;
+}
+
+export interface WorldbookDocument {
+  schemaVersion: typeof WORLD_BOOK_SCHEMA_VERSION;
+  projectId: string;
+  tone: string;
+  style: string;
+  hardRules: string[];
+  entries: WorldbookEntry[];
+  updatedAt: string;
+}
+
+export const worldbookEntryKinds: ReadonlyArray<{ kind: WorldbookEntryKind; label: string }> = [
+  { kind: "character", label: "角色" },
+  { kind: "scene", label: "场景" },
+  { kind: "relationship", label: "关系" },
+  { kind: "rule", label: "规则" },
+  { kind: "timeline", label: "时间线" },
+];
+
+const initialUpdatedAt = "2026-07-13T00:00:00.000Z";
+
+export function createDefaultWorldbook(projectId: string): WorldbookDocument {
+  return {
+    schemaVersion: WORLD_BOOK_SCHEMA_VERSION,
+    projectId,
+    tone: "悬疑、克制，情绪通过动作和光线表达。",
+    style: "竖屏漫剧，冷色电影感，镜头运动克制。",
+    hardRules: ["保持人物脸型、发型和关键服饰稳定。", "雨夜天台的护栏在画面右侧，广告牌光源来自右上方。"],
+    entries: [
+      { id: "world_character_linch", kind: "character", title: "林澈", summary: "冷静的年轻调查员。", details: "黑色短发、偏瘦高、黑色短夹克；谨慎、观察力强。", tags: ["主角", "一致性"], hard: true, updatedAt: initialUpdatedAt },
+      { id: "world_scene_rooftop", kind: "scene", title: "雨夜天台", summary: "旧城区写字楼天台。", details: "蓝紫霓虹背光，地面积水反射，护栏在画面右侧。", tags: ["地点", "雨夜"], hard: false, updatedAt: initialUpdatedAt },
+      { id: "world_rule_visual", kind: "rule", title: "视觉基调", summary: "冷色高反差，保留轮廓光。", details: "人物脸部不能完全陷入黑影，雨丝和薄雾保持克制。", tags: ["生成约束"], hard: true, updatedAt: initialUpdatedAt },
+      { id: "world_timeline_rooftop", kind: "timeline", title: "天台追查", summary: "林澈在天台发现旧钥匙。", details: "先推门进入，再扶住护栏，最后发现发光旧钥匙。", tags: ["镜头顺序"], hard: false, updatedAt: initialUpdatedAt },
+    ],
+    updatedAt: initialUpdatedAt,
+  };
+}
+
+export function loadWorldbook(storage: Pick<Storage, "getItem" | "setItem">, fallback: WorldbookDocument) {
+  try {
+    const parsed = parseWorldbook(storage.getItem(`${WORLD_BOOK_STORAGE_KEY}:${fallback.projectId}`));
+    return parsed?.projectId === fallback.projectId ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function saveWorldbook(storage: Pick<Storage, "getItem" | "setItem">, document: WorldbookDocument) {
+  storage.setItem(`${WORLD_BOOK_STORAGE_KEY}:${document.projectId}`, serializeWorldbook({ ...document, updatedAt: new Date().toISOString() }));
+}
+
+export function serializeWorldbook(document: WorldbookDocument) {
+  return JSON.stringify(document, null, 2);
+}
+
+export function parseWorldbook(raw: string | null): WorldbookDocument | null {
+  if (!raw) return null;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+    const record = value as Record<string, unknown>;
+    if (record.schemaVersion !== WORLD_BOOK_SCHEMA_VERSION || typeof record.projectId !== "string" || !Array.isArray(record.entries)) return null;
+    return value as WorldbookDocument;
+  } catch {
+    return null;
+  }
+}
+
+export function filterWorldbookEntries(document: WorldbookDocument, kind: WorldbookEntryKind | "all", query: string) {
+  const normalized = query.trim().toLowerCase();
+  return document.entries.filter((entry) => (kind === "all" || entry.kind === kind) && (!normalized || `${entry.title} ${entry.summary} ${entry.details} ${entry.tags.join(" ")}`.toLowerCase().includes(normalized)));
+}
+
+export function worldbookReferenceToken(entry: WorldbookEntry) {
+  return `@${entry.title}`;
+}
+
+export function buildWorldbookContext(document: WorldbookDocument, references: string[]) {
+  const explicit = new Set(references);
+  const hard = [`基调：${document.tone}`, `画风：${document.style}`, ...document.hardRules];
+  const selected = document.entries.filter((entry) => entry.hard || explicit.has(entry.id) || explicit.has(worldbookReferenceToken(entry)));
+  return [...hard, ...selected.map((entry) => `${entry.title}：${entry.summary} ${entry.details}`)].join("\n");
+}
+
+export function createWorldbookEntry(kind: WorldbookEntryKind, now = new Date().toISOString()): WorldbookEntry {
+  return { id: `world_${kind}_${Date.now()}`, kind, title: "未命名条目", summary: "补充一行摘要", details: "", tags: [], hard: kind === "rule", updatedAt: now };
+}

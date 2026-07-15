@@ -139,11 +139,7 @@ export const workflowNodeTemplates = [
     ],
     preview: {
       kind: "image-grid",
-      assets: [
-        "/_design-refs/xyq/cards/card-1.png",
-        "/_design-refs/xyq/cards/card-2.png",
-        "/_design-refs/xyq/cards/card-3.png",
-      ],
+      assets: [],
       caption: "角色三视图 / 表情 / 服装",
     },
     box: { width: 196, height: 146 },
@@ -166,7 +162,7 @@ export const workflowNodeTemplates = [
     ],
     preview: {
       kind: "image",
-      assets: ["/_design-refs/xyq/cards/card-4.png"],
+      assets: [],
       caption: "场景背景 / 主光源 / 氛围",
     },
     box: { width: 184, height: 126 },
@@ -212,7 +208,7 @@ export const workflowNodeTemplates = [
     ],
     preview: {
       kind: "stack",
-      assets: ["/_design-refs/liblib/image-node.png"],
+      assets: [],
       caption: "拖入参考图或上传",
     },
     box: { width: 176, height: 126 },
@@ -235,7 +231,7 @@ export const workflowNodeTemplates = [
     ],
     preview: {
       kind: "image",
-      assets: ["/_design-refs/xyq/cards/card-4.png"],
+      assets: [],
       caption: "3D blocking / camera reference",
     },
     box: { width: 196, height: 142 },
@@ -258,10 +254,7 @@ export const workflowNodeTemplates = [
     ],
     preview: {
       kind: "video",
-      assets: [
-        "/_design-refs/xyq/cards/card-2.png",
-        "/_design-refs/xyq/cards/card-1.png",
-      ],
+      assets: [],
       scores: [
         { label: "一致", value: "91" },
         { label: "连贯", value: "86" },
