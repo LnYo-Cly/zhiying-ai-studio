@@ -285,10 +285,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
 
   useEffect(() => {
     const viewport = canvasViewportRef.current;
-    if (!viewport || !window.matchMedia("(max-width: 767px)").matches) return;
+    if (!viewport) return;
+    const mobile = window.matchMedia("(max-width: 767px)").matches;
 
     const frame = window.requestAnimationFrame(() => {
-      viewport.scrollTo({ left: 440, top: 72 });
+      viewport.scrollTo({ left: mobile ? 440 : 260, top: mobile ? 72 : 44 });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [seedWorkflow]);
@@ -1151,7 +1152,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                 <div className="relative shrink-0" style={{ width: CANVAS_WORLD_WIDTH * canvasZoom, height: CANVAS_WORLD_HEIGHT * canvasZoom }}>
                   <div ref={canvasRootRef} className="relative shrink-0 touch-manipulation bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.04),transparent_42%),radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:auto,22px_22px]" style={{ width: CANVAS_WORLD_WIDTH, height: CANVAS_WORLD_HEIGHT, transform: `scale(${canvasZoom})`, transformOrigin: "0 0" }} data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
                     <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} /></svg>
-                    {connectionPreview ? <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">{(() => { const node = getWorkflowNode(workflow, connectionPreview.nodeId); if (!node) return null; const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview); return <><path d={path} className="fill-none stroke-violet-500/80" strokeWidth="2.5" strokeLinecap="round" strokeDasharray="8 7" /><circle cx={connectionPreview.x} cy={connectionPreview.y} r="4" fill="rgba(124,58,237,0.95)" /></>; })()}</svg> : null}
+                    {connectionPreview ? <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">{(() => { const node = getWorkflowNode(workflow, connectionPreview.nodeId); if (!node) return null; const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview); return <><path d={path} className="fill-none stroke-violet-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={connectionPreview.x} cy={connectionPreview.y} r="3.5" fill="rgba(167,139,250,0.95)" /></>; })()}</svg> : null}
                     {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} connectionDraft={connectionDraft} onSelect={() => selectNode(node.id)} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
                     {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorNodeId ? getNodeTitle(workflow, menuAnchorNodeId) : null} position={menuPosition} zoom={canvasZoom} onClose={() => setMenuOpen(false)} onPick={insertNode} /> : null}
                   </div>
@@ -1444,19 +1445,19 @@ function PortButton({
       data-workflow-port
       data-node-id={nodeId}
       data-port-side={side}
-      className={`absolute top-1/2 z-20 grid size-5 touch-none -translate-y-1/2 place-items-center rounded-full border transition duration-150 after:absolute after:-inset-3 ${
-        isInput ? "-left-2.5" : "-right-2.5"
+      className={`absolute top-1/2 z-20 grid size-4 touch-none -translate-y-1/2 place-items-center rounded-full border transition duration-150 after:absolute after:-inset-2.5 ${
+        isInput ? "-left-2" : "-right-2"
       } ${
         active
-          ? "border-violet-500 bg-violet-500 text-white shadow-[0_0_0_5px_rgba(124,58,237,0.14)]"
-          : "border-zinc-200 bg-white text-zinc-400 shadow-sm hover:border-violet-300 hover:text-violet-600"
+          ? "border-violet-300 bg-violet-400 text-white shadow-[0_0_0_4px_rgba(167,139,250,0.13)]"
+          : "border-[#d7d9de] bg-[#f1f2f4] text-[#777c85] shadow-[0_1px_5px_rgba(0,0,0,0.22)] hover:border-violet-300 hover:bg-white hover:text-violet-500"
       }`}
       aria-label={isInput ? "连接输入口" : "连接输出口"}
       title={isInput ? "输入口" : "输出口"}
       onPointerDown={onPointerDown}
       onClick={onClick}
     >
-      <span className={`size-1.5 rounded-full ${active ? "bg-white" : "bg-zinc-400"}`} />
+      <span className={`size-1 rounded-full ${active ? "bg-white" : "bg-[#777c85]"}`} />
     </button>
   );
 }
@@ -1505,7 +1506,7 @@ function WorkflowEdgeLayer({
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
               stroke={selected ? "rgba(124,58,237,0.86)" : theme.stroke}
-              strokeWidth={selected ? 2.6 : 1.2}
+              strokeWidth={selected ? 2.2 : 1}
               strokeLinecap="round"
               strokeDasharray={selected ? "9 8" : "0"}
               opacity={selected ? 0.95 : 0.52}

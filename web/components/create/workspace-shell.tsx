@@ -37,7 +37,7 @@ export function WorkspaceShell({
   onToggleMobileAgent: () => void;
   persistenceLabel: string;
 }) {
-  const canvasInset = `${leftOpen ? "lg:left-[clamp(240px,24vw,350px)]" : "lg:left-0"} ${agentOpen ? "lg:right-[clamp(360px,27vw,500px)]" : "lg:right-0"}`;
+  const canvasInset = `${leftOpen ? "lg:left-[clamp(248px,22vw,320px)]" : "lg:left-0"} ${agentOpen ? "lg:right-[clamp(336px,25vw,420px)]" : "lg:right-0"}`;
 
   return (
     <div className="relative size-full overflow-hidden border border-[#2a2c30] bg-[#111214] text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
@@ -45,12 +45,12 @@ export function WorkspaceShell({
         {canvas}
       </div>
 
-      <aside className={`absolute inset-y-0 left-0 z-40 hidden w-[clamp(240px,24vw,350px)] flex-col border-r border-[#2a2c30] bg-[#18191b] lg:flex ${leftOpen ? "" : "lg:hidden"}`} aria-label="画布和资产">
+      <aside className={`absolute inset-y-0 left-0 z-40 hidden w-[clamp(248px,22vw,320px)] flex-col border-r border-[#2a2c30] bg-[#18191b] lg:flex ${leftOpen ? "" : "lg:hidden"}`} aria-label="画布和资产">
         <LeftProjectHeader persistenceLabel={persistenceLabel} leftOpen={leftOpen} onToggleLeft={onToggleLeft} />
         <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
       </aside>
 
-      <aside className={`absolute inset-y-0 right-0 z-40 hidden w-[clamp(360px,27vw,500px)] border-l border-[#2a2c30] bg-[#18191b] lg:block ${agentOpen ? "" : "lg:hidden"}`} aria-label="工作区 Agent">
+      <aside className={`absolute inset-y-0 right-0 z-40 hidden w-[clamp(336px,25vw,420px)] border-l border-[#2a2c30] bg-[#18191b] lg:block ${agentOpen ? "" : "lg:hidden"}`} aria-label="工作区 Agent">
         {agentPanel}
       </aside>
 
