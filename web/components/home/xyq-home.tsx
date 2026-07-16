@@ -31,10 +31,10 @@ const navItems = [
 ];
 
 const heroCards = [
-  { title: "SD 2.0 Mini", desc: "首发试用 Seedance 模型", tag: "新", img: "/_design-refs/xyq/cards/card-2.png" },
-  { title: "短剧 Agent 2.0", desc: "脚本联动画面 · 解锁影视级画风", tag: "Agent", img: "/_design-refs/xyq/cards/card-1.png" },
-  { title: "爆款复刻", desc: "自动解析爆点、参考文案、主题画风", tag: "Hot", img: "/_design-refs/xyq/cards/card-3.png" },
-  { title: "一键到底", desc: "多张图片生成连续自然转场", tag: "Flow", img: "/_design-refs/xyq/cards/card-4.png" },
+  { title: "SD 2.0 Mini", desc: "首发试用 Seedance 模型", tag: "新", tone: "from-[#234b51] via-[#17262d] to-[#0f1418]" },
+  { title: "短剧 Agent 2.0", desc: "脚本联动画面 · 解锁影视级画风", tag: "Agent", tone: "from-[#4a2d67] via-[#241d38] to-[#111319]" },
+  { title: "爆款复刻", desc: "自动解析爆点、参考文案、主题画风", tag: "Hot", tone: "from-[#754b2b] via-[#38231e] to-[#151317]" },
+  { title: "一键到底", desc: "多张图片生成连续自然转场", tag: "Flow", tone: "from-[#26523f] via-[#1b2c2d] to-[#101519]" },
 ];
 
 const promptSeeds = ["雨夜天台短剧，角色回头，镜头缓慢推进", "赛博废土武侠，三镜连贯预告片", "广告导演风格，产品从水面升起", "漫剧女主三视图 + 首帧生成"];
@@ -44,7 +44,7 @@ export function XyqHome() {
   const createHref = useMemo(() => {
     const query = new URLSearchParams();
     if (prompt.trim()) query.set("prompt", prompt.trim());
-    return `/create${query.toString() ? `?${query.toString()}` : ""}`;
+    return `/canvas${query.toString() ? `?${query.toString()}` : ""}`;
   }, [prompt]);
 
   return (
@@ -165,9 +165,8 @@ export function XyqHome() {
         <div className="mx-auto mt-10 grid max-w-[1160px] gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
           <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {heroCards.map((card) => (
-              <Link key={card.title} href={createHref} className="group relative min-h-[112px] overflow-hidden rounded-[22px] bg-[#202327] text-left text-white shadow-[0_18px_48px_rgba(15,23,42,0.20)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_24px_70px_rgba(15,23,42,0.26)]">
-                <img src={card.img} alt="" className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105" />
-                <div className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/32 to-black/10" />
+              <Link key={card.title} href={createHref} className={`group relative min-h-[112px] overflow-hidden rounded-[12px] bg-gradient-to-br ${card.tone} text-left text-white shadow-[0_18px_48px_rgba(15,23,42,0.20)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_24px_70px_rgba(15,23,42,0.26)]`}>
+                <div className="absolute inset-0 bg-[radial-gradient(circle_at_74%_18%,rgba(255,255,255,0.22),transparent_18%),linear-gradient(135deg,transparent_34%,rgba(255,255,255,0.08)_35%,transparent_36%)] transition duration-500 group-hover:scale-105" />
                 <div className="relative z-10 flex h-full min-h-[112px] flex-col justify-end p-4">
                   <div className="mb-2 w-fit rounded-full bg-lime-300 px-2 py-0.5 text-[10px] font-black text-zinc-950">{card.tag}</div>
                   <h2 className="text-base font-black tracking-[-0.04em] drop-shadow">{card.title}</h2>

@@ -121,6 +121,37 @@
   * {
     @apply border-border outline-ring/50;
   }
+
+  [data-canvas-viewport] {
+    scrollbar-color: #4a4d54 transparent;
+    scrollbar-width: thin;
+  }
+
+  [data-canvas-viewport]::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+
+  [data-canvas-viewport]::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  [data-canvas-viewport]::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 999px;
+    background: #45484f;
+    background-clip: padding-box;
+  }
+
+  [data-canvas-viewport]::-webkit-scrollbar-thumb:hover {
+    background: #686d76;
+    background-clip: padding-box;
+  }
+
+  [data-canvas-viewport]::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+
   body {
     @apply bg-background text-foreground;
   }
