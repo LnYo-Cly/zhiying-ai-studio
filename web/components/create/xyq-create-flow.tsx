@@ -5,17 +5,12 @@ import {
   Boxes,
   Bot,
   Clapperboard,
-  Copy,
   Film,
   ImageIcon,
   Maximize2,
-  MoveRight,
   Plus,
-  Sparkles,
   Search,
-  Trash2,
   Type,
-  Upload,
   UserRound,
   X,
   ZoomIn,
@@ -28,7 +23,6 @@ import {
   createEmptyWorkflow,
   connectWorkflowNodes,
   createSeedWorkflow,
-  describeWorkflowEdgeKind,
   getWorkflowEdge,
   getWorkflowNode,
   getWorkflowNodeEdges,
@@ -59,9 +53,6 @@ import { createAgentPreview, type AgentMessage, type AgentOperationPreview } fro
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument, type WorldbookEntry, type WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
-
-const tabs = ["生成参数", "参考资产", "快选结果"] as const;
-type InspectorTab = (typeof tabs)[number];
 
 type PersistenceState = "loading" | "saved" | "error";
 
@@ -94,12 +85,6 @@ type PanDraft = {
 type DirectorDeskCapture = {
   dataUrl: string;
   fileName: string;
-};
-
-type InspectorAsset = {
-  src: string;
-  title: string;
-  meta: string;
 };
 
 type DirectorDeskReferenceVideo = DirectorReferenceVideoMeta & { blob: Blob; url: string };
@@ -186,8 +171,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [connectionPreview, setConnectionPreview] = useState<ConnectionPreview | null>(null);
   const [banner, setBanner] = useState(canvasHelp);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
-  const [inspectorTab, setInspectorTab] = useState<InspectorTab>(tabs[0]);
-  const [workflowJsonOpen, setWorkflowJsonOpen] = useState(false);
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
   const [leftOpen, setLeftOpen] = useState(true);
@@ -243,8 +226,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setDragDraft(null);
     setPanDraft(null);
     setConnectionPreview(null);
-    setInspectorTab(tabs[0]);
-    setWorkflowJsonOpen(false);
     setDirectorDesk(null);
     setBanner(canvasHelp);
     setWorkspaceView("workflow");
@@ -306,8 +287,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
   const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
   const nodeMap = new Map(visibleNodes.map((node) => [node.id, node] as const));
-  const workflowJson = serializeWorkflow(workflow);
-  const selectedConnections = selectedNode ? getWorkflowNodeEdges(workflow, selectedNode.id) : null;
   const statusLine = connectionDraft
     ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}`
     : banner;
@@ -376,7 +355,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
     setMenuOpen(false);
-    setInspectorTab(node?.kind === "video" ? "快选结果" : "生成参数");
     setBanner(node ? `已选中 ${node.title}。` : canvasHelp);
   }
 
@@ -775,16 +753,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     return false;
   }
 
-  function toggleReconnectSelectedEdge() {
-    if (!selectedEdge) return;
-
-    setConnectionDraft({ nodeId: selectedEdge.source.nodeId, side: "output", replaceEdgeId: selectedEdge.id });
-    setConnectionPreview(null);
-    setSelectedEdgeId(null);
-    setSelectedNodeId(selectedEdge.source.nodeId);
-    setBanner(`正在重连 ${selectedEdge.label}。请点新的输入口。`);
-  }
-
   function completeConnection(draft: ConnectionDraft, nodeId: WorkflowNodeId, side: WorkflowPortSide) {
     if (draft.nodeId === nodeId && draft.side === side) {
       setConnectionDraft(null);
@@ -864,37 +832,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     });
     setBanner("拖拽到另一个端口连接。");
   }
-
-  async function copyWorkflowJson() {
-    await navigator.clipboard.writeText(workflowJson);
-    setBanner("已复制 workflow JSON。");
-  }
-
-  function triggerMockGenerateCandidates() {
-    if (selectedNode) {
-      const referenceCount = selectedNode.kind === "video" ? Number(selectedNode.config.directorReferenceCount ?? 0) : 0;
-      updateNodeStatus(
-        selectedNode.id,
-        "generating",
-        referenceCount > 0
-          ? `已带入 ${referenceCount} 张 3D 参考帧生成视频候选（mock）。`
-          : `已为 ${selectedNode.title} 生成候选（mock）。`
-      );
-      return;
-    }
-
-    setBanner("已生成候选（mock）。");
-  }
-
-  function triggerMockQuickAccept() {
-    if (selectedNode) {
-      updateNodeStatus(selectedNode.id, "success", `已快速采用 ${selectedNode.title}（mock）。`);
-      return;
-    }
-
-    setBanner("已快速采用当前方案（mock）。");
-  }
-
 
   function handleBackgroundClick(event: React.MouseEvent<HTMLElement>) {
     if (suppressCanvasClickRef.current) {
@@ -1275,28 +1212,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={fitCanvas} aria-label="适配画布" title="适配视图"><Maximize2 className="size-4" /></button>
               </div>
               {showStatusLine ? <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div> : null}
-              {!menuOpen ? (
-                <WorkflowInspectorDock
-                  workflow={workflow}
-                  selectedNode={selectedNode}
-                  selectedEdge={selectedEdge}
-                  selectedConnections={selectedConnections}
-                  workflowJson={workflowJson}
-                  workflowJsonOpen={workflowJsonOpen}
-                  inspectorTab={inspectorTab}
-                  onChangeTab={(tab) => setInspectorTab(tab)}
-                  onToggleJson={() => setWorkflowJsonOpen((current) => !current)}
-                  onCopyJson={copyWorkflowJson}
-                  onClearSelection={clearWorkspaceSelection}
-                  onDeleteSelection={deleteSelection}
-                  onReconnectSelectedEdge={toggleReconnectSelectedEdge}
-                  onGenerateCandidates={triggerMockGenerateCandidates}
-                  onQuickAccept={triggerMockQuickAccept}
-                  onOpenDirector={openDirectorDesk}
-                  getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
-                  statusLine={statusLine}
-                />
-              ) : null}
             </div>
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />
@@ -1640,209 +1555,6 @@ function WorkflowEdgeLayer({
   );
 }
 
-function WorkflowInspectorDock({
-  workflow,
-  selectedNode,
-  selectedEdge,
-  selectedConnections,
-  workflowJson,
-  workflowJsonOpen,
-  inspectorTab,
-  onChangeTab,
-  onToggleJson,
-  onCopyJson,
-  onClearSelection,
-  onDeleteSelection,
-  onReconnectSelectedEdge,
-  onGenerateCandidates,
-  onQuickAccept,
-  onOpenDirector,
-  getNodeTitle,
-  statusLine,
-}: {
-  workflow: WorkflowDocument;
-  selectedNode?: WorkflowNode;
-  selectedEdge?: WorkflowEdge;
-  selectedConnections: { incoming: WorkflowEdge[]; outgoing: WorkflowEdge[] } | null;
-  workflowJson: string;
-  workflowJsonOpen: boolean;
-  inspectorTab: InspectorTab;
-  onChangeTab: (tab: InspectorTab) => void;
-  onToggleJson: () => void;
-  onCopyJson: () => void;
-  onClearSelection: () => void;
-  onDeleteSelection: () => boolean;
-  onReconnectSelectedEdge: () => void;
-  onGenerateCandidates: () => void;
-  onQuickAccept: () => void;
-  onOpenDirector: (nodeId: WorkflowNodeId) => void;
-  getNodeTitle: (nodeId: WorkflowNodeId) => string;
-  statusLine: string;
-}) {
-  const selectedLabel = selectedNode
-    ? getCompactNodeLabel(selectedNode.kind as Exclude<WorkflowNodeKind, "start" | "end">)
-    : selectedEdge
-      ? `连线 · ${describeWorkflowEdgeKind(selectedEdge.kind)}`
-      : "未选中任何节点";
-
-  const referenceAssets = useMemo(() => collectInspectorAssets(workflow, selectedNode, selectedConnections), [workflow, selectedNode, selectedConnections]);
-
-  if (!selectedNode && !selectedEdge) {
-    return null;
-  }
-
-  if (selectedEdge) {
-    return (
-      <aside className="absolute bottom-3 left-3 right-3 z-40 max-h-[52vh] overflow-auto rounded-[20px] border border-white/80 bg-white/96 text-zinc-900 shadow-[0_18px_50px_rgba(31,35,40,0.16)] backdrop-blur-2xl xl:bottom-4 xl:left-auto xl:right-4 xl:top-4 xl:max-h-none xl:w-[360px]">
-        <div className="flex items-center justify-between border-b border-zinc-100 px-5 py-4">
-          <div>
-            <div className="text-sm font-black">连线 · {describeWorkflowEdgeKind(selectedEdge.kind)}</div>
-            <p className="mt-1 text-xs text-zinc-500">{selectedEdge.note}</p>
-          </div>
-          <button className="grid size-9 place-items-center rounded-full bg-zinc-100 text-zinc-500 transition hover:bg-zinc-200" onClick={onClearSelection}>
-            <X className="size-4" />
-          </button>
-        </div>
-        <div className="grid gap-2 p-4 text-sm sm:grid-cols-2 xl:grid-cols-1">
-          <DrawerParam label="源节点" value={`${getNodeTitle(selectedEdge.source.nodeId)} · output`} />
-          <DrawerParam label="目标节点" value={`${getNodeTitle(selectedEdge.target.nodeId)} · input`} />
-          <div className="flex gap-2 sm:col-span-2 xl:col-span-1">
-            <button className="h-10 flex-1 rounded-lg bg-zinc-950 px-4 font-black text-white" onClick={onReconnectSelectedEdge}>重连</button>
-            <button className="h-10 flex-1 rounded-lg border border-zinc-200 px-4 font-black text-zinc-700" onClick={onDeleteSelection}>删除</button>
-          </div>
-        </div>
-      </aside>
-    );
-  }
-
-  if (!selectedNode) return null;
-
-  const mainText = selectedNode.detail || selectedNode.summary || workflow.prompt;
-  const thumbAssets = referenceAssets;
-  const directorReferenceCount = selectedNode.kind === "video" ? Number(selectedNode.config.directorReferenceCount ?? 0) : 0;
-  const hasDirectorReference = directorReferenceCount > 0 || Boolean(selectedNode.directorReferenceVideo);
-  const inspectorParams = getInspectorParams(selectedNode, selectedConnections);
-
-  return (
-    <aside className="absolute bottom-3 left-3 right-3 z-40 flex max-h-[58vh] flex-col overflow-hidden rounded-[20px] border border-white/80 bg-white/96 text-zinc-900 shadow-[0_18px_50px_rgba(31,35,40,0.16)] backdrop-blur-2xl xl:bottom-4 xl:left-auto xl:right-4 xl:top-4 xl:max-h-none xl:w-[360px]">
-      <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3.5">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className={`size-2 rounded-full ${nodeKindMeta[selectedNode.kind as Exclude<WorkflowNodeKind, "start" | "end">].port}`} />
-            <h2 className="truncate text-sm font-black">{selectedNode.title}</h2>
-          </div>
-          <p className="mt-1 truncate text-xs text-zinc-500">{selectedNode.subtitle}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <button className="grid size-8 place-items-center rounded-lg text-zinc-400 transition hover:bg-rose-50 hover:text-rose-600" onClick={onDeleteSelection} aria-label="删除节点">
-            <Trash2 className="size-4" />
-          </button>
-          <button className="grid size-8 place-items-center rounded-lg bg-zinc-100 text-zinc-500 transition hover:bg-zinc-200" onClick={onClearSelection} aria-label="关闭参数抽屉">
-            <X className="size-4" />
-          </button>
-        </div>
-      </div>
-
-      <div className="flex border-b border-zinc-100 px-2">
-        {tabs.map((tab) => (
-          <button
-            key={tab}
-            className={`h-10 flex-1 border-b-2 text-xs font-bold transition ${inspectorTab === tab ? "border-zinc-950 text-zinc-950" : "border-transparent text-zinc-400 hover:text-zinc-700"}`}
-            onClick={() => onChangeTab(tab)}
-          >
-            {tab}
-          </button>
-        ))}
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {inspectorTab === "生成参数" ? (
-          <div className="space-y-4">
-            <div className="text-[13px] leading-6 text-zinc-700">
-              <p className="font-semibold text-zinc-950">{mainText}</p>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {inspectorParams.map((param) => (
-                <DrawerParam key={param.label} label={param.label} value={param.value} />
-              ))}
-            </div>
-            {selectedNode.kind === "director" ? (
-              <DirectorNodeHandoff
-                node={selectedNode}
-                context={buildDirectorDeskContext(workflow, selectedNode.id)}
-                onOpen={() => onOpenDirector(selectedNode.id)}
-              />
-            ) : null}
-            {hasDirectorReference ? <VideoDirectorReferenceStrip node={selectedNode} /> : null}
-          </div>
-        ) : null}
-
-        {inspectorTab === "参考资产" ? (
-          thumbAssets.length > 0 ? (
-            <div className="grid grid-cols-2 gap-2">
-              {thumbAssets.map((asset) => (
-                <div key={asset.src} className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-50">
-                  <img src={asset.src} alt={asset.title} className="aspect-video w-full object-cover" />
-                  <div className="p-2">
-                    <div className="truncate text-xs font-bold text-zinc-900">{asset.title}</div>
-                    <div className="mt-0.5 truncate text-[11px] text-zinc-500">{asset.meta}</div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="grid min-h-36 place-items-center rounded-xl border border-dashed border-zinc-200 text-xs text-zinc-400">暂无参考资产</div>
-          )
-        ) : null}
-
-        {inspectorTab === "快选结果" ? (
-          <div className="space-y-3">
-            <div className="h-44 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
-              {renderPreview(selectedNode, nodeKindMeta[selectedNode.kind as Exclude<WorkflowNodeKind, "start" | "end">].preview)}
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {selectedNode.metrics.map((metric) => (
-                <DrawerParam key={metric.label} label={metric.label} value={metric.value} />
-              ))}
-            </div>
-          </div>
-        ) : null}
-
-        {workflowJsonOpen ? (
-          <pre className="mt-4 max-h-[160px] overflow-auto rounded-xl border border-zinc-200 bg-zinc-50 p-3 text-[10px] leading-5 text-zinc-600">
-            {workflowJson}
-          </pre>
-        ) : null}
-      </div>
-
-      <div className="flex items-center gap-2 border-t border-zinc-100 p-3">
-        <button className="grid size-9 shrink-0 place-items-center rounded-lg text-zinc-500 transition hover:bg-zinc-100" onClick={onToggleJson} title="展开 workflow JSON">
-          <Plus className="size-4" />
-        </button>
-        <button className="grid size-9 shrink-0 place-items-center rounded-lg text-zinc-500 transition hover:bg-zinc-100" onClick={onCopyJson} title="复制 workflow JSON">
-          <Copy className="size-4" />
-        </button>
-        {selectedNode.kind === "director" ? (
-          <button className="h-9 flex-1 rounded-lg bg-zinc-950 px-4 text-sm font-black text-white hover:bg-zinc-800" onClick={() => onOpenDirector(selectedNode.id)}>
-            进入导演台
-          </button>
-        ) : (
-          <>
-            <button className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-950 px-4 text-sm font-black text-white shadow-sm transition hover:bg-zinc-800" onClick={onGenerateCandidates}>
-              <Sparkles className="size-4" /> {hasDirectorReference ? "带 3D 参考生成" : selectedNode.kind === "video" ? "生成" : "生成候选"}
-            </button>
-            <button className="grid size-9 shrink-0 place-items-center rounded-lg border border-zinc-200 text-zinc-700 transition hover:bg-zinc-100" onClick={onQuickAccept} aria-label="快速采用">
-              <MoveRight className="size-4" />
-            </button>
-          </>
-        )}
-      </div>
-      <div className="sr-only" aria-live="polite">{inspectorTab} · {selectedLabel} · {statusLine}</div>
-    </aside>
-  );
-}
-
-
 function DirectorDeskHost({
   nodeId,
   ready,
@@ -2019,150 +1731,6 @@ function sendDirectorDeskContext(iframe: HTMLIFrameElement | null, nodeId: Workf
   }
 }
 
-function DirectorNodeHandoff({
-  node,
-  context,
-  onOpen,
-}: {
-  node: WorkflowNode;
-  context: DirectorDeskContext;
-  onOpen: () => void;
-}) {
-  const captureCount = Number(node.config.captureCount ?? 0);
-
-  return (
-    <div className="mx-5 mb-4 rounded-[20px] border border-zinc-100 bg-zinc-50 p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-black text-zinc-950">导演台接入</div>
-          <p className="mt-1 text-xs leading-5 text-zinc-500">
-            {context.inputs.length} 个上游资产 · {context.panorama ? "场景图可同步" : "缺场景图"} · 输出到 {context.outputTargetTitle}
-          </p>
-        </div>
-        <button className="h-8 rounded-full bg-zinc-950 px-3 text-xs font-black text-white hover:bg-zinc-800" onClick={onOpen}>
-          进入
-        </button>
-      </div>
-      <div className="mt-3 flex gap-2 overflow-hidden">
-        {context.inputs
-          .flatMap((input) => input.assets.slice(0, 2))
-          .slice(0, 6)
-          .map((src, index) => (
-            <img key={`${src}-${index}`} src={src} alt="" className="size-10 shrink-0 rounded-xl border border-white object-cover shadow-sm" />
-          ))}
-        {captureCount > 0 ? (
-          <span className="grid h-10 min-w-10 place-items-center rounded-xl bg-emerald-100 px-2 text-xs font-black text-emerald-700">
-            {captureCount} 帧
-          </span>
-        ) : null}
-      </div>
-    </div>
-  );
-}
-
-function VideoDirectorReferenceStrip({ node }: { node: WorkflowNode }) {
-  const files = Array.isArray(node.config.directorReferenceFrames) ? node.config.directorReferenceFrames : [];
-  const source = typeof node.config.directorReferenceSource === "string" ? node.config.directorReferenceSource : "3D导演台";
-  const video = node.directorReferenceVideo;
-
-  return (
-    <div className="mx-5 mb-4 rounded-[20px] border border-violet-100 bg-violet-50/70 p-3">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <div className="text-xs font-black text-violet-950">{video ? "3D 运镜参考" : "3D 参考帧"}</div>
-          <p className="mt-1 text-xs leading-5 text-violet-700">
-            {video
-              ? `${Math.round(video.durationMs / 100) / 10}s · ${video.width}×${video.height} · ${video.cameraPath.length} 个机位`
-              : `来自 ${source} · ${files.length} 张`}
-          </p>
-        </div>
-        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black text-violet-700">
-          {video?.availableInSession ? "当前会话可用" : video ? "需重新导出" : "已接入"}
-        </span>
-      </div>
-      <div className="mt-3 flex gap-2 overflow-hidden">
-        {node.preview.assets?.slice(0, 6).map((src, index) => (
-          <img key={`${src}-${index}`} src={src} alt="" className="size-10 shrink-0 rounded-xl border border-white object-cover shadow-sm" />
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function DrawerParam({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="rounded-2xl bg-zinc-50 px-3 py-2">
-      <div className="text-[11px] text-zinc-400">{label}</div>
-      <div className="mt-0.5 truncate text-sm font-black text-zinc-800">{value}</div>
-    </div>
-  );
-}
-
-function getInspectorParams(
-  node: WorkflowNode,
-  connections: { incoming: WorkflowEdge[]; outgoing: WorkflowEdge[] } | null
-) {
-  const params = node.metrics.slice(0, 2).map((metric) => ({ label: metric.label, value: metric.value }));
-  params.push(
-    { label: "输入", value: String(connections?.incoming.length ?? 0) },
-    { label: "输出", value: String(connections?.outgoing.length ?? 0) }
-  );
-
-  if (typeof node.config.targetSeconds === "number") {
-    params.push({ label: "时长", value: `${node.config.targetSeconds}s` });
-  }
-
-  if (node.kind === "director") {
-    if (!params.some((param) => param.label === "参考帧")) {
-      params.push({ label: "参考帧", value: String(node.config.captureCount ?? 0) });
-    }
-  }
-
-  if (node.kind === "video") {
-    if (!params.some((param) => param.label === "3D 参考")) {
-      params.push({ label: "3D 参考", value: String(node.config.directorReferenceCount ?? 0) });
-    }
-  }
-
-  return params.slice(0, 6);
-}
-
-function collectInspectorAssets(
-  workflow: WorkflowDocument,
-  selectedNode?: WorkflowNode,
-  selectedConnections?: { incoming: WorkflowEdge[]; outgoing: WorkflowEdge[] } | null
-) {
-  const assets: InspectorAsset[] = [];
-  const seen = new Set<string>();
-
-  const pushAsset = (src?: string, title?: string, meta?: string) => {
-    if (!src || seen.has(src)) {
-      return;
-    }
-
-    seen.add(src);
-    assets.push({
-      src,
-      title: title ?? "参考资产",
-      meta: meta ?? "",
-    });
-  };
-
-  pushAsset(selectedNode?.preview.assets?.[0], selectedNode?.title, selectedNode?.subtitle);
-
-  selectedConnections?.incoming.forEach((edge) => {
-    const sourceNode = getWorkflowNode(workflow, edge.source.nodeId);
-    pushAsset(sourceNode?.preview.assets?.[0], sourceNode?.title, sourceNode?.subtitle);
-  });
-
-  selectedConnections?.outgoing.forEach((edge) => {
-    const targetNode = getWorkflowNode(workflow, edge.target.nodeId);
-    pushAsset(targetNode?.preview.assets?.[0], targetNode?.title, targetNode?.subtitle);
-  });
-
-  return assets.slice(0, 4);
-}
-
 function InfoPill({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-[18px] bg-white/[0.06] px-3 py-2">
@@ -2183,72 +1751,6 @@ function InfoRow({ label, value }: { label: string; value: string | number }) {
 
 function findFallbackSelectedNodeId(workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) {
   return workflow.nodes.find((node) => node.id !== removedNodeId && isRenderableNode(node))?.id ?? null;
-}
-
-function renderPreview(node: WorkflowNode, previewTone: string) {
-  switch (node.preview.kind) {
-    case "image-grid":
-      return (
-        <div className={`grid h-full grid-cols-3 gap-1 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
-          {node.preview.assets?.slice(0, 3).map((src, index) => (
-            <img key={src} src={src} alt="" className={`h-full w-full rounded-[12px] object-cover ${index === 1 ? "object-[45%_50%]" : ""}`} />
-          ))}
-        </div>
-      );
-    case "image":
-      return (
-        <div className={`flex h-full flex-col overflow-hidden rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone}`}>
-          <img src={node.preview.assets?.[0] ?? ""} alt="" className="h-[128px] w-full object-cover opacity-80 saturate-125" />
-          <div className="flex-1 p-2.5 text-xs text-white/72">
-            <div className="font-black text-white">{node.preview.caption}</div>
-            <div className="mt-1 leading-5">场景卡用于锁定空间方向与主光源。</div>
-          </div>
-        </div>
-      );
-    case "text":
-      return (
-        <div className={`flex h-full flex-col justify-between rounded-[18px] border border-white/8 bg-gradient-to-br ${previewTone} p-2.5`}>
-          <div className="rounded-[14px] bg-black/24 p-2.5 text-[13px] leading-5 text-white/76">{node.preview.text}</div>
-          <div className="mt-2 text-[10px] font-black uppercase tracking-[0.18em] text-white/42">{node.preview.caption}</div>
-        </div>
-      );
-    case "video":
-      return (
-        <div className={`grid h-full grid-cols-[1.1fr_0.9fr] gap-1.5 rounded-[18px] bg-gradient-to-br ${previewTone} p-1.5`}>
-          <div className="relative overflow-hidden rounded-[14px] bg-black/30">
-            <img src={node.preview.assets?.[0] ?? ""} alt="" className="size-full object-cover opacity-80" />
-            <div className="absolute inset-0 grid place-items-center bg-black/20 text-white/84">
-              <Film className="size-8" />
-            </div>
-          </div>
-          <div className="grid gap-1.5">
-            <img src={node.preview.assets?.[1] ?? node.preview.assets?.[0] ?? ""} alt="" className="h-full min-h-0 rounded-[14px] object-cover opacity-90" />
-            <div className="rounded-[14px] bg-white/10 p-1.5 text-[10px] font-black text-white/86">
-              {node.preview.caption}
-              <div className="mt-1.5 grid grid-cols-2 gap-1">
-                {node.preview.scores?.map((score) => (
-                  <span key={score.label} className="rounded-full bg-white/10 px-1.5 py-0.5 text-center text-[9px]">
-                    {score.label} {score.value}
-                  </span>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    case "stack":
-      return (
-        <div className={`flex h-full items-center justify-center rounded-[18px] border border-dashed border-white/14 bg-gradient-to-br ${previewTone} p-2.5`}>
-          <div className="text-center">
-            <Upload className="mx-auto size-8 text-white/30" />
-            <div className="mt-2.5 text-[13px] font-black text-white/72">{node.preview.caption}</div>
-            <div className="mt-1 text-xs leading-5 text-white/40">拖入参考图或上传</div>
-          </div>
-        </div>
-      );
-    default:
-      return null;
-  }
 }
 
 function getNodeTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
