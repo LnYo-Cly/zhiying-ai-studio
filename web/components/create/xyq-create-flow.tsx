@@ -4,7 +4,6 @@ import {
   Box,
   Boxes,
   Bot,
-  ChevronDown,
   Clapperboard,
   Copy,
   Film,
@@ -172,13 +171,6 @@ const edgeKindMeta = {
   result: { stroke: "rgba(124,58,237,0.86)", badge: "border-violet-200 bg-violet-50 text-violet-700" },
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
 
-const emptyCanvasSkills = [
-  { kind: "script", title: "故事脚本生成", note: "先写一段可拆镜脚本" },
-  { kind: "character", title: "角色三视图", note: "建立人物一致性锚点" },
-  { kind: "image", title: "首帧图生视频", note: "从参考图开始生成镜头" },
-  { kind: "director", title: "3D 导演台", note: "先摆场景、人物和机位" },
-] satisfies Array<{ kind: Exclude<WorkflowNodeKind, "start" | "end">; title: string; note: string }>;
-
 export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const cleanPrompt = prompt.trim();
   const seedWorkflow = useMemo(() => (cleanPrompt ? createSeedWorkflow(cleanPrompt) : createEmptyWorkflow()), [cleanPrompt]);
@@ -341,8 +333,8 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     let resolvedPosition = position ?? null;
 
     if (viewport) {
-      const menuWidth = 300 / canvasZoom;
-      const menuHeight = 440 / canvasZoom;
+      const menuWidth = 200 / canvasZoom;
+      const menuHeight = 320 / canvasZoom;
       const gutter = 10 / canvasZoom;
       const visibleLeft = viewport.scrollLeft / canvasZoom + gutter;
       const visibleTop = viewport.scrollTop / canvasZoom + gutter;
@@ -717,26 +709,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setMenuAnchorNodeId(null);
     setMenuPosition(null);
     setConnectionDraft(null);
-  }
-
-  function insertSkillNode(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
-    const viewport = canvasViewportRef.current;
-    const zoom = canvasZoomRef.current || 1;
-    const template = getWorkflowNodeTemplate(kind);
-    const width = template?.box.width ?? 180;
-    const height = template?.box.height ?? 120;
-    const position = viewport
-      ? {
-          x: (viewport.scrollLeft + viewport.clientWidth / 2) / zoom - width / 2,
-          y: (viewport.scrollTop + viewport.clientHeight / 2) / zoom - height / 2,
-        }
-      : { x: 720, y: 420 };
-    const inserted = addWorkflowNode(workflow, kind, position, { status: "active" });
-
-    setWorkflow(inserted.workflow);
-    setSelectedNodeId(inserted.nodeId ?? null);
-    setSelectedEdgeId(null);
-    setBanner(`已创建 ${getNodeDisplayLabel(kind)}。`);
   }
 
   function duplicateNode(nodeId: WorkflowNodeId) {
@@ -1288,7 +1260,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                   </div>
                 </div>
               </div>
-              {isCanvasEmpty ? <EmptyCanvasSkillPicker onPick={insertSkillNode} /> : null}
+              {isCanvasEmpty && !menuOpen ? (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden="true">
+                  <span className="rounded-md bg-[#1b1d20]/70 px-3 py-1.5 text-[11px] font-semibold text-[#777c85] shadow-sm backdrop-blur-sm">双击画布添加节点</span>
+                </div>
+              ) : null}
               <div className="absolute bottom-4 left-4 z-20 flex items-center gap-0.5 rounded-lg border border-[#34363b] bg-[#1d1f22]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl">
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#f2f2f3] transition hover:bg-[#2b2d31]" onClick={() => openMenu(selectedNodeId)} aria-label="添加节点" title="添加节点"><Plus className="size-4" /></button>
                 <span className="mx-1 h-5 w-px bg-[#34363b]" />
@@ -1358,18 +1334,10 @@ function WorkflowSidebar({
 }) {
   const [tab, setTab] = useState<"canvas" | "assets">("canvas");
   const [query, setQuery] = useState("");
-  const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
   const nodes = getWorkflowVisibleNodes(workflow);
   const normalizedQuery = query.trim().toLowerCase();
   const filteredNodes = normalizedQuery ? nodes.filter((node) => node.title.toLowerCase().includes(normalizedQuery) || node.summary.toLowerCase().includes(normalizedQuery)) : nodes;
   const filteredAssets = normalizedQuery ? library.referenceImages.filter((asset) => asset.label.toLowerCase().includes(normalizedQuery) || (asset.notes ?? "").toLowerCase().includes(normalizedQuery)) : library.referenceImages;
-  const groupedNodes = workflowNodeTemplates
-    .map((template) => ({
-      kind: template.kind,
-      label: template.label,
-      nodes: filteredNodes.filter((node) => node.kind === template.kind),
-    }))
-    .filter((group) => group.nodes.length > 0);
 
   return (
     <div className="flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
@@ -1386,39 +1354,24 @@ function WorkflowSidebar({
         </label>
       </div>
       {tab === "canvas" ? (
-        <div className="min-h-0 flex-1 overflow-auto p-2">
-          {groupedNodes.length > 0 ? groupedNodes.map((group) => {
-            const Icon = nodeKindMeta[group.kind].icon;
+        <div className="min-h-0 flex-1 overflow-auto">
+          {filteredNodes.length > 0 ? filteredNodes.map((node) => {
+            const meta = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">];
+            const Icon = meta.icon;
             return (
-              <div key={group.kind} className="mb-2 overflow-hidden rounded-xl border border-[#26282d] bg-[#1b1d20]">
-                <button type="button" className="flex w-full items-center justify-between gap-2 border-b border-[#26282d] px-3 py-2 text-left hover:bg-[#202226]" onClick={() => setCollapsedGroups((current) => ({ ...current, [group.kind]: !current[group.kind] }))} aria-expanded={!collapsedGroups[group.kind]}>
-                  <span className="flex items-center gap-2 text-[11px] font-black text-[#d9dadd]">
-                    <ChevronDown className={`size-3.5 text-[#777c85] transition-transform ${collapsedGroups[group.kind] ? "-rotate-90" : ""}`} />
-                    <Icon className="size-3.5 text-[#7dd3fc]" />
-                    {group.label}
+              <div
+                key={node.id}
+                className={`group flex w-full items-center gap-2 border-b border-[#27292d] px-3 py-2 transition ${selectedNodeId === node.id ? "bg-[#26282d]" : "hover:bg-[#1f2124]"}`}
+              >
+                <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" onClick={() => onLocateNode(node.id)} title="定位到画布节点">
+                  <span className={`grid size-4 shrink-0 place-items-center rounded ${meta.port}`}>
+                    <Icon className="size-2.5 text-white" />
                   </span>
-                  <span className="text-[10px] text-[#777c85]">{group.nodes.length}</span>
+                  <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#d9dadd]">{node.title}</span>
                 </button>
-                {!collapsedGroups[group.kind] ? <div className="divide-y divide-[#26282d]">
-                  {group.nodes.map((node) => (
-                    <div
-                      key={node.id}
-                      className={`group flex w-full items-start gap-2 px-3 py-2.5 text-left transition ${selectedNodeId === node.id ? "bg-[#26282d]" : "hover:bg-[#202226]"}`}
-                    >
-                      <button type="button" className="flex min-w-0 flex-1 items-start gap-2 text-left" onClick={() => onLocateNode(node.id)} title="定位到画布节点">
-                        <span className={`mt-1 size-1.5 shrink-0 rounded-full ${nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">].port}`} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-xs font-bold text-[#f1f1f2]">{node.title}</span>
-                          <span className="mt-0.5 block truncate text-[10px] text-[#777c85]">{node.summary}</span>
-                        </span>
-                      </button>
-                      <button type="button" className="grid size-6 shrink-0 place-items-center rounded-md text-[#777c85] opacity-70 transition hover:bg-[#303237] hover:text-white group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onSendToAgent(node.id)} aria-label={`将 ${node.title} 发送给 Agent`} title="发送给 Agent">
-                        <Bot className="size-3.5" />
-                      </button>
-                      <span className="shrink-0 pt-0.5 text-[10px] text-[#777c85]">{getCompactNodeLabel(node.kind as Exclude<WorkflowNodeKind, "start" | "end">)}</span>
-                    </div>
-                  ))}
-                </div> : null}
+                <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-[#777c85] opacity-70 transition hover:bg-[#303237] hover:text-white group-hover:opacity-100 focus-visible:opacity-100" onClick={() => onSendToAgent(node.id)} aria-label={`将 ${node.title} 发送给 Agent`} title="发送给 Agent">
+                  <Bot className="size-3.5" />
+                </button>
               </div>
             );
           }) : <div className="p-4 text-center text-xs text-[#777c85]">{normalizedQuery ? "暂无匹配节点" : "画布暂无节点"}</div>}
@@ -1433,42 +1386,6 @@ function WorkflowSidebar({
       <div className="flex h-8 shrink-0 items-center justify-between border-t border-[#2a2c30] px-3 text-[10px] text-[#777c85]">
         <span>{tab === "canvas" ? "画布元素" : "个人资产"}</span>
         <span>{tab === "canvas" ? filteredNodes.length : filteredAssets.length} 项</span>
-      </div>
-    </div>
-  );
-}
-
-function EmptyCanvasSkillPicker({ onPick }: { onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6">
-      <div className="pointer-events-auto w-full max-w-3xl">
-        <div className="mb-7 text-center">
-          <div className="text-sm font-black text-[#d9dadd]">双击画布自由生成节点</div>
-          <div className="mt-1 text-xs text-[#777c85]">或选一个 Skill，让创作更快一步</div>
-        </div>
-        <div className="grid gap-3 md:grid-cols-4">
-          {emptyCanvasSkills.map((skill) => {
-            const meta = nodeKindMeta[skill.kind];
-            const Icon = meta.icon;
-            return (
-              <button
-                key={skill.kind}
-                type="button"
-                className="group overflow-hidden rounded-xl border border-[#303237] bg-[#1b1d20]/92 text-left shadow-[0_12px_32px_rgba(0,0,0,0.24)] transition hover:border-[#555a63] hover:bg-[#22252a]"
-                onClick={() => onPick(skill.kind)}
-              >
-                <div className={`h-16 bg-gradient-to-br ${meta.preview} opacity-90 transition group-hover:opacity-100`} />
-                <div className="p-3">
-                  <div className="flex items-center gap-2 text-xs font-black text-[#f1f1f2]">
-                    <Icon className="size-4 text-[#d9dadd]" />
-                    {skill.title}
-                  </div>
-                  <div className="mt-1 truncate text-[11px] text-[#858a93]">{skill.note}</div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
       </div>
     </div>
   );
@@ -1490,40 +1407,32 @@ function WorkflowNodeMenu({
   const menuStyle = position ? { left: position.x, top: position.y } : { left: 98, top: "30%" };
   return (
     <div
-      className="absolute z-50 w-[300px] overflow-hidden rounded-[10px] border border-[#3b3e44] bg-[#1b1d20]/98 text-[#f1f1f2] shadow-[0_18px_48px_rgba(0,0,0,0.42)] backdrop-blur-xl"
+      className="absolute z-50 w-[200px] overflow-hidden rounded-lg border border-[#3b3e44] bg-[#1b1d20]/98 text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl"
       data-menu
       style={{ ...menuStyle, transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}
     >
-      <div className="border-b border-[#2d3035] px-3.5 py-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <div className="text-[13px] font-black tracking-[-0.01em] text-[#f1f1f2]">添加节点</div>
-            <p className="mt-1 text-[11px] leading-4 text-[#858a93]">{anchorLabel ? `接在 ${anchorLabel} 后面` : "选择创作能力放入画布"}</p>
-          </div>
-          <button type="button" className="grid size-7 place-items-center rounded-md text-[#777c85] transition hover:bg-[#303237] hover:text-white" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
-            <X className="size-4" />
-          </button>
-        </div>
+      <div className="flex items-center justify-between gap-2 border-b border-[#2d3035] px-3 py-2">
+        <span className="truncate text-xs font-bold text-[#d9dadd]">{anchorLabel ? `接在 ${anchorLabel} 后` : "添加节点"}</span>
+        <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-[#777c85] transition hover:bg-[#303237] hover:text-white" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
+          <X className="size-3.5" />
+        </button>
       </div>
-
-      <div className="max-h-[390px] space-y-0.5 overflow-auto p-1.5">
+      <div className="max-h-[300px] overflow-auto p-1">
         {workflowNodeTemplates.map((template) => {
-          const Icon = getTemplateIcon(template.kind);
+          const meta = nodeKindMeta[template.kind as Exclude<WorkflowNodeKind, "start" | "end">];
+          const Icon = meta.icon;
           return (
             <button
               type="button"
               key={template.kind}
               onClick={() => onPick(template.kind)}
-              className="group flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition duration-150 hover:bg-[#292c31] focus-visible:bg-[#292c31] focus-visible:outline-none"
+              className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-[#292c31] focus-visible:bg-[#292c31] focus-visible:outline-none"
             >
-              <span className={`grid size-7 shrink-0 place-items-center rounded-md ${getTemplateSwatch(template.kind)} text-white`}>
-                <Icon className="size-3.5" />
+              <span className={`grid size-4 shrink-0 place-items-center rounded ${meta.port}`}>
+                <Icon className="size-2.5 text-white" />
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-bold text-[#e0e1e4]">{template.label}</span>
-                <span className="mt-0.5 block truncate text-[10px] leading-4 text-[#777c85]">{template.menuHint}</span>
-              </span>
-              <Plus className="size-3.5 text-[#5f646d] transition group-hover:text-[#f1f1f2]" />
+              <span className="min-w-0 flex-1 truncate text-xs font-medium text-[#d9dadd]">{template.label}</span>
+              <Plus className="size-3 shrink-0 text-[#5f646d] transition group-hover:text-[#f1f1f2]" />
             </button>
           );
         })}
@@ -2429,31 +2338,6 @@ function getCompactNodeLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
       return "视频";
     case "script":
       return "脚本";
-  }
-}
-
-function getTemplateIcon(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
-  return nodeKindMeta[kind].icon;
-}
-
-function getTemplateSwatch(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
-  switch (kind) {
-    case "character":
-      return "bg-[radial-gradient(circle_at_32%_22%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#0f172a,#0891b2)] text-cyan-100";
-    case "scene":
-      return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#052e16,#10b981)] text-emerald-100";
-    case "shot":
-      return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#312e81,#8b5cf6)] text-violet-100";
-    case "image":
-      return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#78350f,#f59e0b)] text-amber-100";
-    case "director":
-      return "bg-[radial-gradient(circle_at_38%_24%,rgba(255,255,255,0.9),transparent_18%),linear-gradient(135deg,#020617,#334155)] text-slate-100";
-    case "video":
-      return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#701a75,#d946ef)] text-fuchsia-100";
-    case "script":
-      return "bg-[radial-gradient(circle_at_36%_24%,rgba(255,255,255,0.95),transparent_22%),linear-gradient(135deg,#0f172a,#94a3b8)] text-slate-100";
-    default:
-      return "bg-white/10 text-white";
   }
 }
 
