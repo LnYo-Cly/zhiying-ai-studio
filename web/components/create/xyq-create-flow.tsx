@@ -12,7 +12,6 @@ import {
   ImageIcon,
   MoveRight,
   Plus,
-  ScanLine,
   Sparkles,
   Type,
   Upload,
@@ -20,7 +19,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { type ComponentType, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentType, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   addWorkflowNode,
@@ -40,6 +39,7 @@ import {
   serializeWorkflow,
   workflowNodeTemplates,
   type WorkflowDocument,
+  type DirectorReferenceVideoMeta,
   type WorkflowEdge,
   type WorkflowEdgeId,
   type WorkflowEdgeKind,
@@ -91,6 +91,8 @@ type DirectorDeskCapture = {
   fileName: string;
 };
 
+type DirectorDeskReferenceVideo = DirectorReferenceVideoMeta & { blob: Blob; url: string };
+
 type DirectorDeskInput = {
   id: WorkflowNodeId;
   kind: WorkflowNodeKind;
@@ -115,6 +117,7 @@ type DirectorDeskState = {
   nodeId: WorkflowNodeId;
   captures: DirectorDeskCapture[];
   ready: boolean;
+  referenceVideo?: DirectorDeskReferenceVideo;
 };
 
 type ConnectionPreview = {
@@ -179,6 +182,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const panMovedRef = useRef(false);
   const workflowLoadedRef = useRef(false);
   const skipNextSaveRef = useRef(true);
+  const directorVideoUrlsRef = useRef(new Map<WorkflowNodeId, string>());
+
+  useEffect(() => () => {
+    directorVideoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
 
   useEffect(() => {
     workflowLoadedRef.current = false;
@@ -388,6 +396,50 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
       };
     });
     setBanner(`已从 3D 导演台接收 ${captures.length} 张参考图，并同步到下游视频节点。`);
+  }
+
+  function receiveDirectorDeskReferenceVideo(nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo) {
+    const previousUrl = directorVideoUrlsRef.current.get(nodeId);
+    if (previousUrl) URL.revokeObjectURL(previousUrl);
+    directorVideoUrlsRef.current.set(nodeId, video.url);
+    setDirectorDesk((current) => {
+      return current ? { ...current, referenceVideo: video } : current;
+    });
+    const metadata: DirectorReferenceVideoMeta = {
+      fileName: video.fileName,
+      mimeType: video.mimeType,
+      durationMs: video.durationMs,
+      fps: video.fps,
+      width: video.width,
+      height: video.height,
+      cameraPath: video.cameraPath,
+      availableInSession: true,
+    };
+    setWorkflow((current) => {
+      const downstreamVideoNodeIds = new Set(getDownstreamVideoNodeIds(current, nodeId));
+      return {
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => {
+          if (node.id === nodeId) return {
+              ...node,
+              status: "success",
+              directorReferenceVideo: metadata,
+              metrics: [
+                { label: "运镜", value: `${Math.round(video.durationMs / 100) / 10}s` },
+                ...node.metrics.filter((metric) => metric.label !== "运镜").slice(0, 1),
+              ],
+            };
+          if (downstreamVideoNodeIds.has(node.id)) return {
+            ...node,
+            status: node.status === "generating" ? node.status : "active",
+            directorReferenceVideo: metadata,
+          };
+          return node;
+        }),
+      };
+    });
+    setBanner(`已接收 ${Math.round(video.durationMs / 100) / 10}s 3D 运镜参考，已通过连线供下游视频节点使用。`);
   }
 
   function selectEdge(edgeId: WorkflowEdgeId) {
@@ -617,24 +669,6 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setBanner("已快速采用当前方案（mock）。");
   }
 
-  function startIntentCompose() {
-    const videoNode = visibleNodes.find((node) => node.kind === "video");
-
-    if (!videoNode) {
-      openMenu(null);
-      setBanner("先添加一个视频生成节点，再开始编排。");
-      return;
-    }
-
-    setSelectedNodeId(videoNode.id);
-    setSelectedEdgeId(null);
-    setConnectionDraft(null);
-    setConnectionPreview(null);
-    setMenuOpen(false);
-    setInspectorTab("快选结果");
-    updateNodeStatus(videoNode.id, "generating", "已根据创作意图定位到视频生成节点，开始生成候选（mock）。");
-  }
-
   function handleBackgroundClick(event: React.MouseEvent<HTMLElement>) {
     if (suppressCanvasClickRef.current) {
       suppressCanvasClickRef.current = false;
@@ -736,11 +770,13 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   useEffect(() => {
     if (!dragDraft) return;
     const draft = dragDraft;
+    let didMove = draft.moved;
 
     function handlePointerMove(event: PointerEvent) {
       const dx = event.clientX - draft.startClientX;
       const dy = event.clientY - draft.startClientY;
-      const moved = draft.moved || Math.abs(dx) > 3 || Math.abs(dy) > 3;
+      const moved = didMove || Math.abs(dx) > 3 || Math.abs(dy) > 3;
+      didMove ||= moved;
       const x = clamp(Math.round(draft.startX + dx), 16, draft.maxX);
       const y = clamp(Math.round(draft.startY + dy), 16, draft.maxY);
 
@@ -751,7 +787,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     }
 
     function handlePointerUp() {
-      if (draft.moved) {
+      if (didMove) {
         suppressCanvasClickRef.current = true;
         suppressNodeClickRef.current = true;
         window.setTimeout(() => {
@@ -902,13 +938,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
         </div>
       </div>
 
-      <CreateIntentBar
-        prompt={workflow.prompt}
-        onStartCompose={startIntentCompose}
-        onAddNode={() => openMenu(selectedNodeId)}
-      />
-
-      <section className="absolute inset-x-0 bottom-[18px] top-[196px] z-10 sm:top-[180px] md:top-[164px]">
+      <section className="absolute inset-x-0 bottom-[18px] top-[116px] z-10">
         <button
           onClick={() => openMenu(selectedNodeId)}
             className="hidden"
@@ -995,9 +1025,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           />
         ) : null}
 
-        <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 max-w-[calc(100%-96px)] -translate-x-1/2 rounded-full border border-white/80 bg-white/92 px-4 py-2 text-center text-xs font-semibold text-zinc-600 shadow-[0_10px_28px_rgba(31,35,40,0.12)] backdrop-blur-xl" role="status" aria-live="polite">
-          {statusLine}
-        </div>
+        {statusLine !== canvasHelp ? (
+          <div className="pointer-events-none absolute bottom-5 left-1/2 z-20 max-w-[calc(100%-96px)] -translate-x-1/2 rounded-full border border-white/80 bg-white/92 px-4 py-2 text-center text-xs font-semibold text-zinc-600 shadow-[0_10px_28px_rgba(31,35,40,0.12)] backdrop-blur-xl" role="status" aria-live="polite">
+            {statusLine}
+          </div>
+        ) : null}
       </section>
 
       {directorDesk ? (
@@ -1009,69 +1041,11 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
           onReady={() => setDirectorDesk((current) => (current ? { ...current, ready: true } : current))}
           onClose={closeDirectorDesk}
           onCaptures={(captures) => receiveDirectorDeskCaptures(directorDesk.nodeId, captures)}
+          onReferenceVideo={(video) => receiveDirectorDeskReferenceVideo(directorDesk.nodeId, video)}
           onPanoramaRemoved={() => setBanner("3D 导演台已移除同步场景图，画布节点仍保留输入连线。")}
         />
       ) : null}
     </main>
-  );
-}
-
-function CreateIntentBar({
-  prompt,
-  onStartCompose,
-  onAddNode,
-}: {
-  prompt: string;
-  onStartCompose: () => void;
-  onAddNode: () => void;
-}) {
-  return (
-    <div className="absolute inset-x-0 top-[92px] z-30 px-3 sm:top-[90px] md:top-[92px]">
-      <div className="pointer-events-auto mx-auto max-w-[760px] rounded-[30px] border border-white/75 bg-white/90 p-3 shadow-[0_18px_54px_rgba(31,35,40,0.14)] backdrop-blur-2xl xl:mr-[384px] xl:max-w-[720px]">
-        <button
-          type="button"
-          className="flex min-h-16 w-full min-w-0 items-center gap-3 rounded-[24px] bg-zinc-50/82 px-4 text-left ring-1 ring-zinc-200/70 transition hover:bg-white hover:ring-zinc-300"
-          onClick={onStartCompose}
-        >
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold tracking-[-0.02em] text-zinc-500">
-            {prompt}
-          </span>
-        </button>
-
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1.5">
-            <button
-              type="button"
-              className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-zinc-900 ring-1 ring-zinc-200/80 transition hover:bg-zinc-50"
-              onClick={onAddNode}
-              aria-label="添加节点"
-            >
-              <Plus className="size-4" />
-            </button>
-            <IntentChip label="短剧Agent" icon={<Clapperboard className="size-3.5" />} />
-            <span className="hidden sm:block">
-              <IntentChip label="Seedance 2.0" icon={<ScanLine className="size-3.5" />} />
-            </span>
-          </div>
-          <button
-            type="button"
-            className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-zinc-950 px-4 text-sm font-black text-white shadow-[0_10px_24px_rgba(24,24,27,0.18)] transition hover:bg-zinc-800"
-            onClick={onStartCompose}
-          >
-            立即开始
-            <MoveRight className="size-4" />
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-function IntentChip({ label, icon }: { label: string; icon: ReactNode }) {
-  return (
-    <span className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-zinc-100 px-3 text-xs font-black text-zinc-700 ring-1 ring-zinc-200/70">
-      {icon}
-      {label}
-    </span>
   );
 }
 
@@ -1388,12 +1362,7 @@ function WorkflowInspectorDock({
   const referenceAssets = useMemo(() => collectInspectorAssets(workflow, selectedNode, selectedConnections), [workflow, selectedNode, selectedConnections]);
 
   if (!selectedNode && !selectedEdge) {
-    return (
-      <div className="absolute bottom-7 right-7 z-30 hidden items-center gap-3 rounded-full border border-white/80 bg-white/88 px-5 py-3 text-sm font-black text-zinc-800 shadow-[0_12px_34px_rgba(31,35,40,0.12)] backdrop-blur-xl xl:flex">
-        确认角色和场景后，进入分镜脚本生成
-        <MoveRight className="size-4" />
-      </div>
-    );
+    return null;
   }
 
   if (selectedEdge) {
@@ -1425,6 +1394,7 @@ function WorkflowInspectorDock({
   const mainText = selectedNode.detail || selectedNode.summary || workflow.prompt;
   const thumbAssets = referenceAssets;
   const directorReferenceCount = selectedNode.kind === "video" ? Number(selectedNode.config.directorReferenceCount ?? 0) : 0;
+  const hasDirectorReference = directorReferenceCount > 0 || Boolean(selectedNode.directorReferenceVideo);
   const inspectorParams = getInspectorParams(selectedNode, selectedConnections);
 
   return (
@@ -1477,7 +1447,7 @@ function WorkflowInspectorDock({
                 onOpen={() => onOpenDirector(selectedNode.id)}
               />
             ) : null}
-            {directorReferenceCount > 0 ? <VideoDirectorReferenceStrip node={selectedNode} /> : null}
+            {hasDirectorReference ? <VideoDirectorReferenceStrip node={selectedNode} /> : null}
           </div>
         ) : null}
 
@@ -1533,7 +1503,7 @@ function WorkflowInspectorDock({
         ) : (
           <>
             <button className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-lg bg-zinc-950 px-4 text-sm font-black text-white shadow-sm transition hover:bg-zinc-800" onClick={onGenerateCandidates}>
-              <Sparkles className="size-4" /> {directorReferenceCount > 0 ? "带 3D 参考生成" : selectedNode.kind === "video" ? "生成" : "生成候选"}
+              <Sparkles className="size-4" /> {hasDirectorReference ? "带 3D 参考生成" : selectedNode.kind === "video" ? "生成" : "生成候选"}
             </button>
             <button className="grid size-9 shrink-0 place-items-center rounded-lg border border-zinc-200 text-zinc-700 transition hover:bg-zinc-100" onClick={onQuickAccept} aria-label="快速采用">
               <MoveRight className="size-4" />
@@ -1555,6 +1525,7 @@ function DirectorDeskHost({
   onReady,
   onClose,
   onCaptures,
+  onReferenceVideo,
   onPanoramaRemoved,
 }: {
   nodeId: WorkflowNodeId;
@@ -1564,6 +1535,7 @@ function DirectorDeskHost({
   onReady: () => void;
   onClose: () => void;
   onCaptures: (captures: DirectorDeskCapture[]) => void;
+  onReferenceVideo: (video: DirectorDeskReferenceVideo) => void;
   onPanoramaRemoved: () => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
@@ -1571,7 +1543,7 @@ function DirectorDeskHost({
 
   useEffect(() => {
     function handleMessage(event: MessageEvent) {
-      if (event.origin !== window.location.origin) return;
+      if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
 
       if (event.data?.type === "storyai:director-desk-ready") {
         onReady();
@@ -1599,12 +1571,33 @@ function DirectorDeskHost({
           .filter((capture: DirectorDeskCapture) => capture.dataUrl.startsWith("data:image/"));
 
         onCaptures(nextCaptures);
+        return;
+      }
+
+      if (event.data?.type === "storyai:director-desk-reference-video-sent") {
+        const payload = event.data.payload ?? {};
+        const blob = payload.video;
+        if (!(blob instanceof Blob) || !blob.type.startsWith("video/") || blob.size === 0) return;
+        const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+        const cameraPath = Array.isArray(payload.cameraPath) ? payload.cameraPath : [];
+        onReferenceVideo({
+          blob,
+          url: URL.createObjectURL(blob),
+          fileName: typeof payload.fileName === "string" ? payload.fileName : "director-reference.webm",
+          mimeType: blob.type,
+          durationMs: number(payload.durationMs),
+          fps: number(payload.fps),
+          width: number(payload.width),
+          height: number(payload.height),
+          cameraPath,
+          availableInSession: true,
+        });
       }
     }
 
     window.addEventListener("message", handleMessage);
     return () => window.removeEventListener("message", handleMessage);
-  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onReady]);
+  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onReady, onReferenceVideo]);
 
   function sendSession() {
     sendDirectorDeskContext(iframeRef.current, nodeId, context);
@@ -1716,17 +1709,22 @@ function DirectorNodeHandoff({
 function VideoDirectorReferenceStrip({ node }: { node: WorkflowNode }) {
   const files = Array.isArray(node.config.directorReferenceFrames) ? node.config.directorReferenceFrames : [];
   const source = typeof node.config.directorReferenceSource === "string" ? node.config.directorReferenceSource : "3D导演台";
+  const video = node.directorReferenceVideo;
 
   return (
     <div className="mx-5 mb-4 rounded-[20px] border border-violet-100 bg-violet-50/70 p-3">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <div className="text-xs font-black text-violet-950">3D 参考帧</div>
+          <div className="text-xs font-black text-violet-950">{video ? "3D 运镜参考" : "3D 参考帧"}</div>
           <p className="mt-1 text-xs leading-5 text-violet-700">
-            来自 {source} · {files.length} 张 · 将作为视频生成参考输入
+            {video
+              ? `${Math.round(video.durationMs / 100) / 10}s · ${video.width}×${video.height} · ${video.cameraPath.length} 个机位`
+              : `来自 ${source} · ${files.length} 张`}
           </p>
         </div>
-        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black text-violet-700">已接入</span>
+        <span className="rounded-full bg-white px-2.5 py-1 text-xs font-black text-violet-700">
+          {video?.availableInSession ? "当前会话可用" : video ? "需重新导出" : "已接入"}
+        </span>
       </div>
       <div className="mt-3 flex gap-2 overflow-hidden">
         {node.preview.assets?.slice(0, 6).map((src, index) => (
@@ -1761,11 +1759,15 @@ function getInspectorParams(
   }
 
   if (node.kind === "director") {
-    params.push({ label: "参考帧", value: String(node.config.captureCount ?? 0) });
+    if (!params.some((param) => param.label === "参考帧")) {
+      params.push({ label: "参考帧", value: String(node.config.captureCount ?? 0) });
+    }
   }
 
   if (node.kind === "video") {
-    params.push({ label: "3D 参考", value: String(node.config.directorReferenceCount ?? 0) });
+    if (!params.some((param) => param.label === "3D 参考")) {
+      params.push({ label: "3D 参考", value: String(node.config.directorReferenceCount ?? 0) });
+    }
   }
 
   return params.slice(0, 6);

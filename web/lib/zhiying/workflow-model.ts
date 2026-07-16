@@ -46,6 +46,17 @@ export interface WorkflowPreview {
   scores?: WorkflowMetric[];
 }
 
+export interface DirectorReferenceVideoMeta {
+  fileName: string;
+  mimeType: string;
+  durationMs: number;
+  fps: number;
+  width: number;
+  height: number;
+  cameraPath: Array<{ fov: number; position: number[]; target: number[] }>;
+  availableInSession: boolean;
+}
+
 export interface WorkflowNode {
   id: WorkflowNodeId;
   kind: WorkflowNodeKind;
@@ -61,6 +72,7 @@ export interface WorkflowNode {
   status: WorkflowNodeStatus;
   visible?: boolean;
   config: Record<string, string | number | boolean | string[]>;
+  directorReferenceVideo?: DirectorReferenceVideoMeta;
 }
 
 export interface WorkflowEdge {
@@ -400,7 +412,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
 }
 
 export function serializeWorkflow(workflow: WorkflowDocument) {
-  return JSON.stringify(workflow, null, 2);
+  return JSON.stringify(workflow, (key, value) => key === "availableInSession" ? false : value, 2);
 }
 
 export function parseWorkflow(rawValue: string | null): WorkflowDocument | null {
