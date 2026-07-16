@@ -15,6 +15,7 @@ import {
   ImageIcon,
   Layers3,
   Library,
+  LogIn,
   PenLine,
   Plus,
   Ratio,
@@ -107,6 +108,9 @@ export function XyqHome() {
             <button className="grid size-10 place-items-center rounded-full border border-[#e8dfd3] bg-white/76 text-zinc-800 shadow-sm backdrop-blur transition hover:bg-white">
               <Bell className="size-4" />
             </button>
+            <Link href="/login?returnTo=%2Fcreate" aria-label="登录" className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e8dfd3] bg-white/76 px-3 text-sm font-black text-zinc-800 shadow-sm backdrop-blur transition hover:bg-white md:px-4">
+              <LogIn className="size-4" /> 登录
+            </Link>
             <Link href={createHref} className="inline-flex h-10 items-center gap-2 rounded-full bg-[#1d2024] px-5 text-sm font-black text-white shadow-[0_12px_28px_rgba(15,23,42,0.20)] transition hover:-translate-y-0.5 hover:bg-[#111317]">
               进入画布 <ChevronRight className="size-4" />
             </Link>

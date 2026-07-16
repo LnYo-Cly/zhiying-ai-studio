@@ -159,3 +159,35 @@
     @apply font-sans;
   }
 }
+
+.auth-input {
+  width: 100%;
+  min-width: 0;
+  height: 3rem;
+  border: 1px solid #dedbd5;
+  border-radius: 0.625rem;
+  background: #fff;
+  padding: 0 0.875rem;
+  color: #202328;
+  font-size: 0.9375rem;
+  outline: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
+}
+
+.auth-input::placeholder {
+  color: #a0a3a7;
+}
+
+.auth-input:hover {
+  border-color: #c9c6c0;
+}
+
+.auth-input:focus {
+  border-color: #1f9ca0;
+  box-shadow: 0 0 0 3px rgba(31, 156, 160, 0.12);
+}
+
+.auth-input[aria-invalid="true"] {
+  border-color: #d9776d;
+  box-shadow: 0 0 0 3px rgba(217, 119, 109, 0.1);
+}
