@@ -1275,29 +1275,29 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={fitCanvas} aria-label="适配画布" title="适配视图"><Maximize2 className="size-4" /></button>
               </div>
               {showStatusLine ? <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div> : null}
+              {!menuOpen ? (
+                <WorkflowInspectorDock
+                  workflow={workflow}
+                  selectedNode={selectedNode}
+                  selectedEdge={selectedEdge}
+                  selectedConnections={selectedConnections}
+                  workflowJson={workflowJson}
+                  workflowJsonOpen={workflowJsonOpen}
+                  inspectorTab={inspectorTab}
+                  onChangeTab={(tab) => setInspectorTab(tab)}
+                  onToggleJson={() => setWorkflowJsonOpen((current) => !current)}
+                  onCopyJson={copyWorkflowJson}
+                  onClearSelection={clearWorkspaceSelection}
+                  onDeleteSelection={deleteSelection}
+                  onReconnectSelectedEdge={toggleReconnectSelectedEdge}
+                  onGenerateCandidates={triggerMockGenerateCandidates}
+                  onQuickAccept={triggerMockQuickAccept}
+                  onOpenDirector={openDirectorDesk}
+                  getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
+                  statusLine={statusLine}
+                />
+              ) : null}
             </div>
-            {!menuOpen ? (
-              <WorkflowInspectorDock
-                workflow={workflow}
-                selectedNode={selectedNode}
-                selectedEdge={selectedEdge}
-                selectedConnections={selectedConnections}
-                workflowJson={workflowJson}
-                workflowJsonOpen={workflowJsonOpen}
-                inspectorTab={inspectorTab}
-                onChangeTab={(tab) => setInspectorTab(tab)}
-                onToggleJson={() => setWorkflowJsonOpen((current) => !current)}
-                onCopyJson={copyWorkflowJson}
-                onClearSelection={clearWorkspaceSelection}
-                onDeleteSelection={deleteSelection}
-                onReconnectSelectedEdge={toggleReconnectSelectedEdge}
-                onGenerateCandidates={triggerMockGenerateCandidates}
-                onQuickAccept={triggerMockQuickAccept}
-                onOpenDirector={openDirectorDesk}
-                getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
-                statusLine={statusLine}
-              />
-            ) : null}
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />
       </section>
