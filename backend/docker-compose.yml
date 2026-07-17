@@ -1,0 +1,14 @@
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: zhiying
+      POSTGRES_USER: zhiying
+      POSTGRES_PASSWORD: zhiying_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - zhiying-postgres-data:/var/lib/postgresql/data
+
+volumes:
+  zhiying-postgres-data:

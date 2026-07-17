@@ -1,0 +1,87 @@
+package io.github.lnyocly.zhiying.generation.application;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lnyocly.zhiying.common.api.GenerationProblem;
+import io.github.lnyocly.zhiying.generation.api.GenerationRequest;
+import io.github.lnyocly.zhiying.generation.api.GenerationTaskResponse;
+import io.github.lnyocly.zhiying.generation.persistence.InMemoryGenerationTaskRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class GenerationTaskServiceTest {
+
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private GenerationTaskService service;
+
+    @BeforeEach
+    void setUp() {
+        service = new GenerationTaskService(new InMemoryGenerationTaskRepository(), objectMapper);
+    }
+
+    @Test
+    void createsQueuedTaskAndReadsItBack() {
+        GenerationTaskResponse created = service.create(request("shot_01", "回头"), "idem-01");
+
+        assertEquals("generation-task.v1", created.schemaVersion());
+        assertEquals("queued", created.status().value());
+        assertEquals(created.taskId(), service.get(created.taskId()).taskId());
+    }
+
+    @Test
+    void replaysEquivalentIdempotentRequest() {
+        GenerationRequest request = request("shot_01", "回头");
+
+        GenerationTaskResponse first = service.create(request, "idem-01");
+        GenerationTaskResponse replay = service.create(request, "idem-01");
+
+        assertEquals(first.taskId(), replay.taskId());
+    }
+
+    @Test
+    void rejectsIdempotencyKeyReuseForDifferentRequest() {
+        service.create(request("shot_01", "回头"), "idem-01");
+
+        GenerationProblem problem = assertThrows(
+                GenerationProblem.class,
+                () -> service.create(request("shot_01", "向前走"), "idem-01")
+        );
+
+        assertEquals("generation_idempotency_conflict", problem.code());
+    }
+
+    @Test
+    void rejectsUnresolvedReferencesBeforeProviderBoundary() {
+        GenerationRequest request = request("shot_01", "回头");
+        ((ArrayNode) request.referencePackage().get("missingReferenceIds")).add("ref_missing");
+
+        GenerationProblem problem = assertThrows(GenerationProblem.class, () -> service.create(request, "idem-01"));
+
+        assertEquals("generation_invalid_reference", problem.code());
+    }
+
+    @Test
+    void returnsNotFoundForUnknownTask() {
+        GenerationProblem problem = assertThrows(GenerationProblem.class, () -> service.get("gen_missing"));
+
+        assertEquals("generation_task_not_found", problem.code());
+    }
+
+    private GenerationRequest request(String shotId, String prompt) {
+        ObjectNode referencePackage = objectMapper.createObjectNode();
+        ObjectNode shot = referencePackage.putObject("shot");
+        shot.put("id", shotId);
+        shot.put("prompt", prompt);
+        shot.put("targetSeconds", 5);
+        referencePackage.putArray("characters");
+        referencePackage.putObject("scene");
+        referencePackage.putArray("looseReferences");
+        referencePackage.putObject("continuity");
+        referencePackage.putArray("missingReferenceIds");
+        return new GenerationRequest("generation-request.v1", "project_demo", "idem-01", "seedance", 3, referencePackage);
+    }
+}

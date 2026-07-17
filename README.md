@@ -17,7 +17,7 @@ zhiying/
 │   ├── 30-roadmap/             decision-log + m1 里程碑
 │   └── 90-evidence/            竞品 / 模型能力 / 生产耗时模型
 ├── web/                    前端 Next.js + shadcn/ui
-└── backend/                (待建)Java 17 + Spring Boot 3 + ai4j
+└── backend/                Java 17 + Spring Boot 3 + PostgreSQL/Flyway + MyBatis-Plus + ai4j
 ```
 
 ## 快速跑前端
@@ -26,10 +26,17 @@ cd web
 npm run dev      # http://localhost:3000
 ```
 
+## 快速跑后端
+```powershell
+cd backend
+mvn test
+mvn spring-boot:run
+```
+
 ## 技术栈
 - 后端:Java 17 + Maven + Spring Boot 3 + [ai4j](https://github.com/LnYo-Cly/ai4j)(`io.github.lnyo-cly:ai4j`)
 - 前端:Next.js + TypeScript + Tailwind v4 + shadcn/ui
-- 视频生成:chatfire(OpenAI 兼容 `/v1/videos`,模型 `doubao-seedance-1-0-pro-fast_480p`)
+- 视频生成:由 ai4j VideoService 统一接入 provider；Chatfire/OpenAI 兼容 `/v1/videos` 只是 ai4j 的配置端点
 
 ## 配置
 复制 `.env.example` 为 `.env` 填 chatfire key(`.env` 已 gitignore,不会提交)。

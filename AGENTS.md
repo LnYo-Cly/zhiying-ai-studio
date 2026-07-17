@@ -6,7 +6,7 @@
 
 - **项目名**：知影（zhiying）
 - **定位**：中立 AI 影视 / 短剧 / 漫剧创作工作台；资产驱动生成，不自研生成模型。
-- **仓库形态**：单仓早期项目；当前有 `web/`，`backend/` 规划中未创建。
+- **仓库形态**：单仓早期项目；当前有 `web/` 和后端骨架 `backend/`。
 - **默认分支**：`master`
 - **当前里程碑**：`m1-consistency-slice`，跑通角色卡/场景卡注入、Seedance + Kling 适配、首尾帧链接、快选 UX。
 - **交付模型**：`solo-orchestrator`，暂不启用 module-parallel / subagent-worker。
@@ -68,4 +68,4 @@
 ## 当前残余
 
 - CI / PR template / branch protection 尚未配置：单人早期项目暂不加，首个可合并业务切片前再补。
-- 后端 `backend/` 尚未创建：不要预建空 Spring Boot 工程，等 G1/G2 任务需要服务端持久化和代理调用时再建。
+- 后端 `backend/` 已有服务骨架：当前是 API、迁移和适配器边界，真实 PostgreSQL 持久化和 ai4j provider 调度仍由后续 G1/G2 任务接入。

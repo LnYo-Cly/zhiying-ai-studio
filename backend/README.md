@@ -1,0 +1,55 @@
+# 知影后端
+
+这是知影后端的第一版服务骨架，目标是给 `/canvas` 的工作流提供稳定的生成任务边界。当前实现先完成契约、校验、幂等、错误包络、迁移和适配器端口；真实模型调用在用户提供最终本地安装的 ai4j 版本后接入。
+
+## 技术选型
+
+| 层 | 版本/选型 | 决策依据 |
+| --- | --- | --- |
+| Java | 17 | 仓库 D-014 已锁定；本机实测为 JDK 17.0.9，Spring Boot 3 的最低运行线也覆盖该版本。 |
+| 构建 | Maven 3.9.x | D-014 已锁定；本机实测 Maven 3.9.5，和 ai4j 的 Maven 发布方式一致。 |
+| Web | Spring Boot 3.5.3 | 继续沿用 D-014 的 Boot 3 边界，避免在当前业务切片引入 Boot 4 迁移面。3.5.3 是本任务采用的稳定 3.x 基线，不把 starter 的旧构建基线误当成消费方限制。 |
+| 数据库 | PostgreSQL | 角色/场景/分镜/任务有强关系，同时需要 JSONB、事务、幂等约束和后续 pgvector；不引入 MySQL 双主库。 |
+| 迁移 | Flyway（由 Boot BOM 管理） | SQL 迁移进入 Git，冷启动和环境升级可重复；PostgreSQL 适配使用 `flyway-database-postgresql`。 |
+| 数据访问 | MyBatis-Plus 3.5.17 | 它是 MyBatis 增强层，不隐藏 SQL；适合任务状态锁、幂等 UPSERT、PostgreSQL JSONB 和后续复杂查询。版本取当前 Maven Central 可解析的 3.5.x 发布线。 |
+| AI SDK | `io.github.lnyo-cly:ai4j-spring-boot-starter` | 用户自有并持续维护的 first-party SDK；Chat/Image/RAG/Agent/Video 都经 ai4j，不在知影业务层直连 provider。 |
+| HTTP/Provider | ai4j 内部实现 | 知影不再用业务层 `WebClient` 直调 Chatfire/官方模型；adapter 只翻译规范包并调用 ai4j VideoService。 |
+| 观测 | Spring Boot Actuator | 提供最小健康检查和后续部署探针，不提前引入完整观测平台。 |
+
+## starter 的 Boot 2/3 兼容事实
+
+ai4j starter 的 POM 构建依赖仍显示 Spring Boot 2.3.12，但这只是 starter 自身的构建基线。当前本地源码同时提供：
+
+- `src/main/resources/META-INF/spring.factories`：Boot 2 自动配置入口。
+- `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`：Boot 3 自动配置入口。
+
+因此知影后端继续采用 Spring Boot 3。最终接入时只需用用户最后本地安装的 ai4j 版本验证一次真实启动和 starter 自动配置。
+
+## 运行
+
+先准备 PostgreSQL（默认 `localhost:5432/zhiying`），或复制 `.env.example` 为 `.env` 并改成本机配置：
+
+```powershell
+cd backend
+mvn spring-boot:run
+```
+
+健康检查：
+
+```text
+GET http://localhost:8080/actuator/health
+```
+
+启用最终本地 ai4j 版本：
+
+```powershell
+mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
+```
+
+## 当前 API 骨架
+
+- `POST /api/v1/generation-tasks`：校验 `generation-request.v1`，创建 `queued` 任务并返回 `202`。
+- `GET /api/v1/generation-tasks/{taskId}`：读取 `generation-task.v1`。
+- `Idempotency-Key` 若提供，必须和请求体中的 `idempotencyKey` 一致；相同项目和 key 的等价请求复用任务，不同请求返回 `409`。
+
+当前仓储是内存实现，目的是让 HTTP 契约在没有本地数据库时可单元测试；`V1__create_generation_task.sql` 已准备 PostgreSQL 表结构，MyBatis-Plus 持久化和 ai4j provider 调度属于下一条实现任务。
