@@ -34,7 +34,7 @@ ADR > Decision Log【硬】 > Contract(20) > Foundation 正文(10)
 |---|---|---|
 | 00 goal-boundary | ✅ 全节已定 | Done 时间:v1 ~3-4h(注入驱动),v1.5 打分补回 ~2h;待实测校准 |
 | 10 foundation | ✅ 核心齐 | domain-model + architecture(管线/适配器/拆镜/回写)已落;打分移 v1.5;路由/适配器契约待 contracts |
-| 20 contracts | ⬜ 未开始 | 适配器契约待写 |
+| 20 contracts | 🟡 进行中 | `data-contract.md`、`interface-contract.md` 已定义；待后端实现与 gate |
 | 30 roadmap | 🟡 进行中 | decision-log D-001~D-013(含 D-013 修订)+ **m1 一致性垂直切片** 里程碑已建 |
 | 40 task-packets | ⬜ 未开始 | m1 任务包(G1/G2)待开 |
 | 90 evidence | ✅ 已起 | competitors / ai-stack-capabilities / production-time-model |

@@ -66,7 +66,7 @@ ADR > Decision Log【硬】 > Contract(20) > Foundation 正文(10)
 | **ai4j 暂无 video service** —— TODO:用户日后在 ai4j SDK 实现 `/v1/videos`,再让 Seedance 适配器从 chatfire 直连切到 ai4j 调用 | 🟡 当前 Seedance 适配器走 chatfire 直连 HTTP | 用户 | 日后 |
 | 一致性打分方案 | ⏸️ 移 v1.5,gated on v1 崩脸率数据 | | v1.5 |
 | 模型路由规则(哪类镜选哪个模型) | 🟡 待定 | | contracts |
-| 适配器接口契约(规范资产 → 各模型 API) | 🟡 进 contracts(20) | 我 | contracts |
+| 适配器接口契约(规范资产 → 各模型 API) | ✅ v1 契约已定义，待实现 | 我 | `20-contracts/interface-contract.md` |
 | 世界书切片检索(RAG)策略 | 🟡 草案已起,细节随实现 | | 实现 |
 | Stop 的 M 值(重抽几次交人) | ⏸️ v1 靠人选 / 重抽;M 随 v1.5 打分定 | | v1.5 |
 | 影视形态是否做 | ⬜ v1 后 | | v1 后 |
