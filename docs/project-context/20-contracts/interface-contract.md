@@ -7,7 +7,8 @@
 ## Core Adapter Boundary
 
 The core service owns validation, idempotency, task state, persistence, polling schedule, and
-normalized results. A provider adapter owns only translation and provider I/O.
+normalized results. A video adapter owns only translation to `ai4j VideoService` requests and
+normalization of `ai4j` results. Provider HTTP is an ai4j concern.
 
 ```java
 interface VideoGenerationAdapter {
@@ -19,13 +20,24 @@ interface VideoGenerationAdapter {
 }
 ```
 
+## ai4j Service Boundary
+
+All model capabilities used by Zhiying, including video, are called through the user's
+first-party `ai4j` SDK. Chatfire and official model endpoints are configured providers inside
+ai4j, not dependencies of the Zhiying business layer.
+
+The `VideoGenerationAdapter` may select a model and translate the canonical reference package,
+but it must call `ai4j VideoService` rather than `WebClient`, Chatfire, or an official provider
+endpoint directly. This keeps provider changes inside ai4j and lets the generation contract remain
+model-neutral.
+
 The exact Java package and reactive/imperative implementation are implementation choices. The
 observable rules above are not optional.
 
 ### Adapter responsibilities
 
-- Translate the canonical `GenerationReferencePackage` into the provider's private payload.
-- Resolve or upload approved reference URIs through the storage resolver.
+- Translate the canonical `GenerationReferencePackage` into an `ai4j VideoService` request.
+- Resolve or upload approved reference URIs through the storage resolver used by ai4j.
 - Submit one provider task per normalized generation task.
 - Poll provider status and map it to `queued`, `submitted`, `running`, `succeeded`, `failed`, or
   `cancelled`.
@@ -106,8 +118,8 @@ The frontend may poll this endpoint. The backend owns provider polling and may e
 
 | Core operation | Adapter operation | Core output |
 | --- | --- | --- |
-| create generation task | `submit` | `submitted` + opaque provider task ID |
-| refresh task | `poll` | normalized status and provider candidates |
+| create generation task | `submit` -> `ai4j VideoService` | `submitted` + opaque provider task ID |
+| refresh task | `poll` -> `ai4j VideoService` | normalized status and provider candidates |
 | finalize candidate | `normalizeCandidate` | storage URIs and duration metadata |
 | provider rejection | adapter error mapping | stable error code + retryability |
 
@@ -116,7 +128,7 @@ Seedance and Kling are separate adapters. Adding either adapter must not modify
 
 ## Security and Failure Rules
 
-- Provider credentials exist only in server configuration/environment.
+- Provider credentials exist only in ai4j/server configuration/environment.
 - The browser never calls a provider endpoint directly.
 - Arbitrary remote reference URLs are rejected unless the storage resolver allowlists them.
 - Provider timeouts, rate limits, and transient 5xx errors are retryable; malformed references,
@@ -130,7 +142,7 @@ Seedance and Kling are separate adapters. Adding either adapter must not modify
 This contract is ready for implementation when a reviewer can verify that:
 
 1. one canonical reference package enters the service unchanged;
-2. adapter selection is model-based and private provider fields stay inside the adapter;
+2. adapter selection is model-based and private provider fields stay inside the adapter/ai4j boundary;
 3. create/read task endpoints expose only normalized shapes;
 4. duplicate idempotent submissions do not create duplicate provider tasks;
 5. every provider failure maps to a stable error code and bounded task state.

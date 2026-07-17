@@ -17,8 +17,9 @@ The canonical input is `GenerationReferencePackage`, containing:
 - optional loose references and continuity frames;
 - unresolved reference IDs.
 
-Provider-specific request fields belong inside an adapter implementation and never in this
-contract.
+Provider-specific request fields belong behind the adapter and `ai4j` service boundary and never
+in this contract. The adapter maps the canonical package to an `ai4j VideoService` request;
+`ai4j` owns provider-specific HTTP and credentials.
 
 ## Generation Request
 
