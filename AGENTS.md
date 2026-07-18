@@ -10,7 +10,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 - 定位：中立 AI 影视 / 短剧 / 漫剧创作工作台；资产驱动生成，不自研生成模型。
 - 仓库形态：单仓早期项目；当前有 web/ 和后端骨架 backend/。
 - 默认分支：master
-- 当前里程碑：M1 一致性垂直切片；人读概览见 harness/milestones/m1-consistency-slice.md，真实推进以 HA task/milestone 投影为准。
+- 当前推进：G0 非 AI 后端基础阶段（账号、项目、资产沉淀、灰度/监控/应急）；M1 一致性垂直切片仍是产品生成链路里程碑。人读概览见 harness/milestones/g0-backend-foundation.md 和 harness/milestones/m1-consistency-slice.md，真实推进以 HA task/milestone 投影为准。
 - 交付模型：solo-orchestrator，暂不启用 module-parallel / subagent-worker。
 
 ## 不可违反的规则
@@ -36,7 +36,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 | 画布 / Agent 工作区 | harness/context/product/canvas-agent-workspace.md、web/AGENTS.md |
 | 架构 / 管线 / 适配器 | harness/context/architecture/zhiying-architecture.md |
 | API / 数据 / 适配器契约 | harness/standards/contracts/ |
-| 当前里程碑 | harness/milestones/m1-consistency-slice.md + HA task list/tree |
+| 当前里程碑 | harness/milestones/g0-backend-foundation.md、harness/milestones/m1-consistency-slice.md + HA task list/tree |
 | 决策追溯 | ha decision list/show；历史快照见 harness/context/product/legacy-decision-log.md |
 | 竞品 / 模型能力 / 生产耗时证据 | harness/context/research/ |
 | 外部集成 / Chatfire / Seedance / Kling / ai4j | harness/context/integrations/zhiying-integrations.md、harness/standards/contracts/ |
@@ -81,5 +81,5 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 ## 当前残余
 
 - CI / PR template / branch protection 尚未配置：单人早期项目暂不加，首个可合并业务切片前再补。
-- 后端 backend/ 已有服务骨架：当前是 API、迁移和适配器边界，真实 PostgreSQL 持久化、登录注册、资产沉淀和 ai4j provider 调度由后续 HA milestone/task 接入。
+- 后端 backend/ 已有服务骨架；G0 正在推进登录注册、真实 PostgreSQL 持久化、项目/资产沉淀、灰度/监控/应急。ai4j provider 调度仍由后续 M1/G2 接入。
 - harness/context/product/legacy-decision-log.md 是历史快照；新承重决策必须走 HA decision。
