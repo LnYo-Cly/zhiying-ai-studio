@@ -18,7 +18,7 @@
 3. 模型中立是底线：不要把核心流程写死到单一模型；v1 只允许为了验证接 Seedance + Kling 两个适配器。
 4. 不提交 `.env`、API Key、Token、私有素材、生成产物或客户数据。
 5. 前端改动必须先读 `web/AGENTS.md`；Next.js 版本较新，必要时查 `web/node_modules/next/dist/docs/`。
-6. 非平凡任务使用 `ha task create` 创建/推进任务；简单修文档可直接改，但最终要留下命令或文件证据。最新 HA 默认走 local daemon，日常不要设置 `HARNESS_DAEMON_MODE=direct`。
+6. 非平凡任务使用 `ha task create` 创建/推进任务；简单修文档可直接改，但最终要留下命令或文件证据。最新 HA 默认走 local daemon，已初始化项目不要重复 `ha init`，日常不要设置 `HARNESS_DAEMON_MODE=direct`；多仓/切仓先用 `ha daemon repo register --repo-id <id> --root <path>` 明确路由。
 7. 改 API / 外部模型接入时，同步更新 `docs/project-context/90-evidence/integrations.md`；若后续重建 `harness/context/integrations/`，再维护对应执行契约摘要。
 8. 声称完成前至少跑一个相关检查；现在最小 gate 是 `npm run build --prefix web`。
 9. 分支名使用 `<type>/YYYY-MM-DD-明确目的`，例如 `feature/2026-07-12-canvas-alignment`、`fix/2026-07-12-mobile-menu-overlap`；目的使用简短 ASCII kebab-case。
@@ -44,7 +44,7 @@
 2. 读上表最少文件；不要全量加载 `docs/` 和 `node_modules/`。
 3. 找已有组件/工具，优先复用；不要新增依赖，除非现有依赖做不到。
 4. 实现时保持适配器边界：核心资产模型不认识某家 API 的私有字段。
-5. 用 daemon-backed `ha task progress append` 写入关键进展和验证证据。Windows 本地 CLI 写入前设置 `HARNESS_ACTOR=agent:codex`、`HARNESS_GIT_AUTHOR_NAME=LnYo-Cly`、`HARNESS_GIT_AUTHOR_EMAIL=lnyocly@gmail.com`。若出现 `credential_unknown` / `journal_unavailable`，先查 `ha daemon status --json`、`harness/people.yaml` 和 repo registry；只有恢复场景才临时使用 `HARNESS_DAEMON_MODE=direct` + `HARNESS_DIRECT_WRITE_REASON=recovery`。
+5. 用 daemon-backed `ha task progress append` 写入关键进展和验证证据。Windows 本地 CLI 写入前设置 `HARNESS_ACTOR=agent:codex`、`HARNESS_GIT_AUTHOR_NAME=LnYo-Cly`、`HARNESS_GIT_AUTHOR_EMAIL=lnyocly@gmail.com`。`ha task claim --execution --json` 返回的 lease token 只用于本次 release/transition 命令，禁止写进仓库、文档或日志摘要。若出现 `credential_unknown` / `journal_unavailable`，先查 `ha daemon status --json`、`harness/people.yaml` 和 repo registry；只有恢复场景才临时使用 `HARNESS_DAEMON_MODE=direct` + `HARNESS_DIRECT_WRITE_REASON=recovery`。
 6. 收口时说明：改了哪些文件、验证命令、残余风险。
 
 ## 本地命令
