@@ -7,6 +7,18 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/zhiying}
     username: ${SPRING_DATASOURCE_USERNAME:zhiying}
     password: ${SPRING_DATASOURCE_PASSWORD:zhiying_dev}
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      database: ${SPRING_DATA_REDIS_DATABASE:0}
+      password: ${SPRING_DATA_REDIS_PASSWORD:}
+      timeout: ${SPRING_DATA_REDIS_TIMEOUT:1s}
+      lettuce:
+        pool:
+          max-active: ${SPRING_DATA_REDIS_POOL_MAX_ACTIVE:16}
+          max-idle: ${SPRING_DATA_REDIS_POOL_MAX_IDLE:8}
+          min-idle: ${SPRING_DATA_REDIS_POOL_MIN_IDLE:0}
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -19,6 +31,22 @@ spring:
 mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
+
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  timeout: ${ZY_AUTH_ACCESS_TIMEOUT_SECONDS:900}
+  active-timeout: -1
+  is-concurrent: true
+  is-share: false
+  token-style: random-64
+  is-log: false
+
+zhiying:
+  auth:
+    refresh-timeout-seconds: ${ZY_AUTH_REFRESH_TIMEOUT_SECONDS:604800}
+  registration:
+    enabled: ${ZY_REGISTRATION_ENABLED:true}
 
 management:
   endpoints:

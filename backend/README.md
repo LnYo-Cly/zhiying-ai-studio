@@ -12,6 +12,8 @@
 | 数据库 | PostgreSQL | 角色/场景/分镜/任务有强关系，同时需要 JSONB、事务、幂等约束和后续 pgvector；不引入 MySQL 双主库。 |
 | 迁移 | Flyway（由 Boot BOM 管理） | SQL 迁移进入 Git，冷启动和环境升级可重复；PostgreSQL 适配使用 `flyway-database-postgresql`。 |
 | 数据访问 | MyBatis-Plus 3.5.17 | 它是 MyBatis 增强层，不隐藏 SQL；适合任务状态锁、幂等 UPSERT、PostgreSQL JSONB 和后续复杂查询。版本取当前 Maven Central 可解析的 3.5.x 发布线。 |
+| 登录态 | Sa-Token 1.44.0 + Redis | 轻量登录态；`sa-token-redis-template` 传递引入 Spring Data Redis，后续业务仍可正常注入 `StringRedisTemplate` / `RedisTemplate`。 |
+| 密码哈希 | Spring Security Crypto BCrypt | 只用 crypto 包，不引入完整 Spring Security / OAuth2 / JWT。 |
 | AI SDK | `io.github.lnyo-cly:ai4j-spring-boot-starter` | 用户自有并持续维护的 first-party SDK；Chat/Image/RAG/Agent/Video 都经 ai4j，不在知影业务层直连 provider。 |
 | HTTP/Provider | ai4j 内部实现 | 知影不再用业务层 `WebClient` 直调 Chatfire/官方模型；adapter 只翻译规范包并调用 ai4j VideoService。 |
 | 观测 | Spring Boot Actuator | 提供最小健康检查和后续部署探针，不提前引入完整观测平台。 |
@@ -27,7 +29,7 @@ ai4j starter 的 POM 构建依赖仍显示 Spring Boot 2.3.12，但这只是 sta
 
 ## 运行
 
-先准备 PostgreSQL（默认 `localhost:5432/zhiying`），或复制 `.env.example` 为 `.env` 并改成本机配置：
+先准备 PostgreSQL（默认 `localhost:5432/zhiying`）和 Redis（默认 `localhost:6379`），或复制 `.env.example` 为 `.env` 并改成本机配置：
 
 ```powershell
 cd backend
@@ -48,6 +50,11 @@ mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 
 ## 当前 API 骨架
 
+- `POST /api/v1/auth/register`：注册并返回 Sa-Token access token + SaTempUtil refresh token。
+- `POST /api/v1/auth/login`：邮箱密码登录。
+- `POST /api/v1/auth/refresh`：用 refresh token 签发新的 access token。
+- `POST /api/v1/auth/logout`：需要 `Authorization: Bearer <accessToken>`；若提交 refresh token，同时删除 refresh token。
+- `GET /api/v1/auth/me`：读取当前用户。
 - `POST /api/v1/generation-tasks`：校验 `generation-request.v1`，创建 `queued` 任务并返回 `202`。
 - `GET /api/v1/generation-tasks/{taskId}`：读取 `generation-task.v1`。
 - `Idempotency-Key` 若提供，必须和请求体中的 `idempotencyKey` 一致；相同项目和 key 的等价请求复用任务，不同请求返回 `409`。

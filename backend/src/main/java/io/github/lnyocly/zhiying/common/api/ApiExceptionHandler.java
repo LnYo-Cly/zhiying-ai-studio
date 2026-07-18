@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.common.api;
 
 import jakarta.servlet.http.HttpServletRequest;
+import cn.dev33.satoken.exception.SaTokenException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -15,12 +16,20 @@ import java.util.stream.Collectors;
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
-    @ExceptionHandler(GenerationProblem.class)
-    public ResponseEntity<ApiErrorEnvelope> handleGenerationProblem(
-            GenerationProblem problem,
+    @ExceptionHandler(ApiProblem.class)
+    public ResponseEntity<ApiErrorEnvelope> handleApiProblem(
+            ApiProblem problem,
             HttpServletRequest request
     ) {
         return response(problem.status(), problem.code(), problem.getMessage(), problem.retryable(), request);
+    }
+
+    @ExceptionHandler(SaTokenException.class)
+    public ResponseEntity<ApiErrorEnvelope> handleSaToken(
+            SaTokenException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.UNAUTHORIZED, "auth_token_invalid", "登录态无效或已过期", false, request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
