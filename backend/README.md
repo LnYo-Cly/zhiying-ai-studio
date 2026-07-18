@@ -14,6 +14,7 @@
 | 数据访问 | MyBatis-Plus 3.5.17 | 它是 MyBatis 增强层，不隐藏 SQL；适合任务状态锁、幂等 UPSERT、PostgreSQL JSONB 和后续复杂查询。版本取当前 Maven Central 可解析的 3.5.x 发布线。 |
 | 登录态 | Sa-Token 1.44.0 + Redis | 轻量登录态；`sa-token-redis-template` 传递引入 Spring Data Redis，后续业务仍可正常注入 `StringRedisTemplate` / `RedisTemplate`。 |
 | 密码哈希 | Spring Security Crypto BCrypt | 只用 crypto 包，不引入完整 Spring Security / OAuth2 / JWT。 |
+| 邮件 | Spring Boot Mail + QQ SMTP | 注册邮箱验证使用 HTML 邮件；SMTP 授权码只放本地 `.env` / 环境变量。 |
 | AI SDK | `io.github.lnyo-cly:ai4j-spring-boot-starter` | 用户自有并持续维护的 first-party SDK；Chat/Image/RAG/Agent/Video 都经 ai4j，不在知影业务层直连 provider。 |
 | HTTP/Provider | ai4j 内部实现 | 知影不再用业务层 `WebClient` 直调 Chatfire/官方模型；adapter 只翻译规范包并调用 ai4j VideoService。 |
 | 观测 | Spring Boot Actuator | 提供最小健康检查和后续部署探针，不提前引入完整观测平台。 |
@@ -50,7 +51,8 @@ mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 
 ## 当前 API 骨架
 
-- `POST /api/v1/auth/register`：注册并返回 Sa-Token access token + SaTempUtil refresh token。
+- `POST /api/v1/auth/register`：创建待验证账号并发送 HTML 验证邮件。
+- `POST /api/v1/auth/verify-email`：验证邮箱 token，激活账号并返回 Sa-Token access token + SaTempUtil refresh token。
 - `POST /api/v1/auth/login`：邮箱密码登录。
 - `POST /api/v1/auth/refresh`：用 refresh token 签发新的 access token。
 - `POST /api/v1/auth/logout`：需要 `Authorization: Bearer <accessToken>`；若提交 refresh token，同时删除 refresh token。

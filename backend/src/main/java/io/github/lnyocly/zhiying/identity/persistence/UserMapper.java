@@ -4,6 +4,9 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.time.Instant;
 
 @Mapper
 public interface UserMapper {
@@ -27,4 +30,12 @@ public interface UserMapper {
             values (#{id}, #{email}, #{emailNormalized}, #{displayName}, #{status}, #{createdAt}, #{updatedAt})
             """)
     int insert(UserEntity user);
+
+    @Update("""
+            update zy_users
+            set status = #{status},
+                updated_at = #{updatedAt}
+            where id = #{id}
+            """)
+    int updateStatus(@Param("id") String id, @Param("status") String status, @Param("updatedAt") Instant updatedAt);
 }

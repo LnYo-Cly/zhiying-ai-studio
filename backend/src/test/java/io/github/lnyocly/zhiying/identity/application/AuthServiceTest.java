@@ -4,8 +4,11 @@ import io.github.lnyocly.zhiying.common.api.ApiProblem;
 import io.github.lnyocly.zhiying.common.security.CurrentUserService;
 import io.github.lnyocly.zhiying.common.security.SessionTokenService;
 import io.github.lnyocly.zhiying.identity.api.AuthSessionResponse;
+import io.github.lnyocly.zhiying.identity.api.EmailVerificationSentResponse;
 import io.github.lnyocly.zhiying.identity.api.LoginRequest;
 import io.github.lnyocly.zhiying.identity.api.RegisterRequest;
+import io.github.lnyocly.zhiying.identity.persistence.EmailVerificationEntity;
+import io.github.lnyocly.zhiying.identity.persistence.EmailVerificationMapper;
 import io.github.lnyocly.zhiying.identity.persistence.UserCredentialEntity;
 import io.github.lnyocly.zhiying.identity.persistence.UserCredentialMapper;
 import io.github.lnyocly.zhiying.identity.persistence.UserEntity;
@@ -15,11 +18,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -27,8 +32,10 @@ class AuthServiceTest {
 
     private final InMemoryUsers users = new InMemoryUsers();
     private final InMemoryCredentials credentials = new InMemoryCredentials();
+    private final InMemoryVerifications verifications = new InMemoryVerifications();
     private final FakeTokens tokens = new FakeTokens();
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
+    private final FakeMailer mailer = new FakeMailer();
     private AuthService service;
 
     @BeforeEach
@@ -36,23 +43,30 @@ class AuthServiceTest {
         service = new AuthService(
                 users,
                 credentials,
+                verifications,
                 new BCryptPasswordEncoder(),
                 tokens,
                 currentUser,
+                mailer,
+                1800,
                 true
         );
     }
 
     @Test
-    void registersUserAndHashesPassword() {
-        AuthSessionResponse response = service.register(register("Creator@Example.com", "知影创作者"));
+    void registersPendingUserAndSendsVerificationEmail() {
+        EmailVerificationSentResponse response = service.register(register("Creator@Example.com", "知影创作者"));
+        UserEntity user = users.findByEmailNormalized("creator@example.com");
 
-        assertEquals("auth-session.v1", response.schemaVersion());
-        assertEquals("Bearer", response.tokenType());
-        assertEquals("知影创作者", response.user().displayName());
-        assertEquals("creator@example.com", users.findById(response.user().userId()).getEmailNormalized());
-        assertNotEquals("minimum-10-chars", credentials.findByUserId(response.user().userId()).getPasswordHash());
-        assertTrue(credentials.findByUserId(response.user().userId()).getPasswordHash().startsWith("$2"));
+        assertEquals("email-verification-sent.v1", response.schemaVersion());
+        assertEquals("Creator@Example.com", response.email());
+        assertEquals(1800, response.expiresInSeconds());
+        assertEquals("pending_email", user.getStatus());
+        assertNotEquals("minimum-10-chars", credentials.findByUserId(user.getId()).getPasswordHash());
+        assertTrue(credentials.findByUserId(user.getId()).getPasswordHash().startsWith("$2"));
+        assertEquals("Creator@Example.com", mailer.lastTo);
+        assertEquals("知影创作者", mailer.lastDisplayName);
+        assertNotNull(mailer.lastToken);
     }
 
     @Test
@@ -67,8 +81,33 @@ class AuthServiceTest {
     }
 
     @Test
+    void rejectsLoginBeforeEmailVerification() {
+        service.register(register("creator@example.com", "A"));
+
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.login(new LoginRequest("creator@example.com", "minimum-10-chars")));
+
+        assertEquals(HttpStatus.FORBIDDEN, problem.status());
+        assertEquals("auth_email_unverified", problem.code());
+    }
+
+    @Test
+    void verifyEmailIssuesSessionAndActivatesUser() {
+        service.register(register("creator@example.com", "A"));
+
+        AuthSessionResponse response = service.verifyEmail(mailer.lastToken);
+
+        assertEquals("auth-session.v1", response.schemaVersion());
+        assertEquals("Bearer", response.tokenType());
+        assertEquals("active", users.findById(response.user().userId()).getStatus());
+        assertNotNull(response.accessToken());
+        assertNotNull(response.refreshToken());
+    }
+
+    @Test
     void rejectsWrongPassword() {
         service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
 
         ApiProblem problem = assertThrows(ApiProblem.class,
                 () -> service.login(new LoginRequest("creator@example.com", "wrong-password")));
@@ -79,30 +118,33 @@ class AuthServiceTest {
 
     @Test
     void refreshIssuesNewAccessToken() {
-        AuthSessionResponse registered = service.register(register("creator@example.com", "A"));
+        service.register(register("creator@example.com", "A"));
+        AuthSessionResponse verified = service.verifyEmail(mailer.lastToken);
 
-        AuthSessionResponse refreshed = service.refresh(registered.refreshToken());
+        AuthSessionResponse refreshed = service.refresh(verified.refreshToken());
 
-        assertEquals(registered.user().userId(), refreshed.user().userId());
-        assertNotEquals(registered.accessToken(), refreshed.accessToken());
+        assertEquals(verified.user().userId(), refreshed.user().userId());
+        assertNotEquals(verified.accessToken(), refreshed.accessToken());
     }
 
     @Test
     void logoutRevokesAccessAndSubmittedRefresh() {
-        AuthSessionResponse registered = service.register(register("creator@example.com", "A"));
+        service.register(register("creator@example.com", "A"));
+        AuthSessionResponse verified = service.verifyEmail(mailer.lastToken);
 
-        service.logout(registered.refreshToken());
+        service.logout(verified.refreshToken());
 
         assertTrue(tokens.loggedOut);
-        assertEquals(registered.refreshToken(), tokens.deletedRefreshToken);
+        assertEquals(verified.refreshToken(), tokens.deletedRefreshToken);
     }
 
     @Test
     void meReturnsCurrentUser() {
-        AuthSessionResponse registered = service.register(register("creator@example.com", "A"));
-        currentUser.userId = registered.user().userId();
+        service.register(register("creator@example.com", "A"));
+        AuthSessionResponse verified = service.verifyEmail(mailer.lastToken);
+        currentUser.userId = verified.user().userId();
 
-        assertEquals(registered.user().userId(), service.me().userId());
+        assertEquals(verified.user().userId(), service.me().userId());
     }
 
     private RegisterRequest register(String email, String displayName) {
@@ -129,6 +171,14 @@ class AuthServiceTest {
             byEmail.put(user.getEmailNormalized(), user);
             return 1;
         }
+
+        @Override
+        public int updateStatus(String id, String status, Instant updatedAt) {
+            UserEntity user = byId.get(id);
+            user.setStatus(status);
+            user.setUpdatedAt(updatedAt);
+            return 1;
+        }
     }
 
     private static class InMemoryCredentials implements UserCredentialMapper {
@@ -142,6 +192,34 @@ class AuthServiceTest {
         @Override
         public int insert(UserCredentialEntity credential) {
             byUserId.put(credential.getUserId(), credential);
+            return 1;
+        }
+    }
+
+    private static class InMemoryVerifications implements EmailVerificationMapper {
+        private final Map<String, EmailVerificationEntity> byHash = new HashMap<>();
+
+        @Override
+        public EmailVerificationEntity findValid(String tokenHash, Instant now) {
+            EmailVerificationEntity verification = byHash.get(tokenHash);
+            if (verification == null || verification.getUsedAt() != null || !verification.getExpiresAt().isAfter(now)) {
+                return null;
+            }
+            return verification;
+        }
+
+        @Override
+        public int insert(EmailVerificationEntity verification) {
+            byHash.put(verification.getTokenHash(), verification);
+            return 1;
+        }
+
+        @Override
+        public int markUsed(String id, Instant usedAt) {
+            byHash.values().stream()
+                    .filter(verification -> verification.getId().equals(id))
+                    .findFirst()
+                    .ifPresent(verification -> verification.setUsedAt(usedAt));
             return 1;
         }
     }
@@ -181,6 +259,23 @@ class AuthServiceTest {
         @Override
         public String userId() {
             return userId;
+        }
+    }
+
+    private static class FakeMailer extends EmailVerificationMailer {
+        private String lastTo;
+        private String lastDisplayName;
+        private String lastToken;
+
+        private FakeMailer() {
+            super(null, "noreply@example.com", "http://localhost/verify?token=%s");
+        }
+
+        @Override
+        public void send(String to, String displayName, String token, long expiresInSeconds) {
+            lastTo = to;
+            lastDisplayName = displayName;
+            lastToken = token;
         }
     }
 }

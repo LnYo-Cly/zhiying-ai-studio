@@ -21,9 +21,14 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public AuthSessionResponse register(@Valid @RequestBody RegisterRequest request) {
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public EmailVerificationSentResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
+    }
+
+    @PostMapping("/verify-email")
+    public AuthSessionResponse verifyEmail(@Valid @RequestBody VerifyEmailRequest request) {
+        return authService.verifyEmail(request.token());
     }
 
     @PostMapping("/login")

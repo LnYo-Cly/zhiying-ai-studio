@@ -19,6 +19,20 @@ spring:
           max-active: ${SPRING_DATA_REDIS_POOL_MAX_ACTIVE:16}
           max-idle: ${SPRING_DATA_REDIS_POOL_MAX_IDLE:8}
           min-idle: ${SPRING_DATA_REDIS_POOL_MIN_IDLE:0}
+  mail:
+    host: ${SPRING_MAIL_HOST:smtp.qq.com}
+    port: ${SPRING_MAIL_PORT:465}
+    username: ${SPRING_MAIL_USERNAME:}
+    password: ${SPRING_MAIL_PASSWORD:}
+    protocol: smtp
+    ssl:
+      enabled: ${SPRING_MAIL_SSL_ENABLED:true}
+    properties:
+      "[mail.smtp.auth]": ${SPRING_MAIL_SMTP_AUTH:true}
+      "[mail.smtp.starttls.enable]": ${SPRING_MAIL_STARTTLS_ENABLE:false}
+      "[mail.smtp.connectiontimeout]": ${SPRING_MAIL_CONNECTION_TIMEOUT:5000}
+      "[mail.smtp.timeout]": ${SPRING_MAIL_TIMEOUT:5000}
+      "[mail.smtp.writetimeout]": ${SPRING_MAIL_WRITE_TIMEOUT:5000}
   flyway:
     enabled: true
     locations: classpath:db/migration
@@ -45,6 +59,9 @@ sa-token:
 zhiying:
   auth:
     refresh-timeout-seconds: ${ZY_AUTH_REFRESH_TIMEOUT_SECONDS:604800}
+    email-verification-timeout-seconds: ${ZY_AUTH_EMAIL_VERIFICATION_TIMEOUT_SECONDS:1800}
+    email-verification-url-template: "${ZY_AUTH_EMAIL_VERIFICATION_URL_TEMPLATE:http://localhost:3000/auth/verify-email?token=%s}"
+    mail-from: ${ZY_AUTH_MAIL_FROM:${SPRING_MAIL_USERNAME:}}
   registration:
     enabled: ${ZY_REGISTRATION_ENABLED:true}
 
