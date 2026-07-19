@@ -8,6 +8,8 @@ import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 
@@ -30,10 +32,12 @@ public class AuditLogService {
         this.meters = meters;
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String actorUserId, String action, String target, String result) {
         record(actorUserId, action, target, result, Map.of());
     }
 
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void record(String actorUserId, String action, String target, String result, Map<String, ?> metadata) {
         meters.counter("zhiying.audit.events", "action", action, "result", result).increment();
         try {
