@@ -63,6 +63,9 @@ public class ApiExceptionHandler {
     ) {
         Object requestAttribute = request.getAttribute(RequestIdFilter.REQUEST_ID_ATTRIBUTE);
         String requestId = requestAttribute == null ? request.getHeader(RequestIdFilter.REQUEST_ID_HEADER) : requestAttribute.toString();
+        if (requestId == null || requestId.isBlank()) {
+            requestId = "req_unknown";
+        }
         return ResponseEntity.status(status)
                 .body(new ApiErrorEnvelope(new ApiError(code, message, retryable, requestId)));
     }

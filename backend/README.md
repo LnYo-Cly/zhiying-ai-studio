@@ -41,7 +41,11 @@ mvn spring-boot:run
 
 ```text
 GET http://localhost:8080/actuator/health
+GET http://localhost:8080/actuator/health/readiness
+GET http://localhost:8080/actuator/metrics
 ```
+
+G0 运维开关默认由环境变量提供，并可由 `zy_feature_flags` 表覆盖：`registration.enabled` / `auth.login.enabled` / `asset.write.enabled` / `generation.api.enabled`。应急步骤见 `backend/RUNBOOK.md`。
 
 启用最终本地 ai4j 版本：
 
@@ -68,7 +72,7 @@ mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 - `PATCH /api/v1/projects/{projectId}/assets/{assetId}`：更新 `name` / `tags` / `status` / `metadata`。
 - `POST /api/v1/projects/{projectId}/assets/{assetId}/files`：上传单个 multipart 文件，`kind` 支持 `original` / `preview` / `other`；文件路径由后端分配，返回 `storage://projects/{projectId}/assets/{assetId}/{kind}/{uuid.ext}`。
 - `DELETE /api/v1/projects/{projectId}/assets/{assetId}`：软删除资产。
-- `POST /api/v1/generation-tasks`：校验 `generation-request.v1`，创建 `queued` 任务并返回 `202`。
+- `POST /api/v1/generation-tasks`：受 `generation.api.enabled` 控制；启用后校验 `generation-request.v1`，创建 `queued` 任务并返回 `202`。
 - `GET /api/v1/generation-tasks/{taskId}`：读取 `generation-task.v1`。
 - `Idempotency-Key` 若提供，必须和请求体中的 `idempotencyKey` 一致；相同项目和 key 的等价请求复用任务，不同请求返回 `409`。
 

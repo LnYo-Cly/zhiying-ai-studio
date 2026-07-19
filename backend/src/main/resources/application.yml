@@ -82,5 +82,9 @@ management:
       probes:
         enabled: true
 
+logging:
+  pattern:
+    level: "%5p [requestId:%X{requestId:-}]"
+
 server:
   shutdown: graceful

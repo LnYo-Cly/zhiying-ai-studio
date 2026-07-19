@@ -1,0 +1,73 @@
+# 知影后端 G0 运维 Runbook
+
+## 灰度 / Kill switch
+
+配置默认值走环境变量；数据库 `zy_feature_flags` 有同名 key 时覆盖配置。
+
+| key | 默认环境变量 | 关闭效果 |
+| --- | --- | --- |
+| `registration.enabled` | `ZY_REGISTRATION_ENABLED=true` | `POST /api/v1/auth/register` 返回 `423 registration_disabled` |
+| `auth.login.enabled` | `ZY_AUTH_LOGIN_ENABLED=true` | `POST /api/v1/auth/login` 返回 `423 auth_login_disabled`；已有 session/refresh 不受影响 |
+| `asset.write.enabled` | `ZY_ASSET_WRITE_ENABLED=true` | 资产 create/update/upload/delete 返回 `423 asset_write_disabled`；list/get 不受影响 |
+| `generation.api.enabled` | `ZY_GENERATION_API_ENABLED=false` | `POST /api/v1/generation-tasks` 返回 `423 generation_api_disabled` |
+
+DB 覆盖示例：
+
+```sql
+insert into zy_feature_flags(key, enabled, scope, updated_by, created_at, updated_at)
+values ('asset.write.enabled', false, '{}'::jsonb, 'runbook', now(), now())
+on conflict (key) do update
+set enabled = excluded.enabled,
+    updated_by = excluded.updated_by,
+    updated_at = excluded.updated_at;
+```
+
+恢复时把 `enabled` 改回 `true`，或删除该行回到环境变量默认值。
+
+## 监控看什么
+
+- Health：`GET /actuator/health`、`/actuator/health/readiness`、`/actuator/health/liveness`。
+- Storage：health 中 `storage` 组件应为 UP；DOWN 时写入会失败或返回 `storage_unavailable`。
+- Metrics：`GET /actuator/metrics`，重点看 `zhiying.audit.events`、HTTP server request 指标、JDBC/Hikari、Redis。
+- Logs：每个 HTTP 响应和错误包络都有 `X-Request-Id` / `requestId`；日志 level pattern 包含 `requestId`。
+- Audit：查 `zy_audit_logs`，重点 action：`auth.register`、`auth.login`、`auth.refresh`、`auth.logout`、`asset.create`、`asset.update`、`asset.upload`、`asset.delete`、`generation.create`。
+
+不要在日志、审计 metadata 或 HA progress 中记录 password、access token、refresh token、SMTP/API key、私有素材正文。
+
+## 应急步骤
+
+### 关闭注册
+
+设置 `registration.enabled=false`，防止新账号进入；已有用户登录不受影响。
+
+### 登录冻结
+
+设置 `auth.login.enabled=false`，阻断密码登录；已有 access/refresh session 保持可用，除非执行 token 处置。
+
+### 资产只读
+
+设置 `asset.write.enabled=false`。用户仍可读取项目和资产，写入、上传、删除返回稳定错误。
+
+### 生成 API 关闭
+
+保持或设置 `generation.api.enabled=false`。G0 默认关闭，等 M1 provider 链路验收后再打开。
+
+### 回滚代码
+
+未 push 前优先：
+
+```powershell
+git revert <bad_commit>
+mvn -B test -f backend/pom.xml
+```
+
+### 数据库修复
+
+Flyway 只做 forward repair migration；不要写破坏性 down migration。涉及删表/改写用户或资产数据前必须先走 HA decision。
+
+### Token / Secret 处置
+
+- 单用户 access token：`StpUtil.logout(loginId)` 或 kickout。
+- refresh token：`SaTempUtil.deleteToken(refreshToken)`。
+- 大面积异常：先关注册/登录/资产写入，再评估 Redis namespace purge；purge 属于 break-glass。
+- SMTP/API key 泄露：立即在提供方控制台撤销并换新，只把新 secret 写入本机 `.env` / 环境变量。
