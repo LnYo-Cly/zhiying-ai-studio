@@ -1,0 +1,293 @@
+package io.github.lnyocly.zhiying.asset.application;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.asset.api.AssetFileResponse;
+import io.github.lnyocly.zhiying.asset.api.AssetListResponse;
+import io.github.lnyocly.zhiying.asset.api.AssetResponse;
+import io.github.lnyocly.zhiying.asset.api.CreateAssetRequest;
+import io.github.lnyocly.zhiying.asset.api.UpdateAssetRequest;
+import io.github.lnyocly.zhiying.asset.persistence.AssetEntity;
+import io.github.lnyocly.zhiying.asset.persistence.AssetFileEntity;
+import io.github.lnyocly.zhiying.asset.persistence.AssetFileMapper;
+import io.github.lnyocly.zhiying.asset.persistence.AssetMapper;
+import io.github.lnyocly.zhiying.common.api.ApiProblem;
+import io.github.lnyocly.zhiying.common.security.CurrentUserService;
+import io.github.lnyocly.zhiying.project.persistence.ProjectMapper;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class AssetService {
+
+    private static final String ASSET_SCHEMA = "asset.v1";
+    private static final String ASSET_LIST_SCHEMA = "asset-list.v1";
+    private static final String FILE_SCHEMA = "asset-file.v1";
+    private static final Set<String> ALLOWED_TYPES = Set.of(
+            "character", "scene", "reference_image", "prop", "costume",
+            "voice", "audio", "video", "other"
+    );
+    private static final Set<String> ALLOWED_STATUSES = Set.of("active", "archived");
+    private static final Set<String> ALLOWED_FILE_KINDS = Set.of("original", "preview", "other");
+
+    private final ProjectMapper projects;
+    private final AssetMapper assets;
+    private final AssetFileMapper files;
+    private final CurrentUserService currentUser;
+    private final StorageService storage;
+    private final ObjectMapper objectMapper;
+
+    public AssetService(
+            ProjectMapper projects,
+            AssetMapper assets,
+            AssetFileMapper files,
+            CurrentUserService currentUser,
+            StorageService storage,
+            ObjectMapper objectMapper
+    ) {
+        this.projects = projects;
+        this.assets = assets;
+        this.files = files;
+        this.currentUser = currentUser;
+        this.storage = storage;
+        this.objectMapper = objectMapper;
+    }
+
+    public AssetListResponse list(String projectId, String type, String status) {
+        requireProject(projectId);
+        String typeFilter = type == null || type.isBlank() ? null : supportedType(type);
+        String statusFilter = status == null || status.isBlank() ? null : supportedStatus(status);
+        List<AssetResponse> items = assets.listByProject(projectId, currentUser.userId()).stream()
+                .filter(asset -> typeFilter == null || typeFilter.equals(asset.getType()))
+                .filter(asset -> statusFilter == null || statusFilter.equals(asset.getStatus()))
+                .map(this::toResponse)
+                .toList();
+        return new AssetListResponse(ASSET_LIST_SCHEMA, items);
+    }
+
+    @Transactional
+    public AssetResponse create(String projectId, CreateAssetRequest request) {
+        requireProject(projectId);
+        Instant now = Instant.now();
+        AssetEntity asset = new AssetEntity(
+                "ast_" + UUID.randomUUID(),
+                projectId,
+                currentUser.userId(),
+                supportedType(request.type()),
+                requiredName(request.name()),
+                supportedStatus(request.status()),
+                serializeTags(request.tags()),
+                serializeMetadata(request.metadata()),
+                null,
+                null,
+                null,
+                now,
+                now
+        );
+        assets.insert(asset);
+        return toResponse(asset);
+    }
+
+    public AssetResponse get(String projectId, String assetId) {
+        requireProject(projectId);
+        return toResponse(requireAsset(projectId, assetId));
+    }
+
+    @Transactional
+    public AssetResponse update(String projectId, String assetId, UpdateAssetRequest request) {
+        requireProject(projectId);
+        AssetEntity asset = requireAsset(projectId, assetId);
+        asset.setName(request.name() == null ? asset.getName() : requiredName(request.name()));
+        asset.setTags(request.tags() == null ? asset.getTags() : serializeTags(request.tags()));
+        asset.setStatus(request.status() == null ? asset.getStatus() : supportedStatus(request.status()));
+        asset.setMetadata(request.metadata() == null ? asset.getMetadata() : serializeMetadata(request.metadata()));
+        asset.setUpdatedAt(Instant.now());
+        if (assets.updateOwned(asset) != 1) {
+            throw assetNotFound();
+        }
+        return toResponse(asset);
+    }
+
+    @Transactional
+    public AssetFileResponse upload(String projectId, String assetId, String kind, MultipartFile file) {
+        requireProject(projectId);
+        AssetEntity asset = requireAsset(projectId, assetId);
+        String fileKind = supportedFileKind(kind);
+        StorageService.StoredFile stored = storage.store(projectId, assetId, fileKind, file);
+        Instant now = Instant.now();
+        AssetFileEntity assetFile = new AssetFileEntity(
+                "asf_" + UUID.randomUUID(),
+                assetId,
+                fileKind,
+                stored.storageUri(),
+                stored.checksumSha256(),
+                stored.sizeBytes(),
+                stored.originalFilename(),
+                stored.contentType(),
+                now
+        );
+        files.insert(assetFile);
+        if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
+            asset.setStorageUri(stored.storageUri());
+        }
+        if ("preview".equals(fileKind)) {
+            asset.setPreviewUri(stored.storageUri());
+        }
+        asset.setUpdatedAt(now);
+        if (assets.updateOwned(asset) != 1) {
+            throw assetNotFound();
+        }
+        return toResponse(assetFile);
+    }
+
+    @Transactional
+    public void delete(String projectId, String assetId) {
+        requireProject(projectId);
+        if (assets.softDeleteOwned(projectId, assetId, currentUser.userId(), Instant.now(), Instant.now()) != 1) {
+            throw assetNotFound();
+        }
+    }
+
+    private void requireProject(String projectId) {
+        if (projects.findOwned(projectId, currentUser.userId()) == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "project_not_found", "项目不存在或无权访问", false);
+        }
+    }
+
+    private AssetEntity requireAsset(String projectId, String assetId) {
+        AssetEntity asset = assets.findOwned(projectId, assetId, currentUser.userId());
+        if (asset == null) {
+            throw assetNotFound();
+        }
+        return asset;
+    }
+
+    private AssetResponse toResponse(AssetEntity asset) {
+        return new AssetResponse(
+                ASSET_SCHEMA,
+                asset.getId(),
+                asset.getProjectId(),
+                asset.getType(),
+                asset.getName(),
+                asset.getStatus(),
+                parseTags(asset.getTags()),
+                asset.getStorageUri(),
+                asset.getPreviewUri(),
+                parseMetadata(asset.getMetadata()),
+                files.listByAsset(asset.getId()).stream().map(this::toResponse).toList(),
+                asset.getCreatedAt(),
+                asset.getUpdatedAt()
+        );
+    }
+
+    private AssetFileResponse toResponse(AssetFileEntity file) {
+        return new AssetFileResponse(
+                FILE_SCHEMA,
+                file.getId(),
+                file.getAssetId(),
+                file.getKind(),
+                file.getStorageUri(),
+                file.getChecksumSha256(),
+                file.getSizeBytes(),
+                file.getOriginalFilename(),
+                file.getContentType(),
+                file.getCreatedAt()
+        );
+    }
+
+    private String supportedType(String type) {
+        String value = type == null ? "" : type.trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_TYPES.contains(value)) {
+            throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "asset_type_unsupported", "不支持的资产类型", false);
+        }
+        return value;
+    }
+
+    private String supportedStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return "active";
+        }
+        String value = status.trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_STATUSES.contains(value)) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "资产状态仅支持 active 或 archived", false);
+        }
+        return value;
+    }
+
+    private String supportedFileKind(String kind) {
+        String value = kind == null ? "" : kind.trim().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_FILE_KINDS.contains(value)) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "文件 kind 仅支持 original、preview 或 other", false);
+        }
+        return value;
+    }
+
+    private String requiredName(String name) {
+        String value = name == null ? "" : name.trim();
+        if (value.isBlank()) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "资产名称不能为空", false);
+        }
+        if (value.length() > 120) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "资产名称不能超过 120 个字符", false);
+        }
+        return value;
+    }
+
+    private String serializeTags(List<String> tags) {
+        List<String> normalized = tags == null ? List.of() : tags.stream()
+                .filter(tag -> tag != null && !tag.isBlank())
+                .map(String::trim)
+                .distinct()
+                .toList();
+        if (normalized.size() > 50) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "资产标签不能超过 50 个", false);
+        }
+        try {
+            return objectMapper.writeValueAsString(normalized);
+        } catch (Exception exception) {
+            throw new IllegalStateException("无法序列化资产标签", exception);
+        }
+    }
+
+    private String serializeMetadata(JsonNode metadata) {
+        if (metadata == null) {
+            return "{}";
+        }
+        if (!metadata.isObject()) {
+            throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "asset_metadata_invalid", "资产 metadata 必须是 JSON 对象", false);
+        }
+        return metadata.toString();
+    }
+
+    private List<String> parseTags(String tags) {
+        try {
+            JsonNode node = objectMapper.readTree(tags == null ? "[]" : tags);
+            if (!node.isArray()) {
+                return List.of();
+            }
+            return node.valueStream().map(JsonNode::asText).toList();
+        } catch (Exception exception) {
+            throw new IllegalStateException("资产标签数据损坏", exception);
+        }
+    }
+
+    private JsonNode parseMetadata(String metadata) {
+        try {
+            return objectMapper.readTree(metadata == null ? "{}" : metadata);
+        } catch (Exception exception) {
+            throw new IllegalStateException("资产 metadata 数据损坏", exception);
+        }
+    }
+
+    private ApiProblem assetNotFound() {
+        return new ApiProblem(HttpStatus.NOT_FOUND, "asset_not_found", "资产不存在或无权访问", false);
+    }
+}

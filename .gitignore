@@ -47,6 +47,7 @@ desktop.ini
 outputs/
 renders/
 tmp/
+storage/
 
 # === Agent scratch ===
 .playwright-cli/

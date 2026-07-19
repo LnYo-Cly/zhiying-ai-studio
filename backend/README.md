@@ -1,6 +1,6 @@
 # 知影后端
 
-这是知影后端的第一版服务骨架，目标是给 `/canvas` 的工作流提供稳定的生成任务边界。当前实现先完成契约、校验、幂等、错误包络、迁移和适配器端口；真实模型调用在用户提供最终本地安装的 ai4j 版本后接入。
+这是知影后端的第一版服务骨架，目标是给 `/canvas` 的工作流提供稳定的账号、项目、资产和生成任务边界。当前已完成契约、校验、错误包络、Flyway 迁移、Sa-Token 登录态、项目 CRUD、资产 metadata 持久化和本地存储端口；真实模型调用在用户提供最终本地安装的 ai4j 版本后接入。
 
 ## 技术选型
 
@@ -30,7 +30,7 @@ ai4j starter 的 POM 构建依赖仍显示 Spring Boot 2.3.12，但这只是 sta
 
 ## 运行
 
-先准备 PostgreSQL（默认 `localhost:5432/zhiying`）和 Redis（默认 `localhost:6379`），或复制 `.env.example` 为 `.env` 并改成本机配置：
+先准备 PostgreSQL（默认 `localhost:5432/zhiying`，本地默认账号密码 `postgres/postgres`）和 Redis（默认 `localhost:6379`），或复制 `.env.example` 为 `.env` 并改成本机配置。资产上传默认写入 `ZY_STORAGE_ROOT=storage`，该目录只用于本地开发运行，不提交 Git：
 
 ```powershell
 cd backend
@@ -62,8 +62,16 @@ mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 - `GET /api/v1/projects/{projectId}`：读取自己的项目；非 owner 或已删除项目返回 `404 project_not_found`。
 - `PATCH /api/v1/projects/{projectId}`：更新 `title` / `description` / `status`（`active` 或 `archived`）。
 - `DELETE /api/v1/projects/{projectId}`：软删除项目。
+- `GET /api/v1/projects/{projectId}/assets`：列出当前用户项目内未删除资产；可选 `type` / `status` 过滤。
+- `POST /api/v1/projects/{projectId}/assets`：创建资产 envelope，允许类型为 `character` / `scene` / `reference_image` / `prop` / `costume` / `voice` / `audio` / `video` / `other`。
+- `GET /api/v1/projects/{projectId}/assets/{assetId}`：读取自己的资产；非 owner、项目不存在或已删除资产返回 not found 风格错误。
+- `PATCH /api/v1/projects/{projectId}/assets/{assetId}`：更新 `name` / `tags` / `status` / `metadata`。
+- `POST /api/v1/projects/{projectId}/assets/{assetId}/files`：上传单个 multipart 文件，`kind` 支持 `original` / `preview` / `other`；文件路径由后端分配，返回 `storage://projects/{projectId}/assets/{assetId}/{kind}/{uuid.ext}`。
+- `DELETE /api/v1/projects/{projectId}/assets/{assetId}`：软删除资产。
 - `POST /api/v1/generation-tasks`：校验 `generation-request.v1`，创建 `queued` 任务并返回 `202`。
 - `GET /api/v1/generation-tasks/{taskId}`：读取 `generation-task.v1`。
 - `Idempotency-Key` 若提供，必须和请求体中的 `idempotencyKey` 一致；相同项目和 key 的等价请求复用任务，不同请求返回 `409`。
 
-生成任务仓储仍是内存实现，目的是让 HTTP 契约在没有 provider 时可单元测试；`V1__create_generation_task.sql` 已准备 PostgreSQL 表结构，MyBatis-Plus 持久化和 ai4j provider 调度属于后续实现任务。身份和项目空间已使用 PostgreSQL/Flyway 持久化。
+资产 metadata 保持 JSONB envelope，用于承载 `web/lib/zhiying/asset-model.ts` 兼容 payload；后端只校验它是 JSON object，不在表结构中复制角色卡/场景卡细字段。若 `ZY_STORAGE_ROOT` 不可写，上传返回稳定错误码 `storage_unavailable`。
+
+生成任务仓储仍是内存实现，目的是让 HTTP 契约在没有 provider 时可单元测试；`V1__create_generation_task.sql` 已准备 PostgreSQL 表结构，MyBatis-Plus 持久化和 ai4j provider 调度属于后续实现任务。身份、项目空间和资产 metadata 已使用 PostgreSQL/Flyway 持久化。

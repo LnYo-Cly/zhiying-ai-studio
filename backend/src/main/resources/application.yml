@@ -5,8 +5,8 @@ spring:
     import: optional:file:.env[.properties]
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/zhiying}
-    username: ${SPRING_DATASOURCE_USERNAME:zhiying}
-    password: ${SPRING_DATASOURCE_PASSWORD:zhiying_dev}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
@@ -64,6 +64,8 @@ zhiying:
     mail-from: ${ZY_AUTH_MAIL_FROM:${SPRING_MAIL_USERNAME:}}
   registration:
     enabled: ${ZY_REGISTRATION_ENABLED:true}
+  storage:
+    root: ${ZY_STORAGE_ROOT:storage}
 
 management:
   endpoints:
