@@ -12,6 +12,9 @@ import io.github.lnyocly.zhiying.asset.persistence.AssetFileMapper;
 import io.github.lnyocly.zhiying.asset.persistence.AssetMapper;
 import io.github.lnyocly.zhiying.common.api.ApiProblem;
 import io.github.lnyocly.zhiying.common.security.CurrentUserService;
+import io.github.lnyocly.zhiying.ops.application.AuditLogService;
+import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.github.lnyocly.zhiying.project.persistence.ProjectEntity;
 import io.github.lnyocly.zhiying.project.persistence.ProjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,12 +43,13 @@ class AssetServiceTest {
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
     private final FakeStorage storage = new FakeStorage();
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Map<String, Boolean> flags = new HashMap<>();
     private AssetService service;
 
     @BeforeEach
     void setUp() {
         currentUser.userId = "usr_owner";
-        service = new AssetService(projects, assets, files, currentUser, storage, objectMapper);
+        service = new AssetService(projects, assets, files, currentUser, storage, objectMapper, featureFlags(), audit());
         projects.insert(new ProjectEntity("prj_owner", "usr_owner", "项目", null, "active", null, Instant.now(), Instant.now()));
         projects.insert(new ProjectEntity("prj_other", "usr_other", "别人的项目", null, "active", null, Instant.now(), Instant.now()));
     }
@@ -91,6 +95,19 @@ class AssetServiceTest {
                 () -> service.create("prj_other", new CreateAssetRequest("scene", "场景", null, null, objectMapper.createObjectNode())));
         assertEquals(HttpStatus.NOT_FOUND, problem.status());
         assertEquals("project_not_found", problem.code());
+    }
+
+    @Test
+    void assetWriteKillSwitchRejectsWritesButKeepsReads() {
+        AssetResponse created = service.create("prj_owner", new CreateAssetRequest("scene", "场景", null, null, objectMapper.createObjectNode()));
+        flags.put(FeatureFlagService.ASSET_WRITE, false);
+
+        assertEquals(created.assetId(), service.get("prj_owner", created.assetId()).assetId());
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.update("prj_owner", created.assetId(), new UpdateAssetRequest("新场景", null, null, null)));
+
+        assertEquals(HttpStatus.LOCKED, problem.status());
+        assertEquals("asset_write_disabled", problem.code());
     }
 
     @Test
@@ -156,6 +173,14 @@ class AssetServiceTest {
         public String userId() {
             return userId;
         }
+    }
+
+    private FeatureFlagService featureFlags() {
+        return new FeatureFlagService(flags::get, true, true, true, true);
+    }
+
+    private AuditLogService audit() {
+        return new AuditLogService(log -> 1, objectMapper, new SimpleMeterRegistry());
     }
 
     private static class InMemoryProjects implements ProjectMapper {

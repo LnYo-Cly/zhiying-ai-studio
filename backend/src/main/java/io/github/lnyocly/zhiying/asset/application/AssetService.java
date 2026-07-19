@@ -13,6 +13,8 @@ import io.github.lnyocly.zhiying.asset.persistence.AssetFileMapper;
 import io.github.lnyocly.zhiying.asset.persistence.AssetMapper;
 import io.github.lnyocly.zhiying.common.api.ApiProblem;
 import io.github.lnyocly.zhiying.common.security.CurrentUserService;
+import io.github.lnyocly.zhiying.ops.application.AuditLogService;
+import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
 import io.github.lnyocly.zhiying.project.persistence.ProjectMapper;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -44,6 +46,8 @@ public class AssetService {
     private final CurrentUserService currentUser;
     private final StorageService storage;
     private final ObjectMapper objectMapper;
+    private final FeatureFlagService featureFlags;
+    private final AuditLogService audit;
 
     public AssetService(
             ProjectMapper projects,
@@ -51,7 +55,9 @@ public class AssetService {
             AssetFileMapper files,
             CurrentUserService currentUser,
             StorageService storage,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            FeatureFlagService featureFlags,
+            AuditLogService audit
     ) {
         this.projects = projects;
         this.assets = assets;
@@ -59,6 +65,8 @@ public class AssetService {
         this.currentUser = currentUser;
         this.storage = storage;
         this.objectMapper = objectMapper;
+        this.featureFlags = featureFlags;
+        this.audit = audit;
     }
 
     public AssetListResponse list(String projectId, String type, String status) {
@@ -76,6 +84,7 @@ public class AssetService {
     @Transactional
     public AssetResponse create(String projectId, CreateAssetRequest request) {
         requireProject(projectId);
+        requireAssetWrite(projectId);
         Instant now = Instant.now();
         AssetEntity asset = new AssetEntity(
                 "ast_" + UUID.randomUUID(),
@@ -93,6 +102,7 @@ public class AssetService {
                 now
         );
         assets.insert(asset);
+        audit.record(currentUser.userId(), "asset.create", asset.getId(), "success");
         return toResponse(asset);
     }
 
@@ -104,6 +114,7 @@ public class AssetService {
     @Transactional
     public AssetResponse update(String projectId, String assetId, UpdateAssetRequest request) {
         requireProject(projectId);
+        requireAssetWrite(assetId);
         AssetEntity asset = requireAsset(projectId, assetId);
         asset.setName(request.name() == null ? asset.getName() : requiredName(request.name()));
         asset.setTags(request.tags() == null ? asset.getTags() : serializeTags(request.tags()));
@@ -113,12 +124,14 @@ public class AssetService {
         if (assets.updateOwned(asset) != 1) {
             throw assetNotFound();
         }
+        audit.record(currentUser.userId(), "asset.update", assetId, "success");
         return toResponse(asset);
     }
 
     @Transactional
     public AssetFileResponse upload(String projectId, String assetId, String kind, MultipartFile file) {
         requireProject(projectId);
+        requireAssetWrite(assetId);
         AssetEntity asset = requireAsset(projectId, assetId);
         String fileKind = supportedFileKind(kind);
         StorageService.StoredFile stored = storage.store(projectId, assetId, fileKind, file);
@@ -145,15 +158,18 @@ public class AssetService {
         if (assets.updateOwned(asset) != 1) {
             throw assetNotFound();
         }
+        audit.record(currentUser.userId(), "asset.upload", assetId, "success");
         return toResponse(assetFile);
     }
 
     @Transactional
     public void delete(String projectId, String assetId) {
         requireProject(projectId);
+        requireAssetWrite(assetId);
         if (assets.softDeleteOwned(projectId, assetId, currentUser.userId(), Instant.now(), Instant.now()) != 1) {
             throw assetNotFound();
         }
+        audit.record(currentUser.userId(), "asset.delete", assetId, "success");
     }
 
     private void requireProject(String projectId) {
@@ -168,6 +184,13 @@ public class AssetService {
             throw assetNotFound();
         }
         return asset;
+    }
+
+    private void requireAssetWrite(String target) {
+        if (!featureFlags.enabled(FeatureFlagService.ASSET_WRITE)) {
+            audit.record(currentUser.userId(), "asset.write", target, "denied");
+            throw new ApiProblem(HttpStatus.LOCKED, "asset_write_disabled", "资产写入已临时关闭", false);
+        }
     }
 
     private AssetResponse toResponse(AssetEntity asset) {

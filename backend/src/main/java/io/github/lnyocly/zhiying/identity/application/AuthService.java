@@ -14,6 +14,8 @@ import io.github.lnyocly.zhiying.identity.persistence.UserCredentialEntity;
 import io.github.lnyocly.zhiying.identity.persistence.UserCredentialMapper;
 import io.github.lnyocly.zhiying.identity.persistence.UserEntity;
 import io.github.lnyocly.zhiying.identity.persistence.UserMapper;
+import io.github.lnyocly.zhiying.ops.application.AuditLogService;
+import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -43,7 +45,8 @@ public class AuthService {
     private final SessionTokenService tokens;
     private final CurrentUserService currentUser;
     private final EmailVerificationMailer mailer;
-    private final boolean registrationEnabled;
+    private final FeatureFlagService featureFlags;
+    private final AuditLogService audit;
     private final long emailVerificationTimeoutSeconds;
 
     public AuthService(
@@ -54,8 +57,9 @@ public class AuthService {
             SessionTokenService tokens,
             CurrentUserService currentUser,
             EmailVerificationMailer mailer,
-            @Value("${zhiying.auth.email-verification-timeout-seconds:1800}") long emailVerificationTimeoutSeconds,
-            @Value("${zhiying.registration.enabled:true}") boolean registrationEnabled
+            FeatureFlagService featureFlags,
+            AuditLogService audit,
+            @Value("${zhiying.auth.email-verification-timeout-seconds:1800}") long emailVerificationTimeoutSeconds
     ) {
         this.users = users;
         this.credentials = credentials;
@@ -64,13 +68,15 @@ public class AuthService {
         this.tokens = tokens;
         this.currentUser = currentUser;
         this.mailer = mailer;
+        this.featureFlags = featureFlags;
+        this.audit = audit;
         this.emailVerificationTimeoutSeconds = emailVerificationTimeoutSeconds;
-        this.registrationEnabled = registrationEnabled;
     }
 
     @Transactional
     public EmailVerificationSentResponse register(RegisterRequest request) {
-        if (!registrationEnabled) {
+        if (!featureFlags.enabled(FeatureFlagService.REGISTRATION)) {
+            audit.record(null, "auth.register", "registration", "denied");
             throw problem(HttpStatus.LOCKED, "registration_disabled", "注册已关闭");
         }
 
@@ -104,6 +110,7 @@ public class AuthService {
                     now
             ));
             mailer.send(user.getEmail(), user.getDisplayName(), verificationToken, emailVerificationTimeoutSeconds);
+            audit.record(user.getId(), "auth.register", user.getId(), "success");
         } catch (DuplicateKeyException exception) {
             throw problem(HttpStatus.CONFLICT, "auth_email_taken", "邮箱已注册");
         }
@@ -126,21 +133,30 @@ public class AuthService {
         }
         users.updateStatus(user.getId(), "active", now);
         user.setStatus("active");
+        audit.record(user.getId(), "auth.verify_email", user.getId(), "success");
         return session(user);
     }
 
     public AuthSessionResponse login(LoginRequest request) {
+        if (!featureFlags.enabled(FeatureFlagService.AUTH_LOGIN)) {
+            audit.record(null, "auth.login", "login", "denied");
+            throw problem(HttpStatus.LOCKED, "auth_login_disabled", "登录已临时关闭");
+        }
         UserEntity user = users.findByEmailNormalized(normalizeEmail(request.email()));
         UserCredentialEntity credential = user == null ? null : credentials.findByUserId(user.getId());
         if (user == null || credential == null || !passwordEncoder.matches(request.password(), credential.getPasswordHash())) {
+            audit.record(null, "auth.login", "login", "failure");
             throw problem(HttpStatus.UNAUTHORIZED, "auth_invalid_credentials", "邮箱或密码错误");
         }
         if ("pending_email".equals(user.getStatus())) {
+            audit.record(user.getId(), "auth.login", user.getId(), "email_unverified");
             throw problem(HttpStatus.FORBIDDEN, "auth_email_unverified", "请先完成邮箱验证");
         }
         if (!"active".equals(user.getStatus())) {
+            audit.record(user.getId(), "auth.login", user.getId(), "forbidden");
             throw problem(HttpStatus.FORBIDDEN, "auth_forbidden", "账号不可用");
         }
+        audit.record(user.getId(), "auth.login", user.getId(), "success");
         return session(user);
     }
 
@@ -150,10 +166,12 @@ public class AuthService {
         if (user == null || !"active".equals(user.getStatus())) {
             throw problem(HttpStatus.UNAUTHORIZED, "auth_token_invalid", "登录态无效或已过期");
         }
+        audit.record(user.getId(), "auth.refresh", user.getId(), "success");
         return session(user, pair);
     }
 
     public void logout(String refreshToken) {
+        audit.record(currentUser.userId(), "auth.logout", "session", "success");
         tokens.logout(refreshToken);
     }
 

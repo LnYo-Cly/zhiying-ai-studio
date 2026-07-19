@@ -7,8 +7,14 @@ import io.github.lnyocly.zhiying.common.api.GenerationProblem;
 import io.github.lnyocly.zhiying.generation.api.GenerationRequest;
 import io.github.lnyocly.zhiying.generation.api.GenerationTaskResponse;
 import io.github.lnyocly.zhiying.generation.persistence.InMemoryGenerationTaskRepository;
+import io.github.lnyocly.zhiying.ops.application.AuditLogService;
+import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+
+import java.util.HashMap;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -16,11 +22,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class GenerationTaskServiceTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Map<String, Boolean> flags = new HashMap<>();
     private GenerationTaskService service;
 
     @BeforeEach
     void setUp() {
-        service = new GenerationTaskService(new InMemoryGenerationTaskRepository(), objectMapper);
+        service = new GenerationTaskService(new InMemoryGenerationTaskRepository(), objectMapper, featureFlags(), audit());
     }
 
     @Test
@@ -69,6 +76,24 @@ class GenerationTaskServiceTest {
         GenerationProblem problem = assertThrows(GenerationProblem.class, () -> service.get("gen_missing"));
 
         assertEquals("generation_task_not_found", problem.code());
+    }
+
+    @Test
+    void generationKillSwitchRejectsCreate() {
+        flags.put(FeatureFlagService.GENERATION_API, false);
+
+        GenerationProblem problem = assertThrows(GenerationProblem.class,
+                () -> service.create(request("shot_01", "回头"), "idem-01"));
+
+        assertEquals("generation_api_disabled", problem.code());
+    }
+
+    private FeatureFlagService featureFlags() {
+        return new FeatureFlagService(flags::get, true, true, true, true);
+    }
+
+    private AuditLogService audit() {
+        return new AuditLogService(log -> 1, objectMapper, new SimpleMeterRegistry());
     }
 
     private GenerationRequest request(String shotId, String prompt) {

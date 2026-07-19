@@ -8,6 +8,8 @@ import io.github.lnyocly.zhiying.generation.api.GenerationTaskResponse;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTask;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.generation.persistence.GenerationTaskRepository;
+import io.github.lnyocly.zhiying.ops.application.AuditLogService;
+import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -28,14 +30,27 @@ public class GenerationTaskService {
 
     private final GenerationTaskRepository repository;
     private final ObjectMapper objectMapper;
+    private final FeatureFlagService featureFlags;
+    private final AuditLogService audit;
 
-    public GenerationTaskService(GenerationTaskRepository repository, ObjectMapper objectMapper) {
+    public GenerationTaskService(
+            GenerationTaskRepository repository,
+            ObjectMapper objectMapper,
+            FeatureFlagService featureFlags,
+            AuditLogService audit
+    ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
+        this.featureFlags = featureFlags;
+        this.audit = audit;
     }
 
     // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
     public synchronized GenerationTaskResponse create(GenerationRequest request, String headerKey) {
+        if (!featureFlags.enabled(FeatureFlagService.GENERATION_API)) {
+            audit.record(null, "generation.create", request.projectId(), "denied");
+            throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
+        }
         validateHeaderKey(request, headerKey);
         validateCanonicalPackage(request);
 
@@ -67,7 +82,9 @@ public class GenerationTaskService {
                 now,
                 null
         );
-        return repository.save(task).toResponse();
+        GenerationTaskResponse response = repository.save(task).toResponse();
+        audit.record(null, "generation.create", task.taskId(), "success");
+        return response;
     }
 
     public GenerationTaskResponse get(String taskId) {

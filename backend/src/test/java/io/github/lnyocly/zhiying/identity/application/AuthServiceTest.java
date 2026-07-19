@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.identity.application;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.common.api.ApiProblem;
 import io.github.lnyocly.zhiying.common.security.CurrentUserService;
 import io.github.lnyocly.zhiying.common.security.SessionTokenService;
@@ -13,13 +14,19 @@ import io.github.lnyocly.zhiying.identity.persistence.UserCredentialEntity;
 import io.github.lnyocly.zhiying.identity.persistence.UserCredentialMapper;
 import io.github.lnyocly.zhiying.identity.persistence.UserEntity;
 import io.github.lnyocly.zhiying.identity.persistence.UserMapper;
+import io.github.lnyocly.zhiying.ops.application.AuditLogService;
+import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
+import io.github.lnyocly.zhiying.ops.persistence.AuditLogEntity;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +43,8 @@ class AuthServiceTest {
     private final FakeTokens tokens = new FakeTokens();
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
     private final FakeMailer mailer = new FakeMailer();
+    private final Map<String, Boolean> flags = new HashMap<>();
+    private final List<AuditLogEntity> audits = new ArrayList<>();
     private AuthService service;
 
     @BeforeEach
@@ -48,8 +57,9 @@ class AuthServiceTest {
                 tokens,
                 currentUser,
                 mailer,
-                1800,
-                true
+                featureFlags(),
+                audit(),
+                1800
         );
     }
 
@@ -78,6 +88,17 @@ class AuthServiceTest {
 
         assertEquals(HttpStatus.CONFLICT, problem.status());
         assertEquals("auth_email_taken", problem.code());
+    }
+
+    @Test
+    void registrationKillSwitchBlocksRegister() {
+        flags.put(FeatureFlagService.REGISTRATION, false);
+
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.register(register("creator@example.com", "A")));
+
+        assertEquals(HttpStatus.LOCKED, problem.status());
+        assertEquals("registration_disabled", problem.code());
     }
 
     @Test
@@ -117,6 +138,19 @@ class AuthServiceTest {
     }
 
     @Test
+    void loginKillSwitchBlocksPasswordLogin() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        flags.put(FeatureFlagService.AUTH_LOGIN, false);
+
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.login(new LoginRequest("creator@example.com", "minimum-10-chars")));
+
+        assertEquals(HttpStatus.LOCKED, problem.status());
+        assertEquals("auth_login_disabled", problem.code());
+    }
+
+    @Test
     void refreshIssuesNewAccessToken() {
         service.register(register("creator@example.com", "A"));
         AuthSessionResponse verified = service.verifyEmail(mailer.lastToken);
@@ -149,6 +183,17 @@ class AuthServiceTest {
 
     private RegisterRequest register(String email, String displayName) {
         return new RegisterRequest(email, "minimum-10-chars", displayName);
+    }
+
+    private FeatureFlagService featureFlags() {
+        return new FeatureFlagService(flags::get, true, true, true, true);
+    }
+
+    private AuditLogService audit() {
+        return new AuditLogService(log -> {
+            audits.add(log);
+            return 1;
+        }, new ObjectMapper(), new SimpleMeterRegistry());
     }
 
     private static class InMemoryUsers implements UserMapper {
