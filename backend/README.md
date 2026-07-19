@@ -57,8 +57,13 @@ mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 - `POST /api/v1/auth/refresh`：用 refresh token 签发新的 access token。
 - `POST /api/v1/auth/logout`：需要 `Authorization: Bearer <accessToken>`；若提交 refresh token，同时删除 refresh token。
 - `GET /api/v1/auth/me`：读取当前用户。
+- `GET /api/v1/projects`：列出当前用户未删除项目。
+- `POST /api/v1/projects`：创建当前用户项目，后端从 Sa-Token 当前用户解析 owner，不接受客户端提交 `ownerUserId`。
+- `GET /api/v1/projects/{projectId}`：读取自己的项目；非 owner 或已删除项目返回 `404 project_not_found`。
+- `PATCH /api/v1/projects/{projectId}`：更新 `title` / `description` / `status`（`active` 或 `archived`）。
+- `DELETE /api/v1/projects/{projectId}`：软删除项目。
 - `POST /api/v1/generation-tasks`：校验 `generation-request.v1`，创建 `queued` 任务并返回 `202`。
 - `GET /api/v1/generation-tasks/{taskId}`：读取 `generation-task.v1`。
 - `Idempotency-Key` 若提供，必须和请求体中的 `idempotencyKey` 一致；相同项目和 key 的等价请求复用任务，不同请求返回 `409`。
 
-当前仓储是内存实现，目的是让 HTTP 契约在没有本地数据库时可单元测试；`V1__create_generation_task.sql` 已准备 PostgreSQL 表结构，MyBatis-Plus 持久化和 ai4j provider 调度属于下一条实现任务。
+生成任务仓储仍是内存实现，目的是让 HTTP 契约在没有 provider 时可单元测试；`V1__create_generation_task.sql` 已准备 PostgreSQL 表结构，MyBatis-Plus 持久化和 ai4j provider 调度属于后续实现任务。身份和项目空间已使用 PostgreSQL/Flyway 持久化。
