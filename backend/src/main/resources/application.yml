@@ -64,6 +64,11 @@ zhiying:
     mail-from: ${ZY_AUTH_MAIL_FROM:${SPRING_MAIL_USERNAME:}}
   registration:
     enabled: ${ZY_REGISTRATION_ENABLED:true}
+  flags:
+    registration-enabled: ${ZY_REGISTRATION_ENABLED:true}
+    auth-login-enabled: ${ZY_AUTH_LOGIN_ENABLED:true}
+    asset-write-enabled: ${ZY_ASSET_WRITE_ENABLED:true}
+    generation-api-enabled: ${ZY_GENERATION_API_ENABLED:false}
   storage:
     root: ${ZY_STORAGE_ROOT:storage}
 
@@ -71,7 +76,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics
   endpoint:
     health:
       probes:

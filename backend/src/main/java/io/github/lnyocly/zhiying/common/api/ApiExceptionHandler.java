@@ -10,7 +10,6 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice
@@ -62,10 +61,8 @@ public class ApiExceptionHandler {
             boolean retryable,
             HttpServletRequest request
     ) {
-        String requestId = request.getHeader("X-Request-Id");
-        if (requestId == null || requestId.isBlank()) {
-            requestId = "req_" + UUID.randomUUID();
-        }
+        Object requestAttribute = request.getAttribute(RequestIdFilter.REQUEST_ID_ATTRIBUTE);
+        String requestId = requestAttribute == null ? request.getHeader(RequestIdFilter.REQUEST_ID_HEADER) : requestAttribute.toString();
         return ResponseEntity.status(status)
                 .body(new ApiErrorEnvelope(new ApiError(code, message, retryable, requestId)));
     }
