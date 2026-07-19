@@ -4,6 +4,8 @@ import Link from "next/link";
 import { ArrowLeft, Check, Eye, EyeOff, LoaderCircle, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
+import { fetchCurrentUser, getStoredUser, loginWithEmail, logout, registerWithEmail, type AuthError, type AuthUser } from "@/lib/auth/auth-client";
+
 export type AuthMode = "login" | "register" | "forgot";
 
 type AuthPageProps = {
@@ -12,7 +14,6 @@ type AuthPageProps = {
 };
 
 type FormState = "idle" | "loading" | "error" | "success";
-type LoginMethod = "code" | "password";
 
 const DEFAULT_RETURN_TO = "/create";
 
@@ -20,58 +21,40 @@ const modeCopy: Record<AuthMode, { eyebrow: string; title: string; description: 
   login: {
     eyebrow: "欢迎回来",
     title: "登录知影",
-    description: "进入你的创作空间，继续整理资产和分镜。",
+    description: "使用邮箱和密码进入你的创作空间。",
     action: "登录",
   },
   register: {
     eyebrow: "从一个故事开始",
     title: "创建知影账号",
-    description: "先从游客画布开始，登录后再保存你的创作。",
+    description: "注册后请打开验证邮件，验证完成会自动建立登录态。",
     action: "创建账号",
   },
   forgot: {
     eyebrow: "找回访问权限",
     title: "重置密码",
-    description: "验证手机号后，我们会为你准备下一步操作。",
-    action: "提交验证",
+    description: "密码找回暂未接入，先返回登录或重新注册。",
+    action: "暂未开放",
   },
 };
 
 export function AuthPage({ mode, returnTo }: AuthPageProps) {
   const safeReturnTo = sanitizeReturnTo(returnTo);
   const copy = modeCopy[mode];
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [loginMethod, setLoginMethod] = useState<LoginMethod>("code");
   const [agree, setAgree] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
-  const [countdown, setCountdown] = useState(0);
   const [formState, setFormState] = useState<FormState>("idle");
   const [message, setMessage] = useState("");
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
 
   useEffect(() => {
-    if (countdown <= 0) {
-      return;
-    }
-
-    const timer = window.setTimeout(() => setCountdown((value) => value - 1), 1000);
-    return () => window.clearTimeout(timer);
-  }, [countdown]);
-
-  useEffect(() => {
-    if (formState !== "loading") {
-      return;
-    }
-
-    const timer = window.setTimeout(() => {
-      setFormState("success");
-      setMessage(mode === "forgot" ? "验证流程已完成。" : "表单校验已完成，可以继续体验。");
-    }, 650);
-
-    return () => window.clearTimeout(timer);
-  }, [formState, mode]);
+    setCurrentUser(getStoredUser());
+    fetchCurrentUser().then(setCurrentUser).catch(() => undefined);
+  }, []);
 
   const authLinks = useMemo(
     () => ({
@@ -85,23 +68,16 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
   const headerLink = mode === "register" || mode === "forgot" ? authLinks.login : authLinks.register;
   const headerLabel = mode === "register" || mode === "forgot" ? "登录" : "注册";
 
-  function sendCode() {
-    const phoneError = validatePhone(phone);
-    if (phoneError) {
-      setFormState("error");
-      setMessage(phoneError);
-      return;
-    }
-
-    setCountdown(60);
+  async function handleLogout() {
+    await logout();
+    setCurrentUser(null);
     setFormState("idle");
-    setMessage("演示验证码请求已记录，接入短信服务后会发送到该手机号。");
+    setMessage("已退出当前登录态。");
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const error = validateForm({ mode, phone, code, password, confirmPassword, loginMethod, agree });
-
+    const error = validateForm({ mode, email, password, confirmPassword, agree });
     if (error) {
       setFormState("error");
       setMessage(error);
@@ -110,6 +86,24 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
 
     setFormState("loading");
     setMessage("");
+    try {
+      if (mode === "login") {
+        const session = await loginWithEmail({ email: email.trim(), password });
+        setCurrentUser(session.user);
+        setFormState("success");
+        setMessage("登录成功，已从后端建立 access token 登录态。");
+      } else if (mode === "register") {
+        const result = await registerWithEmail({ email: email.trim(), password, displayName: displayName.trim() || undefined });
+        setFormState("success");
+        setMessage(`验证邮件已发送到 ${result.email}，请在 ${Math.ceil(result.expiresInSeconds / 60)} 分钟内完成验证。`);
+      } else {
+        setFormState("error");
+        setMessage("密码找回接口尚未进入 G0 范围，请先返回登录或重新注册。");
+      }
+    } catch (error) {
+      setFormState("error");
+      setMessage(formatError(error as AuthError));
+    }
   }
 
   function resetForm() {
@@ -133,9 +127,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
               <h1 className="mt-5 text-4xl font-black leading-[1.08] tracking-[-0.07em] xl:text-5xl">
                 把故事留在<br />一条可控的创作线上
               </h1>
-              <p className="mt-6 max-w-[340px] text-sm leading-7 text-white/58">
-                角色、场景、分镜和参考帧，都从你的创作空间开始保持一致。
-              </p>
+              <p className="mt-6 max-w-[340px] text-sm leading-7 text-white/58">角色、场景、分镜和参考帧，都从你的创作空间开始保持一致。</p>
             </div>
           </div>
 
@@ -160,9 +152,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
             </Link>
             <div className="ml-auto flex items-center gap-2 text-sm text-[#73777c]">
               <span className="hidden sm:inline">{headerPrompt}</span>
-              <Link href={headerLink} className="font-black text-[#202328] underline decoration-[#a6dfe0] decoration-2 underline-offset-4 transition hover:text-[#0e8186]">
-                {headerLabel}
-              </Link>
+              <Link href={headerLink} className="font-black text-[#202328] underline decoration-[#a6dfe0] decoration-2 underline-offset-4 transition hover:text-[#0e8186]">{headerLabel}</Link>
             </div>
           </header>
 
@@ -180,47 +170,35 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
               <p className="mt-3 max-w-[380px] text-sm leading-6 text-[#73777c]">{copy.description}</p>
             </div>
 
+            {currentUser ? (
+              <div className="mt-6 rounded-[12px] border border-[#c6e8e6] bg-[#effafa] p-4 text-sm text-[#277579]">
+                当前登录：<b>{currentUser.email}</b>
+                <button type="button" onClick={handleLogout} className="ml-3 font-black underline underline-offset-2">退出</button>
+              </div>
+            ) : null}
+
             {formState === "success" ? (
-              <SuccessState mode={mode} message={message} successHref={mode === "forgot" ? authLinks.login : safeReturnTo} onReset={resetForm} />
+              <SuccessState mode={mode} message={message} successHref={mode === "register" ? authLinks.login : safeReturnTo} onReset={resetForm} />
             ) : (
               <form className="mt-8 space-y-5" onSubmit={handleSubmit} noValidate>
-                {mode === "login" ? (
-                  <div className="flex border-b border-[#e2dfda]" role="tablist" aria-label="登录方式">
-                    <button type="button" role="tab" aria-selected={loginMethod === "code"} onClick={() => { setLoginMethod("code"); resetForm(); }} className={`relative px-1 pb-3 pr-5 text-sm font-black transition ${loginMethod === "code" ? "text-[#202328]" : "text-[#9a9da1]"}`}>
-                      验证码登录
-                      {loginMethod === "code" ? <span className="absolute inset-x-0 bottom-[-1px] h-0.5 bg-[#1f9ca0]" /> : null}
-                    </button>
-                    <button type="button" role="tab" aria-selected={loginMethod === "password"} onClick={() => { setLoginMethod("password"); resetForm(); }} className={`relative px-1 pb-3 text-sm font-black transition ${loginMethod === "password" ? "text-[#202328]" : "text-[#9a9da1]"}`}>
-                      密码登录
-                      {loginMethod === "password" ? <span className="absolute inset-x-0 bottom-[-1px] h-0.5 bg-[#1f9ca0]" /> : null}
-                    </button>
-                  </div>
-                ) : null}
-
-                <Field label="手机号" htmlFor="phone" hint="仅用于登录和找回账号">
-                  <input id="phone" name="phone" type="tel" inputMode="numeric" autoComplete="tel" maxLength={11} value={phone} onChange={(event) => setPhone(event.target.value.replace(/\D/g, ""))} placeholder="请输入手机号" aria-invalid={formState === "error" && !validatePhone(phone)} className="auth-input" />
+                <Field label="邮箱" htmlFor="email" hint="用于登录和接收验证邮件">
+                  <input id="email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="auth-input" />
                 </Field>
 
-                {mode !== "login" || loginMethod === "code" ? (
-                  <Field label="验证码" htmlFor="code" hint={countdown > 0 ? `${countdown}s 后可重新发送` : "验证码为 6 位数字"}>
-                    <div className="relative">
-                      <input id="code" name="code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))} placeholder="请输入验证码" className="auth-input pr-28" />
-                      <button type="button" onClick={sendCode} disabled={countdown > 0} className="absolute right-1.5 top-1.5 h-10 min-w-[106px] rounded-[9px] px-3 text-xs font-black text-[#0e8186] transition hover:bg-[#e8f7f7] disabled:cursor-not-allowed disabled:text-[#a7abad]">
-                        {countdown > 0 ? `${countdown}s 后重发` : "获取验证码"}
-                      </button>
-                    </div>
+                {mode === "register" ? (
+                  <Field label="显示名" htmlFor="display-name" hint="可选">
+                    <input id="display-name" name="displayName" type="text" autoComplete="name" maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="创作者名称" className="auth-input" />
                   </Field>
-                ) : (
-                  <Field label="密码" htmlFor="password">
-                    <PasswordInput id="password" value={password} onChange={setPassword} visible={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete="current-password" />
+                ) : null}
+
+                {mode !== "forgot" ? (
+                  <Field label="密码" htmlFor="password" hint={mode === "register" ? "至少 10 位" : undefined}>
+                    <PasswordInput id="password" value={password} onChange={setPassword} visible={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete={mode === "login" ? "current-password" : "new-password"} />
                   </Field>
-                )}
+                ) : null}
 
                 {mode === "register" ? (
                   <>
-                    <Field label="设置密码" htmlFor="password" hint="至少 8 位，建议包含数字和字母">
-                      <PasswordInput id="password" value={password} onChange={setPassword} visible={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete="new-password" />
-                    </Field>
                     <Field label="确认密码" htmlFor="confirm-password">
                       <PasswordInput id="confirm-password" value={confirmPassword} onChange={setConfirmPassword} visible={showPassword} onToggle={() => setShowPassword((value) => !value)} autoComplete="new-password" />
                     </Field>
@@ -233,10 +211,10 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
 
                 {mode === "login" ? <div className="flex justify-end"><Link href={authLinks.forgot} className="text-xs font-bold text-[#73777c] underline underline-offset-2 transition hover:text-[#0e8186]">忘记密码？</Link></div> : null}
 
-                {formState === "error" ? <div role="alert" className="flex items-start gap-2 rounded-[10px] bg-[#fff0ed] px-3.5 py-3 text-xs leading-5 text-[#b4493f]"><MessageCircle className="mt-0.5 size-4 shrink-0" />{message}</div> : null}
-                {formState === "idle" && message ? <div role="status" className="flex items-start gap-2 rounded-[10px] bg-[#eaf8f7] px-3.5 py-3 text-xs leading-5 text-[#277579]"><MessageCircle className="mt-0.5 size-4 shrink-0" />{message}</div> : null}
+                {formState === "error" ? <Notice tone="error">{message}</Notice> : null}
+                {formState === "idle" && message ? <Notice tone="info">{message}</Notice> : null}
 
-                <button type="submit" disabled={formState === "loading"} aria-busy={formState === "loading"} className="flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#202328] text-sm font-black text-white shadow-[0_12px_24px_rgba(32,35,40,0.16)] transition hover:bg-[#101216] disabled:cursor-wait disabled:opacity-70">
+                <button type="submit" disabled={formState === "loading" || mode === "forgot"} aria-busy={formState === "loading"} className="flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#202328] text-sm font-black text-white shadow-[0_12px_24px_rgba(32,35,40,0.16)] transition hover:bg-[#101216] disabled:cursor-not-allowed disabled:opacity-70">
                   {formState === "loading" ? <LoaderCircle className="size-4 animate-spin" /> : null}
                   {formState === "loading" ? "处理中..." : copy.action}
                 </button>
@@ -245,7 +223,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
 
             <div className="mt-8 flex items-center gap-3 text-xs text-[#a0a3a7] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
             <Link href="/create" className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">先以游客身份进入画布</Link>
-            <p className="mt-5 text-center text-[11px] leading-5 text-[#a0a3a7]">当前为本地界面演示，短信、账号和云端保存将在后端接入后启用。</p>
+            <p className="mt-5 text-center text-[11px] leading-5 text-[#a0a3a7]">开发期 access token 仅保存到 sessionStorage；refresh token 只保存在当前页面内存。生产建议切到同站代理 + HttpOnly SameSite cookie。</p>
           </div>
         </section>
       </div>
@@ -261,20 +239,22 @@ function PasswordInput({ id, value, onChange, visible, onToggle, autoComplete }:
   return <div className="relative"><input id={id} name={id} type={visible ? "text" : "password"} autoComplete={autoComplete} value={value} onChange={(event) => onChange(event.target.value)} placeholder="请输入密码" className="auth-input pr-12" /><button type="button" onClick={onToggle} aria-label={visible ? "隐藏密码" : "显示密码"} className="absolute right-1 top-1 grid size-11 place-items-center rounded-[9px] text-[#8f9498] transition hover:bg-[#f0f4f4] hover:text-[#0e8186]">{visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button></div>;
 }
 
+function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNode }) {
+  const cls = tone === "error" ? "bg-[#fff0ed] text-[#b4493f]" : "bg-[#eaf8f7] text-[#277579]";
+  return <div role={tone === "error" ? "alert" : "status"} className={`flex items-start gap-2 rounded-[10px] px-3.5 py-3 text-xs leading-5 ${cls}`}><MessageCircle className="mt-0.5 size-4 shrink-0" />{children}</div>;
+}
+
 function StoryFrame({ label, tone, wide = false }: { label: string; tone: string; wide?: boolean }) {
   return <div className={`${wide ? "col-span-2" : ""} relative h-24 overflow-hidden rounded-[12px] border border-white/10 ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.16em] text-white/80"><span>{label}</span><span>01</span></div></div>;
 }
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
-  const actionLabel = mode === "forgot" ? "返回登录" : "继续进入画布";
-  return <div className="mt-8 rounded-[12px] border border-[#c6e8e6] bg-[#effafa] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#d5f1ef] text-[#0e8186]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{mode === "forgot" ? "验证流程已完成" : "表单校验已完成"}</h3><p className="mt-1 text-xs text-[#5d7779]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[#202328] px-4 text-sm font-black text-white transition hover:bg-[#101216]">{actionLabel}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#c6e8e6] px-4 text-sm font-bold text-[#277579] transition hover:bg-white">返回修改</button></div></div>;
+  const actionLabel = mode === "register" ? "去登录" : "继续进入工作台";
+  return <div className="mt-8 rounded-[12px] border border-[#c6e8e6] bg-[#effafa] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#d5f1ef] text-[#0e8186]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{mode === "register" ? "请查收验证邮件" : "登录成功"}</h3><p className="mt-1 text-xs text-[#5d7779]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[#202328] px-4 text-sm font-black text-white transition hover:bg-[#101216]">{actionLabel}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#c6e8e6] px-4 text-sm font-bold text-[#277579] transition hover:bg-white">返回修改</button></div></div>;
 }
 
 function sanitizeReturnTo(value?: string) {
-  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f]/.test(value)) {
-    return DEFAULT_RETURN_TO;
-  }
-
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f]/.test(value)) return DEFAULT_RETURN_TO;
   return value;
 }
 
@@ -282,21 +262,18 @@ function buildAuthHref(path: string, returnTo: string) {
   return returnTo === DEFAULT_RETURN_TO ? path : `${path}?returnTo=${encodeURIComponent(returnTo)}`;
 }
 
-function validatePhone(phone: string) {
-  return /^1\d{10}$/.test(phone) ? "" : "请输入正确的 11 位手机号。";
-}
-
-function validateForm({ mode, phone, code, password, confirmPassword, loginMethod, agree }: { mode: AuthMode; phone: string; code: string; password: string; confirmPassword: string; loginMethod: LoginMethod; agree: boolean }) {
-  const phoneError = validatePhone(phone);
-  if (phoneError) return phoneError;
-  if (mode !== "login" || loginMethod === "code") {
-    if (!/^\d{6}$/.test(code)) return "请输入 6 位数字验证码。";
-  }
-  if (mode === "login" && loginMethod === "password" && password.length < 8) return "密码至少需要 8 位。";
+function validateForm({ mode, email, password, confirmPassword, agree }: { mode: AuthMode; email: string; password: string; confirmPassword: string; agree: boolean }) {
+  if (!/^\S+@\S+\.\S+$/.test(email.trim())) return "请输入有效邮箱。";
+  if (mode === "forgot") return "密码找回接口尚未进入 G0 范围。";
+  if (password.length < 10) return "密码至少需要 10 位。";
   if (mode === "register") {
-    if (password.length < 8) return "密码至少需要 8 位。";
     if (password !== confirmPassword) return "两次输入的密码不一致。";
     if (!agree) return "请先同意用户协议和隐私政策。";
   }
   return "";
+}
+
+function formatError(error: AuthError) {
+  const suffix = error.requestId ? `（requestId: ${error.requestId}）` : "";
+  return `${error.message || "请求失败，请稍后重试。"}${suffix}`;
 }
