@@ -26,6 +26,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { fetchCurrentUser, getStoredUser, type AuthUser } from "@/lib/auth/auth-client";
 import {
   buildGenerationReferencePackage,
   getActiveCostume,
@@ -40,6 +41,13 @@ import {
   type StoryboardShotId,
 } from "@/lib/zhiying/asset-model";
 import { clearAssetLibrary, loadAssetLibrary, saveAssetLibrary } from "@/lib/zhiying/local-asset-store";
+import {
+  getBackendProjectTitle,
+  loadBackendWorkspace,
+  syncAssetLibraryToBackend,
+  type BackendWorkspace,
+  type WorkspaceApiError,
+} from "@/lib/zhiying/workspace-api-client";
 
 const persistenceCopy = {
   seed: "当前展示 M1 种子样例，尚未写入本机。",
@@ -133,6 +141,8 @@ const externalProductReferencePins = [
   },
 ] as const;
 
+type BackendStatus = "checking" | "anonymous" | "idle" | "syncing" | "ready" | "error";
+
 export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibrary }) {
   const [library, setLibrary] = useState(() => initialLibrary);
   const [selectedShotId, setSelectedShotId] = useState<StoryboardShotId | null>(
@@ -143,6 +153,10 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
   const [selectedCandidateByShotId, setSelectedCandidateByShotId] = useState<Record<StoryboardShotId, string>>({});
   const [acceptedCandidateByShotId, setAcceptedCandidateByShotId] = useState<Record<StoryboardShotId, string>>({});
   const [quickPickNotice, setQuickPickNotice] = useState("M1 mock 候选已就绪：选中候选后可采用或重抽，不会请求 /v1/videos。");
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => getStoredUser());
+  const [backendStatus, setBackendStatus] = useState<BackendStatus>("checking");
+  const [backendMessage, setBackendMessage] = useState("正在检测登录态与后端项目。");
+  const [backendWorkspace, setBackendWorkspace] = useState<BackendWorkspace>({ project: null, assets: [] });
 
   useEffect(() => {
     const storedLibrary = loadAssetLibrary(window.localStorage);
@@ -151,6 +165,52 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
       setSelectedShotId(storedLibrary.storyboardShots[0]?.id ?? null);
       setPersistenceState("loaded");
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function checkBackendWorkspace() {
+      setCurrentUser(getStoredUser());
+      try {
+        const user = await fetchCurrentUser();
+        if (cancelled) return;
+        setCurrentUser(user);
+        if (!user) {
+          setBackendStatus("anonymous");
+          setBackendMessage("未登录：当前只使用本机草稿；登录后可同步项目和资产到 PostgreSQL。");
+          return;
+        }
+
+        const workspace = await loadBackendWorkspace(library);
+        if (cancelled) return;
+        setBackendWorkspace(workspace);
+        setBackendStatus(workspace.project ? "ready" : "idle");
+        setBackendMessage(
+          workspace.project
+            ? `已连接后端项目 ${workspace.project.projectId}，当前 ${workspace.assets.length} 个后端资产。`
+            : `已登录 ${user.email}，后端尚无 ${getBackendProjectTitle(library)}；点击同步会创建项目和资产。`
+        );
+      } catch (error) {
+        if (cancelled) return;
+        const apiError = error as WorkspaceApiError;
+        if (apiError.status === 401 || apiError.code === "auth_required") {
+          setCurrentUser(null);
+          setBackendStatus("anonymous");
+          setBackendMessage("登录态已过期或不存在：请重新登录后同步到后端。");
+          return;
+        }
+        setBackendStatus("error");
+        setBackendMessage(formatBackendError(apiError));
+      }
+    }
+
+    checkBackendWorkspace();
+    return () => {
+      cancelled = true;
+    };
+    // Initial detection only; user-triggered sync refreshes the backend state after local edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -402,6 +462,30 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
     setPersistenceState("exported");
   }
 
+  async function handleSyncBackend() {
+    setBackendStatus("syncing");
+    setBackendMessage("正在通过 Next 同源代理同步项目和资产到后端。");
+    try {
+      const result = await syncAssetLibraryToBackend(library);
+      setCurrentUser(getStoredUser());
+      setBackendWorkspace({ project: result.project, assets: result.assets });
+      setBackendStatus("ready");
+      setBackendMessage(
+        `已同步到 PostgreSQL：本次新增 ${result.createdAssets.length} 个资产，复用 ${result.skippedAssets} 个；后端当前 ${result.assets.length} 个资产。`
+      );
+    } catch (error) {
+      const apiError = error as WorkspaceApiError;
+      if (apiError.status === 401 || apiError.code === "auth_required") {
+        setCurrentUser(null);
+        setBackendStatus("anonymous");
+        setBackendMessage("请先登录，再把资产库同步到后端。");
+        return;
+      }
+      setBackendStatus("error");
+      setBackendMessage(formatBackendError(apiError));
+    }
+  }
+
   return (
     <main className="min-h-screen bg-[#f5f7fb] text-zinc-950">
       <section className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-5 md:px-8 md:py-8">
@@ -414,7 +498,7 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
               <div className="flex flex-wrap items-center gap-2">
                 <Badge className="bg-cyan-100 text-cyan-950 hover:bg-cyan-100">M1 · G1</Badge>
                 <Badge variant="outline" className="border-zinc-200 bg-white text-zinc-600">
-                  Local-first draft
+                  Local draft + Backend sync
                 </Badge>
               </div>
               <h1 className="mt-2 text-2xl font-black tracking-[-0.05em] md:text-4xl">
@@ -434,6 +518,10 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
               <Home className="size-4" />
               首页
             </Link>
+            <Button className="h-10 rounded-full bg-cyan-950 px-4 text-white hover:bg-cyan-900" onClick={handleSyncBackend} disabled={backendStatus === "syncing"}>
+              <Database className="size-4" />
+              {backendStatus === "syncing" ? "同步中..." : "同步到后端"}
+            </Button>
             <Button className="h-10 rounded-full bg-zinc-950 px-4 text-white hover:bg-zinc-800" onClick={handleSave}>
               <Save className="size-4" />
               保存到本机
@@ -612,16 +700,31 @@ export function M1AssetWorkbench({ initialLibrary }: { initialLibrary: AssetLibr
               <CardHeader>
                 <CardTitle className="flex items-center gap-2 text-base font-bold">
                   <Check className="size-4 text-emerald-500" />
-                  存储边界
+                  持久化边界
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-sm leading-6 text-zinc-600">
                 <p className="rounded-2xl bg-cyan-50 p-3 text-cyan-950">{persistenceCopy[persistenceState]}</p>
+                <div className="rounded-2xl border border-zinc-200 bg-white p-3">
+                  <p className={`font-bold ${backendStatus === "error" ? "text-red-600" : backendStatus === "anonymous" ? "text-amber-700" : "text-emerald-700"}`}>
+                    {backendMessage}
+                  </p>
+                  <div className="mt-2 space-y-1 text-xs text-zinc-500">
+                    <p>用户: {currentUser ? `${currentUser.displayName || currentUser.email} (${currentUser.email})` : "未登录"}</p>
+                    <p>后端项目: {backendWorkspace.project?.projectId ?? getBackendProjectTitle(library)}</p>
+                    <p>后端资产数: {backendWorkspace.assets.length}</p>
+                  </div>
+                  {!currentUser ? (
+                    <Link href="/login?returnTo=/studio" className="mt-3 inline-flex text-xs font-bold text-cyan-800 underline underline-offset-2">
+                      去登录 / 注册
+                    </Link>
+                  ) : null}
+                </div>
                 <p>
                   Key: <code className="rounded bg-zinc-100 px-1.5 py-0.5">zhiying:m1:asset-library:v1</code>
                 </p>
                 <p>Updated: {formatIso(library.updatedAt)}</p>
-                <p>这里先只存浏览器本机草稿；PostgreSQL / 后端 API 等到 G1/G2 需要服务端持久化时再建。</p>
+                <p>本机 localStorage 仍用于离线草稿；登录后“同步到后端”会通过项目/资产 API 写入 PostgreSQL，fixture 只作为未登录 fallback。</p>
               </CardContent>
             </Card>
 
@@ -1272,6 +1375,12 @@ function referenceTone(role: ReferenceImageAsset["role"]) {
     default:
       return "bg-[linear-gradient(135deg,#d4d4d8,#71717a)]";
   }
+}
+
+function formatBackendError(error: WorkspaceApiError) {
+  const requestId = error.requestId ? ` requestId=${error.requestId}` : "";
+  const code = error.code ? ` (${error.code})` : "";
+  return `${error.message}${code}${requestId}`;
 }
 
 function formatIso(value: string) {

@@ -88,7 +88,7 @@ export function getStoredUser() {
   }
 }
 
-function getAccessToken() {
+export function getAccessToken() {
   if (typeof window === "undefined") return "";
   const expiresAt = Number(window.sessionStorage.getItem(ACCESS_EXPIRES_AT_KEY) ?? 0);
   if (expiresAt && Date.now() > expiresAt) {
