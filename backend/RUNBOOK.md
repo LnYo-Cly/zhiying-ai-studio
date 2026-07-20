@@ -72,6 +72,7 @@ Flyway 只做 forward repair migration；不要写破坏性 down migration。涉
 - API 健康：`https://oss.trovebox.online/health`。
 - Console 健康：`https://oss-console.trovebox.online/rustfs/console/health`。
 - 宿主机只应暴露 `80/443/22`；RustFS `9000/9001` 只绑定 `127.0.0.1` 并由 Nginx 反代。
+- Nginx 反代必须保留 `proxy_cache_convert_head off` 和 `proxy_set_header Host $http_host`；否则 Console 进入 bucket 时的 `HEAD Bucket` 可能 403，UI 会误报无权限。
 - 单 VPS/单物理盘使用单数据目录 `/srv/rustfs/data`。若误把同一块盘拆成多个 erasure 目录，RustFS 会拒绝启动；不要在正式环境使用 `RUSTFS_UNSAFE_BYPASS_DISK_CHECK=true` 绕过。
 - 回切本地存储：设置 `ZY_STORAGE_TYPE=local` 并重启后端；旧 S3 对象引用不迁移、不删除。
 

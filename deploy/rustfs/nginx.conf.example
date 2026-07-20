@@ -21,8 +21,9 @@ server {
         proxy_pass http://zhiying_rustfs_api;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header Accept-Encoding "identity";
+        proxy_cache_convert_head off;
         proxy_request_buffering off;
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
@@ -40,8 +41,9 @@ server {
         proxy_pass http://zhiying_rustfs_console;
         proxy_http_version 1.1;
         proxy_set_header Connection "";
-        proxy_set_header Host $host;
+        proxy_set_header Host $http_host;
         proxy_set_header Accept-Encoding "identity";
+        proxy_cache_convert_head off;
         proxy_read_timeout 300s;
         proxy_send_timeout 300s;
     }
