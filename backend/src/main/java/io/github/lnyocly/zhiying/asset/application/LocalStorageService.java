@@ -2,6 +2,7 @@ package io.github.lnyocly.zhiying.asset.application;
 
 import io.github.lnyocly.zhiying.common.api.ApiProblem;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -15,10 +16,10 @@ import java.nio.file.StandardOpenOption;
 import java.security.DigestInputStream;
 import java.security.MessageDigest;
 import java.util.HexFormat;
-import java.util.Locale;
 import java.util.UUID;
 
 @Service
+@ConditionalOnProperty(prefix = "zhiying.storage", name = "type", havingValue = "local", matchIfMissing = true)
 public class LocalStorageService implements StorageService {
 
     private final Path root;
@@ -32,9 +33,10 @@ public class LocalStorageService implements StorageService {
         if (file == null || file.isEmpty()) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "上传文件不能为空", false);
         }
-        String originalFilename = safeOriginalFilename(file.getOriginalFilename());
-        String extension = extension(originalFilename);
+        String originalFilename = StorageObjectKeys.safeOriginalFilename(file.getOriginalFilename());
+        String extension = StorageObjectKeys.extension(originalFilename);
         String filename = UUID.randomUUID() + extension;
+        String key = StorageObjectKeys.assetFileKey(projectId, assetId, kind, filename);
         Path target = root.resolve("projects")
                 .resolve(projectId)
                 .resolve("assets")
@@ -53,9 +55,8 @@ public class LocalStorageService implements StorageService {
                  OutputStream output = Files.newOutputStream(target, StandardOpenOption.CREATE_NEW)) {
                 size = input.transferTo(output);
             }
-            String storageUri = "storage://projects/" + projectId + "/assets/" + assetId + "/" + kind + "/" + filename;
             return new StoredFile(
-                    storageUri,
+                    StorageObjectKeys.storageUri(key),
                     HexFormat.of().formatHex(digest.digest()),
                     size,
                     originalFilename,
@@ -69,26 +70,6 @@ public class LocalStorageService implements StorageService {
             }
             throw storageUnavailable();
         }
-    }
-
-    private String safeOriginalFilename(String originalFilename) {
-        if (originalFilename == null || originalFilename.isBlank()) {
-            return "upload";
-        }
-        String normalized = originalFilename.replace('\\', '/');
-        String name = normalized.substring(normalized.lastIndexOf('/') + 1)
-                .replaceAll("[\\p{Cntrl}]", "")
-                .trim();
-        return name.isBlank() ? "upload" : name.substring(0, Math.min(name.length(), 255));
-    }
-
-    private String extension(String filename) {
-        int dot = filename.lastIndexOf('.');
-        if (dot <= 0 || dot == filename.length() - 1) {
-            return "";
-        }
-        String extension = filename.substring(dot).toLowerCase(Locale.ROOT);
-        return extension.matches("\\.[a-z0-9]{1,8}") ? extension : "";
     }
 
     private ApiProblem storageUnavailable() {

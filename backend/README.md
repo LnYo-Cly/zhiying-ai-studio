@@ -30,7 +30,7 @@ ai4j starter 的 POM 构建依赖仍显示 Spring Boot 2.3.12，但这只是 sta
 
 ## 运行
 
-先准备 PostgreSQL（默认 `localhost:5432/zhiying`，本地默认账号密码 `postgres/postgres`）和 Redis（默认 `localhost:6379`），或复制 `.env.example` 为 `.env` 并改成本机配置。资产上传默认写入 `ZY_STORAGE_ROOT=storage`，该目录只用于本地开发运行，不提交 Git：
+先准备 PostgreSQL（默认 `localhost:5432/zhiying`，本地默认账号密码 `postgres/postgres`）和 Redis（默认 `localhost:6379`），或复制 `.env.example` 为 `.env` 并改成本机配置。资产上传默认 `ZY_STORAGE_TYPE=local` 写入 `ZY_STORAGE_ROOT=storage`，该目录只用于本地开发运行，不提交 Git：
 
 ```powershell
 cd backend
@@ -77,5 +77,21 @@ mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 - `Idempotency-Key` 若提供，必须和请求体中的 `idempotencyKey` 一致；相同项目和 key 的等价请求复用任务，不同请求返回 `409`。
 
 资产 metadata 保持 JSONB envelope，用于承载 `web/lib/zhiying/asset-model.ts` 兼容 payload；后端只校验它是 JSON object，不在表结构中复制角色卡/场景卡细字段。若 `ZY_STORAGE_ROOT` 不可写，上传返回稳定错误码 `storage_unavailable`。
+
+## RustFS / S3 对象存储
+
+M1 开始可把资产文件切到 RustFS，但浏览器仍只请求后端，不直传 RustFS，也不接触长期 AK/SK。启用方式：
+
+```properties
+ZY_STORAGE_TYPE=s3
+ZY_STORAGE_S3_ENDPOINT=https://oss.trovebox.online
+ZY_STORAGE_S3_BUCKET=zhiying-assets-dev
+ZY_STORAGE_S3_REGION=us-east-1
+ZY_STORAGE_S3_ACCESS_KEY=<app access key>
+ZY_STORAGE_S3_SECRET_KEY=<app secret key>
+ZY_STORAGE_S3_PATH_STYLE_ACCESS=true
+```
+
+后端继续返回 `storage://projects/{projectId}/assets/{assetId}/{kind}/{uuid.ext}`。RustFS 部署样例见 `deploy/rustfs/`：S3 API 域名 `oss.trovebox.online` 反代到 `127.0.0.1:9000`，Console 域名 `oss-console.trovebox.online` 反代到 `127.0.0.1:9001`；宿主机不要直接开放 `9000/9001`。单 VPS/单物理盘使用单数据目录 `/srv/rustfs/data`，不要用同一块盘伪造多个 erasure 目录。
 
 生成任务仓储仍是内存实现，目的是让 HTTP 契约在没有 provider 时可单元测试；`V1__create_generation_task.sql` 已准备 PostgreSQL 表结构，MyBatis-Plus 持久化和 ai4j provider 调度属于后续实现任务。身份、项目空间和资产 metadata 已使用 PostgreSQL/Flyway 持久化。
