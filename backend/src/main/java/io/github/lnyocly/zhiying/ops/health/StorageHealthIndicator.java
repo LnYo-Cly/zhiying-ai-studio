@@ -6,6 +6,7 @@ import org.springframework.boot.actuate.health.HealthIndicator;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.ListObjectsV2Request;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -52,11 +53,15 @@ public class StorageHealthIndicator implements HealthIndicator {
                         .withDetail("reason", "s3 client unavailable")
                         .build();
             }
-            client.headBucket(builder -> builder.bucket(config.getBucket()));
+            client.listObjectsV2(ListObjectsV2Request.builder()
+                    .bucket(config.getBucket())
+                    .maxKeys(1)
+                    .build());
             return Health.up()
                     .withDetail("provider", "s3")
                     .withDetail("endpoint", config.getEndpoint())
                     .withDetail("bucket", config.getBucket())
+                    .withDetail("operation", "listObjectsV2")
                     .withDetail("pathStyleAccess", config.isPathStyleAccess())
                     .build();
         } catch (Exception exception) {

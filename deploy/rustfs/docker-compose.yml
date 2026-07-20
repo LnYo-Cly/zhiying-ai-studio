@@ -9,7 +9,8 @@ services:
       - "127.0.0.1:9000:9000"
       - "127.0.0.1:9001:9001"
     environment:
-      RUSTFS_VOLUMES: /data/rustfs{0...3}
+      # 单 VPS/单物理盘用单数据目录；不要用同一块盘伪造多个 erasure endpoint。
+      RUSTFS_VOLUMES: /data
       RUSTFS_ADDRESS: 0.0.0.0:9000
       RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
       RUSTFS_CONSOLE_ENABLE: "true"
@@ -17,11 +18,8 @@ services:
       RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set RUSTFS_SECRET_KEY}
       RUSTFS_OBS_LOGGER_LEVEL: info
     volumes:
-      - /srv/rustfs/data0:/data/rustfs0
-      - /srv/rustfs/data1:/data/rustfs1
-      - /srv/rustfs/data2:/data/rustfs2
-      - /srv/rustfs/data3:/data/rustfs3
-      - /srv/rustfs/logs:/app/logs
+      - /srv/rustfs/data:/data
+      - /srv/rustfs/logs:/logs
     healthcheck:
       test: ["CMD", "sh", "-ec", "curl -fsS http://127.0.0.1:9000/health && curl -fsS http://127.0.0.1:9001/rustfs/console/health"]
       interval: 30s

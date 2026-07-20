@@ -92,6 +92,6 @@ ZY_STORAGE_S3_SECRET_KEY=<app secret key>
 ZY_STORAGE_S3_PATH_STYLE_ACCESS=true
 ```
 
-后端继续返回 `storage://projects/{projectId}/assets/{assetId}/{kind}/{uuid.ext}`。RustFS 部署样例见 `deploy/rustfs/`：S3 API 域名 `oss.trovebox.online` 反代到 `127.0.0.1:9000`，Console 域名 `oss-console.trovebox.online` 反代到 `127.0.0.1:9001`；宿主机不要直接开放 `9000/9001`。
+后端继续返回 `storage://projects/{projectId}/assets/{assetId}/{kind}/{uuid.ext}`。RustFS 部署样例见 `deploy/rustfs/`：S3 API 域名 `oss.trovebox.online` 反代到 `127.0.0.1:9000`，Console 域名 `oss-console.trovebox.online` 反代到 `127.0.0.1:9001`；宿主机不要直接开放 `9000/9001`。单 VPS/单物理盘使用单数据目录 `/srv/rustfs/data`，不要用同一块盘伪造多个 erasure 目录。
 
 生成任务仓储仍是内存实现，目的是让 HTTP 契约在没有 provider 时可单元测试；`V1__create_generation_task.sql` 已准备 PostgreSQL 表结构，MyBatis-Plus 持久化和 ai4j provider 调度属于后续实现任务。身份、项目空间和资产 metadata 已使用 PostgreSQL/Flyway 持久化。
