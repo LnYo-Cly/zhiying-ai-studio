@@ -56,3 +56,4 @@ web/public/_design-refs/
 .codex-artifacts/
 tmp-chatfire-doc/
 harness/
+.stitch/
