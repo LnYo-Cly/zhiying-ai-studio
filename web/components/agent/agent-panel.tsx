@@ -1,8 +1,10 @@
 "use client";
 
 import { Check, CornerDownLeft, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+
+export type AgentMentionItem = { id: string; label: string; kind: string };
 
 const agentSuggestions = [
   { label: "补一个角色节点", prompt: "添加一个角色节点" },
@@ -21,6 +23,7 @@ export function AgentPanel({
   onUndo,
   contextTitle,
   focusToken,
+  mentionItems = [],
 }: {
   messages: AgentMessage[];
   preview: AgentOperationPreview | null;
@@ -32,16 +35,48 @@ export function AgentPanel({
   onUndo: () => void;
   contextTitle?: string | null;
   focusToken?: number;
+  mentionItems?: AgentMentionItem[];
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [draft, setDraft] = useState("");
+  const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
+  const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
+  const mentionSuggestions = useMemo(() => {
+    const query = mentionQuery?.toLowerCase() ?? "";
+    if (mentionQuery === null) return [];
+    return mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
+  }, [mentionItems, mentionQuery]);
 
   useEffect(() => {
     if (focusToken) inputRef.current?.focus();
   }, [focusToken]);
 
+  function addMention(item: AgentMentionItem) {
+    setMentions((current) => current.some((mention) => mention.id === item.id) ? current : [...current, item]);
+    setDraft((current) => current.replace(/@([^\s@]*)$/u, ""));
+    inputRef.current?.focus();
+  }
+
+  function submitPrompt() {
+    const text = draft.trim();
+    const prefix = mentions.map((mention) => `@${mention.label}`).join(" ");
+    const payload = [prefix, text].filter(Boolean).join(" ").trim();
+    if (!payload) return;
+    onSubmit(payload);
+    setDraft("");
+    setMentions([]);
+  }
+
+  function handleDrop(event: DragEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id = event.dataTransfer.getData("application/x-zhiying-node") || event.dataTransfer.getData("application/x-zhiying-asset");
+    const item = mentionItems.find((mention) => mention.id === id);
+    if (item) addMention(item);
+  }
+
   return (
     <div className="flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
-      <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#2a2c30] px-4">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-[#2a2c30] px-4 lg:pr-12">
         <div className="flex items-center gap-2">
           <span className="grid size-7 place-items-center rounded-md bg-[#e9e9ea] text-[#18191b]">
             <Sparkles className="size-3.5" />
@@ -171,25 +206,57 @@ export function AgentPanel({
 
       <form
         className="shrink-0 border-t border-[#2a2c30] p-4"
+        onDragOver={(event) => event.preventDefault()}
+        onDrop={handleDrop}
         onSubmit={(event) => {
           event.preventDefault();
-          const form = event.currentTarget;
-          const input = form.elements.namedItem("agent-prompt");
-
-          if (input instanceof HTMLInputElement && input.value.trim()) {
-            onSubmit(input.value.trim());
-            input.value = "";
-          }
+          submitPrompt();
         }}
       >
+        {mentions.length > 0 ? (
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {mentions.map((mention) => (
+              <span key={mention.id} className="inline-flex items-center gap-1 rounded-full border border-[#3a4048] bg-[#262a30] px-2 py-1 text-[11px] font-bold text-[#cfd3da]">
+                @{mention.label} · {mention.kind}
+                <button type="button" className="text-[#858a93] hover:text-white" onClick={() => setMentions((current) => current.filter((item) => item.id !== mention.id))} aria-label={`移除 ${mention.label}`}>
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
         <div className="flex items-center gap-2 rounded-lg border border-[#3b3e44] bg-[#202225] px-2.5 py-2 focus-within:border-[#858a93]">
+          <div className="relative min-w-0 flex-1">
           <input
             ref={inputRef}
             name="agent-prompt"
             autoComplete="off"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Backspace" && !draft && mentions.length) {
+                event.preventDefault();
+                setMentions((current) => current.slice(0, -1));
+              }
+              if (event.key === "Enter" && mentionSuggestions[0]) {
+                event.preventDefault();
+                addMention(mentionSuggestions[0]);
+              }
+            }}
             placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "告诉 Agent 下一步…"}
-            className="min-w-0 flex-1 bg-transparent text-xs text-[#e0e1e4] outline-none placeholder:text-[#777c85]"
+            className="w-full bg-transparent text-xs text-[#e0e1e4] outline-none placeholder:text-[#777c85]"
           />
+          {mentionSuggestions.length > 0 ? (
+            <div className="absolute bottom-8 left-0 z-20 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+              {mentionSuggestions.map((item) => (
+                <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] hover:bg-[#292c31]" onClick={() => addMention(item)}>
+                  <span className="truncate">@{item.label}</span>
+                  <span className="shrink-0 text-[10px] text-[#777c85]">{item.kind}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          </div>
           <button
             type="submit"
             className="grid size-7 place-items-center rounded-md bg-[#f1f1f2] text-[#18191b] hover:bg-white"
