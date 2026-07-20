@@ -70,7 +70,17 @@ zhiying:
     asset-write-enabled: ${ZY_ASSET_WRITE_ENABLED:true}
     generation-api-enabled: ${ZY_GENERATION_API_ENABLED:false}
   storage:
+    type: ${ZY_STORAGE_TYPE:local}
     root: ${ZY_STORAGE_ROOT:storage}
+    s3:
+      endpoint: ${ZY_STORAGE_S3_ENDPOINT:}
+      bucket: ${ZY_STORAGE_S3_BUCKET:}
+      region: ${ZY_STORAGE_S3_REGION:us-east-1}
+      access-key: ${ZY_STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${ZY_STORAGE_S3_SECRET_KEY:}
+      path-style-access: ${ZY_STORAGE_S3_PATH_STYLE_ACCESS:true}
+      connection-timeout: ${ZY_STORAGE_S3_CONNECTION_TIMEOUT:10s}
+      socket-timeout: ${ZY_STORAGE_S3_SOCKET_TIMEOUT:30s}
 
 management:
   endpoints:

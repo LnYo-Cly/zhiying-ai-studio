@@ -48,6 +48,8 @@ set enabled = excluded.enabled,
 
 设置 `asset.write.enabled=false`。用户仍可读取项目和资产，写入、上传、删除返回稳定错误。
 
+若 `ZY_STORAGE_TYPE=s3` 的 RustFS 不可用，先执行资产只读；读路径仍保留 PostgreSQL metadata 和既有 `storage://` 引用。恢复顺序：RustFS health 恢复 -> 后端 `/actuator/health` 的 `storage` 组件 UP -> 打开 `asset.write.enabled`。
+
 ### 生成 API 关闭
 
 保持或设置 `generation.api.enabled=false`。G0 默认关闭，等 M1 provider 链路验收后再打开。
@@ -64,6 +66,13 @@ mvn -B test -f backend/pom.xml
 ### 数据库修复
 
 Flyway 只做 forward repair migration；不要写破坏性 down migration。涉及删表/改写用户或资产数据前必须先走 HA decision。
+
+### RustFS / S3 存储处置
+
+- API 健康：`https://oss.trovebox.online/health`。
+- Console 健康：`https://oss-console.trovebox.online/rustfs/console/health`。
+- 宿主机只应暴露 `80/443/22`；RustFS `9000/9001` 只绑定 `127.0.0.1` 并由 Nginx 反代。
+- 回切本地存储：设置 `ZY_STORAGE_TYPE=local` 并重启后端；旧 S3 对象引用不迁移、不删除。
 
 ### Token / Secret 处置
 
