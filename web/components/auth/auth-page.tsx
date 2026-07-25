@@ -132,24 +132,29 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
               <span className="grid size-10 place-items-center rounded-[13px] bg-white text-[#202328]"><Sparkles className="size-5" /></span>
               <span className="text-2xl font-black tracking-[-0.08em]">知影</span>
             </Link>
-            <div className="mt-24 max-w-[420px]">
+            <div className="mt-24 max-w-[420px] pb-4">
               <p className="text-xs font-black uppercase tracking-[0.24em] text-[#7de4e6]">Creative Workbench</p>
               <h1 className="mt-5 text-4xl font-black leading-[1.08] tracking-[-0.07em] xl:text-5xl">
                 把故事留在<br />一条可控的创作线上
               </h1>
-              <p className="mt-6 max-w-[340px] text-sm leading-7 text-white/58">角色、场景、分镜和参考帧，都从你的创作空间开始保持一致。</p>
             </div>
           </div>
 
-          <div className="relative z-10 max-w-[440px]">
-            <div className="grid grid-cols-[1.1fr_0.9fr] gap-2.5">
-              <StoryFrame label="角色卡" tone="bg-[linear-gradient(145deg,#163740,#2b8c92_50%,#e4c67d)]" />
-              <StoryFrame label="场景卡" tone="bg-[linear-gradient(145deg,#17242e,#3d6170_54%,#e7dfcc)]" />
-              <StoryFrame label="首尾帧" tone="bg-[linear-gradient(145deg,#34252b,#a05e61_52%,#f1c78b)]" wide />
-            </div>
-            <div className="mt-5 flex items-center gap-2 text-xs font-medium text-white/42">
-              <ShieldCheck className="size-4 text-[#7de4e6]" />
-              你的资产属于你的创作空间
+          <div className="relative z-10 max-w-[460px]">
+            <div className="rounded-[18px] border border-white/10 bg-white/[0.04] p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-[2px]">
+              <div className="mb-3 flex items-center justify-between px-1">
+                <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/55">Asset Continuity</span>
+                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-[#9be9eb]">v1</span>
+              </div>
+              <div className="grid grid-cols-[1.12fr_0.88fr] gap-2.5">
+                <StoryFrame label="角色卡" tone="bg-[linear-gradient(145deg,#163740,#2b8c92_50%,#e4c67d)]" />
+                <StoryFrame label="场景卡" tone="bg-[linear-gradient(145deg,#17242e,#3d6170_54%,#e7dfcc)]" />
+                <StoryFrame label="首尾帧" tone="bg-[linear-gradient(145deg,#34252b,#a05e61_52%,#f1c78b)]" wide />
+              </div>
+              <div className="mt-3 flex items-center gap-2 rounded-[12px] bg-black/20 px-3 py-2 text-xs font-medium text-white/55">
+                <ShieldCheck className="size-4 shrink-0 text-[#7de4e6]" />
+                你的资产属于你的创作空间
+              </div>
             </div>
           </div>
         </aside>
@@ -233,7 +238,6 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
 
             <div className="mt-8 flex items-center gap-3 text-xs text-[#a0a3a7] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
             <Link href="/projects" className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">进入我的项目</Link>
-            <p className="mt-5 text-center text-[11px] leading-5 text-[#a0a3a7]">开发期 access token 仅保存到 sessionStorage；refresh token 只保存在当前页面内存。生产建议切到同站代理 + HttpOnly SameSite cookie。</p>
           </div>
         </section>
       </div>
