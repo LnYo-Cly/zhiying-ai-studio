@@ -6,6 +6,20 @@ import type {
 } from "./types";
 import { api } from "@/lib/auth/auth-client";
 
+export type AskUserPending = {
+  id: string;
+  runId: string;
+  sessionId: string;
+  status: string;
+  request: {
+    type?: string;
+    question?: string;
+    allowFreeText?: boolean;
+    options?: Array<{ id: string; label: string }>;
+  };
+  createdAt?: string;
+};
+
 export function listModels(modality?: string) {
   const q = modality ? `?modality=${encodeURIComponent(modality)}` : "";
   return api<ModelCatalogItem[]>(`/api/v1/studio/models${q}`);
@@ -28,6 +42,10 @@ export function listSessions(workspaceId: string) {
 
 export function listMessages(sessionId: string) {
   return api<AgentMessage[]>(`/api/v1/studio/agent/sessions/${sessionId}/messages`);
+}
+
+export function listPendingAskUser(sessionId: string) {
+  return api<AskUserPending[]>(`/api/v1/studio/agent/sessions/${sessionId}/ask-user/pending`);
 }
 
 export function sendMessage(

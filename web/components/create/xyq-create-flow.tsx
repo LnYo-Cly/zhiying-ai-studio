@@ -53,6 +53,8 @@ import {
   type CanvasLaunchParams,
 } from "@/lib/zhiying/launch-params";
 import { buildOpeningDraft } from "@/lib/zhiying/opening-draft";
+import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
+import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import { createAgentPreview, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
@@ -215,6 +217,9 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [worldbookKind, setWorldbookKind] = useState<WorldbookEntryKind | "all">("all");
   const [canvasZoom, setCanvasZoom] = useState(1);
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
+  const [studioSessionId, setStudioSessionId] = useState<string | null>(null);
+  const [pendingAskUser, setPendingAskUser] = useState<AskUserPending | null>(null);
+  const [agentBusy, setAgentBusy] = useState(false);
   const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
   const [agentSnapshots, setAgentSnapshots] = useState<WorkspaceSnapshot[]>([]);
   const [agentFocusToken, setAgentFocusToken] = useState(0);
@@ -547,16 +552,80 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setBanner(`已删除世界书条目 ${entry.title}。`);
   }
 
-  function handleAgentSubmit(text: string) {
+  async function ensureStudioSession() {
+    if (studioSessionId) return studioSessionId;
+    const session = await studioAgentApi.openSession({
+      workspaceId: seedWorkflow.projectId || "local-canvas",
+      projectId: seedWorkflow.projectId,
+      modelId: "minimax-m3",
+      title: seedWorkflow.title || "画布会话",
+    });
+    setStudioSessionId(session.id);
+    return session.id;
+  }
+
+  async function handleAgentSubmit(text: string) {
     const userMessage: AgentMessage = { id: `agent_message_${Date.now()}`, role: "user", text };
-    const preview = createAgentPreview(text, { selectedNodeId, selectedNodeTitle: agentTargetTitle });
     setAgentMessages((current) => [...current, userMessage]);
+    setAgentBusy(true);
+    setPendingAskUser(null);
+
+    // Local deterministic canvas ops still win for explicit structure commands.
+    const preview = createAgentPreview(text, { selectedNodeId, selectedNodeTitle: agentTargetTitle });
     if (preview) {
       setAgentPreview(preview);
       setAgentMessages((current) => [...current, { id: `${preview.id}_message`, role: "assistant", text: "我先整理成一组可回看的画布操作，应用前不会修改工作流。" }]);
       setBanner(canvasHelp);
-    } else {
-      setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_reply`, role: "assistant", text: "我可以帮你添加节点、整理当前节点，或生成视频候选。请明确要执行的动作。" }]);
+      setAgentBusy(false);
+      return;
+    }
+
+    try {
+      const sessionId = await ensureStudioSession();
+      const sent = await studioAgentApi.sendMessage(sessionId, { text });
+      if (sent.run.status === "waiting_user") {
+        const pending = await studioAgentApi.listPendingAskUser(sessionId);
+        const ask = pending[0] ?? null;
+        setPendingAskUser(ask);
+        const question = ask?.request?.question || "需要你确认后继续。";
+        setAgentMessages((current) => [...current, { id: `ask_${Date.now()}`, role: "assistant", text: `需要确认：${question}` }]);
+        setBanner("Agent 等待你的确认（ask-user）。");
+      } else {
+        const remote = await studioAgentApi.listMessages(sessionId);
+        const lastAssistant = [...remote].reverse().find((m) => m.role === "assistant");
+        const replyText = String((lastAssistant?.content as { text?: string } | undefined)?.text || "（无回复）");
+        setAgentMessages((current) => [...current, { id: lastAssistant?.id || `agent_message_${Date.now()}_reply`, role: "assistant", text: replyText }]);
+        setBanner(sent.run.status === "succeeded" ? "创作 Agent 已回复。" : `Agent run: ${sent.run.status}`);
+      }
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "创作 Agent 调用失败";
+      setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_err`, role: "assistant", text: `后端 Agent 暂不可用：${message}。仍可使用本地画布指令。` }]);
+      setBanner("后端 Agent 调用失败，已回退本地能力。");
+    } finally {
+      setAgentBusy(false);
+    }
+  }
+
+  async function handleAskUserAnswer(optionId?: string, freeText?: string) {
+    if (!pendingAskUser || !studioSessionId) return;
+    setAgentBusy(true);
+    try {
+      const answered = await studioAgentApi.answerAskUser(pendingAskUser.id, { optionId, freeText });
+      setPendingAskUser(null);
+      const remote = await studioAgentApi.listMessages(studioSessionId);
+      const lastAssistant = [...remote].reverse().find((m) => m.role === "assistant");
+      const replyText = String((lastAssistant?.content as { text?: string } | undefined)?.text || "已收到确认。");
+      setAgentMessages((current) => [
+        ...current,
+        { id: `ask_ans_${Date.now()}`, role: "user", text: freeText || optionId || "已确认" },
+        { id: lastAssistant?.id || `agent_message_${Date.now()}_reply`, role: "assistant", text: replyText },
+      ]);
+      setBanner(answered.run.status === "succeeded" ? "已确认并继续。" : `Ask-user resume: ${answered.run.status}`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "确认失败";
+      setBanner(`ask-user 确认失败：${message}`);
+    } finally {
+      setAgentBusy(false);
     }
   }
 
@@ -1169,6 +1238,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   function clearAgentConversation() {
     setAgentMessages([]);
     setAgentPreview(null);
+    setPendingAskUser(null);
     // Keep undo stack: clearing chat must not drop strong undo snapshots.
     setBanner("已清空 Agent 对话。");
   }
@@ -1430,7 +1500,26 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}
           leftPanel={workspaceView === "workflow" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
-          agentPanel={<AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} contextTitle={agentTargetTitle} focusToken={agentFocusToken} mentionItems={agentMentionItems} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} />}
+          agentPanel={(
+            <div className="flex size-full min-h-0 flex-col">
+              {pendingAskUser ? (
+                <div className="shrink-0 border-b border-[#2a2c30] bg-[#1d2024] px-3 py-2 text-xs text-[#f1f1f2]">
+                  <div className="mb-2 font-semibold">需要确认：{pendingAskUser.request?.question || "请选择"}</div>
+                  <div className="flex flex-wrap gap-2">
+                    {(pendingAskUser.request?.options || []).map((opt) => (
+                      <button key={opt.id} type="button" disabled={agentBusy} className="rounded-md bg-[#e9e9ea] px-2 py-1 font-bold text-[#18191b] disabled:opacity-50" onClick={() => handleAskUserAnswer(opt.id)}>
+                        {opt.label}
+                      </button>
+                    ))}
+                    <button type="button" disabled={agentBusy} className="rounded-md border border-[#3a3d44] px-2 py-1 text-[#c7cad1] disabled:opacity-50" onClick={() => handleAskUserAnswer(undefined, "稍后再说")}>稍后再说</button>
+                  </div>
+                </div>
+              ) : null}
+              <div className="min-h-0 flex-1">
+                <AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} mentionItems={agentMentionItems} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} />
+              </div>
+            </div>
+          )}
           canvas={workspaceView === "workflow" ? (
             <div className="absolute inset-0">
               <div ref={canvasViewportRef} className="absolute inset-0 cursor-grab overflow-auto overscroll-contain bg-[#111214] active:cursor-grabbing" data-canvas-viewport onPointerDown={startCanvasPan} onDragOver={(event) => event.preventDefault()} onDrop={handleCanvasDrop}>

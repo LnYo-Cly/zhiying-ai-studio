@@ -36,4 +36,25 @@ public interface AgentAskUserMapper {
             where id = #{id} and user_id = #{userId} and status = 'pending'
             """)
     int answer(AgentAskUserEntity entity);
+
+    @Select("""
+            select id, run_id as runId, session_id as sessionId, user_id as userId,
+                   request_json as requestJson, answer_json as answerJson, status,
+                   created_at as createdAt, answered_at as answeredAt
+            from zy_agent_ask_user
+            where run_id = #{runId} and user_id = #{userId} and status = 'pending'
+            order by created_at desc
+            limit 1
+            """)
+    AgentAskUserEntity findPendingByRunId(@Param("runId") String runId, @Param("userId") String userId);
+
+    @Select("""
+            select id, run_id as runId, session_id as sessionId, user_id as userId,
+                   request_json as requestJson, answer_json as answerJson, status,
+                   created_at as createdAt, answered_at as answeredAt
+            from zy_agent_ask_user
+            where session_id = #{sessionId} and user_id = #{userId} and status = 'pending'
+            order by created_at desc
+            """)
+    java.util.List<AgentAskUserEntity> listPendingBySession(@Param("sessionId") String sessionId, @Param("userId") String userId);
 }

@@ -143,7 +143,8 @@ public class StudioAgentService {
         run.setSessionId(session.getId());
         run.setUserId(session.getUserId());
         run.setStatus("running");
-        run.setTriggerKind("user_message");
+        run.setTriggerKind(request.clientRequestId() != null && request.clientRequestId().startsWith("ask_user_")
+                ? "resume_ask_user" : "user_message");
         run.setRequestJson(writeJson(Map.of(
                 "text", request.text(),
                 "clientRequestId", request.clientRequestId() == null ? "" : request.clientRequestId()
@@ -152,16 +153,52 @@ public class StudioAgentService {
         run.setStartedAt(now);
         runMapper.insert(run);
 
+        // Host-mediated ask-user bridge (ai4j.ask_user.request envelope).
+        // Protocol: message text starts with "/ask " → pause run and wait for user.
+        // Full tool-loop will call the same createPendingAskForRun path from ToolExecutor.
+        String trimmed = request.text() == null ? "" : request.text().trim();
+        if (trimmed.startsWith("/ask ")) {
+            String question = trimmed.substring(5).trim();
+            if (question.isEmpty()) question = "请补充必要信息后继续。";
+            Map<String, Object> askReq = new HashMap<>();
+            askReq.put("type", "ai4j.ask_user.request");
+            askReq.put("question", question);
+            askReq.put("allowFreeText", true);
+            askReq.put("options", List.of(
+                    Map.of("id", "yes", "label", "确认"),
+                    Map.of("id", "no", "label", "取消")
+            ));
+            AgentAskUserEntity ask = createPendingAskForRun(session, run.getId(), askReq, now);
+            Map<String, Object> askMsg = new HashMap<>();
+            askMsg.put("text", question);
+            askMsg.put("askUserId", ask.getId());
+            askMsg.put("request", askReq);
+            insertMessage(session, "ask_user", askMsg, null, null, Instant.now());
+
+            run.setStatus("waiting_user");
+            run.setResultJson(writeJson(Map.of("askUserId", ask.getId())));
+            run.setFinishedAt(null);
+            runMapper.finish(run);
+            // finish() sets finished_at; for waiting_user keep open by second update via status-only
+            // Re-insert status without finished: use finish with null finishedAt supported
+            touchSession(session.getId(), session.getUserId(), Instant.now());
+            return new SendMessageResponse(
+                    toMessage(userEntity),
+                    toRun(runMapper.findById(run.getId())),
+                    "/api/v1/studio/agent/runs/" + run.getId() + "/events"
+            );
+        }
+
         List<Map<String, String>> history = new ArrayList<>();
         for (AgentMessageEntity prior : messageMapper.listBySession(session.getId(), session.getUserId())) {
             if (prior.getId().equals(userEntity.getId())) continue;
             Map<String, Object> content = readJson(prior.getContentJson());
             Object text = content.get("text");
             if (text == null) continue;
-            String role = "assistant".equals(prior.getRole()) ? "assistant" : "user";
             if ("ask_user".equals(prior.getRole()) || "tool".equals(prior.getRole()) || "system".equals(prior.getRole())) {
                 continue;
             }
+            String role = "assistant".equals(prior.getRole()) ? "assistant" : "user";
             history.add(Map.of("role", role, "content", String.valueOf(text)));
         }
 
@@ -202,12 +239,28 @@ public class StudioAgentService {
         );
     }
 
-    public AgentRunResponse getRun(String runId) {
-        AgentRunEntity run = runMapper.findById(runId);
-        if (run == null || !currentUserService.userId().equals(run.getUserId())) {
-            throw new ApiProblem(HttpStatus.NOT_FOUND, "RUN_NOT_FOUND", "run not found", false);
+    public Map<String, Object> getRunEventBundle(String runId) {
+        AgentRunEntity run = requireOwnedRun(runId);
+        Map<String, Object> bundle = new HashMap<>();
+        bundle.put("run", toRun(run));
+        if ("waiting_user".equals(run.getStatus())) {
+            AgentAskUserEntity ask = askUserMapper.findPendingByRunId(run.getId(), run.getUserId());
+            if (ask != null) {
+                bundle.put("askUser", toAskUser(ask));
+            }
         }
-        return toRun(run);
+        return bundle;
+    }
+
+    public List<Map<String, Object>> listPendingAskUser(String sessionId) {
+        AgentSessionEntity session = requireOwnedSession(sessionId);
+        return askUserMapper.listPendingBySession(session.getId(), session.getUserId()).stream()
+                .map(this::toAskUser)
+                .toList();
+    }
+
+    public AgentRunResponse getRun(String runId) {
+        return toRun(requireOwnedRun(runId));
     }
 
     /**
@@ -240,10 +293,12 @@ public class StudioAgentService {
         return sendMessage(session.getId(), new SendMessageRequest(text, null, "ask_user_" + askUserId));
     }
 
-    /** Test/helper: record a pending ask-user (full tool bridge lands with agent tool loop). */
-    @Transactional
-    public AgentAskUserEntity createPendingAskUser(String sessionId, String runId, Map<String, Object> request) {
-        AgentSessionEntity session = requireOwnedSession(sessionId);
+    private AgentAskUserEntity createPendingAskForRun(
+            AgentSessionEntity session,
+            String runId,
+            Map<String, Object> request,
+            Instant createdAt
+    ) {
         AgentAskUserEntity entity = new AgentAskUserEntity();
         entity.setId(id("ask"));
         entity.setRunId(runId);
@@ -252,9 +307,28 @@ public class StudioAgentService {
         entity.setRequestJson(writeJson(request));
         entity.setAnswerJson(null);
         entity.setStatus("pending");
-        entity.setCreatedAt(Instant.now());
+        entity.setCreatedAt(createdAt);
         askUserMapper.insert(entity);
         return entity;
+    }
+
+    private AgentRunEntity requireOwnedRun(String runId) {
+        AgentRunEntity run = runMapper.findById(runId);
+        if (run == null || !currentUserService.userId().equals(run.getUserId())) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "RUN_NOT_FOUND", "run not found", false);
+        }
+        return run;
+    }
+
+    private Map<String, Object> toAskUser(AgentAskUserEntity entity) {
+        Map<String, Object> out = new HashMap<>();
+        out.put("id", entity.getId());
+        out.put("runId", entity.getRunId());
+        out.put("sessionId", entity.getSessionId());
+        out.put("status", entity.getStatus());
+        out.put("request", readJson(entity.getRequestJson()));
+        out.put("createdAt", entity.getCreatedAt() == null ? null : entity.getCreatedAt().toString());
+        return out;
     }
 
     private AgentMessageEntity insertMessage(

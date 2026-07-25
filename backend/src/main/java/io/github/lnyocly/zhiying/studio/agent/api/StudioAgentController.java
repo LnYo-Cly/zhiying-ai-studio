@@ -1,7 +1,6 @@
 package io.github.lnyocly.zhiying.studio.agent.api;
 
 import io.github.lnyocly.zhiying.studio.agent.app.StudioAgentService;
-import io.github.lnyocly.zhiying.studio.agent.api.AskUserAnswerRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -14,6 +13,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Executors;
@@ -58,6 +59,11 @@ public class StudioAgentController {
         return studioAgentService.listMessages(sessionId);
     }
 
+    @GetMapping("/agent/sessions/{sessionId}/ask-user/pending")
+    public List<Map<String, Object>> pendingAskUser(@PathVariable String sessionId) {
+        return studioAgentService.listPendingAskUser(sessionId);
+    }
+
     @PostMapping("/agent/sessions/{sessionId}/messages")
     public SendMessageResponse send(@PathVariable String sessionId, @Valid @RequestBody SendMessageRequest request) {
         return studioAgentService.sendMessage(sessionId, request);
@@ -75,31 +81,34 @@ public class StudioAgentController {
 
     @GetMapping(path = "/agent/runs/{runId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter events(@PathVariable String runId) {
-        AgentRunResponse run = studioAgentService.getRun(runId);
+        Map<String, Object> bundle = studioAgentService.getRunEventBundle(runId);
+        AgentRunResponse run = (AgentRunResponse) bundle.get("run");
         SseEmitter emitter = new SseEmitter(30_000L);
         Executors.newSingleThreadExecutor().execute(() -> {
             try {
-                emitter.send(SseEmitter.event().name("message").data(Map.of(
-                        "schemaVersion", 1,
-                        "runId", run.id(),
-                        "sessionId", run.sessionId(),
-                        "type", "run.started",
-                        "ts", run.startedAt().toString(),
-                        "payload", Map.of()
-                )));
-                emitter.send(SseEmitter.event().name("message").data(Map.of(
-                        "schemaVersion", 1,
-                        "runId", run.id(),
-                        "sessionId", run.sessionId(),
-                        "type", "run." + run.status(),
-                        "ts", (run.finishedAt() == null ? run.startedAt() : run.finishedAt()).toString(),
-                        "payload", Map.of()
-                )));
+                send(emitter, run, "run.started", Map.of());
+                if (bundle.get("askUser") != null) {
+                    send(emitter, run, "ask_user.requested", Map.of("askUser", bundle.get("askUser")));
+                    send(emitter, run, "run.waiting_user", Map.of("askUserId", ((Map<?, ?>) bundle.get("askUser")).get("id")));
+                } else {
+                    send(emitter, run, "run." + run.status(), Map.of());
+                }
                 emitter.complete();
-            } catch (IOException ex) {
+            } catch (Exception ex) {
                 emitter.completeWithError(ex);
             }
         });
         return emitter;
+    }
+
+    private static void send(SseEmitter emitter, AgentRunResponse run, String type, Map<String, Object> payload) throws IOException {
+        Map<String, Object> event = new HashMap<>();
+        event.put("schemaVersion", 1);
+        event.put("runId", run.id());
+        event.put("sessionId", run.sessionId());
+        event.put("type", type);
+        event.put("ts", Instant.now().toString());
+        event.put("payload", payload);
+        emitter.send(SseEmitter.event().name("message").data(event));
     }
 }
