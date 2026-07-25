@@ -1,12 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Check, LoaderCircle, MessageCircle, Sparkles } from "lucide-react";
 
 import { verifyEmailToken, type AuthError, type AuthUser } from "@/lib/auth/auth-client";
 
 export function VerifyEmailPage({ token, returnTo }: { token?: string; returnTo: string }) {
+  const router = useRouter();
   const [state, setState] = useState<"loading" | "success" | "error">(token ? "loading" : "error");
   const [message, setMessage] = useState(token ? "正在验证邮箱..." : "验证链接缺少 token。请重新打开邮件里的完整链接。");
   const [user, setUser] = useState<AuthUser | null>(null);
@@ -20,6 +22,7 @@ export function VerifyEmailPage({ token, returnTo }: { token?: string; returnTo:
         setUser(session.user);
         setState("success");
         setMessage("邮箱已验证，登录态已建立。");
+        window.setTimeout(() => router.replace(returnTo), 500);
       })
       .catch((error: AuthError) => {
         if (cancelled) return;

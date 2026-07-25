@@ -8,6 +8,18 @@ export async function POST(request: Request, context: { params: Promise<{ path: 
   return proxy(request, context);
 }
 
+export async function PUT(request: Request, context: { params: Promise<{ path: string[] }> }) {
+  return proxy(request, context);
+}
+
+export async function PATCH(request: Request, context: { params: Promise<{ path: string[] }> }) {
+  return proxy(request, context);
+}
+
+export async function DELETE(request: Request, context: { params: Promise<{ path: string[] }> }) {
+  return proxy(request, context);
+}
+
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const source = new URL(request.url);
@@ -19,10 +31,12 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   headers.delete("connection");
   headers.delete("content-length");
 
+  const method = request.method.toUpperCase();
+  const hasBody = method !== "GET" && method !== "HEAD";
   return fetch(target, {
-    method: request.method,
+    method,
     headers,
-    body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.text(),
+    body: hasBody ? await request.arrayBuffer() : undefined,
     cache: "no-store",
   });
 }
