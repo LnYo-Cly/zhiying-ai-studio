@@ -665,7 +665,7 @@ function buildEdgeNote(sourceKind: WorkflowNodeKind, targetKind: WorkflowNodeKin
   return `${sourceKind} → ${targetKind} / ${describeWorkflowEdgeKind(edgeKind)}`;
 }
 
-function buildEdge(
+export function buildEdge(
   sourceNodeId: WorkflowNodeId,
   targetNodeId: WorkflowNodeId,
   kind: WorkflowEdgeKind,
@@ -689,10 +689,10 @@ function createWorkflowId(prefix: "workflow" | "node" | "edge") {
   return `${prefix}_${stamp}_${entropy}`;
 }
 
-function createStableWorkflowId(prefix: "workflow", ...parts: string[]): string;
-function createStableWorkflowId(prefix: "node", ...parts: string[]): WorkflowNodeId;
-function createStableWorkflowId(prefix: "edge", ...parts: string[]): WorkflowEdgeId;
-function createStableWorkflowId(prefix: "workflow" | "node" | "edge", ...parts: string[]) {
+export function createStableWorkflowId(prefix: "workflow", ...parts: string[]): string;
+export function createStableWorkflowId(prefix: "node", ...parts: string[]): WorkflowNodeId;
+export function createStableWorkflowId(prefix: "edge", ...parts: string[]): WorkflowEdgeId;
+export function createStableWorkflowId(prefix: "workflow" | "node" | "edge", ...parts: string[]) {
   const seed = parts.join("|");
   const hash = createStableHash(`${prefix}|${seed}`);
   return `${prefix}_${hash}`;
@@ -709,7 +709,7 @@ function createStableHash(value: string) {
   return (hash >>> 0).toString(36);
 }
 
-function createNodeFromTemplate(
+export function createNodeFromTemplate(
   kind: WorkflowNodeTemplate["kind"],
   position: WorkflowPoint,
   overrides: AddWorkflowNodeOptions = {},
@@ -743,7 +743,7 @@ function createNodeFromTemplate(
   };
 }
 
-function createSystemNode(kind: "start" | "end", position: WorkflowPoint, nodeId?: WorkflowNodeId): WorkflowNode {
+export function createSystemNode(kind: "start" | "end", position: WorkflowPoint, nodeId?: WorkflowNodeId): WorkflowNode {
   return {
     id: nodeId ?? (createWorkflowId("node") as WorkflowNodeId),
     kind,

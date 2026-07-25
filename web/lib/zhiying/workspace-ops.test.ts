@@ -1,0 +1,132 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import { createEmptyWorkflow, createSeedWorkflow, getWorkflowNode } from "./workflow-model";
+import { createDefaultWorldbook, createWorldbookEntry } from "./worldbook-model";
+import {
+  applyWorkspaceOps,
+  cloneWorkspaceSnapshot,
+  type WorkspaceSnapshot,
+} from "./workspace-ops";
+
+function baseSnapshot(prompt = "rain night"): WorkspaceSnapshot {
+  const workflow = createSeedWorkflow(prompt);
+  return {
+    workflow,
+    worldbook: createDefaultWorldbook(workflow.projectId),
+  };
+}
+
+test("add-node / delete-node / update-node mutate workflow only", () => {
+  const snap = baseSnapshot();
+  const beforeCount = snap.workflow.nodes.length;
+  const character = snap.workflow.nodes.find((node) => node.kind === "character");
+  assert.ok(character);
+
+  const withNode = applyWorkspaceOps(snap, [
+    {
+      kind: "add-node",
+      nodeKind: "shot",
+      position: { x: 100, y: 100 },
+      connectFromNodeId: character.id,
+      status: "default",
+    },
+  ]);
+  assert.equal(withNode.workflow.nodes.length, beforeCount + 1);
+  assert.equal(withNode.worldbook.entries.length, snap.worldbook.entries.length);
+
+  const added = withNode.workflow.nodes.at(-1);
+  assert.ok(added);
+  assert.equal(added.kind, "shot");
+  assert.ok(withNode.workflow.edges.some((edge) => edge.source.nodeId === character.id && edge.target.nodeId === added.id));
+
+  const updated = applyWorkspaceOps(withNode, [
+    { kind: "update-node", nodeId: added.id, status: "active", summary: "patched" },
+  ]);
+  const patched = getWorkflowNode(updated.workflow, added.id);
+  assert.equal(patched?.status, "active");
+  assert.equal(patched?.summary, "patched");
+
+  const deleted = applyWorkspaceOps(updated, [{ kind: "delete-node", nodeId: added.id }]);
+  assert.equal(deleted.workflow.nodes.length, beforeCount);
+  assert.equal(getWorkflowNode(deleted.workflow, added.id), undefined);
+  assert.ok(!deleted.workflow.edges.some((edge) => edge.source.nodeId === added.id || edge.target.nodeId === added.id));
+});
+
+test("upsert-worldbook-entry inserts then updates", () => {
+  const snap = baseSnapshot("worldbook ops");
+  const entry = createWorldbookEntry("character", "2026-07-26T00:00:00.000Z");
+  entry.title = "新角色";
+  entry.summary = "摘要";
+
+  const inserted = applyWorkspaceOps(snap, [{ kind: "upsert-worldbook-entry", entry }]);
+  assert.equal(inserted.worldbook.entries.length, snap.worldbook.entries.length + 1);
+  assert.ok(inserted.worldbook.entries.some((item) => item.id === entry.id && item.title === "新角色"));
+
+  const next = { ...entry, title: "改名", summary: "更新后" };
+  const updated = applyWorkspaceOps(inserted, [{ kind: "upsert-worldbook-entry", entry: next }]);
+  assert.equal(updated.worldbook.entries.length, inserted.worldbook.entries.length);
+  const found = updated.worldbook.entries.find((item) => item.id === entry.id);
+  assert.equal(found?.title, "改名");
+  assert.equal(found?.summary, "更新后");
+});
+
+test("replace-workspace swaps both docs; undo restores via replace", () => {
+  const emptyWorkflow = createEmptyWorkflow();
+  const empty: WorkspaceSnapshot = {
+    workflow: emptyWorkflow,
+    worldbook: createDefaultWorldbook(emptyWorkflow.projectId),
+  };
+  const openingWorkflow = createSeedWorkflow("opening prompt");
+  const opening: WorkspaceSnapshot = {
+    workflow: openingWorkflow,
+    worldbook: createDefaultWorldbook(openingWorkflow.projectId),
+  };
+
+  const before = cloneWorkspaceSnapshot(empty);
+  const applied = applyWorkspaceOps(empty, [
+    { kind: "replace-workspace", workflow: opening.workflow, worldbook: opening.worldbook },
+  ]);
+  assert.equal(applied.workflow.nodes.length, opening.workflow.nodes.length);
+  assert.equal(applied.workflow.prompt, "opening prompt");
+  assert.notEqual(applied.workflow.nodes.length, before.workflow.nodes.length);
+
+  const undone = applyWorkspaceOps(applied, [
+    { kind: "replace-workspace", workflow: before.workflow, worldbook: before.worldbook },
+  ]);
+  assert.equal(undone.workflow.nodes.length, before.workflow.nodes.length);
+  assert.equal(undone.workflow.prompt, before.workflow.prompt);
+  assert.deepEqual(
+    undone.worldbook.entries.map((entry) => entry.id),
+    before.worldbook.entries.map((entry) => entry.id),
+  );
+});
+
+test("reconnect-edge rewires endpoints", () => {
+  const snap = baseSnapshot("reconnect");
+  const edge = snap.workflow.edges.find((item) => item.label.includes("角色") || item.source.nodeId.includes("character"));
+  // Prefer a concrete known edge from seed: character -> script
+  const character = snap.workflow.nodes.find((node) => node.kind === "character");
+  const script = snap.workflow.nodes.find((node) => node.kind === "script");
+  const scene = snap.workflow.nodes.find((node) => node.kind === "scene");
+  assert.ok(character && script && scene);
+  const targetEdge = snap.workflow.edges.find(
+    (item) => item.source.nodeId === character.id && item.target.nodeId === script.id,
+  );
+  assert.ok(targetEdge);
+
+  const rewired = applyWorkspaceOps(snap, [
+    {
+      kind: "reconnect-edge",
+      edgeId: targetEdge.id,
+      sourceNodeId: scene.id,
+      targetNodeId: script.id,
+    },
+  ]);
+  assert.ok(!rewired.workflow.edges.some((item) => item.id === targetEdge.id));
+  assert.ok(
+    rewired.workflow.edges.some(
+      (item) => item.source.nodeId === scene.id && item.target.nodeId === script.id,
+    ),
+  );
+});
