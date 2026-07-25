@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, Eye, EyeOff, LoaderCircle, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
@@ -15,7 +16,7 @@ type AuthPageProps = {
 
 type FormState = "idle" | "loading" | "error" | "success";
 
-const DEFAULT_RETURN_TO = "/create";
+const DEFAULT_RETURN_TO = "/projects";
 
 const modeCopy: Record<AuthMode, { eyebrow: string; title: string; description: string; action: string }> = {
   login: {
@@ -40,6 +41,7 @@ const modeCopy: Record<AuthMode, { eyebrow: string; title: string; description: 
 
 export function AuthPage({ mode, returnTo }: AuthPageProps) {
   const safeReturnTo = sanitizeReturnTo(returnTo);
+  const router = useRouter();
   const copy = modeCopy[mode];
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -55,6 +57,14 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
     setCurrentUser(getStoredUser());
     fetchCurrentUser().then(setCurrentUser).catch(() => undefined);
   }, []);
+
+  // Redirect after login success
+  useEffect(() => {
+    if (mode === "login" && formState === "success") {
+      const timer = window.setTimeout(() => router.replace(safeReturnTo), 350);
+      return () => window.clearTimeout(timer);
+    }
+  }, [formState, mode, router, safeReturnTo]);
 
   const authLinks = useMemo(
     () => ({
@@ -222,7 +232,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
             )}
 
             <div className="mt-8 flex items-center gap-3 text-xs text-[#a0a3a7] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
-            <Link href="/create" className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">先以游客身份进入画布</Link>
+            <Link href="/projects" className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">进入我的项目</Link>
             <p className="mt-5 text-center text-[11px] leading-5 text-[#a0a3a7]">开发期 access token 仅保存到 sessionStorage；refresh token 只保存在当前页面内存。生产建议切到同站代理 + HttpOnly SameSite cookie。</p>
           </div>
         </section>

@@ -6,6 +6,8 @@ export default async function CreatePage({
   searchParams: Promise<{ prompt?: string }>;
 }) {
   const params = await searchParams;
-  const query = params.prompt ? `?prompt=${encodeURIComponent(params.prompt)}` : "";
-  redirect(`/canvas${query}`);
+  const query = new URLSearchParams();
+  if (params.prompt) query.set("prompt", params.prompt);
+  const suffix = query.toString() ? `?${query}` : "";
+  redirect(`/canvas${suffix}`);
 }
