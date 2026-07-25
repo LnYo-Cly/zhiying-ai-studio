@@ -23,7 +23,7 @@
         <sa-token.version>1.44.0</sa-token.version>
         <aws-sdk.version>2.48.3</aws-sdk.version>
         <!-- Replace once the user's final locally-installed ai4j version is confirmed. -->
-        <ai4j.version>2.4.0</ai4j.version>
+        <ai4j.version>2.4.2</ai4j.version>
     </properties>
 
     <dependencies>
@@ -108,6 +108,16 @@
                 <dependency>
                     <groupId>io.github.lnyo-cly</groupId>
                     <artifactId>ai4j-spring-boot-starter</artifactId>
+                    <version>${ai4j.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>io.github.lnyo-cly</groupId>
+                    <artifactId>ai4j-agent</artifactId>
+                    <version>${ai4j.version}</version>
+                </dependency>
+                <dependency>
+                    <groupId>io.github.lnyo-cly</groupId>
+                    <artifactId>ai4j-plugin-ask-user</artifactId>
                     <version>${ai4j.version}</version>
                 </dependency>
             </dependencies>
