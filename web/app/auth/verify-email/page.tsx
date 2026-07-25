@@ -20,7 +20,7 @@ export default async function EmailVerifyRoute({
 
 function sanitizeReturnTo(value?: string) {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.includes("\\") || /[\u0000-\u001f]/.test(value)) {
-    return "/projects";
+    return "/";
   }
   return value;
 }

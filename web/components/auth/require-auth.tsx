@@ -17,7 +17,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       .then((current) => {
         if (cancelled) return;
         if (!current) {
-          const returnTo = pathname && pathname !== "/login" ? pathname : "/projects";
+          const returnTo = pathname && pathname !== "/login" ? pathname : "/";
           router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
           return;
         }
@@ -25,7 +25,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       })
       .catch(() => {
         if (cancelled) return;
-        router.replace(`/login?returnTo=${encodeURIComponent(pathname || "/projects")}`);
+        router.replace(`/login?returnTo=${encodeURIComponent(pathname || "/")}`);
       });
     return () => {
       cancelled = true;

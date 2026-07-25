@@ -55,7 +55,7 @@ export function VerifyEmailPage({ token, returnTo }: { token?: string; returnTo:
 
         <div className="mt-8 flex flex-col gap-2 sm:flex-row">
           <Link href={state === "success" ? returnTo : "/login"} className="inline-flex h-11 flex-1 items-center justify-center rounded-[10px] bg-[#202328] px-4 text-sm font-black text-white transition hover:bg-[#101216]">
-            {state === "success" ? "进入工作台" : "返回登录"}
+            {state === "success" ? "进入首页" : "返回登录"}
           </Link>
           <Link href="/register" className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#ddd9d2] px-4 text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-white hover:text-[#0e8186]">
             重新注册

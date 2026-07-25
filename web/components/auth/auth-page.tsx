@@ -6,6 +6,8 @@ import { ArrowLeft, Check, Eye, EyeOff, LoaderCircle, MessageCircle, ShieldCheck
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { fetchCurrentUser, getStoredUser, loginWithEmail, logout, registerWithEmail, type AuthError, type AuthUser } from "@/lib/auth/auth-client";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LEGAL_DOCS, type LegalDocKey } from "@/lib/zhiying/legal-content";
 
 export type AuthMode = "login" | "register" | "forgot";
 
@@ -16,7 +18,7 @@ type AuthPageProps = {
 
 type FormState = "idle" | "loading" | "error" | "success";
 
-const DEFAULT_RETURN_TO = "/projects";
+const DEFAULT_RETURN_TO = "/";
 
 const modeCopy: Record<AuthMode, { eyebrow: string; title: string; description: string; action: string }> = {
   login: {
@@ -52,6 +54,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
   const [formState, setFormState] = useState<FormState>("idle");
   const [message, setMessage] = useState("");
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [legalDoc, setLegalDoc] = useState<LegalDocKey | null>(null);
 
   useEffect(() => {
     setCurrentUser(getStoredUser());
@@ -123,8 +126,8 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
 
   return (
     <main className="min-h-screen bg-[#f3f0eb] text-[#202328]">
-      <div className="grid min-h-screen lg:grid-cols-[minmax(360px,0.92fr)_minmax(520px,1.08fr)]">
-        <aside className="relative hidden overflow-hidden bg-[#202328] text-white lg:flex lg:flex-col lg:justify-between lg:p-10 xl:p-14">
+      <div className="grid min-h-screen lg:grid-cols-[minmax(320px,0.88fr)_minmax(480px,1.12fr)]">
+        <aside className="relative hidden overflow-hidden bg-[#202328] text-white lg:flex lg:flex-col lg:justify-between lg:p-8 xl:p-10">
           <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(40,46,52,0.98),rgba(18,20,23,0.98))]" />
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(180deg,transparent,rgba(42,213,216,0.10))]" />
           <div className="relative z-10">
@@ -132,29 +135,34 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
               <span className="grid size-10 place-items-center rounded-[13px] bg-white text-[#202328]"><Sparkles className="size-5" /></span>
               <span className="text-2xl font-black tracking-[-0.08em]">知影</span>
             </Link>
-            <div className="mt-24 max-w-[420px]">
+            <div className="mt-16 max-w-[420px] pb-2">
               <p className="text-xs font-black uppercase tracking-[0.24em] text-[#7de4e6]">Creative Workbench</p>
-              <h1 className="mt-5 text-4xl font-black leading-[1.08] tracking-[-0.07em] xl:text-5xl">
+              <h1 className="mt-4 text-3xl font-black leading-[1.08] tracking-[-0.07em] xl:text-4xl">
                 把故事留在<br />一条可控的创作线上
               </h1>
-              <p className="mt-6 max-w-[340px] text-sm leading-7 text-white/58">角色、场景、分镜和参考帧，都从你的创作空间开始保持一致。</p>
             </div>
           </div>
 
-          <div className="relative z-10 max-w-[440px]">
-            <div className="grid grid-cols-[1.1fr_0.9fr] gap-2.5">
-              <StoryFrame label="角色卡" tone="bg-[linear-gradient(145deg,#163740,#2b8c92_50%,#e4c67d)]" />
-              <StoryFrame label="场景卡" tone="bg-[linear-gradient(145deg,#17242e,#3d6170_54%,#e7dfcc)]" />
-              <StoryFrame label="首尾帧" tone="bg-[linear-gradient(145deg,#34252b,#a05e61_52%,#f1c78b)]" wide />
-            </div>
-            <div className="mt-5 flex items-center gap-2 text-xs font-medium text-white/42">
-              <ShieldCheck className="size-4 text-[#7de4e6]" />
-              你的资产属于你的创作空间
+          <div className="relative z-10 max-w-[460px]">
+            <div className="rounded-[18px] border border-white/10 bg-white/[0.04] p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-[2px]">
+              <div className="mb-3 flex items-center justify-between px-1">
+                <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/55">Asset Continuity</span>
+                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-[#9be9eb]">v1</span>
+              </div>
+              <div className="grid grid-cols-[1.12fr_0.88fr] gap-2.5">
+                <StoryFrame label="角色卡" tone="bg-[linear-gradient(145deg,#163740,#2b8c92_50%,#e4c67d)]" />
+                <StoryFrame label="场景卡" tone="bg-[linear-gradient(145deg,#17242e,#3d6170_54%,#e7dfcc)]" />
+                <StoryFrame label="首尾帧" tone="bg-[linear-gradient(145deg,#34252b,#a05e61_52%,#f1c78b)]" wide />
+              </div>
+              <div className="mt-3 flex items-center gap-2 rounded-[12px] bg-black/20 px-3 py-2 text-xs font-medium text-white/55">
+                <ShieldCheck className="size-4 shrink-0 text-[#7de4e6]" />
+                你的资产属于你的创作空间
+              </div>
             </div>
           </div>
         </aside>
 
-        <section className="flex min-h-screen flex-col bg-[#fbfaf8] px-5 py-5 sm:px-8 lg:px-14 lg:py-8 xl:px-24">
+        <section className="flex min-h-screen flex-col bg-[#fbfaf8] px-5 py-4 sm:px-8 lg:px-12 lg:py-5 xl:px-20">
           <header className="flex items-center justify-between gap-4">
             <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-[#555a60] transition hover:text-[#202328] lg:hidden">
               <ArrowLeft className="size-4" />
@@ -166,7 +174,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
             </div>
           </header>
 
-          <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center py-10">
+          <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center py-4 sm:py-6">
             <div className="mb-8 lg:hidden">
               <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black tracking-[-0.08em] text-[#202328]">
                 <span className="grid size-9 place-items-center rounded-[12px] bg-[#202328] text-white"><Sparkles className="size-4" /></span>
@@ -176,8 +184,8 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
 
             <div>
               <p className="text-xs font-black uppercase tracking-[0.2em] text-[#0e8186]">{copy.eyebrow}</p>
-              <h2 className="mt-3 text-3xl font-black tracking-[-0.07em] text-[#202328] sm:text-[38px]">{copy.title}</h2>
-              <p className="mt-3 max-w-[380px] text-sm leading-6 text-[#73777c]">{copy.description}</p>
+              <h2 className="mt-2 text-[28px] font-black tracking-[-0.07em] text-[#202328] sm:text-[32px]">{copy.title}</h2>
+              <p className="mt-2 max-w-[380px] text-sm leading-6 text-[#73777c]">{copy.description}</p>
             </div>
 
             {currentUser ? (
@@ -190,7 +198,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
             {formState === "success" ? (
               <SuccessState mode={mode} message={message} successHref={mode === "register" ? authLinks.login : safeReturnTo} onReset={resetForm} />
             ) : (
-              <form className="mt-8 space-y-5" onSubmit={handleSubmit} noValidate>
+              <form className="mt-5 space-y-3.5" onSubmit={handleSubmit} noValidate>
                 <Field label="邮箱" htmlFor="email" hint="用于登录和接收验证邮件">
                   <input id="email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="auth-input" />
                 </Field>
@@ -214,7 +222,12 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
                     </Field>
                     <label className="flex items-start gap-2.5 text-xs leading-5 text-[#73777c]">
                       <input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5 size-4 accent-[#1f9ca0]" />
-                      <span>我已阅读并同意 <span className="font-bold text-[#202328] underline underline-offset-2">用户协议</span> 和 <span className="font-bold text-[#202328] underline underline-offset-2">隐私政策</span></span>
+                      <span>
+                        我已阅读并同意{" "}
+                        <button type="button" onClick={() => setLegalDoc("terms")} className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#0e8186]">用户协议</button>
+                        {" "}和{" "}
+                        <button type="button" onClick={() => setLegalDoc("privacy")} className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#0e8186]">隐私政策</button>
+                      </span>
                     </label>
                   </>
                 ) : null}
@@ -224,25 +237,39 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
                 {formState === "error" ? <Notice tone="error">{message}</Notice> : null}
                 {formState === "idle" && message ? <Notice tone="info">{message}</Notice> : null}
 
-                <button type="submit" disabled={formState === "loading" || mode === "forgot"} aria-busy={formState === "loading"} className="flex h-12 w-full items-center justify-center gap-2 rounded-[10px] bg-[#202328] text-sm font-black text-white shadow-[0_12px_24px_rgba(32,35,40,0.16)] transition hover:bg-[#101216] disabled:cursor-not-allowed disabled:opacity-70">
+                <button type="submit" disabled={formState === "loading" || mode === "forgot"} aria-busy={formState === "loading"} className="flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[#202328] text-sm font-black text-white shadow-[0_12px_24px_rgba(32,35,40,0.16)] transition hover:bg-[#101216] disabled:cursor-not-allowed disabled:opacity-70">
                   {formState === "loading" ? <LoaderCircle className="size-4 animate-spin" /> : null}
                   {formState === "loading" ? "处理中..." : copy.action}
                 </button>
               </form>
             )}
 
-            <div className="mt-8 flex items-center gap-3 text-xs text-[#a0a3a7] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
-            <Link href="/projects" className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">进入我的项目</Link>
-            <p className="mt-5 text-center text-[11px] leading-5 text-[#a0a3a7]">开发期 access token 仅保存到 sessionStorage；refresh token 只保存在当前页面内存。生产建议切到同站代理 + HttpOnly SameSite cookie。</p>
+            <div className="mt-5 flex items-center gap-3 text-xs text-[#a0a3a7] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
+            <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">返回首页</Link>
           </div>
         </section>
       </div>
+      <Dialog open={legalDoc !== null} onOpenChange={(open) => { if (!open) setLegalDoc(null); }}>
+        <DialogContent className="max-h-[80vh] w-[min(92vw,640px)] overflow-hidden rounded-[18px] bg-[#fbfaf8] p-0 text-[#202328] sm:max-w-[640px]">
+          {legalDoc ? (
+            <>
+              <DialogHeader className="border-b border-[#ece7df] px-5 py-4">
+                <DialogTitle className="text-lg font-black tracking-[-0.04em] text-[#202328]">{LEGAL_DOCS[legalDoc].title}</DialogTitle>
+                <DialogDescription className="text-xs text-[#8f9498]">更新日期：{LEGAL_DOCS[legalDoc].updatedAt}</DialogDescription>
+              </DialogHeader>
+              <div className="max-h-[min(60vh,520px)] space-y-4 overflow-y-auto px-5 py-4 text-sm leading-7 text-[#555a60]">
+                {LEGAL_DOCS[legalDoc].body}
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
 
 function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: ReactNode }) {
-  return <label htmlFor={htmlFor} className="block"><span className="mb-2 flex items-center justify-between gap-3 text-xs font-black text-[#555a60]"><span>{label}</span>{hint ? <span className="font-medium text-[#a0a3a7]">{hint}</span> : null}</span>{children}</label>;
+  return <label htmlFor={htmlFor} className="block"><span className="mb-1.5 flex items-center justify-between gap-3 text-xs font-black text-[#555a60]"><span>{label}</span>{hint ? <span className="font-medium text-[#a0a3a7]">{hint}</span> : null}</span>{children}</label>;
 }
 
 function PasswordInput({ id, value, onChange, visible, onToggle, autoComplete }: { id: string; value: string; onChange: (value: string) => void; visible: boolean; onToggle: () => void; autoComplete: string }) {
@@ -255,11 +282,11 @@ function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNod
 }
 
 function StoryFrame({ label, tone, wide = false }: { label: string; tone: string; wide?: boolean }) {
-  return <div className={`${wide ? "col-span-2" : ""} relative h-24 overflow-hidden rounded-[12px] border border-white/10 ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.16em] text-white/80"><span>{label}</span><span>01</span></div></div>;
+  return <div className={`${wide ? "col-span-2" : ""} relative h-20 overflow-hidden rounded-[12px] border border-white/10 ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.16em] text-white/80"><span>{label}</span><span>01</span></div></div>;
 }
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
-  const actionLabel = mode === "register" ? "去登录" : "继续进入工作台";
+  const actionLabel = mode === "register" ? "去登录" : "进入首页";
   return <div className="mt-8 rounded-[12px] border border-[#c6e8e6] bg-[#effafa] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#d5f1ef] text-[#0e8186]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{mode === "register" ? "请查收验证邮件" : "登录成功"}</h3><p className="mt-1 text-xs text-[#5d7779]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[#202328] px-4 text-sm font-black text-white transition hover:bg-[#101216]">{actionLabel}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#c6e8e6] px-4 text-sm font-bold text-[#277579] transition hover:bg-white">返回修改</button></div></div>;
 }
 
