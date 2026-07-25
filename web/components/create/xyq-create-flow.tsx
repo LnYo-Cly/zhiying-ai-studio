@@ -48,6 +48,12 @@ import {
 } from "@/lib/zhiying/workflow-model";
 import { m1SeedAssetLibrary } from "@/lib/zhiying/asset-fixtures";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
+import {
+  formatLaunchAgentNote,
+  formatLaunchBanner,
+  stampLaunchParamsOnWorkflow,
+  type CanvasLaunchParams,
+} from "@/lib/zhiying/launch-params";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import { createAgentPreview, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
@@ -157,9 +163,20 @@ const edgeKindMeta = {
   result: { stroke: "rgba(124,58,237,0.86)", badge: "border-violet-200 bg-violet-50 text-violet-700" },
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
 
-export function XyqCreateFlow({ prompt }: { prompt: string }) {
-  const cleanPrompt = prompt.trim();
-  const seedWorkflow = useMemo(() => (cleanPrompt ? createSeedWorkflow(cleanPrompt) : createEmptyWorkflow()), [cleanPrompt]);
+export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
+  const cleanPrompt = launch.prompt;
+  const launchBanner = useMemo(
+    () => formatLaunchBanner(launch),
+    [launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt],
+  );
+  const launchAgentNote = useMemo(
+    () => formatLaunchAgentNote(launch),
+    [launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt],
+  );
+  const seedWorkflow = useMemo(
+    () => stampLaunchParamsOnWorkflow(cleanPrompt ? createSeedWorkflow(cleanPrompt) : createEmptyWorkflow(), launch),
+    [cleanPrompt, launch.model, launch.ratio, launch.duration, launch.projectId, launch.hasPrompt],
+  );
   const [workflow, setWorkflow] = useState<WorkflowDocument>(seedWorkflow);
   const [selectedNodeId, setSelectedNodeId] = useState<WorkflowNodeId | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<WorkflowEdgeId | null>(null);
@@ -170,7 +187,7 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
   const [panDraft, setPanDraft] = useState<PanDraft | null>(null);
   const [connectionPreview, setConnectionPreview] = useState<ConnectionPreview | null>(null);
-  const [banner, setBanner] = useState(canvasHelp);
+  const [banner, setBanner] = useState(() => launchBanner || canvasHelp);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
@@ -230,15 +247,15 @@ export function XyqCreateFlow({ prompt }: { prompt: string }) {
     setPanDraft(null);
     setConnectionPreview(null);
     setDirectorDesk(null);
-    setBanner(canvasHelp);
+    setBanner(launchBanner || canvasHelp);
     setWorkspaceView("workflow");
     setWorldbookSelectedId(null);
-    setAgentMessages([]);
+    setAgentMessages(launchAgentNote ? [{ id: "launch_params", role: "assistant", text: launchAgentNote }] : []);
     setAgentPreview(null);
     setAgentSnapshots([]);
     setCanvasZoom(1);
     workflowLoadedRef.current = true;
-  }, [seedWorkflow]);
+  }, [seedWorkflow, launchBanner, launchAgentNote]);
 
   useEffect(() => {
     if (!workflowLoadedRef.current) return;

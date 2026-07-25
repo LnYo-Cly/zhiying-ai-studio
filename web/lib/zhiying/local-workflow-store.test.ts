@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createSeedWorkflow, loadWorkflow, parseWorkflow, saveWorkflow, WORKFLOW_STORAGE_KEY, type WorkflowStorage } from "./workflow-model.ts";
+import { createSeedWorkflow, loadWorkflow, parseWorkflow, saveWorkflow, WORKFLOW_STORAGE_KEY, type WorkflowStorage } from "./workflow-model";
 
 test("workflow storage rejects invalid or foreign drafts and reports write errors", () => {
   const workflow = createSeedWorkflow("storage check");
@@ -30,3 +30,5 @@ test("workflow storage rejects invalid or foreign drafts and reports write error
   assert.equal(loadWorkflow(storage, workflow.projectId)?.projectId, workflow.projectId);
   assert.equal(loadWorkflow(storage, foreignWorkflow.projectId)?.projectId, foreignWorkflow.projectId);
 });
+
+
