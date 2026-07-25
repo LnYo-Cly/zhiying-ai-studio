@@ -17,8 +17,7 @@ export function LegalDoc({ title, updatedAt, children }: { title: string; update
           </Link>
         </div>
         <article className="rounded-[18px] border border-[#e4dfd7] bg-[#fbfaf8] p-6 shadow-[0_18px_50px_rgba(32,35,40,0.06)] sm:p-8">
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-[#0e8186]">Legal</p>
-          <h1 className="mt-3 text-3xl font-black tracking-[-0.06em]">{title}</h1>
+          <h1 className="text-3xl font-black tracking-[-0.06em]">{title}</h1>
           <p className="mt-2 text-xs text-[#8f9498]">更新日期：{updatedAt}</p>
           <div className="mt-8 space-y-5 text-sm leading-7 text-[#555a60]">{children}</div>
         </article>

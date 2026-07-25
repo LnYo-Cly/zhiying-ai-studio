@@ -6,6 +6,8 @@ import { ArrowLeft, Check, Eye, EyeOff, LoaderCircle, MessageCircle, ShieldCheck
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { fetchCurrentUser, getStoredUser, loginWithEmail, logout, registerWithEmail, type AuthError, type AuthUser } from "@/lib/auth/auth-client";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { LEGAL_DOCS, type LegalDocKey } from "@/lib/zhiying/legal-content";
 
 export type AuthMode = "login" | "register" | "forgot";
 
@@ -52,6 +54,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
   const [formState, setFormState] = useState<FormState>("idle");
   const [message, setMessage] = useState("");
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [legalDoc, setLegalDoc] = useState<LegalDocKey | null>(null);
 
   useEffect(() => {
     setCurrentUser(getStoredUser());
@@ -219,7 +222,12 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
                     </Field>
                     <label className="flex items-start gap-2.5 text-xs leading-5 text-[#73777c]">
                       <input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5 size-4 accent-[#1f9ca0]" />
-                      <span>我已阅读并同意 <Link href="/legal/terms" target="_blank" className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#0e8186]">用户协议</Link> 和 <Link href="/legal/privacy" target="_blank" className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#0e8186]">隐私政策</Link></span>
+                      <span>
+                        我已阅读并同意{" "}
+                        <button type="button" onClick={() => setLegalDoc("terms")} className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#0e8186]">用户协议</button>
+                        {" "}和{" "}
+                        <button type="button" onClick={() => setLegalDoc("privacy")} className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#0e8186]">隐私政策</button>
+                      </span>
                     </label>
                   </>
                 ) : null}
@@ -241,6 +249,21 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
           </div>
         </section>
       </div>
+      <Dialog open={legalDoc !== null} onOpenChange={(open) => { if (!open) setLegalDoc(null); }}>
+        <DialogContent className="max-h-[80vh] w-[min(92vw,640px)] overflow-hidden rounded-[18px] bg-[#fbfaf8] p-0 text-[#202328] sm:max-w-[640px]">
+          {legalDoc ? (
+            <>
+              <DialogHeader className="border-b border-[#ece7df] px-5 py-4">
+                <DialogTitle className="text-lg font-black tracking-[-0.04em] text-[#202328]">{LEGAL_DOCS[legalDoc].title}</DialogTitle>
+                <DialogDescription className="text-xs text-[#8f9498]">更新日期：{LEGAL_DOCS[legalDoc].updatedAt}</DialogDescription>
+              </DialogHeader>
+              <div className="max-h-[min(60vh,520px)] space-y-4 overflow-y-auto px-5 py-4 text-sm leading-7 text-[#555a60]">
+                {LEGAL_DOCS[legalDoc].body}
+              </div>
+            </>
+          ) : null}
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
