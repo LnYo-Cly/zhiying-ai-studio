@@ -18,7 +18,7 @@ type AuthPageProps = {
 
 type FormState = "idle" | "loading" | "error" | "success";
 
-const DEFAULT_RETURN_TO = "/projects";
+const DEFAULT_RETURN_TO = "/";
 
 const modeCopy: Record<AuthMode, { eyebrow: string; title: string; description: string; action: string }> = {
   login: {
@@ -245,7 +245,7 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
             )}
 
             <div className="mt-5 flex items-center gap-3 text-xs text-[#a0a3a7] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
-            <Link href="/projects" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">进入我的项目</Link>
+            <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-[#f7fcfc] hover:text-[#0e8186]">返回首页</Link>
           </div>
         </section>
       </div>
@@ -286,7 +286,7 @@ function StoryFrame({ label, tone, wide = false }: { label: string; tone: string
 }
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
-  const actionLabel = mode === "register" ? "去登录" : "继续进入工作台";
+  const actionLabel = mode === "register" ? "去登录" : "进入首页";
   return <div className="mt-8 rounded-[12px] border border-[#c6e8e6] bg-[#effafa] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#d5f1ef] text-[#0e8186]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{mode === "register" ? "请查收验证邮件" : "登录成功"}</h3><p className="mt-1 text-xs text-[#5d7779]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[#202328] px-4 text-sm font-black text-white transition hover:bg-[#101216]">{actionLabel}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#c6e8e6] px-4 text-sm font-bold text-[#277579] transition hover:bg-white">返回修改</button></div></div>;
 }
 

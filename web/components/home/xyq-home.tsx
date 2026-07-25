@@ -16,13 +16,17 @@ import {
   Layers3,
   Library,
   LogIn,
+  LogOut,
   PenLine,
+  Settings,
   Plus,
   Ratio,
   Sparkles,
   WandSparkles,
 } from "lucide-react";
-import { useMemo, useState, type ComponentType } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+
+import { ensureSession, logout, type AuthUser } from "@/lib/auth/auth-client";
 
 const navItems = [
   { label: "创作", icon: Plus, active: true },
@@ -42,11 +46,55 @@ const promptSeeds = ["雨夜天台短剧，角色回头，镜头缓慢推进", "
 
 export function XyqHome() {
   const [prompt, setPrompt] = useState("");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
   const createHref = useMemo(() => {
     const query = new URLSearchParams();
     if (prompt.trim()) query.set("prompt", prompt.trim());
     return `/canvas${query.toString() ? `?${query.toString()}` : ""}`;
   }, [prompt]);
+
+  useEffect(() => {
+    let cancelled = false;
+    ensureSession()
+      .then((current) => {
+        if (cancelled) return;
+        setUser(current);
+        setAuthReady(true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setUser(null);
+        setAuthReady(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function onPointerDown(event: MouseEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") setMenuOpen(false);
+    }
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [menuOpen]);
+
+  async function handleLogout() {
+    setMenuOpen(false);
+    await logout();
+    setUser(null);
+  }
 
   return (
     <main className="relative min-h-screen overflow-x-hidden bg-[#f3efe8] text-zinc-950">
@@ -108,9 +156,52 @@ export function XyqHome() {
             <button className="grid size-10 place-items-center rounded-full border border-[#e8dfd3] bg-white/76 text-zinc-800 shadow-sm backdrop-blur transition hover:bg-white">
               <Bell className="size-4" />
             </button>
-            <Link href="/login?returnTo=%2Fprojects" aria-label="登录" className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e8dfd3] bg-white/76 px-3 text-sm font-black text-zinc-800 shadow-sm backdrop-blur transition hover:bg-white md:px-4">
-              <LogIn className="size-4" /> 登录
-            </Link>
+            {authReady && user ? (
+              <div className="relative" ref={menuRef}>
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((open) => !open)}
+                  aria-label="打开账户菜单"
+                  aria-expanded={menuOpen}
+                  className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e8dfd3] bg-white/76 py-1 pl-1 pr-3 text-sm font-black text-zinc-800 shadow-sm backdrop-blur transition hover:bg-white"
+                >
+                  <span className="grid size-8 place-items-center rounded-full bg-[#1d2024] text-xs font-black text-white">
+                    {(user.displayName || user.email || "U").trim().slice(0, 1).toUpperCase()}
+                  </span>
+                  <span className="hidden max-w-[96px] truncate md:inline">{user.displayName || user.email}</span>
+                </button>
+                {menuOpen ? (
+                  <div className="absolute right-0 top-[calc(100%+8px)] z-50 w-[240px] overflow-hidden rounded-[18px] border border-[#e8dfd3] bg-white/95 shadow-[0_24px_60px_rgba(15,23,42,0.18)] backdrop-blur-xl">
+                    <div className="border-b border-zinc-100 px-4 py-3">
+                      <div className="text-sm font-black text-zinc-950">{user.displayName || "创作者"}</div>
+                      <div className="mt-1 truncate text-xs text-zinc-500">{user.email}</div>
+                    </div>
+                    <div className="px-2 py-2">
+                      <div className="flex items-center justify-between rounded-[12px] px-3 py-2 text-sm text-zinc-700">
+                        <span className="inline-flex items-center gap-2 font-bold"><Coins className="size-4 text-violet-600" />积分</span>
+                        <span className="font-black text-zinc-950">88</span>
+                      </div>
+                      <div className="flex items-center justify-between rounded-[12px] px-3 py-2 text-sm text-zinc-700">
+                        <span className="inline-flex items-center gap-2 font-bold"><Sparkles className="size-4 text-amber-500" />会员</span>
+                        <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-black text-zinc-700">Free</span>
+                      </div>
+                      <button type="button" className="mt-1 flex w-full items-center gap-2 rounded-[12px] px-3 py-2 text-left text-sm font-bold text-zinc-700 transition hover:bg-zinc-50">
+                        <Settings className="size-4" />
+                        个人设置
+                      </button>
+                      <button type="button" onClick={handleLogout} className="flex w-full items-center gap-2 rounded-[12px] px-3 py-2 text-left text-sm font-bold text-zinc-700 transition hover:bg-zinc-50">
+                        <LogOut className="size-4" />
+                        退出登录
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            ) : (
+              <Link href="/login?returnTo=%2F" aria-label="登录" className="inline-flex h-10 items-center gap-2 rounded-full border border-[#e8dfd3] bg-white/76 px-3 text-sm font-black text-zinc-800 shadow-sm backdrop-blur transition hover:bg-white md:px-4">
+                <LogIn className="size-4" /> 登录
+              </Link>
+            )}
             <Link href={createHref} className="inline-flex h-10 items-center gap-2 rounded-full bg-[#1d2024] px-5 text-sm font-black text-white shadow-[0_12px_28px_rgba(15,23,42,0.20)] transition hover:-translate-y-0.5 hover:bg-[#111317]">
               进入画布 <ChevronRight className="size-4" />
             </Link>
