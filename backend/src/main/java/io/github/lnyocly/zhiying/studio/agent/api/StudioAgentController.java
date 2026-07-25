@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.studio.agent.api;
 
 import io.github.lnyocly.zhiying.studio.agent.app.StudioAgentService;
+import io.github.lnyocly.zhiying.studio.agent.api.AskUserAnswerRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -65,6 +66,11 @@ public class StudioAgentController {
     @GetMapping("/agent/runs/{runId}")
     public AgentRunResponse getRun(@PathVariable String runId) {
         return studioAgentService.getRun(runId);
+    }
+
+    @PostMapping("/agent/ask-user/{askUserId}/answer")
+    public SendMessageResponse answerAskUser(@PathVariable String askUserId, @RequestBody AskUserAnswerRequest request) {
+        return studioAgentService.answerAskUser(askUserId, request == null ? new AskUserAnswerRequest(null, null) : request);
     }
 
     @GetMapping(path = "/agent/runs/{runId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)

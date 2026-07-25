@@ -81,6 +81,17 @@ zhiying:
       path-style-access: ${ZY_STORAGE_S3_PATH_STYLE_ACCESS:true}
       connection-timeout: ${ZY_STORAGE_S3_CONNECTION_TIMEOUT:10s}
       socket-timeout: ${ZY_STORAGE_S3_SOCKET_TIMEOUT:30s}
+  studio:
+    llm:
+      default-provider: ${ZY_LLM_DEFAULT_PROVIDER:minimax}
+      minimax:
+        api-key: ${ZY_LLM_MINIMAX_API_KEY:}
+        base-url: ${ZY_LLM_MINIMAX_BASE_URL:https://api.minimaxi.com/anthropic}
+        models: ${ZY_LLM_MINIMAX_MODELS:minimax-m3,minimax-2.7}
+      glm:
+        api-key: ${ZY_LLM_GLM_API_KEY:}
+        base-url: ${ZY_LLM_GLM_BASE_URL:https://open.bigmodel.cn/api/anthropic}
+        models: ${ZY_LLM_GLM_MODELS:glm-5.1,glm-4.7}
 
 management:
   endpoints:
@@ -99,5 +110,3 @@ logging:
 server:
   shutdown: graceful
 
-# Studio agent (see studio-agent-api-v1.md). Secrets only via env / .env
-# zhiying.studio filled in code defaults until full binder lands.

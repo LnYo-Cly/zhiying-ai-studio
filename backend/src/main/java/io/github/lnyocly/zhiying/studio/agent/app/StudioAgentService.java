@@ -7,10 +7,19 @@ import io.github.lnyocly.zhiying.common.security.CurrentUserService;
 import io.github.lnyocly.zhiying.studio.agent.api.AgentMessageResponse;
 import io.github.lnyocly.zhiying.studio.agent.api.AgentRunResponse;
 import io.github.lnyocly.zhiying.studio.agent.api.AgentSessionResponse;
+import io.github.lnyocly.zhiying.studio.agent.api.AskUserAnswerRequest;
 import io.github.lnyocly.zhiying.studio.agent.api.ModelCatalogItemResponse;
 import io.github.lnyocly.zhiying.studio.agent.api.OpenSessionRequest;
 import io.github.lnyocly.zhiying.studio.agent.api.SendMessageRequest;
 import io.github.lnyocly.zhiying.studio.agent.api.SendMessageResponse;
+import io.github.lnyocly.zhiying.studio.agent.llm.AnthropicMessagesDialTone;
+import io.github.lnyocly.zhiying.studio.agent.llm.LlmChatResult;
+import io.github.lnyocly.zhiying.studio.agent.persistence.AgentAskUserEntity;
+import io.github.lnyocly.zhiying.studio.agent.persistence.AgentAskUserMapper;
+import io.github.lnyocly.zhiying.studio.agent.persistence.AgentMessageEntity;
+import io.github.lnyocly.zhiying.studio.agent.persistence.AgentMessageMapper;
+import io.github.lnyocly.zhiying.studio.agent.persistence.AgentRunEntity;
+import io.github.lnyocly.zhiying.studio.agent.persistence.AgentRunMapper;
 import io.github.lnyocly.zhiying.studio.agent.persistence.AgentSessionEntity;
 import io.github.lnyocly.zhiying.studio.agent.persistence.AgentSessionMapper;
 import io.github.lnyocly.zhiying.studio.agent.persistence.ModelCatalogMapper;
@@ -19,33 +28,41 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class StudioAgentService {
 
     private final CurrentUserService currentUserService;
     private final AgentSessionMapper sessionMapper;
+    private final AgentMessageMapper messageMapper;
+    private final AgentRunMapper runMapper;
+    private final AgentAskUserMapper askUserMapper;
     private final ModelCatalogMapper modelCatalogMapper;
+    private final AnthropicMessagesDialTone dialTone;
     private final ObjectMapper objectMapper;
-
-    /** v1 in-process run ledger; durable runs table filled in next slice with full ai4j loop. */
-    private final ConcurrentHashMap<String, AgentRunResponse> runs = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, List<AgentMessageResponse>> messages = new ConcurrentHashMap<>();
 
     public StudioAgentService(
             CurrentUserService currentUserService,
             AgentSessionMapper sessionMapper,
+            AgentMessageMapper messageMapper,
+            AgentRunMapper runMapper,
+            AgentAskUserMapper askUserMapper,
             ModelCatalogMapper modelCatalogMapper,
+            AnthropicMessagesDialTone dialTone,
             ObjectMapper objectMapper
     ) {
         this.currentUserService = currentUserService;
         this.sessionMapper = sessionMapper;
+        this.messageMapper = messageMapper;
+        this.runMapper = runMapper;
+        this.askUserMapper = askUserMapper;
         this.modelCatalogMapper = modelCatalogMapper;
+        this.dialTone = dialTone;
         this.objectMapper = objectMapper;
     }
 
@@ -61,7 +78,7 @@ public class StudioAgentService {
             return toSession(existing);
         }
 
-        String modelId = request.modelId() == null || request.modelId().isBlank() ? "minimax-m3" : request.modelId();
+        String modelId = blankTo(request.modelId(), "minimax-m3");
         Map<String, Object> model = modelCatalogMapper.findById(modelId);
         if (model == null || !Boolean.TRUE.equals(asBool(model.get("enabled")))) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "MODEL_DISABLED", "model not available: " + modelId, false);
@@ -69,27 +86,25 @@ public class StudioAgentService {
 
         Instant now = Instant.now();
         AgentSessionEntity entity = new AgentSessionEntity();
-        entity.setId("ses_" + UUID.randomUUID().toString().replace("-", ""));
+        entity.setId(id("ses"));
         entity.setUserId(userId);
         entity.setWorkspaceId(request.workspaceId());
         entity.setProjectId(request.projectId());
-        entity.setTitle(request.title() == null || request.title().isBlank() ? "创作会话" : request.title());
+        entity.setTitle(blankTo(request.title(), "创作会话"));
         entity.setStatus("active");
         entity.setProviderId(String.valueOf(model.get("providerId")));
         entity.setModelId(String.valueOf(model.get("id")));
         entity.setProtocol(String.valueOf(model.get("protocol")));
-        entity.setAi4jSessionId(null); // filled when ai4j runtime attaches
+        entity.setAi4jSessionId(null);
         entity.setMetadataJson("{}");
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         sessionMapper.insert(entity);
-        messages.put(entity.getId(), new java.util.ArrayList<>());
         return toSession(entity);
     }
 
     public List<AgentSessionResponse> listSessions(String workspaceId) {
-        String userId = currentUserService.userId();
-        return sessionMapper.listByWorkspace(userId, workspaceId).stream().map(this::toSession).toList();
+        return sessionMapper.listByWorkspace(currentUserService.userId(), workspaceId).stream().map(this::toSession).toList();
     }
 
     public AgentSessionResponse getSession(String sessionId) {
@@ -107,74 +122,165 @@ public class StudioAgentService {
     }
 
     public List<AgentMessageResponse> listMessages(String sessionId) {
-        requireOwnedSession(sessionId);
-        return List.copyOf(messages.getOrDefault(sessionId, List.of()));
+        AgentSessionEntity session = requireOwnedSession(sessionId);
+        return messageMapper.listBySession(session.getId(), session.getUserId()).stream().map(this::toMessage).toList();
     }
 
+    @Transactional
     public SendMessageResponse sendMessage(String sessionId, SendMessageRequest request) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
         Instant now = Instant.now();
 
-        Map<String, Object> content = new HashMap<>();
-        content.put("text", request.text());
+        Map<String, Object> userContent = new HashMap<>();
+        userContent.put("text", request.text());
         if (request.attachments() != null) {
-            content.put("attachments", request.attachments());
+            userContent.put("attachments", request.attachments());
+        }
+        AgentMessageEntity userEntity = insertMessage(session, "user", userContent, null, null, now);
+
+        AgentRunEntity run = new AgentRunEntity();
+        run.setId(id("run"));
+        run.setSessionId(session.getId());
+        run.setUserId(session.getUserId());
+        run.setStatus("running");
+        run.setTriggerKind("user_message");
+        run.setRequestJson(writeJson(Map.of(
+                "text", request.text(),
+                "clientRequestId", request.clientRequestId() == null ? "" : request.clientRequestId()
+        )));
+        run.setResultJson("{}");
+        run.setStartedAt(now);
+        runMapper.insert(run);
+
+        List<Map<String, String>> history = new ArrayList<>();
+        for (AgentMessageEntity prior : messageMapper.listBySession(session.getId(), session.getUserId())) {
+            if (prior.getId().equals(userEntity.getId())) continue;
+            Map<String, Object> content = readJson(prior.getContentJson());
+            Object text = content.get("text");
+            if (text == null) continue;
+            String role = "assistant".equals(prior.getRole()) ? "assistant" : "user";
+            if ("ask_user".equals(prior.getRole()) || "tool".equals(prior.getRole()) || "system".equals(prior.getRole())) {
+                continue;
+            }
+            history.add(Map.of("role", role, "content", String.valueOf(text)));
         }
 
-        AgentMessageResponse userMessage = new AgentMessageResponse(
-                "msg_" + UUID.randomUUID().toString().replace("-", ""),
-                sessionId,
-                "user",
-                content,
-                now
-        );
-        messages.computeIfAbsent(sessionId, key -> new java.util.ArrayList<>()).add(userMessage);
+        try {
+            LlmChatResult llm = dialTone.chat(session.getModelId(), request.text(), history);
+            Map<String, Object> assistantContent = new HashMap<>();
+            assistantContent.put("text", llm.text());
+            assistantContent.put("live", llm.live());
+            assistantContent.put("providerId", llm.providerId());
+            assistantContent.put("modelId", llm.modelId());
+            assistantContent.put("protocol", llm.protocol());
+            insertMessage(session, "assistant", assistantContent, llm.inputTokens(), llm.outputTokens(), Instant.now());
 
-        String runId = "run_" + UUID.randomUUID().toString().replace("-", "");
-        AgentRunResponse run = new AgentRunResponse(
-                runId,
-                sessionId,
-                "queued",
-                "user_message",
-                null,
-                null,
-                now,
-                null
-        );
-        runs.put(runId, run);
+            run.setStatus("succeeded");
+            run.setResultJson(writeJson(Map.of("text", llm.text(), "live", true)));
+            run.setFinishedAt(Instant.now());
+            runMapper.finish(run);
+        } catch (Exception ex) {
+            Map<String, Object> errContent = Map.of(
+                    "text", "模型调用失败：" + safeMessage(ex),
+                    "live", false
+            );
+            insertMessage(session, "assistant", errContent, null, null, Instant.now());
+            run.setStatus("failed");
+            run.setErrorCode("LLM_ERROR");
+            run.setErrorMessage(safeMessage(ex));
+            run.setResultJson(writeJson(Map.of("error", safeMessage(ex))));
+            run.setFinishedAt(Instant.now());
+            runMapper.finish(run);
+        }
 
-        // Dial-tone assistant placeholder until ModelRouter/ai4j loop lands.
-        AgentMessageResponse assistant = new AgentMessageResponse(
-                "msg_" + UUID.randomUUID().toString().replace("-", ""),
-                sessionId,
-                "assistant",
-                Map.of(
-                        "text", "已收到。模型运行时（ai4j " + session.getModelId() + " / " + session.getProtocol()
-                                + "）正在接入；当前为协议占位回复，不会改动画布。",
-                        "placeholder", true
-                ),
-                Instant.now()
-        );
-        messages.get(sessionId).add(assistant);
-        AgentRunResponse finished = new AgentRunResponse(
-                runId, sessionId, "succeeded", "user_message", null, null, now, Instant.now()
-        );
-        runs.put(runId, finished);
+        touchSession(session.getId(), session.getUserId(), Instant.now());
 
         return new SendMessageResponse(
-                userMessage,
-                finished,
-                "/api/v1/studio/agent/runs/" + runId + "/events"
+                toMessage(userEntity),
+                toRun(runMapper.findById(run.getId())),
+                "/api/v1/studio/agent/runs/" + run.getId() + "/events"
         );
     }
 
     public AgentRunResponse getRun(String runId) {
-        AgentRunResponse run = runs.get(runId);
-        if (run == null) {
+        AgentRunEntity run = runMapper.findById(runId);
+        if (run == null || !currentUserService.userId().equals(run.getUserId())) {
             throw new ApiProblem(HttpStatus.NOT_FOUND, "RUN_NOT_FOUND", "run not found", false);
         }
-        requireOwnedSession(run.sessionId());
-        return run;
+        return toRun(run);
+    }
+
+    /**
+     * Host-mediated ask-user answer (ai4j-plugin-ask-user). Creates a resume run with user answer in history.
+     */
+    @Transactional
+    public SendMessageResponse answerAskUser(String askUserId, AskUserAnswerRequest request) {
+        String userId = currentUserService.userId();
+        AgentAskUserEntity ask = askUserMapper.findById(askUserId);
+        if (ask == null || !userId.equals(ask.getUserId()) || !"pending".equals(ask.getStatus())) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "ASK_USER_NOT_FOUND", "ask-user request not found", false);
+        }
+        AgentSessionEntity session = requireOwnedSession(ask.getSessionId());
+        Instant now = Instant.now();
+
+        Map<String, Object> answer = new HashMap<>();
+        if (request.optionId() != null) answer.put("optionId", request.optionId());
+        if (request.freeText() != null) answer.put("freeText", request.freeText());
+        ask.setAnswerJson(writeJson(answer));
+        ask.setStatus("answered");
+        ask.setAnsweredAt(now);
+        int updated = askUserMapper.answer(ask);
+        if (updated != 1) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "ASK_USER_NOT_PENDING", "ask-user already answered", false);
+        }
+
+        String text = request.freeText() != null && !request.freeText().isBlank()
+                ? request.freeText()
+                : ("option:" + (request.optionId() == null ? "" : request.optionId()));
+        return sendMessage(session.getId(), new SendMessageRequest(text, null, "ask_user_" + askUserId));
+    }
+
+    /** Test/helper: record a pending ask-user (full tool bridge lands with agent tool loop). */
+    @Transactional
+    public AgentAskUserEntity createPendingAskUser(String sessionId, String runId, Map<String, Object> request) {
+        AgentSessionEntity session = requireOwnedSession(sessionId);
+        AgentAskUserEntity entity = new AgentAskUserEntity();
+        entity.setId(id("ask"));
+        entity.setRunId(runId);
+        entity.setSessionId(session.getId());
+        entity.setUserId(session.getUserId());
+        entity.setRequestJson(writeJson(request));
+        entity.setAnswerJson(null);
+        entity.setStatus("pending");
+        entity.setCreatedAt(Instant.now());
+        askUserMapper.insert(entity);
+        return entity;
+    }
+
+    private AgentMessageEntity insertMessage(
+            AgentSessionEntity session,
+            String role,
+            Map<String, Object> content,
+            Integer tokenIn,
+            Integer tokenOut,
+            Instant createdAt
+    ) {
+        AgentMessageEntity entity = new AgentMessageEntity();
+        entity.setId(id("msg"));
+        entity.setSessionId(session.getId());
+        entity.setUserId(session.getUserId());
+        entity.setRole(role);
+        entity.setContentJson(writeJson(content));
+        entity.setTokenInput(tokenIn);
+        entity.setTokenOutput(tokenOut);
+        entity.setCreatedAt(createdAt);
+        messageMapper.insert(entity);
+        return entity;
+    }
+
+    private void touchSession(String sessionId, String userId, Instant now) {
+        // reuse status update path for updated_at; keep status active
+        sessionMapper.updateStatus(sessionId, userId, "active", now);
     }
 
     private AgentSessionEntity requireOwnedSession(String sessionId) {
@@ -202,22 +308,38 @@ public class StudioAgentService {
         );
     }
 
+    private AgentMessageResponse toMessage(AgentMessageEntity entity) {
+        return new AgentMessageResponse(
+                entity.getId(),
+                entity.getSessionId(),
+                entity.getRole(),
+                readJson(entity.getContentJson()),
+                entity.getCreatedAt()
+        );
+    }
+
+    private AgentRunResponse toRun(AgentRunEntity entity) {
+        return new AgentRunResponse(
+                entity.getId(),
+                entity.getSessionId(),
+                entity.getStatus(),
+                entity.getTriggerKind(),
+                entity.getErrorCode(),
+                entity.getErrorMessage(),
+                entity.getStartedAt(),
+                entity.getFinishedAt()
+        );
+    }
+
     private ModelCatalogItemResponse toModel(Map<String, Object> row) {
         Map<String, Object> metadata = Map.of();
         Object raw = row.get("metadataJson");
         if (raw instanceof String s && !s.isBlank()) {
-            try {
-                metadata = objectMapper.readValue(s, new TypeReference<>() {
-                });
-            } catch (Exception ignored) {
-                metadata = Map.of();
-            }
+            metadata = readJson(s);
         }
         Integer ctx = null;
         Object cwt = row.get("contextWindowTokens");
-        if (cwt instanceof Number n) {
-            ctx = n.intValue();
-        }
+        if (cwt instanceof Number n) ctx = n.intValue();
         return new ModelCatalogItemResponse(
                 String.valueOf(row.get("id")),
                 String.valueOf(row.get("modality")),
@@ -232,9 +354,41 @@ public class StudioAgentService {
         );
     }
 
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception ex) {
+            throw new ApiProblem(HttpStatus.INTERNAL_SERVER_ERROR, "JSON_WRITE_FAILED", "json write failed", true);
+        }
+    }
+
+    private Map<String, Object> readJson(String raw) {
+        if (raw == null || raw.isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(raw, new TypeReference<>() {
+            });
+        } catch (Exception ex) {
+            return Map.of("raw", raw);
+        }
+    }
+
+    private static String id(String prefix) {
+        return prefix + "_" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private static String blankTo(String value, String fallback) {
+        return value == null || value.isBlank() ? fallback : value;
+    }
+
     private static Boolean asBool(Object value) {
         if (value instanceof Boolean b) return b;
         if (value == null) return false;
         return Boolean.parseBoolean(String.valueOf(value));
+    }
+
+    private static String safeMessage(Exception ex) {
+        String msg = ex.getMessage();
+        if (msg == null || msg.isBlank()) return ex.getClass().getSimpleName();
+        return msg.length() > 300 ? msg.substring(0, 300) : msg;
     }
 }

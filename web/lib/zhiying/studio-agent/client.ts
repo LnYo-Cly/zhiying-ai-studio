@@ -6,8 +6,6 @@ import type {
 } from "./types";
 import { api } from "@/lib/auth/auth-client";
 
-// Thin client bound to studio-agent-api-v1. Uses existing auth fetch helper.
-
 export function listModels(modality?: string) {
   const q = modality ? `?modality=${encodeURIComponent(modality)}` : "";
   return api<ModelCatalogItem[]>(`/api/v1/studio/models${q}`);
@@ -37,6 +35,16 @@ export function sendMessage(
   body: { text: string; clientRequestId?: string },
 ) {
   return api<SendMessageResponse>(`/api/v1/studio/agent/sessions/${sessionId}/messages`, {
+    method: "POST",
+    body,
+  });
+}
+
+export function answerAskUser(
+  askUserId: string,
+  body: { optionId?: string; freeText?: string },
+) {
+  return api<SendMessageResponse>(`/api/v1/studio/agent/ask-user/${askUserId}/answer`, {
     method: "POST",
     body,
   });
