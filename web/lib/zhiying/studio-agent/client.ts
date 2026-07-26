@@ -50,7 +50,11 @@ export function listPendingAskUser(sessionId: string) {
 
 export function sendMessage(
   sessionId: string,
-  body: { text: string; clientRequestId?: string },
+  body: {
+    text: string;
+    clientRequestId?: string;
+    workspaceSnapshot?: Record<string, unknown>;
+  },
 ) {
   return api<SendMessageResponse>(`/api/v1/studio/agent/sessions/${sessionId}/messages`, {
     method: "POST",

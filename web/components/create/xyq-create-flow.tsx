@@ -582,7 +582,17 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
 
     try {
       const sessionId = await ensureStudioSession();
-      const sent = await studioAgentApi.sendMessage(sessionId, { text });
+      const sent = await studioAgentApi.sendMessage(sessionId, {
+        text,
+        workspaceSnapshot: {
+          title: workflow.title,
+          prompt: workflow.prompt,
+          nodeCount: workflow.nodes.length,
+          edgeCount: workflow.edges.length,
+          selectedNodeId,
+          nodes: workflow.nodes.slice(0, 30).map((n) => ({ id: n.id, kind: n.kind, title: n.title, status: n.status })),
+        },
+      });
       if (sent.run.status === "waiting_user") {
         const pending = await studioAgentApi.listPendingAskUser(sessionId);
         const ask = pending[0] ?? null;
@@ -593,9 +603,17 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       } else {
         const remote = await studioAgentApi.listMessages(sessionId);
         const lastAssistant = [...remote].reverse().find((m) => m.role === "assistant");
-        const replyText = String((lastAssistant?.content as { text?: string } | undefined)?.text || "（无回复）");
-        setAgentMessages((current) => [...current, { id: lastAssistant?.id || `agent_message_${Date.now()}_reply`, role: "assistant", text: replyText }]);
-        setBanner(sent.run.status === "succeeded" ? "创作 Agent 已回复。" : `Agent run: ${sent.run.status}`);
+        const content = (lastAssistant?.content || {}) as {
+          text?: string;
+          workspaceOpsPreviews?: Array<{ summary?: string; ops?: unknown[]; previewId?: string }>;
+        };
+        const replyText = String(content.text || "（无回复）");
+        const previews = content.workspaceOpsPreviews || [];
+        const previewNote = previews.length
+          ? `\n\n[画布提议 x${previews.length}] ${previews.map((p) => p.summary || p.previewId).join("；")}`
+          : "";
+        setAgentMessages((current) => [...current, { id: lastAssistant?.id || `agent_message_${Date.now()}_reply`, role: "assistant", text: replyText + previewNote }]);
+        setBanner(previews.length ? `创作 Agent 提议了 ${previews.length} 组画布变更（需确认后应用）。` : sent.run.status === "succeeded" ? "创作 Agent 已回复。" : `Agent run: ${sent.run.status}`);
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "创作 Agent 调用失败";

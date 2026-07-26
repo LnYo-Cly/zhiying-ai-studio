@@ -15,6 +15,7 @@ import io.github.lnyocly.zhiying.studio.agent.api.SendMessageResponse;
 import io.github.lnyocly.zhiying.studio.agent.llm.AnthropicMessagesDialTone;
 import io.github.lnyocly.zhiying.studio.agent.runtime.StudioReactAgentGateway;
 import io.github.lnyocly.zhiying.studio.agent.runtime.AskUserNeededException;
+import io.github.lnyocly.zhiying.studio.agent.runtime.AgentTurnContext;
 import io.github.lnyocly.zhiying.studio.agent.runtime.HostAskUserToolExecutor;
 import io.github.lnyocly.ai4j.agent.AgentResult;
 import io.github.lnyocly.zhiying.studio.agent.llm.LlmChatResult;
@@ -184,6 +185,12 @@ public class StudioAgentService {
             }
             AgentResult agentResult;
             try {
+                AgentTurnContext.set(new AgentTurnContext(
+                        session.getUserId(),
+                        session.getWorkspaceId(),
+                        session.getId(),
+                        request.workspaceSnapshot()
+                ));
                 agentResult = reactGateway.chat(
                         ai4jSessionId,
                         session.getUserId(),
@@ -241,6 +248,10 @@ public class StudioAgentService {
             assistantContent.put("protocol", session.getProtocol());
             assistantContent.put("ai4jSessionId", ai4jSessionId);
             assistantContent.put("steps", agentResult.getSteps());
+            AgentTurnContext turn = AgentTurnContext.get();
+            if (turn != null && !turn.getProposedOpBatches().isEmpty()) {
+                assistantContent.put("workspaceOpsPreviews", turn.getProposedOpBatches());
+            }
             Integer inTok = agentResult.getInputTokens() == null ? null : Math.toIntExact(agentResult.getInputTokens());
             Integer outTok = agentResult.getOutputTokens() == null ? null : Math.toIntExact(agentResult.getOutputTokens());
             insertMessage(session, "assistant", assistantContent, inTok, outTok, Instant.now());
@@ -295,6 +306,7 @@ public class StudioAgentService {
 
         touchSession(session.getId(), session.getUserId(), Instant.now());
 
+        AgentTurnContext.clear();
         return new SendMessageResponse(
                 toMessage(userEntity),
                 toRun(runMapper.findById(run.getId())),

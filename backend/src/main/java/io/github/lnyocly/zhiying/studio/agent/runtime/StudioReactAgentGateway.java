@@ -118,15 +118,16 @@ public class StudioReactAgentGateway {
                 .systemPrompt(
                         "你是知影创作工作台的 Root 创作 Agent。"
                                 + "服务短剧/分镜/资产一致性；回答简洁可执行。"
-                                + "当缺少关键业务选择或确认会改变下一步时，调用 ask_user 工具向用户提问，"
-                                + "不要猜测用户未给出的关键偏好。"
+                                + "可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
+                                + "缺关键选择时用 ask_user；改画布只用 workspace_propose_ops 提议，不要谎称已改。"
                 )
                 .instructions(
-                        "Prefer ask_user when a missing choice blocks a safe action. "
-                                + "Do not invent canvas mutations. Keep final answers concise."
+                        "Use workspace_get_summary before proposing ops when a snapshot exists. "
+                                + "Prefer ask_user when a missing choice blocks a safe action. "
+                                + "Keep final answers concise."
                 )
-                .toolRegistry(new StaticToolRegistry(List.of(HostAskUserToolExecutor.toolSpec())))
-                .toolExecutor(new HostAskUserToolExecutor(objectMapper))
+                .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
+                .toolExecutor(new HostStudioToolExecutor(objectMapper))
                 .memorySupplier(InMemoryAgentMemory::new)
                 .sessionStore(sessionStore)
                 .maxOutputTokens(1024)
