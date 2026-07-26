@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 
 import { createSeedWorkflow, loadWorkflow, parseWorkflow, saveWorkflow, WORKFLOW_STORAGE_KEY, type WorkflowStorage } from "./workflow-model";
 

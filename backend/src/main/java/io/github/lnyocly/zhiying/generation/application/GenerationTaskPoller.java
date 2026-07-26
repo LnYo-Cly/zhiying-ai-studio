@@ -1,0 +1,166 @@
+package io.github.lnyocly.zhiying.generation.application;
+
+import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoResponse;
+import io.github.lnyocly.zhiying.generation.domain.GenerationCandidate;
+import io.github.lnyocly.zhiying.generation.domain.GenerationError;
+import io.github.lnyocly.zhiying.generation.domain.GenerationTask;
+import io.github.lnyocly.zhiying.generation.domain.GenerationTaskStatus;
+import io.github.lnyocly.zhiying.generation.persistence.JdbcGenerationTaskRepository;
+import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Advances queued generation tasks to a terminal state.
+ *
+ * <p>Submission happens here rather than in the create request so task creation stays fast and
+ * independent of provider availability; the request payload is persisted for exactly this.
+ */
+@Component
+@ConditionalOnProperty(prefix = "zhiying.generation.poll", name = "enabled", havingValue = "true")
+public class GenerationTaskPoller {
+
+    private static final Logger log = LoggerFactory.getLogger(GenerationTaskPoller.class);
+
+    private final JdbcGenerationTaskRepository repository;
+    private final VideoGenerationAdapter adapter;
+    private final GenerationProviderProperties properties;
+    private final FeatureFlagService featureFlags;
+
+    public GenerationTaskPoller(
+            JdbcGenerationTaskRepository repository,
+            VideoGenerationAdapter adapter,
+            GenerationProviderProperties properties,
+            FeatureFlagService featureFlags
+    ) {
+        this.repository = repository;
+        this.adapter = adapter;
+        this.properties = properties;
+        this.featureFlags = featureFlags;
+    }
+
+    @Scheduled(fixedDelayString = "${zhiying.generation.poll.interval-ms:5000}")
+    public void tick() {
+        if (!featureFlags.enabled(FeatureFlagService.GENERATION_API)) {
+            return;
+        }
+        List<GenerationTask> pending;
+        try {
+            pending = repository.findPending(properties.getPoll().getBatchSize());
+        } catch (Exception ex) {
+            log.warn("generation poll: cannot read pending tasks: {}", ex.toString());
+            return;
+        }
+        for (GenerationTask task : pending) {
+            try {
+                advance(task);
+            } catch (Exception ex) {
+                // One bad task must not stall the batch.
+                log.warn("generation poll: task {} failed to advance: {}", task.taskId(), ex.toString());
+                fail(task, "generation_provider_error", ex.toString());
+            }
+        }
+    }
+
+    private void advance(GenerationTask task) throws Exception {
+        if (expired(task)) {
+            fail(task, "generation_timeout", "task exceeded " + properties.getPoll().getMaxAgeMinutes() + " minutes");
+            return;
+        }
+        if (!adapter.supports(task.model())) {
+            // Leave it queued rather than failing: the provider may just be unconfigured here.
+            return;
+        }
+        if (task.status() == GenerationTaskStatus.QUEUED) {
+            String providerTaskId = adapter.submit(task);
+            save(task, GenerationTaskStatus.SUBMITTED, providerTaskId, task.candidates(), null, null);
+            return;
+        }
+        if (task.providerTaskId() == null || task.providerTaskId().isBlank()) {
+            fail(task, "generation_provider_error", "task is " + task.status().value() + " with no provider id");
+            return;
+        }
+
+        VideoResponse response = adapter.poll(task);
+        GenerationTaskStatus next = VideoGenerationAdapter.mapStatus(response == null ? null : response.getStatus());
+        if (next == GenerationTaskStatus.SUCCEEDED) {
+            String videoUrl = response.getVideoUrl();
+            if (videoUrl == null || videoUrl.isBlank()) {
+                // Reported done without an asset: treat as failure, never as a delivered result.
+                fail(task, "generation_provider_error", "provider reported success without a video url");
+                return;
+            }
+            GenerationCandidate candidate = new GenerationCandidate(
+                    task.taskId() + "_c1",
+                    GenerationTaskStatus.SUCCEEDED,
+                    videoUrl,
+                    null,
+                    null,
+                    null,
+                    task.model(),
+                    Map.of("providerTaskId", task.providerTaskId(), "providerStatus", String.valueOf(response.getStatus()))
+            );
+            save(task, next, task.providerTaskId(), List.of(candidate), null, Instant.now());
+            return;
+        }
+        if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
+            save(task, next, task.providerTaskId(), task.candidates(),
+                    new GenerationError("generation_provider_error", "provider status: " + response.getStatus(), false),
+                    Instant.now());
+            return;
+        }
+        if (next != task.status()) {
+            save(task, next, task.providerTaskId(), task.candidates(), null, null);
+        }
+    }
+
+    private boolean expired(GenerationTask task) {
+        Instant createdAt = task.createdAt();
+        if (createdAt == null) return false;
+        return Duration.between(createdAt, Instant.now()).toMinutes() >= properties.getPoll().getMaxAgeMinutes();
+    }
+
+    private void fail(GenerationTask task, String code, String message) {
+        try {
+            save(task, GenerationTaskStatus.FAILED, task.providerTaskId(), task.candidates(),
+                    new GenerationError(code, message, false), Instant.now());
+        } catch (Exception ex) {
+            log.warn("generation poll: cannot persist failure for {}: {}", task.taskId(), ex.toString());
+        }
+    }
+
+    private void save(
+            GenerationTask task,
+            GenerationTaskStatus status,
+            String providerTaskId,
+            List<GenerationCandidate> candidates,
+            GenerationError error,
+            Instant completedAt
+    ) {
+        repository.save(new GenerationTask(
+                task.taskId(),
+                task.projectId(),
+                task.shotId(),
+                task.model(),
+                task.candidateCount(),
+                task.idempotencyKey(),
+                task.requestFingerprint(),
+                task.requestPayloadJson(),
+                status,
+                providerTaskId,
+                candidates == null ? List.of() : candidates,
+                error,
+                task.createdAt(),
+                Instant.now(),
+                completedAt
+        ));
+    }
+}

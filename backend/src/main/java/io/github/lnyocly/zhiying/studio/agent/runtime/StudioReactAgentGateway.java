@@ -2,6 +2,7 @@ package io.github.lnyocly.zhiying.studio.agent.runtime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.agent.Agent;
+import io.github.lnyocly.ai4j.agent.AgentBuilder;
 import io.github.lnyocly.ai4j.agent.AgentResult;
 import io.github.lnyocly.ai4j.agent.AgentSession;
 import io.github.lnyocly.ai4j.agent.Agents;
@@ -15,6 +16,7 @@ import io.github.lnyocly.ai4j.agent.tool.StaticToolRegistry;
 import io.github.lnyocly.ai4j.config.AnthropicConfig;
 import io.github.lnyocly.ai4j.platform.anthropic.chat.AnthropicMessagesService;
 import io.github.lnyocly.ai4j.service.Configuration;
+import io.github.lnyocly.zhiying.studio.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.studio.agent.llm.StudioLlmProperties;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
@@ -62,14 +64,39 @@ public class StudioReactAgentGateway {
         // messages service constructed inside Agents.react().anthropicMessages(...)
     }
 
+    /**
+     * Whether a catalog entry can actually be driven: the protocol needs a builder branch
+     * and the provider needs a key. Callers should refuse the session rather than let every
+     * turn degrade into the dial-tone fallback.
+     */
+    public String unsupportedReason(String providerId, String protocolWire) {
+        ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
+        if (protocol == null) {
+            return "unknown protocol: " + protocolWire;
+        }
+        if (!protocol.hasAgentGateway()) {
+            return "protocol has no agent runtime yet: " + protocol.wireName();
+        }
+        StudioLlmProperties.Provider provider = llmProperties.byId(providerId);
+        if (provider == null) {
+            return "no configuration slot for provider: " + providerId;
+        }
+        if (provider.getApiKey() == null || provider.getApiKey().isBlank()) {
+            return "missing API key for provider: " + providerId;
+        }
+        return null;
+    }
+
     public AgentResult chat(
             String ai4jSessionId,
             String userId,
             String workspaceId,
+            String providerId,
             String modelId,
+            String protocolWire,
             String userText
     ) throws Exception {
-        ProviderRoute route = resolveRoute(modelId);
+        ProviderRoute route = resolveRoute(providerId, modelId, protocolWire);
         Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
 
         AgentSession session;
@@ -112,8 +139,13 @@ public class StudioReactAgentGateway {
     }
 
     private Agent buildAgent(ProviderRoute route) {
-        return Agents.react()
-                .anthropicMessages(route.apiKey(), route.baseUrl())
+        AgentBuilder transport = switch (route.protocol()) {
+            case ANTHROPIC_MESSAGES -> Agents.react().anthropicMessages(route.apiKey(), route.baseUrl());
+            case OPENAI_CHAT_COMPLETIONS -> Agents.react().openAiChat(route.apiKey(), route.baseUrl());
+            // Guarded by unsupportedReason() at session open; reaching here is a routing bug.
+            default -> throw new IllegalStateException("no agent transport for protocol: " + route.protocol().wireName());
+        };
+        return transport
                 .model(route.modelId())
                 .systemPrompt(
                         "你是知影创作工作台的 Root 创作 Agent。"
@@ -134,46 +166,35 @@ public class StudioReactAgentGateway {
                 .build();
     }
 
-    private ProviderRoute resolveRoute(String modelId) {
-        String id = modelId == null ? "" : modelId.toLowerCase(Locale.ROOT);
-        StudioLlmProperties.Provider minimax = llmProperties.getMinimax();
-        StudioLlmProperties.Provider glm = llmProperties.getGlm();
-        if (id.contains("glm")) {
-            requireKey(glm.getApiKey(), "glm");
-            return new ProviderRoute(
-                    "glm",
-                    modelId,
-                    "anthropic_messages",
-                    normalizeHost(glm.getBaseUrl()),
-                    glm.getApiKey()
-            );
+    /** Routes off the catalog's providerId/protocol; the model id is never pattern-matched. */
+    private ProviderRoute resolveRoute(String providerId, String modelId, String protocolWire) {
+        String reason = unsupportedReason(providerId, protocolWire);
+        if (reason != null) {
+            throw new IllegalStateException(reason);
         }
-        requireKey(minimax.getApiKey(), "minimax");
+        StudioLlmProperties.Provider provider = llmProperties.byId(providerId);
+        ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
         return new ProviderRoute(
-                "minimax",
-                modelId == null || modelId.isBlank() ? "minimax-m3" : modelId,
-                "anthropic_messages",
-                normalizeHost(minimax.getBaseUrl()),
-                minimax.getApiKey()
+                providerId,
+                modelId,
+                protocol,
+                normalizeHost(provider.getBaseUrl(), protocol),
+                provider.getApiKey()
         );
     }
 
-    private static void requireKey(String key, String name) {
-        if (key == null || key.isBlank()) {
-            throw new IllegalStateException("missing API key for provider: " + name);
-        }
-    }
-
-    private static String normalizeHost(String baseUrl) {
+    private static String normalizeHost(String baseUrl, ModelProtocol protocol) {
         if (baseUrl == null || baseUrl.isBlank()) {
-            return "https://api.anthropic.com/";
+            return protocol == ModelProtocol.OPENAI_CHAT_COMPLETIONS
+                    ? "https://api.openai.com/v1/"
+                    : "https://api.anthropic.com/";
         }
         return baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
     }
 
-    private record ProviderRoute(String providerId, String modelId, String protocol, String baseUrl, String apiKey) {
+    private record ProviderRoute(String providerId, String modelId, ModelProtocol protocol, String baseUrl, String apiKey) {
         String cacheKey() {
-            return providerId + "|" + modelId + "|" + baseUrl;
+            return providerId + "|" + protocol.wireName() + "|" + modelId + "|" + baseUrl;
         }
     }
 }

@@ -64,6 +64,25 @@ zhiying:
     mail-from: ${ZY_AUTH_MAIL_FROM:${SPRING_MAIL_USERNAME:}}
   registration:
     enabled: ${ZY_REGISTRATION_ENABLED:true}
+  generation:
+    poll:
+      enabled: ${ZY_GEN_POLL_ENABLED:false}
+      interval-ms: ${ZY_GEN_POLL_INTERVAL_MS:5000}
+      batch-size: ${ZY_GEN_POLL_BATCH_SIZE:10}
+      max-age-minutes: ${ZY_GEN_POLL_MAX_AGE_MINUTES:30}
+    # TEMPORARY. Providers belong in a zy_provider table alongside zy_model_catalog, with
+    # encrypted keys and an admin console, so adding a vendor does not need a release.
+    # Until that lands, keyed by canonical adapter model rather than by vendor: swapping who
+    # serves "seedance" is configuration. A provider with any blank field counts as unconfigured.
+    providers:
+      seedance:
+        base-url: ${ZY_GEN_CHATFIRE_BASE_URL:}
+        api-key: ${ZY_GEN_CHATFIRE_API_KEY:}
+        model: ${ZY_GEN_CHATFIRE_VIDEO_MODEL:}
+      kling:
+        base-url: ${ZY_GEN_KLING_BASE_URL:}
+        api-key: ${ZY_GEN_KLING_API_KEY:}
+        model: ${ZY_GEN_KLING_VIDEO_MODEL:}
   flags:
     registration-enabled: ${ZY_REGISTRATION_ENABLED:true}
     auth-login-enabled: ${ZY_AUTH_LOGIN_ENABLED:true}
@@ -92,6 +111,12 @@ zhiying:
         api-key: ${ZY_LLM_GLM_API_KEY:}
         base-url: ${ZY_LLM_GLM_BASE_URL:https://open.bigmodel.cn/api/anthropic}
         models: ${ZY_LLM_GLM_MODELS:glm-5.1,glm-4.7}
+      # openai_chat_completions transport. No catalog row uses it yet; a model pointed at
+      # provider_id=openai stays refused at session open until this key is set.
+      openai:
+        api-key: ${ZY_LLM_OPENAI_API_KEY:}
+        base-url: ${ZY_LLM_OPENAI_BASE_URL:}
+        models: ${ZY_LLM_OPENAI_MODELS:}
 
 management:
   endpoints:

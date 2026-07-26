@@ -74,6 +74,15 @@ public class StudioAgentController {
         return studioAgentService.getRun(runId);
     }
 
+    /** Generation costs money, so the agent only proposes it; this is the user's explicit go-ahead. */
+    @PostMapping("/agent/sessions/{sessionId}/generation-intents/{previewId}/confirm")
+    public Map<String, Object> confirmGenerationIntent(
+            @PathVariable String sessionId,
+            @PathVariable String previewId
+    ) {
+        return studioAgentService.confirmGenerationIntent(sessionId, previewId);
+    }
+
     @PostMapping("/agent/ask-user/{askUserId}/answer")
     public SendMessageResponse answerAskUser(@PathVariable String askUserId, @RequestBody AskUserAnswerRequest request) {
         return studioAgentService.answerAskUser(askUserId, request == null ? new AskUserAnswerRequest(null, null) : request);

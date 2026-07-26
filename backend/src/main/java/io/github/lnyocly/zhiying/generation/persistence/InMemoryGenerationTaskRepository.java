@@ -1,18 +1,15 @@
 package io.github.lnyocly.zhiying.generation.persistence;
 
 import io.github.lnyocly.zhiying.generation.domain.GenerationTask;
-import org.springframework.stereotype.Repository;
 
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Development repository for the HTTP skeleton. The V1 Flyway schema is ready;
- * replacing this adapter with MyBatis-Plus persistence is a separate task once
- * the local PostgreSQL environment and final ai4j version are fixed.
+ * Test double. Production runs on {@link JdbcGenerationTaskRepository}; this one is no longer
+ * a Spring bean, because an in-memory store cannot roll back with the caller's transaction.
  */
-@Repository
 public class InMemoryGenerationTaskRepository implements GenerationTaskRepository {
 
     private final Map<String, GenerationTask> tasks = new ConcurrentHashMap<>();

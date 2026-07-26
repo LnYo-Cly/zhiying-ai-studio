@@ -56,7 +56,7 @@ import { buildOpeningDraft } from "@/lib/zhiying/opening-draft";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
-import { createAgentPreview, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { createAgentPreview, operationsFromGenerationIntents, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentAssistantContent, AgentGenerationTask } from "@/lib/zhiying/studio-agent/types";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
@@ -676,8 +676,8 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   }
 
   /**
-   * Render the newest assistant reply: text, canvas op previews (host applies them),
-   * and generation tasks the host already queued from the agent's request_generation intent.
+   * Render the newest assistant reply: text, canvas op previews, and generation intents.
+   * Both are proposals — nothing has been applied or billed until the user confirms.
    */
   async function ingestAssistantReply(
     messages: Awaited<ReturnType<typeof studioAgentApi.listMessages>>,
@@ -687,20 +687,31 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     const content = (lastAssistant?.content || {}) as AgentAssistantContent;
     const replyText = String(content.text || fallback.text);
     const previews = content.workspaceOpsPreviews ?? [];
-    const generationTasks = content.generationTasks ?? [];
+    const generationIntents = content.generationIntents ?? [];
 
-    const backendPreview = previewFromBackendWorkspaceOps(previews, replyText);
-    if (backendPreview) setAgentPreview(backendPreview);
+    // One confirm card for both: generation carries 需确认 because it spends credits.
+    const canvasPreview = previewFromBackendWorkspaceOps(previews, replyText);
+    const generationOps = operationsFromGenerationIntents(generationIntents);
+    const operations = [...(canvasPreview?.operations ?? []), ...generationOps];
+    if (operations.length) {
+      setAgentPreview({
+        id: canvasPreview?.id || `be_preview_${Date.now()}`,
+        text: replyText,
+        operations,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+      });
+    }
 
     const notes: string[] = [];
     if (previews.length) {
       const summaries = previews.map((p) => p.summary || p.previewId).filter(Boolean).join("；");
-      notes.push(backendPreview
-        ? `[画布提议 x${backendPreview.operations.length}] ${summaries}（确认后可应用）`
+      notes.push(canvasPreview
+        ? `[画布提议 x${canvasPreview.operations.length}] ${summaries}（确认后可应用）`
         : `[画布提议 x${previews.length}] ${summaries}（暂无可自动应用的操作）`);
     }
-    if (generationTasks.length) {
-      notes.push(`[生成任务 x${generationTasks.length}] ${generationTasks.map(describeGenerationTask).join("；")}`);
+    if (generationOps.length) {
+      notes.push(`[待确认生成 x${generationOps.length}] ${generationOps.map((op) => op.summary).join("；")}（确认后才会计费）`);
     }
 
     setAgentMessages((current) => [...current, {
@@ -709,9 +720,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       text: notes.length ? `${replyText}\n\n${notes.join("\n")}` : replyText,
     }]);
     setBanner(
-      backendPreview ? `创作 Agent 提议了 ${backendPreview.operations.length} 项画布变更，确认后点应用。`
-        : generationTasks.length ? `已排队 ${generationTasks.length} 个生成任务。`
-        : fallback.banner,
+      operations.length ? `创作 Agent 提议了 ${operations.length} 项变更，确认后生效。` : fallback.banner,
     );
   }
 
@@ -794,7 +803,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     return { ops, touchedNodeIds, selection };
   }
 
-  function applyAgentPreview() {
+  async function applyAgentPreview() {
     if (!agentPreview) return;
     if (
       agentPreview.operations.some((operation) => operation.confirmRequired) &&
@@ -803,6 +812,11 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       return;
     }
 
+    // Backend generation intents are not canvas ops; they are confirmed over the API.
+    const generationPreviewIds = agentPreview.operations
+      .map((operation) => readString(operation.payload?.generationPreviewId))
+      .filter((previewId): previewId is string => Boolean(previewId));
+
     const before = cloneWorkspaceSnapshot({ workflow, worldbook });
     const { ops, touchedNodeIds, selection } = buildWorkspaceOpsFromAgent(
       agentPreview.operations,
@@ -810,7 +824,11 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     );
     if (ops.length === 0) {
       setAgentPreview(null);
-      setBanner("没有可应用到画布的操作。");
+      if (generationPreviewIds.length) {
+        await confirmGenerationIntents(generationPreviewIds);
+      } else {
+        setBanner("没有可应用到画布的操作。");
+      }
       return;
     }
 
@@ -846,6 +864,29 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       },
     ]);
     setBanner("Agent 操作已应用。");
+
+    if (generationPreviewIds.length) {
+      await confirmGenerationIntents(generationPreviewIds);
+    }
+  }
+
+  /** Confirmed generations become real tasks. Reports per-intent so one failure stays visible. */
+  async function confirmGenerationIntents(previewIds: string[]) {
+    if (!studioSessionId) return;
+    const results: string[] = [];
+    for (const previewId of previewIds) {
+      try {
+        results.push(describeGenerationTask(await studioAgentApi.confirmGenerationIntent(studioSessionId, previewId)));
+      } catch (error) {
+        results.push(`失败（${error instanceof Error ? error.message : "未知错误"}）`);
+      }
+    }
+    setAgentMessages((current) => [...current, {
+      id: `agent_message_${Date.now()}_gen`,
+      role: "assistant",
+      text: `[生成任务 x${results.length}] ${results.join("；")}`,
+    }]);
+    setBanner(`已提交 ${results.length} 个生成任务。`);
   }
 
   function undoAgentOperation() {

@@ -75,6 +75,7 @@ public class GenerationTaskService {
                 request.candidateCount(),
                 request.idempotencyKey(),
                 fingerprint,
+                writeRequestPayload(request),
                 GenerationTaskStatus.QUEUED,
                 null,
                 List.of(),
@@ -235,6 +236,14 @@ public class GenerationTaskService {
             return HexFormat.of().formatHex(sha256(canonical));
         } catch (Exception exception) {
             throw new IllegalStateException("无法生成请求指纹", exception);
+        }
+    }
+
+    private String writeRequestPayload(GenerationRequest request) {
+        try {
+            return objectMapper.writeValueAsString(request);
+        } catch (Exception exception) {
+            throw new IllegalStateException("无法序列化生成请求", exception);
         }
     }
 

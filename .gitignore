@@ -55,5 +55,7 @@ storage/
 web/public/_design-refs/
 .codex-artifacts/
 tmp-chatfire-doc/
+# harness/ is its own git repo (HA-managed). Keep the whole path ignored: narrowing this
+# to harness/* would make a bare `git add .` stage harness as an embedded gitlink.
 harness/
 .stitch/

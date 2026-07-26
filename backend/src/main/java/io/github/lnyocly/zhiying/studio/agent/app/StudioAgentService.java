@@ -103,6 +103,16 @@ public class StudioAgentService {
         if (model == null || !Boolean.TRUE.equals(asBool(model.get("enabled")))) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "MODEL_DISABLED", "model not available: " + modelId, false);
         }
+        // `enabled` alone is not enough: the catalog holds provider_native video/image rows and
+        // protocols with no runtime. Opening a session on those would fail every single turn.
+        String unsupported = reactGateway.unsupportedReason(
+                String.valueOf(model.get("providerId")),
+                String.valueOf(model.get("protocol"))
+        );
+        if (unsupported != null) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "MODEL_PROTOCOL_UNSUPPORTED",
+                    "model cannot run the studio agent: " + modelId + " (" + unsupported + ")", false);
+        }
 
         Instant now = Instant.now();
         AgentSessionEntity entity = new AgentSessionEntity();
@@ -207,7 +217,9 @@ public class StudioAgentService {
                         ai4jSessionId,
                         session.getUserId(),
                         session.getWorkspaceId(),
+                        session.getProviderId(),
                         session.getModelId(),
+                        session.getProtocol(),
                         request.text()
                 );
             } catch (AskUserNeededException askEx) {
@@ -274,9 +286,9 @@ public class StudioAgentService {
                 if (!canvasBatches.isEmpty()) {
                     assistantContent.put("workspaceOpsPreviews", canvasBatches);
                 }
-                List<Map<String, Object>> generationTasks = runGenerationIntents(session, generationBatches);
-                if (!generationTasks.isEmpty()) {
-                    assistantContent.put("generationTasks", generationTasks);
+                List<Map<String, Object>> generationIntents = collectGenerationIntents(generationBatches);
+                if (!generationIntents.isEmpty()) {
+                    assistantContent.put("generationIntents", generationIntents);
                 }
             }
             Integer inTok = agentResult.getInputTokens() == null ? null : Math.toIntExact(agentResult.getInputTokens());
@@ -399,42 +411,79 @@ public class StudioAgentService {
     }
 
     /**
-     * request_generation only records intent inside the ReAct loop; the host turns it into a
-     * real M1 task here so the user gets a queued taskId back in the same reply.
-     * A failed intent degrades to an error entry instead of failing the whole turn.
+     * request_generation only records intent inside the ReAct loop. The host does NOT create
+     * the task here: generation spends real money, so it follows the same propose/apply rule
+     * as canvas ops and waits for an explicit confirm call.
      */
-    private List<Map<String, Object>> runGenerationIntents(
-            AgentSessionEntity session,
-            List<Map<String, Object>> batches
-    ) {
-        List<Map<String, Object>> results = new ArrayList<>();
+    private List<Map<String, Object>> collectGenerationIntents(List<Map<String, Object>> batches) {
+        List<Map<String, Object>> intents = new ArrayList<>();
         for (Map<String, Object> batch : batches) {
             if (!(batch.get("payload") instanceof Map<?, ?> payload)) {
                 continue;
             }
-            String previewId = String.valueOf(batch.get("previewId"));
-            Map<String, Object> one = new HashMap<>();
-            one.put("previewId", previewId);
-            try {
-                GenerationTaskResponse task = generationTaskService.createFromAgentIntent(
-                        session.getWorkspaceId(),
-                        textOrNull(payload.get("modelId")),
-                        textOrNull(payload.get("prompt")),
-                        textOrNull(payload.get("aspectRatio")),
-                        session.getId() + ":" + previewId
-                );
-                one.put("ok", true);
-                one.put("taskId", task.taskId());
-                // .value() not name(): the contract and every other API surface use "queued".
-                one.put("status", task.status().value());
-                one.put("model", task.model());
-            } catch (Exception genEx) {
-                one.put("ok", false);
-                one.put("error", safeMessage(genEx));
-            }
-            results.add(one);
+            Map<String, Object> intent = new HashMap<>();
+            intent.put("previewId", String.valueOf(batch.get("previewId")));
+            intent.put("status", "needs_confirm");
+            intent.put("modality", textOrNull(payload.get("modality")));
+            intent.put("modelId", textOrNull(payload.get("modelId")));
+            intent.put("prompt", textOrNull(payload.get("prompt")));
+            intent.put("aspectRatio", textOrNull(payload.get("aspectRatio")));
+            intents.add(intent);
         }
-        return results;
+        return intents;
+    }
+
+    /**
+     * Turn a previously proposed generation intent into a real task, after the user confirmed it.
+     *
+     * <p>The intent is re-read from the session's own message history rather than trusted from
+     * the request, so a client cannot confirm an intent the agent never proposed or one that
+     * belongs to another user. The idempotency key is derived from the intent, so a double
+     * click replays the existing task instead of queueing a second one.
+     */
+    @Transactional
+    public Map<String, Object> confirmGenerationIntent(String sessionId, String previewId) {
+        AgentSessionEntity session = requireOwnedSession(sessionId);
+        Map<String, Object> intent = findProposedIntent(session, previewId);
+        if (intent == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "GENERATION_INTENT_NOT_FOUND",
+                    "generation intent not found in this session", false);
+        }
+        // Credits reservation belongs here once the ledger exists: confirmed by the user is
+        // not the same as affordable. Today the only gate is the explicit confirm.
+        GenerationTaskResponse task = generationTaskService.createFromAgentIntent(
+                session.getWorkspaceId(),
+                textOrNull(intent.get("modelId")),
+                textOrNull(intent.get("prompt")),
+                textOrNull(intent.get("aspectRatio")),
+                session.getId() + ":" + previewId
+        );
+        Map<String, Object> result = new HashMap<>();
+        result.put("previewId", previewId);
+        result.put("ok", true);
+        result.put("taskId", task.taskId());
+        result.put("status", task.status().value());
+        result.put("model", task.model());
+        return result;
+    }
+
+    /** Scan this session's assistant messages for an intent the agent actually proposed. */
+    private Map<String, Object> findProposedIntent(AgentSessionEntity session, String previewId) {
+        List<AgentMessageEntity> messages = messageMapper.listBySession(session.getId(), session.getUserId());
+        for (int i = messages.size() - 1; i >= 0; i--) {
+            AgentMessageEntity message = messages.get(i);
+            if (!"assistant".equals(message.getRole())) continue;
+            Object raw = readJson(message.getContentJson()).get("generationIntents");
+            if (!(raw instanceof List<?> intents)) continue;
+            for (Object element : intents) {
+                if (element instanceof Map<?, ?> intent && previewId.equals(String.valueOf(intent.get("previewId")))) {
+                    Map<String, Object> copy = new HashMap<>();
+                    intent.forEach((key, value) -> copy.put(String.valueOf(key), value));
+                    return copy;
+                }
+            }
+        }
+        return null;
     }
 
     private AgentAskUserEntity createPendingAskForRun(

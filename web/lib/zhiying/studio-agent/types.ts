@@ -38,7 +38,20 @@ export type WorkspaceOpsPreview = {
   ops?: unknown[];
 };
 
-/** A generation task the host already queued from a backend `request_generation` intent. */
+/**
+ * A generation the agent proposed but the host has NOT run. Generation spends real money, so it
+ * follows the same propose/confirm rule as canvas ops; confirm it to get a task.
+ */
+export type AgentGenerationIntent = {
+  previewId: string;
+  status: "needs_confirm";
+  modality?: string | null;
+  modelId?: string | null;
+  prompt?: string | null;
+  aspectRatio?: string | null;
+};
+
+/** The result of confirming an intent: a queued task. */
 export type AgentGenerationTask = {
   previewId?: string;
   ok?: boolean;
@@ -54,7 +67,8 @@ export type AgentAssistantContent = {
   live?: boolean;
   runtime?: "react" | "dialtone-fallback";
   workspaceOpsPreviews?: WorkspaceOpsPreview[];
-  generationTasks?: AgentGenerationTask[];
+  /** Proposed, not run. Confirm to create the task. */
+  generationIntents?: AgentGenerationIntent[];
 };
 
 export type AgentRun = {

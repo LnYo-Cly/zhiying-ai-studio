@@ -1,5 +1,5 @@
 import type { WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
-import type { WorkspaceOpsPreview } from "@/lib/zhiying/studio-agent/types";
+import type { AgentGenerationIntent, WorkspaceOpsPreview } from "@/lib/zhiying/studio-agent/types";
 
 /** Structural kinds align with workspace-ops; confirm kinds stay agent-only. */
 export type AgentOperationKind =
@@ -214,6 +214,22 @@ export function previewFromBackendWorkspaceOps(
   };
 }
 
+/**
+ * Agent-proposed generations, as confirm-required operations. Applying one calls the backend
+ * confirm endpoint; `payload.generationPreviewId` is what identifies it there.
+ */
+export function operationsFromGenerationIntents(intents: AgentGenerationIntent[]): AgentOperation[] {
+  return intents.map((intent) => ({
+    id: `be_gen_${intent.previewId}`,
+    kind: "generate-video" as const,
+    title: `生成${intent.modality === "image" ? "图片" : "视频"}`,
+    summary: [intent.prompt, intent.modelId, intent.aspectRatio].filter(Boolean).join(" · ")
+      || "后端 Agent 提议发起一次生成",
+    payload: { generationPreviewId: intent.previewId, modelId: intent.modelId, prompt: intent.prompt },
+    confirmRequired: true,
+  }));
+}
+
 const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));
 
 function trimmed(value: unknown): string | undefined {
@@ -238,5 +254,7 @@ function resolveBackendNodeKind(
   if (declared && workspaceNodeKinds.has(declared)) {
     return declared as Exclude<WorkflowNodeKind, "start" | "end">;
   }
-  return inferAgentNodeKind(String(op.nodeKind || op.title || batchSummary || ""));
+  // Feed every signal to the heuristic: an unrecognised nodeKind must not shadow the title,
+  // but a Chinese one ("角色卡") is itself the best hint available.
+  return inferAgentNodeKind([op.nodeKind, op.title, batchSummary].filter(Boolean).join(" "));
 }

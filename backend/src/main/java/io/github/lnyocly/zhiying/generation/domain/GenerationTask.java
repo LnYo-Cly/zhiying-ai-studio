@@ -14,6 +14,8 @@ public record GenerationTask(
         int candidateCount,
         String idempotencyKey,
         String requestFingerprint,
+        /** Serialized GenerationRequest. The poller submits asynchronously and needs the prompt. */
+        String requestPayloadJson,
         GenerationTaskStatus status,
         String providerTaskId,
         List<GenerationCandidate> candidates,

@@ -1,4 +1,5 @@
 import type {
+  AgentGenerationTask,
   AgentMessage,
   AgentSession,
   ModelCatalogItem,
@@ -60,6 +61,14 @@ export function sendMessage(
     method: "POST",
     body,
   });
+}
+
+/** Turn an agent-proposed generation into a real queued task. Costs credits. */
+export function confirmGenerationIntent(sessionId: string, previewId: string) {
+  return api<AgentGenerationTask>(
+    `/api/v1/studio/agent/sessions/${sessionId}/generation-intents/${previewId}/confirm`,
+    { method: "POST" },
+  );
 }
 
 export function answerAskUser(
