@@ -13,6 +13,10 @@ import io.github.lnyocly.zhiying.studio.agent.api.OpenSessionRequest;
 import io.github.lnyocly.zhiying.studio.agent.api.SendMessageRequest;
 import io.github.lnyocly.zhiying.studio.agent.api.SendMessageResponse;
 import io.github.lnyocly.zhiying.studio.agent.llm.AnthropicMessagesDialTone;
+import io.github.lnyocly.zhiying.studio.agent.runtime.StudioReactAgentGateway;
+import io.github.lnyocly.zhiying.studio.agent.runtime.AskUserNeededException;
+import io.github.lnyocly.zhiying.studio.agent.runtime.HostAskUserToolExecutor;
+import io.github.lnyocly.ai4j.agent.AgentResult;
 import io.github.lnyocly.zhiying.studio.agent.llm.LlmChatResult;
 import io.github.lnyocly.zhiying.studio.agent.persistence.AgentAskUserEntity;
 import io.github.lnyocly.zhiying.studio.agent.persistence.AgentAskUserMapper;
@@ -44,6 +48,7 @@ public class StudioAgentService {
     private final AgentAskUserMapper askUserMapper;
     private final ModelCatalogMapper modelCatalogMapper;
     private final AnthropicMessagesDialTone dialTone;
+    private final StudioReactAgentGateway reactGateway;
     private final ObjectMapper objectMapper;
 
     public StudioAgentService(
@@ -54,6 +59,7 @@ public class StudioAgentService {
             AgentAskUserMapper askUserMapper,
             ModelCatalogMapper modelCatalogMapper,
             AnthropicMessagesDialTone dialTone,
+            StudioReactAgentGateway reactGateway,
             ObjectMapper objectMapper
     ) {
         this.currentUserService = currentUserService;
@@ -63,6 +69,7 @@ public class StudioAgentService {
         this.askUserMapper = askUserMapper;
         this.modelCatalogMapper = modelCatalogMapper;
         this.dialTone = dialTone;
+        this.reactGateway = reactGateway;
         this.objectMapper = objectMapper;
     }
 
@@ -95,7 +102,7 @@ public class StudioAgentService {
         entity.setProviderId(String.valueOf(model.get("providerId")));
         entity.setModelId(String.valueOf(model.get("id")));
         entity.setProtocol(String.valueOf(model.get("protocol")));
-        entity.setAi4jSessionId(null);
+        entity.setAi4jSessionId("ai4j_" + entity.getId());
         entity.setMetadataJson("{}");
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
@@ -153,41 +160,7 @@ public class StudioAgentService {
         run.setStartedAt(now);
         runMapper.insert(run);
 
-        // Host-mediated ask-user bridge (ai4j.ask_user.request envelope).
-        // Protocol: message text starts with "/ask " → pause run and wait for user.
-        // Full tool-loop will call the same createPendingAskForRun path from ToolExecutor.
-        String trimmed = request.text() == null ? "" : request.text().trim();
-        if (trimmed.startsWith("/ask ")) {
-            String question = trimmed.substring(5).trim();
-            if (question.isEmpty()) question = "请补充必要信息后继续。";
-            Map<String, Object> askReq = new HashMap<>();
-            askReq.put("type", "ai4j.ask_user.request");
-            askReq.put("question", question);
-            askReq.put("allowFreeText", true);
-            askReq.put("options", List.of(
-                    Map.of("id", "yes", "label", "确认"),
-                    Map.of("id", "no", "label", "取消")
-            ));
-            AgentAskUserEntity ask = createPendingAskForRun(session, run.getId(), askReq, now);
-            Map<String, Object> askMsg = new HashMap<>();
-            askMsg.put("text", question);
-            askMsg.put("askUserId", ask.getId());
-            askMsg.put("request", askReq);
-            insertMessage(session, "ask_user", askMsg, null, null, Instant.now());
 
-            run.setStatus("waiting_user");
-            run.setResultJson(writeJson(Map.of("askUserId", ask.getId())));
-            run.setFinishedAt(null);
-            runMapper.finish(run);
-            // finish() sets finished_at; for waiting_user keep open by second update via status-only
-            // Re-insert status without finished: use finish with null finishedAt supported
-            touchSession(session.getId(), session.getUserId(), Instant.now());
-            return new SendMessageResponse(
-                    toMessage(userEntity),
-                    toRun(runMapper.findById(run.getId())),
-                    "/api/v1/studio/agent/runs/" + run.getId() + "/events"
-            );
-        }
 
         List<Map<String, String>> history = new ArrayList<>();
         for (AgentMessageEntity prior : messageMapper.listBySession(session.getId(), session.getUserId())) {
@@ -203,20 +176,110 @@ public class StudioAgentService {
         }
 
         try {
-            LlmChatResult llm = dialTone.chat(session.getModelId(), request.text(), history);
+            String ai4jSessionId = session.getAi4jSessionId();
+            if (ai4jSessionId == null || ai4jSessionId.isBlank()) {
+                ai4jSessionId = "ai4j_" + session.getId();
+                session.setAi4jSessionId(ai4jSessionId);
+                sessionMapper.updateAi4jSessionId(session.getId(), session.getUserId(), ai4jSessionId, Instant.now());
+            }
+            AgentResult agentResult;
+            try {
+                agentResult = reactGateway.chat(
+                        ai4jSessionId,
+                        session.getUserId(),
+                        session.getWorkspaceId(),
+                        session.getModelId(),
+                        request.text()
+                );
+            } catch (AskUserNeededException askEx) {
+                Map<String, Object> askReq = new HashMap<>(askEx.getRequestEnvelope());
+                // Normalize choices -> options[{id,label}] for FE protocol
+                List<Map<String, String>> options = new ArrayList<>();
+                if (askEx.getChoices() != null) {
+                    int i = 0;
+                    for (String choice : askEx.getChoices()) {
+                        String id = "opt_" + (i++);
+                        options.add(Map.of("id", id, "label", choice));
+                    }
+                }
+                askReq.put("options", options);
+                askReq.put("allowFreeText", true);
+                if (!options.isEmpty() && askEx.getDefaultChoice() != null) {
+                    askReq.put("defaultChoice", askEx.getDefaultChoice());
+                }
+                AgentAskUserEntity ask = createPendingAskForRun(session, run.getId(), askReq, Instant.now());
+                Map<String, Object> askMsg = new HashMap<>();
+                askMsg.put("text", askEx.getQuestion());
+                askMsg.put("askUserId", ask.getId());
+                askMsg.put("tool", HostAskUserToolExecutor.TOOL_NAME);
+                askMsg.put("callId", askEx.getCallId());
+                askMsg.put("request", askReq);
+                insertMessage(session, "ask_user", askMsg, null, null, Instant.now());
+
+                run.setStatus("waiting_user");
+                run.setResultJson(writeJson(Map.of(
+                        "askUserId", ask.getId(),
+                        "tool", HostAskUserToolExecutor.TOOL_NAME,
+                        "callId", askEx.getCallId() == null ? "" : askEx.getCallId()
+                )));
+                run.setFinishedAt(null);
+                runMapper.finish(run);
+                touchSession(session.getId(), session.getUserId(), Instant.now());
+                return new SendMessageResponse(
+                        toMessage(userEntity),
+                        toRun(runMapper.findById(run.getId())),
+                        "/api/v1/studio/agent/runs/" + run.getId() + "/events"
+                );
+            }
+            String text = agentResult.getOutputText() == null ? "" : agentResult.getOutputText();
             Map<String, Object> assistantContent = new HashMap<>();
-            assistantContent.put("text", llm.text());
-            assistantContent.put("live", llm.live());
-            assistantContent.put("providerId", llm.providerId());
-            assistantContent.put("modelId", llm.modelId());
-            assistantContent.put("protocol", llm.protocol());
-            insertMessage(session, "assistant", assistantContent, llm.inputTokens(), llm.outputTokens(), Instant.now());
+            assistantContent.put("text", text);
+            assistantContent.put("live", true);
+            assistantContent.put("runtime", "react");
+            assistantContent.put("providerId", session.getProviderId());
+            assistantContent.put("modelId", session.getModelId());
+            assistantContent.put("protocol", session.getProtocol());
+            assistantContent.put("ai4jSessionId", ai4jSessionId);
+            assistantContent.put("steps", agentResult.getSteps());
+            Integer inTok = agentResult.getInputTokens() == null ? null : Math.toIntExact(agentResult.getInputTokens());
+            Integer outTok = agentResult.getOutputTokens() == null ? null : Math.toIntExact(agentResult.getOutputTokens());
+            insertMessage(session, "assistant", assistantContent, inTok, outTok, Instant.now());
 
             run.setStatus("succeeded");
-            run.setResultJson(writeJson(Map.of("text", llm.text(), "live", true)));
+            run.setResultJson(writeJson(Map.of(
+                    "text", text,
+                    "live", true,
+                    "runtime", "react",
+                    "ai4jSessionId", ai4jSessionId
+            )));
             run.setFinishedAt(Instant.now());
             runMapper.finish(run);
         } catch (Exception ex) {
+            // Fallback to single-shot dial-tone if react runtime fails.
+            try {
+                LlmChatResult llm = dialTone.chat(session.getModelId(), request.text(), history);
+                Map<String, Object> assistantContent = new HashMap<>();
+                assistantContent.put("text", llm.text());
+                assistantContent.put("live", llm.live());
+                assistantContent.put("runtime", "dialtone-fallback");
+                assistantContent.put("providerId", llm.providerId());
+                assistantContent.put("modelId", llm.modelId());
+                assistantContent.put("protocol", llm.protocol());
+                assistantContent.put("reactError", safeMessage(ex));
+                insertMessage(session, "assistant", assistantContent, llm.inputTokens(), llm.outputTokens(), Instant.now());
+                run.setStatus("succeeded");
+                run.setResultJson(writeJson(Map.of("text", llm.text(), "live", true, "runtime", "dialtone-fallback")));
+                run.setFinishedAt(Instant.now());
+                runMapper.finish(run);
+                touchSession(session.getId(), session.getUserId(), Instant.now());
+                return new SendMessageResponse(
+                        toMessage(userEntity),
+                        toRun(runMapper.findById(run.getId())),
+                        "/api/v1/studio/agent/runs/" + run.getId() + "/events"
+                );
+            } catch (Exception ignored) {
+                // fall through to original failure path
+            }
             Map<String, Object> errContent = Map.of(
                     "text", "模型调用失败：" + safeMessage(ex),
                     "live", false

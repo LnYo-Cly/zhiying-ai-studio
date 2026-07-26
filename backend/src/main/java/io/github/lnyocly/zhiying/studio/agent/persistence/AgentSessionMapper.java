@@ -61,4 +61,14 @@ public interface AgentSessionMapper {
             """)
     int updateStatus(@Param("id") String id, @Param("userId") String userId,
                      @Param("status") String status, @Param("updatedAt") java.time.Instant updatedAt);
+
+    @Update("""
+            update zy_agent_sessions
+            set ai4j_session_id = #{ai4jSessionId}, updated_at = #{updatedAt}
+            where id = #{id} and user_id = #{userId}
+            """)
+    int updateAi4jSessionId(@Param("id") String id,
+                            @Param("userId") String userId,
+                            @Param("ai4jSessionId") String ai4jSessionId,
+                            @Param("updatedAt") java.time.Instant updatedAt);
 }

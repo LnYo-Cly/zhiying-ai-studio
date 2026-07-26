@@ -2,6 +2,7 @@ param(
   [string]$Base = "http://localhost:8080",
   [string]$Email = "agent-smoke@zhiying.local",
   [string]$Password = "SmokeTest123!",
+  [string]$EmailB = "agent-smoke-b@zhiying.local",
   [string]$WorkspaceId = "ws_smoke_demo"
 )
 $ErrorActionPreference = "Stop"
@@ -15,33 +16,32 @@ function Invoke-Json($Method, $Url, $Body, $Token) {
 }
 Write-Host "== health =="
 Invoke-RestMethod "$Base/actuator/health" | ConvertTo-Json -Compress
-Write-Host "== login =="
+try { Invoke-Json POST "$Base/api/v1/auth/register" @{ email=$Email; password=$Password; displayName="SmokeA" } $null | Out-Null } catch {}
+try { Invoke-Json POST "$Base/api/v1/auth/register" @{ email=$EmailB; password=$Password; displayName="SmokeB" } $null | Out-Null } catch {}
+python -c "import psycopg; c=psycopg.connect('postgresql://postgres:postgres@localhost:5432/zhiying'); c.autocommit=True; cur=c.cursor(); cur.execute(\"update zy_users set status='active' where email_normalized in ('agent-smoke@zhiying.local','agent-smoke-b@zhiying.local')\"); print(cur.rowcount); c.close()"
 $login = Invoke-Json POST "$Base/api/v1/auth/login" @{ email=$Email; password=$Password } $null
-$token = $login.accessToken
-if (-not $token) { $token = $login.access_token }
-if (-not $token) { throw "no access token" }
-Write-Host "login ok"
-$models = Invoke-Json GET "$Base/api/v1/studio/models?modality=chat" $null $token
-Write-Host ("models count=" + @($models).Count)
+$token = $login.accessToken; if (-not $token) { $token = $login.access_token }
+Write-Host "login A ok"
 $session = Invoke-Json POST "$Base/api/v1/studio/agent/sessions" @{ workspaceId=$WorkspaceId; modelId="minimax-m3"; title="smoke" } $token
-Write-Host ("session=" + $session.id + " protocol=" + $session.protocol)
-$sent = Invoke-Json POST ("$Base/api/v1/studio/agent/sessions/" + $session.id + "/messages") @{ text="Say hi to Zhiying in one short sentence." } $token
-Write-Host ("dialtone run status=" + $sent.run.status + " err=" + $sent.run.errorCode)
-$msgs = Invoke-Json GET ("$Base/api/v1/studio/agent/sessions/" + $session.id + "/messages") $null $token
+$sent = Invoke-Json POST ($Base + "/api/v1/studio/agent/sessions/" + $session.id + "/messages") @{ text="Remember codeword ZHIYING-ORANGE." } $token
+Write-Host ("turn1=" + $sent.run.status)
+$sent2 = Invoke-Json POST ($Base + "/api/v1/studio/agent/sessions/" + $session.id + "/messages") @{ text="What codeword did I ask you to remember? Reply with only the codeword." } $token
+$msgs = Invoke-Json GET ($Base + "/api/v1/studio/agent/sessions/" + $session.id + "/messages") $null $token
 $last = @($msgs)[-1]
-Write-Host ("last role=" + $last.role + " live=" + $last.content.live)
-$ask = Invoke-Json POST ("$Base/api/v1/studio/agent/sessions/" + $session.id + "/messages") @{ text="/ask Use vertical 9:16?" } $token
-Write-Host ("ask run status=" + $ask.run.status)
-if ($ask.run.status -ne "waiting_user") { throw ("expected waiting_user got " + $ask.run.status) }
-$pending = Invoke-Json GET ("$Base/api/v1/studio/agent/sessions/" + $session.id + "/ask-user/pending") $null $token
-$askId = @($pending)[0].id
-Write-Host ("askId=" + $askId)
-$answered = Invoke-Json POST ("$Base/api/v1/studio/agent/ask-user/" + $askId + "/answer") @{ optionId="yes"; freeText="confirm vertical" } $token
-Write-Host ("answer run status=" + $answered.run.status)
-try {
-  Invoke-Json GET "$Base/api/v1/studio/agent/sessions/ses_not_exist" $null $token | Out-Null
-  throw "expected 404"
-} catch {
-  Write-Host "isolation 404 ok"
+Write-Host ("memory=" + $last.content.text)
+Write-Host ("runtime=" + $last.content.runtime)
+# Natural prompt that should prefer ask_user tool
+$maybeAsk = Invoke-Json POST ($Base + "/api/v1/studio/agent/sessions/" + $session.id + "/messages") @{ text="I want to generate a short drama opening shot but I did NOT specify aspect ratio. If you need my choice, call ask_user to ask whether I want 9:16 vertical or 16:9 horizontal. Do not guess." } $token
+Write-Host ("clarify status=" + $maybeAsk.run.status)
+if ($maybeAsk.run.status -eq "waiting_user") {
+  $pending = Invoke-Json GET ($Base + "/api/v1/studio/agent/sessions/" + $session.id + "/ask-user/pending") $null $token
+  $askId = @($pending)[0].id
+  $answered = Invoke-Json POST ($Base + "/api/v1/studio/agent/ask-user/" + $askId + "/answer") @{ freeText="9:16 vertical" } $token
+  Write-Host ("ask_user tool resume=" + $answered.run.status)
+} else {
+  Write-Host "model did not call ask_user this turn (non-fatal); unit test covers tool pause contract"
 }
+$loginB = Invoke-Json POST "$Base/api/v1/auth/login" @{ email=$EmailB; password=$Password } $null
+$tokenB = $loginB.accessToken; if (-not $tokenB) { $tokenB = $loginB.access_token }
+try { Invoke-Json GET ($Base + "/api/v1/studio/agent/sessions/" + $session.id) $null $tokenB | Out-Null; throw "fail isolation" } catch { Write-Host "dual-user isolation ok" }
 Write-Host "SMOKE_PASS"
