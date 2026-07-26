@@ -1,0 +1,192 @@
+"use client";
+
+import { useRef, useState } from "react";
+import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
+import { api } from "@/lib/auth/auth-client";
+
+export interface ImagePanelProps {
+  node: WorkflowNode;
+  onContentChange: (content: NodeContent) => void;
+}
+
+const IMAGE_MODELS = [
+  { value: "gpt-image-2-pro", label: "GPT Image 2 Pro" },
+  { value: "grok-4.2-image", label: "Grok 4.2 Image" },
+  { value: "gemini-3-pro-image", label: "Gemini 3 Pro Image" },
+] as const;
+
+const IMAGE_SIZES = ["1024x1024", "768x768", "1024x1792", "1792x1024"] as const;
+
+const TOOLBAR_ACTIONS = ["全景扩展", "多角度", "多宫格", "重新生成"] as const;
+
+const inputClass =
+  "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+
+export function ImagePanel({ node, onContentChange }: ImagePanelProps) {
+  const imageContent =
+    node.content?.kind === "image" ? node.content : undefined;
+
+  const [prompt, setPrompt] = useState(imageContent?.prompt ?? "");
+  const [model, setModel] = useState<string>(
+    imageContent?.model ?? IMAGE_MODELS[0].value,
+  );
+  const [size, setSize] = useState<string>(IMAGE_SIZES[0]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const previewSrc = imageContent?.url ?? imageContent?.base64;
+
+  async function handleGenerate() {
+    if (!prompt.trim() || loading) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await api<{ images: Array<{ url: string }>; model: string }>(
+        "/api/v1/generation/images",
+        { method: "POST", body: { model, prompt, size } },
+      );
+      const url = result.images?.[0]?.url;
+      if (!url) throw new Error("生成结果为空，请稍后重试。");
+      onContentChange({ kind: "image", url, prompt, model });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "图片生成失败，请稍后重试。");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleUploadClick() {
+    fileInputRef.current?.click();
+  }
+
+  function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUri = typeof reader.result === "string" ? reader.result : "";
+      if (dataUri) {
+        onContentChange({ kind: "image", base64: dataUri, prompt, model });
+      }
+    };
+    reader.onerror = () => setError("图片读取失败，请重试。");
+    reader.readAsDataURL(file);
+    // allow re-uploading the same file
+    e.target.value = "";
+  }
+
+  return (
+    <div className="flex flex-col gap-3 p-4">
+      {/* preview / placeholder */}
+      {previewSrc ? (
+        <div className="rounded-lg border border-[#303237] bg-[#191b1e]">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={previewSrc}
+            alt={prompt || "生成的图片"}
+            className="max-h-64 w-full rounded-lg object-contain"
+          />
+        </div>
+      ) : (
+        <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-[#303237] bg-[#191b1e] text-xs text-[#6b7079]">
+          上传或生成图片后在此预览
+        </div>
+      )}
+
+      {/* image toolbar */}
+      {previewSrc ? (
+        <div className="flex flex-wrap gap-2">
+          {TOOLBAR_ACTIONS.map((action) => (
+            <button
+              key={action}
+              type="button"
+              className="rounded-md border border-[#35383e] px-2.5 py-1 text-[11px] text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+              onClick={() => alert("即将上线")}
+            >
+              {action}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {/* prompt */}
+      <div className="flex flex-col gap-1.5">
+        <label className="text-[11px] font-semibold text-[#9ca0a8]">提示词</label>
+        <textarea
+          className={`${inputClass} min-h-[72px] resize-y px-2.5 py-2`}
+          placeholder="描述你想生成的画面…"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+        />
+      </div>
+
+      {/* model + size */}
+      <div className="flex gap-2">
+        <div className="flex flex-1 flex-col gap-1.5">
+          <label className="text-[11px] font-semibold text-[#9ca0a8]">模型</label>
+          <select
+            className={`${inputClass} px-2.5 py-1.5`}
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+          >
+            {IMAGE_MODELS.map((m) => (
+              <option key={m.value} value={m.value}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </div>
+        <div className="flex flex-1 flex-col gap-1.5">
+          <label className="text-[11px] font-semibold text-[#9ca0a8]">尺寸</label>
+          <select
+            className={`${inputClass} px-2.5 py-1.5`}
+            value={size}
+            onChange={(e) => setSize(e.target.value)}
+          >
+            {IMAGE_SIZES.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {error ? (
+        <div className="rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-300">
+          {error}
+        </div>
+      ) : null}
+
+      {/* actions */}
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          className="rounded-md bg-[#f1f1f2] px-3 py-1.5 text-xs font-bold text-[#18191b] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={handleGenerate}
+          disabled={loading || !prompt.trim()}
+        >
+          {loading ? "生成中…" : "生成图片"}
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-[#35383e] px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+          onClick={handleUploadClick}
+          disabled={loading}
+        >
+          上传本地图片
+        </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={handleFileChange}
+        />
+      </div>
+    </div>
+  );
+}

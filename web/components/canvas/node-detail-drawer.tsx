@@ -8,6 +8,13 @@ import type {
   NodeContent,
 } from "@/lib/zhiying/workflow-model";
 import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
+import { TextPanel } from "@/components/canvas/panels/text-panel";
+import { ScriptPanel } from "@/components/canvas/panels/script-panel";
+import { ImagePanel } from "@/components/canvas/panels/image-panel";
+import { VideoPanel } from "@/components/canvas/panels/video-panel";
+import { AudioPanel } from "@/components/canvas/panels/audio-panel";
+import { CharacterPanel } from "@/components/canvas/panels/character-panel";
+import { ScenePanel } from "@/components/canvas/panels/scene-panel";
 
 /**
  * Bottom drawer that opens when a node is double-clicked.
@@ -126,43 +133,43 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
   );
 }
 
-/**
- * Dispatch to the correct type-specific panel. While panels are being built
- * (Phase 2), each case renders a styled placeholder.
- */
+/** Dispatch to the correct type-specific panel component. */
 function renderPanel(
   node: WorkflowNode,
   _workflow: WorkflowDocument,
-  _onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void,
+  onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void,
 ) {
-  const placeholder = (label: string, desc: string) => (
-    <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-      <div className="text-2xl">🚧</div>
-      <div className="text-sm font-bold text-[#9ca0a8]">{label}面板</div>
-      <div className="max-w-xs text-xs text-[#6b7079]">{desc}</div>
-    </div>
-  );
+  // Panels take (content: NodeContent) => void; bind nodeId here.
+  const handleChange = (content: NodeContent) => onContentChange(node.id, content);
 
   switch (node.kind) {
     case "text":
-      return placeholder("文本", "多行文本编辑器，即将上线");
+      return <TextPanel node={node} onContentChange={handleChange} />;
     case "script":
-      return placeholder("脚本生成器", "结构化分镜编辑器 + AI 生成分镜，即将上线");
+      return <ScriptPanel node={node} onContentChange={handleChange} />;
     case "image":
-      return placeholder("图片生成", "文生图 / 图生图 + 工具条，即将上线");
+      return <ImagePanel node={node} onContentChange={handleChange} />;
     case "video":
-      return placeholder("视频生成", "参数选择 + 生成 + 预览，即将上线");
-    case "shot":
-      return placeholder("分镜", "分镜参数与候选生成，即将上线");
+      return <VideoPanel node={node} onContentChange={handleChange} />;
     case "audio":
-      return placeholder("音频合成", "TTS 语音合成 + 播放，即将上线");
+      return <AudioPanel node={node} onContentChange={handleChange} />;
     case "character":
-      return placeholder("角色卡", "角色档案编辑器，即将上线");
+      return <CharacterPanel node={node} onContentChange={handleChange} />;
     case "scene":
-      return placeholder("场景卡", "场景描述编辑器，即将上线");
+      return <ScenePanel node={node} onContentChange={handleChange} />;
+    case "shot":
     case "director":
-      return placeholder("3D 导演台", "进入 3D 导演台，即将上线");
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
+          <div className="text-2xl">🚧</div>
+          <div className="text-sm font-bold text-[#9ca0a8]">此节点面板即将上线</div>
+        </div>
+      );
     default:
-      return placeholder("未知节点", "此节点类型暂不支持");
+      return (
+        <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
+          <div className="text-sm font-bold text-[#9ca0a8]">此节点类型暂不支持</div>
+        </div>
+      );
   }
 }
