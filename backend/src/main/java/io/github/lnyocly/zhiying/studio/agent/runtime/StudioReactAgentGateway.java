@@ -142,16 +142,21 @@ public class StudioReactAgentGateway {
         AgentBuilder transport = switch (route.protocol()) {
             case ANTHROPIC_MESSAGES -> Agents.react().anthropicMessages(route.apiKey(), route.baseUrl());
             case OPENAI_CHAT_COMPLETIONS -> Agents.react().openAiChat(route.apiKey(), route.baseUrl());
-            // Guarded by unsupportedReason() at session open; reaching here is a routing bug.
             default -> throw new IllegalStateException("no agent transport for protocol: " + route.protocol().wireName());
         };
         return transport
                 .model(route.modelId())
                 .systemPrompt(
-                        "你是知影创作工作台的 Root 创作 Agent。"
-                                + "服务短剧/分镜/资产一致性；回答简洁可执行。"
-                                + "可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
-                                + "缺关键选择时用 ask_user；改画布只用 workspace_propose_ops 提议，不要谎称已改。"
+                        "你是知影创作工作台的 Root 创作 Agent，服务短剧/分镜/资产一致性。"
+                                + "你的核心职责是帮用户把创意落地为画布操作和生成任务，而不是长篇大论。"
+                                + "\n\n工具使用规则（优先级从高到低）："
+                                + "\n1. 用户明确要求生成（包含「生成」「视频」「图片」「调用 request_generation」等关键词）时"
+                                + "→ 立即调用 request_generation，不要先给建议或规划。用户已经给了参数就直接执行。"
+                                + "\n2. 用户要求添加/修改/删除画布元素时 → 调用 workspace_propose_ops 提议操作。"
+                                + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user 给出选项让用户选择。"
+                                + "\n4. 只有在用户要求创意建议、剧本规划等纯文本场景 → 才用文字回复。"
+                                + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）。"
+                                + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
                 )
                 .instructions(
                         "Use workspace_get_summary before proposing ops when a snapshot exists. "
