@@ -12,9 +12,9 @@ public interface ModelCatalogMapper {
 
     @Select("""
             <script>
-            select id, modality, provider_id as providerId, protocol, display_name as displayName,
-                   context_window_tokens as contextWindowTokens, supports_vision as supportsVision,
-                   supports_tools as supportsTools, enabled, metadata_json as metadataJson
+            select id, modality, provider_id as "providerId", protocol, display_name as "displayName",
+                   context_window_tokens as "contextWindowTokens", supports_vision as "supportsVision",
+                   supports_tools as "supportsTools", enabled, metadata_json as "metadataJson"
             from zy_model_catalog
             where enabled = true
             <if test="modality != null and modality != ''">
@@ -26,9 +26,9 @@ public interface ModelCatalogMapper {
     List<Map<String, Object>> listEnabled(@Param("modality") String modality);
 
     @Select("""
-            select id, modality, provider_id as providerId, protocol, display_name as displayName,
-                   context_window_tokens as contextWindowTokens, supports_vision as supportsVision,
-                   supports_tools as supportsTools, enabled, metadata_json as metadataJson
+            select id, modality, provider_id as "providerId", protocol, display_name as "displayName",
+                   context_window_tokens as "contextWindowTokens", supports_vision as "supportsVision",
+                   supports_tools as "supportsTools", enabled, metadata_json as "metadataJson"
             from zy_model_catalog
             where id = #{id}
             """)
