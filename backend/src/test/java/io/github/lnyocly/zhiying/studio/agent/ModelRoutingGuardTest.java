@@ -20,7 +20,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class ModelRoutingGuardTest {
 
     private StudioReactAgentGateway gateway(StudioLlmProperties props) {
-        return new StudioReactAgentGateway(null, props, new ObjectMapper());
+        // ProviderService is null: the gateway falls through to yml-based config for tests.
+        return new StudioReactAgentGateway(null, props, null, new ObjectMapper());
     }
 
     private StudioLlmProperties keyedProps() {

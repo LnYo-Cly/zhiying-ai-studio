@@ -18,6 +18,7 @@ import io.github.lnyocly.ai4j.platform.anthropic.chat.AnthropicMessagesService;
 import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.studio.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.studio.agent.llm.StudioLlmProperties;
+import io.github.lnyocly.zhiying.billing.application.ProviderService;
 import jakarta.annotation.PostConstruct;
 import org.springframework.stereotype.Component;
 
@@ -36,14 +37,17 @@ public class StudioReactAgentGateway {
 
     private final DataSource dataSource;
     private final StudioLlmProperties llmProperties;
+    private final ProviderService providerService;
     private final ObjectMapper objectMapper;
 
     private AgentSessionStore sessionStore;
     private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
 
-    public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties, ObjectMapper objectMapper) {
+    public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
+                                   ProviderService providerService, ObjectMapper objectMapper) {
         this.dataSource = dataSource;
         this.llmProperties = llmProperties;
+        this.providerService = providerService;
         this.objectMapper = objectMapper;
     }
 
@@ -77,15 +81,28 @@ public class StudioReactAgentGateway {
         if (!protocol.hasAgentGateway()) {
             return "protocol has no agent runtime yet: " + protocol.wireName();
         }
-        StudioLlmProperties.Provider provider = llmProperties.byId(providerId);
-        if (provider == null) {
-            return "no configuration slot for provider: " + providerId;
-        }
-        if (provider.getApiKey() == null || provider.getApiKey().isBlank()) {
-            return "missing API key for provider: " + providerId;
+        if (resolveEndpoint(providerId) == null) {
+            return "no configured provider: " + providerId;
         }
         return null;
     }
+
+    /** DB provider takes precedence over yml; null if neither has a usable key. */
+    private Endpoint resolveEndpoint(String providerId) {
+        if (providerService != null) {
+            ProviderService.ResolvedProvider db = providerService.resolve(providerId);
+            if (db != null && db.usable()) {
+                return new Endpoint(db.baseUrl(), db.apiKey());
+            }
+        }
+        StudioLlmProperties.Provider yml = llmProperties.byId(providerId);
+        if (yml != null && yml.getApiKey() != null && !yml.getApiKey().isBlank()) {
+            return new Endpoint(yml.getBaseUrl(), yml.getApiKey());
+        }
+        return null;
+    }
+
+    private record Endpoint(String baseUrl, String apiKey) { }
 
     public AgentResult chat(
             String ai4jSessionId,
@@ -177,14 +194,14 @@ public class StudioReactAgentGateway {
         if (reason != null) {
             throw new IllegalStateException(reason);
         }
-        StudioLlmProperties.Provider provider = llmProperties.byId(providerId);
+        Endpoint endpoint = resolveEndpoint(providerId);
         ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
         return new ProviderRoute(
                 providerId,
                 modelId,
                 protocol,
-                normalizeHost(provider.getBaseUrl(), protocol),
-                provider.getApiKey()
+                normalizeHost(endpoint.baseUrl(), protocol),
+                endpoint.apiKey()
         );
     }
 

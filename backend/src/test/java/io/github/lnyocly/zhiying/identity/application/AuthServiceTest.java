@@ -226,6 +226,14 @@ class AuthServiceTest {
         }
 
         @Override
+        public java.util.List<String> listActiveIds() {
+            return byId.values().stream()
+                    .filter(u -> "active".equals(u.getStatus()))
+                    .map(UserEntity::getId)
+                    .toList();
+        }
+
+        @Override
         public int updateStatus(String id, String status, Instant updatedAt) {
             UserEntity user = byId.get(id);
             user.setStatus(status);
