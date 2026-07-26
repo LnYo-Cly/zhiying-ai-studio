@@ -2,34 +2,47 @@ package io.github.lnyocly.zhiying.generation.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.lnyocly.ai4j.platform.openai.video.OpenAiVideoService;
-import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoCreateRequest;
-import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoResponse;
-import io.github.lnyocly.ai4j.config.OpenAiConfig;
-import io.github.lnyocly.ai4j.service.Configuration;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTask;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTaskStatus;
 import org.springframework.stereotype.Component;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+
 /**
- * Video generation through ai4j's {@code IVideoService}. Vendor HTTP details stay inside the
- * SDK; this class only maps between the canonical task and the provider call.
+ * Video generation over the Volcano Ark async-task contract, which is what Chatfire actually
+ * relays for the Seedance family (live-probed 2026-07-26):
+ *
+ * <pre>
+ *   POST {base}api/v3/contents/generations/tasks  -> {"id":"cgt-..."}
+ *   GET  {base}api/v3/contents/generations/tasks/{id}
+ *        -> {"status":"succeeded","content":{"video_url":"...mp4?...(24h expiry)"}}
+ * </pre>
+ *
+ * The OpenAI-style {@code POST /v1/videos} on the same relay accepts the request but returns
+ * no task id, so it cannot be polled — do not switch back to it. ai4j 2.4.2 has no Ark video
+ * client, hence the thin JDK HttpClient here; vendor details stay inside this adapter.
  */
 @Component
 public class VideoGenerationAdapter {
 
+    /** Provider-side task snapshot, already normalized away from vendor field names. */
+    public record ProviderTaskStatus(String status, String videoUrl, String errorMessage) {
+    }
+
     private final GenerationProviderProperties properties;
     private final ObjectMapper objectMapper;
-    private final OpenAiVideoService videoService;
+    private final HttpClient httpClient;
 
     public VideoGenerationAdapter(GenerationProviderProperties properties, ObjectMapper objectMapper) {
         this.properties = properties;
         this.objectMapper = objectMapper;
-        // The per-call (baseUrl, apiKey, ...) overloads still read the path suffix off
-        // openAiConfig, so an empty Configuration NPEs. Host and key come per call.
-        Configuration configuration = new Configuration();
-        configuration.setOpenAiConfig(new OpenAiConfig());
-        this.videoService = new OpenAiVideoService(configuration);
+        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
     public boolean supports(String adapterModel) {
@@ -42,27 +55,38 @@ public class VideoGenerationAdapter {
         GenerationProviderProperties.Provider provider = requireProvider(task.model());
         JsonNode shot = readShot(task);
 
-        VideoCreateRequest request = new VideoCreateRequest();
-        request.setModel(provider.getModel());
-        request.setPrompt(shot.path("prompt").asText("generation"));
+        // Seedance takes duration/ratio as text commands appended to the prompt.
+        StringBuilder text = new StringBuilder(shot.path("prompt").asText("generation"));
         if (shot.hasNonNull("targetSeconds")) {
-            // Chatfire rejects a numeric seconds ("cannot unmarshal number into ... of type string").
-            request.setSeconds(String.valueOf(shot.get("targetSeconds").asInt()));
+            text.append(" --duration ").append(shot.get("targetSeconds").asInt());
         }
         if (shot.hasNonNull("aspectRatio")) {
-            request.setSize(shot.get("aspectRatio").asText());
+            text.append(" --ratio ").append(shot.get("aspectRatio").asText());
         }
+        ObjectNode content = objectMapper.createObjectNode();
+        content.put("type", "text");
+        content.put("text", text.toString());
+        ArrayNode contents = objectMapper.createArrayNode();
+        contents.add(content);
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("model", provider.getModel());
+        body.set("content", contents);
 
-        VideoResponse response = videoService.create(provider.getBaseUrl(), provider.getApiKey(), request);
-        if (response == null || response.getId() == null || response.getId().isBlank()) {
-            throw new IllegalStateException("provider returned no video id");
+        JsonNode response = call(provider, "POST", tasksUrl(provider, null), body.toString());
+        String providerTaskId = response.path("id").asText("");
+        if (providerTaskId.isBlank()) {
+            throw new IllegalStateException("provider returned no task id: " + brief(response));
         }
-        return response.getId();
+        return providerTaskId;
     }
 
-    public VideoResponse poll(GenerationTask task) throws Exception {
+    public ProviderTaskStatus poll(GenerationTask task) throws Exception {
         GenerationProviderProperties.Provider provider = requireProvider(task.model());
-        return videoService.retrieve(provider.getBaseUrl(), provider.getApiKey(), task.providerTaskId());
+        JsonNode response = call(provider, "GET", tasksUrl(provider, task.providerTaskId()), null);
+        String status = response.path("status").asText(null);
+        String videoUrl = response.path("content").path("video_url").asText(null);
+        String error = response.hasNonNull("error") ? brief(response.get("error")) : null;
+        return new ProviderTaskStatus(status, videoUrl, error);
     }
 
     /**
@@ -73,11 +97,38 @@ public class VideoGenerationAdapter {
         if (providerStatus == null) return GenerationTaskStatus.RUNNING;
         return switch (providerStatus.toLowerCase(java.util.Locale.ROOT)) {
             case "completed", "succeeded", "success", "done" -> GenerationTaskStatus.SUCCEEDED;
-            case "failed", "error" -> GenerationTaskStatus.FAILED;
+            case "failed", "error", "expired" -> GenerationTaskStatus.FAILED;
             case "cancelled", "canceled" -> GenerationTaskStatus.CANCELLED;
             case "queued", "pending" -> GenerationTaskStatus.SUBMITTED;
             default -> GenerationTaskStatus.RUNNING;
         };
+    }
+
+    private JsonNode call(GenerationProviderProperties.Provider provider, String method, String url, String body) throws Exception {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(url))
+                .timeout(Duration.ofSeconds(60))
+                .header("Authorization", "Bearer " + provider.getApiKey())
+                .header("Content-Type", "application/json");
+        request = body == null
+                ? request.GET()
+                : request.method(method, HttpRequest.BodyPublishers.ofString(body));
+        HttpResponse<String> response = httpClient.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        JsonNode json = objectMapper.readTree(response.body() == null || response.body().isBlank() ? "{}" : response.body());
+        if (response.statusCode() >= 400) {
+            throw new IllegalStateException("provider HTTP " + response.statusCode() + ": " + brief(json));
+        }
+        return json;
+    }
+
+    private static String tasksUrl(GenerationProviderProperties.Provider provider, String taskId) {
+        String base = provider.getBaseUrl().endsWith("/") ? provider.getBaseUrl() : provider.getBaseUrl() + "/";
+        String url = base + "api/v3/contents/generations/tasks";
+        return taskId == null ? url : url + "/" + taskId;
+    }
+
+    private static String brief(JsonNode node) {
+        String text = String.valueOf(node);
+        return text.length() > 300 ? text.substring(0, 300) : text;
     }
 
     private GenerationProviderProperties.Provider requireProvider(String adapterModel) {

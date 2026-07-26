@@ -1,6 +1,5 @@
 package io.github.lnyocly.zhiying.generation.application;
 
-import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoResponse;
 import io.github.lnyocly.zhiying.generation.domain.GenerationCandidate;
 import io.github.lnyocly.zhiying.generation.domain.GenerationError;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTask;
@@ -89,10 +88,10 @@ public class GenerationTaskPoller {
             return;
         }
 
-        VideoResponse response = adapter.poll(task);
-        GenerationTaskStatus next = VideoGenerationAdapter.mapStatus(response == null ? null : response.getStatus());
+        VideoGenerationAdapter.ProviderTaskStatus response = adapter.poll(task);
+        GenerationTaskStatus next = VideoGenerationAdapter.mapStatus(response.status());
         if (next == GenerationTaskStatus.SUCCEEDED) {
-            String videoUrl = response.getVideoUrl();
+            String videoUrl = response.videoUrl();
             if (videoUrl == null || videoUrl.isBlank()) {
                 // Reported done without an asset: treat as failure, never as a delivered result.
                 fail(task, "generation_provider_error", "provider reported success without a video url");
@@ -106,14 +105,18 @@ public class GenerationTaskPoller {
                     null,
                     null,
                     task.model(),
-                    Map.of("providerTaskId", task.providerTaskId(), "providerStatus", String.valueOf(response.getStatus()))
+                    // Ark signs the URL with a ~24h expiry; downstream must re-host before it lapses.
+                    Map.of("providerTaskId", task.providerTaskId(), "providerStatus", String.valueOf(response.status()))
             );
             save(task, next, task.providerTaskId(), List.of(candidate), null, Instant.now());
             return;
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
+            String detail = response.errorMessage() == null
+                    ? "provider status: " + response.status()
+                    : response.errorMessage();
             save(task, next, task.providerTaskId(), task.candidates(),
-                    new GenerationError("generation_provider_error", "provider status: " + response.getStatus(), false),
+                    new GenerationError("generation_provider_error", detail, false),
                     Instant.now());
             return;
         }
