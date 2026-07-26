@@ -1,0 +1,127 @@
+/**
+ * Canvas launch params: homepage toolbar → /canvas query contract (B0 → B1-b prep).
+ * Keep parse/normalize here; full draft generation stays out of this layer.
+ */
+
+import type { WorkflowDocument } from "./workflow-model";
+
+export type LaunchModel = "auto" | "seedance" | "kling";
+export type LaunchRatio = "9:16" | "16:9" | "1:1";
+export type LaunchDuration = "auto" | "5" | "10";
+
+export type CanvasLaunchInput = {
+  prompt?: string | null;
+  model?: string | null;
+  ratio?: string | null;
+  duration?: string | null;
+  projectId?: string | null;
+};
+
+export type CanvasLaunchParams = {
+  prompt: string;
+  model: LaunchModel;
+  ratio: LaunchRatio;
+  duration: LaunchDuration;
+  projectId: string | null;
+  hasPrompt: boolean;
+};
+
+export const DEFAULT_LAUNCH_MODEL: LaunchModel = "auto";
+export const DEFAULT_LAUNCH_RATIO: LaunchRatio = "9:16";
+export const DEFAULT_LAUNCH_DURATION: LaunchDuration = "auto";
+
+const LAUNCH_MODELS = new Set<string>(["auto", "seedance", "kling"]);
+const LAUNCH_RATIOS = new Set<string>(["9:16", "16:9", "1:1"]);
+const LAUNCH_DURATIONS = new Set<string>(["auto", "5", "10"]);
+
+export function parseCanvasLaunchParams(input: CanvasLaunchInput = {}): CanvasLaunchParams {
+  const prompt = String(input.prompt ?? "").trim();
+  return {
+    prompt,
+    model: normalizeLaunchModel(input.model),
+    ratio: normalizeLaunchRatio(input.ratio),
+    duration: normalizeLaunchDuration(input.duration),
+    projectId: normalizeProjectId(input.projectId),
+    hasPrompt: prompt.length > 0,
+  };
+}
+
+export function normalizeLaunchModel(value?: string | null): LaunchModel {
+  const raw = String(value ?? "").trim().toLowerCase();
+  return LAUNCH_MODELS.has(raw) ? (raw as LaunchModel) : DEFAULT_LAUNCH_MODEL;
+}
+
+export function normalizeLaunchRatio(value?: string | null): LaunchRatio {
+  const raw = String(value ?? "").trim();
+  return LAUNCH_RATIOS.has(raw) ? (raw as LaunchRatio) : DEFAULT_LAUNCH_RATIO;
+}
+
+export function normalizeLaunchDuration(value?: string | null): LaunchDuration {
+  const raw = String(value ?? "").trim().toLowerCase();
+  if (LAUNCH_DURATIONS.has(raw)) return raw as LaunchDuration;
+  // tolerate "5s" / "10s"
+  const stripped = raw.replace(/s$/u, "");
+  return LAUNCH_DURATIONS.has(stripped) ? (stripped as LaunchDuration) : DEFAULT_LAUNCH_DURATION;
+}
+
+function normalizeProjectId(value?: string | null): string | null {
+  const raw = String(value ?? "").trim();
+  return raw.length > 0 ? raw : null;
+}
+
+export function formatLaunchBanner(params: CanvasLaunchParams): string {
+  if (!params.hasPrompt) return "";
+  const modelLabel = params.model === "auto" ? "自动模型" : params.model;
+  const durationLabel = params.duration === "auto" ? "自动时长" : `约 ${params.duration}s`;
+  return `启动参数 · ${modelLabel} · ${params.ratio} · ${durationLabel}`;
+}
+
+export function formatLaunchAgentNote(params: CanvasLaunchParams): string {
+  if (!params.hasPrompt) return "";
+  const modelLabel = params.model === "auto" ? "自动模型" : params.model;
+  const durationLabel = params.duration === "auto" ? "自动时长" : `约 ${params.duration}s`;
+  return `已从首页带入启动参数：${modelLabel} · ${params.ratio} · ${durationLabel}。当前仅展开 P1-lite 种子工作流，尚未自动生成世界书/首尾帧。`;
+}
+
+/** Lightly stamp launch knobs onto seed shot/script config without schema churn. */
+export function stampLaunchParamsOnWorkflow(
+  workflow: WorkflowDocument,
+  params: CanvasLaunchParams,
+): WorkflowDocument {
+  const projectId = params.projectId ?? workflow.projectId;
+  if (!params.hasPrompt) {
+    return projectId === workflow.projectId ? workflow : { ...workflow, projectId };
+  }
+
+  const durationSeconds = params.duration === "auto" ? null : Number(params.duration);
+
+  return {
+    ...workflow,
+    projectId,
+    nodes: workflow.nodes.map((node) => {
+      if (node.kind === "shot") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            modelPreference: params.model,
+            ratio: params.ratio,
+            ...(durationSeconds != null ? { targetSeconds: durationSeconds } : {}),
+          },
+        };
+      }
+      if (node.kind === "script") {
+        return {
+          ...node,
+          config: {
+            ...node.config,
+            modelPreference: params.model,
+            ratio: params.ratio,
+            ...(durationSeconds != null ? { targetSeconds: durationSeconds } : {}),
+          },
+        };
+      }
+      return node;
+    }),
+  };
+}
