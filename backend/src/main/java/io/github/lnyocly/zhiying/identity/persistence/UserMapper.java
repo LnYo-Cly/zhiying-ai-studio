@@ -7,6 +7,7 @@ import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 import java.time.Instant;
+import java.util.List;
 
 @Mapper
 public interface UserMapper {
@@ -27,6 +28,9 @@ public interface UserMapper {
 
     @Select("select role from zy_users where id = #{id}")
     String findRoleById(@Param("id") String id);
+
+    @Select("select id from zy_users where status = 'active'")
+    List<String> listActiveIds();
 
     @Insert("""
             insert into zy_users (id, email, email_normalized, display_name, status, created_at, updated_at)
