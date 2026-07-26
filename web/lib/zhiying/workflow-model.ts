@@ -4,7 +4,7 @@ export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
 export type WorkflowNodeId = `node_${string}`;
 export type WorkflowEdgeId = `edge_${string}`;
 
-export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "end";
+export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "end";
 export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
 export type WorkflowPortSide = "input" | "output";
 export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";
@@ -72,8 +72,46 @@ export interface WorkflowNode {
   status: WorkflowNodeStatus;
   visible?: boolean;
   config: Record<string, string | number | boolean | string[]>;
+  /** Type-specific content set by the node work panel (generation result, edited data, etc.). */
+  content?: NodeContent;
   directorReferenceVideo?: DirectorReferenceVideoMeta;
 }
+
+// ---- Node content types (set by work panels) ----
+
+export interface ScriptShot {
+  number: number;
+  shotType: string;
+  cameraMove: string;
+  visual: string;
+  dialogue: string;
+  duration: number;
+}
+
+export interface CharacterProfile {
+  name: string;
+  appearance: string;
+  personality: string;
+  voiceRef: string;
+  referenceImages: string[];
+}
+
+export interface SceneProfile {
+  location: string;
+  lighting: string;
+  mood: string;
+  timeOfDay: string;
+  referenceImages: string[];
+}
+
+export type NodeContent =
+  | { kind: "script"; shots: ScriptShot[] }
+  | { kind: "image"; url?: string; base64?: string; prompt?: string; model?: string }
+  | { kind: "video"; taskId?: string; videoUrl?: string; thumbnailUrl?: string; status?: string }
+  | { kind: "audio"; base64?: string; format?: string; text?: string; voice?: string }
+  | { kind: "text"; body: string }
+  | { kind: "character"; profile: CharacterProfile }
+  | { kind: "scene"; profile: SceneProfile };
 
 export interface WorkflowEdge {
   id: WorkflowEdgeId;
@@ -286,6 +324,47 @@ export const workflowNodeTemplates = [
     },
     box: { width: 200, height: 132 },
     menuHint: "多输入汇聚",
+  },
+  {
+    kind: "text",
+    label: "文本",
+    subtitle: "剧情大纲 / 角色描述 / 提示词",
+    summary: "纯文本输入节点，作为创作链路的最上游。",
+    detail: "文本节点是画布的数据源起点，可以输入剧情大纲、角色描述、场景说明或任何文字内容，供下游节点消费。",
+    tags: ["大纲", "描述"],
+    metrics: [
+      { label: "字数", value: "0" },
+    ],
+    actions: [],
+    preview: {
+      kind: "text",
+      text: "在这里输入文本内容…",
+      caption: "文本输入",
+    },
+    box: { width: 176, height: 120 },
+    menuHint: "纯文本输入",
+  },
+  {
+    kind: "audio",
+    label: "音频",
+    subtitle: "语音合成 / 台词配音 / 旁白",
+    summary: "文字转语音或上传音频，为视频节点提供音轨。",
+    detail: "音频节点接收文本输入，通过 TTS 合成语音，或直接上传本地音频文件。输出可连接到视频节点作为音轨。",
+    tags: ["TTS", "配音", "旁白"],
+    metrics: [
+      { label: "时长", value: "0s" },
+      { label: "状态", value: "空" },
+    ],
+    actions: [
+      { id: "generate", label: "合成语音", hint: "通过 TTS 合成配音", kind: "primary" },
+    ],
+    preview: {
+      kind: "text",
+      text: "点击合成语音或上传音频文件",
+      caption: "音频节点",
+    },
+    box: { width: 176, height: 120 },
+    menuHint: "语音合成与配音",
   },
 ] satisfies ReadonlyArray<WorkflowNodeTemplate>;
 

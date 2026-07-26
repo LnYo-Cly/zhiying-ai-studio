@@ -5,6 +5,7 @@ import {
   Boxes,
   Bot,
   Clapperboard,
+  FileText,
   Film,
   ImageIcon,
   Maximize2,
@@ -12,6 +13,7 @@ import {
   Search,
   Type,
   UserRound,
+  Volume2,
   X,
   ZoomIn,
   ZoomOut,
@@ -58,6 +60,8 @@ import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import { createAgentPreview, operationsFromGenerationIntents, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentAssistantContent, AgentGenerationTask, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
+import type { NodeContent } from "@/lib/zhiying/workflow-model";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument, type WorldbookEntry, type WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
@@ -154,6 +158,8 @@ const nodeKindMeta = {
   director: { label: "3D", icon: Box, port: "bg-[#9ca3af]", badge: "border-[#4b5058] bg-[#2b2e33] text-[#d9dde3]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#c6cbd2] ring-2 ring-white/10", preview: "from-[#2b2e33] to-[#202225]" },
   video: { label: "视频", icon: Film, port: "bg-[#a875f4]", badge: "border-[#5b3d86] bg-[#34224d] text-[#d6b8ff]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#bd8cff] ring-2 ring-[#a875f4]/20", preview: "from-[#34224d] to-[#202225]" },
   script: { label: "思考", icon: Type, port: "bg-[#9298a3]", badge: "border-[#444951] bg-[#292c31] text-[#d1d4da]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#b5bac4] ring-2 ring-[#9298a3]/20", preview: "from-[#292c31] to-[#202225]" },
+  text: { label: "文本", icon: FileText, port: "bg-[#7dd3fc]", badge: "border-[#3a5a73] bg-[#1e3a4a] text-[#bae6fd]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#7dd3fc] ring-2 ring-[#7dd3fc]/20", preview: "from-[#1e3a4a] to-[#202225]" },
+  audio: { label: "音频", icon: Volume2, port: "bg-[#f472b6]", badge: "border-[#6d3a58] bg-[#3d2235] text-[#fbbacf]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#f472b6] ring-2 ring-[#f472b6]/20", preview: "from-[#3d2235] to-[#202225]" },
 } satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
   label: string;
   icon: ComponentType<{ className?: string }>;
@@ -223,6 +229,16 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
   const [agentSnapshots, setAgentSnapshots] = useState<WorkspaceSnapshot[]>([]);
+  const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
+  const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
+
+  function handleNodeContentChange(nodeId: WorkflowNodeId, content: NodeContent) {
+    setWorkflow((current) => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.map((n) => (n.id === nodeId ? { ...n, content } : n)),
+    }));
+  }
   const [agentFocusToken, setAgentFocusToken] = useState(0);
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<Set<WorkflowNodeId>>(new Set());
   const [assetLibrary] = useState<AssetLibrary>(m1SeedAssetLibrary);
@@ -472,8 +488,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     const node = getWorkflowNode(workflow, nodeId);
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
-    setMenuOpen(false);
-    setBanner(node ? `已选中 ${node.title}。` : canvasHelp);
+    setMenuOpen(false);    setBanner(node ? `已选中 ${node.title}。` : canvasHelp);
   }
 
   function selectWorldbookEntry(id: string) {
@@ -1708,7 +1723,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                   <div ref={canvasRootRef} className="relative shrink-0 touch-manipulation bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.04),transparent_42%),radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:auto,22px_22px]" style={{ width: CANVAS_WORLD_WIDTH, height: CANVAS_WORLD_HEIGHT, transform: `scale(${canvasZoom})`, transformOrigin: "0 0" }} data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
                     <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} /></svg>
                     {connectionPreview ? <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">{(() => { const node = getWorkflowNode(workflow, connectionPreview.nodeId); if (!node) return null; const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview); return <><path d={path} className="fill-none stroke-violet-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={connectionPreview.x} cy={connectionPreview.y} r="3.5" fill="rgba(167,139,250,0.95)" /></>; })()}</svg> : null}
-                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} onSelect={() => selectNode(node.id)} onFocusAgent={() => focusAgentOnNode(node.id, false)} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
+                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} onSelect={() => selectNode(node.id)} onFocusAgent={() => { setSelectedNodeId(node.id); setDetailNodeId(node.id); }} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
                     {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorNodeId ? getNodeTitle(workflow, menuAnchorNodeId) : null} position={menuPosition} zoom={canvasZoom} onClose={() => setMenuOpen(false)} onPick={insertNode} /> : null}
                   </div>
                 </div>
@@ -1728,6 +1743,15 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={fitCanvas} aria-label="适配画布" title="适配视图"><Maximize2 className="size-4" /></button>
               </div>
               {showStatusLine ? <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div> : null}
+              {detailNode ? (
+                <NodeDetailDrawer
+                  node={detailNode}
+                  workflow={workflow}
+                  onClose={() => setDetailNodeId(null)}
+                  onContentChange={handleNodeContentChange}
+                  onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
+                />
+              ) : null}
             </div>
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />
@@ -2512,6 +2536,8 @@ function getSpawnPosition(
     script: { x: 736, y: 272 },
     shot: { x: 1044, y: 360 },
     video: { x: 1262, y: 156 },
+    text: { x: 80, y: 320 },
+    audio: { x: 1044, y: 520 },
   };
 
   if (!anchorNode) {

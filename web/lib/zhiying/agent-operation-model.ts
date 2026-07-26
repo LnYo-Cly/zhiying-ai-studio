@@ -120,6 +120,8 @@ const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string
   image: "图片",
   video: "视频",
   script: "脚本",
+  text: "文本",
+  audio: "音频",
 };
 
 export function inferAgentNodeKind(text: string): Exclude<WorkflowNodeKind, "start" | "end"> {
