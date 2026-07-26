@@ -23,6 +23,7 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
                         "/api/v1/auth/verify-email",
                         "/api/v1/auth/login",
                         "/api/v1/auth/refresh",
+                        "/api/v1/billing/payment/callback/**",
                         "/actuator/health",
                         "/actuator/health/**",
                         "/error"

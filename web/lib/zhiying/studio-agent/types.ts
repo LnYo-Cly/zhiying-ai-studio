@@ -92,6 +92,10 @@ export type ModelCatalogItem = {
   supportsVision: boolean;
   supportsTools: boolean;
   enabled: boolean;
+  /** 每次调用消耗的积分（用于前端展示与预估） */
+  creditCost?: number;
+  /** 使用此模型所需的最低订阅档位标识 */
+  minModelTier?: string;
   metadata?: Record<string, unknown>;
 };
 
