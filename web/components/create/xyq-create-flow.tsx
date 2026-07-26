@@ -57,7 +57,7 @@ import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import { createAgentPreview, operationsFromGenerationIntents, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import type { AgentAssistantContent, AgentGenerationTask } from "@/lib/zhiying/studio-agent/types";
+import type { AgentAssistantContent, AgentGenerationTask, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument, type WorldbookEntry, type WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
@@ -226,6 +226,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [agentFocusToken, setAgentFocusToken] = useState(0);
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<Set<WorkflowNodeId>>(new Set());
   const [assetLibrary] = useState<AssetLibrary>(m1SeedAssetLibrary);
+  const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const canvasZoomRef = useRef(1);
@@ -242,6 +243,14 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
 
   useEffect(() => () => {
     directorVideoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    studioAgentApi.listModels()
+      .then((models) => { if (!cancelled) setModelCatalog(models); })
+      .catch(() => {});
+    return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
@@ -391,7 +400,17 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">].label })),
     ...assetLibrary.referenceImages.map((asset) => ({ id: asset.id, label: asset.label, kind: asset.role === "scene-background" ? "场景" : asset.role === "style" ? "风格" : "资产" })),
     ...worldbook.entries.map((entry) => ({ id: entry.id, label: entry.title, kind: "世界书" })),
-  ], [assetLibrary.referenceImages, visibleNodes, worldbook.entries]);
+    ...modelCatalog
+      .filter((model) => model.enabled)
+      .map((model) => ({
+        id: model.id,
+        label:
+          model.displayName
+          + (typeof model.creditCost === "number" ? `（${model.creditCost}积分/次）` : "")
+          + (model.minModelTier && model.minModelTier !== "free" ? ` 🔒${model.minModelTier}` : ""),
+        kind: "模型",
+      })),
+  ], [assetLibrary.referenceImages, visibleNodes, worldbook.entries, modelCatalog]);
 
   function clearWorkspaceSelection() {
     setSelectedNodeId(null);

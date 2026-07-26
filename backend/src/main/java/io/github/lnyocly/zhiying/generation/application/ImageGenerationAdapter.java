@@ -1,0 +1,129 @@
+package io.github.lnyocly.zhiying.generation.application;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Image generation over the happyapi relay, which exposes an OpenAI-compatible
+ * {@code POST /v1/images/generations} contract for models such as gpt-image-2-pro,
+ * grok-4.2-image, and gemini-3-pro-image.
+ *
+ * <pre>
+ *   POST {base}v1/images/generations
+ *   Authorization: Bearer {apiKey}
+ *   { "model": "...", "prompt": "...", "n": 1, "size": "1024x1024" }
+ *   -> { "data": [{ "url": "..." 或 "b64_json": "..." }] }
+ * </pre>
+ *
+ * The adapter is synchronous (unlike {@link VideoGenerationAdapter}); image providers
+ * return the asset in the same response. Vendor details stay inside this adapter.
+ */
+@Component
+public class ImageGenerationAdapter {
+
+    private static final Logger log = LoggerFactory.getLogger(ImageGenerationAdapter.class);
+
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient;
+
+    @Value("${zhiying.generation.providers.image.api-key:${ZY_GEN_IMAGE_API_KEY:}}")
+    private String apiKey;
+
+    @Value("${zhiying.generation.providers.image.base-url:${ZY_GEN_IMAGE_BASE_URL:}}")
+    private String baseUrl;
+
+    public ImageGenerationAdapter(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+    }
+
+    public boolean isConfigured() {
+        return apiKey != null && !apiKey.isBlank()
+                && baseUrl != null && !baseUrl.isBlank();
+    }
+
+    /**
+     * Generate one or more images for the given prompt and return their URLs.
+     *
+     * <p>If the provider returns {@code b64_json} instead of a URL, the base64 payload is
+     * re-wrapped as a data URI so callers always receive a single uniform "url" string.
+     */
+    public List<String> generate(String model, String prompt, String size, int n) throws Exception {
+        if (!isConfigured()) {
+            throw new IllegalStateException("image generation provider is not configured");
+        }
+
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("model", model);
+        body.put("prompt", prompt);
+        body.put("n", n);
+        if (size != null && !size.isBlank()) {
+            body.put("size", size);
+        }
+
+        HttpRequest request = HttpRequest.newBuilder(URI.create(imagesUrl()))
+                .timeout(Duration.ofSeconds(120))
+                .header("Authorization", "Bearer " + apiKey)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        JsonNode json = objectMapper.readTree(
+                response.body() == null || response.body().isBlank() ? "{}" : response.body());
+
+        if (response.statusCode() >= 400) {
+            throw new IllegalStateException("image provider HTTP " + response.statusCode() + ": " + brief(json));
+        }
+
+        JsonNode dataArray = json.path("data");
+        if (!dataArray.isArray() || dataArray.isEmpty()) {
+            throw new IllegalStateException("image provider returned no data: " + brief(json));
+        }
+
+        List<String> urls = new ArrayList<>(dataArray.size());
+        for (JsonNode item : dataArray) {
+            String url = item.path("url").asText(null);
+            if (url == null || url.isBlank()) {
+                String b64 = item.path("b64_json").asText(null);
+                if (b64 != null && !b64.isBlank()) {
+                    url = "data:image/png;base64," + b64;
+                }
+            }
+            if (url == null || url.isBlank()) {
+                log.warn("image generation: data item without url or b64_json: {}", brief(item));
+                continue;
+            }
+            urls.add(url);
+        }
+
+        if (urls.isEmpty()) {
+            throw new IllegalStateException("image provider returned no usable images: " + brief(json));
+        }
+        return urls;
+    }
+
+    private String imagesUrl() {
+        String base = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+        return base + "v1/images/generations";
+    }
+
+    private static String brief(JsonNode node) {
+        String text = String.valueOf(node);
+        return text.length() > 300 ? text.substring(0, 300) : text;
+    }
+}

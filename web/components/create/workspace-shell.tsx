@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { Bot, ChevronDown, ChevronLeft, ChevronRight, Download, Library, PanelLeft, PanelRight, Sparkles, Trash2, Workflow, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { BalanceBadge } from "@/components/billing/balance-badge";
+import { getBalance } from "@/lib/zhiying/billing/client";
 
 export type WorkspaceView = "workflow" | "worldbook";
 
@@ -125,6 +127,15 @@ function LeftProjectHeader({
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const [balanceInfo, setBalanceInfo] = useState<{ balance: number; plan: string } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    getBalance()
+      .then((res) => { if (!cancelled) setBalanceInfo({ balance: res.balance, plan: res.plan }); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -171,6 +182,7 @@ function LeftProjectHeader({
           </div>
         ) : null}
       </div>
+      {balanceInfo ? <BalanceBadge balance={balanceInfo.balance} plan={balanceInfo.plan} className="shrink-0" /> : null}
       <span className={`size-1.5 shrink-0 rounded-full ${persistenceLabel === "保存失败" ? "bg-rose-400" : persistenceLabel === "读取中" ? "bg-amber-400" : "bg-emerald-400"}`} title={persistenceLabel} aria-label={persistenceLabel} />
       <button type="button" className="hidden size-7 shrink-0 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white lg:grid" onClick={onToggleLeft} aria-label={leftOpen ? "收起左侧栏" : "展开左侧栏"} title={leftOpen ? "收起左侧栏" : "展开左侧栏"}>
         {leftOpen ? <ChevronLeft className="size-4" /> : <PanelLeft className="size-4" />}

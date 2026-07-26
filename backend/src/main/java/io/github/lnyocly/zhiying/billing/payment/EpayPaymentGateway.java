@@ -5,19 +5,25 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
- * 易支付（Epay）网关适配器 —— 骨架实现。
+ * 易支付（彩虹易支付 / Epay）网关适配器。
  *
- * <p>当前版本不发起真实 HTTP 请求，仅生成 mock 支付链接和签名占位。
- * 接入真实易支付时需要实现以下 TODO：
+ * <p>实现标准彩虹易支付协议，通过页面跳转（{@code submit.php}）方式下单，
+ * 异步通知（notify_url）中使用 MD5 签名校验防篡改。
+ *
  * <ul>
- *   <li>{@link #buildSign} —— 按易支付协议拼接参数并做 MD5 签名</li>
- *   <li>{@link #createOrder} —— 向易支付 API 发送下单请求，解析返回的支付链接</li>
+ *   <li>{@link #createOrder} —— 构建支付页面跳转 URL（GET submit.php）</li>
  *   <li>{@link #verifyCallback} —— 校验异步通知中的 sign 字段</li>
+ *   <li>{@link #buildSign} —— 按易支付协议拼接参数并做 MD5 签名</li>
  * </ul>
  */
 @Component
@@ -25,28 +31,50 @@ public class EpayPaymentGateway implements PaymentGateway {
 
     private static final Logger log = LoggerFactory.getLogger(EpayPaymentGateway.class);
 
+    /** 易支付 API 地址，如 https://pay.trovebox.online */
+    @Value("${zhiying.payment.epay.api-url:${ZY_EPAY_API_URL:}}")
+    private String apiUrl;
+
+    /** 易支付商户 ID */
+    @Value("${zhiying.payment.epay.pid:${ZY_EPAY_PID:}}")
+    private String pid;
+
     /** 易支付商户密钥 */
     @Value("${zhiying.payment.epay.api-key:${ZY_EPAY_API_KEY:}}")
     private String apiKey;
-
-    /** 易支付 API 地址 */
-    @Value("${zhiying.payment.epay.api-url:${ZY_EPAY_API_URL:}}")
-    private String apiUrl;
 
     /** 异步通知地址 */
     @Value("${zhiying.payment.epay.notify-url:${ZY_EPAY_NOTIFY_URL:}}")
     private String notifyUrl;
 
+    /** 同步跳转地址 */
+    @Value("${zhiying.payment.epay.return-url:${ZY_EPAY_RETURN_URL:}}")
+    private String returnUrl;
+
     @Override
     public PaymentOrder createOrder(String userId, int amountCents, int credits, String planId) {
         String orderId = "epay_" + UUID.randomUUID().toString().replace("-", "");
+        String money = formatMoney(amountCents);
+        String name = "知影积分充值-" + credits + "积分";
 
-        // TODO: 向易支付 API 发送下单请求（mapi.php），解析返回的 codeurl / payurl
-        //  当前返回 mock 支付链接，供前端联调使用
-        String mockPayUrl = buildMockPayUrl(orderId, amountCents);
+        // 1. 组装下单参数（用于签名计算，值为原始未编码值）
+        Map<String, String> signParams = new TreeMap<>();
+        signParams.put("pid", pid);
+        signParams.put("type", "alipay");
+        signParams.put("out_trade_no", orderId);
+        signParams.put("notify_url", notifyUrl);
+        signParams.put("return_url", returnUrl);
+        signParams.put("name", name);
+        signParams.put("money", money);
 
-        log.info("[Epay] 创建订单 userId={}, orderId={}, amountCents={}（mock 模式，未发起真实请求）",
-                userId, orderId, amountCents);
+        // 2. 计算签名
+        String sign = buildSign(signParams, apiKey);
+
+        // 3. 构建支付页面跳转 URL（GET submit.php）
+        String payUrl = buildSubmitUrl(signParams, sign);
+
+        log.info("[Epay] 创建订单 userId={}, orderId={}, amountCents={}, payUrl={}",
+                userId, orderId, amountCents, payUrl);
 
         return new PaymentOrder(
                 null,              // DB 主键由 PaymentService 生成
@@ -57,7 +85,7 @@ public class EpayPaymentGateway implements PaymentGateway {
                 "pending",
                 gatewayName(),
                 orderId,
-                mockPayUrl,
+                payUrl,
                 null,              // 回调数据在回调时填充
                 Instant.now(),
                 Instant.now(),
@@ -67,20 +95,17 @@ public class EpayPaymentGateway implements PaymentGateway {
 
     @Override
     public boolean verifyCallback(Map<String, String> params) {
-        // TODO: 按易支付协议校验 sign
-        //  1. 取出 sign 参数，从 map 中移除
-        //  2. 对剩余参数按 key 升序排列，拼接为 key=value&key=value
-        //  3. 追加商户密钥，做 MD5 比对
         String sign = params.get("sign");
         if (sign == null || sign.isBlank()) {
             log.warn("[Epay] 回调缺少 sign 字段");
             return false;
         }
 
-        String expectedSign = buildSign(params);
-        boolean valid = sign.equals(expectedSign);
+        // 用回调的全部参数（buildSign 内部会过滤 sign / sign_type）重新计算签名
+        String expectedSign = buildSign(params, apiKey);
+        boolean valid = sign.equalsIgnoreCase(expectedSign);
         if (!valid) {
-            log.warn("[Epay] 回调签名校验失败");
+            log.warn("[Epay] 回调签名校验失败 expected={}, actual={}", expectedSign, sign);
         }
         return valid;
     }
@@ -93,28 +118,86 @@ public class EpayPaymentGateway implements PaymentGateway {
     // ── 内部方法 ──────────────────────────────────────────────
 
     /**
-     * 按易支付协议计算签名（骨架）。
+     * 按易支付协议计算签名。
      *
-     * <p>易支付签名规则：对参与签名的参数按 key 升序排列，
-     * 拼接为 {@code k1=v1&k2=v2}，末尾拼接商户密钥，整体做 MD5（小写）。
+     * <p>签名规则：
+     * <ol>
+     *   <li>过滤空值参数以及 {@code sign} / {@code sign_type}</li>
+     *   <li>按参数名 ASCII 升序排列</li>
+     *   <li>拼接为 {@code k1=v1&k2=v2&...&kN=vN}</li>
+     *   <li>末尾直接追加商户密钥（不是 {@code &key=xxx}，是直接拼接）</li>
+     *   <li>整体做 MD5，取小写 hex</li>
+     * </ol>
      *
-     * <p>TODO: 当前返回固定占位值。接入真实易支付时需实现 MD5 逻辑。
+     * @param params 参与签名的参数（可包含 sign / sign_type，会被自动过滤）
+     * @param key    商户密钥
+     * @return MD5 签名（32 位小写 hex）
      */
-    private String buildSign(Map<String, String> params) {
-        // TODO: 实现真实的 MD5 签名
-        // StringBuilder sb = new StringBuilder();
-        // params.entrySet().stream()
-        //     .filter(e -> !"sign".equals(e.getKey()) && !e.getValue().isBlank())
-        //     .sorted(Map.Entry.comparingByKey())
-        //     .forEach(e -> sb.append(e.getKey()).append("=").append(e.getValue()).append("&"));
-        // sb.append(apiKey);
-        // return DigestUtils.md5Hex(sb.toString());
-        return "mock_sign_placeholder";
+    private String buildSign(Map<String, String> params, String key) {
+        TreeMap<String, String> sorted = new TreeMap<>();
+        for (Map.Entry<String, String> entry : params.entrySet()) {
+            String k = entry.getKey();
+            String v = entry.getValue();
+            if ("sign".equals(k) || "sign_type".equals(k)) {
+                continue;
+            }
+            if (v == null || v.isEmpty()) {
+                continue;
+            }
+            sorted.put(k, v);
+        }
+
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> entry : sorted.entrySet()) {
+            if (!sb.isEmpty()) {
+                sb.append("&");
+            }
+            sb.append(entry.getKey()).append("=").append(entry.getValue());
+        }
+        // 末尾直接追加商户密钥（注意不是 &key=xxx）
+        sb.append(key);
+
+        return md5Hex(sb.toString());
     }
 
-    /** 生成 mock 支付链接，供前端联调。 */
-    private String buildMockPayUrl(String orderId, int amountCents) {
-        String base = apiUrl.isBlank() ? "https://mock-epay.example.com" : apiUrl;
-        return base + "/pay.php?out_trade_no=" + orderId + "&money=" + (amountCents / 100.0);
+    /**
+     * 构建 {@code submit.php} 页面跳转 URL。
+     * 参数值做 URL 编码，sign 和 sign_type 以明文追加。
+     */
+    private String buildSubmitUrl(Map<String, String> signParams, String sign) {
+        String base = apiUrl.endsWith("/") ? apiUrl.substring(0, apiUrl.length() - 1) : apiUrl;
+        StringBuilder sb = new StringBuilder(base).append("/submit.php?");
+        boolean first = true;
+        for (Map.Entry<String, String> entry : signParams.entrySet()) {
+            if (!first) {
+                sb.append("&");
+            }
+            first = false;
+            sb.append(entry.getKey()).append("=").append(urlEncode(entry.getValue()));
+        }
+        sb.append("&sign=").append(sign);
+        sb.append("&sign_type=MD5");
+        return sb.toString();
+    }
+
+    /** 将金额（分）转换为易支付所需的元字符串，保留两位小数。 */
+    private String formatMoney(int amountCents) {
+        return String.format("%.2f", amountCents / 100.0);
+    }
+
+    /** MD5 取小写 hex。 */
+    private String md5Hex(String input) {
+        try {
+            byte[] digest = MessageDigest.getInstance("MD5")
+                    .digest(input.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception e) {
+            throw new IllegalStateException("MD5 签名计算失败", e);
+        }
+    }
+
+    /** URL 编码（UTF-8）。 */
+    private String urlEncode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 }
