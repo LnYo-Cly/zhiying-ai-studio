@@ -27,6 +27,9 @@ public class HostStudioToolExecutor implements ToolExecutor {
     public static final String LIST_MODELS = "list_models";
     public static final String REQUEST_GENERATION = "request_generation";
 
+    /** Batch kind marking a request_generation intent (host executes it; not a canvas op). */
+    public static final String GENERATION_INTENT_KIND = "generation_intent";
+
     private final ObjectMapper objectMapper;
     private final HostAskUserToolExecutor askUserToolExecutor;
 
@@ -160,7 +163,7 @@ public class HostStudioToolExecutor implements ToolExecutor {
         AgentTurnContext ctx = AgentTurnContext.get();
         if (ctx != null) {
             ctx.addProposedOps(Map.of(
-                    "kind", "generation_intent",
+                    "kind", GENERATION_INTENT_KIND,
                     "previewId", "gen_" + UUID.randomUUID().toString().replace("-", ""),
                     "payload", out
             ));

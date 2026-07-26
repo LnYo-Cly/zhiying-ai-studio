@@ -30,6 +30,33 @@ export type AgentMessage = {
   createdAt: string;
 };
 
+/** A canvas op batch recorded by the backend `workspace_propose_ops` tool. Host previews, then applies. */
+export type WorkspaceOpsPreview = {
+  previewId?: string;
+  summary?: string;
+  status?: "pending_host_apply";
+  ops?: unknown[];
+};
+
+/** A generation task the host already queued from a backend `request_generation` intent. */
+export type AgentGenerationTask = {
+  previewId?: string;
+  ok?: boolean;
+  taskId?: string;
+  status?: string;
+  model?: string;
+  error?: string;
+};
+
+/** `content` of an assistant message. Everything past `text` is optional and runtime-dependent. */
+export type AgentAssistantContent = {
+  text?: string;
+  live?: boolean;
+  runtime?: "react" | "dialtone-fallback";
+  workspaceOpsPreviews?: WorkspaceOpsPreview[];
+  generationTasks?: AgentGenerationTask[];
+};
+
 export type AgentRun = {
   id: string;
   sessionId: string;

@@ -16,7 +16,10 @@ import io.github.lnyocly.zhiying.studio.agent.llm.AnthropicMessagesDialTone;
 import io.github.lnyocly.zhiying.studio.agent.runtime.StudioReactAgentGateway;
 import io.github.lnyocly.zhiying.studio.agent.runtime.AskUserNeededException;
 import io.github.lnyocly.zhiying.studio.agent.runtime.AgentTurnContext;
+import io.github.lnyocly.zhiying.generation.application.GenerationTaskService;
+import io.github.lnyocly.zhiying.generation.api.GenerationTaskResponse;
 import io.github.lnyocly.zhiying.studio.agent.runtime.HostAskUserToolExecutor;
+import io.github.lnyocly.zhiying.studio.agent.runtime.HostStudioToolExecutor;
 import io.github.lnyocly.ai4j.agent.AgentResult;
 import io.github.lnyocly.zhiying.studio.agent.llm.LlmChatResult;
 import io.github.lnyocly.zhiying.studio.agent.persistence.AgentAskUserEntity;
@@ -38,9 +41,15 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Service
 public class StudioAgentService {
+
+    /** `[{type=input_text, text=<payload>}]` — a Java List#toString of content blocks. */
+    private static final Pattern JAVA_BLOCK_TEXT =
+            Pattern.compile("^\\[?\\{.*?\\btext=(.*)\\}\\]?$", Pattern.DOTALL);
 
     private final CurrentUserService currentUserService;
     private final AgentSessionMapper sessionMapper;
@@ -50,6 +59,7 @@ public class StudioAgentService {
     private final ModelCatalogMapper modelCatalogMapper;
     private final AnthropicMessagesDialTone dialTone;
     private final StudioReactAgentGateway reactGateway;
+    private final GenerationTaskService generationTaskService;
     private final ObjectMapper objectMapper;
 
     public StudioAgentService(
@@ -61,6 +71,7 @@ public class StudioAgentService {
             ModelCatalogMapper modelCatalogMapper,
             AnthropicMessagesDialTone dialTone,
             StudioReactAgentGateway reactGateway,
+            GenerationTaskService generationTaskService,
             ObjectMapper objectMapper
     ) {
         this.currentUserService = currentUserService;
@@ -71,6 +82,7 @@ public class StudioAgentService {
         this.modelCatalogMapper = modelCatalogMapper;
         this.dialTone = dialTone;
         this.reactGateway = reactGateway;
+        this.generationTaskService = generationTaskService;
         this.objectMapper = objectMapper;
     }
 
@@ -238,7 +250,7 @@ public class StudioAgentService {
                         "/api/v1/studio/agent/runs/" + run.getId() + "/events"
                 );
             }
-            String text = agentResult.getOutputText() == null ? "" : agentResult.getOutputText();
+            String text = normalizeAssistantText(agentResult.getOutputText());
             Map<String, Object> assistantContent = new HashMap<>();
             assistantContent.put("text", text);
             assistantContent.put("live", true);
@@ -249,8 +261,23 @@ public class StudioAgentService {
             assistantContent.put("ai4jSessionId", ai4jSessionId);
             assistantContent.put("steps", agentResult.getSteps());
             AgentTurnContext turn = AgentTurnContext.get();
-            if (turn != null && !turn.getProposedOpBatches().isEmpty()) {
-                assistantContent.put("workspaceOpsPreviews", turn.getProposedOpBatches());
+            if (turn != null) {
+                List<Map<String, Object>> canvasBatches = new ArrayList<>();
+                List<Map<String, Object>> generationBatches = new ArrayList<>();
+                for (Map<String, Object> batch : turn.getProposedOpBatches()) {
+                    if (HostStudioToolExecutor.GENERATION_INTENT_KIND.equals(batch.get("kind"))) {
+                        generationBatches.add(batch);
+                    } else {
+                        canvasBatches.add(batch);
+                    }
+                }
+                if (!canvasBatches.isEmpty()) {
+                    assistantContent.put("workspaceOpsPreviews", canvasBatches);
+                }
+                List<Map<String, Object>> generationTasks = runGenerationIntents(session, generationBatches);
+                if (!generationTasks.isEmpty()) {
+                    assistantContent.put("generationTasks", generationTasks);
+                }
             }
             Integer inTok = agentResult.getInputTokens() == null ? null : Math.toIntExact(agentResult.getInputTokens());
             Integer outTok = agentResult.getOutputTokens() == null ? null : Math.toIntExact(agentResult.getOutputTokens());
@@ -302,11 +329,14 @@ public class StudioAgentService {
             run.setResultJson(writeJson(Map.of("error", safeMessage(ex))));
             run.setFinishedAt(Instant.now());
             runMapper.finish(run);
+        } finally {
+            // Tomcat reuses threads: a leaked turn context would expose this user's
+            // workspace snapshot to whoever lands on the thread next.
+            AgentTurnContext.clear();
         }
 
         touchSession(session.getId(), session.getUserId(), Instant.now());
 
-        AgentTurnContext.clear();
         return new SendMessageResponse(
                 toMessage(userEntity),
                 toRun(runMapper.findById(run.getId())),
@@ -366,6 +396,45 @@ public class StudioAgentService {
                 ? request.freeText()
                 : ("option:" + (request.optionId() == null ? "" : request.optionId()));
         return sendMessage(session.getId(), new SendMessageRequest(text, null, "ask_user_" + askUserId));
+    }
+
+    /**
+     * request_generation only records intent inside the ReAct loop; the host turns it into a
+     * real M1 task here so the user gets a queued taskId back in the same reply.
+     * A failed intent degrades to an error entry instead of failing the whole turn.
+     */
+    private List<Map<String, Object>> runGenerationIntents(
+            AgentSessionEntity session,
+            List<Map<String, Object>> batches
+    ) {
+        List<Map<String, Object>> results = new ArrayList<>();
+        for (Map<String, Object> batch : batches) {
+            if (!(batch.get("payload") instanceof Map<?, ?> payload)) {
+                continue;
+            }
+            String previewId = String.valueOf(batch.get("previewId"));
+            Map<String, Object> one = new HashMap<>();
+            one.put("previewId", previewId);
+            try {
+                GenerationTaskResponse task = generationTaskService.createFromAgentIntent(
+                        session.getWorkspaceId(),
+                        textOrNull(payload.get("modelId")),
+                        textOrNull(payload.get("prompt")),
+                        textOrNull(payload.get("aspectRatio")),
+                        session.getId() + ":" + previewId
+                );
+                one.put("ok", true);
+                one.put("taskId", task.taskId());
+                // .value() not name(): the contract and every other API surface use "queued".
+                one.put("status", task.status().value());
+                one.put("model", task.model());
+            } catch (Exception genEx) {
+                one.put("ok", false);
+                one.put("error", safeMessage(genEx));
+            }
+            results.add(one);
+        }
+        return results;
     }
 
     private AgentAskUserEntity createPendingAskForRun(
@@ -527,6 +596,58 @@ public class StudioAgentService {
 
     private static String blankTo(String value, String fallback) {
         return value == null || value.isBlank() ? fallback : value;
+    }
+
+    /**
+     * Anthropic-compatible providers do not agree on how a final message comes back. Some hand
+     * the content blocks over as JSON, some as a Java {@code List#toString()}, and Minimax nests
+     * one inside the other. Unwrap until plain text is left so the chat panel never shows
+     * {@code [{type=input_text, text=...}]}.
+     */
+    String normalizeAssistantText(String raw) {
+        String text = raw == null ? "" : raw.trim();
+        for (int depth = 0; depth < 4; depth++) {
+            String unwrapped = unwrapContentBlocks(text);
+            if (unwrapped.equals(text)) break;
+            text = unwrapped;
+        }
+        return text;
+    }
+
+    private String unwrapContentBlocks(String text) {
+        if (text.isEmpty() || (text.charAt(0) != '[' && text.charAt(0) != '{')) {
+            return text;
+        }
+        try {
+            String joined = joinBlockText(objectMapper.readTree(text));
+            if (joined != null && !joined.isBlank()) return joined.trim();
+        } catch (Exception ignored) {
+            // not JSON; fall through to the Java toString shape
+        }
+        Matcher matcher = JAVA_BLOCK_TEXT.matcher(text);
+        return matcher.matches() ? matcher.group(1).trim() : text;
+    }
+
+    /** Collect the `text` of every content block; null when this is not a block envelope. */
+    private static String joinBlockText(com.fasterxml.jackson.databind.JsonNode node) {
+        if (node.isObject()) {
+            return node.path("text").isTextual() ? node.get("text").asText() : null;
+        }
+        if (!node.isArray()) return null;
+        StringBuilder out = new StringBuilder();
+        for (com.fasterxml.jackson.databind.JsonNode element : node) {
+            String part = joinBlockText(element);
+            if (part == null) return null;
+            out.append(part);
+        }
+        return out.toString();
+    }
+
+    /** Tool payloads are loosely typed JSON; keep absent fields absent instead of the "null" literal. */
+    private static String textOrNull(Object value) {
+        if (value == null) return null;
+        String text = String.valueOf(value);
+        return text.isBlank() || "null".equals(text) ? null : text;
     }
 
     private static Boolean asBool(Object value) {

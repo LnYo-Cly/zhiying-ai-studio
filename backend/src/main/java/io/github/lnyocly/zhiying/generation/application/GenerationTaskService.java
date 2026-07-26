@@ -2,6 +2,7 @@ package io.github.lnyocly.zhiying.generation.application;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.common.api.GenerationProblem;
 import io.github.lnyocly.zhiying.generation.api.GenerationRequest;
 import io.github.lnyocly.zhiying.generation.api.GenerationTaskResponse;
@@ -87,6 +88,68 @@ public class GenerationTaskService {
         return response;
     }
 
+
+    /**
+     * Agent tool entry: build a minimal valid M1 package from a free-form prompt.
+     * Maps catalog ids (seedance-2.0) onto adapter models (seedance/kling).
+     *
+     * <p>{@code intentKey} must be stable for one logical intent so replaying the same
+     * agent turn reuses the existing task instead of queueing a duplicate.
+     */
+    public synchronized GenerationTaskResponse createFromAgentIntent(
+            String projectId,
+            String modelId,
+            String prompt,
+            String aspectRatio,
+            String intentKey
+    ) {
+        if (!featureFlags.enabled(FeatureFlagService.GENERATION_API)) {
+            throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
+        }
+        String idem = "agent_" + (intentKey == null || intentKey.isBlank() ? UUID.randomUUID().toString() : intentKey);
+        // Shot id is derived from the idempotency key so a replay rebuilds an identical fingerprint.
+        String shotId = "shot_" + HexFormat.of()
+                .formatHex(sha256(idem))
+                .substring(0, 16);
+
+        ObjectNode shot = objectMapper.createObjectNode();
+        shot.put("id", shotId);
+        shot.put("prompt", prompt == null || prompt.isBlank() ? "agent generation" : prompt);
+        shot.put("targetSeconds", 5);
+        if (aspectRatio != null && !aspectRatio.isBlank()) {
+            shot.put("aspectRatio", aspectRatio);
+        }
+        ObjectNode scene = objectMapper.createObjectNode();
+        scene.set("references", objectMapper.createArrayNode());
+
+        ObjectNode reference = objectMapper.createObjectNode();
+        reference.set("shot", shot);
+        reference.set("characters", objectMapper.createArrayNode());
+        reference.set("looseReferences", objectMapper.createArrayNode());
+        reference.set("missingReferenceIds", objectMapper.createArrayNode());
+        reference.set("scene", scene);
+        reference.set("continuity", objectMapper.createObjectNode());
+
+        GenerationRequest request = new GenerationRequest(
+                REQUEST_SCHEMA,
+                projectId == null || projectId.isBlank() ? "project_agent" : projectId,
+                idem,
+                mapAgentModel(modelId),
+                1,
+                reference
+        );
+        return create(request, idem);
+    }
+
+    private static String mapAgentModel(String modelId) {
+        if (modelId == null) return "seedance";
+        String id = modelId.toLowerCase();
+        if (id.contains("kling")) return "kling";
+        if (id.contains("seedance")) return "seedance";
+        // default video path for M1 scaffold
+        return "seedance";
+    }
+
     public GenerationTaskResponse get(String taskId) {
         return repository.findById(taskId)
                 .map(GenerationTask::toResponse)
@@ -169,10 +232,17 @@ public class GenerationTaskService {
                     + request.model() + "\n"
                     + request.candidateCount() + "\n"
                     + objectMapper.writeValueAsString(request.referencePackage());
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(canonical.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(sha256(canonical));
         } catch (Exception exception) {
             throw new IllegalStateException("无法生成请求指纹", exception);
+        }
+    }
+
+    private static byte[] sha256(String value) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8));
+        } catch (Exception exception) {
+            throw new IllegalStateException("SHA-256 不可用", exception);
         }
     }
 

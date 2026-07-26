@@ -17,6 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class GenerationTaskServiceTest {
@@ -69,6 +70,33 @@ class GenerationTaskServiceTest {
         GenerationProblem problem = assertThrows(GenerationProblem.class, () -> service.create(request, "idem-01"));
 
         assertEquals("generation_invalid_reference", problem.code());
+    }
+
+    @Test
+    void agentIntentQueuesTaskAndMapsCatalogModel() {
+        GenerationTaskResponse task = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", "9:16", "ses_1:gen_a");
+
+        assertEquals("queued", task.status().value());
+        assertEquals("seedance", task.model());
+        assertEquals("ws_1", task.projectId());
+    }
+
+    @Test
+    void agentIntentReplaysSameIntentKeyInsteadOfQueueingTwice() {
+        GenerationTaskResponse first = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", null, "ses_1:gen_a");
+        GenerationTaskResponse replay = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", null, "ses_1:gen_a");
+
+        assertEquals(first.taskId(), replay.taskId());
+
+        GenerationTaskResponse other = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", null, "ses_1:gen_b");
+        assertNotEquals(first.taskId(), other.taskId());
+    }
+
+    @Test
+    void agentIntentFallsBackToSeedanceForUnknownModelAndKeepsKling() {
+        assertEquals("kling", service.createFromAgentIntent("ws_1", "kling-v2", "p", null, "k1").model());
+        assertEquals("seedance", service.createFromAgentIntent("ws_1", null, "p", null, "k2").model());
+        assertEquals("seedance", service.createFromAgentIntent("ws_1", "gpt-image-2", "p", null, "k3").model());
     }
 
     @Test

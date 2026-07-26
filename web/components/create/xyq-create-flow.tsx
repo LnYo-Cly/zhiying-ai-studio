@@ -56,7 +56,8 @@ import { buildOpeningDraft } from "@/lib/zhiying/opening-draft";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
-import { createAgentPreview, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { createAgentPreview, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { AgentAssistantContent, AgentGenerationTask } from "@/lib/zhiying/studio-agent/types";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument, type WorldbookEntry, type WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
@@ -506,15 +507,33 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
 
   function locateNode(nodeId: WorkflowNodeId) {
     const node = getWorkflowNode(workflow, nodeId);
-    const viewport = canvasViewportRef.current;
-    if (!node || !viewport) return;
+    if (!node || !canvasViewportRef.current) return;
 
     selectNode(nodeId);
+    scrollNodesIntoView(workflow, [nodeId]);
+  }
+
+  /**
+   * Center the viewport on a set of nodes. Takes the document explicitly so callers can pass
+   * the post-mutation workflow before React state has caught up.
+   */
+  function scrollNodesIntoView(target: WorkflowDocument, nodeIds: Iterable<WorkflowNodeId>) {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+
+    const boxes = [...nodeIds]
+      .map((nodeId) => getWorkflowNode(target, nodeId))
+      .filter((node): node is WorkflowNode => Boolean(node))
+      .map((node) => node.box);
+    if (boxes.length === 0) return;
+
+    const centerX = (Math.min(...boxes.map((box) => box.x)) + Math.max(...boxes.map((box) => box.x + box.width))) / 2;
+    const centerY = (Math.min(...boxes.map((box) => box.y)) + Math.max(...boxes.map((box) => box.y + box.height))) / 2;
     const zoom = canvasZoomRef.current || 1;
     window.requestAnimationFrame(() => {
       viewport.scrollTo({
-        left: Math.max(0, (node.box.x + node.box.width / 2) * zoom - viewport.clientWidth / 2),
-        top: Math.max(0, (node.box.y + node.box.height / 2) * zoom - viewport.clientHeight / 2),
+        left: Math.max(0, centerX * zoom - viewport.clientWidth / 2),
+        top: Math.max(0, centerY * zoom - viewport.clientHeight / 2),
         behavior: "smooth",
       });
     });
@@ -570,8 +589,9 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setAgentBusy(true);
     setPendingAskUser(null);
 
-    // Local deterministic canvas ops still win for explicit structure commands.
-    const preview = createAgentPreview(text, { selectedNodeId, selectedNodeTitle: agentTargetTitle });
+    // Local deterministic canvas ops still win for explicit structure commands;
+    // everything else is free-form and belongs to the backend Root Agent.
+    const preview = createAgentPreview(text, { selectedNodeId, selectedNodeTitle: agentTargetTitle, explicitOnly: true });
     if (preview) {
       setAgentPreview(preview);
       setAgentMessages((current) => [...current, { id: `${preview.id}_message`, role: "assistant", text: "我先整理成一组可回看的画布操作，应用前不会修改工作流。" }]);
@@ -594,31 +614,25 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
         },
       });
       if (sent.run.status === "waiting_user") {
-        const pending = await studioAgentApi.listPendingAskUser(sessionId);
-        const ask = pending[0] ?? null;
-        setPendingAskUser(ask);
-        const question = ask?.request?.question || "需要你确认后继续。";
-        setAgentMessages((current) => [...current, { id: `ask_${Date.now()}`, role: "assistant", text: `需要确认：${question}` }]);
-        setBanner("Agent 等待你的确认（ask-user）。");
+        await absorbPendingAskUser(sessionId);
       } else {
         const remote = await studioAgentApi.listMessages(sessionId);
-        const lastAssistant = [...remote].reverse().find((m) => m.role === "assistant");
-        const content = (lastAssistant?.content || {}) as {
-          text?: string;
-          workspaceOpsPreviews?: Array<{ summary?: string; ops?: unknown[]; previewId?: string }>;
-        };
-        const replyText = String(content.text || "（无回复）");
-        const previews = content.workspaceOpsPreviews || [];
-        const previewNote = previews.length
-          ? `\n\n[画布提议 x${previews.length}] ${previews.map((p) => p.summary || p.previewId).join("；")}`
-          : "";
-        setAgentMessages((current) => [...current, { id: lastAssistant?.id || `agent_message_${Date.now()}_reply`, role: "assistant", text: replyText + previewNote }]);
-        setBanner(previews.length ? `创作 Agent 提议了 ${previews.length} 组画布变更（需确认后应用）。` : sent.run.status === "succeeded" ? "创作 Agent 已回复。" : `Agent run: ${sent.run.status}`);
+        await ingestAssistantReply(remote, {
+          text: "（无回复）",
+          banner: sent.run.status === "succeeded" ? "创作 Agent 已回复。" : `Agent run: ${sent.run.status}`,
+        });
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "创作 Agent 调用失败";
-      setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_err`, role: "assistant", text: `后端 Agent 暂不可用：${message}。仍可使用本地画布指令。` }]);
-      setBanner("后端 Agent 调用失败，已回退本地能力。");
+      // Backend unreachable: fall back to the local catch-all op so the canvas stays usable.
+      const fallback = createAgentPreview(text, { selectedNodeId, selectedNodeTitle: agentTargetTitle });
+      if (fallback) setAgentPreview(fallback);
+      setAgentMessages((current) => [...current, {
+        id: `agent_message_${Date.now()}_err`,
+        role: "assistant",
+        text: `后端 Agent 暂不可用：${message}。${fallback ? "已改用本地画布操作，确认后可应用。" : "仍可使用本地画布指令。"}`,
+      }]);
+      setBanner(fallback ? "后端 Agent 调用失败，已回退本地画布操作。" : "后端 Agent 调用失败，已回退本地能力。");
     } finally {
       setAgentBusy(false);
     }
@@ -630,15 +644,20 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     try {
       const answered = await studioAgentApi.answerAskUser(pendingAskUser.id, { optionId, freeText });
       setPendingAskUser(null);
-      const remote = await studioAgentApi.listMessages(studioSessionId);
-      const lastAssistant = [...remote].reverse().find((m) => m.role === "assistant");
-      const replyText = String((lastAssistant?.content as { text?: string } | undefined)?.text || "已收到确认。");
       setAgentMessages((current) => [
         ...current,
         { id: `ask_ans_${Date.now()}`, role: "user", text: freeText || optionId || "已确认" },
-        { id: lastAssistant?.id || `agent_message_${Date.now()}_reply`, role: "assistant", text: replyText },
       ]);
-      setBanner(answered.run.status === "succeeded" ? "已确认并继续。" : `Ask-user resume: ${answered.run.status}`);
+      // Resuming can pause again if the agent needs a follow-up confirmation.
+      if (answered.run.status === "waiting_user") {
+        await absorbPendingAskUser(studioSessionId);
+        return;
+      }
+      const remote = await studioAgentApi.listMessages(studioSessionId);
+      await ingestAssistantReply(remote, {
+        text: "已收到确认。",
+        banner: answered.run.status === "succeeded" ? "已确认并继续。" : `Ask-user resume: ${answered.run.status}`,
+      });
     } catch (error) {
       const message = error instanceof Error ? error.message : "确认失败";
       setBanner(`ask-user 确认失败：${message}`);
@@ -647,63 +666,132 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     }
   }
 
+  async function absorbPendingAskUser(sessionId: string) {
+    const pending = await studioAgentApi.listPendingAskUser(sessionId);
+    const ask = pending[0] ?? null;
+    setPendingAskUser(ask);
+    const question = ask?.request?.question || "需要你确认后继续。";
+    setAgentMessages((current) => [...current, { id: `ask_${Date.now()}`, role: "assistant", text: `需要确认：${question}` }]);
+    setBanner("Agent 等待你的确认（ask-user）。");
+  }
+
+  /**
+   * Render the newest assistant reply: text, canvas op previews (host applies them),
+   * and generation tasks the host already queued from the agent's request_generation intent.
+   */
+  async function ingestAssistantReply(
+    messages: Awaited<ReturnType<typeof studioAgentApi.listMessages>>,
+    fallback: { text: string; banner: string },
+  ) {
+    const lastAssistant = [...messages].reverse().find((m) => m.role === "assistant");
+    const content = (lastAssistant?.content || {}) as AgentAssistantContent;
+    const replyText = String(content.text || fallback.text);
+    const previews = content.workspaceOpsPreviews ?? [];
+    const generationTasks = content.generationTasks ?? [];
+
+    const backendPreview = previewFromBackendWorkspaceOps(previews, replyText);
+    if (backendPreview) setAgentPreview(backendPreview);
+
+    const notes: string[] = [];
+    if (previews.length) {
+      const summaries = previews.map((p) => p.summary || p.previewId).filter(Boolean).join("；");
+      notes.push(backendPreview
+        ? `[画布提议 x${backendPreview.operations.length}] ${summaries}（确认后可应用）`
+        : `[画布提议 x${previews.length}] ${summaries}（暂无可自动应用的操作）`);
+    }
+    if (generationTasks.length) {
+      notes.push(`[生成任务 x${generationTasks.length}] ${generationTasks.map(describeGenerationTask).join("；")}`);
+    }
+
+    setAgentMessages((current) => [...current, {
+      id: lastAssistant?.id || `agent_message_${Date.now()}_reply`,
+      role: "assistant",
+      text: notes.length ? `${replyText}\n\n${notes.join("\n")}` : replyText,
+    }]);
+    setBanner(
+      backendPreview ? `创作 Agent 提议了 ${backendPreview.operations.length} 项画布变更，确认后点应用。`
+        : generationTasks.length ? `已排队 ${generationTasks.length} 个生成任务。`
+        : fallback.banner,
+    );
+  }
+
+  /**
+   * Plan ops without claiming the ids they will produce. The caller re-applies these ops, and
+   * addWorkflowNode mints a fresh id per call, so any id minted while planning is a phantom —
+   * added nodes must be identified by diffing the applied document instead.
+   */
   function buildWorkspaceOpsFromAgent(
     operations: AgentOperation[],
     current: WorkspaceSnapshot,
   ): {
     ops: WorkspaceOp[];
-    affectedNodeIds: Set<WorkflowNodeId>;
-    selectNodeId: WorkflowNodeId | null | undefined;
+    touchedNodeIds: Set<WorkflowNodeId>;
+    selection: { kind: "added"; index: number } | { kind: "clear" } | undefined;
   } {
     const ops: WorkspaceOp[] = [];
-    const affectedNodeIds = new Set<WorkflowNodeId>();
-    let selectNodeId: WorkflowNodeId | null | undefined = undefined;
+    const touchedNodeIds = new Set<WorkflowNodeId>();
+    let selection: { kind: "added"; index: number } | { kind: "clear" } | undefined = undefined;
+    let addedCount = 0;
     let working = current.workflow;
+    let lastInserted: WorkflowNode | undefined;
 
     for (const operation of operations) {
       if (operation.kind === "add-node" && operation.nodeKind) {
         const anchor = selectedNodeId ? getWorkflowNode(working, selectedNodeId) : undefined;
-        const position = getSpawnPosition(operation.nodeKind, anchor, working);
+        // Lay out against the node just inserted: without an anchor getSpawnPosition returns
+        // one fixed point per kind, so a batch of same-kind nodes would stack exactly.
+        const position = getSpawnPosition(operation.nodeKind, lastInserted ?? anchor, working);
+        const title = readString(operation.payload?.title);
         ops.push({
           kind: "add-node",
           nodeKind: operation.nodeKind,
           position,
           connectFromNodeId: anchor?.id,
+          title,
           status: "default",
         });
+        // Simulated only so the next op in the batch can lay out against this one.
         const inserted = addWorkflowNode(working, operation.nodeKind, position, {
           connectFromNodeId: anchor?.id,
+          title,
           status: "default",
         });
         working = inserted.workflow;
         if (inserted.nodeId) {
-          affectedNodeIds.add(inserted.nodeId);
-          selectNodeId = inserted.nodeId;
+          lastInserted = getWorkflowNode(working, inserted.nodeId);
         }
-        if (anchor?.id) affectedNodeIds.add(anchor.id);
+        selection = { kind: "added", index: addedCount };
+        addedCount += 1;
+        if (anchor?.id) touchedNodeIds.add(anchor.id);
       } else if (operation.kind === "delete-node" && operation.targetNodeId) {
         ops.push({ kind: "delete-node", nodeId: operation.targetNodeId });
-        affectedNodeIds.add(operation.targetNodeId);
+        touchedNodeIds.add(operation.targetNodeId);
         working = removeWorkflowNode(working, operation.targetNodeId);
-        selectNodeId = null;
+        selection = { kind: "clear" };
       } else if (operation.kind === "update-node" && operation.targetNodeId) {
         const status =
           typeof operation.payload?.status === "string"
             ? (operation.payload.status as WorkflowNode["status"])
             : "active";
-        ops.push({ kind: "update-node", nodeId: operation.targetNodeId, status });
-        affectedNodeIds.add(operation.targetNodeId);
+        ops.push({
+          kind: "update-node",
+          nodeId: operation.targetNodeId,
+          status,
+          title: readString(operation.payload?.title),
+          summary: readString(operation.payload?.summary),
+        });
+        touchedNodeIds.add(operation.targetNodeId);
       } else if (operation.kind === "generate-video") {
         const video = working.nodes.find((node) => node.kind === "video");
         if (video) {
           ops.push({ kind: "update-node", nodeId: video.id, status: "generating" });
-          affectedNodeIds.add(video.id);
+          touchedNodeIds.add(video.id);
         }
       }
       // charge-credits / delete-asset: confirm gate only; no workspace mutation here.
     }
 
-    return { ops, affectedNodeIds, selectNodeId };
+    return { ops, touchedNodeIds, selection };
   }
 
   function applyAgentPreview() {
@@ -716,7 +804,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     }
 
     const before = cloneWorkspaceSnapshot({ workflow, worldbook });
-    const { ops, affectedNodeIds, selectNodeId } = buildWorkspaceOpsFromAgent(
+    const { ops, touchedNodeIds, selection } = buildWorkspaceOpsFromAgent(
       agentPreview.operations,
       before,
     );
@@ -728,11 +816,26 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
 
     setAgentSnapshots((current) => [...current, before].slice(-8));
     const next = applyWorkspaceOps(before, ops);
+
+    // Ids are minted during apply, so read the added nodes off the applied document.
+    const beforeNodeIds = new Set(before.workflow.nodes.map((node) => node.id));
+    const addedNodeIds = next.workflow.nodes.map((node) => node.id).filter((id) => !beforeNodeIds.has(id));
+    const affectedNodeIds = new Set<WorkflowNodeId>([
+      ...addedNodeIds,
+      ...[...touchedNodeIds].filter((id) => getWorkflowNode(next.workflow, id)),
+    ]);
+    const selectNodeId =
+      selection?.kind === "added" ? addedNodeIds[selection.index] ?? null
+      : selection?.kind === "clear" ? null
+      : undefined;
+
     setWorkflow(next.workflow);
     setWorldbook(next.worldbook);
     if (selectNodeId !== undefined) setSelectedNodeId(selectNodeId);
     setHighlightedNodeIds(affectedNodeIds);
     window.setTimeout(() => setHighlightedNodeIds(new Set()), 1600);
+    // "已应用到画布" is not credible if the nodes landed outside the viewport.
+    scrollNodesIntoView(next.workflow, affectedNodeIds);
     setAgentPreview(null);
     setAgentMessages((current) => [
       ...current,
@@ -2196,6 +2299,16 @@ function InfoRow({ label, value }: { label: string; value: string | number }) {
 
 function findFallbackSelectedNodeId(workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) {
   return workflow.nodes.find((node) => node.id !== removedNodeId && isRenderableNode(node))?.id ?? null;
+}
+
+function readString(value: unknown): string | undefined {
+  const text = typeof value === "string" ? value.trim() : "";
+  return text ? text : undefined;
+}
+
+function describeGenerationTask(task: AgentGenerationTask) {
+  if (task.ok === false) return `失败（${task.error || "未知错误"}）`;
+  return `${task.taskId || "任务"}：${task.model || "-"} / ${task.status || "queued"}`;
 }
 
 function getNodeTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
