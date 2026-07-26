@@ -1,6 +1,8 @@
 package io.github.lnyocly.zhiying.identity.application;
 
 import io.github.lnyocly.zhiying.common.api.ApiProblem;
+import io.github.lnyocly.zhiying.billing.application.CreditService;
+import io.github.lnyocly.zhiying.billing.application.SubscriptionService;
 import io.github.lnyocly.zhiying.common.security.CurrentUserService;
 import io.github.lnyocly.zhiying.common.security.SessionTokenService;
 import io.github.lnyocly.zhiying.identity.api.AuthSessionResponse;
@@ -47,6 +49,8 @@ public class AuthService {
     private final EmailVerificationMailer mailer;
     private final FeatureFlagService featureFlags;
     private final AuditLogService audit;
+    private final CreditService creditService;
+    private final SubscriptionService subscriptionService;
     private final long emailVerificationTimeoutSeconds;
 
     public AuthService(
@@ -59,6 +63,8 @@ public class AuthService {
             EmailVerificationMailer mailer,
             FeatureFlagService featureFlags,
             AuditLogService audit,
+            CreditService creditService,
+            SubscriptionService subscriptionService,
             @Value("${zhiying.auth.email-verification-timeout-seconds:1800}") long emailVerificationTimeoutSeconds
     ) {
         this.users = users;
@@ -70,6 +76,8 @@ public class AuthService {
         this.mailer = mailer;
         this.featureFlags = featureFlags;
         this.audit = audit;
+        this.creditService = creditService;
+        this.subscriptionService = subscriptionService;
         this.emailVerificationTimeoutSeconds = emailVerificationTimeoutSeconds;
     }
 
@@ -133,6 +141,10 @@ public class AuthService {
         }
         users.updateStatus(user.getId(), "active", now);
         user.setStatus("active");
+        // Provision credit account and assign the free plan on first activation.
+        if (creditService != null) {
+            creditService.onboardNewUser(user.getId(), subscriptionService);
+        }
         audit.record(user.getId(), "auth.verify_email", user.getId(), "success");
         return session(user);
     }

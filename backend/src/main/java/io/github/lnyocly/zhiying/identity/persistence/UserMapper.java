@@ -12,18 +12,21 @@ import java.time.Instant;
 public interface UserMapper {
 
     @Select("""
-            select id, email, email_normalized, display_name, status, created_at, updated_at
+            select id, email, email_normalized, display_name, status, role, created_at, updated_at
             from zy_users
             where id = #{id}
             """)
     UserEntity findById(@Param("id") String id);
 
     @Select("""
-            select id, email, email_normalized, display_name, status, created_at, updated_at
+            select id, email, email_normalized, display_name, status, role, created_at, updated_at
             from zy_users
             where email_normalized = #{emailNormalized}
             """)
     UserEntity findByEmailNormalized(@Param("emailNormalized") String emailNormalized);
+
+    @Select("select role from zy_users where id = #{id}")
+    String findRoleById(@Param("id") String id);
 
     @Insert("""
             insert into zy_users (id, email, email_normalized, display_name, status, created_at, updated_at)

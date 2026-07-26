@@ -14,7 +14,8 @@ public interface ModelCatalogMapper {
             <script>
             select id, modality, provider_id as "providerId", protocol, display_name as "displayName",
                    context_window_tokens as "contextWindowTokens", supports_vision as "supportsVision",
-                   supports_tools as "supportsTools", enabled, metadata_json as "metadataJson"
+                   supports_tools as "supportsTools", enabled, metadata_json as "metadataJson",
+                   credit_cost as "creditCost", min_model_tier as "minModelTier"
             from zy_model_catalog
             where enabled = true
             <if test="modality != null and modality != ''">
@@ -28,7 +29,8 @@ public interface ModelCatalogMapper {
     @Select("""
             select id, modality, provider_id as "providerId", protocol, display_name as "displayName",
                    context_window_tokens as "contextWindowTokens", supports_vision as "supportsVision",
-                   supports_tools as "supportsTools", enabled, metadata_json as "metadataJson"
+                   supports_tools as "supportsTools", enabled, metadata_json as "metadataJson",
+                   credit_cost as "creditCost", min_model_tier as "minModelTier"
             from zy_model_catalog
             where id = #{id}
             """)

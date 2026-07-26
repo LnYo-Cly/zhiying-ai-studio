@@ -69,4 +69,10 @@ public interface GenerationTaskMapper {
             limit #{limit}
             """)
     List<GenerationTaskEntity> findPending(@Param("limit") int limit);
+
+    @org.apache.ibatis.annotations.Update("""
+            update generation_task set status = 'cancelled', updated_at = #{now}, completed_at = #{now}
+            where task_id = #{taskId} and status in ('queued', 'submitted', 'running')
+            """)
+    int cancel(@Param("taskId") String taskId, @Param("now") java.time.Instant now);
 }

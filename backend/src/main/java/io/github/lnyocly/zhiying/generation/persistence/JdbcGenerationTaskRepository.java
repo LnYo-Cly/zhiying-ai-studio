@@ -48,6 +48,11 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         return mapper.findPending(limit).stream().map(this::toDomain).toList();
     }
 
+    @Override
+    public void cancel(String taskId) {
+        mapper.cancel(taskId, java.time.Instant.now());
+    }
+
     private GenerationTaskEntity toEntity(GenerationTask task) {
         GenerationTaskEntity entity = new GenerationTaskEntity();
         entity.setTaskId(task.taskId());

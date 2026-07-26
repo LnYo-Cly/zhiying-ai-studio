@@ -9,6 +9,7 @@ public class UserEntity {
     private String emailNormalized;
     private String displayName;
     private String status;
+    private String role = "user";
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -16,11 +17,16 @@ public class UserEntity {
     }
 
     public UserEntity(String id, String email, String emailNormalized, String displayName, String status, Instant createdAt, Instant updatedAt) {
+        this(id, email, emailNormalized, displayName, status, "user", createdAt, updatedAt);
+    }
+
+    public UserEntity(String id, String email, String emailNormalized, String displayName, String status, String role, Instant createdAt, Instant updatedAt) {
         this.id = id;
         this.email = email;
         this.emailNormalized = emailNormalized;
         this.displayName = displayName;
         this.status = status;
+        this.role = role;
         this.createdAt = createdAt;
         this.updatedAt = updatedAt;
     }
@@ -63,6 +69,14 @@ public class UserEntity {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getRole() {
+        return role;
+    }
+
+    public void setRole(String role) {
+        this.role = role;
     }
 
     public Instant getCreatedAt() {

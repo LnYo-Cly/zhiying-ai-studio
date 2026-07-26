@@ -59,6 +59,8 @@ class AuthServiceTest {
                 mailer,
                 featureFlags(),
                 audit(),
+                null,
+                null,
                 1800
         );
     }
@@ -215,6 +217,12 @@ class AuthServiceTest {
             byId.put(user.getId(), user);
             byEmail.put(user.getEmailNormalized(), user);
             return 1;
+        }
+
+        @Override
+        public String findRoleById(String id) {
+            UserEntity user = byId.get(id);
+            return user == null ? null : user.getRole();
         }
 
         @Override

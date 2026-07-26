@@ -20,6 +20,8 @@ import io.github.lnyocly.zhiying.generation.application.GenerationTaskService;
 import io.github.lnyocly.zhiying.generation.api.GenerationTaskResponse;
 import io.github.lnyocly.zhiying.studio.agent.runtime.HostAskUserToolExecutor;
 import io.github.lnyocly.zhiying.studio.agent.runtime.HostStudioToolExecutor;
+import io.github.lnyocly.zhiying.billing.application.CreditService;
+import io.github.lnyocly.zhiying.billing.application.SubscriptionService;
 import io.github.lnyocly.ai4j.agent.AgentResult;
 import io.github.lnyocly.zhiying.studio.agent.llm.LlmChatResult;
 import io.github.lnyocly.zhiying.studio.agent.persistence.AgentAskUserEntity;
@@ -60,6 +62,8 @@ public class StudioAgentService {
     private final AnthropicMessagesDialTone dialTone;
     private final StudioReactAgentGateway reactGateway;
     private final GenerationTaskService generationTaskService;
+    private final CreditService creditService;
+    private final SubscriptionService subscriptionService;
     private final ObjectMapper objectMapper;
 
     public StudioAgentService(
@@ -72,6 +76,8 @@ public class StudioAgentService {
             AnthropicMessagesDialTone dialTone,
             StudioReactAgentGateway reactGateway,
             GenerationTaskService generationTaskService,
+            CreditService creditService,
+            SubscriptionService subscriptionService,
             ObjectMapper objectMapper
     ) {
         this.currentUserService = currentUserService;
@@ -83,6 +89,8 @@ public class StudioAgentService {
         this.dialTone = dialTone;
         this.reactGateway = reactGateway;
         this.generationTaskService = generationTaskService;
+        this.creditService = creditService;
+        this.subscriptionService = subscriptionService;
         this.objectMapper = objectMapper;
     }
 
@@ -113,6 +121,9 @@ public class StudioAgentService {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "MODEL_PROTOCOL_UNSUPPORTED",
                     "model cannot run the studio agent: " + modelId + " (" + unsupported + ")", false);
         }
+        // Tier gating: free users cannot use premium-only models.
+        subscriptionService.requireModelAccess(userId,
+                String.valueOf(model.get("minModelTier")), modelId);
 
         Instant now = Instant.now();
         AgentSessionEntity entity = new AgentSessionEntity();
@@ -159,6 +170,13 @@ public class StudioAgentService {
     @Transactional
     public SendMessageResponse sendMessage(String sessionId, SendMessageRequest request) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
+        // Chat turns cost credits (user-confirmed policy). The amount is small (1 per turn)
+        // but without it, unlimited usage drains the API budget.
+        int chatCost = modelCreditCost(session.getModelId());
+        if (chatCost > 0 && creditService.balance(session.getUserId()) < chatCost) {
+            throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
+                    "积分不足，当前余额 " + creditService.balance(session.getUserId()) + "，需要 " + chatCost, false);
+        }
         Instant now = Instant.now();
 
         Map<String, Object> userContent = new HashMap<>();
@@ -296,6 +314,10 @@ public class StudioAgentService {
             insertMessage(session, "assistant", assistantContent, inTok, outTok, Instant.now());
 
             run.setStatus("succeeded");
+            // Deduct chat credits after a successful turn. The ledger ref makes this idempotent.
+            if (chatCost > 0) {
+                creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId());
+            }
             run.setResultJson(writeJson(Map.of(
                     "text", text,
                     "live", true,
@@ -449,8 +471,6 @@ public class StudioAgentService {
             throw new ApiProblem(HttpStatus.NOT_FOUND, "GENERATION_INTENT_NOT_FOUND",
                     "generation intent not found in this session", false);
         }
-        // Credits reservation belongs here once the ledger exists: confirmed by the user is
-        // not the same as affordable. Today the only gate is the explicit confirm.
         GenerationTaskResponse task = generationTaskService.createFromAgentIntent(
                 session.getWorkspaceId(),
                 textOrNull(intent.get("modelId")),
@@ -458,12 +478,25 @@ public class StudioAgentService {
                 textOrNull(intent.get("aspectRatio")),
                 session.getId() + ":" + previewId
         );
+        // Freeze credits against the task — generation spends real money. The ref is the taskId
+        // so the poller can settle (on success) or refund (on failure) using the same ref.
+        int creditCost = modelCreditCost(textOrNull(intent.get("modelId")));
+        if (creditCost > 0) {
+            try {
+                creditService.freeze(session.getUserId(), creditCost, "gen_freeze", task.taskId());
+            } catch (ApiProblem freezeFailed) {
+                // The task exists but the user cannot afford it — cancel it so the poller skips it.
+                generationTaskService.cancel(task.taskId());
+                throw freezeFailed;
+            }
+        }
         Map<String, Object> result = new HashMap<>();
         result.put("previewId", previewId);
         result.put("ok", true);
         result.put("taskId", task.taskId());
         result.put("status", task.status().value());
         result.put("model", task.model());
+        result.put("creditCost", creditCost);
         return result;
     }
 
@@ -690,6 +723,15 @@ public class StudioAgentService {
             out.append(part);
         }
         return out.toString();
+    }
+
+    /** Per-invocation credit cost from the catalog; defaults to 1 if unset. */
+    private int modelCreditCost(String catalogModelId) {
+        if (catalogModelId == null || catalogModelId.isBlank()) return 1;
+        Map<String, Object> model = modelCatalogMapper.findById(catalogModelId);
+        if (model == null) return 1;
+        Object cost = model.get("creditCost");
+        return cost instanceof Number n ? n.intValue() : 1;
     }
 
     /** Tool payloads are loosely typed JSON; keep absent fields absent instead of the "null" literal. */

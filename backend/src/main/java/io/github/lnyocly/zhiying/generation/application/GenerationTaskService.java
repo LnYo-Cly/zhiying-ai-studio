@@ -157,6 +157,10 @@ public class GenerationTaskService {
                 .orElseThrow(() -> problem(HttpStatus.NOT_FOUND, "generation_task_not_found", "生成任务不存在", false));
     }
 
+    public void cancel(String taskId) {
+        repository.cancel(taskId);
+    }
+
     private void validateHeaderKey(GenerationRequest request, String headerKey) {
         if (headerKey != null && !headerKey.equals(request.idempotencyKey())) {
             throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "Idempotency-Key 必须与请求体一致", false);

@@ -11,4 +11,6 @@ public interface GenerationTaskRepository {
     Optional<GenerationTask> findById(String taskId);
 
     Optional<GenerationTask> findByIdempotency(String projectId, String idempotencyKey);
+
+    void cancel(String taskId);
 }

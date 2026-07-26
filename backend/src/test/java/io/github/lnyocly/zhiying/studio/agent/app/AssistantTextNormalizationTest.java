@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class AssistantTextNormalizationTest {
 
     private final StudioAgentService service = new StudioAgentService(
-            null, null, null, null, null, null, null, null, null, new ObjectMapper());
+            null, null, null, null, null, null, null, null, null, null, null, new ObjectMapper());
 
     @Test
     void keepsPlainTextUntouched() {

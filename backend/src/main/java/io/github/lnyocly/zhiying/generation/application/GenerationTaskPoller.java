@@ -4,6 +4,9 @@ import io.github.lnyocly.zhiying.generation.domain.GenerationCandidate;
 import io.github.lnyocly.zhiying.generation.domain.GenerationError;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTask;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTaskStatus;
+import io.github.lnyocly.zhiying.billing.application.CreditService;
+import io.github.lnyocly.zhiying.billing.persistence.CreditLedgerMapper;
+import io.github.lnyocly.zhiying.billing.persistence.LedgerRow;
 import io.github.lnyocly.zhiying.generation.persistence.JdbcGenerationTaskRepository;
 import io.github.lnyocly.zhiying.ops.application.FeatureFlagService;
 import org.slf4j.Logger;
@@ -33,17 +36,23 @@ public class GenerationTaskPoller {
     private final VideoGenerationAdapter adapter;
     private final GenerationProviderProperties properties;
     private final FeatureFlagService featureFlags;
+    private final CreditService creditService;
+    private final CreditLedgerMapper creditLedgerMapper;
 
     public GenerationTaskPoller(
             JdbcGenerationTaskRepository repository,
             VideoGenerationAdapter adapter,
             GenerationProviderProperties properties,
-            FeatureFlagService featureFlags
+            FeatureFlagService featureFlags,
+            CreditService creditService,
+            CreditLedgerMapper creditLedgerMapper
     ) {
         this.repository = repository;
         this.adapter = adapter;
         this.properties = properties;
         this.featureFlags = featureFlags;
+        this.creditService = creditService;
+        this.creditLedgerMapper = creditLedgerMapper;
     }
 
     @Scheduled(fixedDelayString = "${zhiying.generation.poll.interval-ms:5000}")
@@ -109,6 +118,7 @@ public class GenerationTaskPoller {
                     Map.of("providerTaskId", task.providerTaskId(), "providerStatus", String.valueOf(response.status()))
             );
             save(task, next, task.providerTaskId(), List.of(candidate), null, Instant.now());
+            settleCredits(task.taskId());
             return;
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
@@ -118,6 +128,7 @@ public class GenerationTaskPoller {
             save(task, next, task.providerTaskId(), task.candidates(),
                     new GenerationError("generation_provider_error", detail, false),
                     Instant.now());
+            refundCredits(task.taskId());
             return;
         }
         if (next != task.status()) {
@@ -135,8 +146,36 @@ public class GenerationTaskPoller {
         try {
             save(task, GenerationTaskStatus.FAILED, task.providerTaskId(), task.candidates(),
                     new GenerationError(code, message, false), Instant.now());
+            refundCredits(task.taskId());
         } catch (Exception ex) {
             log.warn("generation poll: cannot persist failure for {}: {}", task.taskId(), ex.toString());
+        }
+    }
+
+    /**
+     * Settle or refund a frozen credit reservation for a task that reached terminal state.
+     * The freeze ref is (gen_freeze, taskId); settle and refund use distinct ref types so the
+     * UNIQUE constraint allows each once.
+     */
+    private void settleCredits(String taskId) {
+        LedgerRow freeze = creditLedgerMapper.findByRef("freeze", "gen_freeze", taskId);
+        if (freeze == null) return;
+        int frozenAmount = Math.abs(freeze.getAmount());
+        try {
+            creditService.settle(freeze.getUserId(), frozenAmount, "gen_settle", taskId);
+        } catch (Exception ex) {
+            log.warn("credit settle failed for {}: {}", taskId, ex.toString());
+        }
+    }
+
+    private void refundCredits(String taskId) {
+        LedgerRow freeze = creditLedgerMapper.findByRef("freeze", "gen_freeze", taskId);
+        if (freeze == null) return;
+        int frozenAmount = Math.abs(freeze.getAmount());
+        try {
+            creditService.refund(freeze.getUserId(), frozenAmount, "gen_refund", taskId);
+        } catch (Exception ex) {
+            log.warn("credit refund failed for {}: {}", taskId, ex.toString());
         }
     }
 
