@@ -1,0 +1,189 @@
+/**
+ * Shared workspace write surface: human canvas edits and Agent/opening apply
+ * the same ops against { workflow, worldbook }. Strong undo = restore snapshot.
+ */
+
+import {
+  addWorkflowNode,
+  connectWorkflowNodes,
+  getWorkflowEdge,
+  getWorkflowNode,
+  removeWorkflowEdge,
+  removeWorkflowNode,
+  type WorkflowDocument,
+  type WorkflowEdgeId,
+  type WorkflowEdgeKind,
+  type WorkflowNodeId,
+  type WorkflowNodeKind,
+  type WorkflowNodeStatus,
+  type WorkflowPoint,
+} from "./workflow-model";
+import type { WorldbookDocument, WorldbookEntry } from "./worldbook-model";
+
+export type WorkspaceSnapshot = {
+  workflow: WorkflowDocument;
+  worldbook: WorldbookDocument;
+};
+
+export type WorkspaceNodeKind = Exclude<WorkflowNodeKind, "start" | "end">;
+
+export type WorkspaceOp =
+  | {
+      kind: "add-node";
+      nodeKind: WorkspaceNodeKind;
+      position: WorkflowPoint;
+      connectFromNodeId?: WorkflowNodeId;
+      title?: string;
+      status?: WorkflowNodeStatus;
+      config?: Record<string, string | number | boolean | string[]>;
+    }
+  | {
+      kind: "delete-node";
+      nodeId: WorkflowNodeId;
+    }
+  | {
+      kind: "update-node";
+      nodeId: WorkflowNodeId;
+      status?: WorkflowNodeStatus;
+      title?: string;
+      summary?: string;
+      detail?: string;
+      config?: Record<string, string | number | boolean | string[]>;
+    }
+  | {
+      kind: "reconnect-edge";
+      edgeId: WorkflowEdgeId;
+      sourceNodeId?: WorkflowNodeId;
+      targetNodeId?: WorkflowNodeId;
+      edgeKind?: WorkflowEdgeKind;
+    }
+  | {
+      kind: "upsert-worldbook-entry";
+      entry: WorldbookEntry;
+    }
+  | {
+      kind: "replace-workspace";
+      workflow: WorkflowDocument;
+      worldbook: WorldbookDocument;
+    };
+
+export function applyWorkspaceOps(
+  snapshot: WorkspaceSnapshot,
+  ops: readonly WorkspaceOp[],
+): WorkspaceSnapshot {
+  let next: WorkspaceSnapshot = snapshot;
+  for (const op of ops) {
+    next = applyOne(next, op);
+  }
+  return next;
+}
+
+function applyOne(snapshot: WorkspaceSnapshot, op: WorkspaceOp): WorkspaceSnapshot {
+  switch (op.kind) {
+    case "replace-workspace":
+      return { workflow: op.workflow, worldbook: op.worldbook };
+
+    case "add-node": {
+      const inserted = addWorkflowNode(snapshot.workflow, op.nodeKind, op.position, {
+        connectFromNodeId: op.connectFromNodeId,
+        title: op.title,
+        status: op.status,
+        config: op.config,
+      });
+      return { ...snapshot, workflow: inserted.workflow };
+    }
+
+    case "delete-node":
+      return {
+        ...snapshot,
+        workflow: removeWorkflowNode(snapshot.workflow, op.nodeId),
+      };
+
+    case "update-node": {
+      const target = getWorkflowNode(snapshot.workflow, op.nodeId);
+      if (!target) return snapshot;
+      return {
+        ...snapshot,
+        workflow: {
+          ...snapshot.workflow,
+          updatedAt: new Date().toISOString(),
+          nodes: snapshot.workflow.nodes.map((node) => {
+            if (node.id !== op.nodeId) return node;
+            return {
+              ...node,
+              ...(op.status !== undefined ? { status: op.status } : {}),
+              ...(op.title !== undefined ? { title: op.title } : {}),
+              ...(op.summary !== undefined ? { summary: op.summary } : {}),
+              ...(op.detail !== undefined ? { detail: op.detail } : {}),
+              ...(op.config !== undefined ? { config: { ...node.config, ...op.config } } : {}),
+            };
+          }),
+        },
+      };
+    }
+
+    case "reconnect-edge": {
+      const edge = getWorkflowEdge(snapshot.workflow, op.edgeId);
+      if (!edge) return snapshot;
+      // Drop old edge, reconnect with optional new endpoints.
+      let workflow = removeWorkflowEdge(snapshot.workflow, op.edgeId);
+      const sourceId = op.sourceNodeId ?? edge.source.nodeId;
+      const targetId = op.targetNodeId ?? edge.target.nodeId;
+      const connected = connectWorkflowNodes(workflow, sourceId, targetId, op.edgeKind ?? edge.kind);
+      return { ...snapshot, workflow: connected.workflow };
+    }
+
+    case "upsert-worldbook-entry": {
+      const exists = snapshot.worldbook.entries.some((entry) => entry.id === op.entry.id);
+      const entries = exists
+        ? snapshot.worldbook.entries.map((entry) => (entry.id === op.entry.id ? op.entry : entry))
+        : [...snapshot.worldbook.entries, op.entry];
+      return {
+        ...snapshot,
+        worldbook: {
+          ...snapshot.worldbook,
+          entries,
+          updatedAt: new Date().toISOString(),
+        },
+      };
+    }
+
+    default: {
+      // Exhaustiveness: unknown ops are no-ops.
+      const _never: never = op;
+      void _never;
+      return snapshot;
+    }
+  }
+}
+
+/** Clone snapshot for undo stack (shallow docs, deep enough for restore). */
+export function cloneWorkspaceSnapshot(snapshot: WorkspaceSnapshot): WorkspaceSnapshot {
+  return {
+    workflow: {
+      ...snapshot.workflow,
+      nodes: snapshot.workflow.nodes.map((node) => ({
+        ...node,
+        box: { ...node.box },
+        tags: [...node.tags],
+        metrics: node.metrics.map((metric) => ({ ...metric })),
+        actions: node.actions.map((action) => ({ ...action })),
+        preview: { ...node.preview, assets: node.preview.assets ? [...node.preview.assets] : undefined, scores: node.preview.scores?.map((score) => ({ ...score })) },
+        config: { ...node.config },
+      })),
+      edges: snapshot.workflow.edges.map((edge) => ({
+        ...edge,
+        source: { ...edge.source },
+        target: { ...edge.target },
+      })),
+    },
+    worldbook: {
+      ...snapshot.worldbook,
+      hardRules: [...snapshot.worldbook.hardRules],
+      entries: snapshot.worldbook.entries.map((entry) => ({
+        ...entry,
+        tags: [...entry.tags],
+      })),
+    },
+  };
+}

@@ -22,7 +22,6 @@ import {
   addWorkflowNode,
   createEmptyWorkflow,
   connectWorkflowNodes,
-  createSeedWorkflow,
   getWorkflowEdge,
   getWorkflowNode,
   getWorkflowNodeEdges,
@@ -51,14 +50,20 @@ import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import {
   formatLaunchAgentNote,
   formatLaunchBanner,
-  stampLaunchParamsOnWorkflow,
   type CanvasLaunchParams,
 } from "@/lib/zhiying/launch-params";
+import { buildOpeningDraft } from "@/lib/zhiying/opening-draft";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
-import { createAgentPreview, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { createAgentPreview, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument, type WorldbookEntry, type WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
+import {
+  applyWorkspaceOps,
+  cloneWorkspaceSnapshot,
+  type WorkspaceOp,
+  type WorkspaceSnapshot,
+} from "@/lib/zhiying/workspace-ops";
 
 type PersistenceState = "loading" | "saved" | "error";
 
@@ -169,14 +174,23 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     () => formatLaunchBanner(launch),
     [launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt],
   );
+  const openingBundle = useMemo(() => {
+    if (!launch.hasPrompt) return null;
+    return buildOpeningDraft(launch);
+  }, [cleanPrompt, launch.model, launch.ratio, launch.duration, launch.projectId, launch.hasPrompt, launch.prompt]);
   const launchAgentNote = useMemo(
-    () => formatLaunchAgentNote(launch),
-    [launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt],
+    () => openingBundle?.agentNote || formatLaunchAgentNote(launch),
+    [openingBundle, launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt],
   );
-  const seedWorkflow = useMemo(
-    () => stampLaunchParamsOnWorkflow(cleanPrompt ? createSeedWorkflow(cleanPrompt) : createEmptyWorkflow(), launch),
-    [cleanPrompt, launch.model, launch.ratio, launch.duration, launch.projectId, launch.hasPrompt],
-  );
+  const seedWorkflow = useMemo(() => {
+    if (openingBundle) return openingBundle.workflow;
+    const empty = createEmptyWorkflow();
+    return launch.projectId ? { ...empty, projectId: launch.projectId } : empty;
+  }, [openingBundle, launch.projectId]);
+  const seedWorldbook = useMemo(() => {
+    if (openingBundle) return openingBundle.worldbook;
+    return createDefaultWorldbook(seedWorkflow.projectId);
+  }, [openingBundle, seedWorkflow.projectId]);
   const [workflow, setWorkflow] = useState<WorkflowDocument>(seedWorkflow);
   const [selectedNodeId, setSelectedNodeId] = useState<WorkflowNodeId | null>(null);
   const [selectedEdgeId, setSelectedEdgeId] = useState<WorkflowEdgeId | null>(null);
@@ -195,14 +209,14 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [agentOpen, setAgentOpen] = useState(true);
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileAgentOpen, setMobileAgentOpen] = useState(false);
-  const [worldbook, setWorldbook] = useState<WorldbookDocument>(() => createDefaultWorldbook(seedWorkflow.projectId));
+  const [worldbook, setWorldbook] = useState<WorldbookDocument>(() => seedWorldbook);
   const [worldbookSelectedId, setWorldbookSelectedId] = useState<string | null>(null);
   const [worldbookQuery, setWorldbookQuery] = useState("");
   const [worldbookKind, setWorldbookKind] = useState<WorldbookEntryKind | "all">("all");
   const [canvasZoom, setCanvasZoom] = useState(1);
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
-  const [agentSnapshots, setAgentSnapshots] = useState<WorkflowDocument[]>([]);
+  const [agentSnapshots, setAgentSnapshots] = useState<WorkspaceSnapshot[]>([]);
   const [agentFocusToken, setAgentFocusToken] = useState(0);
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<Set<WorkflowNodeId>>(new Set());
   const [assetLibrary] = useState<AssetLibrary>(m1SeedAssetLibrary);
@@ -229,14 +243,68 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     skipNextSaveRef.current = true;
     setPersistenceState("loading");
     let storedWorkflow: WorkflowDocument | null = null;
+    let loadError = false;
     try {
       storedWorkflow = loadWorkflow(window.localStorage, seedWorkflow.projectId);
-      if (!storedWorkflow) saveWorkflow(window.localStorage, seedWorkflow);
       setPersistenceState("saved");
     } catch {
+      loadError = true;
       setPersistenceState("error");
     }
-    setWorkflow(storedWorkflow ?? seedWorkflow);
+
+    const fallbackWorldbook = seedWorldbook;
+    let nextWorldbook = fallbackWorldbook;
+    try {
+      if (storedWorkflow) nextWorldbook = loadWorldbook(window.localStorage, fallbackWorldbook);
+    } catch {
+      nextWorldbook = fallbackWorldbook;
+    }
+
+    // Opening path: prompt + no local archive -> B1-b draft + one undo frame (P1).
+    const shouldApplyOpening = launch.hasPrompt && !storedWorkflow && !loadError;
+    let nextWorkflow = storedWorkflow ?? (shouldApplyOpening ? createEmptyWorkflow() : seedWorkflow);
+    let nextSnapshots: WorkspaceSnapshot[] = [];
+
+    if (shouldApplyOpening) {
+      const emptyWorkflow: WorkflowDocument = {
+        ...createEmptyWorkflow(),
+        projectId: seedWorkflow.projectId,
+        title: seedWorkflow.title,
+        prompt: "",
+      };
+      const preOpening: WorkspaceSnapshot = {
+        workflow: emptyWorkflow,
+        worldbook: {
+          ...createDefaultWorldbook(seedWorkflow.projectId),
+          tone: "",
+          style: "",
+          hardRules: [],
+          entries: [],
+        },
+      };
+      const openingWorldbook = seedWorldbook;
+      const applied = applyWorkspaceOps(preOpening, [
+        { kind: "replace-workspace", workflow: seedWorkflow, worldbook: openingWorldbook },
+      ]);
+      nextWorkflow = applied.workflow;
+      nextWorldbook = applied.worldbook;
+      nextSnapshots = [cloneWorkspaceSnapshot(preOpening)];
+      try {
+        saveWorkflow(window.localStorage, nextWorkflow);
+        saveWorldbook(window.localStorage, nextWorldbook);
+      } catch {
+        setPersistenceState("error");
+      }
+    } else if (!storedWorkflow && !loadError) {
+      try {
+        saveWorkflow(window.localStorage, nextWorkflow);
+      } catch {
+        setPersistenceState("error");
+      }
+    }
+
+    setWorkflow(nextWorkflow);
+    setWorldbook(nextWorldbook);
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
     setConnectionDraft(null);
@@ -252,10 +320,10 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setWorldbookSelectedId(null);
     setAgentMessages(launchAgentNote ? [{ id: "launch_params", role: "assistant", text: launchAgentNote }] : []);
     setAgentPreview(null);
-    setAgentSnapshots([]);
+    setAgentSnapshots(nextSnapshots);
     setCanvasZoom(1);
     workflowLoadedRef.current = true;
-  }, [seedWorkflow, launchBanner, launchAgentNote]);
+  }, [seedWorkflow, seedWorldbook, launchBanner, launchAgentNote, launch.hasPrompt]);
 
   useEffect(() => {
     if (!workflowLoadedRef.current) return;
@@ -492,51 +560,122 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     }
   }
 
-  function applyAgentPreview() {
-    if (!agentPreview) return;
-    if (agentPreview.operations.some((operation) => operation.confirmRequired) && !window.confirm("该操作会触发生成或额度消耗，确认继续？")) return;
-    setAgentSnapshots((current) => [...current, workflow].slice(-8));
-    let nextWorkflow = workflow;
+  function buildWorkspaceOpsFromAgent(
+    operations: AgentOperation[],
+    current: WorkspaceSnapshot,
+  ): {
+    ops: WorkspaceOp[];
+    affectedNodeIds: Set<WorkflowNodeId>;
+    selectNodeId: WorkflowNodeId | null | undefined;
+  } {
+    const ops: WorkspaceOp[] = [];
     const affectedNodeIds = new Set<WorkflowNodeId>();
-    for (const operation of agentPreview.operations) {
+    let selectNodeId: WorkflowNodeId | null | undefined = undefined;
+    let working = current.workflow;
+
+    for (const operation of operations) {
       if (operation.kind === "add-node" && operation.nodeKind) {
-        const anchor = selectedNodeId ? getWorkflowNode(nextWorkflow, selectedNodeId) : undefined;
-        const inserted = addWorkflowNode(nextWorkflow, operation.nodeKind, getSpawnPosition(operation.nodeKind, anchor, nextWorkflow), { connectFromNodeId: anchor?.id, status: "default" });
-        nextWorkflow = inserted.workflow;
+        const anchor = selectedNodeId ? getWorkflowNode(working, selectedNodeId) : undefined;
+        const position = getSpawnPosition(operation.nodeKind, anchor, working);
+        ops.push({
+          kind: "add-node",
+          nodeKind: operation.nodeKind,
+          position,
+          connectFromNodeId: anchor?.id,
+          status: "default",
+        });
+        const inserted = addWorkflowNode(working, operation.nodeKind, position, {
+          connectFromNodeId: anchor?.id,
+          status: "default",
+        });
+        working = inserted.workflow;
         if (inserted.nodeId) {
           affectedNodeIds.add(inserted.nodeId);
-          setSelectedNodeId(inserted.nodeId);
+          selectNodeId = inserted.nodeId;
         }
         if (anchor?.id) affectedNodeIds.add(anchor.id);
       } else if (operation.kind === "delete-node" && operation.targetNodeId) {
+        ops.push({ kind: "delete-node", nodeId: operation.targetNodeId });
         affectedNodeIds.add(operation.targetNodeId);
-        nextWorkflow = removeWorkflowNode(nextWorkflow, operation.targetNodeId);
-        setSelectedNodeId(null);
+        working = removeWorkflowNode(working, operation.targetNodeId);
+        selectNodeId = null;
       } else if (operation.kind === "update-node" && operation.targetNodeId) {
+        const status =
+          typeof operation.payload?.status === "string"
+            ? (operation.payload.status as WorkflowNode["status"])
+            : "active";
+        ops.push({ kind: "update-node", nodeId: operation.targetNodeId, status });
         affectedNodeIds.add(operation.targetNodeId);
-        nextWorkflow = { ...nextWorkflow, updatedAt: new Date().toISOString(), nodes: nextWorkflow.nodes.map((node) => (node.id === operation.targetNodeId ? { ...node, status: "active" } : node)) };
       } else if (operation.kind === "generate-video") {
-        const video = nextWorkflow.nodes.find((node) => node.kind === "video");
+        const video = working.nodes.find((node) => node.kind === "video");
         if (video) {
+          ops.push({ kind: "update-node", nodeId: video.id, status: "generating" });
           affectedNodeIds.add(video.id);
-          nextWorkflow = { ...nextWorkflow, updatedAt: new Date().toISOString(), nodes: nextWorkflow.nodes.map((node) => (node.id === video.id ? { ...node, status: "generating" } : node)) };
         }
       }
+      // charge-credits / delete-asset: confirm gate only; no workspace mutation here.
     }
-    setWorkflow(nextWorkflow);
+
+    return { ops, affectedNodeIds, selectNodeId };
+  }
+
+  function applyAgentPreview() {
+    if (!agentPreview) return;
+    if (
+      agentPreview.operations.some((operation) => operation.confirmRequired) &&
+      !window.confirm("该操作会触发生成或额度消耗，确认继续？")
+    ) {
+      return;
+    }
+
+    const before = cloneWorkspaceSnapshot({ workflow, worldbook });
+    const { ops, affectedNodeIds, selectNodeId } = buildWorkspaceOpsFromAgent(
+      agentPreview.operations,
+      before,
+    );
+    if (ops.length === 0) {
+      setAgentPreview(null);
+      setBanner("没有可应用到画布的操作。");
+      return;
+    }
+
+    setAgentSnapshots((current) => [...current, before].slice(-8));
+    const next = applyWorkspaceOps(before, ops);
+    setWorkflow(next.workflow);
+    setWorldbook(next.worldbook);
+    if (selectNodeId !== undefined) setSelectedNodeId(selectNodeId);
     setHighlightedNodeIds(affectedNodeIds);
     window.setTimeout(() => setHighlightedNodeIds(new Set()), 1600);
     setAgentPreview(null);
-    setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_applied`, role: "assistant", text: "已应用到画布，并生成了一个可撤销快照。" }]);
+    setAgentMessages((current) => [
+      ...current,
+      {
+        id: `agent_message_${Date.now()}_applied`,
+        role: "assistant",
+        text: "已应用到画布，并生成了一个可撤销快照。",
+      },
+    ]);
     setBanner("Agent 操作已应用。");
   }
 
   function undoAgentOperation() {
     const previous = agentSnapshots.at(-1);
     if (!previous) return;
-    setWorkflow(previous);
+    const restored = applyWorkspaceOps(
+      { workflow, worldbook },
+      [{ kind: "replace-workspace", workflow: previous.workflow, worldbook: previous.worldbook }],
+    );
+    setWorkflow(restored.workflow);
+    setWorldbook(restored.worldbook);
     setAgentSnapshots((current) => current.slice(0, -1));
-    setAgentMessages((current) => [...current, { id: `agent_message_${Date.now()}_undo`, role: "assistant", text: "已撤销上一组 Agent 操作。" }]);
+    setAgentMessages((current) => [
+      ...current,
+      {
+        id: `agent_message_${Date.now()}_undo`,
+        role: "assistant",
+        text: "已撤销上一组 Agent 操作。",
+      },
+    ]);
     setBanner("已撤销 Agent 操作。");
   }
 
@@ -1030,7 +1169,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   function clearAgentConversation() {
     setAgentMessages([]);
     setAgentPreview(null);
-    setAgentSnapshots([]);
+    // Keep undo stack: clearing chat must not drop strong undo snapshots.
     setBanner("已清空 Agent 对话。");
   }
 
@@ -2168,5 +2307,6 @@ function renderMiniPreview(node: WorkflowNode, previewTone: string) {
     </div>
   );
 }
+
 
 
