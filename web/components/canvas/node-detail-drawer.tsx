@@ -87,6 +87,9 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
   const upstreamContent = upstream.map((n) => ({ kind: n.kind, title: n.title, content: n.content }));
   const upstreamReadyCount = upstreamContent.filter((n) => n.content != null).length;
 
+  // Check for upstream director node with reference video
+  const upstreamDirector = upstream.find((n) => n.kind === "director" && n.directorReferenceVideo?.availableInSession);
+
   // Build mention items from all visible canvas nodes (for @ references in panels)
   const mentionItems: MentionItem[] = workflow.nodes
     .filter((n) => n.visible !== false && n.kind !== "start" && n.kind !== "end" && n.id !== node.id)
@@ -155,7 +158,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 
       {/* type-specific panel content */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {renderPanel(node, workflow, onContentChange, mentionItems)}
+        {renderPanel(node, workflow, onContentChange, mentionItems, upstreamContent)}
       </div>
     </div>
     </>
@@ -165,21 +168,30 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 /** Dispatch to the correct type-specific panel component. */
 function renderPanel(
   node: WorkflowNode,
-  _workflow: WorkflowDocument,
+  workflow: WorkflowDocument,
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void,
   mentionItems: MentionItem[],
+  upstreamContent: Array<{ kind: string; title: string; content?: NodeContent }>,
 ) {
   const handleChange = (content: NodeContent) => onContentChange(node.id, content);
+
+  // Check for upstream director node with reference video for video nodes
+  const upstream = workflow.edges
+    .filter((edge) => edge.target.nodeId === node.id)
+    .map((edge) => getWorkflowNode(workflow, edge.source.nodeId))
+    .filter((n): n is WorkflowNode => Boolean(n));
+
+  const upstreamDirector = upstream.find((n) => n.kind === "director" && n.directorReferenceVideo?.availableInSession);
 
   switch (node.kind) {
     case "text":
       return <TextPanel node={node} onContentChange={handleChange} />;
     case "script":
-      return <ScriptPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
+      return <ScriptPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} upstreamContent={upstreamContent} />;
     case "image":
       return <ImagePanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":
-      return <VideoPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
+      return <VideoPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} />;
     case "audio":
       return <AudioPanel node={node} onContentChange={handleChange} />;
     case "character":

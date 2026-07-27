@@ -178,7 +178,7 @@ const edgeKindMeta = {
   result: { stroke: "rgba(124,58,237,0.86)", badge: "border-violet-200 bg-violet-50 text-violet-700" },
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
 
-export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
+export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const cleanPrompt = launch.prompt;
   const launchBanner = useMemo(
     () => formatLaunchBanner(launch),
@@ -246,6 +246,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<Set<WorkflowNodeId>>(new Set());
   const [assetLibrary] = useState<AssetLibrary>(m1SeedAssetLibrary);
   const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
+  const [currentModel, setCurrentModel] = useState<string>("minimax-m3");
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const canvasZoomRef = useRef(1);
@@ -613,12 +614,22 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     const session = await studioAgentApi.openSession({
       workspaceId: seedWorkflow.projectId || "local-canvas",
       projectId: seedWorkflow.projectId,
-      modelId: "minimax-m3",
+      modelId: currentModel,
       title: seedWorkflow.title || "画布会话",
     });
     setStudioSessionId(session.id);
     void refreshSessions(seedWorkflow.projectId);
     return session.id;
+  }
+
+  async function handleSwitchModel(modelId: string) {
+    setCurrentModel(modelId);
+    // Reset session to force new session with new model
+    if (studioSessionId) {
+      setStudioSessionId(null);
+      setAgentMessages([]);
+      setAgentPreview(null);
+    }
   }
 
   async function refreshSessions(workspaceId: string) {
@@ -1104,6 +1115,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       height: persistedVideo.height,
       cameraPath: persistedVideo.cameraPath,
       availableInSession: true,
+      videoUrl: persistedVideo.url, // Add video URL for preview
     };
     setWorkflow((current) => {
       const downstreamVideoNodeIds = new Set(getDownstreamVideoNodeIds(current, nodeId));
@@ -1788,7 +1800,24 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                 </div>
               ) : null}
               <div className="min-h-0 flex-1">
-                <AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} mentionItems={agentMentionItems} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} sessions={agentSessions} onSelectSession={async (sid) => { setStudioSessionId(sid); const remote = await studioAgentApi.listMessages(sid); setAgentMessages(remote.map(m => ({ id: m.id, role: m.role === "assistant" ? "assistant" : "user", text: String((m.content as { text?: string })?.text || "") }))); }} />
+                <AgentPanel
+                  messages={agentMessages}
+                  preview={agentPreview}
+                  canUndo={agentSnapshots.length > 0}
+                  contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)}
+                  focusToken={agentFocusToken}
+                  mentionItems={agentMentionItems}
+                  onSubmit={handleAgentSubmit}
+                  onApply={applyAgentPreview}
+                  onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
+                  onClear={clearAgentConversation}
+                  onUndo={undoAgentOperation}
+                  sessions={agentSessions}
+                  onSelectSession={async (sid) => { setStudioSessionId(sid); const remote = await studioAgentApi.listMessages(sid); setAgentMessages(remote.map(m => ({ id: m.id, role: m.role === "assistant" ? "assistant" : "user", text: String((m.content as { text?: string })?.text || "") }))); }}
+                  models={modelCatalog}
+                  currentModel={currentModel}
+                  onSwitchModel={handleSwitchModel}
+                />
               </div>
             </div>
           )}

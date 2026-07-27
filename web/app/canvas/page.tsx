@@ -1,5 +1,5 @@
 import { RequireAuth } from "@/components/auth/require-auth";
-import { XyqCreateFlow } from "@/components/create/xyq-create-flow";
+import { CreateFlow } from "@/components/create/create-flow";
 import { parseCanvasLaunchParams } from "@/lib/zhiying/launch-params";
 
 export default async function CanvasPage({
@@ -17,7 +17,7 @@ export default async function CanvasPage({
   const launch = parseCanvasLaunchParams(params);
   return (
     <RequireAuth>
-      <XyqCreateFlow launch={launch} />
+      <CreateFlow launch={launch} />
     </RequireAuth>
   );
 }

@@ -1,8 +1,9 @@
 "use client";
 
-import { Check, CornerDownLeft, Plus, RefreshCw, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { Check, CornerDownLeft, Plus, RefreshCw, RotateCcw, Sparkles, Trash2, X, ChevronDown } from "lucide-react";
 import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 export type AgentMentionItem = { id: string; label: string; kind: string };
 
@@ -94,6 +95,9 @@ export function AgentPanel({
   mentionItems = [],
   sessions,
   onSelectSession,
+  models = [],
+  currentModel,
+  onSwitchModel,
 }: {
   messages: AgentMessage[];
   preview: AgentOperationPreview | null;
@@ -108,11 +112,15 @@ export function AgentPanel({
   mentionItems?: AgentMentionItem[];
   sessions?: Array<{ id: string; title: string; updatedAt: string; lastMessageAt?: string | null }>;
   onSelectSession?: (sessionId: string) => void;
+  models?: ModelCatalogItem[];
+  currentModel?: string;
+  onSwitchModel?: (modelId: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState("");
   const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
+  const [showModelDropdown, setShowModelDropdown] = useState(false);
   const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
   const mentionSuggestions = useMemo(() => {
     const query = mentionQuery?.toLowerCase() ?? "";
@@ -163,26 +171,63 @@ export function AgentPanel({
           </span>
           <span className="text-xs font-black text-[#f1f1f2]">新对话</span>
         </div>
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white"
-            onClick={onClear}
-            aria-label="清空对话"
-            title="清空对话"
-          >
-            <Trash2 className="size-3.5" />
-          </button>
-          <button
-            type="button"
-            className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white disabled:opacity-40"
-            onClick={onUndo}
-            disabled={!canUndo}
-            aria-label="撤销"
-            title="撤销"
-          >
-            <RotateCcw className="size-3.5" />
-          </button>
+        <div className="flex items-center gap-2">
+          {/* Model selector dropdown */}
+          {models.length > 0 && onSwitchModel ? (
+            <div className="relative">
+              <button
+                type="button"
+                className="flex items-center gap-1.5 rounded-md border border-[#303237] bg-[#202225] px-2.5 py-1.5 text-[10px] font-bold text-[#9ca0a8] hover:bg-[#25272b] hover:text-white"
+                onClick={() => setShowModelDropdown(!showModelDropdown)}
+              >
+                <span className="max-w-[120px] truncate">
+                  {models.find(m => m.id === currentModel)?.displayName || currentModel || "选择模型"}
+                </span>
+                <ChevronDown className="size-3" />
+              </button>
+              {showModelDropdown ? (
+                <div className="absolute right-0 top-full z-20 mt-1 w-48 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+                  {models.map((model) => (
+                    <button
+                      key={model.id}
+                      type="button"
+                      className={`flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-[#292c31] ${model.id === currentModel ? 'text-white' : 'text-[#d9dadd]'}`}
+                      onClick={() => {
+                        onSwitchModel(model.id);
+                        setShowModelDropdown(false);
+                      }}
+                    >
+                      <span className="truncate">{model.displayName}</span>
+                      {model.id === currentModel ? (
+                        <Check className="size-3 shrink-0 text-[#4ac994]" />
+                      ) : null}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white"
+              onClick={onClear}
+              aria-label="清空对话"
+              title="清空对话"
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+            <button
+              type="button"
+              className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white disabled:opacity-40"
+              onClick={onUndo}
+              disabled={!canUndo}
+              aria-label="撤销"
+              title="撤销"
+            >
+              <RotateCcw className="size-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 

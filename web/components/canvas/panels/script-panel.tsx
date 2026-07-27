@@ -9,6 +9,8 @@ export interface ScriptPanelProps {
   node: WorkflowNode;
   onContentChange: (content: NodeContent) => void;
   mentionItems?: MentionItem[];
+  /** Upstream node contents for auto-filling context (data flow feature) */
+  upstreamContent?: Array<{ kind: string; title: string; content?: NodeContent }>;
 }
 
 const SHOT_TYPES = ["特写", "近景", "中景", "全景", "远景"] as const;
@@ -22,19 +24,43 @@ const labelCls = "text-[10px] font-semibold text-[#9ca0a8]";
  * Script node panel: structured shot editor + AI generation button.
  * Every edit is emitted immediately (no debounce).
  */
-export function ScriptPanel({ node, onContentChange, mentionItems }: ScriptPanelProps) {
+export function ScriptPanel({ node, onContentChange, mentionItems, upstreamContent }: ScriptPanelProps) {
   const initialShots = node.content?.kind === "script" ? node.content.shots : [];
   const [shots, setShots] = useState<ScriptShot[]>(initialShots);
   const [contextInput, setContextInput] = useState("");
   const [refs, setRefs] = useState<NodeRef[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
+  const [autoFilledFrom, setAutoFilledFrom] = useState<Set<string>>(new Set());
 
   // Reset when the node changes (prevents cross-node data bleed)
   useEffect(() => {
     setShots(node.content?.kind === "script" ? node.content.shots : []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id]);
+
+  // Auto-fill context from upstream text nodes (data flow feature)
+  useEffect(() => {
+    if (!upstreamContent || upstreamContent.length === 0) return;
+
+    // Find text nodes with content that haven't been auto-filled yet
+    const textNodes = upstreamContent.filter(
+      (up) => up.kind === "text" && up.content?.kind === "text" && !autoFilledFrom.has(up.title)
+    );
+
+    if (textNodes.length === 0) return;
+
+    // Combine all upstream text content
+    const combinedText = textNodes
+      .map((up) => `【${up.title}】\n${(up.content as { kind: "text"; body: string }).body}`)
+      .join("\n\n");
+
+    if (combinedText.trim()) {
+      setContextInput(combinedText);
+      // Mark these nodes as auto-filled
+      setAutoFilledFrom(new Set([...autoFilledFrom, ...textNodes.map((n) => n.title)]));
+    }
+  }, [upstreamContent, autoFilledFrom]);
 
   const emitChange = useCallback(
     (next: ScriptShot[]) => {

@@ -55,6 +55,8 @@ export interface DirectorReferenceVideoMeta {
   height: number;
   cameraPath: Array<{ fov: number; position: number[]; target: number[] }>;
   availableInSession: boolean;
+  /** Blob URL for video preview (valid only during session) */
+  videoUrl?: string;
 }
 
 export interface WorkflowNode {
