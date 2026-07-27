@@ -6,6 +6,7 @@ import io.github.lnyocly.ai4j.platform.openai.audio.entity.TextToSpeech;
 import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.audio.api.TtsRequest;
 import io.github.lnyocly.zhiying.audio.api.TtsResponse;
+import io.github.lnyocly.zhiying.asset.application.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -31,15 +32,18 @@ public class AudioService {
     private final String apiKey;
     private final String defaultTtsModel;
     private final OpenAiAudioService audioService;
+    private final StorageService storageService;
 
     public AudioService(
             @Value("${zhiying.audio.base-url:${ZY_LLM_OPENAI_BASE_URL:}}") String baseUrl,
             @Value("${zhiying.audio.api-key:${ZY_LLM_OPENAI_API_KEY:}}") String apiKey,
-            @Value("${zhiying.audio.tts-model:tts-1}") String defaultTtsModel
+            @Value("${zhiying.audio.tts-model:tts-1}") String defaultTtsModel,
+            StorageService storageService
     ) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;
         this.defaultTtsModel = defaultTtsModel;
+        this.storageService = storageService;
         // ai4j requires a Configuration with a non-null OpenAiConfig to construct; the actual
         // baseUrl/apiKey are passed per-call, so the config fields can stay empty.
         Configuration config = new Configuration();
@@ -84,7 +88,16 @@ public class AudioService {
                 return null;
             }
             String audioBase64 = Base64.getEncoder().encodeToString(bytes);
-            return new TtsResponse(audioBase64, format, model, voice);
+            // Persist to permanent storage so the audio survives page refresh.
+            String audioRef = audioBase64;
+            try {
+                StorageService.StoredFile stored = storageService.storeFromBase64(
+                        "audio", "audio", audioBase64, "audio/mpeg");
+                audioRef = stored.storageUri();
+            } catch (Exception e) {
+                log.warn("audio storage failed, returning base64: {}", e.toString());
+            }
+            return new TtsResponse(audioRef, format, model, voice);
         } catch (Exception e) {
             log.error("TTS failed for model={} voice={}: {}", model, voice, e.toString());
             return null;

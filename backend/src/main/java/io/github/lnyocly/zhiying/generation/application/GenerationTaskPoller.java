@@ -4,6 +4,7 @@ import io.github.lnyocly.zhiying.generation.domain.GenerationCandidate;
 import io.github.lnyocly.zhiying.generation.domain.GenerationError;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTask;
 import io.github.lnyocly.zhiying.generation.domain.GenerationTaskStatus;
+import io.github.lnyocly.zhiying.asset.application.StorageService;
 import io.github.lnyocly.zhiying.billing.application.CreditService;
 import io.github.lnyocly.zhiying.billing.persistence.CreditLedgerMapper;
 import io.github.lnyocly.zhiying.billing.persistence.LedgerRow;
@@ -38,6 +39,7 @@ public class GenerationTaskPoller {
     private final FeatureFlagService featureFlags;
     private final CreditService creditService;
     private final CreditLedgerMapper creditLedgerMapper;
+    private final StorageService storageService;
 
     public GenerationTaskPoller(
             JdbcGenerationTaskRepository repository,
@@ -45,7 +47,8 @@ public class GenerationTaskPoller {
             GenerationProviderProperties properties,
             FeatureFlagService featureFlags,
             CreditService creditService,
-            CreditLedgerMapper creditLedgerMapper
+            CreditLedgerMapper creditLedgerMapper,
+            StorageService storageService
     ) {
         this.repository = repository;
         this.adapter = adapter;
@@ -53,6 +56,7 @@ public class GenerationTaskPoller {
         this.featureFlags = featureFlags;
         this.creditService = creditService;
         this.creditLedgerMapper = creditLedgerMapper;
+        this.storageService = storageService;
     }
 
     @Scheduled(fixedDelayString = "${zhiying.generation.poll.interval-ms:5000}")
@@ -101,6 +105,14 @@ public class GenerationTaskPoller {
         GenerationTaskStatus next = VideoGenerationAdapter.mapStatus(response.status());
         if (next == GenerationTaskStatus.SUCCEEDED) {
             String videoUrl = response.videoUrl();
+            // Persist the video to permanent storage so the provider's ~24h expiry does not matter.
+            try {
+                StorageService.StoredFile stored = storageService.storeFromUrl(task.projectId(), "video", videoUrl);
+                videoUrl = stored.storageUri();
+            } catch (Exception e) {
+                log.warn("video storage failed for {}: {}", task.taskId(), e.toString());
+                // Fallback: keep the original provider URL
+            }
             if (videoUrl == null || videoUrl.isBlank()) {
                 // Reported done without an asset: treat as failure, never as a delivered result.
                 fail(task, "generation_provider_error", "provider reported success without a video url");

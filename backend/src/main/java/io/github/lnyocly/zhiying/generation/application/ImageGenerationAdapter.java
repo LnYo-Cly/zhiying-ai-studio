@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lnyocly.zhiying.asset.application.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -39,6 +40,7 @@ public class ImageGenerationAdapter {
 
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
+    private final StorageService storageService;
 
     @Value("${zhiying.generation.providers.image.api-key:${ZY_GEN_IMAGE_API_KEY:}}")
     private String apiKey;
@@ -52,8 +54,9 @@ public class ImageGenerationAdapter {
     @Value("${zhiying.generation.providers.chatfire-image.base-url:https://api.chatfire.cn/}")
     private String chatfireBaseUrl;
 
-    public ImageGenerationAdapter(ObjectMapper objectMapper) {
+    public ImageGenerationAdapter(ObjectMapper objectMapper, StorageService storageService) {
         this.objectMapper = objectMapper;
+        this.storageService = storageService;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
@@ -101,7 +104,7 @@ public class ImageGenerationAdapter {
             throw new IllegalStateException("image provider HTTP " + response.statusCode() + ": " + brief(json));
         }
 
-        return parseImageUrls(json);
+        return parseImageUrls(json).stream().map(this::persistImage).toList();
     }
 
     /**
@@ -141,7 +144,39 @@ public class ImageGenerationAdapter {
         }
 
         List<String> urls = parseImageUrls(json);
-        return urls.get(0);
+        return persistImage(urls.get(0));
+    }
+
+    /**
+     * Persist a provider-returned image URL or data URI to permanent storage.
+     * Falls back to the original value if storage fails so generation is never blocked.
+     */
+    private String persistImage(String url) {
+        try {
+            if (url.startsWith("data:")) {
+                // data:image/png;base64,XXXX
+                int comma = url.indexOf(',');
+                if (comma > 0) {
+                    String header = url.substring(0, comma);
+                    String b64 = url.substring(comma + 1);
+                    String contentType = "image/png";
+                    int semi = header.indexOf(';');
+                    int slash = header.indexOf('/');
+                    if (slash > 0 && semi > slash) {
+                        contentType = header.substring(slash + 1, semi);
+                        contentType = "image/" + contentType;
+                    }
+                    StorageService.StoredFile stored = storageService.storeFromBase64("generated", "image", b64, contentType);
+                    return stored.storageUri();
+                }
+            } else {
+                StorageService.StoredFile stored = storageService.storeFromUrl("generated", "image", url);
+                return stored.storageUri();
+            }
+        } catch (Exception e) {
+            log.warn("image storage failed, returning original url: {}", e.toString());
+        }
+        return url;
     }
 
     /**

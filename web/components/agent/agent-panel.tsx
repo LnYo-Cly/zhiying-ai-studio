@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, CornerDownLeft, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { Check, CornerDownLeft, Plus, RefreshCw, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { type DragEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 
 export type AgentMentionItem = { id: string; label: string; kind: string };
@@ -11,6 +11,74 @@ const agentSuggestions = [
   { label: "接入 3D 导演台", prompt: "把当前场景接入 3D 导演台" },
   { label: "生成视频候选", prompt: "生成视频候选" },
 ] as const;
+
+const CAPABILITY_CARDS = [
+  { icon: "🎬", title: "分镜脚本", desc: "把剧情拆成镜头" },
+  { icon: "🖼️", title: "图片生成", desc: "文生图 / 图生图" },
+  { icon: "🎥", title: "视频生成", desc: "Seedance / Kling" },
+  { icon: "🎵", title: "语音合成", desc: "TTS 配音" },
+  { icon: "💡", title: "创意建议", desc: "剧情和风格" },
+] as const;
+
+const TOOL_PRESETS = [
+  { id: "director", icon: "🎬", label: "导演台", prompt: "帮我规划这个场景的镜头和运镜" },
+  { id: "img-reverse", icon: "🖼️", label: "图片反推", prompt: "请描述当前选中图片的提示词，帮助我理解它的构成" },
+  { id: "tts", icon: "🎵", label: "配音", prompt: "帮我给当前场景的台词生成配音" },
+  { id: "storyboard", icon: "📝", label: "分镜", prompt: "请帮我把剧情拆成分镜脚本" },
+] as const;
+
+/** Render inline markdown: **bold**, `code` */
+function renderInline(text: string): ReactNode {
+  const parts = text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g);
+  return parts.map((part, i) => {
+    if (part.startsWith("**") && part.endsWith("**")) {
+      return (
+        <strong key={i} className="font-bold text-[#f1f1f2]">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    if (part.startsWith("`") && part.endsWith("`")) {
+      return (
+        <code key={i} className="rounded bg-[#303237] px-1 py-0.5 text-[10px] text-[#e0e1e4]">
+          {part.slice(1, -1)}
+        </code>
+      );
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
+/** Lightweight markdown renderer: **bold**, `code`, - lists, \n → <br/> */
+function renderRichText(text: string): ReactNode {
+  const lines = text.split("\n");
+  const result: ReactNode[] = [];
+  let listItems: ReactNode[] = [];
+  let listKey = 0;
+
+  const flushList = () => {
+    if (listItems.length === 0) return;
+    result.push(
+      <ul key={`ul-${listKey++}`} className="ml-3 list-disc space-y-0.5">
+        {listItems}
+      </ul>,
+    );
+    listItems = [];
+  };
+
+  lines.forEach((line, idx) => {
+    if (line.trimStart().startsWith("- ")) {
+      listItems.push(<li key={`li-${idx}`}>{renderInline(line.trimStart().slice(2))}</li>);
+    } else {
+      flushList();
+      result.push(<span key={`ln-${idx}`}>{renderInline(line)}</span>);
+      if (idx < lines.length - 1) result.push(<br key={`br-${idx}`} />);
+    }
+  });
+  flushList();
+
+  return <>{result}</>;
+}
 
 export function AgentPanel({
   messages,
@@ -46,6 +114,13 @@ export function AgentPanel({
     if (mentionQuery === null) return [];
     return mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
   }, [mentionItems, mentionQuery]);
+
+  const lastUserMessage = useMemo(() => {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "user") return messages[i];
+    }
+    return null;
+  }, [messages]);
 
   useEffect(() => {
     if (focusToken) inputRef.current?.focus();
@@ -107,30 +182,51 @@ export function AgentPanel({
       </div>
 
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
-        <div className="space-y-3 py-3">
-          {messages.length === 0 ? (
-            <div className="py-8">
-              <div className="text-center text-xs leading-5 text-[#777c85]">
-                描述你要调整的画布动作。
-                <br />
-                Agent 会先给出预览。
-              </div>
-              <div className="mt-5 grid gap-2">
-                {agentSuggestions.map((item) => (
-                  <button
-                    key={item.label}
-                    type="button"
-                    className="flex items-center justify-between rounded-lg border border-[#303237] bg-[#202225] px-3 py-2 text-left text-xs font-bold text-[#c7cad0] transition hover:border-[#555a63] hover:bg-[#272a2e] hover:text-white"
-                    onClick={() => onSubmit(item.prompt)}
-                  >
-                    <span>{item.label}</span>
-                    <span className="text-[#777c85]">↗</span>
-                  </button>
-                ))}
-              </div>
+        {/* Tool presets bar — always visible */}
+        <div className="flex gap-2 overflow-x-auto pb-3 pt-1">
+          {TOOL_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="shrink-0 rounded-md border border-[#303237] bg-[#202225] px-2.5 py-1 text-[10px] font-bold text-[#9ca0a8] hover:bg-[#2a2c30]"
+              onClick={() => onSubmit(preset.prompt)}
+            >
+              {preset.icon} {preset.label}
+            </button>
+          ))}
+        </div>
+
+        {messages.length === 0 ? (
+          <div className="py-4">
+            <div className="mb-4 text-center text-sm font-bold text-[#c7cad0]">
+              ✨ 我能帮你做什么？
             </div>
-          ) : (
-            messages.map((message) => (
+            <div className="grid grid-cols-3 gap-2">
+              {CAPABILITY_CARDS.map((card) => (
+                <div key={card.title} className="rounded-lg border border-[#303237] bg-[#202225] p-3">
+                  <div className="text-lg">{card.icon}</div>
+                  <div className="mt-1 text-xs font-bold text-[#c7cad0]">{card.title}</div>
+                  <div className="mt-0.5 text-[10px] text-[#777c85]">{card.desc}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-5 grid gap-2">
+              {agentSuggestions.map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  className="flex items-center justify-between rounded-lg border border-[#303237] bg-[#202225] px-3 py-2 text-left text-xs font-bold text-[#c7cad0] transition hover:border-[#555a63] hover:bg-[#272a2e] hover:text-white"
+                  onClick={() => onSubmit(item.prompt)}
+                >
+                  <span>{item.label}</span>
+                  <span className="text-[#777c85]">↗</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3 py-3">
+            {messages.map((message) => (
               <div key={message.id} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                 <div
                   className={`max-w-[92%] px-2.5 py-2 text-xs leading-5 ${
@@ -139,12 +235,12 @@ export function AgentPanel({
                       : "rounded-[12px] rounded-bl-sm border border-[#303237] bg-[#202225] text-[#c9ccd2]"
                   }`}
                 >
-                  {message.text}
+                  {message.role === "assistant" ? renderRichText(message.text) : message.text}
                 </div>
               </div>
-            ))
-          )}
-        </div>
+            ))}
+          </div>
+        )}
 
         {preview ? (
           <div
@@ -226,6 +322,27 @@ export function AgentPanel({
           </div>
         ) : null}
         <div className="flex items-center gap-2 rounded-lg border border-[#3b3e44] bg-[#202225] px-2.5 py-2 focus-within:border-[#858a93]">
+          <button
+            type="button"
+            className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white"
+            onClick={() => onSubmit("帮我分析当前画布状态")}
+            aria-label="分析画布"
+            title="分析画布"
+          >
+            <Plus className="size-3.5" />
+          </button>
+          <button
+            type="button"
+            className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white disabled:opacity-40"
+            onClick={() => {
+              if (lastUserMessage) onSubmit(lastUserMessage.text);
+            }}
+            disabled={!lastUserMessage}
+            aria-label="重新发送上一条"
+            title="重新发送上一条"
+          >
+            <RefreshCw className="size-3.5" />
+          </button>
           <div className="relative min-w-0 flex-1">
           <input
             ref={inputRef}
