@@ -3,10 +3,12 @@
 import { useState, useCallback, useEffect } from "react";
 import type { WorkflowNode, NodeContent, ScriptShot } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
+import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
 
 export interface ScriptPanelProps {
   node: WorkflowNode;
   onContentChange: (content: NodeContent) => void;
+  mentionItems?: MentionItem[];
 }
 
 const SHOT_TYPES = ["特写", "近景", "中景", "全景", "远景"] as const;
@@ -20,10 +22,11 @@ const labelCls = "text-[10px] font-semibold text-[#9ca0a8]";
  * Script node panel: structured shot editor + AI generation button.
  * Every edit is emitted immediately (no debounce).
  */
-export function ScriptPanel({ node, onContentChange }: ScriptPanelProps) {
+export function ScriptPanel({ node, onContentChange, mentionItems }: ScriptPanelProps) {
   const initialShots = node.content?.kind === "script" ? node.content.shots : [];
   const [shots, setShots] = useState<ScriptShot[]>(initialShots);
   const [contextInput, setContextInput] = useState("");
+  const [refs, setRefs] = useState<NodeRef[]>([]);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
 
@@ -206,11 +209,12 @@ export function ScriptPanel({ node, onContentChange }: ScriptPanelProps) {
 
       {/* AI generation area */}
       <div className="mt-3 shrink-0 space-y-2">
-        <textarea
-          className={`${fieldCls} min-h-[48px] resize-y`}
-          placeholder="请输入剧情方向，例如：都市女孩雨夜天台与好友告别的场景…"
+        <MentionInput
           value={contextInput}
-          onChange={(e) => setContextInput(e.target.value)}
+          onChange={(text, newRefs) => { setContextInput(text); setRefs(newRefs); }}
+          items={mentionItems ?? []}
+          refs={refs}
+          placeholder="请输入剧情方向，例如：都市女孩雨夜天台与好友告别的场景… 输入 @ 引用画布节点"
           rows={2}
         />
         {aiError ? (

@@ -12,6 +12,11 @@ import io.github.lnyocly.zhiying.generation.domain.GenerationTaskStatus;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
 /**
  * Video generation through ai4j's built-in {@code OpenAiVideoService}, which sends
  * multipart/form-data to the OpenAI-style {@code /v1/videos} endpoint — the correct
@@ -51,6 +56,14 @@ public class VideoGenerationAdapter {
                 && chatfireBaseUrl != null && !chatfireBaseUrl.isBlank();
     }
 
+    /**
+     * Check if the adapter supports image-to-video references.
+     * Seedance models support first_frame, last_frame, and input_reference.
+     */
+    public boolean supportsImageToVideo() {
+        return true;  // Chatfire Seedance supports all reference types
+    }
+
     /** Submit and return the provider-side task id. */
     public String submit(GenerationTask task) throws Exception {
         JsonNode shot = readShot(task);
@@ -64,6 +77,8 @@ public class VideoGenerationAdapter {
         if (shot.hasNonNull("aspectRatio")) {
             request.setSize(shot.get("aspectRatio").asText());
         }
+
+        applyReferenceImages(task, request);
 
         VideoResponse response = videoService.create(chatfireBaseUrl, chatfireApiKey, request);
         if (response == null || response.getId() == null || response.getId().isBlank()) {
@@ -88,6 +103,44 @@ public class VideoGenerationAdapter {
             case "queued", "pending" -> GenerationTaskStatus.SUBMITTED;
             default -> GenerationTaskStatus.RUNNING;
         };
+    }
+
+    /**
+     * Read {@code referencePackage.references} from the task payload and populate
+     * {@code VideoCreateRequest.extraFields} with platform-specific keys:
+     * {@code first_frame_image}, {@code last_frame_image}, and {@code input_reference}
+     * (a list of URLs). When the payload has no references, the request is unchanged
+     * and the existing text-to-video flow proceeds normally.
+     */
+    @SuppressWarnings("unchecked")
+    private void applyReferenceImages(GenerationTask task, VideoCreateRequest request) throws Exception {
+        String payload = task.requestPayloadJson();
+        if (payload == null || payload.isBlank()) {
+            return;
+        }
+        JsonNode refs = objectMapper.readTree(payload).path("referencePackage").path("references");
+        if (!refs.isArray()) {
+            return;
+        }
+        Map<String, Object> extra = new HashMap<>();
+        for (JsonNode ref : refs) {
+            String type = ref.path("refType").asText("");
+            String url = ref.path("url").asText("");
+            if (url.isBlank()) {
+                continue;
+            }
+            switch (type) {
+                case "first_frame" -> extra.put("first_frame_image", url);
+                case "last_frame" -> extra.put("last_frame_image", url);
+                default -> {
+                    List<String> list = (List<String>) extra.computeIfAbsent("input_reference", k -> new ArrayList<>());
+                    list.add(url);
+                }
+            }
+        }
+        if (!extra.isEmpty()) {
+            request.setExtraFields(extra);
+        }
     }
 
     private JsonNode readShot(GenerationTask task) throws Exception {

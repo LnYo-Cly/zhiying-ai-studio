@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
+import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
 
 export interface VideoPanelProps {
   node: WorkflowNode;
   onContentChange: (content: NodeContent) => void;
+  mentionItems?: MentionItem[];
 }
 
 const VIDEO_MODELS = [
@@ -18,13 +20,14 @@ const RATIOS = ["16:9", "9:16", "1:1"] as const;
 const inputClass =
   "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 
-export function VideoPanel({ node, onContentChange }: VideoPanelProps) {
+export function VideoPanel({ node, onContentChange, mentionItems }: VideoPanelProps) {
   const videoContent =
     node.content?.kind === "video" ? node.content : undefined;
 
   // prompt is intentionally local-only — the M1 generate button is a
   // placeholder (alert) and never persists content.
   const [prompt, setPrompt] = useState("");
+  const [refs, setRefs] = useState<NodeRef[]>([]);
   const [model, setModel] = useState<string>(VIDEO_MODELS[0].value);
   const [duration, setDuration] = useState<string>(DURATIONS[0]);
   const [ratio, setRatio] = useState<string>(RATIOS[0]);
@@ -53,11 +56,12 @@ export function VideoPanel({ node, onContentChange }: VideoPanelProps) {
       {/* prompt */}
       <div className="flex flex-col gap-1.5">
         <label className="text-[11px] font-semibold text-[#9ca0a8]">提示词</label>
-        <textarea
-          className={`${inputClass} min-h-[72px] resize-y px-2.5 py-2`}
-          placeholder="描述你想生成的视频画面…"
+        <MentionInput
           value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
+          onChange={(text, newRefs) => { setPrompt(text); setRefs(newRefs); }}
+          items={mentionItems ?? []}
+          refs={refs}
+          placeholder="描述你想生成的视频画面… 输入 @ 引用画布节点"
         />
       </div>
 

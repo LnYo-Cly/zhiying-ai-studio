@@ -15,6 +15,7 @@ import { VideoPanel } from "@/components/canvas/panels/video-panel";
 import { AudioPanel } from "@/components/canvas/panels/audio-panel";
 import { CharacterPanel } from "@/components/canvas/panels/character-panel";
 import { ScenePanel } from "@/components/canvas/panels/scene-panel";
+import type { MentionItem } from "@/components/canvas/mention-input";
 
 /**
  * Bottom drawer that opens when a node is double-clicked.
@@ -86,6 +87,16 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
   const upstreamContent = upstream.map((n) => ({ kind: n.kind, title: n.title, content: n.content }));
   const upstreamReadyCount = upstreamContent.filter((n) => n.content != null).length;
 
+  // Build mention items from all visible canvas nodes (for @ references in panels)
+  const mentionItems: MentionItem[] = workflow.nodes
+    .filter((n) => n.visible !== false && n.kind !== "start" && n.kind !== "end" && n.id !== node.id)
+    .map((n) => ({
+      id: n.id,
+      label: n.title,
+      kind: n.kind,
+      thumbnail: n.content?.kind === "image" ? (n.content.url ?? n.content.base64) : undefined,
+    }));
+
   return (
     <>
     <style>{`
@@ -144,7 +155,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 
       {/* type-specific panel content */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {renderPanel(node, workflow, onContentChange)}
+        {renderPanel(node, workflow, onContentChange, mentionItems)}
       </div>
     </div>
     </>
@@ -156,19 +167,19 @@ function renderPanel(
   node: WorkflowNode,
   _workflow: WorkflowDocument,
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void,
+  mentionItems: MentionItem[],
 ) {
-  // Panels take (content: NodeContent) => void; bind nodeId here.
   const handleChange = (content: NodeContent) => onContentChange(node.id, content);
 
   switch (node.kind) {
     case "text":
       return <TextPanel node={node} onContentChange={handleChange} />;
     case "script":
-      return <ScriptPanel node={node} onContentChange={handleChange} />;
+      return <ScriptPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "image":
-      return <ImagePanel node={node} onContentChange={handleChange} />;
+      return <ImagePanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":
-      return <VideoPanel node={node} onContentChange={handleChange} />;
+      return <VideoPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "audio":
       return <AudioPanel node={node} onContentChange={handleChange} />;
     case "character":

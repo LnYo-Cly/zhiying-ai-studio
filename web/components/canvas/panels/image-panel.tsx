@@ -3,10 +3,12 @@
 import { useRef, useState } from "react";
 import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
+import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
 
 export interface ImagePanelProps {
   node: WorkflowNode;
   onContentChange: (content: NodeContent) => void;
+  mentionItems?: MentionItem[];
 }
 
 const IMAGE_MODELS = [
@@ -29,11 +31,12 @@ const TOOLBAR_ACTIONS: ReadonlyArray<{ key: ToolbarKey; label: string; busyLabel
 const inputClass =
   "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 
-export function ImagePanel({ node, onContentChange }: ImagePanelProps) {
+export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelProps) {
   const imageContent =
     node.content?.kind === "image" ? node.content : undefined;
 
   const [prompt, setPrompt] = useState(imageContent?.prompt ?? "");
+  const [refs, setRefs] = useState<NodeRef[]>([]);
   const [model, setModel] = useState<string>(
     imageContent?.model ?? IMAGE_MODELS[0].value,
   );
@@ -213,11 +216,12 @@ export function ImagePanel({ node, onContentChange }: ImagePanelProps) {
       {/* prompt */}
       <div className="flex flex-col gap-1.5">
         <label className="text-[11px] font-semibold text-[#9ca0a8]">提示词</label>
-        <textarea
-          className={`${inputClass} min-h-[72px] resize-y px-2.5 py-2`}
-          placeholder="描述你想生成的画面…"
+        <MentionInput
           value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
+          onChange={(text, newRefs) => { setPrompt(text); setRefs(newRefs); }}
+          items={mentionItems ?? []}
+          refs={refs}
+          placeholder="描述你想生成的画面… 输入 @ 引用画布节点"
         />
       </div>
 
