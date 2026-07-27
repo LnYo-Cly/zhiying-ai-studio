@@ -61,6 +61,7 @@ import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-pane
 import { createAgentPreview, operationsFromGenerationIntents, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperation, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentAssistantContent, AgentGenerationTask, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
+import { CanvasContextMenu, type ContextMenuItem } from "@/components/canvas/canvas-context-menu";
 import type { NodeContent } from "@/lib/zhiying/workflow-model";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
@@ -230,6 +231,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
   const [agentSnapshots, setAgentSnapshots] = useState<WorkspaceSnapshot[]>([]);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
   const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
 
   function handleNodeContentChange(nodeId: WorkflowNodeId, content: NodeContent) {
@@ -1311,6 +1313,34 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     clearWorkspaceSelection();
   }
 
+  function handleCanvasContextMenu(event: React.MouseEvent<HTMLElement>) {
+    event.preventDefault();
+    const nodeEl = (event.target as HTMLElement).closest("[data-node-card]");
+    const nodeId = nodeEl?.getAttribute("data-node-id") as WorkflowNodeId | null;
+    setContextMenu({ x: event.clientX, y: event.clientY, nodeId });
+  }
+
+  function handleContextAction(action: string, nodeId: WorkflowNodeId | null) {
+    switch (action) {
+      case "fit": fitCanvas(); break;
+      case "clear": clearCanvas(); break;
+      case "duplicate":
+        if (nodeId) { const node = getWorkflowNode(workflow, nodeId); if (node) duplicateNode(nodeId); }
+        break;
+      case "delete":
+        if (nodeId) {
+          const next = removeWorkflowNode(workflow, nodeId);
+          setWorkflow(next);
+          if (selectedNodeId === nodeId) setSelectedNodeId(findFallbackSelectedNodeId(next, nodeId));
+          if (detailNodeId === nodeId) setDetailNodeId(null);
+        }
+        break;
+      case "expand":
+        if (nodeId) { setSelectedNodeId(nodeId); setDetailNodeId(nodeId); }
+        break;
+    }
+  }
+
   function handleCanvasDoubleClick(event: React.MouseEvent<HTMLElement>) {
     if (!isBlankCanvasEvent(event)) return;
 
@@ -1720,10 +1750,10 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
             <div className="absolute inset-0">
               <div ref={canvasViewportRef} className="absolute inset-0 cursor-grab overflow-auto overscroll-contain bg-[#111214] active:cursor-grabbing" data-canvas-viewport onPointerDown={startCanvasPan} onDragOver={(event) => event.preventDefault()} onDrop={handleCanvasDrop}>
                 <div className="relative shrink-0" style={{ width: CANVAS_WORLD_WIDTH * canvasZoom, height: CANVAS_WORLD_HEIGHT * canvasZoom }}>
-                  <div ref={canvasRootRef} className="relative shrink-0 touch-manipulation bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.04),transparent_42%),radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:auto,22px_22px]" style={{ width: CANVAS_WORLD_WIDTH, height: CANVAS_WORLD_HEIGHT, transform: `scale(${canvasZoom})`, transformOrigin: "0 0" }} data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick}>
+                  <div ref={canvasRootRef} className="relative shrink-0 touch-manipulation bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.04),transparent_42%),radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:auto,22px_22px]" style={{ width: CANVAS_WORLD_WIDTH, height: CANVAS_WORLD_HEIGHT, transform: `scale(${canvasZoom})`, transformOrigin: "0 0" }} data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick} onContextMenu={handleCanvasContextMenu}>
                     <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} /></svg>
                     {connectionPreview ? <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">{(() => { const node = getWorkflowNode(workflow, connectionPreview.nodeId); if (!node) return null; const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview); return <><path d={path} className="fill-none stroke-violet-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={connectionPreview.x} cy={connectionPreview.y} r="3.5" fill="rgba(167,139,250,0.95)" /></>; })()}</svg> : null}
-                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} onSelect={() => selectNode(node.id)} onFocusAgent={() => { setSelectedNodeId(node.id); setDetailNodeId(node.id); }} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
+                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} hasUpstream={workflow.edges.some((e) => e.target.nodeId === node.id)} onSelect={() => selectNode(node.id)} onFocusAgent={() => { setSelectedNodeId(node.id); setDetailNodeId(node.id); }} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
                     {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorNodeId ? getNodeTitle(workflow, menuAnchorNodeId) : null} position={menuPosition} zoom={canvasZoom} onClose={() => setMenuOpen(false)} onPick={insertNode} /> : null}
                   </div>
                 </div>
@@ -1750,6 +1780,24 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                   onClose={() => setDetailNodeId(null)}
                   onContentChange={handleNodeContentChange}
                   onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
+                />
+              ) : null}
+              {contextMenu ? (
+                <CanvasContextMenu
+                  x={contextMenu.x}
+                  y={contextMenu.y}
+                  items={contextMenu.nodeId ? [
+                    { id: "expand", label: "展开面板", icon: " expand" },
+                    { id: "duplicate", label: "复制节点", icon: " 📋" },
+                    { id: "sep1", label: "", separator: true },
+                    { id: "delete", label: "删除节点", icon: " 🗑", destructive: true },
+                  ] : [
+                    { id: "fit", label: "适配画布", icon: " 🔍" },
+                    { id: "sep1", label: "", separator: true },
+                    { id: "clear", label: "清空画布", icon: " 🗑", destructive: true },
+                  ]}
+                  onSelect={(action) => handleContextAction(action, contextMenu.nodeId)}
+                  onClose={() => setContextMenu(null)}
                 />
               ) : null}
             </div>
@@ -1958,6 +2006,7 @@ function WorkflowNodeCard({
   connectionDraft,
   inputConnectable,
   outputConnectable,
+  hasUpstream,
   onSelect,
   onFocusAgent,
   onOpenAdd,
@@ -1972,6 +2021,7 @@ function WorkflowNodeCard({
   connectionDraft: ConnectionDraft | null;
   inputConnectable: boolean;
   outputConnectable: boolean;
+  hasUpstream: boolean;
   onSelect: () => void;
   onFocusAgent: () => void;
   onOpenAdd: () => void;
@@ -1996,6 +2046,7 @@ function WorkflowNodeCard({
       className={`absolute flex select-none flex-col overflow-visible rounded-[10px] border p-2 text-left shadow-[0_10px_24px_rgba(0,0,0,0.24)] backdrop-blur-sm transition duration-150 hover:border-[#4a4d54] ${shellState}`}
       style={{ left: node.box.x, top: node.box.y, width: node.box.width, height: node.box.height }}
       data-node-card
+      data-node-id={node.id}
       role="button"
       tabIndex={0}
       aria-pressed={selected}
@@ -2017,6 +2068,8 @@ function WorkflowNodeCard({
             <meta.icon className="size-3 text-white" />
           </span>
           <div className="truncate text-xs font-semibold leading-4 text-[#e4e5e7]">{node.title}</div>
+          {node.content ? <span className="shrink-0 text-[10px] text-[#7dd3fc]" title="已有内容">✓</span> : null}
+          {hasUpstream ? <span className="size-1.5 shrink-0 rounded-full bg-[#4ac994]" title="已连接输入" /> : null}
         </div>
         <button
           type="button"

@@ -78,9 +78,11 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
     .filter((n): n is WorkflowNode => Boolean(n));
 
   return (
+    <>
+    <style>{`@keyframes drawer-slide-up { from { transform: translateY(100%); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }`}</style>
     <div
-      className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-[#2a2c30] bg-[#1a1b1e] shadow-[0_-8px_30px_rgba(0,0,0,0.35)]"
-      style={{ height }}
+      className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-[#2a2c30] bg-[#1a1b1e] shadow-[0_-8px_30px_rgba(0,0,0,0.35)] max-md:inset-0 max-md:rounded-none"
+      style={{ height, animation: "drawer-slide-up 0.25s ease-out" }}
     >
       {/* resize handle */}
       <div
@@ -130,6 +132,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
         {renderPanel(node, workflow, onContentChange)}
       </div>
     </div>
+    </>
   );
 }
 
