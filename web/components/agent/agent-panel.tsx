@@ -92,6 +92,8 @@ export function AgentPanel({
   contextTitle,
   focusToken,
   mentionItems = [],
+  sessions,
+  onSelectSession,
 }: {
   messages: AgentMessage[];
   preview: AgentOperationPreview | null;
@@ -104,9 +106,12 @@ export function AgentPanel({
   contextTitle?: string | null;
   focusToken?: number;
   mentionItems?: AgentMentionItem[];
+  sessions?: Array<{ id: string; title: string; updatedAt: string; lastMessageAt?: string | null }>;
+  onSelectSession?: (sessionId: string) => void;
 }) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState("");
+  const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
   const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
   const mentionSuggestions = useMemo(() => {
@@ -181,6 +186,27 @@ export function AgentPanel({
         </div>
       </div>
 
+      <div className="flex shrink-0 border-b border-[#2a2c30]">
+        <button className={tab === "chat" ? "flex-1 border-b-2 border-white py-2 text-xs font-black text-white" : "flex-1 border-b-2 border-transparent py-2 text-xs font-bold text-[#777c85]"} onClick={() => setTab("chat")}>对话</button>
+        <button className={tab === "history" ? "flex-1 border-b-2 border-white py-2 text-xs font-black text-white" : "flex-1 border-b-2 border-transparent py-2 text-xs font-bold text-[#777c85]"} onClick={() => setTab("history")}>历史</button>
+      </div>
+
+      {tab === "history" ? (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          {(sessions ?? []).length === 0 ? (
+            <div className="p-4 text-center text-xs text-[#777c85]">暂无历史会话</div>
+          ) : (
+            sessions!.map((s) => (
+              <button key={s.id} className="flex w-full flex-col gap-0.5 border-b border-[#2a2c30] px-3 py-2.5 text-left transition hover:bg-[#25272b]" onClick={() => { onSelectSession?.(s.id); setTab("chat"); }}>
+                <span className="truncate text-xs font-bold text-[#d9dadd]">{s.title}</span>
+                <span className="text-[10px] text-[#6b7079]">{new Date(s.updatedAt).toLocaleString("zh-CN")}</span>
+              </button>
+            ))
+          )}
+        </div>
+      ) : null}
+
+      {tab === "chat" ? (
       <div className="min-h-0 flex-1 overflow-auto px-4 py-3">
         {/* Tool presets bar — always visible */}
         <div className="flex gap-2 overflow-x-auto pb-3 pt-1">
@@ -299,6 +325,7 @@ export function AgentPanel({
           </div>
         ) : null}
       </div>
+      ) : null}
 
       <form
         className="shrink-0 border-t border-[#2a2c30] p-4"

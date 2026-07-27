@@ -230,6 +230,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [agentBusy, setAgentBusy] = useState(false);
   const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
   const [agentSnapshots, setAgentSnapshots] = useState<WorkspaceSnapshot[]>([]);
+  const [agentSessions, setAgentSessions] = useState<Array<{ id: string; title: string; updatedAt: string; lastMessageAt?: string | null }>>([]);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
   const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
@@ -616,7 +617,15 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       title: seedWorkflow.title || "画布会话",
     });
     setStudioSessionId(session.id);
+    void refreshSessions(seedWorkflow.projectId);
     return session.id;
+  }
+
+  async function refreshSessions(workspaceId: string) {
+    try {
+      const list = await studioAgentApi.listSessions(workspaceId);
+      setAgentSessions(list);
+    } catch { /* silent */ }
   }
 
   async function handleAgentSubmit(text: string) {
@@ -995,13 +1004,29 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setBanner("已返回画布。");
   }
 
-  function receiveDirectorDeskCaptures(nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) {
+  async function receiveDirectorDeskCaptures(nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) {
     if (captures.length === 0) return;
 
-    const captureAssets = captures.map((capture) => capture.dataUrl);
-    const captureFiles = captures.map((capture) => capture.fileName);
+    // Upload each capture to RustFS, replacing dataUrl with a permanent URL when possible.
+    const persistedCaptures = await Promise.all(
+      captures.map(async (capture) => {
+        try {
+          const res = await fetch("/api/v1/storage/upload-base64", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ base64: capture.dataUrl, contentType: "image/png", kind: "director-capture" }),
+          });
+          const data = await res.json();
+          if (data.ok) return { ...capture, dataUrl: data.url };
+        } catch { /* fall back to original dataUrl */ }
+        return capture;
+      }),
+    );
 
-    setDirectorDesk((current) => (current ? { ...current, captures } : current));
+    const captureAssets = persistedCaptures.map((capture) => capture.dataUrl);
+    const captureFiles = persistedCaptures.map((capture) => capture.fileName);
+
+    setDirectorDesk((current) => (current ? { ...current, captures: persistedCaptures } : current));
     setWorkflow((current) => {
       const downstreamVideoNodeIds = new Set(getDownstreamVideoNodeIds(current, nodeId));
       const directorTitle = getNodeTitle(current, nodeId);
@@ -1015,17 +1040,17 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
               ...node,
               status: "success",
               metrics: [
-                { label: "参考帧", value: String(captures.length) },
+                { label: "参考帧", value: String(persistedCaptures.length) },
                 { label: "工程", value: "已连接" },
               ],
               preview: {
                 ...node.preview,
                 assets: captureAssets,
-                caption: `${captures.length} 张 3D 参考帧`,
+                caption: `${persistedCaptures.length} 张 3D 参考帧`,
               },
               config: {
                 ...node.config,
-                captureCount: captures.length,
+                captureCount: persistedCaptures.length,
                 lastCaptureFile: captureFiles[0] ?? "director-desk-capture.png",
                 referenceFrames: captureFiles,
                 outputTarget: getDirectorOutputTargetTitle(current, nodeId),
@@ -1038,17 +1063,17 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
               ...node,
               status: node.status === "generating" ? node.status : "active",
               metrics: [
-                { label: "3D参考", value: String(captures.length) },
+                { label: "3D参考", value: String(persistedCaptures.length) },
                 ...node.metrics.filter((metric) => metric.label !== "3D参考").slice(0, 1),
               ],
               preview: {
                 ...node.preview,
                 assets: captureAssets,
-                caption: `${captures.length} 张 3D 参考帧已接入`,
+                caption: `${persistedCaptures.length} 张 3D 参考帧已接入`,
               },
               config: {
                 ...node.config,
-                directorReferenceCount: captures.length,
+                directorReferenceCount: persistedCaptures.length,
                 directorReferenceFrames: captureFiles,
                 directorReferenceSource: directorTitle,
               },
@@ -1059,24 +1084,25 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
         }),
       };
     });
-    setBanner(`已从 3D 导演台接收 ${captures.length} 张参考图，并同步到下游视频节点。`);
+    setBanner(`已从 3D 导演台接收 ${persistedCaptures.length} 张参考图，并同步到下游视频节点。`);
   }
 
-  function receiveDirectorDeskReferenceVideo(nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo) {
+  async function receiveDirectorDeskReferenceVideo(nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo) {
+    const persistedVideo = await persistReferenceVideo(video);
     const previousUrl = directorVideoUrlsRef.current.get(nodeId);
     if (previousUrl) URL.revokeObjectURL(previousUrl);
-    directorVideoUrlsRef.current.set(nodeId, video.url);
+    directorVideoUrlsRef.current.set(nodeId, persistedVideo.url);
     setDirectorDesk((current) => {
-      return current ? { ...current, referenceVideo: video } : current;
+      return current ? { ...current, referenceVideo: persistedVideo } : current;
     });
     const metadata: DirectorReferenceVideoMeta = {
-      fileName: video.fileName,
-      mimeType: video.mimeType,
-      durationMs: video.durationMs,
-      fps: video.fps,
-      width: video.width,
-      height: video.height,
-      cameraPath: video.cameraPath,
+      fileName: persistedVideo.fileName,
+      mimeType: persistedVideo.mimeType,
+      durationMs: persistedVideo.durationMs,
+      fps: persistedVideo.fps,
+      width: persistedVideo.width,
+      height: persistedVideo.height,
+      cameraPath: persistedVideo.cameraPath,
       availableInSession: true,
     };
     setWorkflow((current) => {
@@ -1103,7 +1129,27 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
         }),
       };
     });
-    setBanner(`已接收 ${Math.round(video.durationMs / 100) / 10}s 3D 运镜参考，已通过连线供下游视频节点使用。`);
+    setBanner(`已接收 ${Math.round(persistedVideo.durationMs / 100) / 10}s 3D 运镜参考，已通过连线供下游视频节点使用。`);
+  }
+
+  async function persistReferenceVideo(video: DirectorDeskReferenceVideo): Promise<DirectorDeskReferenceVideo> {
+    try {
+      const reader = new FileReader();
+      const base64 = await new Promise<string>((resolve) => {
+        reader.onloadend = () => resolve(reader.result as string);
+        reader.readAsDataURL(video.blob);
+      });
+      const res = await fetch("/api/v1/storage/upload-base64", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ base64, contentType: video.mimeType, kind: "director-video" }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        return { ...video, url: data.url };
+      }
+    } catch { /* fall back to original Blob URL */ }
+    return video;
   }
 
   function selectEdge(edgeId: WorkflowEdgeId) {
@@ -1742,7 +1788,7 @@ export function XyqCreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                 </div>
               ) : null}
               <div className="min-h-0 flex-1">
-                <AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} mentionItems={agentMentionItems} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} />
+                <AgentPanel messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0} contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} mentionItems={agentMentionItems} onSubmit={handleAgentSubmit} onApply={applyAgentPreview} onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }} onClear={clearAgentConversation} onUndo={undoAgentOperation} sessions={agentSessions} onSelectSession={async (sid) => { setStudioSessionId(sid); const remote = await studioAgentApi.listMessages(sid); setAgentMessages(remote.map(m => ({ id: m.id, role: m.role === "assistant" ? "assistant" : "user", text: String((m.content as { text?: string })?.text || "") }))); }} />
               </div>
             </div>
           )}
