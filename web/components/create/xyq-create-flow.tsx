@@ -2199,6 +2199,7 @@ function WorkflowEdgeLayer({
 }) {
   return (
     <g>
+      <style>{`@keyframes edge-flow { to { stroke-dashoffset: -10; } }`}</style>
       {edges.map((edge) => {
         const source = nodesById.get(edge.source.nodeId);
         const target = nodesById.get(edge.target.nodeId);
@@ -2208,6 +2209,7 @@ function WorkflowEdgeLayer({
         const targetPoint = getPortPoint(target, "input");
         const selected = selectedEdgeId === edge.id || selectedNodeId === edge.source.nodeId || selectedNodeId === edge.target.nodeId;
         const theme = edgeKindMeta[edge.kind];
+        const hasFlow = source.content != null;
 
         return (
           <g key={edge.id}>
@@ -2228,10 +2230,11 @@ function WorkflowEdgeLayer({
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
               stroke={selected ? "rgba(124,58,237,0.86)" : theme.stroke}
-              strokeWidth={selected ? 2.2 : 0.9}
+              strokeWidth={selected ? 2.2 : hasFlow ? 1.4 : 0.9}
               strokeLinecap="round"
-              strokeDasharray={selected ? "9 8" : "0"}
-              opacity={selected ? 0.95 : 0.36}
+              strokeDasharray={hasFlow ? "6 4" : selected ? "9 8" : "0"}
+              opacity={selected ? 0.95 : hasFlow ? 0.6 : 0.36}
+              style={hasFlow ? { animation: "edge-flow 1s linear infinite" } : undefined}
             />
           </g>
         );

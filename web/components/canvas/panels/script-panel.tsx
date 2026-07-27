@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect } from "react";
 import type { WorkflowNode, NodeContent, ScriptShot } from "@/lib/zhiying/workflow-model";
+import { api } from "@/lib/auth/auth-client";
 
 export interface ScriptPanelProps {
   node: WorkflowNode;
@@ -22,6 +23,9 @@ const labelCls = "text-[10px] font-semibold text-[#9ca0a8]";
 export function ScriptPanel({ node, onContentChange }: ScriptPanelProps) {
   const initialShots = node.content?.kind === "script" ? node.content.shots : [];
   const [shots, setShots] = useState<ScriptShot[]>(initialShots);
+  const [contextInput, setContextInput] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
 
   // Reset when the node changes (prevents cross-node data bleed)
   useEffect(() => {
@@ -66,6 +70,31 @@ export function ScriptPanel({ node, onContentChange }: ScriptPanelProps) {
     },
     [shots, emitChange],
   );
+
+  const handleAiGenerate = useCallback(async () => {
+    const context = contextInput.trim();
+    if (!context || aiLoading) return;
+    setAiLoading(true);
+    setAiError(null);
+    try {
+      const result = await api<{
+        shots: ScriptShot[];
+        model?: string;
+        rawText?: string;
+      }>("/api/v1/script/generate", {
+        method: "POST",
+        body: { context, modelId: "minimax-m3" },
+      });
+      if (!result.shots || result.shots.length === 0) {
+        throw new Error("返回的分镜列表为空，请稍后重试。");
+      }
+      onContentChange({ kind: "script", shots: result.shots });
+    } catch (err) {
+      setAiError(err instanceof Error ? err.message : "分镜生成失败，请稍后重试。");
+    } finally {
+      setAiLoading(false);
+    }
+  }, [contextInput, aiLoading, onContentChange]);
 
   return (
     <div className="flex h-full flex-col p-4">
@@ -175,15 +204,31 @@ export function ScriptPanel({ node, onContentChange }: ScriptPanelProps) {
         </div>
       )}
 
-      {/* AI generation button */}
-      <div className="mt-3 shrink-0">
+      {/* AI generation area */}
+      <div className="mt-3 shrink-0 space-y-2">
+        <textarea
+          className={`${fieldCls} min-h-[48px] resize-y`}
+          placeholder="请输入剧情方向，例如：都市女孩雨夜天台与好友告别的场景…"
+          value={contextInput}
+          onChange={(e) => setContextInput(e.target.value)}
+          rows={2}
+        />
+        {aiError ? (
+          <div className="rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-300">
+            {aiError}
+          </div>
+        ) : null}
         <button
           type="button"
-          className="w-full rounded-md bg-[#f1f1f2] px-3 py-1.5 text-xs font-bold text-[#18191b]"
-          onClick={() => alert("即将上线")}
+          className="w-full rounded-md bg-[#f1f1f2] px-3 py-1.5 text-xs font-bold text-[#18191b] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+          onClick={handleAiGenerate}
+          disabled={aiLoading || !contextInput.trim()}
         >
-          🤖 AI 生成分镜
+          {aiLoading ? "生成中…" : "🤖 AI 生成分镜"}
         </button>
+        {!contextInput.trim() ? (
+          <div className="text-center text-[10px] text-[#6b7079]">请先输入剧情方向</div>
+        ) : null}
       </div>
     </div>
   );

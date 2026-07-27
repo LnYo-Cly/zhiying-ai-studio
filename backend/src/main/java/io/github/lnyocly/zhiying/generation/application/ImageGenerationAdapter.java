@@ -46,6 +46,12 @@ public class ImageGenerationAdapter {
     @Value("${zhiying.generation.providers.image.base-url:${ZY_GEN_IMAGE_BASE_URL:}}")
     private String baseUrl;
 
+    @Value("${zhiying.generation.providers.chatfire-image.api-key:${ZY_GEN_CHATFIRE_IMAGE_API_KEY:}}")
+    private String chatfireApiKey;
+
+    @Value("${zhiying.generation.providers.chatfire-image.base-url:https://api.chatfire.cn/}")
+    private String chatfireBaseUrl;
+
     public ImageGenerationAdapter(ObjectMapper objectMapper) {
         this.objectMapper = objectMapper;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
@@ -54,6 +60,11 @@ public class ImageGenerationAdapter {
     public boolean isConfigured() {
         return apiKey != null && !apiKey.isBlank()
                 && baseUrl != null && !baseUrl.isBlank();
+    }
+
+    public boolean isChatfireConfigured() {
+        return chatfireApiKey != null && !chatfireApiKey.isBlank()
+                && chatfireBaseUrl != null && !chatfireBaseUrl.isBlank();
     }
 
     /**
@@ -90,6 +101,54 @@ public class ImageGenerationAdapter {
             throw new IllegalStateException("image provider HTTP " + response.statusCode() + ": " + brief(json));
         }
 
+        return parseImageUrls(json);
+    }
+
+    /**
+     * Edit / transform an existing image using the chatfire provider, which accepts an
+     * additional {@code image} field (base64 data URI or URL) on the same
+     * {@code POST /v1/images/generations} contract.
+     *
+     * @return the first result URL (or base64 data URI) from the provider
+     */
+    public String edit(String model, String prompt, String sourceImage, String size) throws Exception {
+        if (!isChatfireConfigured()) {
+            throw new IllegalStateException("chatfire image provider is not configured");
+        }
+
+        ObjectNode body = objectMapper.createObjectNode();
+        body.put("model", model);
+        body.put("prompt", prompt);
+        body.put("image", sourceImage);
+        if (size != null && !size.isBlank()) {
+            body.put("size", size);
+        }
+
+        HttpRequest request = HttpRequest.newBuilder(URI.create(chatfireImagesUrl()))
+                .timeout(Duration.ofSeconds(120))
+                .header("Authorization", "Bearer " + chatfireApiKey)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+        JsonNode json = objectMapper.readTree(
+                response.body() == null || response.body().isBlank() ? "{}" : response.body());
+
+        if (response.statusCode() >= 400) {
+            throw new IllegalStateException(
+                    "chatfire image provider HTTP " + response.statusCode() + ": " + brief(json));
+        }
+
+        List<String> urls = parseImageUrls(json);
+        return urls.get(0);
+    }
+
+    /**
+     * Parse the common {@code { "data": [{ "url" | "b64_json" }] }} response envelope shared
+     * by both providers. {@code b64_json} payloads are re-wrapped as data URIs.
+     */
+    private List<String> parseImageUrls(JsonNode json) {
         JsonNode dataArray = json.path("data");
         if (!dataArray.isArray() || dataArray.isEmpty()) {
             throw new IllegalStateException("image provider returned no data: " + brief(json));
@@ -119,6 +178,11 @@ public class ImageGenerationAdapter {
 
     private String imagesUrl() {
         String base = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+        return base + "v1/images/generations";
+    }
+
+    private String chatfireImagesUrl() {
+        String base = chatfireBaseUrl.endsWith("/") ? chatfireBaseUrl : chatfireBaseUrl + "/";
         return base + "v1/images/generations";
     }
 

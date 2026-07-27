@@ -44,7 +44,13 @@ const NODE_KIND_LABELS: Record<string, string> = {
 
 export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onLocateNode }: NodeDetailDrawerProps) {
   const [height, setHeight] = useState(360);
+  const [closing, setClosing] = useState(false);
   const dragRef = useRef<{ startY: number; startH: number } | null>(null);
+
+  const handleClose = useCallback(() => {
+    setClosing(true);
+    setTimeout(() => onClose(), 250);
+  }, [onClose]);
 
   // --- resize by dragging the top edge ---
   const onResizeStart = useCallback((e: React.PointerEvent) => {
@@ -66,10 +72,10 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 
   // --- Esc to close ---
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose(); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [handleClose]);
 
   // --- compute upstream nodes for REF bar ---
   const upstream = workflow.edges
@@ -77,12 +83,18 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
     .map((edge) => getWorkflowNode(workflow, edge.source.nodeId))
     .filter((n): n is WorkflowNode => Boolean(n));
 
+  const upstreamContent = upstream.map((n) => ({ kind: n.kind, title: n.title, content: n.content }));
+  const upstreamReadyCount = upstreamContent.filter((n) => n.content != null).length;
+
   return (
     <>
-    <style>{`@keyframes drawer-slide-up { from { transform: translateY(100%); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }`}</style>
+    <style>{`
+      @keyframes drawer-slide-up { from { transform: translateY(100%); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }
+      @keyframes drawer-slide-down { from { transform: translateY(0); opacity: 1; } to { transform: translateY(100%); opacity: 0.6; } }
+    `}</style>
     <div
       className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-[#2a2c30] bg-[#1a1b1e] shadow-[0_-8px_30px_rgba(0,0,0,0.35)] max-md:inset-0 max-md:rounded-none"
-      style={{ height, animation: "drawer-slide-up 0.25s ease-out" }}
+      style={{ height, animation: closing ? "drawer-slide-down 0.25s ease-in forwards" : "drawer-slide-up 0.25s ease-out" }}
     >
       {/* resize handle */}
       <div
@@ -103,7 +115,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
         <button
           type="button"
           className="grid size-6 place-items-center rounded-md text-[#777c85] transition hover:bg-[#2a2c30] hover:text-white"
-          onClick={onClose}
+          onClick={handleClose}
           aria-label="关闭面板"
         >
           ✕
@@ -113,7 +125,9 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
       {/* input REF bar */}
       {upstream.length > 0 ? (
         <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[#2a2c30] bg-[#1d2024] px-4 py-1.5">
-          <span className="shrink-0 text-[10px] font-bold text-[#6b7079]">输入节点</span>
+          <span className="shrink-0 text-[10px] font-bold text-[#6b7079]">
+            输入节点{upstreamReadyCount > 0 ? ` · ${upstreamReadyCount}/${upstreamContent.length} 已就绪` : ""}
+          </span>
           {upstream.map((up) => (
             <button
               key={up.id}
@@ -122,6 +136,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
               onClick={() => onLocateNode(up.id)}
             >
               {NODE_KIND_LABELS[up.kind] || up.kind} · {up.title}
+              {up.content ? <span className="ml-0.5 size-1.5 shrink-0 rounded-full bg-[#4ac994]" title="已有内容" /> : null}
             </button>
           ))}
         </div>

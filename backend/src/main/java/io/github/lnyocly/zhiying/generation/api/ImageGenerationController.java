@@ -2,6 +2,7 @@ package io.github.lnyocly.zhiying.generation.api;
 
 import io.github.lnyocly.zhiying.generation.application.ImageGenerationAdapter;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -43,5 +44,33 @@ public class ImageGenerationController {
             log.warn("image generation failed for model={}: {}", request.model(), ex.toString());
             return ResponseEntity.internalServerError().build();
         }
+    }
+
+    @PostMapping("/edit")
+    public ResponseEntity<ImageGenerationResponse> edit(@Valid @RequestBody ImageEditRequest request) {
+        if (!adapter.isChatfireConfigured()) {
+            return ResponseEntity.status(503).build();
+        }
+
+        String size = request.size() == null || request.size().isBlank() ? "1024x1024" : request.size();
+
+        try {
+            String url = adapter.edit(request.model(), request.prompt(), request.image(), size);
+            List<ImageGenerationResponse.ImageItem> images =
+                    List.of(new ImageGenerationResponse.ImageItem(url));
+            return ResponseEntity.ok(new ImageGenerationResponse(images, request.model(), request.prompt()));
+        } catch (Exception ex) {
+            log.warn("image edit failed for model={}: {}", request.model(), ex.toString());
+            return ResponseEntity.internalServerError().build();
+        }
+    }
+
+    /** Request body for the image edit (image-to-image) endpoint. */
+    public record ImageEditRequest(
+            @NotBlank String model,
+            @NotBlank String prompt,
+            @NotBlank String image,
+            String size
+    ) {
     }
 }
