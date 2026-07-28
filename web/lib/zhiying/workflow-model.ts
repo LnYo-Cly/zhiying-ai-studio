@@ -61,6 +61,29 @@ export interface DirectorReferenceVideoMeta {
   videoUrl?: string;
 }
 
+/** A serializable 3D director project owned by the workflow host. */
+export interface DirectorProjectSnapshot {
+  format: "3d-director-desk-project";
+  schemaVersion: number;
+  exportedAt: string;
+  project: Record<string, unknown>;
+}
+
+/** An immutable video artifact produced by one director-desk export. */
+export interface DirectorVideoExport {
+  exportId: string;
+  sourceDirectorNodeId: WorkflowNodeId;
+  storageUri: string;
+  fileName: string;
+  mimeType: string;
+  durationMs: number;
+  fps: number;
+  width: number;
+  height: number;
+  cameraPath: Array<{ fov: number; position: number[]; target: number[] }>;
+  exportedAt: string;
+}
+
 export interface WorkflowNode {
   id: WorkflowNodeId;
   kind: WorkflowNodeKind;
@@ -81,6 +104,10 @@ export interface WorkflowNode {
   directorReferenceVideo?: DirectorReferenceVideoMeta;
   /** Persisted character route authored in the linked 3D director desk. */
   directorRoute?: Route;
+  /** Host-owned serialized project for this director node. */
+  directorProject?: DirectorProjectSnapshot;
+  /** Present only on immutable video result nodes emitted by a director export. */
+  directorExport?: DirectorVideoExport;
 }
 
 // ---- Node content types (set by work panels) ----
@@ -163,6 +190,26 @@ export interface AddWorkflowNodeOptions {
   preview?: WorkflowPreview;
   config?: Record<string, string | number | boolean | string[]>;
   status?: WorkflowNodeStatus;
+}
+
+export interface AppendDirectorVideoExportInput {
+  exportId: string;
+  storageUri: string;
+  fileName: string;
+  mimeType: string;
+  durationMs: number;
+  fps: number;
+  width: number;
+  height: number;
+  cameraPath: Array<{ fov: number; position: number[]; target: number[] }>;
+  exportedAt?: string;
+}
+
+export interface AppendDirectorVideoExportResult {
+  workflow: WorkflowDocument;
+  nodeId?: WorkflowNodeId;
+  edgeId?: WorkflowEdgeId;
+  appended: boolean;
 }
 
 export const workflowNodeTemplates = [
@@ -638,6 +685,162 @@ export function addWorkflowNode(
   };
 }
 
+/**
+ * Adds one durable video result for a completed director export. Replaying the
+ * same export id repairs a missing result edge but never creates a second node.
+ */
+export function appendDirectorVideoExport(
+  workflow: WorkflowDocument,
+  directorNodeId: WorkflowNodeId,
+  input: AppendDirectorVideoExportInput
+): AppendDirectorVideoExportResult {
+  const director = getWorkflowNode(workflow, directorNodeId);
+  const exportId = input.exportId.trim();
+  const storageUri = input.storageUri.trim();
+
+  if (!director || director.kind !== "director" || !exportId || !storageUri) {
+    return { workflow, appended: false };
+  }
+
+  const existingNode = workflow.nodes.find(
+    (node) => node.directorExport?.exportId === exportId && node.directorExport.sourceDirectorNodeId === directorNodeId
+  );
+  if (existingNode) {
+    const existingEdge = workflow.edges.find(
+      (edge) => edge.source.nodeId === directorNodeId && edge.target.nodeId === existingNode.id && edge.kind === "result"
+    );
+    if (existingEdge) {
+      return { workflow, nodeId: existingNode.id, edgeId: existingEdge.id, appended: false };
+    }
+
+    const repairedEdge = buildEdge(
+      directorNodeId,
+      existingNode.id,
+      "result",
+      "导出结果",
+      "3D 导演台导出的不可变视频结果"
+    );
+    return {
+      workflow: { ...workflow, updatedAt: new Date().toISOString(), edges: [...workflow.edges, repairedEdge] },
+      nodeId: existingNode.id,
+      edgeId: repairedEdge.id,
+      appended: false,
+    };
+  }
+
+  const exportedAt = input.exportedAt ?? new Date().toISOString();
+  const existingExports = workflow.nodes.filter(
+    (node) => node.directorExport?.sourceDirectorNodeId === directorNodeId
+  );
+  const position = getDirectorExportPosition(workflow, director, existingExports.length);
+  const exportSnapshot: DirectorVideoExport = {
+    exportId,
+    sourceDirectorNodeId: directorNodeId,
+    storageUri,
+    fileName: input.fileName,
+    mimeType: input.mimeType,
+    durationMs: input.durationMs,
+    fps: input.fps,
+    width: input.width,
+    height: input.height,
+    cameraPath: input.cameraPath.map((point) => ({
+      fov: point.fov,
+      position: [...point.position],
+      target: [...point.target],
+    })),
+    exportedAt,
+  };
+  const resultNumber = existingExports.length + 1;
+  const resultNode = createNodeFromTemplate(
+    "video",
+    position,
+    {
+      title: `${director.title} · 成片 ${String(resultNumber).padStart(2, "0")}`,
+      subtitle: "3D 导演台导出结果",
+      summary: "已归档的 3D 运镜参考视频，后续修改导演台不会回写此结果。",
+      detail: `导出时间：${exportedAt}`,
+      metrics: [
+        { label: "时长", value: `${Math.round(input.durationMs / 100) / 10}s` },
+        { label: "状态", value: "已归档" },
+      ],
+      preview: { kind: "video", caption: "3D 运镜结果" },
+      config: {
+        provider: "3D 导演台",
+        sourceDirectorNodeId: directorNodeId,
+        directorExportId: exportId,
+        storageUri,
+        immutable: true,
+        exportNumber: resultNumber,
+      },
+      status: "success",
+    }
+  );
+  const videoNode: WorkflowNode = {
+    ...resultNode,
+    directorExport: exportSnapshot,
+    directorReferenceVideo: {
+      fileName: exportSnapshot.fileName,
+      mimeType: exportSnapshot.mimeType,
+      durationMs: exportSnapshot.durationMs,
+      fps: exportSnapshot.fps,
+      width: exportSnapshot.width,
+      height: exportSnapshot.height,
+      cameraPath: exportSnapshot.cameraPath,
+      availableInSession: false,
+    },
+    content: { kind: "video", status: "completed" },
+  };
+  const edge = buildEdge(
+    directorNodeId,
+    videoNode.id,
+    "result",
+    "导出结果",
+    "3D 导演台导出的不可变视频结果"
+  );
+
+  return {
+    workflow: {
+      ...workflow,
+      updatedAt: new Date().toISOString(),
+      nodes: [...workflow.nodes, videoNode],
+      edges: [...workflow.edges, edge],
+    },
+    nodeId: videoNode.id,
+    edgeId: edge.id,
+    appended: true,
+  };
+}
+
+function getDirectorExportPosition(workflow: WorkflowDocument, director: WorkflowNode, exportIndex: number): WorkflowPoint {
+  const template = workflowNodeTemplateMap.get("video");
+  if (!template) return { x: director.box.x + director.box.width + 96, y: director.box.y };
+
+  const gap = 32;
+  const base = {
+    x: director.box.x + director.box.width + 96,
+    y: director.box.y,
+  };
+  const rowsPerColumn = 5;
+
+  for (let offset = 0; ; offset += 1) {
+    const slot = exportIndex + offset;
+    const candidate = {
+      x: base.x + Math.floor(slot / rowsPerColumn) * (template.box.width + 64),
+      y: base.y + (slot % rowsPerColumn) * (template.box.height + 48),
+    };
+    const candidateBox = { ...candidate, ...template.box };
+    const overlaps = getWorkflowVisibleNodes(workflow).some((node) => boxesOverlap(candidateBox, node.box, gap));
+    if (!overlaps) return candidate;
+  }
+}
+
+function boxesOverlap(left: WorkflowBox, right: WorkflowBox, gap: number) {
+  return left.x - gap < right.x + right.width
+    && left.x + left.width + gap > right.x
+    && left.y - gap < right.y + right.height
+    && left.y + left.height + gap > right.y;
+}
+
 export function connectWorkflowNodes(
   workflow: WorkflowDocument,
   sourceNodeId: WorkflowNodeId,
@@ -879,7 +1082,32 @@ function isWorkflowNode(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isWorkflowNodeKind(value.kind) && typeof value.title === "string" &&
     isRecord(value.box) && [value.box.x, value.box.y, value.box.width, value.box.height].every((item) => typeof item === "number") &&
     Array.isArray(value.tags) && Array.isArray(value.metrics) && Array.isArray(value.actions) && isRecord(value.preview) && isRecord(value.config) &&
-    (value.directorRoute === undefined || normalizeDirectorRoute(value.directorRoute) !== null);
+    (value.directorRoute === undefined || normalizeDirectorRoute(value.directorRoute) !== null) &&
+    (value.directorProject === undefined || isDirectorProjectSnapshot(value.directorProject)) &&
+    (value.directorExport === undefined || isDirectorVideoExport(value.directorExport));
+}
+
+function isDirectorProjectSnapshot(value: unknown): value is DirectorProjectSnapshot {
+  return isRecord(value)
+    && value.format === "3d-director-desk-project"
+    && typeof value.schemaVersion === "number"
+    && Number.isInteger(value.schemaVersion)
+    && value.schemaVersion >= 0
+    && typeof value.exportedAt === "string"
+    && isRecord(value.project);
+}
+
+function isDirectorVideoExport(value: unknown): value is DirectorVideoExport {
+  if (!isRecord(value)) return false;
+  const numericKeys = ["durationMs", "fps", "width", "height"] as const;
+  return typeof value.exportId === "string"
+    && typeof value.sourceDirectorNodeId === "string"
+    && typeof value.storageUri === "string"
+    && typeof value.fileName === "string"
+    && typeof value.mimeType === "string"
+    && typeof value.exportedAt === "string"
+    && numericKeys.every((key) => typeof value[key] === "number" && Number.isFinite(value[key] as number))
+    && Array.isArray(value.cameraPath);
 }
 
 /** Validates data crossing browser storage and iframe boundaries before it becomes workflow state. */

@@ -22,6 +22,7 @@ import { type ComponentType, useEffect, useMemo, useRef, useState } from "react"
 
 import {
   addWorkflowNode,
+  appendDirectorVideoExport,
   createEmptyWorkflow,
   connectWorkflowNodes,
   getWorkflowEdge,
@@ -38,6 +39,7 @@ import {
   serializeWorkflow,
   workflowNodeTemplates,
   type WorkflowDocument,
+  type DirectorProjectSnapshot,
   type DirectorReferenceVideoMeta,
   type WorkflowEdge,
   type WorkflowEdgeId,
@@ -49,6 +51,7 @@ import {
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
 import type { Route } from "@/lib/zhiying/route-editor";
+import { api } from "@/lib/auth/auth-client";
 import { m1SeedAssetLibrary } from "@/lib/zhiying/asset-fixtures";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import {
@@ -108,7 +111,10 @@ type DirectorDeskCapture = {
   fileName: string;
 };
 
-type DirectorDeskReferenceVideo = DirectorReferenceVideoMeta & { blob: Blob; url: string };
+type DirectorDeskReferenceVideo = Omit<DirectorReferenceVideoMeta, "availableInSession" | "videoUrl"> & {
+  exportId: string;
+  blob: Blob;
+};
 
 type DirectorDeskInput = {
   id: WorkflowNodeId;
@@ -122,6 +128,7 @@ type DirectorDeskContext = {
   prompt: string;
   inputs: DirectorDeskInput[];
   route?: Route;
+  project?: DirectorProjectSnapshot;
   panorama?: {
     edgeId: WorkflowEdgeId;
     sourceNodeId: WorkflowNodeId;
@@ -133,9 +140,18 @@ type DirectorDeskContext = {
 
 type DirectorDeskState = {
   nodeId: WorkflowNodeId;
-  captures: DirectorDeskCapture[];
-  ready: boolean;
-  referenceVideo?: DirectorDeskReferenceVideo;
+};
+
+type DirectorDeskExportReceipt = {
+  exportId: string;
+  ok: boolean;
+  message: string;
+};
+
+type StorageUploadResponse = {
+  ok?: boolean;
+  url?: unknown;
+  error?: unknown;
 };
 
 type ConnectionPreview = {
@@ -236,6 +252,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [agentSessions, setAgentSessions] = useState<Array<{ id: string; title: string; updatedAt: string; lastMessageAt?: string | null }>>([]);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
+  const workflowRef = useRef<WorkflowDocument>(seedWorkflow);
   const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
 
   function handleNodeContentChange(nodeId: WorkflowNodeId, content: NodeContent) {
@@ -280,12 +297,12 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const spacePressedRef = useRef(false);
   const workflowLoadedRef = useRef(false);
   const skipNextSaveRef = useRef(true);
-  const directorVideoUrlsRef = useRef(new Map<WorkflowNodeId, string>());
+  const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const worldbookLoadedRef = useRef(false);
 
-  useEffect(() => () => {
-    directorVideoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
-  }, []);
+  useEffect(() => {
+    workflowRef.current = workflow;
+  }, [workflow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1028,7 +1045,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setConnectionDraft(null);
-    setDirectorDesk({ nodeId, captures: [], ready: false });
+    setDirectorDesk({ nodeId });
     setBanner(`已进入 3D 导演台，已准备 ${context.inputs.length} 个上游资产。`);
   }
 
@@ -1044,13 +1061,13 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     const persistedCaptures = await Promise.all(
       captures.map(async (capture) => {
         try {
-          const res = await fetch("/api/v1/storage/upload-base64", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ base64: capture.dataUrl, contentType: "image/png", kind: "director-capture" }),
-          });
-          const data = await res.json();
-          if (data.ok) return { ...capture, dataUrl: data.url };
+          const storageUri = await uploadDirectorDeskData(
+            capture.dataUrl,
+            "image/png",
+            "director-capture",
+            workflowRef.current.projectId
+          );
+          return { ...capture, dataUrl: storageUri };
         } catch { /* fall back to original dataUrl */ }
         return capture;
       }),
@@ -1059,9 +1076,8 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     const captureAssets = persistedCaptures.map((capture) => capture.dataUrl);
     const captureFiles = persistedCaptures.map((capture) => capture.fileName);
 
-    setDirectorDesk((current) => (current ? { ...current, captures: persistedCaptures } : current));
     setWorkflow((current) => {
-      const downstreamVideoNodeIds = new Set(getDownstreamVideoNodeIds(current, nodeId));
+      const downstreamVideoNodeIds = new Set(getMutableDownstreamVideoNodeIds(current, nodeId));
       const directorTitle = getNodeTitle(current, nodeId);
 
       return {
@@ -1120,70 +1136,79 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setBanner(`已从 3D 导演台接收 ${persistedCaptures.length} 张参考图，并同步到下游视频节点。`);
   }
 
-  async function receiveDirectorDeskReferenceVideo(nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo) {
-    const persistedVideo = await persistReferenceVideo(video);
-    const previousUrl = directorVideoUrlsRef.current.get(nodeId);
-    if (previousUrl) URL.revokeObjectURL(previousUrl);
-    directorVideoUrlsRef.current.set(nodeId, persistedVideo.url);
-    setDirectorDesk((current) => {
-      return current ? { ...current, referenceVideo: persistedVideo } : current;
-    });
-    const metadata: DirectorReferenceVideoMeta = {
-      fileName: persistedVideo.fileName,
-      mimeType: persistedVideo.mimeType,
-      durationMs: persistedVideo.durationMs,
-      fps: persistedVideo.fps,
-      width: persistedVideo.width,
-      height: persistedVideo.height,
-      cameraPath: persistedVideo.cameraPath,
-      availableInSession: true,
-      videoUrl: persistedVideo.url, // Add video URL for preview
-    };
+  function receiveDirectorDeskProject(nodeId: WorkflowNodeId, project: DirectorProjectSnapshot) {
     setWorkflow((current) => {
-      const downstreamVideoNodeIds = new Set(getDownstreamVideoNodeIds(current, nodeId));
+      const node = getWorkflowNode(current, nodeId);
+      if (!node || node.kind !== "director" || sameDirectorProjectSnapshot(node.directorProject, project)) return current;
       return {
         ...current,
         updatedAt: new Date().toISOString(),
-        nodes: current.nodes.map((node) => {
-          if (node.id === nodeId) return {
-              ...node,
-              status: "success",
-              directorReferenceVideo: metadata,
-              metrics: [
-                { label: "运镜", value: `${Math.round(video.durationMs / 100) / 10}s` },
-                ...node.metrics.filter((metric) => metric.label !== "运镜").slice(0, 1),
-              ],
-            };
-          if (downstreamVideoNodeIds.has(node.id)) return {
-            ...node,
-            status: node.status === "generating" ? node.status : "active",
-            directorReferenceVideo: metadata,
-          };
-          return node;
-        }),
+        nodes: current.nodes.map((item) => item.id === nodeId ? { ...item, directorProject: project } : item),
       };
     });
-    setBanner(`已接收 ${Math.round(persistedVideo.durationMs / 100) / 10}s 3D 运镜参考，已通过连线供下游视频节点使用。`);
   }
 
-  async function persistReferenceVideo(video: DirectorDeskReferenceVideo): Promise<DirectorDeskReferenceVideo> {
-    try {
-      const reader = new FileReader();
-      const base64 = await new Promise<string>((resolve) => {
-        reader.onloadend = () => resolve(reader.result as string);
-        reader.readAsDataURL(video.blob);
-      });
-      const res = await fetch("/api/v1/storage/upload-base64", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ base64, contentType: video.mimeType, kind: "director-video" }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        return { ...video, url: data.url };
+  async function receiveDirectorDeskReferenceVideo(
+    nodeId: WorkflowNodeId,
+    video: DirectorDeskReferenceVideo
+  ): Promise<DirectorDeskExportReceipt> {
+    const key = `${nodeId}:${video.exportId}`;
+    const existing = directorExportPromisesRef.current.get(key);
+    if (existing) return existing;
+
+    const operation = (async (): Promise<DirectorDeskExportReceipt> => {
+      const existingResult = workflowRef.current.nodes.find(
+        (node) => node.directorExport?.sourceDirectorNodeId === nodeId && node.directorExport.exportId === video.exportId
+      );
+      if (existingResult) {
+        return { exportId: video.exportId, ok: true, message: "该导出结果已在画布中保留。" };
       }
-    } catch { /* fall back to original Blob URL */ }
-    return video;
+
+      try {
+        const storageUri = await uploadDirectorDeskData(
+          await readBlobAsDataUrl(video.blob),
+          video.mimeType,
+          "director-video",
+          workflowRef.current.projectId
+        );
+        const result = appendDirectorVideoExport(workflowRef.current, nodeId, {
+          exportId: video.exportId,
+          storageUri,
+          fileName: video.fileName,
+          mimeType: video.mimeType,
+          durationMs: video.durationMs,
+          fps: video.fps,
+          width: video.width,
+          height: video.height,
+          cameraPath: video.cameraPath,
+        });
+
+        if (!result.nodeId) {
+          throw new Error("当前导演台节点不存在，未创建视频结果。");
+        }
+
+        workflowRef.current = result.workflow;
+        setWorkflow(result.workflow);
+        const seconds = Math.round(video.durationMs / 100) / 10;
+        const message = result.appended
+          ? `已保存 ${seconds}s 3D 运镜视频，并新增独立结果节点。`
+          : "该导出结果已在画布中保留。";
+        setBanner(message);
+        return { exportId: video.exportId, ok: true, message };
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : "视频上传失败";
+        const message = `3D 导演台导出未保存：${reason}`;
+        setBanner(message);
+        return { exportId: video.exportId, ok: false, message: `${reason}，未创建视频结果。` };
+      }
+    })();
+
+    directorExportPromisesRef.current.set(key, operation);
+    try {
+      return await operation;
+    } finally {
+      directorExportPromisesRef.current.delete(key);
+    }
   }
 
   function selectEdge(edgeId: WorkflowEdgeId) {
@@ -1907,12 +1932,10 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       {directorDesk ? (
         <DirectorDeskHost
           nodeId={directorDesk.nodeId}
-          ready={directorDesk.ready}
-          captures={directorDesk.captures}
           context={buildDirectorDeskContext(workflow, directorDesk.nodeId)}
-          onReady={() => setDirectorDesk((current) => (current ? { ...current, ready: true } : current))}
           onClose={closeDirectorDesk}
           onCaptures={(captures) => receiveDirectorDeskCaptures(directorDesk.nodeId, captures)}
+          onProjectSync={(project) => receiveDirectorDeskProject(directorDesk.nodeId, project)}
           onReferenceVideo={(video) => receiveDirectorDeskReferenceVideo(directorDesk.nodeId, video)}
           onPanoramaRemoved={() => setBanner("3D 导演台已移除同步场景图，画布节点仍保留输入连线。")}
           onRouteSync={(route) => handleDirectorRouteChange(directorDesk.nodeId, route)}
@@ -2345,30 +2368,26 @@ function WorkflowEdgeLayer({
 
 export function DirectorDeskHost({
   nodeId,
-  ready,
-  captures,
   context,
-  onReady,
   onClose,
   onCaptures,
+  onProjectSync,
   onReferenceVideo,
   onPanoramaRemoved,
   onRouteSync,
 }: {
   nodeId: WorkflowNodeId;
-  ready: boolean;
-  captures: DirectorDeskCapture[];
   context: DirectorDeskContext;
-  onReady: () => void;
   onClose: () => void;
   onCaptures: (captures: DirectorDeskCapture[]) => void;
-  onReferenceVideo: (video: DirectorDeskReferenceVideo) => void;
+  onProjectSync: (project: DirectorProjectSnapshot) => void;
+  onReferenceVideo: (video: DirectorDeskReferenceVideo) => Promise<DirectorDeskExportReceipt>;
   onPanoramaRemoved: () => void;
   onRouteSync: (route: Route | null) => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const embeddedCaptureFingerprintRef = useRef("");
-  const directorUrl = `/director-desk/index.html?theme=dark&instanceId=${encodeURIComponent(nodeId)}`;
+  const directorUrl = `/director-desk/index.html?theme=dark&embed=canvas&instanceId=${encodeURIComponent(nodeId)}`;
 
   useEffect(() => {
     function syncEmbeddedCaptures() {
@@ -2396,7 +2415,6 @@ export function DirectorDeskHost({
       if (event.origin !== window.location.origin || event.source !== iframeRef.current?.contentWindow) return;
 
       if (event.data?.type === "storyai:director-desk-ready") {
-        onReady();
         sendDirectorDeskContext(iframeRef.current, nodeId, context);
         window.setTimeout(syncEmbeddedCaptures, 160);
         return;
@@ -2438,15 +2456,25 @@ export function DirectorDeskHost({
         return;
       }
 
+      if (event.data?.type === "storyai:director-desk-project-synced") {
+        const payload = event.data.payload ?? {};
+        if (payload.instanceId !== nodeId) return;
+        const project = readDirectorProjectSnapshot(payload.project);
+        if (project) onProjectSync(project);
+        return;
+      }
+
       if (event.data?.type === "storyai:director-desk-reference-video-sent") {
         const payload = event.data.payload ?? {};
         const blob = payload.video;
         if (!(blob instanceof Blob) || !blob.type.startsWith("video/") || blob.size === 0) return;
         const number = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? value : 0);
-        const cameraPath = Array.isArray(payload.cameraPath) ? payload.cameraPath : [];
-        onReferenceVideo({
+        const exportId = typeof payload.exportId === "string" ? payload.exportId.trim() : "";
+        if (!exportId) return;
+        const cameraPath = readDirectorCameraPath(payload.cameraPath);
+        void onReferenceVideo({
+          exportId,
           blob,
-          url: URL.createObjectURL(blob),
           fileName: typeof payload.fileName === "string" ? payload.fileName : "director-reference.webm",
           mimeType: blob.type,
           durationMs: number(payload.durationMs),
@@ -2454,7 +2482,11 @@ export function DirectorDeskHost({
           width: number(payload.width),
           height: number(payload.height),
           cameraPath,
-          availableInSession: true,
+        }).then((receipt) => {
+          iframeRef.current?.contentWindow?.postMessage(
+            { type: "storyai:director-desk-export-status", payload: receipt },
+            window.location.origin
+          );
         });
       }
     }
@@ -2465,40 +2497,15 @@ export function DirectorDeskHost({
       window.clearInterval(captureSyncTimer);
       window.removeEventListener("message", handleMessage);
     };
-  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onReady, onReferenceVideo, onRouteSync]);
-
-  function sendSession() {
-    sendDirectorDeskContext(iframeRef.current, nodeId, context);
-  }
+  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onProjectSync, onReferenceVideo, onRouteSync]);
 
   return (
     <section className="fixed inset-0 z-[80] bg-[#050505] text-white">
-      <div className="absolute inset-x-0 top-0 z-10 flex h-14 items-center gap-3 border-b border-white/10 bg-black/72 px-4 backdrop-blur-xl">
-        <button className="rounded-full bg-white px-4 py-2 text-sm font-black text-zinc-950" onClick={onClose}>
-          返回画布
-        </button>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-black">3D导演台 · 完整模式</div>
-          <div className="text-xs text-white/44">LnYo-Cly/storyai-3d-director-desk · {ready ? "已连接" : "等待连接"}</div>
-        </div>
-        <div className="hidden items-center gap-2 text-xs text-white/54 md:flex">
-          <span>{context.inputs.length} 个输入</span>
-          <span className="h-4 w-px bg-white/14" />
-          <span>{context.panorama ? "场景图已同步" : "无场景图"}</span>
-          <span className="h-4 w-px bg-white/14" />
-          <span>{captures.length} 张参考帧</span>
-          <span className="h-4 w-px bg-white/14" />
-          <span>输出到 {context.outputTargetTitle}</span>
-        </div>
-        <button className="rounded-full border border-white/16 px-4 py-2 text-sm font-black text-white hover:bg-white/10" onClick={sendSession}>
-          重连会话
-        </button>
-      </div>
       <iframe
         ref={iframeRef}
         title="3D导演台"
         src={directorUrl}
-        className="size-full border-0 pt-14"
+        className="size-full border-0"
         allow="fullscreen"
       />
     </section>
@@ -2517,6 +2524,7 @@ function sendDirectorDeskContext(iframe: HTMLIFrameElement | null, nodeId: Workf
         theme: "dark",
         prompt: context.prompt,
         route: context.route ?? null,
+        project: context.project ?? null,
         inputs: context.inputs.map((input) => ({
           id: input.id,
           kind: input.kind,
@@ -2532,6 +2540,86 @@ function sendDirectorDeskContext(iframe: HTMLIFrameElement | null, nodeId: Workf
   if (context.panorama) {
     target.postMessage({ type: "storyai:director-desk-panorama", payload: context.panorama }, window.location.origin);
   }
+}
+
+function sameDirectorProjectSnapshot(left: DirectorProjectSnapshot | undefined, right: DirectorProjectSnapshot) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function readDirectorProjectSnapshot(value: unknown): DirectorProjectSnapshot | null {
+  if (!isPlainRecord(value)) return null;
+  const candidate = value as Partial<DirectorProjectSnapshot>;
+  if (
+    candidate.format !== "3d-director-desk-project"
+    || candidate.schemaVersion !== 1
+    || typeof candidate.exportedAt !== "string"
+    || !isEmbeddedDirectorProject(candidate.project)
+  ) {
+    return null;
+  }
+  return candidate as DirectorProjectSnapshot;
+}
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Mirrors the versioned project contract enforced by the embedded editor. */
+function isEmbeddedDirectorProject(value: unknown): value is Record<string, unknown> {
+  if (!isPlainRecord(value)) return false;
+  return value.version === 1
+    && isPlainRecord(value.scene)
+    && typeof value.scene.backgroundColor === "string"
+    && Array.isArray(value.assets)
+    && Array.isArray(value.objects)
+    && Array.isArray(value.cameras);
+}
+
+function readDirectorCameraPath(value: unknown): Array<{ fov: number; position: number[]; target: number[] }> {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((point) => {
+    if (!point || typeof point !== "object" || Array.isArray(point)) return [];
+    const candidate = point as { fov?: unknown; position?: unknown; target?: unknown };
+    if (
+      typeof candidate.fov !== "number"
+      || !Number.isFinite(candidate.fov)
+      || !Array.isArray(candidate.position)
+      || !Array.isArray(candidate.target)
+      || !candidate.position.every((item) => typeof item === "number" && Number.isFinite(item))
+      || !candidate.target.every((item) => typeof item === "number" && Number.isFinite(item))
+    ) {
+      return [];
+    }
+    return [{
+      fov: candidate.fov,
+      position: [...candidate.position] as number[],
+      target: [...candidate.target] as number[],
+    }];
+  });
+}
+
+function readBlobAsDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error("无法读取导出视频"));
+    reader.onload = () => typeof reader.result === "string"
+      ? resolve(reader.result)
+      : reject(new Error("导出视频编码失败"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function uploadDirectorDeskData(base64: string, contentType: string, kind: string, projectId: string) {
+  const data = await api<StorageUploadResponse>("/api/v1/storage/upload-base64", {
+    method: "POST",
+    body: { base64, contentType, kind, projectId },
+  });
+  const storageUri = typeof data?.url === "string" ? data.url.trim() : "";
+  if (data?.ok !== true || !storageUri) {
+    const message = typeof data?.error === "string" ? data.error : "宿主存储未返回有效结果";
+    throw new Error(message);
+  }
+  return storageUri;
 }
 
 function InfoPill({ label, value }: { label: string; value: string | number }) {
@@ -2603,6 +2691,7 @@ function buildDirectorDeskContext(workflow: WorkflowDocument, nodeId: WorkflowNo
     prompt: workflow.prompt,
     inputs,
     route: directorNode?.directorRoute,
+    project: directorNode?.directorProject,
     panorama: sceneEdge && sceneNode && sceneAsset
       ? {
           edgeId: sceneEdge.id,
@@ -2617,16 +2706,19 @@ function buildDirectorDeskContext(workflow: WorkflowDocument, nodeId: WorkflowNo
 
 function getDirectorOutputTargetTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
   const targetNode = getWorkflowNodeEdges(workflow, nodeId).outgoing
+    .filter((edge) => edge.kind !== "result")
     .map((edge) => getWorkflowNode(workflow, edge.target.nodeId))
     .find(Boolean);
 
   return targetNode?.title ?? "下游分镜";
 }
 
-function getDownstreamVideoNodeIds(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
+export function getMutableDownstreamVideoNodeIds(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
   const result: WorkflowNodeId[] = [];
   const seen = new Set<WorkflowNodeId>([nodeId]);
-  const queue = getWorkflowNodeEdges(workflow, nodeId).outgoing.map((edge) => edge.target.nodeId);
+  const queue = getWorkflowNodeEdges(workflow, nodeId).outgoing
+    .filter((edge) => edge.kind !== "result")
+    .map((edge) => edge.target.nodeId);
 
   while (queue.length > 0) {
     const currentNodeId = queue.shift();
@@ -2637,11 +2729,13 @@ function getDownstreamVideoNodeIds(workflow: WorkflowDocument, nodeId: WorkflowN
     if (!node) continue;
 
     if (node.kind === "video") {
-      result.push(node.id);
+      if (!node.directorExport) result.push(node.id);
       continue;
     }
 
-    queue.push(...getWorkflowNodeEdges(workflow, currentNodeId).outgoing.map((edge) => edge.target.nodeId));
+    queue.push(...getWorkflowNodeEdges(workflow, currentNodeId).outgoing
+      .filter((edge) => edge.kind !== "result")
+      .map((edge) => edge.target.nodeId));
   }
 
   return result;
