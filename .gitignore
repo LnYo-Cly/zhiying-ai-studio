@@ -53,6 +53,7 @@ storage/
 .playwright-cli/
 .harness/
 web/public/_design-refs/
+web/.director-desk-src/
 .codex-artifacts/
 tmp-chatfire-doc/
 # harness/ is its own git repo (HA-managed). Keep the whole path ignored: narrowing this

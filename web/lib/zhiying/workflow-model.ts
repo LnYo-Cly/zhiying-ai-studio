@@ -1,3 +1,5 @@
+import type { Route } from "@/lib/zhiying/route-editor";
+
 export const WORKFLOW_SCHEMA_VERSION = 1 as const;
 export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
 
@@ -77,6 +79,8 @@ export interface WorkflowNode {
   /** Type-specific content set by the node work panel (generation result, edited data, etc.). */
   content?: NodeContent;
   directorReferenceVideo?: DirectorReferenceVideoMeta;
+  /** Persisted character route authored in the linked 3D director desk. */
+  directorRoute?: Route;
 }
 
 // ---- Node content types (set by work panels) ----
@@ -514,7 +518,14 @@ export function parseWorkflow(rawValue: string | null): WorkflowDocument | null 
     if (!isRecord(value) || value.schemaVersion !== WORKFLOW_SCHEMA_VERSION) return null;
     if (typeof value.projectId !== "string" || typeof value.title !== "string" || typeof value.prompt !== "string" || typeof value.updatedAt !== "string") return null;
     if (!Array.isArray(value.nodes) || !value.nodes.every(isWorkflowNode) || !Array.isArray(value.edges) || !value.edges.every(isWorkflowEdge)) return null;
-    return value as unknown as WorkflowDocument;
+    return {
+      ...(value as unknown as WorkflowDocument),
+      nodes: (value.nodes as WorkflowNode[]).map((node) =>
+        node.directorRoute
+          ? { ...node, directorRoute: normalizeDirectorRoute(node.directorRoute)! }
+          : node
+      ),
+    };
   } catch {
     return null;
   }
@@ -867,7 +878,77 @@ function clonePreview(preview: WorkflowPreview): WorkflowPreview {
 function isWorkflowNode(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isWorkflowNodeKind(value.kind) && typeof value.title === "string" &&
     isRecord(value.box) && [value.box.x, value.box.y, value.box.width, value.box.height].every((item) => typeof item === "number") &&
-    Array.isArray(value.tags) && Array.isArray(value.metrics) && Array.isArray(value.actions) && isRecord(value.preview) && isRecord(value.config);
+    Array.isArray(value.tags) && Array.isArray(value.metrics) && Array.isArray(value.actions) && isRecord(value.preview) && isRecord(value.config) &&
+    (value.directorRoute === undefined || normalizeDirectorRoute(value.directorRoute) !== null);
+}
+
+/** Validates data crossing browser storage and iframe boundaries before it becomes workflow state. */
+export function normalizeDirectorRoute(value: unknown): Route | null {
+  if (!isRecord(value)) return null;
+
+  const id = readNonEmptyString(value.id);
+  const characterId = readNonEmptyString(value.characterId);
+  if (!id || !characterId || !Array.isArray(value.points) || value.points.length < 2 || value.points.length > 200) return null;
+
+  const points = value.points.map((point) => normalizeDirectorRoutePoint(point));
+  if (points.some((point) => point === null) || new Set(points.map((point) => point!.id)).size !== points.length) return null;
+
+  const loop = value.loop === true;
+  const timestamps = normalizeDirectorRouteTimestamps(points.map((point) => point!.timestamp), loop);
+  if (!timestamps) return null;
+
+  const interpolationType = value.interpolationType === "linear" ? "linear" : value.interpolationType === "catmull-rom" ? "catmull-rom" : null;
+  if (!interpolationType) return null;
+
+  const duration = typeof value.duration === "number" && Number.isFinite(value.duration) && value.duration >= 0.1 && value.duration <= 120
+    ? value.duration
+    : null;
+  if (duration === null) return null;
+
+  return {
+    id,
+    characterId,
+    interpolationType,
+    loop,
+    duration,
+    snapToGround: value.snapToGround !== false,
+    points: points.map((point, index) => ({ ...point!, timestamp: timestamps[index] })),
+  };
+}
+
+function normalizeDirectorRoutePoint(value: unknown): Route["points"][number] | null {
+  if (!isRecord(value) || !Array.isArray(value.position) || value.position.length !== 3) return null;
+  const id = readNonEmptyString(value.id);
+  if (!id || !value.position.every((coordinate) => typeof coordinate === "number" && Number.isFinite(coordinate))) return null;
+
+  const poseId = readNonEmptyString(value.poseId);
+  return {
+    id,
+    position: value.position as [number, number, number],
+    timestamp: typeof value.timestamp === "number" && Number.isFinite(value.timestamp) ? value.timestamp : undefined,
+    ...(poseId ? { poseId } : {}),
+  };
+}
+
+function normalizeDirectorRouteTimestamps(values: Array<number | undefined>, loop: boolean): number[] | null {
+  const normalized = values.map((value, index) => value ?? index / (loop ? values.length : Math.max(values.length - 1, 1)));
+  if (loop && normalized[0] === 0 && normalized[normalized.length - 1] === 1) {
+    const legacyScale = (normalized.length - 1) / normalized.length;
+    normalized.forEach((value, index) => {
+      normalized[index] = value * legacyScale;
+    });
+  }
+  if (normalized.some((value, index) =>
+    value < 0 || value > 1 || (index === 0 ? value !== 0 : value <= normalized[index - 1]) || (loop && index === normalized.length - 1 && value >= 1)
+  )) {
+    return null;
+  }
+  if (!loop && normalized[normalized.length - 1] !== 1) return null;
+  return normalized;
+}
+
+function readNonEmptyString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 function isWorkflowEdge(value: unknown) {

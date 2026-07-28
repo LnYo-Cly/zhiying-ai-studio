@@ -15,7 +15,9 @@ import { VideoPanel } from "@/components/canvas/panels/video-panel";
 import { AudioPanel } from "@/components/canvas/panels/audio-panel";
 import { CharacterPanel } from "@/components/canvas/panels/character-panel";
 import { ScenePanel } from "@/components/canvas/panels/scene-panel";
+import { RoutePanel } from "@/components/canvas/panels/route-panel";
 import type { MentionItem } from "@/components/canvas/mention-input";
+import type { Route } from "@/lib/zhiying/route-editor";
 
 /**
  * Bottom drawer that opens when a node is double-clicked.
@@ -31,6 +33,8 @@ export interface NodeDetailDrawerProps {
   onClose: () => void;
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void;
   onLocateNode: (nodeId: WorkflowNodeId) => void;
+  onDirectorRouteChange: (nodeId: WorkflowNodeId, route: Route) => void;
+  onOpenDirectorDesk: (nodeId: WorkflowNodeId) => void;
 }
 
 const NODE_KIND_LABELS: Record<string, string> = {
@@ -43,7 +47,7 @@ const NODE_KIND_LABELS: Record<string, string> = {
   script: "脚本",
 };
 
-export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onLocateNode }: NodeDetailDrawerProps) {
+export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
   const [height, setHeight] = useState(360);
   const [closing, setClosing] = useState(false);
   const dragRef = useRef<{ startY: number; startH: number } | null>(null);
@@ -158,7 +162,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 
       {/* type-specific panel content */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {renderPanel(node, workflow, onContentChange, mentionItems, upstreamContent)}
+        {renderPanel(node, workflow, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk)}
       </div>
     </div>
     </>
@@ -172,6 +176,8 @@ function renderPanel(
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void,
   mentionItems: MentionItem[],
   upstreamContent: Array<{ kind: string; title: string; content?: NodeContent }>,
+  onDirectorRouteChange: (nodeId: WorkflowNodeId, route: Route) => void,
+  onOpenDirectorDesk: (nodeId: WorkflowNodeId) => void,
 ) {
   const handleChange = (content: NodeContent) => onContentChange(node.id, content);
 
@@ -198,8 +204,9 @@ function renderPanel(
       return <CharacterPanel node={node} onContentChange={handleChange} />;
     case "scene":
       return <ScenePanel node={node} onContentChange={handleChange} />;
-    case "shot":
     case "director":
+      return <RoutePanel node={node} onRouteChange={(route) => onDirectorRouteChange(node.id, route)} onOpenDirectorDesk={() => onOpenDirectorDesk(node.id)} />;
+    case "shot":
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
           <div className="text-2xl">🚧</div>

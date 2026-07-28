@@ -31,6 +31,7 @@ import {
   getWorkflowVisibleEdges,
   getWorkflowVisibleNodes,
   loadWorkflow,
+  normalizeDirectorRoute,
   removeWorkflowEdge,
   removeWorkflowNode,
   saveWorkflow,
@@ -47,6 +48,7 @@ import {
   type WorkflowPortSide,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
+import type { Route } from "@/lib/zhiying/route-editor";
 import { m1SeedAssetLibrary } from "@/lib/zhiying/asset-fixtures";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import {
@@ -119,6 +121,7 @@ type DirectorDeskInput = {
 type DirectorDeskContext = {
   prompt: string;
   inputs: DirectorDeskInput[];
+  route?: Route;
   panorama?: {
     edgeId: WorkflowEdgeId;
     sourceNodeId: WorkflowNodeId;
@@ -241,6 +244,25 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       updatedAt: new Date().toISOString(),
       nodes: current.nodes.map((n) => (n.id === nodeId ? { ...n, content } : n)),
     }));
+  }
+
+  function handleDirectorRouteChange(nodeId: WorkflowNodeId, route: Route | null) {
+    const normalizedRoute = route === null ? null : normalizeDirectorRoute(route);
+    if (route !== null && !normalizedRoute) {
+      setBanner("导演台路线数据无效，未保存到画布。");
+      return;
+    }
+
+    setWorkflow((current) => {
+      let changed = false;
+      const nodes = current.nodes.map((node) => {
+        if (node.id !== nodeId || node.kind !== "director") return node;
+        if (sameDirectorRoute(node.directorRoute ?? null, normalizedRoute)) return node;
+        changed = true;
+        return { ...node, directorRoute: normalizedRoute ?? undefined };
+      });
+      return changed ? { ...current, updatedAt: new Date().toISOString(), nodes } : current;
+    });
   }
   const [agentFocusToken, setAgentFocusToken] = useState(0);
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<Set<WorkflowNodeId>>(new Set());
@@ -1855,6 +1877,8 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                   onClose={() => setDetailNodeId(null)}
                   onContentChange={handleNodeContentChange}
                   onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
+                  onDirectorRouteChange={handleDirectorRouteChange}
+                  onOpenDirectorDesk={openDirectorDesk}
                 />
               ) : null}
               {contextMenu ? (
@@ -1891,6 +1915,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
           onCaptures={(captures) => receiveDirectorDeskCaptures(directorDesk.nodeId, captures)}
           onReferenceVideo={(video) => receiveDirectorDeskReferenceVideo(directorDesk.nodeId, video)}
           onPanoramaRemoved={() => setBanner("3D 导演台已移除同步场景图，画布节点仍保留输入连线。")}
+          onRouteSync={(route) => handleDirectorRouteChange(directorDesk.nodeId, route)}
         />
       ) : null}
     </main>
@@ -2318,7 +2343,7 @@ function WorkflowEdgeLayer({
   );
 }
 
-function DirectorDeskHost({
+export function DirectorDeskHost({
   nodeId,
   ready,
   captures,
@@ -2328,6 +2353,7 @@ function DirectorDeskHost({
   onCaptures,
   onReferenceVideo,
   onPanoramaRemoved,
+  onRouteSync,
 }: {
   nodeId: WorkflowNodeId;
   ready: boolean;
@@ -2338,6 +2364,7 @@ function DirectorDeskHost({
   onCaptures: (captures: DirectorDeskCapture[]) => void;
   onReferenceVideo: (video: DirectorDeskReferenceVideo) => void;
   onPanoramaRemoved: () => void;
+  onRouteSync: (route: Route | null) => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const embeddedCaptureFingerprintRef = useRef("");
@@ -2385,6 +2412,18 @@ function DirectorDeskHost({
         return;
       }
 
+      if (event.data?.type === "storyai:director-desk-route-synced") {
+        const payload = event.data.payload;
+        if (!hasRoutePayload(payload)) return;
+        if (payload.route === null) {
+          onRouteSync(null);
+          return;
+        }
+        const route = normalizeDirectorRoute(payload.route);
+        if (route) onRouteSync(route);
+        return;
+      }
+
       if (event.data?.type === "storyai:director-desk-captures-sent") {
         const rawCaptures = Array.isArray(event.data.payload?.captures) ? event.data.payload.captures : [];
         const nextCaptures: DirectorDeskCapture[] = rawCaptures
@@ -2426,7 +2465,7 @@ function DirectorDeskHost({
       window.clearInterval(captureSyncTimer);
       window.removeEventListener("message", handleMessage);
     };
-  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onReady, onReferenceVideo]);
+  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onReady, onReferenceVideo, onRouteSync]);
 
   function sendSession() {
     sendDirectorDeskContext(iframeRef.current, nodeId, context);
@@ -2477,6 +2516,7 @@ function sendDirectorDeskContext(iframe: HTMLIFrameElement | null, nodeId: Workf
         instanceId: nodeId,
         theme: "dark",
         prompt: context.prompt,
+        route: context.route ?? null,
         inputs: context.inputs.map((input) => ({
           id: input.id,
           kind: input.kind,
@@ -2521,6 +2561,14 @@ function readString(value: unknown): string | undefined {
   return text ? text : undefined;
 }
 
+function hasRoutePayload(value: unknown): value is { route: unknown } {
+  return typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "route");
+}
+
+function sameDirectorRoute(left: Route | null, right: Route | null) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
 function describeGenerationTask(task: AgentGenerationTask) {
   if (task.ok === false) return `失败（${task.error || "未知错误"}）`;
   return `${task.taskId || "任务"}：${task.model || "-"} / ${task.status || "queued"}`;
@@ -2535,6 +2583,7 @@ function getNodeDisplayLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
 }
 
 function buildDirectorDeskContext(workflow: WorkflowDocument, nodeId: WorkflowNodeId): DirectorDeskContext {
+  const directorNode = getWorkflowNode(workflow, nodeId);
   const edges = getWorkflowNodeEdges(workflow, nodeId);
   const inputs = edges.incoming
     .map((edge) => getWorkflowNode(workflow, edge.source.nodeId))
@@ -2553,6 +2602,7 @@ function buildDirectorDeskContext(workflow: WorkflowDocument, nodeId: WorkflowNo
   return {
     prompt: workflow.prompt,
     inputs,
+    route: directorNode?.directorRoute,
     panorama: sceneEdge && sceneNode && sceneAsset
       ? {
           edgeId: sceneEdge.id,
