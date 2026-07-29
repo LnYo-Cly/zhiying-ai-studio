@@ -19,14 +19,7 @@ import { RoutePanel } from "@/components/canvas/panels/route-panel";
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
 
-/**
- * Bottom drawer that opens when a node is double-clicked.
- *
- * Structure: input REF bar → type-specific panel → action bar.
- * The type panels are separate components under panels/*.tsx; while they
- * don't exist yet this drawer renders a placeholder. When a panel is created,
- * add it to the switch in {@link renderPanel}.
- */
+/** Expanded node details, opened only from an explicit detail action. */
 export interface NodeDetailDrawerProps {
   node: WorkflowNode;
   workflow: WorkflowDocument;
@@ -197,7 +190,7 @@ function renderPanel(
     case "image":
       return <ImagePanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":
-      return <VideoPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} />;
+      return <VideoPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} />;
     case "audio":
       return <AudioPanel node={node} onContentChange={handleChange} />;
     case "character":

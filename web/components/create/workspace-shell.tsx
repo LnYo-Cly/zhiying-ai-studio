@@ -82,6 +82,10 @@ export function WorkspaceShell({
         <button type="button" className="grid size-8 place-items-center rounded-md bg-[#17181a]/92 text-[#858a93] shadow-lg backdrop-blur-xl transition hover:bg-[#25272b] hover:text-white" onClick={onToggleMobileLeft} aria-label="打开资产和画布目录" title="资产和画布目录">
           <PanelLeft className="size-4" />
         </button>
+        <span className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[#303237] bg-[#17181a]/92 px-2 text-[11px] font-semibold text-[#c7cad1] shadow-lg backdrop-blur-xl" role="status" aria-live="polite">
+          <span className={`size-1.5 shrink-0 rounded-full ${persistenceIndicatorClass(persistenceLabel)}`} />
+          {persistenceLabel}
+        </span>
         <button type="button" className="grid size-8 place-items-center rounded-md bg-[#17181a]/92 text-[#d2d4d8] shadow-lg backdrop-blur-xl transition hover:bg-[#25272b] hover:text-white" onClick={onToggleMobileAgent} aria-label="打开 Agent" title="打开 Agent">
           <Bot className="size-4" />
         </button>
@@ -183,12 +187,19 @@ function LeftProjectHeader({
         ) : null}
       </div>
       {balanceInfo ? <BalanceBadge balance={balanceInfo.balance} plan={balanceInfo.plan} className="shrink-0" /> : null}
-      <span className={`size-1.5 shrink-0 rounded-full ${persistenceLabel === "保存失败" ? "bg-rose-400" : persistenceLabel === "读取中" ? "bg-amber-400" : "bg-emerald-400"}`} title={persistenceLabel} aria-label={persistenceLabel} />
+      <span className={`size-1.5 shrink-0 rounded-full ${persistenceIndicatorClass(persistenceLabel)}`} title={persistenceLabel} aria-label={persistenceLabel} />
       <button type="button" className="hidden size-7 shrink-0 place-items-center rounded-md text-[#858a93] transition hover:bg-[#25272b] hover:text-white lg:grid" onClick={onToggleLeft} aria-label={leftOpen ? "收起左侧栏" : "展开左侧栏"} title={leftOpen ? "收起左侧栏" : "展开左侧栏"}>
         {leftOpen ? <ChevronLeft className="size-4" /> : <PanelLeft className="size-4" />}
       </button>
     </div>
   );
+}
+
+function persistenceIndicatorClass(label: string) {
+  if (label === "已保存") return "bg-emerald-400";
+  if (label === "读取中" || label === "读取远端" || label === "保存中") return "bg-amber-400";
+  if (label === "本地副本") return "bg-orange-400";
+  return "bg-rose-400";
 }
 
 function EditableProjectTitle({ value, onCommit }: { value: string; onCommit: (title: string) => void }) {

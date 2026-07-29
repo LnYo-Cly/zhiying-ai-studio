@@ -7,6 +7,7 @@ import { api } from "@/lib/auth/auth-client";
 
 export interface VideoPanelProps {
   node: WorkflowNode;
+  projectId: string;
   onContentChange: (content: NodeContent) => void;
   mentionItems?: MentionItem[];
   upstreamDirectorVideo?: WorkflowNode["directorReferenceVideo"];
@@ -33,10 +34,10 @@ const REF_TYPES = [
 const inputClass =
   "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 
-export function VideoPanel({ node, onContentChange, mentionItems, upstreamDirectorVideo }: VideoPanelProps) {
+export function VideoPanel({ node, projectId, onContentChange, mentionItems, upstreamDirectorVideo }: VideoPanelProps) {
   const videoContent = node.content?.kind === "video" ? node.content : undefined;
 
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(videoContent?.prompt ?? "");
   const [refs, setRefs] = useState<NodeRef[]>([]);
   const [model, setModel] = useState<string>(VIDEO_MODELS[0].value);
   const [duration, setDuration] = useState<number>(DURATIONS[0]);
@@ -51,6 +52,10 @@ export function VideoPanel({ node, onContentChange, mentionItems, upstreamDirect
 
   // Track previous director video URL for cleanup
   const prevDirectorVideoUrlRef = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    setPrompt(videoContent?.prompt ?? "");
+  }, [node.id, videoContent?.prompt]);
 
   // Cleanup old director video blob URLs when they change
   useEffect(() => {
@@ -92,7 +97,7 @@ export function VideoPanel({ node, onContentChange, mentionItems, upstreamDirect
 
       const requestBody = {
         schemaVersion: "generation-request.v1",
-        projectId: "workspace_default", // Use default project for direct generation
+        projectId,
         idempotencyKey: `video_node_${node.id}:${Date.now()}`,
         model: model.includes("seedance") ? "seedance" : "kling",
         candidateCount: 1,
@@ -135,6 +140,7 @@ export function VideoPanel({ node, onContentChange, mentionItems, upstreamDirect
         status: result.status,
         videoUrl: videoContent?.videoUrl,
         thumbnailUrl: videoContent?.thumbnailUrl,
+        prompt,
       });
 
     } catch (err) {
@@ -366,6 +372,7 @@ export function VideoPanel({ node, onContentChange, mentionItems, upstreamDirect
                   videoUrl: videoContent?.videoUrl,
                   taskId: videoContent?.taskId,
                   thumbnailUrl: videoContent?.thumbnailUrl,
+                  prompt,
                 });
                 // The actual task creation goes through the Agent confirm gate.
                 // This button stores the config; the Agent reads it when requesting_generation.
