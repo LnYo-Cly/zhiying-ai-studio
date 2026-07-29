@@ -313,5 +313,27 @@ class AssetServiceTest {
                     file.getContentType()
             );
         }
+
+        @Override
+        public StoredFile storeFromUrl(String projectId, String kind, String sourceUrl) {
+            return new StoredFile(
+                    "storage://projects/" + projectId + "/" + kind + "/source",
+                    "deadbeef",
+                    0,
+                    "source",
+                    null
+            );
+        }
+
+        @Override
+        public StoredFile storeFromBase64(String projectId, String kind, String base64Data, String contentType) {
+            return new StoredFile(
+                    "storage://projects/" + projectId + "/" + kind + "/base64",
+                    "deadbeef",
+                    0,
+                    "base64",
+                    contentType
+            );
+        }
     }
 }
