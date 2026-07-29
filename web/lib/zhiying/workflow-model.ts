@@ -1,3 +1,4 @@
+import type { JSONContent } from "@tiptap/core";
 import type { Route } from "@/lib/zhiying/route-editor";
 
 export const WORKFLOW_SCHEMA_VERSION = 1 as const;
@@ -137,14 +138,98 @@ export interface SceneProfile {
   referenceImages: string[];
 }
 
+export type RichTextDocument = JSONContent & {
+  type: "doc";
+  content: JSONContent[];
+};
+
+export type TextNodeContent = {
+  kind: "text";
+  /** Kept for legacy clients and card previews. It is derived from `document` when present. */
+  body: string;
+  /** TipTap JSON only. HTML is never persisted or rendered. */
+  document?: RichTextDocument;
+};
+
 export type NodeContent =
   | { kind: "script"; shots: ScriptShot[] }
   | { kind: "image"; url?: string; base64?: string; prompt?: string; model?: string }
-  | { kind: "video"; taskId?: string; videoUrl?: string; thumbnailUrl?: string; status?: string }
+  | { kind: "video"; taskId?: string; videoUrl?: string; thumbnailUrl?: string; status?: string; prompt?: string }
   | { kind: "audio"; base64?: string; format?: string; text?: string; voice?: string }
-  | { kind: "text"; body: string }
+  | TextNodeContent
   | { kind: "character"; profile: CharacterProfile }
   | { kind: "scene"; profile: SceneProfile };
+
+const richTextBlockNodeTypes = new Set([
+  "paragraph",
+  "heading",
+  "bulletList",
+  "orderedList",
+  "listItem",
+  "blockquote",
+  "codeBlock",
+]);
+
+const richTextNodeTypes = new Set([
+  "doc",
+  "text",
+  "hardBreak",
+  "horizontalRule",
+  ...richTextBlockNodeTypes,
+]);
+
+const richTextMarkTypes = new Set(["bold", "italic", "strike", "code"]);
+
+export function createRichTextDocument(body = ""): RichTextDocument {
+  const lines = body.replace(/\r\n?/g, "\n").split("\n");
+  return {
+    type: "doc",
+    content: lines.map((line) => ({
+      type: "paragraph",
+      ...(line ? { content: [{ type: "text", text: line }] } : {}),
+    })),
+  };
+}
+
+export function getRichTextDocument(content: TextNodeContent | undefined): RichTextDocument {
+  return content?.document ?? createRichTextDocument(content?.body ?? "");
+}
+
+export function extractRichTextPlainText(document: JSONContent): string {
+  let result = "";
+
+  function visit(node: JSONContent) {
+    if (node.type === "text" && typeof node.text === "string") {
+      result += node.text;
+      return;
+    }
+    if (node.type === "hardBreak") {
+      result += "\n";
+      return;
+    }
+
+    node.content?.forEach(visit);
+    if (node.type && richTextBlockNodeTypes.has(node.type) && result && !result.endsWith("\n")) {
+      result += "\n";
+    }
+  }
+
+  visit(document);
+  return result.replace(/\n{3,}/g, "\n\n").trim();
+}
+
+export function createTextNodeContent(document: RichTextDocument): TextNodeContent {
+  return {
+    kind: "text",
+    body: extractRichTextPlainText(document),
+    document,
+  };
+}
+
+export function getTextContentPlainText(content: NodeContent | undefined): string {
+  if (content?.kind !== "text") return "";
+  return content.document ? extractRichTextPlainText(content.document) : content.body;
+}
 
 export interface WorkflowEdge {
   id: WorkflowEdgeId;
@@ -1082,9 +1167,46 @@ function isWorkflowNode(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isWorkflowNodeKind(value.kind) && typeof value.title === "string" &&
     isRecord(value.box) && [value.box.x, value.box.y, value.box.width, value.box.height].every((item) => typeof item === "number") &&
     Array.isArray(value.tags) && Array.isArray(value.metrics) && Array.isArray(value.actions) && isRecord(value.preview) && isRecord(value.config) &&
+    (value.content === undefined || isWorkflowNodeContent(value.content)) &&
     (value.directorRoute === undefined || normalizeDirectorRoute(value.directorRoute) !== null) &&
     (value.directorProject === undefined || isDirectorProjectSnapshot(value.directorProject)) &&
     (value.directorExport === undefined || isDirectorVideoExport(value.directorExport));
+}
+
+function isWorkflowNodeContent(value: unknown): value is NodeContent {
+  if (!isRecord(value) || typeof value.kind !== "string") return false;
+  if (value.kind !== "text") return true;
+  return typeof value.body === "string" && (value.document === undefined || isRichTextDocument(value.document));
+}
+
+function isRichTextDocument(value: unknown): value is RichTextDocument {
+  if (!isRecord(value) || value.type !== "doc" || !Array.isArray(value.content)) return false;
+  const budget = { nodes: 0, textLength: 0 };
+  return value.content.every((child) => isRichTextNode(child, budget, 1));
+}
+
+function isRichTextNode(value: unknown, budget: { nodes: number; textLength: number }, depth: number): value is JSONContent {
+  if (!isRecord(value) || typeof value.type !== "string" || !richTextNodeTypes.has(value.type)) return false;
+  if (depth > 32 || ++budget.nodes > 10_000) return false;
+  if (value.text !== undefined && typeof value.text !== "string") return false;
+  if (typeof value.text === "string") {
+    budget.textLength += value.text.length;
+    if (budget.textLength > 500_000 || value.type !== "text" || value.content !== undefined) return false;
+  }
+  if (value.type === "text" && typeof value.text !== "string") return false;
+  if (value.marks !== undefined && (!Array.isArray(value.marks) || !value.marks.every(isRichTextMark))) return false;
+  if (value.attrs !== undefined && (!isRecord(value.attrs) || !Object.values(value.attrs).every(isPrimitiveRichTextAttribute))) return false;
+  if (value.content !== undefined && (!Array.isArray(value.content) || !value.content.every((child) => isRichTextNode(child, budget, depth + 1)))) return false;
+  return true;
+}
+
+function isRichTextMark(value: unknown) {
+  return isRecord(value) && typeof value.type === "string" && richTextMarkTypes.has(value.type)
+    && (value.attrs === undefined || (isRecord(value.attrs) && Object.values(value.attrs).every(isPrimitiveRichTextAttribute)));
+}
+
+function isPrimitiveRichTextAttribute(value: unknown) {
+  return value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean";
 }
 
 function isDirectorProjectSnapshot(value: unknown): value is DirectorProjectSnapshot {
@@ -1184,7 +1306,7 @@ function isWorkflowEdge(value: unknown) {
 }
 
 function isWorkflowNodeKind(value: unknown): value is WorkflowNodeKind {
-  return typeof value === "string" && ["start", "character", "scene", "director", "shot", "image", "video", "script", "end"].includes(value);
+  return typeof value === "string" && ["start", "character", "scene", "director", "shot", "image", "video", "script", "text", "audio", "end"].includes(value);
 }
 
 function isWorkflowEdgeKind(value: unknown): value is WorkflowEdgeKind {

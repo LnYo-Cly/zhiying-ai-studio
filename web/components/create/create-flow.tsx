@@ -25,12 +25,15 @@ import {
   appendDirectorVideoExport,
   createEmptyWorkflow,
   connectWorkflowNodes,
+  createTextNodeContent,
   getWorkflowEdge,
   getWorkflowNode,
   getWorkflowNodeEdges,
   getWorkflowNodeTemplate,
   getWorkflowVisibleEdges,
   getWorkflowVisibleNodes,
+  getRichTextDocument,
+  getTextContentPlainText,
   loadWorkflow,
   normalizeDirectorRoute,
   removeWorkflowEdge,
@@ -49,6 +52,7 @@ import {
   type WorkflowNodeKind,
   type WorkflowPortSide,
   type WorkflowPoint,
+  type NodeContent,
 } from "@/lib/zhiying/workflow-model";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { api } from "@/lib/auth/auth-client";
@@ -60,6 +64,13 @@ import {
   type CanvasLaunchParams,
 } from "@/lib/zhiying/launch-params";
 import { buildOpeningDraft } from "@/lib/zhiying/opening-draft";
+import {
+  createCanvasProject,
+  isWorkspaceConflict,
+  isWorkspaceMissing,
+  loadProjectWorkspace,
+  saveProjectWorkspace,
+} from "@/lib/zhiying/project-workspace-api";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
@@ -67,7 +78,8 @@ import { createAgentPreview, operationsFromGenerationIntents, previewFromBackend
 import type { AgentAssistantContent, AgentGenerationTask, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
 import { CanvasContextMenu, type ContextMenuItem } from "@/components/canvas/canvas-context-menu";
-import type { NodeContent } from "@/lib/zhiying/workflow-model";
+import { NodeLocalComposer, isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { RichTextEditorDialog } from "@/components/canvas/rich-text-editor";
 import { WorkspaceShell, type WorkspaceView } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument, type WorldbookEntry, type WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
@@ -78,7 +90,33 @@ import {
   type WorkspaceSnapshot,
 } from "@/lib/zhiying/workspace-ops";
 
-type PersistenceState = "loading" | "saved" | "error";
+type PersistenceState = "loading" | "resolving" | "saving" | "saved" | "offline" | "conflict" | "error";
+
+function getPersistenceLabel(state: PersistenceState) {
+  switch (state) {
+    case "loading": return "读取中";
+    case "resolving": return "读取远端";
+    case "saving": return "保存中";
+    case "saved": return "已保存";
+    case "offline": return "本地副本";
+    case "conflict": return "保存冲突";
+    case "error": return "保存失败";
+  }
+}
+
+function workspaceFingerprintOf(workflow: WorkflowDocument, worldbook: WorldbookDocument) {
+  return `${serializeWorkflow(workflow)}\u0000${JSON.stringify(worldbook)}`;
+}
+
+function isWorkspaceTransportError(error: unknown) {
+  return typeof (error as { status?: unknown } | null)?.status !== "number";
+}
+
+function canvasProjectTitle(prompt: string) {
+  const title = prompt.replace(/\s+/gu, " ").trim();
+  if (!title) return "未命名项目";
+  return title.length <= 40 ? title : `${title.slice(0, 39)}...`;
+}
 
 type ConnectionDraft = {
   nodeId: WorkflowNodeId;
@@ -198,6 +236,70 @@ const edgeKindMeta = {
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
 
 export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
+  const requestKey = launch.projectId ? `project:${launch.projectId}` : `new:${launch.prompt}`;
+  const [resolvedProject, setResolvedProject] = useState({ key: requestKey, projectId: launch.projectId });
+  const [projectCreationError, setProjectCreationError] = useState(false);
+  const [creationAttempt, setCreationAttempt] = useState(0);
+  const projectCreationRef = useRef<{ key: string; promise: ReturnType<typeof createCanvasProject> } | null>(null);
+  const projectId = resolvedProject.key === requestKey ? resolvedProject.projectId : null;
+
+  useEffect(() => {
+    if (launch.projectId) {
+      setResolvedProject({ key: requestKey, projectId: launch.projectId });
+      setProjectCreationError(false);
+      return;
+    }
+
+    let cancelled = false;
+    setProjectCreationError(false);
+    const pending = projectCreationRef.current?.key === requestKey
+      ? projectCreationRef.current.promise
+      : createCanvasProject(canvasProjectTitle(launch.prompt));
+    projectCreationRef.current = { key: requestKey, promise: pending };
+
+    void pending
+      .then((project) => {
+        if (cancelled) return;
+        const url = new URL(window.location.href);
+        url.searchParams.set("projectId", project.projectId);
+        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+        setResolvedProject({ key: requestKey, projectId: project.projectId });
+      })
+      .catch(() => {
+        if (cancelled) return;
+        projectCreationRef.current = null;
+        setProjectCreationError(true);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [creationAttempt, launch.projectId, launch.prompt, requestKey]);
+
+  if (!projectId) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-[#101112] px-5 text-[#f2f2f3]">
+        <div className="flex max-w-sm flex-col items-center gap-3 text-center">
+          {projectCreationError ? (
+            <>
+              <p className="text-sm font-bold">项目创建失败，画布尚未开始保存。</p>
+              <button type="button" className="h-9 rounded-md bg-white px-4 text-sm font-bold text-[#17181a] hover:bg-zinc-100" onClick={() => setCreationAttempt((value) => value + 1)}>重试</button>
+            </>
+          ) : (
+            <>
+              <div className="size-8 animate-spin rounded-full border-2 border-white/15 border-t-white/70" />
+              <p className="text-sm font-bold">正在创建项目...</p>
+            </>
+          )}
+        </div>
+      </main>
+    );
+  }
+
+  return <CanvasWorkspace key={projectId} launch={{ ...launch, projectId }} />;
+}
+
+function CanvasWorkspace({ launch }: { launch: CanvasLaunchParams }) {
   const cleanPrompt = launch.prompt;
   const launchBanner = useMemo(
     () => formatLaunchBanner(launch),
@@ -233,6 +335,8 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [banner, setBanner] = useState(() => launchBanner || canvasHelp);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
+  const [remoteWorkspaceRevision, setRemoteWorkspaceRevision] = useState<number | null>(null);
+  const [workspaceConflict, setWorkspaceConflict] = useState(false);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
   const [leftOpen, setLeftOpen] = useState(true);
   const [agentOpen, setAgentOpen] = useState(true);
@@ -251,16 +355,71 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [agentSnapshots, setAgentSnapshots] = useState<WorkspaceSnapshot[]>([]);
   const [agentSessions, setAgentSessions] = useState<Array<{ id: string; title: string; updatedAt: string; lastMessageAt?: string | null }>>([]);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
+  const [richTextNodeId, setRichTextNodeId] = useState<WorkflowNodeId | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
   const workflowRef = useRef<WorkflowDocument>(seedWorkflow);
   const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
+  const richTextNode = richTextNodeId ? getWorkflowNode(workflow, richTextNodeId) : null;
 
   function handleNodeContentChange(nodeId: WorkflowNodeId, content: NodeContent) {
+    const normalizedContent = content.kind === "text" && content.document ? createTextNodeContent(content.document) : content;
     setWorkflow((current) => ({
       ...current,
       updatedAt: new Date().toISOString(),
-      nodes: current.nodes.map((n) => (n.id === nodeId ? { ...n, content } : n)),
+      nodes: current.nodes.map((n) => (n.id === nodeId ? { ...n, content: normalizedContent } : n)),
     }));
+  }
+
+  function handleComposerPromptCommit(nodeId: WorkflowNodeId, prompt: string) {
+    setWorkflow((current) => {
+      let changed = false;
+      const nodes = current.nodes.map((node) => {
+        if (node.id !== nodeId) return node;
+        if (node.kind === "image") {
+          const content = node.content?.kind === "image" ? node.content : { kind: "image" as const };
+          if (content.prompt === prompt) return node;
+          changed = true;
+          return { ...node, content: { ...content, prompt } };
+        }
+        if (node.kind === "video") {
+          const content = node.content?.kind === "video" ? node.content : { kind: "video" as const };
+          if (content.prompt === prompt) return node;
+          changed = true;
+          return { ...node, content: { ...content, prompt } };
+        }
+        if (node.kind === "audio") {
+          const content = node.content?.kind === "audio" ? node.content : { kind: "audio" as const };
+          if (content.text === prompt) return node;
+          changed = true;
+          return { ...node, content: { ...content, text: prompt } };
+        }
+        return node;
+      });
+      return changed ? { ...current, updatedAt: new Date().toISOString(), nodes } : current;
+    });
+  }
+
+  function createComposerOutput(sourceNodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) {
+    const sourceNode = getWorkflowNode(workflow, sourceNodeId);
+    if (!sourceNode || !isRenderableNode(sourceNode)) return;
+
+    const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, sourceNode, workflow), { connectFromNodeId: sourceNode.id });
+    if (!inserted.nodeId) return;
+
+    const content: NodeContent = kind === "image"
+      ? { kind: "image", prompt }
+      : kind === "video"
+        ? { kind: "video", prompt }
+        : { kind: "audio", text: prompt };
+    const next = {
+      ...inserted.workflow,
+      nodes: inserted.workflow.nodes.map((node) => node.id === inserted.nodeId ? { ...node, content } : node),
+    };
+    setWorkflow(next);
+    setSelectedNodeId(inserted.nodeId);
+    setSelectedEdgeId(null);
+    setBanner(`已创建并连接${getNodeDisplayLabel(kind)}节点，可继续配置后提交生成。`);
+    scrollNodesIntoView(next, [sourceNode.id, inserted.nodeId]);
   }
 
   function handleDirectorRouteChange(nodeId: WorkflowNodeId, route: Route | null) {
@@ -296,9 +455,13 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const panMovedRef = useRef(false);
   const spacePressedRef = useRef(false);
   const workflowLoadedRef = useRef(false);
-  const skipNextSaveRef = useRef(true);
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
-  const worldbookLoadedRef = useRef(false);
+  const remoteWorkspaceRef = useRef<{ projectId: string; revision: number } | null>(null);
+  const remoteSavedFingerprintRef = useRef<string | null>(null);
+  const latestWorkspaceFingerprintRef = useRef("");
+  const workspaceConflictRef = useRef(false);
+  const remoteSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const remoteSaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     workflowRef.current = workflow;
@@ -312,18 +475,35 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     return () => { cancelled = true; };
   }, []);
 
+  const workspaceFingerprint = useMemo(
+    () => workspaceFingerprintOf(workflow, worldbook),
+    [workflow, worldbook],
+  );
+  latestWorkspaceFingerprintRef.current = workspaceFingerprint;
+
+  function updateWorkspaceConflict(conflict: boolean) {
+    workspaceConflictRef.current = conflict;
+    setWorkspaceConflict(conflict);
+  }
+
   useEffect(() => {
     workflowLoadedRef.current = false;
-    skipNextSaveRef.current = true;
+    remoteWorkspaceRef.current = null;
+    remoteSavedFingerprintRef.current = null;
+    updateWorkspaceConflict(false);
+    if (remoteSaveTimerRef.current) {
+      window.clearTimeout(remoteSaveTimerRef.current);
+      remoteSaveTimerRef.current = null;
+    }
     setPersistenceState("loading");
+    setRemoteWorkspaceRevision(null);
+    let cancelled = false;
     let storedWorkflow: WorkflowDocument | null = null;
     let loadError = false;
     try {
       storedWorkflow = loadWorkflow(window.localStorage, seedWorkflow.projectId);
-      setPersistenceState("saved");
     } catch {
       loadError = true;
-      setPersistenceState("error");
     }
 
     const fallbackWorldbook = seedWorldbook;
@@ -397,37 +577,161 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setAgentSnapshots(nextSnapshots);
     setCanvasZoom(1);
     workflowLoadedRef.current = true;
+
+    async function hydrateRemoteWorkspace() {
+      try {
+        const remote = await loadProjectWorkspace(nextWorkflow.projectId);
+        if (cancelled) return;
+        remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision };
+        remoteSavedFingerprintRef.current = workspaceFingerprintOf(remote.workflow, remote.worldbook);
+        setRemoteWorkspaceRevision(remote.revision);
+        updateWorkspaceConflict(false);
+        setWorkflow(remote.workflow);
+        setWorldbook(remote.worldbook);
+        try {
+          saveWorkflow(window.localStorage, remote.workflow);
+          saveWorldbook(window.localStorage, remote.worldbook);
+        } catch {
+          setBanner("远端工作区已加载，但本地恢复副本保存失败。");
+        }
+        setPersistenceState("saved");
+      } catch (error) {
+        if (cancelled) return;
+        if (isWorkspaceMissing(error)) {
+          remoteWorkspaceRef.current = { projectId: nextWorkflow.projectId, revision: 0 };
+          setRemoteWorkspaceRevision(0);
+          updateWorkspaceConflict(false);
+          setPersistenceState("saving");
+          return;
+        }
+        if ((error as { code?: string }).code === "project_not_found") {
+          setBanner("当前项目不存在或无权访问，未覆盖本地恢复副本。");
+          setPersistenceState("error");
+          return;
+        }
+        setPersistenceState(loadError || !isWorkspaceTransportError(error) ? "error" : "offline");
+      }
+    }
+
+    void hydrateRemoteWorkspace();
+    return () => {
+      cancelled = true;
+    };
   }, [seedWorkflow, seedWorldbook, launchBanner, launchAgentNote, launch.hasPrompt]);
 
   useEffect(() => {
     if (!workflowLoadedRef.current) return;
-    if (skipNextSaveRef.current) {
-      skipNextSaveRef.current = false;
-      return;
-    }
     try {
       saveWorkflow(window.localStorage, workflow);
-      setPersistenceState("saved");
-    } catch {
-      setPersistenceState("error");
-    }
-  }, [workflow]);
-
-  useEffect(() => {
-    worldbookLoadedRef.current = false;
-    const fallback = createDefaultWorldbook(seedWorkflow.projectId);
-    setWorldbook(loadWorldbook(window.localStorage, fallback));
-    worldbookLoadedRef.current = true;
-  }, [seedWorkflow.projectId]);
-
-  useEffect(() => {
-    if (!worldbookLoadedRef.current) return;
-    try {
       saveWorldbook(window.localStorage, worldbook);
     } catch {
-      setBanner("世界书保存失败，当前内容仍保留在页面中。");
+      setPersistenceState("error");
+      setBanner("本地恢复副本保存失败，当前内容仍保留在页面中。");
     }
-  }, [worldbook]);
+  }, [workflow, worldbook]);
+
+  useEffect(() => {
+    if (!workflowLoadedRef.current || remoteWorkspaceRevision === null || workspaceConflict) return;
+    const remote = remoteWorkspaceRef.current;
+    if (!remote || remote.projectId !== workflow.projectId || remoteSavedFingerprintRef.current === workspaceFingerprint) return;
+
+    if (remoteSaveTimerRef.current) window.clearTimeout(remoteSaveTimerRef.current);
+    remoteSaveTimerRef.current = window.setTimeout(() => {
+      remoteSaveTimerRef.current = null;
+      remoteSaveQueueRef.current = remoteSaveQueueRef.current
+        .catch(() => undefined)
+        .then(async () => {
+          if (workspaceConflictRef.current) return;
+          const activeRemote = remoteWorkspaceRef.current;
+          if (!activeRemote || activeRemote.projectId !== workflow.projectId || remoteSavedFingerprintRef.current === workspaceFingerprint) return;
+          const fingerprintToSave = workspaceFingerprint;
+          setPersistenceState("saving");
+          try {
+            const saved = await saveProjectWorkspace(activeRemote.projectId, activeRemote.revision, workflow, worldbook);
+            const currentRemote = remoteWorkspaceRef.current;
+            if (!currentRemote || currentRemote.projectId !== saved.projectId) return;
+            currentRemote.revision = saved.revision;
+            remoteSavedFingerprintRef.current = fingerprintToSave;
+            setRemoteWorkspaceRevision(saved.revision);
+            setPersistenceState(latestWorkspaceFingerprintRef.current === fingerprintToSave ? "saved" : "saving");
+          } catch (error) {
+            if (isWorkspaceConflict(error)) {
+              updateWorkspaceConflict(true);
+              setPersistenceState("conflict");
+              setBanner("远端工作区已有新版本，请选择加载远端版本或保留当前编辑覆盖远端。");
+              return;
+            }
+            setPersistenceState(isWorkspaceTransportError(error) ? "offline" : "error");
+          }
+        });
+    }, 450);
+
+    return () => {
+      if (remoteSaveTimerRef.current) {
+        window.clearTimeout(remoteSaveTimerRef.current);
+        remoteSaveTimerRef.current = null;
+      }
+    };
+  }, [workflow, worldbook, workspaceFingerprint, remoteWorkspaceRevision, workspaceConflict]);
+
+  async function resolveWorkspaceConflict(mode: "reload" | "overwrite") {
+    const draftWorkflow = workflow;
+    const draftWorldbook = worldbook;
+    const projectId = draftWorkflow.projectId;
+    setPersistenceState("resolving");
+    try {
+      let remote: Awaited<ReturnType<typeof loadProjectWorkspace>> | null = null;
+      try {
+        remote = await loadProjectWorkspace(projectId);
+      } catch (error) {
+        if (!isWorkspaceMissing(error)) throw error;
+      }
+      if (workflowRef.current.projectId !== projectId) return;
+
+      if (mode === "reload") {
+        if (!remote) {
+          remoteWorkspaceRef.current = { projectId, revision: 0 };
+          remoteSavedFingerprintRef.current = null;
+          setRemoteWorkspaceRevision(0);
+          updateWorkspaceConflict(false);
+          setPersistenceState("saving");
+          return;
+        }
+        remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision };
+        remoteSavedFingerprintRef.current = workspaceFingerprintOf(remote.workflow, remote.worldbook);
+        setRemoteWorkspaceRevision(remote.revision);
+        setWorkflow(remote.workflow);
+        setWorldbook(remote.worldbook);
+        try {
+          saveWorkflow(window.localStorage, remote.workflow);
+          saveWorldbook(window.localStorage, remote.worldbook);
+        } catch {
+          setBanner("远端版本已加载，但本地恢复副本保存失败。");
+        }
+        updateWorkspaceConflict(false);
+        setPersistenceState("saved");
+        setBanner("已加载远端工作区版本。");
+        return;
+      }
+
+      const saved = await saveProjectWorkspace(projectId, remote?.revision ?? 0, draftWorkflow, draftWorldbook);
+      if (workflowRef.current.projectId !== projectId) return;
+      const savedFingerprint = workspaceFingerprintOf(draftWorkflow, draftWorldbook);
+      remoteWorkspaceRef.current = { projectId: saved.projectId, revision: saved.revision };
+      remoteSavedFingerprintRef.current = savedFingerprint;
+      setRemoteWorkspaceRevision(saved.revision);
+      updateWorkspaceConflict(false);
+      setPersistenceState(latestWorkspaceFingerprintRef.current === savedFingerprint ? "saved" : "saving");
+      setBanner("已用当前编辑覆盖远端工作区版本。");
+    } catch (error) {
+      if (isWorkspaceConflict(error)) {
+        updateWorkspaceConflict(true);
+        setPersistenceState("conflict");
+        return;
+      }
+      setPersistenceState(isWorkspaceTransportError(error) ? "offline" : "error");
+    }
+  }
 
   useEffect(() => {
     const viewport = canvasViewportRef.current;
@@ -479,6 +783,8 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     setMenuOpen(false);
     setMenuAnchorNodeId(null);
     setMenuPosition(null);
+    setDetailNodeId(null);
+    setRichTextNodeId(null);
     setBanner("已清空选中状态。");
   }
 
@@ -1438,6 +1744,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
           setWorkflow(next);
           if (selectedNodeId === nodeId) setSelectedNodeId(findFallbackSelectedNodeId(next, nodeId));
           if (detailNodeId === nodeId) setDetailNodeId(null);
+          if (richTextNodeId === nodeId) setRichTextNodeId(null);
         }
         break;
       case "expand":
@@ -1808,7 +2115,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
           <div className="flex flex-col items-center gap-3 text-[#f1f1f2]">
             <div className="size-10 animate-spin rounded-full border-2 border-white/15 border-t-white/70" />
             <div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div>
-            <div className="text-[11px] text-[#777c85]">正在读取本地工作流和资产</div>
+            <div className="text-[11px] text-[#777c85]">正在读取项目工作区和本地恢复副本</div>
           </div>
         </div>
       ) : null}
@@ -1827,7 +2134,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
           onToggleAgent={() => setAgentOpen((current) => !current)}
           onToggleMobileLeft={() => { setMobileLeftOpen((current) => !current); setMobileAgentOpen(false); }}
           onToggleMobileAgent={() => { setMobileAgentOpen((current) => !current); setMobileLeftOpen(false); }}
-          persistenceLabel={persistenceState === "error" ? "保存失败" : persistenceState === "loading" ? "读取中" : "已保存"}
+          persistenceLabel={getPersistenceLabel(persistenceState)}
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}
           leftPanel={workspaceView === "workflow" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
@@ -1875,7 +2182,21 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                   <div ref={canvasRootRef} className="relative shrink-0 touch-manipulation bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.04),transparent_42%),radial-gradient(circle,rgba(255,255,255,0.14)_1px,transparent_1px)] bg-[size:auto,22px_22px]" style={{ width: CANVAS_WORLD_WIDTH, height: CANVAS_WORLD_HEIGHT, transform: `scale(${canvasZoom})`, transformOrigin: "0 0" }} data-canvas-root onClick={handleBackgroundClick} onDoubleClick={handleCanvasDoubleClick} onContextMenu={handleCanvasContextMenu}>
                     <svg className="pointer-events-none absolute inset-0 size-full text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={visibleEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={selectEdge} /></svg>
                     {connectionPreview ? <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true">{(() => { const node = getWorkflowNode(workflow, connectionPreview.nodeId); if (!node) return null; const path = buildCurve(getPortPoint(node, connectionPreview.side), connectionPreview); return <><path d={path} className="fill-none stroke-violet-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={connectionPreview.x} cy={connectionPreview.y} r="3.5" fill="rgba(167,139,250,0.95)" /></>; })()}</svg> : null}
-                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} hasUpstream={workflow.edges.some((e) => e.target.nodeId === node.id)} onSelect={() => selectNode(node.id)} onFocusAgent={() => { setSelectedNodeId(node.id); setDetailNodeId(node.id); }} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
+                    {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} hasUpstream={workflow.edges.some((e) => e.target.nodeId === node.id)} onSelect={() => selectNode(node.id)} onFocusAgent={() => focusAgentOnNode(node.id, false)} onOpenAdd={() => openMenu(node.id)} onOpenDirector={node.kind === "director" ? () => openDirectorDesk(node.id) : undefined} onPortClick={(side) => handlePortClick(node.id, side)} onPortPointerDown={(side, event) => handlePortPointerDown(node.id, side, event)} onDragStart={(event) => startNodeDrag(node.id, event)} />)}
+                    {isLocalComposerNode(selectedNode) ? (
+                      <NodeLocalComposer
+                        node={selectedNode}
+                        style={{
+                          left: clamp(selectedNode.box.x, 12, CANVAS_WORLD_WIDTH - 372),
+                          top: clamp(selectedNode.box.y + selectedNode.box.height + 12, 12, CANVAS_WORLD_HEIGHT - 220),
+                        }}
+                        onClose={clearWorkspaceSelection}
+                        onOpenTextEditor={() => setRichTextNodeId(selectedNode.id)}
+                        onOpenDetails={() => setDetailNodeId(selectedNode.id)}
+                        onPromptCommit={(prompt) => handleComposerPromptCommit(selectedNode.id, prompt)}
+                        onCreateOutput={(kind, prompt) => createComposerOutput(selectedNode.id, kind, prompt)}
+                      />
+                    ) : null}
                     {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorNodeId ? getNodeTitle(workflow, menuAnchorNodeId) : null} position={menuPosition} zoom={canvasZoom} onClose={() => setMenuOpen(false)} onPick={insertNode} /> : null}
                   </div>
                 </div>
@@ -1895,6 +2216,14 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                 <button type="button" className="grid size-9 place-items-center rounded-md text-[#d2d4d8] transition hover:bg-[#2b2d31]" onClick={fitCanvas} aria-label="适配画布" title="适配视图"><Maximize2 className="size-4" /></button>
               </div>
               {showStatusLine ? <div className="pointer-events-none absolute bottom-4 left-1/2 z-20 max-w-[calc(100%-340px)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl" role="status" aria-live="polite">{statusLine}</div> : null}
+              {richTextNode?.kind === "text" ? (
+                <RichTextEditorDialog
+                  title={richTextNode.title}
+                  content={getRichTextDocument(richTextNode.content?.kind === "text" ? richTextNode.content : undefined)}
+                  onChange={(document) => handleNodeContentChange(richTextNode.id, createTextNodeContent(document))}
+                  onClose={() => setRichTextNodeId(null)}
+                />
+              ) : null}
               {detailNode ? (
                 <NodeDetailDrawer
                   node={detailNode}
@@ -1911,7 +2240,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
                   x={contextMenu.x}
                   y={contextMenu.y}
                   items={contextMenu.nodeId ? [
-                    { id: "expand", label: "展开面板", icon: " expand" },
+                    { id: "expand", label: "打开详细编辑", icon: " edit" },
                     { id: "duplicate", label: "复制节点", icon: " 📋" },
                     { id: "sep1", label: "", separator: true },
                     { id: "delete", label: "删除节点", icon: " 🗑", destructive: true },
@@ -1928,6 +2257,14 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />
       </section>
+
+      {persistenceState === "conflict" ? (
+        <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-amber-300/35 bg-[#25211a]/95 px-3 py-2 text-xs text-amber-100 shadow-[0_10px_28px_rgba(0,0,0,0.32)] backdrop-blur-xl" role="alert">
+          <span className="font-semibold">保存冲突</span>
+          <button type="button" className="rounded-md border border-[#575044] px-2 py-1 font-semibold text-[#f4e8c8] hover:bg-[#393126]" onClick={() => void resolveWorkspaceConflict("reload")}>加载远端版本</button>
+          <button type="button" className="rounded-md bg-[#e8dfcc] px-2 py-1 font-bold text-[#211f1a] hover:bg-white" onClick={() => void resolveWorkspaceConflict("overwrite")}>保留当前并覆盖远端</button>
+        </div>
+      ) : null}
 
       {directorDesk ? (
         <DirectorDeskHost
@@ -2765,12 +3102,12 @@ function isRenderableNode(node: WorkflowNode) {
 }
 
 function isInteractiveElement(target: EventTarget) {
-  return target instanceof HTMLElement && Boolean(target.closest("button,a,input,textarea,select,[data-menu]"));
+  return target instanceof HTMLElement && Boolean(target.closest("button,a,input,textarea,select,[contenteditable=true],[data-rich-text-input],[data-node-local-composer],[data-menu]"));
 }
 
 function isBlankCanvasEvent(event: React.MouseEvent<HTMLElement>) {
   const target = event.target;
-  return target instanceof HTMLElement && !target.closest("[data-node-card],[data-menu],button,a,input,textarea,select");
+  return target instanceof HTMLElement && !target.closest("[data-node-card],[data-menu],[data-node-local-composer],button,a,input,textarea,select,[contenteditable=true],[data-rich-text-input]");
 }
 
 function clamp(value: number, min: number, max: number) {
@@ -2855,6 +3192,7 @@ function buildCurve(source: WorkflowPoint, target: WorkflowPoint) {
 function renderMiniPreview(node: WorkflowNode, previewTone: string) {
   const assets = node.preview.assets ?? [];
   const primaryAsset = assets[0];
+  const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
 
   if (node.preview.kind === "image-grid") {
     return (
@@ -2883,7 +3221,7 @@ function renderMiniPreview(node: WorkflowNode, previewTone: string) {
 
   return (
     <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2.5`}>
-      <p className="line-clamp-3 text-[11px] leading-[17px] text-white/72">{node.preview.text ?? node.summary}</p>
+      <p className="line-clamp-3 text-[11px] leading-[17px] text-white/72">{previewText ?? node.summary}</p>
       <span className="text-[9px] font-black uppercase tracking-[0.12em] text-white/36">{node.preview.caption}</span>
     </div>
   );

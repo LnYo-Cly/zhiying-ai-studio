@@ -4,12 +4,49 @@ import { test } from "vitest";
 import {
   addWorkflowNode,
   appendDirectorVideoExport,
+  createTextNodeContent,
   createEmptyWorkflow,
   createSeedWorkflow,
+  getRichTextDocument,
+  getTextContentPlainText,
   getWorkflowNodeTemplate,
   parseWorkflow,
   serializeWorkflow,
 } from "./workflow-model";
+
+test("text nodes preserve TipTap JSON, legacy bodies, and a plain-text preview", () => {
+  const added = addWorkflowNode(createEmptyWorkflow(), "text", { x: 120, y: 160 });
+  assert.ok(added.nodeId);
+
+  const document = {
+    type: "doc" as const,
+    content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "雨夜天台" }] },
+      { type: "paragraph", content: [{ type: "text", marks: [{ type: "bold" }], text: "角色在护栏边回头。" }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "镜头缓慢推进" }] }] }] },
+    ],
+  };
+  const content = createTextNodeContent(document);
+  assert.equal(content.body, "雨夜天台\n角色在护栏边回头。\n镜头缓慢推进");
+
+  const workflow = {
+    ...added.workflow,
+    nodes: added.workflow.nodes.map((node) => node.id === added.nodeId ? { ...node, content } : node),
+  };
+  const restored = parseWorkflow(serializeWorkflow(workflow));
+  const restoredText = restored?.nodes.find((node) => node.id === added.nodeId)?.content;
+  assert.equal(getTextContentPlainText(restoredText), content.body);
+  assert.deepEqual(getRichTextDocument({ kind: "text", body: "旧版文本" }).content, [{ type: "paragraph", content: [{ type: "text", text: "旧版文本" }] }]);
+
+  const unsafe = {
+    ...workflow,
+    nodes: workflow.nodes.map((node) => node.id === added.nodeId ? {
+      ...node,
+      content: { kind: "text", body: "bad", document: { type: "doc", content: [{ type: "image", attrs: { src: "javascript:alert(1)" } }] } },
+    } : node),
+  };
+  assert.equal(parseWorkflow(JSON.stringify(unsafe)), null);
+});
 
 test("workflow routes survive serialization and reject malformed iframe payloads", () => {
   const workflow = createSeedWorkflow("route persistence");
