@@ -56,12 +56,17 @@ export default function AdminProvidersPage() {
     load();
   }, [load]);
 
+  const editingProvider =
+    state.status === "ok"
+      ? state.providers.find((provider) => provider.id === form.id) ?? null
+      : null;
+
   function startEdit(provider: ProviderRow) {
     setForm({
       id: provider.id,
       displayName: provider.displayName,
       baseUrl: provider.baseUrl,
-      apiKey: provider.apiKey,
+      apiKey: "",
       enabled: provider.enabled,
       sortOrder: provider.sortOrder,
     });
@@ -157,8 +162,7 @@ export default function AdminProvidersPage() {
         >
           <div className="mb-3 flex items-center justify-between">
             <span className="text-xs font-black text-[#f1f1f2]">
-              {form.id && state.status === "ok" &&
-              state.providers.some((p) => p.id === form.id)
+              {editingProvider
                 ? "编辑 Provider"
                 : "新增 Provider"}
             </span>
@@ -202,13 +206,26 @@ export default function AdminProvidersPage() {
                 className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
               />
             </FormField>
-            <FormField label="API Key">
+            <FormField
+              label={
+                editingProvider?.apiKeyConfigured
+                  ? "API Key（留空保持不变）"
+                  : "API Key"
+              }
+            >
               <input
+                type="password"
                 value={form.apiKey}
                 onChange={(e) =>
                   setForm({ ...form, apiKey: e.target.value })
                 }
-                placeholder="sk-..."
+                required={!editingProvider?.apiKeyConfigured}
+                autoComplete="new-password"
+                placeholder={
+                  editingProvider?.apiKeyConfigured
+                    ? "已配置，留空保持不变"
+                    : "请输入 API Key"
+                }
                 className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
               />
             </FormField>
@@ -287,6 +304,7 @@ export default function AdminProvidersPage() {
                   <th className="px-3 py-2 font-bold">ID</th>
                   <th className="px-3 py-2 font-bold">名称</th>
                   <th className="px-3 py-2 font-bold">Base URL</th>
+                  <th className="px-3 py-2 font-bold">凭证</th>
                   <th className="px-3 py-2 font-bold">排序</th>
                   <th className="px-3 py-2 font-bold">状态</th>
                   <th className="px-3 py-2 font-bold text-right">操作</th>
@@ -303,6 +321,9 @@ export default function AdminProvidersPage() {
                     </td>
                     <td className="px-3 py-2.5 text-[#858a93]">
                       {p.baseUrl || "—"}
+                    </td>
+                    <td className="px-3 py-2.5 text-[#858a93]">
+                      {p.apiKeyConfigured ? "已配置" : "未配置"}
                     </td>
                     <td className="px-3 py-2.5 text-[#858a93]">
                       {p.sortOrder}

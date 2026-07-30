@@ -2,8 +2,10 @@ package io.github.lnyocly.zhiying.billing.application;
 
 import io.github.lnyocly.zhiying.billing.persistence.ProviderMapper;
 import io.github.lnyocly.zhiying.billing.persistence.ProviderRow;
+import io.github.lnyocly.zhiying.common.api.ApiProblem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -55,7 +57,19 @@ public class ProviderService {
     /** Admin: create or update a provider. The API key is encrypted before storage. */
     public void save(String id, String displayName, String baseUrl, String apiKey,
                      boolean enabled, int sortOrder) {
-        String cipher = crypto.encrypt(apiKey);
+        if (id == null || id.isBlank() || displayName == null || displayName.isBlank()) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "Provider ID 和显示名称不能为空", false);
+        }
+        ProviderRow existing = mapper.findById(id);
+        String cipher;
+        if (apiKey == null || apiKey.isBlank()) {
+            if (existing == null || existing.getApiKeyCipher() == null || existing.getApiKeyCipher().isBlank()) {
+                throw new ApiProblem(HttpStatus.BAD_REQUEST, "provider_api_key_required", "新 Provider 必须提供 API Key", false);
+            }
+            cipher = existing.getApiKeyCipher();
+        } else {
+            cipher = crypto.encrypt(apiKey);
+        }
         mapper.upsert(id, displayName, baseUrl, cipher, enabled, sortOrder, Instant.now());
         invalidateCache();
         log.info("provider {} saved (enabled={})", id, enabled);
