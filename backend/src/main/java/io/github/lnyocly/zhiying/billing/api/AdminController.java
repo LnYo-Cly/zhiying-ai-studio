@@ -4,7 +4,6 @@ import io.github.lnyocly.zhiying.billing.application.CreditService;
 import io.github.lnyocly.zhiying.billing.application.ProviderService;
 import io.github.lnyocly.zhiying.billing.application.SubscriptionService;
 import io.github.lnyocly.zhiying.billing.persistence.PlanRow;
-import io.github.lnyocly.zhiying.billing.persistence.ProviderRow;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
 
@@ -35,8 +34,8 @@ public class AdminController {
     // ---- providers ----
 
     @GetMapping("/providers")
-    public List<ProviderRow> listProviders() {
-        return providerService.listAll();
+    public List<ProviderResponse> listProviders() {
+        return providerService.listAll().stream().map(ProviderResponse::from).toList();
     }
 
     @PostMapping("/providers")

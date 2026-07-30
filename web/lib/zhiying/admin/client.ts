@@ -6,10 +6,12 @@ export type ProviderRow = {
   id: string;
   displayName: string;
   baseUrl: string;
-  apiKey: string;
+  apiKeyConfigured: boolean;
   enabled: boolean;
   sortOrder: number;
 };
+
+type AdminOkResponse = { ok: boolean };
 
 /** 用户积分响应 —— GET /api/v1/admin/users/{userId}/credits */
 export type UserCreditsResponse = {
@@ -47,11 +49,11 @@ export function listProviders() {
 }
 
 export function upsertProvider(body: ProviderUpsertBody) {
-  return api<ProviderRow>("/api/v1/admin/providers", { method: "POST", body });
+  return api<AdminOkResponse>("/api/v1/admin/providers", { method: "POST", body });
 }
 
 export function deleteProvider(id: string) {
-  return api<void>(`/api/v1/admin/providers/${encodeURIComponent(id)}`, {
+  return api<AdminOkResponse>(`/api/v1/admin/providers/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
 }
