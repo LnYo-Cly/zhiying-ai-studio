@@ -9,8 +9,6 @@ import {
   ImageIcon,
   Parentheses,
   Plus,
-  Send,
-  Shuffle,
   SlidersHorizontal,
   Sparkles,
   Volume2,

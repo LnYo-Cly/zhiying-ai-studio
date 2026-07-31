@@ -3447,42 +3447,4 @@ function renderMiniPreview(
     </div>
   );
 }
-  const assets = node.preview.assets ?? [];
-  const primaryAsset = assets[0];
-  const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
-
-  if (node.preview.kind === "image-grid") {
-    return (
-      <div className="grid size-full grid-cols-3 gap-1 bg-[#191b1e] p-1">
-        {[0, 1, 2].map((index) => (
-          <div key={index} className={`size-full min-w-0 rounded-[6px] bg-gradient-to-br ${previewTone} ${index === 1 ? "brightness-125" : ""}`} />
-        ))}
-      </div>
-    );
-  }
-
-  if (node.preview.kind === "image" || node.preview.kind === "stack") {
-    return <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br ${previewTone} text-[10px] font-semibold text-white/45`}><div className="absolute inset-0 bg-[radial-gradient(circle_at_68%_24%,rgba(255,255,255,0.22),transparent_18%),linear-gradient(125deg,transparent_45%,rgba(255,255,255,0.10)_46%,transparent_48%)]" /><span className="relative">{primaryAsset ? "参考图" : "上传参考"}</span></div>;
-  }
-
-  if (node.preview.kind === "video") {
-    return (
-      <div className={`relative size-full overflow-hidden bg-gradient-to-br ${previewTone}`}>
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_60%_26%,rgba(255,255,255,0.24),transparent_16%),linear-gradient(135deg,transparent_40%,rgba(10,10,12,0.46)_41%,transparent_43%)]" />
-        <span className="absolute inset-0 grid place-items-center bg-black/12 text-white/75">
-          <Film className="size-5 drop-shadow" />
-        </span>
-      </div>
-    );
-  }
-
-  return (
-    <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2.5`}>
-      <p className="line-clamp-3 text-[11px] leading-[17px] text-white/72">{previewText ?? node.summary}</p>
-      <span className="text-[9px] font-black uppercase tracking-[0.12em] text-white/36">{node.preview.caption}</span>
-    </div>
-  );
-}
-
-
 
