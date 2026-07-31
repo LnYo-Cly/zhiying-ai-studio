@@ -151,14 +151,89 @@ export type TextNodeContent = {
   document?: RichTextDocument;
 };
 
+// ---- Video generation types ----
+
+export type VideoGenerationType =
+  | "text-to-video"
+  | "image-to-video"
+  | "first-frame"
+  | "last-frame"
+  | "first-last-frame"
+  | "multi-reference";
+
+export interface VideoReference {
+  role: "first-frame" | "last-frame" | "reference" | "style";
+  nodeId?: string;
+  assetId?: string;
+  resolvedUrl?: string;
+}
+
+export interface VideoGenerationSettings {
+  ratio?: string;
+  quality?: string;
+  durationSeconds?: number;
+  generateAudio?: boolean;
+  count?: number;
+  cameraMovementId?: string;
+}
+
+// ---- Node content types (set by work panels) ----
+
 export type NodeContent =
   | { kind: "script"; shots: ScriptShot[] }
-  | { kind: "image"; url?: string; base64?: string; prompt?: string; model?: string }
-  | { kind: "video"; taskId?: string; videoUrl?: string; thumbnailUrl?: string; status?: string; prompt?: string }
-  | { kind: "audio"; base64?: string; format?: string; text?: string; voice?: string }
+  | {
+      kind: "image";
+      url?: string;
+      base64?: string;
+      prompt?: string;
+      model?: string;
+      /** Generation params persisted on the node */
+      ratio?: string;
+      resolution?: "1k" | "2k" | "4k";
+      count?: number;
+      /** Multiple result URLs when count > 1 */
+      urls?: string[];
+      /** Index of the user-selected "main" image among urls */
+      selectedIndex?: number;
+    }
+  | {
+      kind: "video";
+      taskId?: string;
+      videoUrl?: string;
+      thumbnailUrl?: string;
+      status?: string;
+      prompt?: string;
+      /** Generation mode */
+      generationType?: VideoGenerationType;
+      references?: VideoReference[];
+      settings?: VideoGenerationSettings;
+      /** Progress 0-100 during generation */
+      progress?: number;
+    }
+  | {
+      kind: "audio";
+      base64?: string;
+      format?: string;
+      text?: string;
+      voice?: string;
+      model?: string;
+      /** Resolved audio URL (RustFS) */
+      audioUrl?: string;
+      /** Duration in milliseconds */
+      durationMs?: number;
+    }
   | TextNodeContent
   | { kind: "character"; profile: CharacterProfile }
   | { kind: "scene"; profile: SceneProfile };
+
+// ---- Node group (multi-select打组) ----
+
+export interface NodeGroup {
+  id: string;
+  title: string;
+  nodeIds: WorkflowNodeId[];
+  collapsed: boolean;
+}
 
 const richTextBlockNodeTypes = new Set([
   "paragraph",
@@ -248,6 +323,23 @@ export interface WorkflowDocument {
   updatedAt: string;
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
+  groups?: NodeGroup[];
+}
+
+// ---- Try actions (empty-state quick shortcuts on node cards) ----
+
+export type TryActionKind =
+  | "open-text-editor"
+  | "create-video"
+  | "create-image"
+  | "create-audio"
+  | "audio-to-video";
+
+export interface NodeTryAction {
+  label: string;
+  /** Tailwind bg-gradient-to-r classes for gradient text rendering */
+  gradient: string;
+  action: TryActionKind;
 }
 
 export interface WorkflowNodeTemplate {
@@ -262,6 +354,16 @@ export interface WorkflowNodeTemplate {
   preview: WorkflowPreview;
   box: Pick<WorkflowBox, "width" | "height">;
   menuHint: string;
+  /** Optional badge shown in node menus */
+  menuBadge?: "Beta" | "NEW";
+  /** Quick-start actions shown in the empty-state card */
+  tryActions: ReadonlyArray<NodeTryAction>;
+  /** Placeholder text for the node's Composer input */
+  composerPlaceholder: string;
+  /** Determines which Composer variant renders for this node type */
+  composerMode: "text" | "image" | "video" | "audio" | "none";
+  /** Top toolbar variant shown when node is selected */
+  topToolbar?: "image" | "video";
 }
 
 export interface AddWorkflowNodeOptions {
@@ -320,6 +422,9 @@ export const workflowNodeTemplates = [
     },
     box: { width: 196, height: 146 },
     menuHint: "角色一致性锚点",
+    tryActions: [],
+    composerPlaceholder: "描述角色形象、性格与设定…",
+    composerMode: "none" as const,
   },
   {
     kind: "scene",
@@ -343,6 +448,9 @@ export const workflowNodeTemplates = [
     },
     box: { width: 184, height: 126 },
     menuHint: "地点与光线约束",
+    tryActions: [],
+    composerPlaceholder: "描述场景地点、光线与氛围…",
+    composerMode: "none" as const,
   },
   {
     kind: "shot",
@@ -366,6 +474,9 @@ export const workflowNodeTemplates = [
     },
     box: { width: 198, height: 136 },
     menuHint: "脚本拆镜与节奏",
+    tryActions: [],
+    composerPlaceholder: "描述分镜内容、动作与情感…",
+    composerMode: "none" as const,
   },
   {
     kind: "image",
@@ -387,8 +498,15 @@ export const workflowNodeTemplates = [
       assets: [],
       caption: "拖入参考图或上传",
     },
-    box: { width: 176, height: 126 },
+    box: { width: 176, height: 200 },
     menuHint: "图生图与参考图",
+    tryActions: [
+      { label: "上传参考图", gradient: "from-[#7dd3fc] to-[#a78bfa]", action: "create-image" as const },
+      { label: "文生图", gradient: "from-[#fbbf24] to-[#f472b6]", action: "create-image" as const },
+    ],
+    composerPlaceholder: "描述要生成的图片内容…",
+    composerMode: "image" as const,
+    topToolbar: "image" as const,
   },
   {
     kind: "director",
@@ -412,6 +530,9 @@ export const workflowNodeTemplates = [
     },
     box: { width: 196, height: 142 },
     menuHint: "3D预演与机位参考",
+    tryActions: [],
+    composerPlaceholder: "",
+    composerMode: "none" as const,
   },
   {
     kind: "video",
@@ -437,8 +558,15 @@ export const workflowNodeTemplates = [
       ],
       caption: "Seedance / Kling · 3 候选",
     },
-    box: { width: 210, height: 132 },
+    box: { width: 210, height: 200 },
     menuHint: "视频候选与快选",
+    tryActions: [
+      { label: "首尾帧生成视频", gradient: "from-[#f472b6] to-[#a78bfa]", action: "create-video" as const },
+      { label: "首帧生成视频", gradient: "from-[#22d3ee] to-[#4ade80]", action: "create-video" as const },
+    ],
+    composerPlaceholder: "描述你想要生成的画面内容，@引用素材",
+    composerMode: "video" as const,
+    topToolbar: "video" as const,
   },
   {
     kind: "script",
@@ -462,6 +590,9 @@ export const workflowNodeTemplates = [
     },
     box: { width: 200, height: 132 },
     menuHint: "多输入汇聚",
+    tryActions: [],
+    composerPlaceholder: "描述剧情、场景或角色设定…",
+    composerMode: "text" as const,
   },
   {
     kind: "text",
@@ -479,8 +610,16 @@ export const workflowNodeTemplates = [
       text: "在这里输入文本内容…",
       caption: "文本输入",
     },
-    box: { width: 176, height: 120 },
+    box: { width: 176, height: 190 },
     menuHint: "纯文本输入",
+    tryActions: [
+      { label: "自己编写内容", gradient: "from-[#7dd3fc] to-[#a78bfa]", action: "open-text-editor" as const },
+      { label: "文生视频", gradient: "from-[#f472b6] to-[#fb923c]", action: "create-video" as const },
+      { label: "图片反推提示词", gradient: "from-[#4ade80] to-[#22d3ee]", action: "create-image" as const },
+      { label: "文字生音乐", gradient: "from-[#fbbf24] to-[#f472b6]", action: "create-audio" as const },
+    ],
+    composerPlaceholder: "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。",
+    composerMode: "text" as const,
   },
   {
     kind: "audio",
@@ -501,8 +640,13 @@ export const workflowNodeTemplates = [
       text: "点击合成语音或上传音频文件",
       caption: "音频节点",
     },
-    box: { width: 176, height: 120 },
+    box: { width: 176, height: 190 },
     menuHint: "语音合成与配音",
+    tryActions: [
+      { label: "音频生视频", gradient: "from-[#fb923c] to-[#f472b6]", action: "audio-to-video" as const },
+    ],
+    composerPlaceholder: "输入要合成的文本",
+    composerMode: "audio" as const,
   },
 ] satisfies ReadonlyArray<WorkflowNodeTemplate>;
 
