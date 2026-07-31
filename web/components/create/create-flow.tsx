@@ -3130,24 +3130,6 @@ async function uploadDirectorDeskData(base64: string, contentType: string, kind:
   return storageUri;
 }
 
-function InfoPill({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="rounded-[18px] bg-white/[0.06] px-3 py-2">
-      <div className="text-[11px] text-white/42">{label}</div>
-      <div className="mt-0.5 text-sm font-black tracking-[-0.03em] text-white">{value}</div>
-    </div>
-  );
-}
-
-function InfoRow({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="flex items-center justify-between gap-3 rounded-[18px] bg-white/[0.06] px-3 py-2.5">
-      <span className="text-xs text-white/44">{label}</span>
-      <span className="truncate text-sm font-black text-white">{value}</span>
-    </div>
-  );
-}
-
 function findFallbackSelectedNodeId(workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) {
   return workflow.nodes.find((node) => node.id !== removedNodeId && isRenderableNode(node))?.id ?? null;
 }
@@ -3247,25 +3229,6 @@ export function getMutableDownstreamVideoNodeIds(workflow: WorkflowDocument, nod
   }
 
   return result;
-}
-
-function getCompactNodeLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
-  switch (kind) {
-    case "character":
-      return "角色";
-    case "scene":
-      return "场景";
-    case "shot":
-      return "分镜";
-    case "image":
-      return "图片";
-    case "director":
-      return "3D";
-    case "video":
-      return "视频";
-    case "script":
-      return "脚本";
-  }
 }
 
 function isRenderableNode(node: WorkflowNode) {
