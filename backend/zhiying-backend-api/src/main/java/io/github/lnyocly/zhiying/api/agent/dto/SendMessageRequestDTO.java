@@ -1,0 +1,20 @@
+package io.github.lnyocly.zhiying.api.agent.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import java.util.List;
+import java.util.Map;
+
+public record SendMessageRequestDTO(
+        @NotBlank String text,
+        List<Attachment> attachments,
+        String clientRequestId,
+        /** Optional host canvas snapshot for workspace_* tools this turn. */
+        Map<String, Object> workspaceSnapshot
+) {
+    public record Attachment(String kind, String assetId, String nodeId) {
+    }
+
+    public SendMessageRequestDTO(String text, List<Attachment> attachments, String clientRequestId) {
+        this(text, attachments, clientRequestId, null);
+    }
+}

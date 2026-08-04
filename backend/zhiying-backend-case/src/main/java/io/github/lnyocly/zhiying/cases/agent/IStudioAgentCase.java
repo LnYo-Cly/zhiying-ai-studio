@@ -1,0 +1,39 @@
+package io.github.lnyocly.zhiying.cases.agent;
+
+import io.github.lnyocly.zhiying.api.agent.dto.AgentMessageResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.AgentRunResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.AgentSessionResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.AskUserAnswerRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.ModelCatalogItemResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.OpenSessionRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SendMessageRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SendMessageResponseDTO;
+
+import java.util.List;
+import java.util.Map;
+
+public interface IStudioAgentCase {
+    List<ModelCatalogItemResponseDTO> listModels(String modality);
+
+    AgentSessionResponseDTO openSession(OpenSessionRequestDTO request);
+
+    List<AgentSessionResponseDTO> listSessions(String workspaceId);
+
+    AgentSessionResponseDTO getSession(String sessionId);
+
+    AgentSessionResponseDTO archiveSession(String sessionId);
+
+    List<AgentMessageResponseDTO> listMessages(String sessionId);
+
+    SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request);
+
+    AgentRunResponseDTO getRun(String runId);
+
+    Map<String, Object> getRunEventBundle(String runId);
+
+    List<Map<String, Object>> listPendingAskUser(String sessionId);
+
+    SendMessageResponseDTO answerAskUser(String askUserId, AskUserAnswerRequestDTO request);
+
+    Map<String, Object> confirmGenerationIntent(String sessionId, String previewId);
+}

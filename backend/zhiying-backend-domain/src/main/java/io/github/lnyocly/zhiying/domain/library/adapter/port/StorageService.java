@@ -1,0 +1,29 @@
+package io.github.lnyocly.zhiying.domain.library.adapter.port;
+
+public interface StorageService {
+
+    StoredFile store(String projectId, String assetId, String kind, UploadFile file);
+
+    /** Download from a URL and store permanently. Returns the storage URI. */
+    StoredFile storeFromUrl(String projectId, String kind, String sourceUrl) throws Exception;
+
+    /** Decode base64 data and store. Returns the storage URI. */
+    StoredFile storeFromBase64(String projectId, String kind, String base64Data, String contentType) throws Exception;
+
+    record UploadFile(byte[] content, String originalFilename, String contentType) {
+        public UploadFile {
+            if (content == null) {
+                throw new IllegalArgumentException("content must not be null");
+            }
+        }
+    }
+
+    record StoredFile(
+            String storageUri,
+            String checksumSha256,
+            long sizeBytes,
+            String originalFilename,
+            String contentType
+    ) {
+    }
+}

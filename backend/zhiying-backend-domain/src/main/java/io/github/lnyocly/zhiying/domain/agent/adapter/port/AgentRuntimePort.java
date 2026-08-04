@@ -1,0 +1,55 @@
+package io.github.lnyocly.zhiying.domain.agent.adapter.port;
+
+import java.util.List;
+import java.util.Map;
+
+public interface AgentRuntimePort {
+    String unsupportedReason(String providerId, String protocol);
+
+    AgentResult chat(ChatRequest request) throws AgentUserInputRequiredException;
+
+    record ChatRequest(
+            String ai4jSessionId,
+            String userId,
+            String workspaceId,
+            String sessionId,
+            String providerId,
+            String modelId,
+            String protocol,
+            String userText,
+            Map<String, Object> workspaceSnapshot
+    ) {}
+
+    record AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens) {}
+
+    class AgentUserInputRequiredException extends RuntimeException {
+        private final String callId;
+        private final String question;
+        private final String reason;
+        private final List<String> choices;
+        private final String defaultChoice;
+        private final String argumentsRaw;
+        private final Map<String, Object> requestEnvelope;
+
+        public AgentUserInputRequiredException(String callId, String question, String reason,
+                                               List<String> choices, String defaultChoice,
+                                               String argumentsRaw, Map<String, Object> requestEnvelope) {
+            super("ask_user requires host-mediated user input");
+            this.callId = callId;
+            this.question = question;
+            this.reason = reason;
+            this.choices = choices;
+            this.defaultChoice = defaultChoice;
+            this.argumentsRaw = argumentsRaw;
+            this.requestEnvelope = requestEnvelope;
+        }
+
+        public String getCallId() { return callId; }
+        public String getQuestion() { return question; }
+        public String getReason() { return reason; }
+        public List<String> getChoices() { return choices; }
+        public String getDefaultChoice() { return defaultChoice; }
+        public String getArgumentsRaw() { return argumentsRaw; }
+        public Map<String, Object> getRequestEnvelope() { return requestEnvelope; }
+    }
+}

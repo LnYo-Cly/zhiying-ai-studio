@@ -1,0 +1,340 @@
+package io.github.lnyocly.zhiying.cases.library;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.api.library.dto.AssetFileResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.AssetResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.CreateAssetRequestDTO;
+import io.github.lnyocly.zhiying.api.library.dto.UpdateAssetRequestDTO;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
+import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class AssetServiceTest {
+
+    private final InMemoryProjects projects = new InMemoryProjects();
+    private final InMemoryAssets assets = new InMemoryAssets();
+    private final InMemoryFiles files = new InMemoryFiles();
+    private final FakeCurrentUser currentUser = new FakeCurrentUser();
+    private final FakeStorage storage = new FakeStorage();
+    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final Map<String, Boolean> flags = new HashMap<>();
+    private AssetCaseImpl service;
+
+    @BeforeEach
+    void setUp() {
+        currentUser.userId = "usr_owner";
+        service = new AssetCaseImpl(projects, assets, files, currentUser, storage, objectMapper, featureFlags(), audit());
+        projects.insert(new ProjectEntity("prj_owner", "usr_owner", "项目", null, "active", null, Instant.now(), Instant.now()));
+        projects.insert(new ProjectEntity("prj_other", "usr_other", "别人的项目", null, "active", null, Instant.now(), Instant.now()));
+    }
+
+    @Test
+    void createsAssetEnvelopeWithNormalizedTagsAndMetadata() {
+        AssetResponseDTO response = service.create("prj_owner", new CreateAssetRequestDTO(
+                "character",
+                "  女主-洛宁  ",
+                List.of(" main ", "main", "episode-1"),
+                null,
+                objectMapper.createObjectNode().put("canonicalModel", "web/lib/zhiying/asset-model.ts compatible payload")
+        ));
+
+        assertEquals("asset.v1", response.schemaVersion());
+        assertTrue(response.assetId().startsWith("ast_"));
+        assertEquals("character", response.type());
+        assertEquals("女主-洛宁", response.name());
+        assertEquals(List.of("main", "episode-1"), response.tags());
+        assertTrue(response.metadata().has("canonicalModel"));
+        assertEquals(0, response.files().size());
+    }
+
+    @Test
+    void rejectsUnsupportedType() {
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.create("prj_owner", new CreateAssetRequestDTO("bad", "x", List.of(), null, null)));
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, problem.status());
+        assertEquals("asset_type_unsupported", problem.code());
+    }
+
+    @Test
+    void rejectsInvalidMetadataEnvelope() {
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.create("prj_owner", new CreateAssetRequestDTO("scene", "场景", null, null, objectMapper.createArrayNode())));
+        assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, problem.status());
+        assertEquals("asset_metadata_invalid", problem.code());
+    }
+
+    @Test
+    void rejectsOtherUsersProjectAsNotFound() {
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.create("prj_other", new CreateAssetRequestDTO("scene", "场景", null, null, objectMapper.createObjectNode())));
+        assertEquals(HttpStatus.NOT_FOUND, problem.status());
+        assertEquals("project_not_found", problem.code());
+    }
+
+    @Test
+    void assetWriteKillSwitchRejectsWritesButKeepsReads() {
+        AssetResponseDTO created = service.create("prj_owner", new CreateAssetRequestDTO("scene", "场景", null, null, objectMapper.createObjectNode()));
+        flags.put(FeatureFlagCaseImpl.ASSET_WRITE, false);
+
+        assertEquals(created.assetId(), service.get("prj_owner", created.assetId()).assetId());
+        ApiProblem problem = assertThrows(ApiProblem.class,
+                () -> service.update("prj_owner", created.assetId(), new UpdateAssetRequestDTO("新场景", null, null, null)));
+
+        assertEquals(HttpStatus.LOCKED, problem.status());
+        assertEquals("asset_write_disabled", problem.code());
+    }
+
+    @Test
+    void uploadsFileAndUpdatesPreviewUri() {
+        AssetResponseDTO created = service.create("prj_owner", new CreateAssetRequestDTO("reference_image", "参考图", null, null, objectMapper.createObjectNode()));
+        AssetFileResponseDTO fileResponse = service.upload(
+                "prj_owner",
+                created.assetId(),
+                "preview",
+                new MockMultipartFile("file", "cover.png", "image/png", "cover".getBytes())
+        );
+
+        AssetResponseDTO afterUpload = service.get("prj_owner", created.assetId());
+        assertEquals(fileResponse.storageUri(), afterUpload.previewUri());
+        assertEquals(fileResponse.storageUri(), afterUpload.storageUri());
+        assertEquals(1, afterUpload.files().size());
+        assertEquals("preview", afterUpload.files().get(0).kind());
+        assertTrue(afterUpload.files().get(0).storageUri().startsWith("storage://"));
+    }
+
+    @Test
+    void updatesAssetAndSoftDeletesIt() {
+        AssetResponseDTO created = service.create("prj_owner", new CreateAssetRequestDTO("prop", "道具", List.of("foo"), null, objectMapper.createObjectNode().put("x", 1)));
+
+        AssetResponseDTO updated = service.update("prj_owner", created.assetId(), new UpdateAssetRequestDTO("新道具", List.of("bar"), "archived", objectMapper.createObjectNode().put("y", 2)));
+        assertEquals("新道具", updated.name());
+        assertEquals(List.of("bar"), updated.tags());
+        assertEquals("archived", updated.status());
+        assertTrue(updated.metadata().has("y"));
+
+        service.delete("prj_owner", created.assetId());
+        ApiProblem problem = assertThrows(ApiProblem.class, () -> service.get("prj_owner", created.assetId()));
+        assertEquals("asset_not_found", problem.code());
+        assertEquals(0, service.list("prj_owner", null, null).assets().size());
+    }
+
+    @Test
+    void nonOwnerCannotReadOrUpdateOrDeleteAsset() {
+        AssetResponseDTO created = service.create("prj_owner", new CreateAssetRequestDTO("scene", "场景", null, null, objectMapper.createObjectNode()));
+        currentUser.userId = "usr_other";
+        ApiProblem get = assertThrows(ApiProblem.class, () -> service.get("prj_owner", created.assetId()));
+        ApiProblem update = assertThrows(ApiProblem.class, () -> service.update("prj_owner", created.assetId(), new UpdateAssetRequestDTO("x", null, null, null)));
+        ApiProblem delete = assertThrows(ApiProblem.class, () -> service.delete("prj_owner", created.assetId()));
+        assertEquals("project_not_found", get.code());
+        assertEquals("project_not_found", update.code());
+        assertEquals("project_not_found", delete.code());
+    }
+
+    @Test
+    void listsOnlyMatchingAssets() {
+        service.create("prj_owner", new CreateAssetRequestDTO("scene", "场景", List.of("one"), null, objectMapper.createObjectNode()));
+        service.create("prj_owner", new CreateAssetRequestDTO("prop", "道具", List.of("two"), "archived", objectMapper.createObjectNode()));
+
+        assertEquals(2, service.list("prj_owner", null, null).assets().size());
+        assertEquals(1, service.list("prj_owner", "scene", null).assets().size());
+        assertEquals(1, service.list("prj_owner", null, "archived").assets().size());
+    }
+
+    private static class FakeCurrentUser implements CurrentUserPort {
+        private String userId;
+
+        @Override
+        public String userId() {
+            return userId;
+        }
+    }
+
+    private FeatureFlagCaseImpl featureFlags() {
+        return new FeatureFlagCaseImpl(flags::get, true, true, true, true);
+    }
+
+    private AuditLogCaseImpl audit() {
+        return new AuditLogCaseImpl(log -> { }, objectMapper, new SimpleMeterRegistry(), () -> null);
+    }
+
+    private static class InMemoryProjects implements ProjectRepository {
+        private final Map<String, ProjectEntity> byId = new HashMap<>();
+
+        @Override
+        public List<ProjectEntity> listByOwner(String ownerUserId) {
+            return byId.values().stream()
+                    .filter(project -> ownerUserId.equals(project.getOwnerUserId()))
+                    .filter(project -> project.getDeletedAt() == null)
+                    .sorted(Comparator.comparing(ProjectEntity::getUpdatedAt).reversed())
+                    .toList();
+        }
+
+        @Override
+        public ProjectEntity findOwned(String id, String ownerUserId) {
+            ProjectEntity project = byId.get(id);
+            if (project == null || project.getDeletedAt() != null || !ownerUserId.equals(project.getOwnerUserId())) {
+                return null;
+            }
+            return project;
+        }
+
+        @Override
+        public int insert(ProjectEntity project) {
+            byId.put(project.getId(), project);
+            return 1;
+        }
+
+        @Override
+        public int updateOwned(ProjectEntity project) {
+            ProjectEntity stored = findOwned(project.getId(), project.getOwnerUserId());
+            if (stored == null) {
+                return 0;
+            }
+            byId.put(project.getId(), project);
+            return 1;
+        }
+
+        @Override
+        public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) {
+            ProjectEntity project = findOwned(id, ownerUserId);
+            if (project == null) {
+                return 0;
+            }
+            project.setDeletedAt(deletedAt);
+            project.setUpdatedAt(updatedAt);
+            return 1;
+        }
+    }
+
+    private static class InMemoryAssets implements AssetRepository {
+        private final Map<String, AssetEntity> byId = new HashMap<>();
+
+        @Override
+        public List<AssetEntity> listByProject(String projectId, String ownerUserId) {
+            return byId.values().stream()
+                    .filter(asset -> projectId.equals(asset.getProjectId()))
+                    .filter(asset -> ownerUserId.equals(asset.getOwnerUserId()))
+                    .filter(asset -> asset.getDeletedAt() == null)
+                    .sorted(Comparator.comparing(AssetEntity::getUpdatedAt).reversed())
+                    .toList();
+        }
+
+        @Override
+        public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) {
+            AssetEntity asset = byId.get(assetId);
+            if (asset == null || asset.getDeletedAt() != null
+                    || !projectId.equals(asset.getProjectId())
+                    || !ownerUserId.equals(asset.getOwnerUserId())) {
+                return null;
+            }
+            return asset;
+        }
+
+        @Override
+        public int insert(AssetEntity asset) {
+            byId.put(asset.getId(), asset);
+            return 1;
+        }
+
+        @Override
+        public int updateOwned(AssetEntity asset) {
+            AssetEntity stored = findOwned(asset.getProjectId(), asset.getId(), asset.getOwnerUserId());
+            if (stored == null) {
+                return 0;
+            }
+            byId.put(asset.getId(), asset);
+            return 1;
+        }
+
+        @Override
+        public int softDeleteOwned(String projectId, String assetId, String ownerUserId, Instant deletedAt, Instant updatedAt) {
+            AssetEntity asset = findOwned(projectId, assetId, ownerUserId);
+            if (asset == null) {
+                return 0;
+            }
+            asset.setDeletedAt(deletedAt);
+            asset.setUpdatedAt(updatedAt);
+            return 1;
+        }
+    }
+
+    private static class InMemoryFiles implements AssetFileRepository {
+        private final Map<String, AssetFileEntity> byId = new HashMap<>();
+
+        @Override
+        public List<AssetFileEntity> listByAsset(String assetId) {
+            return byId.values().stream()
+                    .filter(file -> assetId.equals(file.getAssetId()))
+                    .sorted(Comparator.comparing(AssetFileEntity::getCreatedAt))
+                    .toList();
+        }
+
+        @Override
+        public int insert(AssetFileEntity file) {
+            byId.put(file.getId(), file);
+            return 1;
+        }
+    }
+
+    private static class FakeStorage implements StorageService {
+        @Override
+        public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
+            return new StoredFile(
+                    "storage://projects/" + projectId + "/assets/" + assetId + "/" + kind + "/" + file.originalFilename(),
+                    "deadbeef",
+                    file.content().length,
+                    file.originalFilename(),
+                    file.contentType()
+            );
+        }
+
+        @Override
+        public StoredFile storeFromUrl(String projectId, String kind, String sourceUrl) {
+            return new StoredFile(
+                    "storage://projects/" + projectId + "/" + kind + "/source",
+                    "deadbeef",
+                    0,
+                    "source",
+                    null
+            );
+        }
+
+        @Override
+        public StoredFile storeFromBase64(String projectId, String kind, String base64Data, String contentType) {
+            return new StoredFile(
+                    "storage://projects/" + projectId + "/" + kind + "/base64",
+                    "deadbeef",
+                    0,
+                    "base64",
+                    contentType
+            );
+        }
+    }
+}
