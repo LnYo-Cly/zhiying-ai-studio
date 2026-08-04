@@ -245,4 +245,3 @@ export const edgeKindMeta = {
   compose:    { stroke: "rgba(56,189,248,0.40)",  badge: "border-sky-200 bg-sky-50 text-sky-500" },
   result:     { stroke: "rgba(56,189,248,0.70)",  badge: "border-sky-300 bg-sky-100 text-sky-700" },
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
-

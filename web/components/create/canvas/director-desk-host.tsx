@@ -272,4 +272,3 @@ export async function uploadDirectorDeskData(base64: string, contentType: string
 function hasRoutePayload(value: unknown): value is { route: unknown } {
   return typeof value === "object" && value !== null && Object.prototype.hasOwnProperty.call(value, "route");
 }
-

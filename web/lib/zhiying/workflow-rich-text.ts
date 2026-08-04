@@ -160,4 +160,3 @@ export function getTextContentPlainText(content: NodeContent | undefined): strin
   if (content?.kind !== "text") return "";
   return content.document ? extractRichTextPlainText(content.document) : content.body;
 }
-

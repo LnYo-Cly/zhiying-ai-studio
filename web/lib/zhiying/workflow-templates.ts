@@ -252,4 +252,3 @@ export const workflowNodeTemplates = [
 ] satisfies ReadonlyArray<WorkflowNodeTemplate>;
 
 export const workflowNodeTemplateMap = new Map(workflowNodeTemplates.map((template) => [template.kind, template]));
-

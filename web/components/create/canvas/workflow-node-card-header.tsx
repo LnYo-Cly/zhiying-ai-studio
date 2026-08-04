@@ -109,4 +109,3 @@ export function TextNodeResizeHandle({ onPointerDown }: { onPointerDown: (event:
     </button>
   );
 }
-

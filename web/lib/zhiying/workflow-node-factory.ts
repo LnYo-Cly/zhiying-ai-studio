@@ -427,4 +427,3 @@ function clonePreview(preview: WorkflowPreview): WorkflowPreview {
     scores: preview.scores ? preview.scores.map((score) => ({ ...score })) : undefined,
   };
 }
-

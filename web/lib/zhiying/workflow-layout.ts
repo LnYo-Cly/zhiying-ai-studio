@@ -329,4 +329,3 @@ function orderByNeighborBarycenter(
 
   return decorated.map((entry) => entry.id);
 }
-

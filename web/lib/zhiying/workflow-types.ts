@@ -330,4 +330,3 @@ export interface AppendDirectorVideoExportResult {
   edgeId?: WorkflowEdgeId;
   appended: boolean;
 }
-

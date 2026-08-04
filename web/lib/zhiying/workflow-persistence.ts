@@ -50,4 +50,3 @@ export function loadWorkflow(storage: WorkflowStorage, projectId: string) {
 export function saveWorkflow(storage: WorkflowStorage, workflow: WorkflowDocument, now = new Date()) {
   storage.setItem(getWorkflowStorageKey(workflow.projectId), serializeWorkflow({ ...workflow, updatedAt: now.toISOString() }));
 }
-

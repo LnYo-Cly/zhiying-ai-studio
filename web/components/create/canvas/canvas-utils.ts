@@ -121,4 +121,3 @@ export function buildCurve(source: WorkflowPoint, target: WorkflowPoint) {
   const curve = Math.min(distance, 240);
   return `M ${source.x} ${source.y} C ${source.x + curve * direction} ${source.y}, ${target.x - curve * direction} ${target.y}, ${target.x} ${target.y}`;
 }
-

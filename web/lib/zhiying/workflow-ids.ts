@@ -25,4 +25,3 @@ function createStableHash(value: string) {
 
   return (hash >>> 0).toString(36);
 }
-
