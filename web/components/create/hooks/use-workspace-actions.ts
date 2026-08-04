@@ -1,0 +1,142 @@
+import type { Dispatch, SetStateAction } from "react";
+import {
+  addWorkflowNode,
+  normalizeDirectorRoute,
+  serializeWorkflow,
+  type WorkflowDocument,
+  type WorkflowNodeId,
+  type WorkflowNodeKind,
+  type WorkflowPoint,
+} from "@/lib/zhiying/workflow-model";
+import type { Route } from "@/lib/zhiying/route-editor";
+import type { AssetLibrary } from "@/lib/zhiying/asset-model";
+import type { WorldbookDocument, WorldbookEntry } from "@/lib/zhiying/worldbook-model";
+import { getSpawnPosition, isRenderableNode } from "../canvas/canvas-utils";
+import { sameDirectorRoute } from "../canvas/director-desk-utils";
+import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+
+type Args = {
+  workflow: WorkflowDocument;
+  visibleNodes: WorkflowNode[];
+  worldbook: WorldbookDocument;
+  assetLibrary: AssetLibrary;
+  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  setWorldbook: Dispatch<SetStateAction<WorldbookDocument>>;
+  setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setSelectedEdgeId: (value: null) => void;
+  setConnectionDraft: (value: null) => void;
+  setConnectionPreview: (value: null) => void;
+  setWorldbookSelectedId: (value: string | null) => void;
+  setWorkspaceView: (value: "workflow" | "worldbook") => void;
+  setAgentOpen: (value: boolean) => void;
+  setMobileLeftOpen: (value: boolean) => void;
+  setMobileAgentOpen: (value: boolean) => void;
+  setAgentFocusToken: Dispatch<SetStateAction<number>>;
+  setBanner: (value: string) => void;
+  pushCanvasSnapshot: () => void;
+  getCanvasCenterPoint: () => WorkflowPoint;
+  toCanvasPoint: (clientX: number, clientY: number) => WorkflowPoint;
+  locateNode: (nodeId: WorkflowNodeId) => void;
+};
+
+export function useWorkspaceActions({
+  workflow, visibleNodes, worldbook, assetLibrary,
+  setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft,
+  setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen,
+  setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken, setBanner, pushCanvasSnapshot,
+  getCanvasCenterPoint, toCanvasPoint, locateNode,
+}: Args) {
+  function selectWorldbookEntry(id: string) {
+    setWorldbookSelectedId(id);
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setBanner(`已定位世界书条目 ${worldbook.entries.find((entry) => entry.id === id)?.title ?? ""}。`);
+  }
+
+  function createWorldbookEntry(entry: WorldbookEntry) {
+    setWorldbook((current) => ({ ...current, entries: [...current.entries, entry], updatedAt: new Date().toISOString() }));
+    setWorldbookSelectedId(entry.id);
+    setWorkspaceView("worldbook");
+    setBanner(`已新增世界书条目 ${entry.title}。`);
+  }
+
+  function updateWorldbookEntry(entry: WorldbookEntry) {
+    setWorldbook((current) => ({ ...current, entries: current.entries.map((item) => item.id === entry.id ? entry : item), updatedAt: new Date().toISOString() }));
+  }
+
+  function deleteWorldbookEntry(id: string) {
+    const entry = worldbook.entries.find((item) => item.id === id);
+    if (!entry || !window.confirm(`删除世界书条目“${entry.title}”？`)) return;
+    setWorldbook((current) => ({ ...current, entries: current.entries.filter((item) => item.id !== id), updatedAt: new Date().toISOString() }));
+    setWorldbookSelectedId(null);
+    setBanner(`已删除世界书条目 ${entry.title}。`);
+  }
+
+  function handleDirectorRouteChange(nodeId: WorkflowNodeId, route: Route | null) {
+    const normalized = route === null ? null : normalizeDirectorRoute(route);
+    if (route !== null && !normalized) return setBanner("导演台路线数据无效，未保存到画布。");
+    setWorkflow((current) => {
+      let changed = false;
+      const nodes = current.nodes.map((node) => {
+        if (node.id !== nodeId || node.kind !== "director" || sameDirectorRoute(node.directorRoute ?? null, normalized)) return node;
+        changed = true;
+        return { ...node, directorRoute: normalized ?? undefined };
+      });
+      return changed ? { ...current, updatedAt: new Date().toISOString(), nodes } : current;
+    });
+  }
+
+  function updateProjectTitle(nextTitle: string) {
+    const title = nextTitle.trim() || "未命名项目";
+    setWorkflow((current) => current.title === title ? current : { ...current, title, updatedAt: new Date().toISOString() });
+    setBanner(`已将项目命名为 ${title}。`);
+  }
+
+  function clearCanvas() {
+    if (visibleNodes.length && !window.confirm("清空当前画布中的所有节点和连线？")) return;
+    if (visibleNodes.length || workflow.edges.length) pushCanvasSnapshot();
+    setWorkflow((current) => ({ ...current, prompt: "", updatedAt: new Date().toISOString(), nodes: current.nodes.filter((node) => node.visible === false), edges: [] }));
+    setSelectedNodeId(null); setSelectedEdgeId(null); setConnectionDraft(null); setConnectionPreview(null);
+    setBanner("已清空画布。可以双击空白处添加节点。");
+  }
+
+  function exportWorkflow() {
+    const url = URL.createObjectURL(new Blob([serializeWorkflow(workflow)], { type: "application/json" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${workflow.title.replace(/[\\/:*?"<>|]/gu, "-") || "zhiying-workflow"}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    setBanner("工作流 JSON 已导出。");
+  }
+
+  function createNodeFromAsset(assetId: string, point?: WorkflowPoint) {
+    const asset = assetLibrary.referenceImages.find((item) => item.id === assetId);
+    if (!asset) return;
+    const existing = visibleNodes.find((node) => node.config.assetId === asset.id);
+    if (existing && window.confirm(`${asset.label} 已在画布中，是否复用现有节点？\n取消则创建副本。`)) return locateNode(existing.id);
+    const kind: Exclude<WorkflowNodeKind, "start" | "end"> = asset.role === "scene-background" ? "scene" : asset.role === "style" ? "image" : "character";
+    pushCanvasSnapshot();
+    const result = addWorkflowNode(workflow, kind, getSpawnPosition(kind, undefined, workflow, point ?? getCanvasCenterPoint()), { title: existing ? `${asset.label} 副本` : asset.label, summary: asset.notes, config: { assetId: asset.id }, status: "active" });
+    setWorkflow(result.workflow); setSelectedNodeId(result.nodeId ?? null); setSelectedEdgeId(null);
+    setBanner(`已将资产 ${asset.label} 放入画布。`);
+  }
+
+  function handleCanvasDrop(event: React.DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const assetId = event.dataTransfer.getData("application/x-zhiying-asset");
+    if (assetId) createNodeFromAsset(assetId, toCanvasPoint(event.clientX, event.clientY));
+  }
+
+  function focusAgentOnNode(nodeId: WorkflowNodeId, locate = true) {
+    const node = workflow.nodes.find((item) => item.id === nodeId);
+    if (!node || !isRenderableNode(node)) return;
+    if (locate) locateNode(nodeId); else { setSelectedNodeId(nodeId); setSelectedEdgeId(null); }
+    setAgentOpen(true);
+    if (window.matchMedia("(max-width: 1023px)").matches) { setMobileLeftOpen(false); setMobileAgentOpen(true); }
+    setAgentFocusToken((current) => current + 1);
+    setBanner(`已将 ${node.title} 设为 Agent 当前对象。`);
+  }
+
+  return { selectWorldbookEntry, createWorldbookEntry, updateWorldbookEntry, deleteWorldbookEntry, handleDirectorRouteChange, updateProjectTitle, clearCanvas, exportWorkflow, createNodeFromAsset, handleCanvasDrop, focusAgentOnNode };
+}

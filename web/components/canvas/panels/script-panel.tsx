@@ -36,7 +36,6 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
   // Reset when the node changes (prevents cross-node data bleed)
   useEffect(() => {
     setShots(node.content?.kind === "script" ? node.content.shots : []);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id]);
 
   // Auto-fill context from upstream text nodes (data flow feature)

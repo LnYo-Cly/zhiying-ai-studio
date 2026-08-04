@@ -24,7 +24,97 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-test("selecting a text node uses the local composer and double-click focuses Agent", async () => {
+test("selecting a content text node only highlights it and never shows the composer", async () => {
+  // LibTV §11.9: only an *empty* text node raises its Composer on click.
+  // A text node that already has body content stays in its content-state
+  // preview (no Composer) so the user can read the text without the prompt
+  // panel getting in the way. Edit actions still reach the inline editor via
+  // double-click.
+  const projectId = "prj_composer_content";
+  const inserted = addWorkflowNode({ ...createEmptyWorkflow(), projectId }, "text", { x: 200, y: 200 });
+  assert.ok(inserted.nodeId);
+  const withContent: typeof inserted.workflow = {
+    ...inserted.workflow,
+    nodes: inserted.workflow.nodes.map((node) => node.id === inserted.nodeId
+      ? { ...node, content: { kind: "text", body: "雨夜天台上的机器人\n列表项", document: { type: "doc", content: [
+        { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "雨夜天台上的机器人" }] },
+        { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "列表项" }] }] }] },
+      ] } } }
+      : node),
+  };
+  const worldbook = createDefaultWorldbook(projectId);
+
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
+    const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/projects" && method === "POST") return json(project(projectId));
+    if (path.endsWith("/workspace") && method === "GET") return json({ schemaVersion: "workspace-document.v1", projectId, revision: 1, workflow: withContent, worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+    if (path.endsWith("/workspace") && method === "PUT") {
+      const body = JSON.parse(String(init?.body)) as { workflow: unknown; worldbook: unknown };
+      return json({ schemaVersion: "workspace-document.v1", projectId, revision: 2, workflow: body.workflow, worldbook: body.worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+    }
+    return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "composer-content" } }, 404);
+  }));
+
+  await renderCreateFlow();
+  await wait(80);
+
+  const nodeCard = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${inserted.nodeId}"]`);
+  expect(nodeCard).not.toBeNull();
+  await act(async () => {
+    nodeCard?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await flush();
+  });
+
+  // Content text node click selects but never shows the Composer. Selection is
+  // observable via the article's aria-pressed attribute, and the content-state
+  // toolbar is visible above the node.
+  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${inserted.nodeId}"]`)).toBeNull();
+  expect(container?.querySelector(`[data-text-content-toolbar]`)).not.toBeNull();
+  expect(container?.querySelector(`[data-text-content-toolbar] [aria-label="下载内容"]`)).not.toBeNull();
+  expect(container?.querySelector(`[data-rich-text-preview] h1`)).not.toBeNull();
+  expect(container?.querySelector(`[data-rich-text-preview] ul li`)).not.toBeNull();
+  const articleAfterClick = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${inserted.nodeId}"] article`);
+  expect(articleAfterClick?.getAttribute("aria-pressed")).toBe("true");
+
+  // Double-click still enters the inline editor (toolbar + transparent TipTap surface).
+  const article = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${inserted.nodeId}"] article`);
+  await act(async () => {
+    article?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await flush();
+  });
+  await wait(120);
+  expect(container?.querySelector("[data-rich-text-toolbar]")).not.toBeNull();
+  expect(container?.querySelector("[data-rich-text-inline-editor]")).not.toBeNull();
+  const inlineInput = container?.querySelector<HTMLElement>("[data-rich-text-inline-editor] [contenteditable='true']");
+  expect(inlineInput).not.toBeNull();
+  expect(document.activeElement).toBe(inlineInput);
+
+  // A content-node expansion returns to the selected/read-only preview.
+  const contentExpand = container?.querySelector<HTMLButtonElement>(`[data-rich-text-toolbar] button[aria-label="展开编辑"]`);
+  expect(contentExpand).toBeTruthy();
+  await act(async () => {
+    contentExpand?.click();
+    await flush();
+  });
+  expect(container?.querySelector("[data-rich-text-dialog]")).not.toBeNull();
+  const contentClose = container?.querySelector<HTMLButtonElement>(`[data-rich-text-dialog] button[aria-label="关闭 (ESC)"]`);
+  await act(async () => {
+    contentClose?.click();
+    await flush();
+  });
+  expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
+  expect(container?.querySelector("[data-text-content-toolbar]")).not.toBeNull();
+});
+
+test("selecting an empty text node shows the composer; selecting a content text node only selects; double-click opens the inline editor", async () => {
+  // LibTV §11.9 state machine (supersedes F-J4QWX2BQ):
+  //   - click empty text node → Composer shows
+  //   - click content text node → only selects (Composer stays hidden)
+  //   - double-click text node → enters the node-inline TipTap editor (no Dialog)
+  //   - expand button inside the inline toolbar opens the fixed overlay; closing
+  //     the overlay restores the selected node's current visible state.
   const projectId = "prj_composer_smoke";
   const added = addWorkflowNode({ ...createEmptyWorkflow(), projectId }, "text", { x: 120, y: 160 });
   assert.ok(added.nodeId);
@@ -52,40 +142,104 @@ test("selecting a text node uses the local composer and double-click focuses Age
     nodeCard?.click();
     await flush();
   });
-  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
-  expect(container?.querySelector('[aria-label="关闭面板"]')).toBeNull();
 
-  const generateVideo = container?.querySelector<HTMLButtonElement>('[data-node-local-composer] button[title="生成视频"]');
-  expect(generateVideo).not.toBeNull();
+  // §11.9: clicking an *empty* text node now shows its Composer (previously
+  // this was a no-op). The Composer carries the node id on its root element.
+  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
+
+  // The empty text node exposes a 文生视频 try-action. Triggering it creates a
+  // downstream video node + edge, and the new video node auto-shows its Composer.
+  const createVideoBtn = Array.from(container?.querySelectorAll<HTMLButtonElement>(`[data-node-card][data-node-id="${added.nodeId}"] button`) ?? [])
+    .find((button) => button.textContent?.includes("文生视频"));
+  expect(createVideoBtn).toBeTruthy();
   await act(async () => {
-    generateVideo?.click();
+    createVideoBtn?.click();
     await flush();
   });
-  const videoComposer = container?.querySelector<HTMLElement>('[data-node-local-composer]');
-  expect(videoComposer?.getAttribute("data-node-id")).not.toBe(added.nodeId);
-  expect(videoComposer?.querySelector<HTMLTextAreaElement>("textarea")?.value).toBe("");
   expect(container?.querySelectorAll("[data-workflow-edge]")).toHaveLength(1);
+  expect(container?.querySelector("[data-node-local-composer]")).not.toBeNull();
 
+  // Double-clicking the text node's body opens the inline TipTap editor — no
+  // Dialog shell. The editor is marked with `data-rich-text-inline-editor` and
+  // the floating toolbar with `data-rich-text-toolbar`. TipTap initialises
+  // asynchronously inside `useEditor`, so we wait a tick for the toolbar to
+  // mount before asserting.
+  const article = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${added.nodeId}"] article`);
+  expect(article).not.toBeNull();
+  await act(async () => {
+    article?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await flush();
+  });
+  await wait(150);
+  // TipTap's useEditor returns null on the first render, so the editor mounts
+  // asynchronously; the wait above lets that effect flush before we assert.
+  expect(container?.querySelector('[role="dialog"]')).toBeNull();
+  expect(container?.querySelector("[data-rich-text-toolbar]")).not.toBeNull();
+  expect(container?.querySelector("[data-rich-text-inline-editor]")).not.toBeNull();
+
+  // Expand button inside the inline toolbar opens the fixed overlay (Dialog).
+  const expandBtn = container?.querySelector<HTMLButtonElement>(`[data-rich-text-toolbar] button[aria-label="展开编辑"]`);
+  expect(expandBtn).toBeTruthy();
+  await act(async () => {
+    expandBtn?.click();
+    await flush();
+  });
+  expect(container?.querySelector('[role="dialog"][data-rich-text-dialog]')).not.toBeNull();
+  // Inline-origin expansion returns to the soft-empty node view.
+  const closeDialog = container?.querySelector<HTMLButtonElement>('[aria-label="关闭 (ESC)"]');
+  await act(async () => {
+    closeDialog?.click();
+    await flush();
+  });
+  expect(container?.querySelector('[role="dialog"]')).toBeNull();
+  expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
+  expect(container?.querySelector("[data-node-local-composer]")).toBeNull();
+});
+
+test("expanding directly from the empty Composer returns to inline editing", async () => {
+  const projectId = "prj_composer_expand";
+  const added = addWorkflowNode({ ...createEmptyWorkflow(), projectId }, "text", { x: 120, y: 160 });
+  assert.ok(added.nodeId);
+  const worldbook = createDefaultWorldbook(projectId);
+
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
+    const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/projects" && method === "POST") return json(project(projectId));
+    if (path.endsWith("/workspace") && method === "GET") return json({ schemaVersion: "workspace-document.v1", projectId, revision: 1, workflow: added.workflow, worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+    if (path.endsWith("/workspace") && method === "PUT") {
+      const body = JSON.parse(String(init?.body)) as { workflow: unknown; worldbook: unknown };
+      return json({ schemaVersion: "workspace-document.v1", projectId, revision: 2, workflow: body.workflow, worldbook: body.worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+    }
+    return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "composer-expand" } }, 404);
+  }));
+
+  await renderCreateFlow();
+  await wait(80);
+  const nodeCard = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${added.nodeId}"]`);
+  expect(nodeCard).not.toBeNull();
   await act(async () => {
     nodeCard?.click();
     await flush();
   });
-  const handwrite = container?.querySelector<HTMLButtonElement>('[data-node-local-composer] button[title="手写"]');
-  expect(handwrite).not.toBeNull();
+
+  const composerExpandBtn = container?.querySelector<HTMLButtonElement>(`[data-node-local-composer][data-node-id="${added.nodeId}"] [aria-label="展开"]`);
+  expect(composerExpandBtn).toBeTruthy();
   await act(async () => {
-    handwrite?.click();
+    composerExpandBtn?.click();
     await flush();
   });
-  expect(container?.querySelector('[role="dialog"]')).not.toBeNull();
+  expect(container?.querySelector('[role="dialog"][data-rich-text-dialog]')).not.toBeNull();
 
-  const closeDialog = container?.querySelector<HTMLButtonElement>('[aria-label="关闭富文本编辑器"]');
+  const closeDialog = container?.querySelector<HTMLButtonElement>('[aria-label="关闭 (ESC)"]');
   await act(async () => {
     closeDialog?.click();
-    nodeCard?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
     await flush();
   });
-  expect(document.activeElement?.getAttribute("name")).toBe("agent-prompt");
-  expect(container?.querySelector('[aria-label="关闭面板"]')).toBeNull();
+  await wait(120);
+  expect(container?.querySelector('[role="dialog"]')).toBeNull();
+  expect(container?.querySelector("[data-rich-text-toolbar]")).not.toBeNull();
 });
 
 function project(projectId: string) {
@@ -107,6 +261,23 @@ async function renderCreateFlow() {
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) });
   Object.defineProperty(window, "requestAnimationFrame", { configurable: true, value: (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0) });
   Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: () => undefined });
+  // Polyfill: jsdom doesn't implement getClientRects on Text nodes.
+  // ProseMirror's DOMObserver calls it asynchronously after focus (via
+  // scrollToSelection), causing an uncaught TypeError. We add the method
+  // to the real text-node prototype (obtained from a live document node)
+  // and to Element/Range as a safety net, returning a zero-size rect so
+  // the internal scroll becomes a no-op.
+  const noopRect = { top: 0, left: 0, bottom: 0, right: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) };
+  const noopRects = [noopRect];
+  const textProto = Object.getPrototypeOf(document.createTextNode(""));
+  for (const proto of [textProto, Element.prototype, Range.prototype]) {
+    if (!(proto as { getClientRects?: unknown }).getClientRects) {
+      Object.defineProperty(proto, "getClientRects", { configurable: true, writable: true, value: () => noopRects });
+    }
+    if (!(proto as { getBoundingClientRect?: unknown }).getBoundingClientRect) {
+      Object.defineProperty(proto, "getBoundingClientRect", { configurable: true, writable: true, value: () => noopRect });
+    }
+  }
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);

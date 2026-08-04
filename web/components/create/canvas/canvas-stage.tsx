@@ -1,0 +1,171 @@
+"use client";
+
+import type { RefObject } from "react";
+
+import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import {
+  type RichTextDocument,
+  type TryActionKind,
+  type WorkflowEdge,
+  type WorkflowEdgeId,
+  type WorkflowNode,
+  type WorkflowNodeId,
+  type WorkflowPoint,
+  type WorkflowPortSide,
+} from "@/lib/zhiying/workflow-model";
+import { NodeLocalComposer, isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { NodeQuickConnectPanel, type QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
+import { WorkflowNodeMenu } from "./workflow-node-menu";
+import { WorkflowNodeCard } from "./workflow-node-card";
+import { WorkflowEdgeLayer } from "./workflow-edge-layer";
+import { buildCurve, getPortPoint } from "./canvas-utils";
+import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
+
+export function CanvasStage({
+  viewportRef,
+  rootRef,
+  patternRef,
+  dotRef,
+  viewportClassName,
+  canvasZoom,
+  canvasPan,
+  canvasGridSize,
+  canvasDotRadius,
+  displayedEdges,
+  nodeMap,
+  selectedEdgeId,
+  selectedNodeId,
+  visibleNodes,
+  highlightedNodeIds,
+  connectionDraft,
+  connectionPreview,
+  selectedNode,
+  composerNodeId,
+  editingTextNodeId,
+  modelCatalog,
+  currentModel,
+  menuOpen,
+  menuAnchorLabel,
+  menuPosition,
+  quickConnect,
+  quickConnectOptions,
+  onBackgroundClick,
+  onDoubleClick,
+  onContextMenu,
+  onPointerDown,
+  onDrop,
+  onSelectEdge,
+  onSelectNode,
+  onFocusAgent,
+  onOpenMenu,
+  onOpenDirector,
+  onDownloadText,
+  onPortClick,
+  onPortPointerDown,
+  onDragStart,
+  onResizeStart,
+  onTryAction,
+  onTitleRename,
+  onInlineContentChange,
+  onCloseInlineEdit,
+  onExpandInlineEdit,
+  onComposerClose,
+  onOpenTextEditor,
+  onExpandTextEditor,
+  onOpenDetails,
+  onPromptCommit,
+  onCreateOutput,
+  onSwitchModel,
+  onCloseMenu,
+  onPickMenu,
+  getNodeTitle,
+  onCloseQuickConnect,
+  onPickQuickConnect,
+  isLegalConnectionTarget,
+}: {
+  viewportRef: RefObject<HTMLDivElement | null>;
+  rootRef: RefObject<HTMLDivElement | null>;
+  patternRef: RefObject<SVGPatternElement | null>;
+  dotRef: RefObject<SVGCircleElement | null>;
+  viewportClassName: string;
+  canvasZoom: number;
+  canvasPan: { x: number; y: number };
+  canvasGridSize: number;
+  canvasDotRadius: number;
+  displayedEdges: WorkflowEdge[];
+  nodeMap: Map<WorkflowNodeId, WorkflowNode>;
+  selectedEdgeId: WorkflowEdgeId | null;
+  selectedNodeId: WorkflowNodeId | null;
+  visibleNodes: WorkflowNode[];
+  highlightedNodeIds: Set<WorkflowNodeId>;
+  connectionDraft: ConnectionDraft | null;
+  connectionPreview: ConnectionPreview | null;
+  selectedNode?: WorkflowNode;
+  composerNodeId: WorkflowNodeId | null;
+  editingTextNodeId: WorkflowNodeId | null;
+  modelCatalog: ModelCatalogItem[];
+  currentModel: string;
+  menuOpen: boolean;
+  menuAnchorLabel: string | null;
+  menuPosition: WorkflowPoint | null;
+  quickConnect: QuickConnectRequest | null;
+  quickConnectOptions: QuickConnectOption[];
+  onBackgroundClick: React.MouseEventHandler<HTMLElement>;
+  onDoubleClick: React.MouseEventHandler<HTMLElement>;
+  onContextMenu: React.MouseEventHandler<HTMLElement>;
+  onPointerDown: React.PointerEventHandler<HTMLElement>;
+  onDrop: React.DragEventHandler<HTMLDivElement>;
+  onSelectEdge: (edgeId: WorkflowEdgeId) => void;
+  onSelectNode: (nodeId: WorkflowNodeId) => void;
+  onFocusAgent: (nodeId: WorkflowNodeId) => void;
+  onOpenMenu: (nodeId: WorkflowNodeId) => void;
+  onOpenDirector: (nodeId: WorkflowNodeId) => void;
+  onDownloadText: (node: WorkflowNode) => void;
+  onPortClick: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => void;
+  onPortPointerDown: (nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
+  onDragStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => void;
+  onResizeStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => void;
+  onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
+  onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
+  onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
+  onCloseInlineEdit: () => void;
+  onExpandInlineEdit: (nodeId: WorkflowNodeId) => void;
+  onComposerClose: () => void;
+  onOpenTextEditor: (nodeId: WorkflowNodeId) => void;
+  onExpandTextEditor: (nodeId: WorkflowNodeId) => void;
+  onOpenDetails: (nodeId: WorkflowNodeId) => void;
+  onPromptCommit: (nodeId: WorkflowNodeId, prompt: string) => void;
+  onCreateOutput: (nodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) => void;
+  onSwitchModel: (modelId: string) => void | Promise<void>;
+  onCloseMenu: () => void;
+  onPickMenu: (kind: Parameters<typeof WorkflowNodeMenu>[0]["onPick"] extends (kind: infer K) => void ? K : never) => void;
+  getNodeTitle: (nodeId: WorkflowNodeId) => string;
+  onCloseQuickConnect: () => void;
+  onPickQuickConnect: (kind: QuickConnectOption["kind"]) => void;
+  isLegalConnectionTarget: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => boolean;
+}) {
+  return (
+    <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} fill="#474747" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
+      <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
+        <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
+        {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
+        {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={() => onSelectNode(node.id)} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
+        {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onOpenDetails={() => onOpenDetails(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onCreateOutput={(kind, prompt) => onCreateOutput(selectedNode.id, kind, prompt)} onSwitchModel={onSwitchModel} /> : null}
+        {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} /> : null}
+        {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
+      </div>
+    </div>
+  );
+}
+
+function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, WorkflowNode>; preview: ConnectionPreview }) {
+  const node = workflowNodes.get(preview.nodeId);
+  if (!node) return null;
+  const path = buildCurve(getPortPoint(node, preview.side), preview);
+  return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-sky-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="rgba(56,189,248,0.95)" /></svg>;
+}
+
+function ComposerAnchor({ node, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onOpenDetails, onPromptCommit, onCreateOutput, onSwitchModel }: { node: WorkflowNode; canvasZoom: number; models: ModelCatalogItem[]; currentModel: string; onClose: () => void; onOpenTextEditor: () => void; onExpandTextEditor: () => void; onOpenDetails: () => void; onPromptCommit: (prompt: string) => void; onCreateOutput: (kind: "image" | "video" | "audio", prompt: string) => void; onSwitchModel: (modelId: string) => void | Promise<void> }) {
+  return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onOpenDetails={onOpenDetails} onPromptCommit={onPromptCommit} onCreateOutput={onCreateOutput} onSwitchModel={onSwitchModel} /></div>;
+}

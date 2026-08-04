@@ -1,0 +1,117 @@
+import type { Dispatch, SetStateAction } from "react";
+import {
+  addWorkflowNode,
+  getWorkflowNode,
+  removeWorkflowNode,
+  type WorkflowDocument,
+  type WorkflowNodeId,
+  type WorkflowNodeKind,
+  type WorkflowPoint,
+} from "@/lib/zhiying/workflow-model";
+import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
+import { getSpawnPosition, isRenderableNode } from "../canvas/canvas-utils";
+
+type Args = {
+  workflow: WorkflowDocument;
+  selectedNodeId: WorkflowNodeId | null;
+  selectedNode?: ReturnType<typeof getWorkflowNode>;
+  menuAnchorNodeId: WorkflowNodeId | null;
+  menuPosition: WorkflowPoint | null;
+  composerNodeId: WorkflowNodeId | null;
+  detailNodeId: WorkflowNodeId | null;
+  richTextNodeId: WorkflowNodeId | null;
+  editingTextNodeId: WorkflowNodeId | null;
+  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setSelectedEdgeId: (value: null) => void;
+  setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setDetailNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setRichTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setEditingTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setMenuOpen: (value: boolean) => void;
+  setMenuAnchorNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setMenuPosition: Dispatch<SetStateAction<WorkflowPoint | null>>;
+  setConnectionDraft: (value: null) => void;
+  setBanner: (value: string) => void;
+  pushCanvasSnapshot: () => void;
+  findFallbackSelectedNodeId: (workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) => WorkflowNodeId | null;
+};
+
+export function useCanvasNodeMutations({
+  workflow,
+  selectedNodeId,
+  selectedNode,
+  menuAnchorNodeId,
+  menuPosition,
+  composerNodeId,
+  detailNodeId,
+  richTextNodeId,
+  editingTextNodeId,
+  setWorkflow,
+  setSelectedNodeId,
+  setSelectedEdgeId,
+  setComposerNodeId,
+  setDetailNodeId,
+  setRichTextNodeId,
+  setEditingTextNodeId,
+  setMenuOpen,
+  setMenuAnchorNodeId,
+  setMenuPosition,
+  setConnectionDraft,
+  setBanner,
+  pushCanvasSnapshot,
+  findFallbackSelectedNodeId,
+}: Args) {
+  function insertNode(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
+    pushCanvasSnapshot();
+    const anchorNode = menuAnchorNodeId ? getWorkflowNode(workflow, menuAnchorNodeId) : selectedNode;
+    const anchorVisible = anchorNode && isRenderableNode(anchorNode) ? anchorNode : undefined;
+    const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, anchorVisible, workflow, menuPosition), { connectFromNodeId: anchorVisible?.id, status: "default" });
+    setWorkflow(inserted.workflow);
+    if (inserted.nodeId) {
+      const insertedNode = getWorkflowNode(inserted.workflow, inserted.nodeId);
+      setSelectedNodeId(inserted.nodeId);
+      setSelectedEdgeId(null);
+      setComposerNodeId(isLocalComposerNode(insertedNode) ? inserted.nodeId : null);
+      setBanner(anchorVisible ? `已从 ${anchorVisible.title} 插入 ${getNodeDisplayLabel(kind)}。` : `已插入 ${getNodeDisplayLabel(kind)}。`);
+    }
+    setMenuOpen(false);
+    setMenuAnchorNodeId(null);
+    setMenuPosition(null);
+    setConnectionDraft(null);
+  }
+
+  function duplicateNode(nodeId: WorkflowNodeId) {
+    const node = getWorkflowNode(workflow, nodeId);
+    if (!node || !isRenderableNode(node)) return;
+    const duplicated = addWorkflowNode(workflow, node.kind as Exclude<WorkflowNodeKind, "start" | "end">, { x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) }, {
+      title: `${node.title} 副本`, subtitle: node.subtitle, summary: node.summary, detail: node.detail,
+      tags: [...node.tags], metrics: node.metrics.map((metric) => ({ ...metric })),
+      preview: { kind: node.preview.kind, assets: node.preview.assets ? [...node.preview.assets] : undefined, text: node.preview.text, caption: node.preview.caption, scores: node.preview.scores ? node.preview.scores.map((score) => ({ ...score })) : undefined },
+      config: { ...node.config }, status: "default",
+    });
+    pushCanvasSnapshot();
+    setWorkflow(duplicated.workflow);
+    setSelectedNodeId(duplicated.nodeId ?? nodeId);
+    setSelectedEdgeId(null);
+    setConnectionDraft(null);
+    setBanner(`已复制 ${node.title}。`);
+  }
+
+  function deleteNodeById(nodeId: WorkflowNodeId) {
+    const node = getWorkflowNode(workflow, nodeId);
+    if (!node || !isRenderableNode(node)) return;
+    pushCanvasSnapshot();
+    const next = removeWorkflowNode(workflow, nodeId);
+    setWorkflow(next);
+    if (selectedNodeId === nodeId) setSelectedNodeId(findFallbackSelectedNodeId(next, nodeId));
+    if (detailNodeId === nodeId) setDetailNodeId(null);
+    if (richTextNodeId === nodeId) setRichTextNodeId(null);
+    if (editingTextNodeId === nodeId) setEditingTextNodeId(null);
+    if (composerNodeId === nodeId) setComposerNodeId(null);
+    setBanner(`已删除节点 ${node.title}。`);
+  }
+
+  return { insertNode, duplicateNode, deleteNodeById };
+}

@@ -40,7 +40,7 @@ test("forwards a two-point route from the embedded director desk", () => {
   act(() => {
     root?.render(
       <DirectorDeskHost
-        nodeId="director-node"
+        nodeId="node_director-node"
         context={{ inputs: [], outputTargetTitle: "视频节点", prompt: "" }}
         onClose={vi.fn()}
         onCaptures={vi.fn()}
@@ -80,7 +80,7 @@ test("rejects a malformed project snapshot from the embedded director desk", () 
   act(() => {
     root?.render(
       <DirectorDeskHost
-        nodeId="director-node"
+        nodeId="node_director-node"
         context={{ inputs: [], outputTargetTitle: "视频节点", prompt: "" }}
         onClose={vi.fn()}
         onCaptures={vi.fn()}

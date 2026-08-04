@@ -1,0 +1,153 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+
+import { createEmptyWorkflow, loadWorkflow, migrateWorkflowCanvasLayout, saveWorkflow, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
+import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument } from "@/lib/zhiying/worldbook-model";
+import { isWorkspaceConflict, isWorkspaceMissing, loadProjectWorkspace, saveProjectWorkspace } from "@/lib/zhiying/project-workspace-api";
+import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
+import type { CanvasLaunchParams } from "@/lib/zhiying/launch-params";
+import { isWorkspaceTransportError, type PersistenceState } from "../canvas/canvas-types";
+
+type Args = {
+  launch: CanvasLaunchParams;
+  seedWorkflow: WorkflowDocument;
+  seedWorldbook: WorldbookDocument;
+  workflow: WorkflowDocument;
+  worldbook: WorldbookDocument;
+  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  setWorldbook: Dispatch<SetStateAction<WorldbookDocument>>;
+  setBanner: (value: string) => void;
+  onLocalWorkspaceLoaded: (workflow: WorkflowDocument, worldbook: WorldbookDocument, snapshots: WorkspaceSnapshot[]) => void;
+  cancelCanvasAnimation: (commitState?: boolean) => void;
+};
+
+export function useWorkspacePersistence({
+  launch, seedWorkflow, seedWorldbook, workflow, worldbook,
+  setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation,
+}: Args) {
+  const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
+  const [remoteWorkspaceRevision, setRemoteWorkspaceRevision] = useState<number | null>(null);
+  const [workspaceConflict, setWorkspaceConflict] = useState(false);
+  const workflowRef = useRef(seedWorkflow);
+  const workflowLoadedRef = useRef(false);
+  const remoteWorkspaceRef = useRef<{ projectId: string; revision: number } | null>(null);
+  const remoteSavedFingerprintRef = useRef<string | null>(null);
+  const latestWorkspaceFingerprintRef = useRef("");
+  const workspaceConflictRef = useRef(false);
+  const remoteSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const remoteSaveTimerRef = useRef<number | null>(null);
+
+  const workspaceFingerprint = useMemo(() => `${JSON.stringify(workflow)}\u0000${JSON.stringify(worldbook)}`, [workflow, worldbook]);
+  latestWorkspaceFingerprintRef.current = workspaceFingerprint;
+  workflowRef.current = workflow;
+
+  function updateConflict(value: boolean) {
+    workspaceConflictRef.current = value;
+    setWorkspaceConflict(value);
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    setPersistenceState("loading");
+    workflowLoadedRef.current = false;
+    remoteWorkspaceRef.current = null;
+    remoteSavedFingerprintRef.current = null;
+    updateConflict(false);
+    if (remoteSaveTimerRef.current) window.clearTimeout(remoteSaveTimerRef.current);
+
+    let storedWorkflow: WorkflowDocument | null = null;
+    let loadError = false;
+    try { storedWorkflow = loadWorkflow(window.localStorage, seedWorkflow.projectId); } catch { loadError = true; }
+    let nextWorldbook = seedWorldbook;
+    try { if (storedWorkflow) nextWorldbook = loadWorldbook(window.localStorage, seedWorldbook); } catch { nextWorldbook = seedWorldbook; }
+
+    const shouldApplyOpening = launch.hasPrompt && !storedWorkflow && !loadError;
+    let nextWorkflow = storedWorkflow ?? (shouldApplyOpening ? createEmptyWorkflow() : seedWorkflow);
+    let snapshots: WorkspaceSnapshot[] = [];
+    if (shouldApplyOpening) {
+      const empty = { ...createEmptyWorkflow(), projectId: seedWorkflow.projectId, title: seedWorkflow.title, prompt: "" };
+      const before: WorkspaceSnapshot = { workflow: empty, worldbook: { ...createDefaultWorldbook(seedWorkflow.projectId), tone: "", style: "", hardRules: [], entries: [] } };
+      const applied = applyWorkspaceOps(before, [{ kind: "replace-workspace", workflow: seedWorkflow, worldbook: seedWorldbook }]);
+      nextWorkflow = applied.workflow;
+      nextWorldbook = applied.worldbook;
+      snapshots = [cloneWorkspaceSnapshot(before)];
+    }
+
+    if (!storedWorkflow && !loadError) {
+      try { saveWorkflow(window.localStorage, nextWorkflow); saveWorldbook(window.localStorage, nextWorldbook); } catch { setPersistenceState("error"); }
+    }
+    onLocalWorkspaceLoaded(nextWorkflow, nextWorldbook, snapshots);
+    workflowLoadedRef.current = true;
+
+    void (async () => {
+      try {
+        const remote = await loadProjectWorkspace(nextWorkflow.projectId);
+        if (cancelled) return;
+        const remoteWorkflow = migrateWorkflowCanvasLayout(remote.workflow);
+        remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision };
+        remoteSavedFingerprintRef.current = remoteWorkflow === remote.workflow ? `${JSON.stringify(remoteWorkflow)}\u0000${JSON.stringify(remote.worldbook)}` : null;
+        setRemoteWorkspaceRevision(remote.revision); updateConflict(false); setWorkflow(remoteWorkflow); setWorldbook(remote.worldbook); setPersistenceState("saved");
+        try { saveWorkflow(window.localStorage, remoteWorkflow); saveWorldbook(window.localStorage, remote.worldbook); } catch { setBanner("远端工作区已加载，但本地恢复副本保存失败。"); }
+      } catch (error) {
+        if (cancelled) return;
+        if (isWorkspaceMissing(error)) { remoteWorkspaceRef.current = { projectId: nextWorkflow.projectId, revision: 0 }; setRemoteWorkspaceRevision(0); updateConflict(false); setPersistenceState("saving"); return; }
+        if ((error as { code?: string }).code === "project_not_found") { setBanner("当前项目不存在或无权访问，未覆盖本地恢复副本。"); setPersistenceState("error"); return; }
+        setPersistenceState(loadError || !isWorkspaceTransportError(error) ? "error" : "offline");
+      }
+    })();
+    return () => { cancelled = true; cancelCanvasAnimation(false); };
+  }, [seedWorkflow, seedWorldbook, launch.hasPrompt]);
+
+  useEffect(() => {
+    if (!workflowLoadedRef.current) return;
+    try { saveWorkflow(window.localStorage, workflow); saveWorldbook(window.localStorage, worldbook); } catch { setPersistenceState("error"); setBanner("本地恢复副本保存失败，当前内容仍保留在页面中。"); }
+  }, [workflow, worldbook]);
+
+  useEffect(() => {
+    if (!workflowLoadedRef.current || remoteWorkspaceRevision === null || workspaceConflict) return;
+    const remote = remoteWorkspaceRef.current;
+    if (!remote || remote.projectId !== workflow.projectId || remoteSavedFingerprintRef.current === workspaceFingerprint) return;
+    if (remoteSaveTimerRef.current) window.clearTimeout(remoteSaveTimerRef.current);
+    remoteSaveTimerRef.current = window.setTimeout(() => {
+      remoteSaveTimerRef.current = null;
+      remoteSaveQueueRef.current = remoteSaveQueueRef.current.catch(() => undefined).then(async () => {
+        if (workspaceConflictRef.current) return;
+        const activeRemote = remoteWorkspaceRef.current;
+        if (!activeRemote || activeRemote.projectId !== workflow.projectId || remoteSavedFingerprintRef.current === workspaceFingerprint) return;
+        const fingerprint = workspaceFingerprint; setPersistenceState("saving");
+        try {
+          const saved = await saveProjectWorkspace(activeRemote.projectId, activeRemote.revision, workflow, worldbook);
+          const current = remoteWorkspaceRef.current;
+          if (!current || current.projectId !== saved.projectId) return;
+          current.revision = saved.revision; remoteSavedFingerprintRef.current = fingerprint; setRemoteWorkspaceRevision(saved.revision); setPersistenceState(latestWorkspaceFingerprintRef.current === fingerprint ? "saved" : "saving");
+        } catch (error) {
+          if (isWorkspaceConflict(error)) { updateConflict(true); setPersistenceState("conflict"); setBanner("远端工作区已有新版本，请选择加载远端版本或保留当前编辑覆盖远端。"); return; }
+          setPersistenceState(isWorkspaceTransportError(error) ? "offline" : "error");
+        }
+      });
+    }, 450);
+    return () => { if (remoteSaveTimerRef.current) { window.clearTimeout(remoteSaveTimerRef.current); remoteSaveTimerRef.current = null; } };
+  }, [workflow, worldbook, workspaceFingerprint, remoteWorkspaceRevision, workspaceConflict]);
+
+  async function resolveWorkspaceConflict(mode: "reload" | "overwrite") {
+    const projectId = workflow.projectId; const draftWorkflow = workflow; const draftWorldbook = worldbook; setPersistenceState("resolving");
+    try {
+      let remote: Awaited<ReturnType<typeof loadProjectWorkspace>> | null = null;
+      try { remote = await loadProjectWorkspace(projectId); } catch (error) { if (!isWorkspaceMissing(error)) throw error; }
+      if (workflowRef.current.projectId !== projectId) return;
+      if (mode === "reload") {
+        if (!remote) { remoteWorkspaceRef.current = { projectId, revision: 0 }; remoteSavedFingerprintRef.current = null; setRemoteWorkspaceRevision(0); updateConflict(false); setPersistenceState("saving"); return; }
+        const remoteWorkflow = migrateWorkflowCanvasLayout(remote.workflow);
+        remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision }; remoteSavedFingerprintRef.current = remoteWorkflow === remote.workflow ? `${JSON.stringify(remoteWorkflow)}\u0000${JSON.stringify(remote.worldbook)}` : null;
+        setRemoteWorkspaceRevision(remote.revision); setWorkflow(remoteWorkflow); setWorldbook(remote.worldbook); updateConflict(false); setPersistenceState("saved"); setBanner("已加载远端工作区版本。"); return;
+      }
+      const saved = await saveProjectWorkspace(projectId, remote?.revision ?? 0, draftWorkflow, draftWorldbook);
+      if (workflowRef.current.projectId !== projectId) return;
+      const savedFingerprint = `${JSON.stringify(draftWorkflow)}\u0000${JSON.stringify(draftWorldbook)}`;
+      remoteWorkspaceRef.current = { projectId: saved.projectId, revision: saved.revision }; remoteSavedFingerprintRef.current = savedFingerprint; setRemoteWorkspaceRevision(saved.revision); updateConflict(false); setPersistenceState(latestWorkspaceFingerprintRef.current === savedFingerprint ? "saved" : "saving"); setBanner("已用当前编辑覆盖远端工作区版本。");
+    } catch (error) { if (isWorkspaceConflict(error)) { updateConflict(true); setPersistenceState("conflict"); return; } setPersistenceState(isWorkspaceTransportError(error) ? "offline" : "error"); }
+  }
+
+  return { workflowRef, workflowLoadedRef, workspaceFingerprint, persistenceState, remoteWorkspaceRevision, workspaceConflict, resolveWorkspaceConflict };
+}

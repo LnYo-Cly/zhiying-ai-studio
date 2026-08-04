@@ -1,0 +1,333 @@
+import type { JSONContent } from "@tiptap/core";
+import type { Route } from "@/lib/zhiying/route-editor";
+
+export const WORKFLOW_SCHEMA_VERSION = 1 as const;
+export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
+
+export type WorkflowNodeId = `node_${string}`;
+export type WorkflowEdgeId = `edge_${string}`;
+
+export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "end";
+export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
+export type WorkflowPortSide = "input" | "output";
+export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";
+
+export interface WorkflowPoint {
+  x: number;
+  y: number;
+}
+
+export interface WorkflowBox {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface WorkflowPortRef {
+  nodeId: WorkflowNodeId;
+  side: WorkflowPortSide;
+}
+
+export interface WorkflowMetric {
+  label: string;
+  value: string;
+}
+
+export interface WorkflowAction {
+  id: string;
+  label: string;
+  hint: string;
+  kind: "primary" | "secondary" | "ghost";
+}
+
+export interface WorkflowPreview {
+  kind: "image-grid" | "image" | "text" | "video" | "stack";
+  assets?: string[];
+  text?: string;
+  caption?: string;
+  scores?: WorkflowMetric[];
+}
+
+export interface DirectorReferenceVideoMeta {
+  fileName: string;
+  mimeType: string;
+  durationMs: number;
+  fps: number;
+  width: number;
+  height: number;
+  cameraPath: Array<{ fov: number; position: number[]; target: number[] }>;
+  availableInSession: boolean;
+  /** Blob URL for video preview (valid only during session) */
+  videoUrl?: string;
+}
+
+/** A serializable 3D director project owned by the workflow host. */
+export interface DirectorProjectSnapshot {
+  format: "3d-director-desk-project";
+  schemaVersion: number;
+  exportedAt: string;
+  project: Record<string, unknown>;
+}
+
+/** An immutable video artifact produced by one director-desk export. */
+export interface DirectorVideoExport {
+  exportId: string;
+  sourceDirectorNodeId: WorkflowNodeId;
+  storageUri: string;
+  fileName: string;
+  mimeType: string;
+  durationMs: number;
+  fps: number;
+  width: number;
+  height: number;
+  cameraPath: Array<{ fov: number; position: number[]; target: number[] }>;
+  exportedAt: string;
+}
+
+export interface WorkflowNode {
+  id: WorkflowNodeId;
+  kind: WorkflowNodeKind;
+  title: string;
+  subtitle: string;
+  summary: string;
+  detail: string;
+  tags: string[];
+  metrics: WorkflowMetric[];
+  actions: WorkflowAction[];
+  preview: WorkflowPreview;
+  box: WorkflowBox;
+  status: WorkflowNodeStatus;
+  visible?: boolean;
+  config: Record<string, string | number | boolean | string[]>;
+  /** Type-specific content set by the node work panel (generation result, edited data, etc.). */
+  content?: NodeContent;
+  directorReferenceVideo?: DirectorReferenceVideoMeta;
+  /** Persisted character route authored in the linked 3D director desk. */
+  directorRoute?: Route;
+  /** Host-owned serialized project for this director node. */
+  directorProject?: DirectorProjectSnapshot;
+  /** Present only on immutable video result nodes emitted by a director export. */
+  directorExport?: DirectorVideoExport;
+}
+
+// ---- Node content types (set by work panels) ----
+
+export interface ScriptShot {
+  number: number;
+  shotType: string;
+  cameraMove: string;
+  visual: string;
+  dialogue: string;
+  duration: number;
+}
+
+export interface CharacterProfile {
+  name: string;
+  appearance: string;
+  personality: string;
+  voiceRef: string;
+  referenceImages: string[];
+}
+
+export interface SceneProfile {
+  location: string;
+  lighting: string;
+  mood: string;
+  timeOfDay: string;
+  referenceImages: string[];
+}
+
+export type RichTextDocument = JSONContent & {
+  type: "doc";
+  content: JSONContent[];
+};
+
+export type TextNodeContent = {
+  kind: "text";
+  /** Kept for legacy clients and card previews. It is derived from `document` when present. */
+  body: string;
+  /** TipTap JSON only. HTML is never persisted or rendered. */
+  document?: RichTextDocument;
+};
+
+// ---- Video generation types ----
+
+export type VideoGenerationType =
+  | "text-to-video"
+  | "image-to-video"
+  | "first-frame"
+  | "last-frame"
+  | "first-last-frame"
+  | "multi-reference";
+
+export interface VideoReference {
+  role: "first-frame" | "last-frame" | "reference" | "style";
+  nodeId?: string;
+  assetId?: string;
+  resolvedUrl?: string;
+}
+
+export interface VideoGenerationSettings {
+  ratio?: string;
+  quality?: string;
+  durationSeconds?: number;
+  generateAudio?: boolean;
+  count?: number;
+  cameraMovementId?: string;
+}
+
+// ---- Node content types (set by work panels) ----
+
+export type NodeContent =
+  | { kind: "script"; shots: ScriptShot[] }
+  | {
+      kind: "image";
+      url?: string;
+      base64?: string;
+      prompt?: string;
+      model?: string;
+      /** Generation params persisted on the node */
+      ratio?: string;
+      resolution?: "1k" | "2k" | "4k";
+      count?: number;
+      /** Multiple result URLs when count > 1 */
+      urls?: string[];
+      /** Index of the user-selected "main" image among urls */
+      selectedIndex?: number;
+    }
+  | {
+      kind: "video";
+      taskId?: string;
+      videoUrl?: string;
+      thumbnailUrl?: string;
+      status?: string;
+      prompt?: string;
+      /** Generation mode */
+      generationType?: VideoGenerationType;
+      references?: VideoReference[];
+      settings?: VideoGenerationSettings;
+      /** Progress 0-100 during generation */
+      progress?: number;
+    }
+  | {
+      kind: "audio";
+      base64?: string;
+      format?: string;
+      text?: string;
+      voice?: string;
+      model?: string;
+      /** Resolved audio URL (RustFS) */
+      audioUrl?: string;
+      /** Duration in milliseconds */
+      durationMs?: number;
+    }
+  | TextNodeContent
+  | { kind: "character"; profile: CharacterProfile }
+  | { kind: "scene"; profile: SceneProfile };
+
+// ---- Node group (multi-select打组) ----
+
+export interface NodeGroup {
+  id: string;
+  title: string;
+  nodeIds: WorkflowNodeId[];
+  collapsed: boolean;
+}
+
+
+export interface WorkflowEdge {
+  id: WorkflowEdgeId;
+  kind: WorkflowEdgeKind;
+  source: WorkflowPortRef;
+  target: WorkflowPortRef;
+  label: string;
+  note: string;
+}
+
+export interface WorkflowDocument {
+  schemaVersion: typeof WORKFLOW_SCHEMA_VERSION;
+  projectId: string;
+  title: string;
+  prompt: string;
+  updatedAt: string;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  groups?: NodeGroup[];
+  /** Monotonic counter for LibTV-style auto-numbered text nodes. */
+  textNodeSequence?: number;
+}
+
+// ---- Try actions (empty-state quick shortcuts on node cards) ----
+
+export type TryActionKind =
+  | "open-text-editor"
+  | "create-video"
+  | "create-image"
+  | "create-audio"
+  | "audio-to-video";
+
+export interface NodeTryAction {
+  label: string;
+  /** Tailwind bg-gradient-to-r classes for gradient text rendering */
+  gradient: string;
+  action: TryActionKind;
+}
+
+export interface WorkflowNodeTemplate {
+  kind: Exclude<WorkflowNodeKind, "start" | "end">;
+  label: string;
+  subtitle: string;
+  summary: string;
+  detail: string;
+  tags: string[];
+  metrics: WorkflowMetric[];
+  actions: WorkflowAction[];
+  preview: WorkflowPreview;
+  box: Pick<WorkflowBox, "width" | "height">;
+  menuHint: string;
+  /** Optional badge shown in node menus */
+  menuBadge?: "Beta" | "NEW";
+  /** Quick-start actions shown in the empty-state card */
+  tryActions: ReadonlyArray<NodeTryAction>;
+  /** Placeholder text for the node's Composer input */
+  composerPlaceholder: string;
+  /** Determines which Composer variant renders for this node type */
+  composerMode: "text" | "image" | "video" | "audio" | "none";
+  /** Top toolbar variant shown when node is selected */
+  topToolbar?: "image" | "video";
+}
+
+export interface AddWorkflowNodeOptions {
+  connectFromNodeId?: WorkflowNodeId;
+  title?: string;
+  subtitle?: string;
+  summary?: string;
+  detail?: string;
+  tags?: string[];
+  metrics?: WorkflowMetric[];
+  preview?: WorkflowPreview;
+  config?: Record<string, string | number | boolean | string[]>;
+  status?: WorkflowNodeStatus;
+}
+
+export interface AppendDirectorVideoExportInput {
+  exportId: string;
+  storageUri: string;
+  fileName: string;
+  mimeType: string;
+  durationMs: number;
+  fps: number;
+  width: number;
+  height: number;
+  cameraPath: Array<{ fov: number; position: number[]; target: number[] }>;
+  exportedAt?: string;
+}
+
+export interface AppendDirectorVideoExportResult {
+  workflow: WorkflowDocument;
+  nodeId?: WorkflowNodeId;
+  edgeId?: WorkflowEdgeId;
+  appended: boolean;
+}
+

@@ -1,0 +1,185 @@
+"use client";
+
+import {
+  Check,
+  ChevronUp,
+  EyeOff,
+  FolderArchive,
+  GraduationCap,
+  Grid3X3,
+  History,
+  Keyboard,
+  Map as MapIcon,
+  Maximize2,
+  Move,
+  PanelLeftOpen,
+  Plus,
+  Users,
+  Wrench,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import type { RefObject } from "react";
+
+import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import {
+  CANVAS_ZOOM_PRESETS,
+} from "./canvas-types";
+
+type MiniMapProjection = {
+  worldLeft: number;
+  worldTop: number;
+  worldWidth: number;
+  worldHeight: number;
+  maskPath: string;
+};
+
+export function CanvasToolbar({
+  visibleNodes,
+  selectedNodeId,
+  miniMapOpen,
+  zoomMenuOpen,
+  panel,
+  hideEdges,
+  gridSnap,
+  moveToolActive,
+  zoom,
+  zoomInputValue,
+  miniMapWidth,
+  miniMapHeight,
+  projection,
+  miniMapSvgRef,
+  miniMapMaskRef,
+  miniMapDraggingRef,
+  statusLine,
+  showStatusLine,
+  onToggleLeft,
+  onOrganize,
+  onToggleMiniMap,
+  onToggleHideEdges,
+  onToggleGridSnap,
+  onToggleZoomMenu,
+  onZoomInputChange,
+  onCommitZoomInput,
+  onZoomIn,
+  onZoomOut,
+  onFit,
+  onSetZoomPreset,
+  onOpenAdd,
+  onToggleMoveTool,
+  onOpenAssets,
+  onOpenPanel,
+  onShowToolbox,
+  onShowCharacters,
+  onShowTutorial,
+  onClosePanel,
+  onUndo,
+  onRedo,
+  canUndo,
+  canRedo,
+  onMiniMapPointerDown,
+  onMiniMapPointerMove,
+  onMiniMapPointerUp,
+}: {
+  visibleNodes: WorkflowNode[];
+  selectedNodeId: string | null;
+  miniMapOpen: boolean;
+  zoomMenuOpen: boolean;
+  panel: null | "shortcuts" | "history";
+  hideEdges: boolean;
+  gridSnap: boolean;
+  moveToolActive: boolean;
+  zoom: number;
+  zoomInputValue: string;
+  miniMapWidth: number;
+  miniMapHeight: number;
+  projection: MiniMapProjection;
+  miniMapSvgRef: RefObject<SVGSVGElement | null>;
+  miniMapMaskRef: RefObject<SVGPathElement | null>;
+  miniMapDraggingRef: RefObject<boolean | null>;
+  statusLine: string;
+  showStatusLine: boolean;
+  onToggleLeft: () => void;
+  onOrganize: () => void;
+  onToggleMiniMap: () => void;
+  onToggleHideEdges: () => void;
+  onToggleGridSnap: () => void;
+  onToggleZoomMenu: () => void;
+  onZoomInputChange: (value: string) => void;
+  onCommitZoomInput: () => void;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onFit: () => void;
+  onSetZoomPreset: (zoom: number) => void;
+  onOpenAdd: React.MouseEventHandler<HTMLButtonElement>;
+  onToggleMoveTool: () => void;
+  onOpenAssets: () => void;
+  onOpenPanel: (panel: "shortcuts" | "history") => void;
+  onShowToolbox: () => void;
+  onShowCharacters: () => void;
+  onShowTutorial: () => void;
+  onClosePanel: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onMiniMapPointerDown: React.PointerEventHandler<HTMLButtonElement>;
+  onMiniMapPointerMove: React.PointerEventHandler<HTMLButtonElement>;
+  onMiniMapPointerUp: React.PointerEventHandler<HTMLButtonElement>;
+}) {
+  return (
+    <>
+      <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-[#3a3a3a] bg-[#262626]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl md:bottom-4">
+        <button type="button" className="grid h-7 w-[94px] place-items-center rounded-lg text-[12px] text-[#d2d4d8] transition hover:bg-[#3a3a3a]" onClick={onToggleLeft} aria-label="资产管理" title="资产管理"><span className="flex items-center gap-1.5"><PanelLeftOpen className="size-3.5" /><span>资产管理</span></span></button>
+        <button type="button" className="grid size-7 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onOrganize} aria-label="整理画布" title="整理画布 Alt+Shift+F"><Maximize2 className="size-3.5" /></button>
+        <button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${miniMapOpen ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleMiniMap} aria-label="切换小地图" aria-pressed={miniMapOpen} title="切换小地图"><MapIcon className="size-3.5" /></button>
+        <button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${hideEdges ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleHideEdges} aria-label={hideEdges ? "显示节点连线" : "隐藏节点连线"} aria-pressed={hideEdges} title={hideEdges ? "显示节点连线" : "隐藏节点连线"}><EyeOff className="size-3.5" /></button>
+        <button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${gridSnap ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleGridSnap} aria-label={gridSnap ? "关闭网格吸附" : "开启网格吸附"} aria-pressed={gridSnap} title={gridSnap ? "关闭网格吸附" : "开启网格吸附"}><Grid3X3 className="size-3.5" /></button>
+        <button type="button" className="flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] text-[#d2d4d8] transition hover:bg-[#3a3a3a]" onClick={onToggleZoomMenu} aria-label="缩放" title="缩放"><span className="tabular-nums">{Math.round(zoom * 100)}%</span><ChevronUp className="size-3" /></button>
+      </div>
+
+      {miniMapOpen ? (
+        <div className="absolute bottom-[120px] left-[45px] z-30 p-0 text-[#d2d4d8] md:bottom-[60px]" style={{ width: miniMapWidth, height: miniMapHeight, background: "rgba(31, 31, 31, 0.9)", border: "0.8px solid #363636", borderRadius: 12, boxShadow: "0 4px 10px rgba(0,0,0,0.25), 0 2px 4px rgba(0,0,0,0.3)" }} aria-label="画布小地图">
+          <button type="button" className={`absolute inset-0 touch-none overflow-hidden p-0 text-left ${miniMapDraggingRef.current ? "cursor-grabbing" : "cursor-crosshair"}`} aria-label="在小地图中定位画布" onPointerDown={onMiniMapPointerDown} onPointerMove={onMiniMapPointerMove} onPointerUp={onMiniMapPointerUp} onPointerCancel={onMiniMapPointerUp}>
+            <svg ref={miniMapSvgRef} width={miniMapWidth} height={miniMapHeight} viewBox={`${projection.worldLeft} ${projection.worldTop} ${projection.worldWidth} ${projection.worldHeight}`} preserveAspectRatio="none" style={{ display: "block", userSelect: "none", pointerEvents: "none" }}>
+              {visibleNodes.map((node) => <rect key={node.id} className="react-flow__minimap-node" x={node.box.x} y={node.box.y} width={node.box.width} height={node.box.height} rx={2} ry={2} fill={selectedNodeId === node.id ? "#bdbdbd" : "#525252"} shapeRendering="crispEdges" />)}
+              <path ref={miniMapMaskRef} className="react-flow__minimap-mask" d={projection.maskPath} fill="rgba(255, 255, 255, 0.04)" fillRule="evenodd" pointerEvents="none" />
+            </svg>
+          </button>
+        </div>
+      ) : null}
+
+      {zoomMenuOpen ? (
+        <div className="absolute bottom-[120px] left-4 z-30 w-[180px] rounded-[12px] border border-[#363636] bg-[#262626] p-1 text-[#d2d4d8] shadow-[0_8px_24px_rgba(0,0,0,0.4)] md:bottom-[60px]">
+          <label className="flex h-9 items-center gap-2 rounded-lg px-2 text-[12px] text-[#9ca0a8]"><span className="shrink-0">缩放比例</span><input type="text" inputMode="numeric" value={zoomInputValue} onChange={(event) => onZoomInputChange(event.target.value)} onBlur={onCommitZoomInput} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onCommitZoomInput(); onToggleZoomMenu(); } if (event.key === "Escape") onToggleZoomMenu(); }} className="min-w-0 flex-1 rounded-md border border-[#363636] bg-[#171717] px-2 py-1 text-right text-[12px] text-[#f2f2f3] outline-none focus:border-[#525252]" aria-label="缩放比例" /></label>
+          <div className="my-1 h-px bg-[#363636]" />
+          <button type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-[#3a3a3a]" onClick={() => { onZoomIn(); onToggleZoomMenu(); }}><span>放大</span><ZoomIn className="size-3.5 text-[#9ca0a8]" /></button>
+          <button type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-[#3a3a3a]" onClick={() => { onZoomOut(); onToggleZoomMenu(); }}><span>缩小</span><ZoomOut className="size-3.5 text-[#9ca0a8]" /></button>
+          <button type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-[#3a3a3a]" onClick={() => { onFit(); onToggleZoomMenu(); }}><span>适合屏幕</span><Maximize2 className="size-3.5 text-[#9ca0a8]" /></button>
+          <div className="my-1 h-px bg-[#363636]" />
+          {CANVAS_ZOOM_PRESETS.map((preset) => <button key={preset} type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-[#3a3a3a]" onClick={() => { onSetZoomPreset(preset); onToggleZoomMenu(); }}><span>{Math.round(preset * 100)}%</span>{Math.abs(zoom - preset) < 0.001 ? <Check className="size-3.5 text-[#f2f2f3]" /> : null}</button>)}
+        </div>
+      ) : null}
+
+      <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-[#3a3a3a] bg-[#262626]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl">
+        <button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-white" onClick={onOpenAdd} aria-label="添加节点" title="添加节点"><Plus className="size-4" /></button>
+        <button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${moveToolActive ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleMoveTool} aria-label="移动" title="移动 V"><Move className="size-4" /></button>
+        <button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onShowToolbox} aria-label="打开工具箱" title="打开工具箱"><Wrench className="size-4" /></button>
+        <button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onOpenAssets} aria-label="素材库" title="素材库"><FolderArchive className="size-4" /></button>
+        <button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onShowCharacters} aria-label="角色库" title="角色库"><Users className="size-4" /></button>
+        <button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={() => onOpenPanel("history")} aria-label="历史记录" title="历史记录"><History className="size-4" /></button>
+        <button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={() => onOpenPanel("shortcuts")} aria-label="快捷键" title="快捷键"><Keyboard className="size-4" /></button>
+        <button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onShowTutorial} aria-label="教程" title="教程"><GraduationCap className="size-4" /></button>
+      </div>
+
+      {panel === "shortcuts" ? <Panel title="快捷键" onClose={onClosePanel}><dl className="space-y-1 text-[12px]"><div className="flex justify-between"><dt>添加节点</dt><dd className="text-[#9ca0a8]">双击画布</dd></div><div className="flex justify-between"><dt>移动画布</dt><dd className="text-[#9ca0a8]">Space + 拖动 / 中键</dd></div><div className="flex justify-between"><dt>缩放画布</dt><dd className="text-[#9ca0a8]">Ctrl + 滚轮</dd></div><div className="flex justify-between"><dt>整理画布</dt><dd className="text-[#9ca0a8]">Alt+Shift+F / 0</dd></div><div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-[#9ca0a8]">1</dd></div><div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-[#9ca0a8]">⌘Z / ⇧⌘Z</dd></div><div className="flex justify-between"><dt>删除选中</dt><dd className="text-[#9ca0a8]">Delete</dd></div><div className="flex justify-between"><dt>关闭面板</dt><dd className="text-[#9ca0a8]">Esc</dd></div></dl></Panel> : null}
+      {panel === "history" ? <Panel title="历史记录" width="280px" onClose={onClosePanel}><div className="flex gap-2"><button type="button" className="flex-1 rounded-lg border border-[#363636] bg-[#171717] px-3 py-2 text-[12px] transition hover:bg-[#3a3a3a] disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button><button type="button" className="flex-1 rounded-lg border border-[#363636] bg-[#171717] px-3 py-2 text-[12px] transition hover:bg-[#3a3a3a] disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button></div><p className="mt-2 text-[11px] text-[#9ca0a8]">画布级快照最多保留 20 步。</p></Panel> : null}
+      {showStatusLine ? <div className="pointer-events-none absolute bottom-[120px] left-1/2 z-20 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite">{statusLine}</div> : null}
+    </>
+  );
+}
+
+function Panel({ title, width = "320px", onClose, children }: { title: string; width?: string; onClose: () => void; children: React.ReactNode }) {
+  return <div className="absolute bottom-[120px] left-1/2 z-30 -translate-x-1/2 rounded-[12px] border border-[#363636] bg-[#262626] p-3 text-[#d2d4d8] shadow-[0_8px_24px_rgba(0,0,0,0.4)] md:bottom-[74px]" style={{ width }}><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">{title}</span><button type="button" className="grid size-6 place-items-center rounded-md text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onClose} aria-label="关闭"><X className="size-3.5" /></button></div>{children}</div>;
+}

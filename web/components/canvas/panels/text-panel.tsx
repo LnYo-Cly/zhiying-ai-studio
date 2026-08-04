@@ -1,6 +1,8 @@
 "use client";
 
-import { RichTextEditor } from "@/components/canvas/rich-text-editor";
+import { useState } from "react";
+
+import { RichTextEditor, RichTextEditorDialog } from "@/components/canvas/rich-text-editor";
 import {
   createTextNodeContent,
   getRichTextDocument,
@@ -15,14 +17,25 @@ export interface TextPanelProps {
 
 export function TextPanel({ node, onContentChange }: TextPanelProps) {
   const textContent = node.content?.kind === "text" ? node.content : undefined;
+  const document = getRichTextDocument(textContent);
+  const [expanded, setExpanded] = useState(false);
 
   return (
     <div className="h-full p-4">
       <RichTextEditor
         compact
-        content={getRichTextDocument(textContent)}
+        content={document}
         onChange={(document) => onContentChange(createTextNodeContent(document))}
+        onExpand={() => setExpanded(true)}
       />
+      {expanded ? (
+        <RichTextEditorDialog
+          title={node.title}
+          content={document}
+          onChange={(nextDocument) => onContentChange(createTextNodeContent(nextDocument))}
+          onClose={() => setExpanded(false)}
+        />
+      ) : null}
     </div>
   );
 }

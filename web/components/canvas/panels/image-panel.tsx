@@ -179,7 +179,6 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
       {/* preview / placeholder */}
       {previewSrc ? (
         <div className="rounded-lg border border-[#303237] bg-[#191b1e]">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={previewSrc}
             alt={prompt || "生成的图片"}

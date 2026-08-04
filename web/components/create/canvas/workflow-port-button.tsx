@@ -1,0 +1,137 @@
+"use client";
+
+import { useState } from "react";
+import type { WorkflowNodeId, WorkflowPortSide } from "@/lib/zhiying/workflow-model";
+
+export function PortButton({
+  nodeId, side, active, connectable, dimmed, visible, cardHeight, zoom, onPointerDown, onClick,
+}: {
+  nodeId: WorkflowNodeId;
+  side: WorkflowPortSide;
+  active: boolean;
+  connectable: boolean;
+  dimmed: boolean;
+  visible: boolean;
+  cardHeight: number;
+  zoom: number;
+  onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => void;
+  onClick: (event: React.MouseEvent<HTMLButtonElement>) => void;
+}) {
+  const isInput = side === "input";
+  const safeZoom = zoom > 0 ? zoom : 1;
+  // The hit area and visual handle are screen-stable, so their world-space
+  // dimensions are divided by the canvas zoom before the parent transform.
+  const hitSize = 80 / safeZoom;
+  const visualSize = 20 / safeZoom;
+  // Clamp radius so the 20px visual stays fully inside the 80px hit circle.
+  const maxOffset = Math.max(0, (hitSize - visualSize) / 2);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [pointerInside, setPointerInside] = useState(false);
+  // LibTV §11.8 follow/snap-back timing: ~80ms while the pointer is inside
+  // (so the visual trails the cursor slightly), ~400ms when it returns to
+  // center after the pointer leaves (a deliberate, visible "bounce").
+  const [transitionMs, setTransitionMs] = useState(80);
+  const [transitionEasing, setTransitionEasing] = useState("ease-out");
+
+  function handlePointerMove(event: React.PointerEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    // Convert the screen delta back to canvas world units so the clamp math
+    // matches the world-space hit circle.
+    let dx = (event.clientX - cx) / safeZoom;
+    let dy = (event.clientY - cy) / safeZoom;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxOffset) {
+      const scale = maxOffset / dist;
+      dx *= scale;
+      dy *= scale;
+    }
+    setPointerInside(true);
+    setTransitionMs(80);
+    setTransitionEasing("ease-out");
+    setOffset({ x: dx, y: dy });
+  }
+
+  // LibTV §11.9: drag source keeps the grey/white token; only the legal target
+  // shifts to the sky highlight. Active sources get a subtle inner ring so the
+  // user can tell which end they're holding, without re-introducing a colored
+  // selection chrome around the node card.
+  const visualBg = connectable ? "rgba(56,189,248,0.92)" : "#1e1e1ee6";
+  const visualBorder = connectable ? "#7dd3fc" : "#ffffffb3";
+  const ringShadow = connectable ? "0 0 0 4px rgba(56,189,248,0.20)" : active ? "0 0 0 4px rgba(255,255,255,0.10)" : "none";
+
+  return (
+    <button
+      type="button"
+      data-workflow-port
+      data-node-id={nodeId}
+      data-port-side={side}
+      // LibTV §11.8: the hit area stays pointer-events-auto even when the
+      // visual + is hidden, so the cursor entering the 80x80 circle is enough
+      // to reveal it. `visible` only controls opacity.
+      className="absolute z-20 touch-none rounded-full pointer-events-auto"
+      style={{
+        width: hitSize,
+        height: hitSize,
+        top: cardHeight / 2 - hitSize / 2,
+        // LibTV §11.9: shift the entire hit area outward by visualSize/2 so
+        // the 20px visual "+" sits fully outside the card boundary and is
+        // never occluded by the node card's background or border. The 80px
+        // hit area still overlaps the card edge (by 30/zoom world units) so
+        // approaching the edge from inside the card still reveals the port.
+        ...(isInput ? { left: -(hitSize / 2 + visualSize / 2) } : { right: -(hitSize / 2 + visualSize / 2) }),
+        cursor: "crosshair",
+        background: "transparent",
+        border: 0,
+        padding: 0,
+      }}
+      onPointerDown={(event) => {
+        // LibTV §11.8 pointer capture: keep the move/up stream anchored to
+        // this handle even when the cursor leaves the hit area mid-drag.
+        try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* noop */ }
+        onPointerDown(event);
+      }}
+      onClick={onClick}
+      onPointerEnter={() => {
+        setPointerInside(true);
+        setTransitionMs(80);
+        setTransitionEasing("ease-out");
+      }}
+      onPointerMove={handlePointerMove}
+      onPointerLeave={() => {
+        setPointerInside(false);
+        setOffset({ x: 0, y: 0 });
+        setTransitionMs(400);
+        setTransitionEasing("cubic-bezier(0.34,1.56,0.64,1)");
+      }}
+      onLostPointerCapture={() => {
+        setPointerInside(false);
+        setOffset({ x: 0, y: 0 });
+        setTransitionMs(400);
+        setTransitionEasing("cubic-bezier(0.34,1.56,0.64,1)");
+      }}
+      aria-label={isInput ? "连接输入口" : "连接输出口"}
+      title={isInput ? "输入口（可拖拽连线）" : "输出口（可拖拽连线）"}
+    >
+      <span
+        className="pointer-events-none absolute left-1/2 top-1/2 grid place-items-center"
+        style={{
+          width: visualSize,
+          height: visualSize,
+          transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
+          transition: `transform ${transitionMs}ms ${transitionEasing}, opacity 200ms ease-out`,
+          opacity: visible || pointerInside ? (dimmed ? 0.3 : 1) : 0,
+        }}
+      >
+        <svg viewBox="0 0 20 20" width="100%" height="100%" aria-hidden="true">
+          <circle cx="10" cy="10" r="9.35" fill={visualBg} stroke={visualBorder} strokeWidth="1.2" />
+          {ringShadow !== "none" ? <circle cx="10" cy="10" r="9.35" fill="none" stroke={connectable ? "rgba(56,189,248,0.20)" : "rgba(255,255,255,0.10)"} strokeWidth="4" /> : null}
+          <path d="M10 6.5v7M6.5 10h7" stroke="#ffffffb3" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+        </svg>
+      </span>
+    </button>
+  );
+}
+

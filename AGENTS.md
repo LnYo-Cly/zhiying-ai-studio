@@ -26,6 +26,15 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 9. 声称完成前至少跑一个相关检查；前端当前最小 gate 是 npm run build --prefix web，后端当前最小 gate 是 mvn test -f backend/pom.xml，治理/文档任务至少跑 ha check --json。
 10. 分支名使用 type/YYYY-MM-DD-purpose，例如 feature/2026-07-12-canvas-alignment、fix/2026-07-12-mobile-menu-overlap；purpose 使用简短 ASCII kebab-case。
 
+### 前端源码规模与模块化硬规则
+
+- `web/components/**` 组件和 `web/**/hooks/**` Hook 的有效代码行数不得超过 300 行。
+- `web/app/**` 页面、`web/lib/**` 领域模型/普通业务库不得超过 500 行；测试文件不得超过 800 行。
+- 规模检查跳过空行、纯注释行，并排除 `web/public/**`、`.next/**`、覆盖率/生成资产。
+- 超过阈值必须拆分为单一职责模块；临时例外只能登记在 `web/source-size-exceptions.json`，并包含路径、阈值、可信理由、责任人、过期日期。
+- 新增前端源码文件、组件、Hook 和目录不得使用 `xyq` 前缀或同义旧产品缩写；使用当前领域名称（如 `home-page`、`canvas-workspace`）。历史文档和 legacy 证据可保留原始名称，但不得在新代码或新文档中复制。
+- `npm run lint --prefix web` 是前端提交前硬门槛；不得用长期例外替代拆分。
+
 ## 任务阅读矩阵
 
 | 任务类型 | 先读文件 |
@@ -41,7 +50,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 | 竞品 / 模型能力 / 生产耗时证据 | harness/context/research/ |
 | 外部集成 / Chatfire / Seedance / Kling / ai4j | harness/context/integrations/zhiying-integrations.md、harness/standards/contracts/ |
 | 前端实现 | web/AGENTS.md、web/app/、web/components/、web/lib/ |
-| 后端实现 | backend/README.md、backend/pom.xml、backend/src/、harness/standards/contracts/ |
+| 后端实现 | backend/AGENTS.md、backend/README.md、backend/pom.xml、backend/src/、harness/standards/contracts/ |
 | 本地启动 / 构建 | README.md、web/AGENTS.md、backend/README.md |
 
 ## 标准执行流程

@@ -1,0 +1,173 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
+import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CANVAS_ZOOM_STEP, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
+import { clamp } from "../canvas/canvas-utils";
+import { projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
+
+type Args = {
+  workflow: WorkflowDocument;
+  gridSnap: boolean;
+  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  setBanner: (value: string) => void;
+  onPushSnapshot: () => void;
+};
+
+export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, onPushSnapshot }: Args) {
+  const [canvasZoom, setCanvasZoom] = useState(1);
+  const [canvasPan, setCanvasPan] = useState(DEFAULT_CANVAS_PAN);
+  const [zoomInputValue, setZoomInputValue] = useState("");
+  const canvasRootRef = useRef<HTMLDivElement | null>(null);
+  const canvasPatternRef = useRef<SVGPatternElement | null>(null);
+  const canvasViewportRef = useRef<HTMLDivElement | null>(null);
+  const miniMapSvgRef = useRef<SVGSVGElement | null>(null);
+  const miniMapMaskRef = useRef<SVGPathElement | null>(null);
+  const canvasZoomRef = useRef(1);
+  const canvasPanRef = useRef(DEFAULT_CANVAS_PAN);
+  const canvasAnimationRef = useRef<{ cancel: () => void } | null>(null);
+  const canvasDotRef = useRef<SVGCircleElement | null>(null);
+  const gridSnapRef = useRef(false);
+  const spacePressedRef = useRef(false);
+  const panMovedRef = useRef(false);
+  const miniMapDraggingRef = useRef(false);
+  const miniMapDragRef = useRef<{ rect: DOMRect; frame: number; pendingClientX: number; pendingClientY: number } | null>(null);
+
+  useEffect(() => { canvasZoomRef.current = canvasZoom; setZoomInputValue(`${Math.round(canvasZoom * 100)}%`); }, [canvasZoom]);
+  useEffect(() => { gridSnapRef.current = gridSnap; }, [gridSnap]);
+
+  function getMiniMapProjection(pan = canvasPan, zoom = canvasZoom): MiniMapProjection {
+    const viewport = canvasViewportRef.current;
+    return projectMiniMap({ nodes: getWorkflowVisibleNodes(workflow), pan, zoom, viewportWidth: viewport?.clientWidth || 1280, viewportHeight: viewport?.clientHeight || 720 });
+  }
+
+  const miniMapWidth = 150;
+  const miniMapHeight = 110;
+  const miniMapProjection = useMemo(() => getMiniMapProjection(), [workflow, canvasPan, canvasZoom]);
+
+  function applyCanvasPanVisual(next: { x: number; y: number }) {
+    canvasPanRef.current = next;
+    const zoom = canvasZoomRef.current || 1;
+    canvasRootRef.current?.style.setProperty("transform", `translate3d(${next.x}px, ${next.y}px, 0) scale(${zoom})`);
+    canvasPatternRef.current?.setAttribute("patternTransform", `translate(${next.x} ${next.y})`);
+    const projection = getMiniMapProjection(next, zoom);
+    miniMapSvgRef.current?.setAttribute("viewBox", `${projection.worldLeft} ${projection.worldTop} ${projection.worldWidth} ${projection.worldHeight}`);
+    miniMapMaskRef.current?.setAttribute("d", projection.maskPath);
+  }
+
+  function setCanvasPanPosition(next: { x: number; y: number }) { applyCanvasPanVisual(next); setCanvasPan(next); }
+
+  function cancelCanvasAnimation(commitState = true) {
+    const animation = canvasAnimationRef.current;
+    if (!animation) return;
+    canvasAnimationRef.current = null;
+    animation.cancel();
+    if (commitState) { setCanvasZoom(canvasZoomRef.current); setCanvasPan({ ...canvasPanRef.current }); }
+  }
+
+  function applyCanvasViewVisual(view: CanvasView) {
+    canvasZoomRef.current = view.zoom;
+    applyCanvasPanVisual({ x: view.panX, y: view.panY });
+    const gridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * view.zoom);
+    const radius = CANVAS_DOT_RADIUS_BASE * view.zoom;
+    canvasPatternRef.current?.setAttribute("width", String(gridSize));
+    canvasPatternRef.current?.setAttribute("height", String(gridSize));
+    canvasDotRef.current?.setAttribute("cx", String(radius));
+    canvasDotRef.current?.setAttribute("cy", String(radius));
+    canvasDotRef.current?.setAttribute("r", String(radius));
+  }
+
+  function animateCanvasView(target: CanvasView, durationMs: number) {
+    cancelCanvasAnimation();
+    const from = { panX: canvasPanRef.current.x, panY: canvasPanRef.current.y, zoom: canvasZoomRef.current };
+    if (Math.abs(target.panX - from.panX) < 0.5 && Math.abs(target.panY - from.panY) < 0.5 && Math.abs(target.zoom - from.zoom) < 1e-3) return;
+    const viewport = canvasViewportRef.current;
+    const interpolate = interpolateCanvasView(from, target, viewport?.clientWidth || 1, viewport?.clientHeight || 1);
+    const start = performance.now();
+    let rafId: number | undefined;
+    let cancelled = false;
+    const cancel = () => { cancelled = true; if (rafId !== undefined) window.cancelAnimationFrame(rafId); };
+    canvasAnimationRef.current = { cancel };
+    const tick = (now: number) => {
+      if (cancelled) return;
+      const t = Math.min(1, (now - start) / Math.max(1, durationMs));
+      applyCanvasViewVisual(interpolate(t));
+      if (t < 1) rafId = window.requestAnimationFrame(tick);
+      else { canvasAnimationRef.current = null; setCanvasZoom(target.zoom); setCanvasPan({ x: target.panX, y: target.panY }); }
+    };
+    rafId = window.requestAnimationFrame(tick);
+  }
+
+  function canvasPanAtWorldPoint(x: number, y: number) {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return null;
+    const zoom = canvasZoomRef.current || 1;
+    return { x: viewport.clientWidth / 2 - x * zoom, y: viewport.clientHeight / 2 - y * zoom };
+  }
+
+  function miniMapWorldPoint(clientX: number, clientY: number, rect: DOMRect) {
+    const projection = getMiniMapProjection(canvasPanRef.current, canvasZoomRef.current);
+    return { x: projection.worldLeft + clamp((clientX - rect.left) / rect.width, 0, 1) * projection.worldWidth, y: projection.worldTop + clamp((clientY - rect.top) / rect.height, 0, 1) * projection.worldHeight };
+  }
+
+  function handleMiniMapPointerDown(event: React.PointerEvent<HTMLButtonElement>) {
+    event.preventDefault(); event.stopPropagation(); cancelCanvasAnimation(); miniMapDraggingRef.current = true; event.currentTarget.setPointerCapture(event.pointerId);
+    const rect = event.currentTarget.getBoundingClientRect();
+    miniMapDragRef.current = { rect, frame: 0, pendingClientX: event.clientX, pendingClientY: event.clientY };
+    const point = miniMapWorldPoint(event.clientX, event.clientY, rect); const next = canvasPanAtWorldPoint(point.x, point.y); if (next) setCanvasPanPosition(next);
+  }
+
+  function handleMiniMapPointerMove(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = miniMapDragRef.current;
+    if (!miniMapDraggingRef.current || !drag) return;
+    event.preventDefault(); event.stopPropagation(); drag.pendingClientX = event.clientX; drag.pendingClientY = event.clientY;
+    if (!drag.frame) drag.frame = window.requestAnimationFrame(() => { const current = miniMapDragRef.current; if (!current) return; current.frame = 0; const point = miniMapWorldPoint(current.pendingClientX, current.pendingClientY, current.rect); const next = canvasPanAtWorldPoint(point.x, point.y); if (next) applyCanvasPanVisual(next); });
+  }
+
+  function handleMiniMapPointerUp(event: React.PointerEvent<HTMLButtonElement>) {
+    const drag = miniMapDragRef.current;
+    if (drag?.frame) window.cancelAnimationFrame(drag.frame);
+    if (drag) { const point = miniMapWorldPoint(drag.pendingClientX, drag.pendingClientY, drag.rect); const next = canvasPanAtWorldPoint(point.x, point.y); if (next) applyCanvasPanVisual(next); }
+    miniMapDraggingRef.current = false; miniMapDragRef.current = null;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    setCanvasPanPosition(canvasPanRef.current);
+  }
+
+  function zoomAroundPoint(nextZoom: number, clientX: number, clientY: number, durationMs = 0) {
+    const viewport = canvasViewportRef.current; if (!viewport) return;
+    const currentZoom = canvasZoomRef.current; const clamped = clamp(Number(nextZoom.toFixed(2)), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM); if (clamped === currentZoom && durationMs <= 0) return;
+    const rect = viewport.getBoundingClientRect(); const pointerX = clientX - rect.left; const pointerY = clientY - rect.top; const pan = canvasPanRef.current;
+    const worldX = (pointerX - pan.x) / currentZoom; const worldY = (pointerY - pan.y) / currentZoom; const targetPan = { x: pointerX - worldX * clamped, y: pointerY - worldY * clamped };
+    if (durationMs > 0) animateCanvasView({ panX: targetPan.x, panY: targetPan.y, zoom: clamped }, durationMs); else { canvasZoomRef.current = clamped; setCanvasZoom(clamped); setCanvasPanPosition(targetPan); }
+  }
+
+  function changeCanvasZoom(delta: number) { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(canvasZoomRef.current + delta, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 200); }
+  function resetCanvasZoom() { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(1, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 300); }
+
+  function fitCanvas(target = workflow) {
+    const viewport = canvasViewportRef.current; if (!viewport) return;
+    const nodes = getWorkflowVisibleNodes(target);
+    if (!nodes.length) { animateCanvasView({ panX: viewport.clientWidth / 2, panY: viewport.clientHeight / 2, zoom: 1 }, 300); return; }
+    const left = Math.min(...nodes.map((node) => node.box.x)); const top = Math.min(...nodes.map((node) => node.box.y)); const right = Math.max(...nodes.map((node) => node.box.x + node.box.width)); const bottom = Math.max(...nodes.map((node) => node.box.y + node.box.height));
+    const width = Math.max(1, right - left); const height = Math.max(1, bottom - top); const padding = 96; const nextZoom = clamp(Math.min((viewport.clientWidth - padding * 2) / width, (viewport.clientHeight - padding * 2) / height), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM); const centerX = (left + right) / 2; const centerY = (top + bottom) / 2;
+    animateCanvasView({ panX: viewport.clientWidth / 2 - centerX * nextZoom, panY: viewport.clientHeight / 2 - centerY * nextZoom, zoom: nextZoom }, 300);
+  }
+
+  function organizeCanvas() {
+    const laidOut = organizeWorkflowCanvasLayout(workflow);
+    if (laidOut !== workflow) { const next = { ...laidOut, updatedAt: new Date().toISOString() }; onPushSnapshot(); setWorkflow(next); fitCanvas(next); } else fitCanvas();
+    setBanner("已整理画布。");
+  }
+
+  function setZoomPreset(zoom: number) { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(zoom, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 300); }
+  function commitZoomInput() { const raw = zoomInputValue.trim().replace("%", ""); const parsed = Number(raw); if (!Number.isFinite(parsed) || parsed <= 0) { setZoomInputValue(`${Math.round(canvasZoom * 100)}%`); return; } setZoomPreset(Number(clamp(parsed / 100, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM).toFixed(2))); }
+  function resetCanvasViewport() { canvasZoomRef.current = 1; setCanvasZoom(1); setCanvasPanPosition(DEFAULT_CANVAS_PAN); }
+
+  useEffect(() => {
+    const viewport = canvasViewportRef.current; if (!viewport) return;
+    function handleWheel(event: WheelEvent) { if (!event.ctrlKey && !event.metaKey) return; event.preventDefault(); cancelCanvasAnimation(); zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY); }
+    viewport.addEventListener("wheel", handleWheel, { passive: false }); return () => viewport.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, resetCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, setZoomPreset, commitZoomInput };
+}

@@ -1,0 +1,259 @@
+"use client";
+
+import { Box } from "lucide-react";
+import { RichTextEditor } from "@/components/canvas/rich-text-editor";
+import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
+import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
+import { PortButton } from "./workflow-port-button";
+import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "./workflow-node-card-header";
+import { renderMiniPreview } from "./workflow-node-preview";
+import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
+
+export function WorkflowNodeCard({
+  node,
+  selected,
+  highlighted,
+  connectionDraft,
+  inputConnectable,
+  outputConnectable,
+  canvasZoom,
+  editing = false,
+  onSelect,
+  onFocusAgent,
+  onOpenAdd: _onOpenAdd,
+  onOpenDirector,
+  onDownloadText,
+  onPortClick,
+  onPortPointerDown,
+  onDragStart,
+  onResizeStart,
+  onTryAction,
+  onTitleRename,
+  onStartInlineEdit,
+  onInlineContentChange,
+  onCloseInlineEdit,
+  onExpandInlineEdit,
+}: {
+  node: WorkflowNode;
+  selected: boolean;
+  highlighted: boolean;
+  connectionDraft: ConnectionDraft | null;
+  inputConnectable: boolean;
+  outputConnectable: boolean;
+  canvasZoom: number;
+  /** LibTV §11.9: when set, the text node renders the inline TipTap editor and
+   * floating toolbar instead of its regular preview body. */
+  editing?: boolean;
+  onSelect: () => void;
+  onFocusAgent: () => void;
+  /** Kept for caller compatibility; the fixed + shortcut was removed. */
+  onOpenAdd?: () => void;
+  onOpenDirector?: () => void;
+  onDownloadText?: (node: WorkflowNode) => void;
+  onPortClick: (side: WorkflowPortSide) => void;
+  onPortPointerDown: (side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
+  onDragStart: (event: React.PointerEvent<HTMLElement>) => void;
+  onResizeStart: (event: React.PointerEvent<HTMLButtonElement>) => void;
+  onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
+  onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
+  /** LibTV §11.9 inline TipTap editor hooks. Only used when `editing` is true
+   * on a text node. */
+  onStartInlineEdit?: () => void;
+  onInlineContentChange?: (document: RichTextDocument) => void;
+  onCloseInlineEdit?: () => void;
+  onExpandInlineEdit?: () => void;
+}) {
+  const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
+  if (!template) return null;
+
+  const meta = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">];
+  const isGenerating = node.status === "generating";
+  const isError = node.status === "error";
+  const isTextNode = node.kind === "text";
+  const hasTextContent = isTextNode && Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim());
+
+  const shellClass = selected
+    ? `z-30 ${meta.selected}`
+    : highlighted
+      ? "z-20 border-[#f0c65f] ring-2 ring-[#f0c65f]/35 shadow-[0_0_0_1px_rgba(240,198,95,0.28)]"
+      : `z-10 ${meta.shell}`;
+
+  // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
+  // plus only appears for a selected node, an active connection, or while the
+  // pointer is inside that individual port's hit area.
+  const showPorts = selected || Boolean(connectionDraft);
+
+  return (
+    <div
+      className="group/node select-none"
+      style={{ position: "absolute", left: node.box.x, top: node.box.y, width: node.box.width, height: node.box.height }}
+      data-node-card
+      data-node-id={node.id}
+      onPointerDown={onDragStart}
+      onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(); }}
+    >
+      {/* ── External title (floats 24px above card) ──
+          LibTV §11.9: the title chrome only carries a grey node-kind icon and
+          the title text (no @ drag handle, no colored icon background). The
+          icon uses a neutral grey chip so the title reads as a label, not a
+          badge. Two layers keep things zoom-stable: an outer world-space
+          anchor pinned to the node's top edge, and an inner counter-scaled
+          bar (scale(1/zoom), origin top-left) so icon + title + indicators
+          never drift apart. */}
+      <div className="absolute left-0" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
+        <div
+          className="flex items-center gap-1 px-0.5"
+          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap" }}
+        >
+          <meta.icon className="size-[14px] shrink-0 text-[#919191]" />
+          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} />
+          {isGenerating && (
+            <span className="size-2.5 shrink-0 animate-spin rounded-full border border-white/15 border-t-white/70" />
+          )}
+          {isError && <span className="shrink-0 text-[10px] text-[#f87171]">⚠</span>}
+        </div>
+      </div>
+
+      {/* ── Card body ── */}
+      <article
+        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-[0_6px_20px_rgba(0,0,0,0.28)] hover:border-[#4a4d54]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-[#171717]" : ""}`}
+        style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
+        role="button"
+        tabIndex={0}
+        aria-pressed={selected}
+        onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,textarea")) onSelect(); }}
+        onDoubleClick={(e) => {
+          // LibTV §11.9: double-click enters inline TipTap editing for text
+          // nodes. Filter interactive surfaces (buttons, inputs, ports,
+          // toolbar, composer, etc.) so a stray double-click on a control
+          // never whisks the user into the editor.
+          const interactive = (e.target as HTMLElement).closest(
+            "button, input, textarea, a, [data-workflow-port], [data-node-floating-ui], [data-rich-text-toolbar], [data-rich-text-inline-editor], [data-node-local-composer], [data-quick-connect-panel], [role=\"toolbar\"]",
+          );
+          if (interactive) return;
+          e.stopPropagation();
+          if (node.kind === "text") {
+            onStartInlineEdit?.();
+          } else {
+            onFocusAgent();
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(); }
+        }}
+      >
+        {/* Content fills full card. While inline-editing a text node we hide
+            the preview body — the TipTap editor + toolbar are rendered as a
+            sibling of the article below, so the toolbar can escape the
+            article's `overflow-hidden` rounded clip. */}
+        {editing && node.kind === "text" ? null : (
+          <div className="size-full overflow-hidden">
+            {renderMiniPreview(node, meta.preview, template, (action) => onTryAction(action, node.id))}
+          </div>
+        )}
+
+        {/* Generating overlay */}
+        {isGenerating && (
+          <div className="pointer-events-none absolute inset-0 z-10">
+            {node.kind === "image" && <div className="absolute inset-0 backdrop-blur-xl" />}
+            {node.kind !== "image" && <div className="absolute inset-0 bg-[#111214]/80" />}
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#3a3d44] bg-[#1d1f22]/90 px-3 py-1.5">
+                <span className="text-[11px] text-[#d9dadd]">生成中...</span>
+                <button type="button" className="text-[11px] text-[#9ca0a8] hover:text-white" onClick={(e) => e.stopPropagation()}>取消</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Error overlay */}
+        {isError && (
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#111214]/70 p-3">
+            <span className="text-base text-[#f87171]">⚠</span>
+            <span className="text-[11px] text-[#f87171]">生成失败</span>
+            <button type="button" className="rounded-md border border-[#7f1d1d] px-2.5 py-1 text-[11px] text-[#fca5a5] hover:bg-[#3d1d1d]" onClick={(e) => e.stopPropagation()}>重试</button>
+          </div>
+        )}
+
+        {/* Director button */}
+        {onOpenDirector && (
+          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-[#2a2c30]/80 text-[#9ca0a8] hover:bg-[#3a3d44] hover:text-white" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
+            <Box className="size-3.5" />
+          </button>
+        )}
+
+        {/* LibTV §11.9: the fixed bottom-right + shortcut has been removed.
+            Adding follow-up nodes happens through the port drag → quick
+            connect panel, the canvas double-click menu, or the toolbar 添加节点
+            button — same channels LibTV exposes. */}
+      </article>
+
+      {selected && hasTextContent && !editing ? (
+        <TextNodeContentToolbar
+          canvasZoom={canvasZoom}
+          onDownload={() => onDownloadText?.(node)}
+        />
+      ) : null}
+
+      {/* LibTV §11.9 inline TipTap editor overlay. Rendered as a sibling of the
+          article (not inside it) so the floating toolbar can escape the
+          article's rounded `overflow-hidden` clip and rise above the title. */}
+      {editing && node.kind === "text" ? (
+        <RichTextEditor
+          variant="inline"
+          canvasZoom={canvasZoom}
+          content={getRichTextDocument(node.content?.kind === "text" ? node.content : undefined)}
+          onChange={(document) => onInlineContentChange?.(document)}
+          onEscape={() => onCloseInlineEdit?.()}
+          onExpand={() => onExpandInlineEdit?.()}
+        />
+      ) : null}
+
+      {selected && isTextNode ? <TextNodeResizeHandle onPointerDown={onResizeStart} /> : null}
+
+      {/* ── ⊕ Port buttons ──
+          Keep the two-sided port chrome centralized. The current workflow
+          model exposes both React Flow sides for every renderable node; do not
+          infer one-sided capability from a Composer mode or node kind. */}
+      {nodeHasPort(node.kind, "input") ? (
+        <PortButton
+          nodeId={node.id} side="input"
+          active={connectionDraft?.nodeId === node.id && connectionDraft.side === "input"}
+          connectable={inputConnectable}
+          dimmed={Boolean(connectionDraft) && !inputConnectable && !(connectionDraft?.nodeId === node.id && connectionDraft.side === "input")}
+          visible={showPorts} cardHeight={node.box.height} zoom={canvasZoom}
+          onPointerDown={(e) => onPortPointerDown("input", e)}
+          onClick={(e) => { e.stopPropagation(); onPortClick("input"); }}
+        />
+      ) : null}
+      {nodeHasPort(node.kind, "output") ? (
+        <PortButton
+          nodeId={node.id} side="output"
+          active={connectionDraft?.nodeId === node.id && connectionDraft.side === "output"}
+          connectable={outputConnectable}
+          dimmed={Boolean(connectionDraft) && !outputConnectable && !(connectionDraft?.nodeId === node.id && connectionDraft.side === "output")}
+          visible={showPorts} cardHeight={node.box.height} zoom={canvasZoom}
+          onPointerDown={(e) => onPortPointerDown("output", e)}
+          onClick={(e) => { e.stopPropagation(); onPortClick("output"); }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * ⊕ port handle — LibTV §11.2/§11.8/§11.9 spec:
+ *   - transparent hit area ~80x80 (border-radius 50%), vertically centered on
+ *     the port point. The hit area stays pointer-interactive even when the
+ *     visual is hidden, so "approach the port" is enough to reveal it.
+ *   - visual SVG ~20x20 with --canvas-handle-bg / --canvas-handle-icon colors;
+ *   - the visual handle's center follows the pointer inside the hit circle,
+ *     clamped so it never leaves the hit area. The follow transition is ~80ms
+ *     while the pointer is inside, and ~400ms when it snaps back after leave.
+ *   - shown on selection, while a connection draft is active, or while the
+ *     pointer is inside that individual hit area;
+ *   - legal targets highlight (sky); the drag source keeps the LibTV grey/white
+ *     token — no purple selected ring — and illegal targets dim.
+ * Sizes are expressed in canvas world units and counter-scaled by 1/zoom so
+ * the screen footprint stays stable at every zoom level.
+ */

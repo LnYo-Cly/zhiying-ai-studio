@@ -1,5 +1,5 @@
-import { XyqHome } from "@/components/home/xyq-home";
+import { HomePage } from "@/components/home/home-page";
 
 export default function Home() {
-  return <XyqHome />;
+  return <HomePage />;
 }

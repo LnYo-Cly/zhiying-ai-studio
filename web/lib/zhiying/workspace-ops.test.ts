@@ -104,7 +104,6 @@ test("replace-workspace swaps both docs; undo restores via replace", () => {
 
 test("reconnect-edge rewires endpoints", () => {
   const snap = baseSnapshot("reconnect");
-  const edge = snap.workflow.edges.find((item) => item.label.includes("角色") || item.source.nodeId.includes("character"));
   // Prefer a concrete known edge from seed: character -> script
   const character = snap.workflow.nodes.find((node) => node.kind === "character");
   const script = snap.workflow.nodes.find((node) => node.kind === "script");
