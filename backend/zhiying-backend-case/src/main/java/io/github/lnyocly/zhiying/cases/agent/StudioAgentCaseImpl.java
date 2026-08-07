@@ -27,6 +27,7 @@ import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,7 +56,39 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final GenerationTaskCaseImpl generationTaskService;
     private final CreditCaseImpl creditService;
     private final SubscriptionCaseImpl subscriptionService;
+    private final StudioAgentSkillSelection skillSelection;
     private final StudioAgentPayloadMapper payloads;
+
+    @Autowired
+    public StudioAgentCaseImpl(
+            CurrentUserPort currentUser,
+            AgentSessionRepository sessions,
+            AgentMessageRepository messages,
+            AgentRunRepository runs,
+            AgentAskUserRepository asks,
+            ModelCatalogRepository modelCatalog,
+            AgentDialTonePort dialTone,
+            AgentRuntimePort reactGateway,
+            GenerationTaskCaseImpl generationTaskService,
+            CreditCaseImpl creditService,
+            SubscriptionCaseImpl subscriptionService,
+            StudioAgentSkillSelection skillSelection,
+            ObjectMapper objectMapper
+    ) {
+        this.currentUser = currentUser;
+        this.sessions = sessions;
+        this.messages = messages;
+        this.runs = runs;
+        this.asks = asks;
+        this.modelCatalog = modelCatalog;
+        this.dialTone = dialTone;
+        this.reactGateway = reactGateway;
+        this.generationTaskService = generationTaskService;
+        this.creditService = creditService;
+        this.subscriptionService = subscriptionService;
+        this.skillSelection = skillSelection;
+        this.payloads = new StudioAgentPayloadMapper(objectMapper);
+    }
 
     public StudioAgentCaseImpl(
             CurrentUserPort currentUser,
@@ -71,18 +104,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             SubscriptionCaseImpl subscriptionService,
             ObjectMapper objectMapper
     ) {
-        this.currentUser = currentUser;
-        this.sessions = sessions;
-        this.messages = messages;
-        this.runs = runs;
-        this.asks = asks;
-        this.modelCatalog = modelCatalog;
-        this.dialTone = dialTone;
-        this.reactGateway = reactGateway;
-        this.generationTaskService = generationTaskService;
-        this.creditService = creditService;
-        this.subscriptionService = subscriptionService;
-        this.payloads = new StudioAgentPayloadMapper(objectMapper);
+        this(currentUser, sessions, messages, runs, asks, modelCatalog, dialTone, reactGateway,
+                generationTaskService, creditService, subscriptionService, null, objectMapper);
     }
 
     public List<ModelCatalogItemResponseDTO> listModels(String modality) {
@@ -92,8 +115,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     @Transactional
     public AgentSessionResponseDTO openSession(OpenSessionRequestDTO request) {
         String userId = currentUser.userId();
+        List<String> requestedSkillIds = skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds());
         AgentSessionEntity existing = sessions.findActive(userId, request.workspaceId());
         if (existing != null) {
+            if (request.selectedSkillIds() != null) {
+                saveSelectedSkillIds(existing, requestedSkillIds);
+            }
             return payloads.toSession(existing);
         }
 
@@ -128,7 +155,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         entity.setModelId(String.valueOf(model.get("id")));
         entity.setProtocol(String.valueOf(model.get("protocol")));
         entity.setAi4jSessionId("ai4j_" + entity.getId());
-        entity.setMetadataJson("{}");
+        entity.setMetadataJson(payloads.writeJson(Map.of("selectedSkillIds", requestedSkillIds)));
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         sessions.insert(entity);
@@ -161,6 +188,9 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     @Transactional
     public SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
+        List<String> selectedSkillIds = request.selectedSkillIds() == null
+                ? readSelectedSkillIds(session) : (skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds()));
+        if (request.selectedSkillIds() != null) saveSelectedSkillIds(session, selectedSkillIds);
         // Chat turns cost credits (user-confirmed policy). The amount is small (1 per turn)
         // but without it, unlimited usage drains the API budget.
         int chatCost = modelCreditCost(session.getModelId());
@@ -231,7 +261,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                         session.getModelId(),
                         session.getProtocol(),
                         request.text(),
-                        request.workspaceSnapshot()
+                        request.workspaceSnapshot(),
+                        skillSelection == null ? List.of() : skillSelection.runtimeNames(selectedSkillIds)
                 ));
             } catch (AgentRuntimePort.AgentUserInputRequiredException askEx) {
                 Map<String, Object> askReq = new HashMap<>(askEx.getRequestEnvelope());
@@ -297,7 +328,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                 if (!canvasBatches.isEmpty()) {
                     assistantContent.put("workspaceOpsPreviews", canvasBatches);
                 }
-                List<Map<String, Object>> generationIntents = collectGenerationIntents(generationBatches);
+                List<Map<String, Object>> generationIntents = StudioAgentIntentSupport.collect(generationBatches);
                 if (!generationIntents.isEmpty()) {
                     assistantContent.put("generationIntents", generationIntents);
                 }
@@ -426,29 +457,6 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     }
 
     /**
-     * request_generation only records intent inside the ReAct loop. The host does NOT create
-     * the task here: generation spends real money, so it follows the same propose/apply rule
-     * as canvas ops and waits for an explicit confirm call.
-     */
-    private List<Map<String, Object>> collectGenerationIntents(List<Map<String, Object>> batches) {
-        List<Map<String, Object>> intents = new ArrayList<>();
-        for (Map<String, Object> batch : batches) {
-            if (!(batch.get("payload") instanceof Map<?, ?> payload)) {
-                continue;
-            }
-            Map<String, Object> intent = new HashMap<>();
-            intent.put("previewId", String.valueOf(batch.get("previewId")));
-            intent.put("status", "needs_confirm");
-            intent.put("modality", textOrNull(payload.get("modality")));
-            intent.put("modelId", textOrNull(payload.get("modelId")));
-            intent.put("prompt", textOrNull(payload.get("prompt")));
-            intent.put("aspectRatio", textOrNull(payload.get("aspectRatio")));
-            intents.add(intent);
-        }
-        return intents;
-    }
-
-    /**
      * Turn a previously proposed generation intent into a real task, after the user confirmed it.
      *
      * <p>The intent is re-read from the session's own message history rather than trusted from
@@ -459,21 +467,22 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     @Transactional
     public Map<String, Object> confirmGenerationIntent(String sessionId, String previewId) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
-        Map<String, Object> intent = findProposedIntent(session, previewId);
+        Map<String, Object> intent = StudioAgentIntentSupport.find(
+                messages.listBySession(session.getId(), session.getUserId()), previewId, payloads);
         if (intent == null) {
             throw new ApiProblem(HttpStatus.NOT_FOUND, "GENERATION_INTENT_NOT_FOUND",
                     "generation intent not found in this session", false);
         }
         GenerationTaskResponseDTO task = generationTaskService.createFromAgentIntent(
                 session.getWorkspaceId(),
-                textOrNull(intent.get("modelId")),
-                textOrNull(intent.get("prompt")),
-                textOrNull(intent.get("aspectRatio")),
+                StudioAgentIntentSupport.textOrNull(intent.get("modelId")),
+                StudioAgentIntentSupport.textOrNull(intent.get("prompt")),
+                StudioAgentIntentSupport.textOrNull(intent.get("aspectRatio")),
                 session.getId() + ":" + previewId
         );
         // Freeze credits against the task — generation spends real money. The ref is the taskId
         // so the poller can settle (on success) or refund (on failure) using the same ref.
-        int creditCost = modelCreditCost(textOrNull(intent.get("modelId")));
+        int creditCost = modelCreditCost(StudioAgentIntentSupport.textOrNull(intent.get("modelId")));
         if (creditCost > 0) {
             try {
                 creditService.freeze(session.getUserId(), creditCost, "gen_freeze", task.taskId());
@@ -491,25 +500,6 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         result.put("model", task.model());
         result.put("creditCost", creditCost);
         return result;
-    }
-
-    /** Scan this session's assistant messages for an intent the agent actually proposed. */
-    private Map<String, Object> findProposedIntent(AgentSessionEntity session, String previewId) {
-        List<AgentMessageEntity> history = this.messages.listBySession(session.getId(), session.getUserId());
-        for (int i = history.size() - 1; i >= 0; i--) {
-            AgentMessageEntity message = history.get(i);
-            if (!"assistant".equals(message.getRole())) continue;
-            Object raw = payloads.readJson(message.getContentJson()).get("generationIntents");
-            if (!(raw instanceof List<?> intents)) continue;
-            for (Object element : intents) {
-                if (element instanceof Map<?, ?> intent && previewId.equals(String.valueOf(intent.get("previewId")))) {
-                    Map<String, Object> copy = new HashMap<>();
-                    intent.forEach((key, value) -> copy.put(String.valueOf(key), value));
-                    return copy;
-                }
-            }
-        }
-        return null;
     }
 
     private AgentAskUserEntity createPendingAskForRun(
@@ -586,11 +576,15 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return cost instanceof Number n ? n.intValue() : 1;
     }
 
-    /** Tool payloads are loosely typed JSON; keep absent fields absent instead of the "null" literal. */
-    private static String textOrNull(Object value) {
-        if (value == null) return null;
-        String text = String.valueOf(value);
-        return text.isBlank() || "null".equals(text) ? null : text;
+    private List<String> readSelectedSkillIds(AgentSessionEntity session) {
+        return skillSelection == null ? List.of() : skillSelection.read(session);
+    }
+
+    private void saveSelectedSkillIds(AgentSessionEntity session, List<String> skillIds) {
+        if (skillSelection == null) return;
+        String metadataJson = skillSelection.writeMetadata(session, skillIds);
+        session.setMetadataJson(metadataJson);
+        sessions.updateMetadataJson(session.getId(), session.getUserId(), metadataJson, Instant.now());
     }
 
 }

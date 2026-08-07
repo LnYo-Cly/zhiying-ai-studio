@@ -17,4 +17,5 @@ public class AgentSessionRepositoryAdapter implements AgentSessionRepository {
     public int insert(AgentSessionEntity entity) { return dao.insert(entity); }
     public int updateStatus(String id, String userId, String status, Instant updatedAt) { return dao.updateStatus(id, userId, status, updatedAt); }
     public int updateAi4jSessionId(String id, String userId, String ai4jSessionId, Instant updatedAt) { return dao.updateAi4jSessionId(id, userId, ai4jSessionId, updatedAt); }
+    public int updateMetadataJson(String id, String userId, String metadataJson, Instant updatedAt) { return dao.updateMetadataJson(id, userId, metadataJson, updatedAt); }
 }

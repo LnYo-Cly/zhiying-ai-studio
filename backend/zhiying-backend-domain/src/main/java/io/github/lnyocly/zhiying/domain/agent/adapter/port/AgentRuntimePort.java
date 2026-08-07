@@ -17,7 +17,8 @@ public interface AgentRuntimePort {
             String modelId,
             String protocol,
             String userText,
-            Map<String, Object> workspaceSnapshot
+            Map<String, Object> workspaceSnapshot,
+            List<String> selectedSkillNames
     ) {}
 
     record AgentResult(String outputText, Integer steps, Long inputTokens, Long outputTokens) {}

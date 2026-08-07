@@ -12,6 +12,8 @@ import io.github.lnyocly.ai4j.agent.session.AgentSessionSnapshot;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
 import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStore;
 import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStoreConfig;
+import io.github.lnyocly.ai4j.agent.skill.AgentSkillResolver;
+import io.github.lnyocly.ai4j.agent.AgentRequest;
 import io.github.lnyocly.ai4j.agent.tool.StaticToolRegistry;
 import io.github.lnyocly.ai4j.config.AnthropicConfig;
 import io.github.lnyocly.ai4j.platform.anthropic.chat.AnthropicMessagesService;
@@ -19,8 +21,11 @@ import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.StudioLlmProperties;
+import io.github.lnyocly.zhiying.infrastructure.agent.skill.Ai4jSkillCatalogAdapter;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import jakarta.annotation.PostConstruct;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
@@ -40,16 +45,27 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
     private final StudioLlmProperties llmProperties;
     private final ProviderResolver providerResolver;
     private final ObjectMapper objectMapper;
+    private final SkillCatalogPort skillCatalog;
+    private final AgentSkillResolver skillResolver;
 
     private AgentSessionStore sessionStore;
     private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
 
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper) {
+        this(dataSource, llmProperties, providerResolver, objectMapper, null);
+    }
+
+    @Autowired
+    public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
+                                   ProviderResolver providerResolver, ObjectMapper objectMapper,
+                                   Ai4jSkillCatalogAdapter skillCatalog) {
         this.dataSource = dataSource;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
         this.objectMapper = objectMapper;
+        this.skillCatalog = skillCatalog;
+        this.skillResolver = skillCatalog == null ? null : skillCatalog.agentSkillResolver();
     }
 
     @PostConstruct
@@ -109,6 +125,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
     public AgentRuntimePort.AgentResult chat(AgentRuntimePort.ChatRequest request) {
         ProviderRoute route = resolveRoute(request.providerId(), request.modelId(), request.protocol());
         Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
+        List<String> selectedSkillNames = request.selectedSkillNames() == null
+                ? List.of() : List.copyOf(request.selectedSkillNames());
 
         AgentSession session;
         AgentSessionSnapshot existing = sessionStore.load(request.ai4jSessionId());
@@ -136,7 +154,11 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
         session.putMetadata("workspaceId", request.workspaceId());
 
         try {
-            io.github.lnyocly.ai4j.agent.AgentResult result = session.run(request.userText());
+            AgentRequest agentRequest = AgentRequest.builder()
+                    .input(request.userText())
+                    .selectedSkills(selectedSkillNames)
+                    .build();
+            io.github.lnyocly.ai4j.agent.AgentResult result = session.run(agentRequest);
             session.save();
             return new AgentRuntimePort.AgentResult(
                     result.getOutputText(),
@@ -163,7 +185,9 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
             case OPENAI_CHAT_COMPLETIONS -> Agents.react().openAiChat(route.apiKey(), route.baseUrl());
             default -> throw new IllegalStateException("no agent transport for protocol: " + route.protocol().wireName());
         };
-        return transport
+        AgentBuilder builder = transport;
+        if (skillResolver != null) builder.skillResolver(skillResolver);
+        return builder
                 .model(route.modelId())
                 .systemPrompt(
                         "你是知影创作工作台的 Root 创作 Agent，服务短剧/分镜/资产一致性。"

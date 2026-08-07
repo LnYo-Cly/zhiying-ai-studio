@@ -11,4 +11,5 @@ public interface AgentSessionRepository {
     int insert(AgentSessionEntity entity);
     int updateStatus(String id, String userId, String status, Instant updatedAt);
     int updateAi4jSessionId(String id, String userId, String ai4jSessionId, Instant updatedAt);
+    int updateMetadataJson(String id, String userId, String metadataJson, Instant updatedAt);
 }
