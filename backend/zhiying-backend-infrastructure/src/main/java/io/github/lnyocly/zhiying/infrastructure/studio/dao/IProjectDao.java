@@ -16,7 +16,7 @@ public interface IProjectDao {
 
     @Select("""
             select id, owner_user_id, title, description, status, deleted_at, created_at, updated_at
-            from zy_projects
+            from studio_project
             where owner_user_id = #{ownerUserId}
               and deleted_at is null
             order by updated_at desc
@@ -25,7 +25,7 @@ public interface IProjectDao {
 
     @Select("""
             select id, owner_user_id, title, description, status, deleted_at, created_at, updated_at
-            from zy_projects
+            from studio_project
             where id = #{id}
               and owner_user_id = #{ownerUserId}
               and deleted_at is null
@@ -33,13 +33,13 @@ public interface IProjectDao {
     ProjectEntity findOwned(@Param("id") String id, @Param("ownerUserId") String ownerUserId);
 
     @Insert("""
-            insert into zy_projects (id, owner_user_id, title, description, status, deleted_at, created_at, updated_at)
+            insert into studio_project (id, owner_user_id, title, description, status, deleted_at, created_at, updated_at)
             values (#{id}, #{ownerUserId}, #{title}, #{description}, #{status}, #{deletedAt}, #{createdAt}, #{updatedAt})
             """)
     int insert(ProjectEntity project);
 
     @Update("""
-            update zy_projects
+            update studio_project
             set title = #{title},
                 description = #{description},
                 status = #{status},
@@ -51,7 +51,7 @@ public interface IProjectDao {
     int updateOwned(ProjectEntity project);
 
     @Update("""
-            update zy_projects
+            update studio_project
             set deleted_at = #{deletedAt},
                 updated_at = #{updatedAt}
             where id = #{id}

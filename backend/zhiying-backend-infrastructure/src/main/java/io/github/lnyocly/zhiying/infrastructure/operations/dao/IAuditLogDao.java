@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Mapper;
 public interface IAuditLogDao {
 
     @Insert("""
-            insert into zy_audit_logs (
+            insert into operations_audit_log (
                 id, actor_user_id, action, target, result, request_id, metadata, created_at
             )
             values (

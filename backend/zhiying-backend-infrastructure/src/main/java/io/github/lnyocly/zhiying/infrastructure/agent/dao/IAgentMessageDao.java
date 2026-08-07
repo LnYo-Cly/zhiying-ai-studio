@@ -13,7 +13,7 @@ import java.util.List;
 public interface IAgentMessageDao {
 
     @Insert("""
-            insert into zy_agent_messages(
+            insert into agent_message(
               id, session_id, user_id, role, content_json, token_input, token_output, created_at
             ) values (
               #{id}, #{sessionId}, #{userId}, #{role}, cast(#{contentJson} as jsonb),
@@ -26,7 +26,7 @@ public interface IAgentMessageDao {
             select id, session_id as sessionId, user_id as userId, role,
                    content_json as contentJson, token_input as tokenInput, token_output as tokenOutput,
                    created_at as createdAt
-            from zy_agent_messages
+            from agent_message
             where session_id = #{sessionId} and user_id = #{userId}
             order by created_at asc
             """)

@@ -16,7 +16,7 @@ public interface IAssetDao {
     @Select("""
             select id, project_id, owner_user_id, type, name, status, tags, metadata,
                    storage_uri, preview_uri, deleted_at, created_at, updated_at
-            from zy_assets
+            from library_asset
             where project_id = #{projectId}
               and owner_user_id = #{ownerUserId}
               and deleted_at is null
@@ -30,7 +30,7 @@ public interface IAssetDao {
     @Select("""
             select id, project_id, owner_user_id, type, name, status, tags, metadata,
                    storage_uri, preview_uri, deleted_at, created_at, updated_at
-            from zy_assets
+            from library_asset
             where id = #{assetId}
               and project_id = #{projectId}
               and owner_user_id = #{ownerUserId}
@@ -43,7 +43,7 @@ public interface IAssetDao {
     );
 
     @Insert("""
-            insert into zy_assets (
+            insert into library_asset (
                 id, project_id, owner_user_id, type, name, status, tags, metadata,
                 storage_uri, preview_uri, deleted_at, created_at, updated_at
             )
@@ -56,7 +56,7 @@ public interface IAssetDao {
     int insert(AssetPO asset);
 
     @Update("""
-            update zy_assets
+            update library_asset
             set name = #{name},
                 status = #{status},
                 tags = cast(#{tags} as jsonb),
@@ -72,7 +72,7 @@ public interface IAssetDao {
     int updateOwned(AssetPO asset);
 
     @Update("""
-            update zy_assets
+            update library_asset
             set deleted_at = #{deletedAt},
                 updated_at = #{updatedAt}
             where id = #{assetId}

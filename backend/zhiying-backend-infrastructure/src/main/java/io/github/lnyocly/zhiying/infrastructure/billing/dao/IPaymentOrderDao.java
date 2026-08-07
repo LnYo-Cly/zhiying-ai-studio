@@ -17,7 +17,7 @@ import java.util.List;
 public interface IPaymentOrderDao {
 
     /** 插入新订单。 */
-    @Insert("insert into zy_payment_order (id, user_id, amount_cents, credits, plan_id, status, gateway, " +
+    @Insert("insert into billing_payment_order (id, user_id, amount_cents, credits, plan_id, status, gateway, " +
             "gateway_order_id, gateway_pay_url, gateway_callback_data, created_at, updated_at, completed_at) " +
             "values (#{id}, #{userId}, #{amountCents}, #{credits}, #{planId}, #{status}, #{gateway}, " +
             "#{gatewayOrderId}, #{gatewayPayUrl}, #{gatewayCallbackData}, #{createdAt}, #{updatedAt}, #{completedAt})")
@@ -28,7 +28,7 @@ public interface IPaymentOrderDao {
             "status, gateway, gateway_order_id as \"gatewayOrderId\", gateway_pay_url as \"gatewayPayUrl\", " +
             "gateway_callback_data as \"gatewayCallbackData\", created_at as \"createdAt\", " +
             "updated_at as \"updatedAt\", completed_at as \"completedAt\" " +
-            "from zy_payment_order where id = #{id}")
+            "from billing_payment_order where id = #{id}")
     PaymentOrder findById(@Param("id") String id);
 
     /** 按网关侧订单号查询（回调时使用）。 */
@@ -36,7 +36,7 @@ public interface IPaymentOrderDao {
             "status, gateway, gateway_order_id as \"gatewayOrderId\", gateway_pay_url as \"gatewayPayUrl\", " +
             "gateway_callback_data as \"gatewayCallbackData\", created_at as \"createdAt\", " +
             "updated_at as \"updatedAt\", completed_at as \"completedAt\" " +
-            "from zy_payment_order where gateway_order_id = #{gatewayOrderId}")
+            "from billing_payment_order where gateway_order_id = #{gatewayOrderId}")
     PaymentOrder findByGatewayOrderId(@Param("gatewayOrderId") String gatewayOrderId);
 
     /** 查询用户订单列表（分页）。 */
@@ -44,13 +44,13 @@ public interface IPaymentOrderDao {
             "status, gateway, gateway_order_id as \"gatewayOrderId\", gateway_pay_url as \"gatewayPayUrl\", " +
             "gateway_callback_data as \"gatewayCallbackData\", created_at as \"createdAt\", " +
             "updated_at as \"updatedAt\", completed_at as \"completedAt\" " +
-            "from zy_payment_order where user_id = #{userId} order by created_at desc limit #{limit} offset #{offset}")
+            "from billing_payment_order where user_id = #{userId} order by created_at desc limit #{limit} offset #{offset}")
     List<PaymentOrder> listByUser(@Param("userId") String userId,
                                   @Param("limit") int limit,
                                   @Param("offset") int offset);
 
     /** 更新订单状态（支付成功时调用）。 */
-    @Update("update zy_payment_order set status = #{status}, gateway_callback_data = #{callbackData}, " +
+    @Update("update billing_payment_order set status = #{status}, gateway_callback_data = #{callbackData}, " +
             "updated_at = #{now}, completed_at = #{completedAt} where id = #{id} and status = 'pending'")
     int updateStatus(@Param("id") String id,
                      @Param("status") String status,

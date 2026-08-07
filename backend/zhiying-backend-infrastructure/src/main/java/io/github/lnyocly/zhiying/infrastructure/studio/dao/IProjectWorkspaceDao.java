@@ -15,19 +15,19 @@ public interface IProjectWorkspaceDao {
 
     @Select("""
             select project_id, document_json::text as document_json, revision, updated_at
-            from zy_project_workspaces
+            from studio_project_workspace
             where project_id = #{projectId}
             """)
     ProjectWorkspaceEntity find(@Param("projectId") String projectId);
 
     @Insert("""
-            insert into zy_project_workspaces (project_id, document_json, revision, updated_at)
+            insert into studio_project_workspace (project_id, document_json, revision, updated_at)
             values (#{projectId}, cast(#{documentJson} as jsonb), #{revision}, #{updatedAt})
             """)
     int insert(ProjectWorkspaceEntity workspace);
 
     @Update("""
-            update zy_project_workspaces
+            update studio_project_workspace
             set document_json = cast(#{documentJson} as jsonb),
                 revision = revision + 1,
                 updated_at = #{updatedAt}

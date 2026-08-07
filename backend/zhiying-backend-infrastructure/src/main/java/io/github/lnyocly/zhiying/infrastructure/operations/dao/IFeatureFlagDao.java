@@ -7,6 +7,6 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface IFeatureFlagDao {
 
-    @Select("select enabled from zy_feature_flags where key = #{key}")
+    @Select("select enabled from operations_feature_flag where key = #{key}")
     Boolean findEnabled(@Param("key") String key);
 }

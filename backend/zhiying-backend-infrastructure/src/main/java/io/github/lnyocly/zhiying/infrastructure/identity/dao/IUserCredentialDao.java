@@ -12,13 +12,13 @@ public interface IUserCredentialDao {
 
     @Select("""
             select user_id, password_hash, password_updated_at
-            from zy_user_credentials
+            from identity_user_credential
             where user_id = #{userId}
             """)
     UserCredentialEntity findByUserId(@Param("userId") String userId);
 
     @Insert("""
-            insert into zy_user_credentials (user_id, password_hash, password_updated_at)
+            insert into identity_user_credential (user_id, password_hash, password_updated_at)
             values (#{userId}, #{passwordHash}, #{passwordUpdatedAt})
             """)
     int insert(UserCredentialEntity credential);

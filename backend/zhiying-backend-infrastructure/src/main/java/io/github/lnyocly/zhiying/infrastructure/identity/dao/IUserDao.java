@@ -16,32 +16,32 @@ public interface IUserDao {
 
     @Select("""
             select id, email, email_normalized, display_name, status, role, created_at, updated_at
-            from zy_users
+            from identity_user
             where id = #{id}
             """)
     UserEntity findById(@Param("id") String id);
 
     @Select("""
             select id, email, email_normalized, display_name, status, role, created_at, updated_at
-            from zy_users
+            from identity_user
             where email_normalized = #{emailNormalized}
             """)
     UserEntity findByEmailNormalized(@Param("emailNormalized") String emailNormalized);
 
-    @Select("select role from zy_users where id = #{id}")
+    @Select("select role from identity_user where id = #{id}")
     String findRoleById(@Param("id") String id);
 
-    @Select("select id from zy_users where status = 'active'")
+    @Select("select id from identity_user where status = 'active'")
     List<String> listActiveIds();
 
     @Insert("""
-            insert into zy_users (id, email, email_normalized, display_name, status, created_at, updated_at)
+            insert into identity_user (id, email, email_normalized, display_name, status, created_at, updated_at)
             values (#{id}, #{email}, #{emailNormalized}, #{displayName}, #{status}, #{createdAt}, #{updatedAt})
             """)
     int insert(UserEntity user);
 
     @Update("""
-            update zy_users
+            update identity_user
             set status = #{status},
                 updated_at = #{updatedAt}
             where id = #{id}

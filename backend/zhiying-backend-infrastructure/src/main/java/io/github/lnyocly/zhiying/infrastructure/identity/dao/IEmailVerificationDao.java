@@ -15,7 +15,7 @@ public interface IEmailVerificationDao {
 
     @Select("""
             select id, user_id, email, token_hash, expires_at, used_at, created_at
-            from zy_email_verifications
+            from identity_email_verification
             where token_hash = #{tokenHash}
               and used_at is null
               and expires_at > #{now}
@@ -23,13 +23,13 @@ public interface IEmailVerificationDao {
     EmailVerificationEntity findValid(@Param("tokenHash") String tokenHash, @Param("now") Instant now);
 
     @Insert("""
-            insert into zy_email_verifications (id, user_id, email, token_hash, expires_at, used_at, created_at)
+            insert into identity_email_verification (id, user_id, email, token_hash, expires_at, used_at, created_at)
             values (#{id}, #{userId}, #{email}, #{tokenHash}, #{expiresAt}, #{usedAt}, #{createdAt})
             """)
     int insert(EmailVerificationEntity verification);
 
     @Update("""
-            update zy_email_verifications
+            update identity_email_verification
             set used_at = #{usedAt}
             where id = #{id}
               and used_at is null

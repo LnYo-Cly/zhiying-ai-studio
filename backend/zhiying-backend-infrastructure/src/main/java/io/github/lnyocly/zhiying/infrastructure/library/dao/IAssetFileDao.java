@@ -14,14 +14,14 @@ public interface IAssetFileDao {
     @Select("""
             select id, asset_id, kind, storage_uri, checksum_sha256, size_bytes,
                    original_filename, content_type, created_at
-            from zy_asset_files
+            from library_asset_file
             where asset_id = #{assetId}
             order by created_at asc
             """)
     List<AssetFilePO> listByAsset(@Param("assetId") String assetId);
 
     @Insert("""
-            insert into zy_asset_files (
+            insert into library_asset_file (
                 id, asset_id, kind, storage_uri, checksum_sha256, size_bytes,
                 original_filename, content_type, created_at
             )

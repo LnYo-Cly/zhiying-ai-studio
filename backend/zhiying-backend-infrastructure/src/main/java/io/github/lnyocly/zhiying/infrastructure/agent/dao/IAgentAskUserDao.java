@@ -12,7 +12,7 @@ import org.apache.ibatis.annotations.Update;
 public interface IAgentAskUserDao {
 
     @Insert("""
-            insert into zy_agent_ask_user(
+            insert into agent_user_question(
               id, run_id, session_id, user_id, request_json, answer_json, status, created_at, answered_at
             ) values (
               #{id}, #{runId}, #{sessionId}, #{userId}, cast(#{requestJson} as jsonb),
@@ -25,13 +25,13 @@ public interface IAgentAskUserDao {
             select id, run_id as runId, session_id as sessionId, user_id as userId,
                    request_json as requestJson, answer_json as answerJson, status,
                    created_at as createdAt, answered_at as answeredAt
-            from zy_agent_ask_user
+            from agent_user_question
             where id = #{id}
             """)
     AgentAskUserEntity findById(@Param("id") String id);
 
     @Update("""
-            update zy_agent_ask_user
+            update agent_user_question
             set answer_json = cast(#{answerJson} as jsonb),
                 status = #{status},
                 answered_at = #{answeredAt}
@@ -43,7 +43,7 @@ public interface IAgentAskUserDao {
             select id, run_id as runId, session_id as sessionId, user_id as userId,
                    request_json as requestJson, answer_json as answerJson, status,
                    created_at as createdAt, answered_at as answeredAt
-            from zy_agent_ask_user
+            from agent_user_question
             where run_id = #{runId} and user_id = #{userId} and status = 'pending'
             order by created_at desc
             limit 1
@@ -54,7 +54,7 @@ public interface IAgentAskUserDao {
             select id, run_id as runId, session_id as sessionId, user_id as userId,
                    request_json as requestJson, answer_json as answerJson, status,
                    created_at as createdAt, answered_at as answeredAt
-            from zy_agent_ask_user
+            from agent_user_question
             where session_id = #{sessionId} and user_id = #{userId} and status = 'pending'
             order by created_at desc
             """)

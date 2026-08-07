@@ -12,7 +12,7 @@ import org.apache.ibatis.annotations.Update;
 public interface IAgentRunDao {
 
     @Insert("""
-            insert into zy_agent_runs(
+            insert into agent_run(
               id, session_id, user_id, status, trigger_kind, request_json, result_json,
               error_code, error_message, started_at, finished_at
             ) values (
@@ -24,7 +24,7 @@ public interface IAgentRunDao {
     int insert(AgentRunEntity entity);
 
     @Update("""
-            update zy_agent_runs
+            update agent_run
             set status = #{status},
                 result_json = cast(#{resultJson} as jsonb),
                 error_code = #{errorCode},
@@ -38,7 +38,7 @@ public interface IAgentRunDao {
             select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,
                    request_json as requestJson, result_json as resultJson, error_code as errorCode,
                    error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
-            from zy_agent_runs
+            from agent_run
             where id = #{id}
             """)
     AgentRunEntity findById(@Param("id") String id);
