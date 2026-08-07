@@ -18,6 +18,8 @@ public interface ICreditCase {
 
     int freeze(String userId, int amount, String refType, String refId);
 
+    boolean tryFreeze(String userId, int amount, String refType, String refId);
+
     void settle(String userId, int amount, String refType, String refId);
 
     void refund(String userId, int amount, String refType, String refId);

@@ -1,0 +1,340 @@
+package io.github.lnyocly.zhiying.cases.composer;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerDraftRequestDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerQuoteResponseDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerReferenceRequestDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionRequestDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionResponseDTO;
+import io.github.lnyocly.zhiying.api.error.ComposerProblem;
+import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.SubscriptionRepository;
+import io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity;
+import io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity;
+import io.github.lnyocly.zhiying.domain.billing.model.entity.PlanEntity;
+import io.github.lnyocly.zhiying.domain.billing.model.entity.SubscriptionEntity;
+import io.github.lnyocly.zhiying.domain.composer.adapter.repository.ComposerQuoteRepository;
+import io.github.lnyocly.zhiying.domain.composer.adapter.repository.ComposerSubmissionRepository;
+import io.github.lnyocly.zhiying.domain.composer.model.ComposerQuote;
+import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class ComposerGenerationCaseTest {
+    private final ObjectMapper json = new ObjectMapper();
+    private final FakeProjects projects = new FakeProjects();
+    private final FakeQuotes quotes = new FakeQuotes();
+    private final FakeSubmissions submissions = new FakeSubmissions();
+    private final FakeAccounts accounts = new FakeAccounts(100);
+    private final FakeLedger ledger = new FakeLedger();
+    private final FakeTextProvider provider = new FakeTextProvider();
+    private ComposerGenerationCaseImpl service;
+
+    @BeforeEach
+    void setUp() {
+        CreditCaseImpl creditCase = new CreditCaseImpl(accounts, ledger);
+        SubscriptionCaseImpl subscriptionCase = new SubscriptionCaseImpl(new FakeSubscriptions());
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, creditCase, subscriptionCase,
+                new FakeModels(), provider, json, 300);
+    }
+
+    @Test
+    void quoteAndSubmitReplayReserveOnce() {
+        ComposerDraftRequestDTO draft = draft("写一段 Markdown", "request-1", "text", "generate", List.of());
+
+        ComposerQuoteResponseDTO firstQuote = service.quote(draft);
+        ComposerQuoteResponseDTO replayQuote = service.quote(draft);
+        ComposerSubmissionResponseDTO first = service.submit(new ComposerSubmissionRequestDTO(firstQuote.quoteId(), draft));
+        ComposerSubmissionResponseDTO replay = service.submit(new ComposerSubmissionRequestDTO(firstQuote.quoteId(), draft));
+
+        assertEquals(firstQuote.quoteId(), replayQuote.quoteId());
+        assertEquals("succeeded", first.status());
+        assertEquals(first.submissionId(), replay.submissionId());
+        assertEquals(1, provider.calls.get());
+        assertEquals(99, accounts.balance);
+        assertEquals(1, accounts.freezeCalls);
+        assertEquals(1, ledger.countByRef("composer_freeze", first.submissionId()));
+        assertEquals(1, ledger.countByRef("composer_settle", first.submissionId()));
+    }
+
+    @Test
+    void asyncSubmitReturnsQueuedBeforeProviderCompletes() throws Exception {
+        provider.gate = new CountDownLatch(1);
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, json, 300, true);
+        ComposerDraftRequestDTO draft = draft("异步生成", "async-request", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+
+        ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        assertEquals("queued", queued.status());
+        assertEquals(0, queued.progress());
+        provider.gate.countDown();
+        ComposerSubmissionResponseDTO completed = awaitSubmission(queued.submissionId());
+        assertEquals("succeeded", completed.status());
+        assertEquals(100, completed.progress());
+    }
+
+    private ComposerSubmissionResponseDTO awaitSubmission(String submissionId) throws InterruptedException {
+        for (int attempt = 0; attempt < 40; attempt++) {
+            ComposerSubmissionResponseDTO value = service.get(submissionId);
+            if ("succeeded".equals(value.status()) || "failed".equals(value.status())) return value;
+            Thread.sleep(10);
+        }
+        return service.get(submissionId);
+    }
+
+    @Test
+    void reusingClientRequestIdForDifferentDraftIsRejected() {
+        service.quote(draft("第一份", "same-id", "text", "generate", List.of()));
+
+        ComposerProblem problem = assertThrows(ComposerProblem.class,
+                () -> service.quote(draft("第二份", "same-id", "text", "generate", List.of())));
+
+        assertEquals("idempotency_conflict", problem.code());
+    }
+
+    @Test
+    void parameterKeyOrderDoesNotChangeTheIdempotencyFingerprint() {
+        Map<String, Object> firstParameters = new java.util.LinkedHashMap<>();
+        firstParameters.put("ratio", "16:9");
+        firstParameters.put("count", 1);
+        Map<String, Object> secondParameters = new java.util.LinkedHashMap<>();
+        secondParameters.put("count", 1);
+        secondParameters.put("ratio", "16:9");
+        ComposerDraftRequestDTO first = new ComposerDraftRequestDTO("1", "project-1", "node-1", "text", "text",
+                "generate", "同一份草稿", null, List.of(), "gpt-5.6-sol", firstParameters, "ordered-id");
+        ComposerDraftRequestDTO second = new ComposerDraftRequestDTO("1", "project-1", "node-1", "text", "text",
+                "generate", "同一份草稿", null, List.of(), "gpt-5.6-sol", secondParameters, "ordered-id");
+
+        ComposerQuoteResponseDTO firstQuote = service.quote(first);
+        ComposerQuoteResponseDTO secondQuote = service.quote(second);
+
+        assertEquals(firstQuote.quoteId(), secondQuote.quoteId());
+    }
+
+    @Test
+    void expiredQuoteCannotBeSubmitted() {
+        ComposerDraftRequestDTO draft = draft("过期报价", "expire-id", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerQuote stored = quotes.byId(quote.quoteId()).orElseThrow();
+        quotes.update(new ComposerQuote(stored.quoteId(), stored.userId(), stored.clientRequestId(),
+                stored.draftFingerprint(), stored.draftJson(), stored.projectId(), stored.nodeId(), stored.modelId(),
+                stored.modality(), stored.operation(), stored.estimatedCredits(), stored.balance(),
+                Instant.now().minusSeconds(1), stored.warningsJson(), stored.createdAt()));
+
+        ComposerProblem problem = assertThrows(ComposerProblem.class,
+                () -> service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft)));
+
+        assertEquals("quote_expired", problem.code());
+        assertEquals(100, accounts.balance);
+    }
+
+    @Test
+    void providerFailureRefundsReservedCredits() {
+        provider.failure = new TextGenerationPort.ProviderException("provider_timeout", "timeout", true);
+        ComposerDraftRequestDTO draft = draft("请求超时", "failure-id", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+
+        ComposerSubmissionResponseDTO result = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        assertEquals("failed", result.status());
+        assertEquals("provider_timeout", result.error().code());
+        assertEquals(100, accounts.balance);
+        assertEquals(0, accounts.frozen);
+        assertEquals(1, ledger.countByRef("composer_refund", result.submissionId()));
+    }
+
+    @Test
+    void unsupportedReferenceSlotIsRejectedBeforeQuote() {
+        ComposerReferenceRequestDTO reference = new ComposerReferenceRequestDTO(
+                "ref-1", "image-node", "image", "edge-1", "voice", 1, "asset-1");
+
+        ComposerProblem problem = assertThrows(ComposerProblem.class,
+                () -> service.quote(draft("带错误引用", "reference-id", "text", "generate", List.of(reference))));
+
+        assertEquals("unsupported_reference_slot", problem.code());
+        assertEquals(100, accounts.balance);
+    }
+
+    @Test
+    void mediaSubmissionFailsExplicitlyWithoutReservation() {
+        ComposerDraftRequestDTO draft = draft("生成视频", "video-id", "video", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+
+        ComposerProblem problem = assertThrows(ComposerProblem.class,
+                () -> service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft)));
+
+        assertEquals("model_unavailable", problem.code());
+        assertEquals(100, accounts.balance);
+        assertEquals(0, accounts.freezeCalls);
+    }
+
+    private ComposerDraftRequestDTO draft(
+            String prompt,
+            String requestId,
+            String modality,
+            String operation,
+            List<ComposerReferenceRequestDTO> references
+    ) {
+        return new ComposerDraftRequestDTO("1", "project-1", "node-1", modality, modality, operation,
+                prompt, null, references, modality.equals("text") ? "gpt-5.6-sol" : "video-model",
+                Map.of(), requestId);
+    }
+
+    private static final class FakeProjects implements ProjectRepository {
+        private final ProjectEntity project;
+
+        private FakeProjects() {
+            project = new ProjectEntity();
+            project.setId("project-1");
+            project.setOwnerUserId("user-1");
+            project.setStatus("active");
+        }
+
+        public List<ProjectEntity> listByOwner(String ownerUserId) { return List.of(project); }
+        public ProjectEntity findOwned(String id, String ownerUserId) {
+            return project.getId().equals(id) && project.getOwnerUserId().equals(ownerUserId) ? project : null;
+        }
+        public int insert(ProjectEntity value) { return 1; }
+        public int updateOwned(ProjectEntity value) { return 1; }
+        public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
+    }
+
+    private static final class FakeModels implements ModelCatalogRepository {
+        public List<Map<String, Object>> listEnabled(String modality) {
+            if ("video".equals(modality)) return List.of(video());
+            return List.of(text());
+        }
+        public Map<String, Object> findById(String id) {
+            return "video-model".equals(id) ? video() : text();
+        }
+        private static Map<String, Object> text() {
+            Map<String, Object> capabilities = Map.of(
+                    "supportedOperations", List.of("generate", "translate", "polish", "rewrite"),
+                    "supportedReferenceSlots", List.of("text", "image", "reference"),
+                    "maxPromptCharacters", 20000);
+            return row("gpt-5.6-sol", "chat", "specai", capabilities, 1);
+        }
+        private static Map<String, Object> video() {
+            Map<String, Object> capabilities = Map.of(
+                    "supportedOperations", List.of("generate"),
+                    "supportedReferenceSlots", List.of("text", "image"),
+                    "supportedGenerationTypes", List.of("text-to-video"));
+            return row("video-model", "video", "seedance", capabilities, 50);
+        }
+        private static Map<String, Object> row(String id, String modality, String provider,
+                                                Map<String, Object> capabilities, int cost) {
+            Map<String, Object> row = new HashMap<>();
+            row.put("id", id); row.put("modality", modality); row.put("providerId", provider);
+            row.put("protocol", "openai_chat_completions"); row.put("displayName", id);
+            row.put("enabled", true); row.put("supportsVision", false); row.put("supportsTools", false);
+            row.put("creditCost", cost); row.put("minModelTier", "free");
+            row.put("metadataJson", Map.of("composerCapabilities", capabilities));
+            return row;
+        }
+    }
+
+    private static final class FakeTextProvider implements TextGenerationPort {
+        private final AtomicInteger calls = new AtomicInteger();
+        private ProviderException failure;
+        private CountDownLatch gate;
+        public boolean isConfigured() { return true; }
+        public String defaultModelId() { return "gpt-5.6-sol"; }
+        public ChatResult chat(String modelId, String userText, List<Map<String, String>> history) throws Exception {
+            calls.incrementAndGet();
+            if (gate != null) gate.await();
+            if (failure != null) throw failure;
+            return new ChatResult("# 结果\n\n- 成功", "specai", modelId, "openai_chat_completions", 2, 3, true);
+        }
+    }
+
+    private static final class FakeAccounts implements CreditAccountRepository {
+        private int balance;
+        private int frozen;
+        private int freezeCalls;
+        private FakeAccounts(int balance) { this.balance = balance; }
+        public CreditAccountEntity findById(String userId) {
+            CreditAccountEntity account = new CreditAccountEntity(); account.setUserId(userId);
+            account.setBalance(balance); account.setFrozen(frozen); return account;
+        }
+        public int upsert(String userId, int value, int held, Instant now) { balance = value; frozen = held; return 1; }
+        public int freeze(String userId, int amount, Instant now) {
+            freezeCalls++; if (balance < amount) return 0; balance -= amount; frozen += amount; return 1;
+        }
+        public int settle(String userId, int amount, Instant now) { frozen -= amount; return 1; }
+        public int refund(String userId, int amount, Instant now) { frozen -= amount; balance += amount; return 1; }
+        public int deduct(String userId, int amount, Instant now) { if (balance < amount) return 0; balance -= amount; return 1; }
+        public int grant(String userId, int amount, Instant now) { balance += amount; return 1; }
+        public List<CreditAccountEntity> listAll() { return List.of(findById("user-1")); }
+    }
+
+    private static final class FakeLedger implements CreditLedgerRepository {
+        private final Map<String, String> refs = new HashMap<>();
+        public int insert(LedgerEntryEntity entry) { refs.put(entry.getRefType() + ":" + entry.getRefId(), entry.getId()); return 1; }
+        public List<LedgerEntryEntity> listByUser(String userId, int limit) { return List.of(); }
+        public int countByRef(String refType, String refId) { return refs.containsKey(refType + ":" + refId) ? 1 : 0; }
+        public LedgerEntryEntity findByRef(String type, String refType, String refId) { return null; }
+    }
+
+    private static final class FakeSubscriptions implements SubscriptionRepository {
+        private final PlanEntity free = new PlanEntity();
+        private FakeSubscriptions() { free.setId("free"); free.setModelTier("free"); free.setEnabled(true); }
+        public List<PlanEntity> listEnabledPlans() { return List.of(free); }
+        public List<PlanEntity> listAllPlans() { return List.of(free); }
+        public PlanEntity findPlanById(String id) { return free; }
+        public int upsertPlan(String id, String name, int price, int monthly, String tier, int concurrent, boolean enabled, int order, Instant now) { return 1; }
+        public SubscriptionEntity findUserSubscription(String userId) { return null; }
+        public int upsertSubscription(String userId, String planId, Instant expiresAt, Instant now) { return 1; }
+    }
+
+    private static final class FakeQuotes implements ComposerQuoteRepository {
+        private final Map<String, ComposerQuote> values = new HashMap<>();
+        public Optional<ComposerQuote> findById(String id, String userId) { return byId(id).filter(q -> q.userId().equals(userId)); }
+        public Optional<ComposerQuote> findByClientRequestId(String userId, String requestId) {
+            return values.values().stream().filter(q -> q.userId().equals(userId) && q.clientRequestId().equals(requestId)).findFirst();
+        }
+        public boolean insertIfAbsent(ComposerQuote value) {
+            if (values.values().stream().anyMatch(q -> q.userId().equals(value.userId()) && q.clientRequestId().equals(value.clientRequestId()))) return false;
+            values.put(value.quoteId(), value); return true;
+        }
+        public void update(ComposerQuote value) { values.put(value.quoteId(), value); }
+        Optional<ComposerQuote> byId(String id) { return Optional.ofNullable(values.get(id)); }
+    }
+
+    private static final class FakeSubmissions implements ComposerSubmissionRepository {
+        private final Map<String, ComposerSubmission> values = new ConcurrentHashMap<>();
+        public Optional<ComposerSubmission> findById(String id, String userId) { return Optional.ofNullable(values.get(id)).filter(s -> s.userId().equals(userId)); }
+        public Optional<ComposerSubmission> findByClientRequestId(String userId, String requestId) {
+            return values.values().stream().filter(s -> s.userId().equals(userId) && s.clientRequestId().equals(requestId)).findFirst();
+        }
+        public boolean insertIfAbsent(ComposerSubmission value) {
+            if (values.values().stream().anyMatch(s -> s.userId().equals(value.userId()) && s.clientRequestId().equals(value.clientRequestId()))) return false;
+            values.put(value.submissionId(), value); return true;
+        }
+        public void update(ComposerSubmission value) { values.put(value.submissionId(), value); }
+    }
+}

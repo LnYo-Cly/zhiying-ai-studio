@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.trigger.http.agent;
 
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
+import io.github.lnyocly.zhiying.cases.composer.IComposerGenerationCase;
 import io.github.lnyocly.zhiying.api.agent.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
@@ -25,14 +26,19 @@ import java.util.concurrent.Executors;
 public class StudioAgentController {
 
     private final IStudioAgentCase studioAgentService;
+    private final IComposerGenerationCase composerService;
 
-    public StudioAgentController(IStudioAgentCase studioAgentService) {
+    public StudioAgentController(IStudioAgentCase studioAgentService, IComposerGenerationCase composerService) {
         this.studioAgentService = studioAgentService;
+        this.composerService = composerService;
     }
 
     @GetMapping("/models")
-    public List<ModelCatalogItemResponseDTO> models(@RequestParam(required = false) String modality) {
-        return studioAgentService.listModels(modality);
+    public List<ModelCatalogItemResponseDTO> models(
+            @RequestParam(required = false) String modality,
+            @RequestParam(required = false, defaultValue = "false") boolean composerCapabilities
+    ) {
+        return composerCapabilities ? composerService.listModels(modality) : studioAgentService.listModels(modality);
     }
 
     @PostMapping("/agent/sessions")

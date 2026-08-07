@@ -5,6 +5,9 @@ import cn.dev33.satoken.exception.SaTokenException;
 import io.github.lnyocly.zhiying.api.error.ApiError;
 import io.github.lnyocly.zhiying.api.error.ApiErrorEnvelope;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.api.error.ComposerError;
+import io.github.lnyocly.zhiying.api.error.ComposerErrorEnvelope;
+import io.github.lnyocly.zhiying.api.error.ComposerProblem;
 import io.github.lnyocly.zhiying.types.error.ServiceProblem;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -18,6 +21,16 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    @ExceptionHandler(ComposerProblem.class)
+    public ResponseEntity<ComposerErrorEnvelope> handleComposerProblem(
+            ComposerProblem problem,
+            HttpServletRequest request
+    ) {
+        return ResponseEntity.status(problem.status())
+                .body(new ComposerErrorEnvelope(false, new ComposerError(
+                        problem.code(), problem.getMessage(), problem.retryable(), requestId(request), problem.details())));
+    }
 
     @ExceptionHandler(ApiProblem.class)
     public ResponseEntity<ApiErrorEnvelope> handleApiProblem(
@@ -81,5 +94,11 @@ public class ApiExceptionHandler {
         }
         return ResponseEntity.status(status)
                 .body(new ApiErrorEnvelope(new ApiError(code, message, retryable, requestId)));
+    }
+
+    private String requestId(HttpServletRequest request) {
+        Object requestAttribute = request.getAttribute(RequestIdFilter.REQUEST_ID_ATTRIBUTE);
+        String requestId = requestAttribute == null ? request.getHeader(RequestIdFilter.REQUEST_ID_HEADER) : requestAttribute.toString();
+        return requestId == null || requestId.isBlank() ? "req_unknown" : requestId;
     }
 }

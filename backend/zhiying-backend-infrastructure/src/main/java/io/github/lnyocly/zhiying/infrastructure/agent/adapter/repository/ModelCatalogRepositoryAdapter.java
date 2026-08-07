@@ -12,4 +12,5 @@ public class ModelCatalogRepositoryAdapter implements ModelCatalogRepository {
     public ModelCatalogRepositoryAdapter(IModelCatalogDao dao) { this.dao = dao; }
     public List<Map<String, Object>> listEnabled(String modality) { return dao.listEnabled(modality); }
     public Map<String, Object> findById(String id) { return dao.findById(id); }
+    public Map<String, Object> findById(String id, String operation) { return dao.findByIdAndOperation(id, operation); }
 }

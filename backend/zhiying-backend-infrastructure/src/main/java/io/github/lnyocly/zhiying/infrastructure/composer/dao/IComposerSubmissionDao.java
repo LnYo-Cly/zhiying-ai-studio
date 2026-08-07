@@ -1,0 +1,52 @@
+package io.github.lnyocly.zhiying.infrastructure.composer.dao;
+
+import io.github.lnyocly.zhiying.infrastructure.composer.dao.po.ComposerSubmissionPO;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+@Mapper
+public interface IComposerSubmissionDao {
+    @Select("""
+            select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
+                   quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
+                   created_at as "createdAt", updated_at as "updatedAt"
+            from composer_submission where submission_id = #{submissionId} and user_id = #{userId}
+            """)
+    ComposerSubmissionPO findById(@Param("submissionId") String submissionId, @Param("userId") String userId);
+
+    @Select("""
+            select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
+                   quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
+                   created_at as "createdAt", updated_at as "updatedAt"
+            from composer_submission where user_id = #{userId} and client_request_id = #{clientRequestId}
+            """)
+    ComposerSubmissionPO findByClientRequestId(@Param("userId") String userId,
+                                               @Param("clientRequestId") String clientRequestId);
+
+    @Insert("""
+            insert into composer_submission
+              (submission_id, user_id, client_request_id, quote_id, draft_fingerprint, draft_json,
+               status, modality, task_id, reserved_credits, progress, result_json, error_code, error_message, created_at, updated_at)
+            values (#{submissionId}, #{userId}, #{clientRequestId}, #{quoteId}, #{draftFingerprint},
+                    cast(#{draftJson} as jsonb), #{status}, #{modality}, #{taskId}, #{reservedCredits},
+                    #{progress}, cast(#{resultJson} as jsonb), #{errorCode}, #{errorMessage}, #{createdAt}, #{updatedAt})
+            on conflict (user_id, client_request_id) do nothing
+            """)
+    int insertIfAbsent(ComposerSubmissionPO submission);
+
+    @Update("""
+            update composer_submission
+               set status = #{status}, task_id = #{taskId}, reserved_credits = #{reservedCredits}, progress = #{progress},
+                   result_json = cast(#{resultJson} as jsonb), error_code = #{errorCode},
+                   error_message = #{errorMessage}, updated_at = #{updatedAt}
+             where submission_id = #{submissionId} and user_id = #{userId}
+            """)
+    int update(ComposerSubmissionPO submission);
+}

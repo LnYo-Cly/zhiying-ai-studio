@@ -74,6 +74,15 @@ public class CreditCaseImpl implements ICreditCase {
     }
 
     @Transactional
+    public boolean tryFreeze(String userId, int amount, String refType, String refId) {
+        if (amount <= 0) return true;
+        ensureAccount(userId);
+        if (accounts.freeze(userId, amount, Instant.now()) == 0) return false;
+        appendLedger(userId, "freeze", -amount, refType, refId, "冻结生成费用");
+        return true;
+    }
+
+    @Transactional
     public void settle(String userId, int amount, String refType, String refId) {
         if (amount <= 0) return;
         accounts.settle(userId, amount, Instant.now());

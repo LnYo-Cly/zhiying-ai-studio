@@ -1,0 +1,332 @@
+package io.github.lnyocly.zhiying.cases.composer;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.api.agent.dto.ModelCatalogItemResponseDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerDraftRequestDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerQuoteResponseDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionRequestDTO;
+import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionResponseDTO;
+import io.github.lnyocly.zhiying.api.error.ComposerProblem;
+import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.composer.adapter.repository.ComposerQuoteRepository;
+import io.github.lnyocly.zhiying.domain.composer.adapter.repository.ComposerSubmissionRepository;
+import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
+import io.github.lnyocly.zhiying.domain.composer.model.ComposerQuote;
+import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+@Service
+public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
+    private final CurrentUserPort currentUser;
+    private final ProjectRepository projects;
+    private final ComposerQuoteRepository quotes;
+    private final ComposerSubmissionRepository submissions;
+    private final CreditCaseImpl credits;
+    private final SubscriptionCaseImpl subscriptions;
+    private final TextGenerationPort textProvider;
+    private final ComposerDraftMapper drafts;
+    private final ComposerModelPolicy models;
+    private final ComposerPayloadMapper payloads;
+    private final long quoteTtlSeconds;
+    private final boolean asyncEnabled;
+
+    @Autowired
+    public ComposerGenerationCaseImpl(
+            CurrentUserPort currentUser,
+            ProjectRepository projects,
+            ComposerQuoteRepository quotes,
+            ComposerSubmissionRepository submissions,
+            CreditCaseImpl credits,
+            SubscriptionCaseImpl subscriptions,
+            ModelCatalogRepository modelCatalog,
+            @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
+            ObjectMapper objectMapper,
+            @Value("${zhiying.composer.quote-ttl-seconds:300}") long quoteTtlSeconds,
+            @Value("${zhiying.composer.async:true}") boolean asyncEnabled
+    ) {
+        this.currentUser = currentUser;
+        this.projects = projects;
+        this.quotes = quotes;
+        this.submissions = submissions;
+        this.credits = credits;
+        this.subscriptions = subscriptions;
+        this.textProvider = textProvider;
+        this.drafts = new ComposerDraftMapper(objectMapper);
+        this.models = new ComposerModelPolicy(modelCatalog, textProvider, objectMapper);
+        this.payloads = new ComposerPayloadMapper(objectMapper);
+        this.quoteTtlSeconds = Math.max(30, quoteTtlSeconds);
+        this.asyncEnabled = asyncEnabled;
+    }
+
+    public ComposerGenerationCaseImpl(
+            CurrentUserPort currentUser,
+            ProjectRepository projects,
+            ComposerQuoteRepository quotes,
+            ComposerSubmissionRepository submissions,
+            CreditCaseImpl credits,
+            SubscriptionCaseImpl subscriptions,
+            ModelCatalogRepository modelCatalog,
+            @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
+            ObjectMapper objectMapper,
+            long quoteTtlSeconds
+    ) {
+        this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
+                textProvider, objectMapper, quoteTtlSeconds, false);
+    }
+
+    @Override
+    public List<ModelCatalogItemResponseDTO> listModels(String modality) {
+        return models.list(modality);
+    }
+
+    @Override
+    @Transactional
+    public synchronized ComposerQuoteResponseDTO quote(ComposerDraftRequestDTO request) {
+        String userId = currentUser.userId();
+        ComposerDraft draft = drafts.map(request);
+        requireOwnedProject(draft.projectId(), userId);
+        ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
+        requireTier(userId, model);
+
+        String fingerprint = drafts.fingerprint(draft);
+        Instant now = Instant.now();
+        ComposerQuote existing = quotes.findByClientRequestId(userId, draft.clientRequestId()).orElse(null);
+        if (existing != null) {
+            requireSameFingerprint(existing.draftFingerprint(), fingerprint);
+            if (existing.expiresAt().isAfter(now)) return payloads.quote(existing);
+        }
+
+        int balance = credits.balance(userId);
+        if (balance < model.creditCost()) throw insufficient(model.creditCost(), balance);
+        List<String> warnings = new ArrayList<>();
+        if (!"text".equals(draft.modality())) warnings.add("media_submission_not_supported");
+
+        ComposerQuote quote = new ComposerQuote(
+                existing == null ? id("quo") : existing.quoteId(), userId, draft.clientRequestId(), fingerprint,
+                drafts.writeJson(draft), draft.projectId(), draft.nodeId(), model.id(), draft.modality(),
+                draft.operation(), model.creditCost(), balance, now.plusSeconds(quoteTtlSeconds),
+                drafts.writeJson(warnings), now);
+        if (existing != null) {
+            quotes.update(quote);
+            return payloads.quote(quote);
+        }
+        if (quotes.insertIfAbsent(quote)) return payloads.quote(quote);
+
+        ComposerQuote raced = quotes.findByClientRequestId(userId, draft.clientRequestId())
+                .orElseThrow(() -> conflict("报价幂等状态冲突，请重试。"));
+        requireSameFingerprint(raced.draftFingerprint(), fingerprint);
+        return payloads.quote(raced);
+    }
+
+    @Override
+    @Transactional
+    public synchronized ComposerSubmissionResponseDTO submit(ComposerSubmissionRequestDTO request) {
+        if (request == null || request.quoteId() == null || request.quoteId().isBlank()) {
+            throw invalid("quoteId 不能为空。");
+        }
+        String userId = currentUser.userId();
+        ComposerDraft draft = drafts.map(request.draft());
+        requireOwnedProject(draft.projectId(), userId);
+        String fingerprint = drafts.fingerprint(draft);
+
+        ComposerSubmission existing = submissions.findByClientRequestId(userId, draft.clientRequestId()).orElse(null);
+        if (existing != null) {
+            requireSameSubmission(existing, request.quoteId(), fingerprint);
+            return payloads.submission(existing);
+        }
+
+        ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
+        requireTier(userId, model);
+        ComposerQuote quote = quotes.findById(request.quoteId(), userId)
+                .orElseThrow(() -> mismatch("报价不存在或不属于当前用户。"));
+        Instant now = Instant.now();
+        if (!quote.expiresAt().isAfter(now)) {
+            throw new ComposerProblem(HttpStatus.CONFLICT, "quote_expired", "报价已过期，请重新获取。", true);
+        }
+        if (!quote.draftFingerprint().equals(fingerprint)
+                || !quote.modelId().equals(model.id())
+                || !quote.modality().equals(draft.modality())
+                || !quote.operation().equals(draft.operation())
+                || !quote.clientRequestId().equals(draft.clientRequestId())) {
+            throw mismatch("报价与当前草稿不匹配。" );
+        }
+        if (!"text".equals(draft.modality())) {
+            throw new ComposerProblem(HttpStatus.UNPROCESSABLE_ENTITY, "model_unavailable",
+                    "当前媒体 Composer 尚未接入安全的统一提交边界。", false);
+        }
+
+        ComposerSubmission queued = new ComposerSubmission(
+                id("sub"), userId, draft.clientRequestId(), quote.quoteId(), fingerprint,
+                drafts.writeJson(draft), "queued", draft.modality(), null, 0, 0, "{}", null, null, now, now);
+        if (!submissions.insertIfAbsent(queued)) {
+            ComposerSubmission raced = submissions.findByClientRequestId(userId, draft.clientRequestId())
+                    .orElseThrow(() -> conflict("提交幂等状态冲突，请重试。"));
+            requireSameSubmission(raced, quote.quoteId(), fingerprint);
+            return payloads.submission(raced);
+        }
+
+        if (!credits.tryFreeze(userId, quote.estimatedCredits(), "composer_freeze", queued.submissionId())) {
+            throw insufficient(quote.estimatedCredits(), credits.balance(userId));
+        }
+        ComposerSubmission reserved = state(queued, "queued", quote.estimatedCredits(), 0, null, null, null);
+        submissions.update(reserved);
+        if (asyncEnabled) {
+            dispatchAfterCommit(reserved, draft, model, quote);
+            return payloads.submission(reserved);
+        }
+        return processSubmission(reserved, draft, model, quote);
+    }
+
+    @Override
+    public ComposerSubmissionResponseDTO get(String submissionId) {
+        if (submissionId == null || submissionId.isBlank()) throw notFound();
+        return submissions.findById(submissionId, currentUser.userId())
+                .map(payloads::submission)
+                .orElseThrow(ComposerGenerationCaseImpl::notFound);
+    }
+
+    private void requireOwnedProject(String projectId, String userId) {
+        if (projects.findOwned(projectId, userId) == null) {
+            throw invalid("项目不存在或无权访问。");
+        }
+    }
+
+    private void requireTier(String userId, ComposerModelPolicy.ResolvedModel model) {
+        if (!subscriptions.canAccessModel(userId, model.minModelTier())) {
+            throw new ComposerProblem(HttpStatus.UNPROCESSABLE_ENTITY, "model_unavailable",
+                    "当前订阅等级无法使用所选模型。", false);
+        }
+    }
+
+    private static void requireSameFingerprint(String existing, String current) {
+        if (!existing.equals(current)) throw conflict("clientRequestId 已用于另一份草稿。");
+    }
+
+    private static void requireSameSubmission(ComposerSubmission existing, String quoteId, String fingerprint) {
+        if (!existing.quoteId().equals(quoteId) || !existing.draftFingerprint().equals(fingerprint)) {
+            throw conflict("clientRequestId 已用于另一份提交。" );
+        }
+    }
+
+    private void dispatchAfterCommit(ComposerSubmission submission, ComposerDraft draft,
+                                     ComposerModelPolicy.ResolvedModel model, ComposerQuote quote) {
+        Runnable dispatch = () -> CompletableFuture.runAsync(() -> processSubmission(submission, draft, model, quote));
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    dispatch.run();
+                }
+            });
+        } else {
+            dispatch.run();
+        }
+    }
+
+    private ComposerSubmissionResponseDTO processSubmission(
+            ComposerSubmission queued,
+            ComposerDraft draft,
+            ComposerModelPolicy.ResolvedModel model,
+            ComposerQuote quote
+    ) {
+        ComposerSubmission running = state(queued, "running", quote.estimatedCredits(), 10, null, null, null);
+        submissions.update(running);
+        try {
+            TextGenerationPort.ChatResult generated = textProvider.chat(
+                    model.id(), drafts.meaningfulText(draft), List.of(Map.of(
+                            "role", "system", "content", systemInstruction(draft.operation(), draft.parameters()))),
+                    draft.operation());
+            String markdown = generated.text() == null ? "" : generated.text().trim();
+            if (markdown.isBlank()) {
+                throw new TextGenerationPort.ProviderException(
+                        "provider_empty_response", "文本服务返回了空结果。", true);
+            }
+            credits.settle(queued.userId(), quote.estimatedCredits(), "composer_settle", queued.submissionId());
+            ComposerSubmission succeeded = state(running, "succeeded", quote.estimatedCredits(), 100,
+                    drafts.writeJson(Map.of("markdown", markdown)), null, null);
+            submissions.update(succeeded);
+            return payloads.submission(succeeded);
+        } catch (TextGenerationPort.ProviderException exception) {
+            credits.refund(queued.userId(), quote.estimatedCredits(), "composer_refund", queued.submissionId());
+            ComposerSubmission failed = state(running, "failed", quote.estimatedCredits(), 0, "{}",
+                    exception.code(), exception.getMessage());
+            submissions.update(failed);
+            return payloads.submission(failed);
+        } catch (Exception exception) {
+            credits.refund(queued.userId(), quote.estimatedCredits(), "composer_refund", queued.submissionId());
+            ComposerSubmission failed = state(running, "failed", quote.estimatedCredits(), 0, "{}",
+                    "provider_error", "文本服务暂时不可用。");
+            submissions.update(failed);
+            return payloads.submission(failed);
+        }
+    }
+
+    private static ComposerSubmission state(
+            ComposerSubmission value,
+            String status,
+            int reserved,
+            int progress,
+            String resultJson,
+            String errorCode,
+            String errorMessage
+    ) {
+        return new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(), value.quoteId(),
+                value.draftFingerprint(), value.draftJson(), status, value.modality(), value.taskId(), reserved,
+                progress, resultJson == null ? value.resultJson() : resultJson, errorCode, errorMessage,
+                value.createdAt(), Instant.now());
+    }
+
+    private static String systemInstruction(String operation, Map<String, Object> parameters) {
+        String target = String.valueOf(parameters.getOrDefault("targetLanguage", "简体中文"));
+        return switch (operation) {
+            case "translate" -> "将用户内容翻译为" + target + "，保留 Markdown 结构，只输出译文。";
+            case "polish" -> "润色用户内容，保留原意与 Markdown 结构，只输出润色后的正文。";
+            case "rewrite" -> "重写用户内容，提升可读性并保留 Markdown 结构，只输出重写后的正文。";
+            default -> "根据用户要求生成可直接使用的 Markdown 正文，不要解释过程。";
+        };
+    }
+
+    private static String id(String prefix) {
+        return prefix + "_" + UUID.randomUUID().toString().replace("-", "");
+    }
+
+    private static ComposerProblem invalid(String message) {
+        return new ComposerProblem(HttpStatus.BAD_REQUEST, "invalid_draft", message, false);
+    }
+
+    private static ComposerProblem mismatch(String message) {
+        return new ComposerProblem(HttpStatus.CONFLICT, "quote_mismatch", message, false);
+    }
+
+    private static ComposerProblem conflict(String message) {
+        return new ComposerProblem(HttpStatus.CONFLICT, "idempotency_conflict", message, false);
+    }
+
+    private static ComposerProblem insufficient(int required, int balance) {
+        return new ComposerProblem(HttpStatus.PAYMENT_REQUIRED, "insufficient_credits",
+                "需要 " + required + " 积分，当前余额 " + balance + "。", false);
+    }
+
+    private static ComposerProblem notFound() {
+        return new ComposerProblem(HttpStatus.NOT_FOUND, "submission_not_found", "提交不存在。", false);
+    }
+}

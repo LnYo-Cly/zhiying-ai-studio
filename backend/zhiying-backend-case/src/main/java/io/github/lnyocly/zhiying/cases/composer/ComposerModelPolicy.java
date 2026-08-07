@@ -1,0 +1,226 @@
+package io.github.lnyocly.zhiying.cases.composer;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.api.agent.dto.ModelCatalogItemResponseDTO;
+import io.github.lnyocly.zhiying.api.error.ComposerProblem;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
+import io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort;
+import org.springframework.http.HttpStatus;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+
+final class ComposerModelPolicy {
+    private final ModelCatalogRepository catalog;
+    private final TextGenerationPort textProvider;
+    private final ObjectMapper objectMapper;
+
+    ComposerModelPolicy(ModelCatalogRepository catalog, TextGenerationPort textProvider, ObjectMapper objectMapper) {
+        this.catalog = catalog;
+        this.textProvider = textProvider;
+        this.objectMapper = objectMapper;
+    }
+
+    List<ModelCatalogItemResponseDTO> list(String modality) {
+        String requested = normalizeRequestedModality(modality);
+        List<Map<String, Object>> rows = new ArrayList<>(catalog.listEnabled(requested));
+        if ("text".equals(requested) && rows.stream().noneMatch(row -> Objects.equals(defaultTextModel(), row.get("id")))) {
+            rows.add(syntheticTextModel());
+        }
+        return rows.stream().map(row -> toResponse(row, requested)).toList();
+    }
+
+    ResolvedModel resolve(ComposerDraft draft) {
+        String modelId = draft.modelId();
+        Map<String, Object> row;
+        if (modelId == null && "text".equals(draft.modality())) {
+            modelId = defaultTextModel();
+        }
+        if (modelId == null) {
+            List<Map<String, Object>> rows = catalog.listEnabled(draft.modality());
+            row = rows.isEmpty() ? null : rows.get(0);
+            modelId = row == null ? null : String.valueOf(row.get("id"));
+        } else {
+            row = catalog.findById(modelId, draft.operation());
+        }
+        if (row == null && "text".equals(draft.modality()) && modelId != null
+                && modelId.equals(defaultTextModel())) {
+            row = syntheticTextModel();
+        }
+        if (row == null || !asBool(row.getOrDefault("enabled", true))) {
+            throw problem("model_unavailable", "所选模型当前不可用。");
+        }
+
+        String modelModality = normalizeCatalogModality(String.valueOf(row.get("modality")));
+        if (!draft.modality().equals(modelModality)) {
+            throw problem("model_unavailable", "所选模型不支持当前 Composer 类型。");
+        }
+        if ("text".equals(modelModality) && !textProvider.isConfigured()) {
+            throw problem("model_unavailable", "文本生成服务未配置。");
+        }
+
+        Map<String, Object> capabilities = capabilities(row, modelModality);
+        List<String> operations = strings(capabilities.get("supportedOperations"));
+        if (!operations.contains(draft.operation())) {
+            throw problem("unsupported_operation", "所选模型不支持当前操作。");
+        }
+        List<String> slots = strings(capabilities.get("supportedReferenceSlots"));
+        draft.references().forEach(reference -> {
+            if (!slots.contains(reference.slot())) {
+                throw problem("unsupported_reference_slot", "所选模型不支持引用槽位：" + reference.slot());
+            }
+        });
+        int maxPrompt = intValue(capabilities.get("maxPromptCharacters"), 20_000);
+        String prompt = draft.prompt() == null ? "" : draft.prompt();
+        if (prompt.length() > maxPrompt) {
+            throw new ComposerProblem(HttpStatus.UNPROCESSABLE_ENTITY, "prompt_too_long",
+                    "输入内容超过模型上限 " + maxPrompt + " 字符。", false);
+        }
+        Object generationType = draft.parameters().get("generationType");
+        if (generationType != null && "video".equals(modelModality)
+                && !strings(capabilities.get("supportedGenerationTypes")).contains(String.valueOf(generationType))) {
+            throw problem("unsupported_operation", "所选模型不支持当前视频生成类型。");
+        }
+        return new ResolvedModel(modelId, String.valueOf(row.get("providerId")), modelModality,
+                intValue(row.get("creditCost"), defaultCredit(modelModality)),
+                stringOrNull(row.get("minModelTier")), capabilities);
+    }
+
+    private ModelCatalogItemResponseDTO toResponse(Map<String, Object> row, String requested) {
+        String modality = normalizeCatalogModality(String.valueOf(row.get("modality")));
+        Map<String, Object> metadata = metadata(row);
+        boolean enabled = asBool(row.getOrDefault("enabled", true));
+        if ("text".equals(modality)) {
+            enabled = enabled && textProvider.isConfigured();
+        }
+        return new ModelCatalogItemResponseDTO(
+                String.valueOf(row.get("id")), modality, String.valueOf(row.get("providerId")),
+                String.valueOf(row.get("protocol")), String.valueOf(row.get("displayName")),
+                row.get("contextWindowTokens") instanceof Number number ? number.intValue() : null,
+                asBool(row.get("supportsVision")), asBool(row.get("supportsTools")), enabled, metadata,
+                intValue(row.get("creditCost"), defaultCredit(modality)), stringOrNull(row.get("minModelTier")),
+                capabilities(row, modality));
+    }
+
+    private Map<String, Object> capabilities(Map<String, Object> row, String modality) {
+        Map<String, Object> metadata = metadata(row);
+        if (metadata.get("composerCapabilities") instanceof Map<?, ?> raw) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            raw.forEach((key, value) -> result.put(String.valueOf(key), value));
+            return Map.copyOf(result);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        switch (modality) {
+            case "text" -> {
+                result.put("supportedOperations", List.of("generate", "translate", "polish", "rewrite"));
+                result.put("supportedReferenceSlots", List.of("reference", "text", "image", "audio", "style"));
+            }
+            case "image" -> {
+                result.put("supportedOperations", List.of("generate"));
+                result.put("supportedReferenceSlots", List.of("text", "reference", "style"));
+            }
+            case "video" -> {
+                result.put("supportedOperations", List.of("generate"));
+                result.put("supportedReferenceSlots", List.of("text", "audio", "motion", "image", "first-frame", "last-frame"));
+                result.put("supportedGenerationTypes", List.of("text-to-video", "image-to-video", "first-frame", "first-last-frame", "multi-reference"));
+            }
+            case "audio" -> {
+                result.put("supportedOperations", List.of("generate"));
+                result.put("supportedReferenceSlots", List.of("text", "voice", "audio"));
+            }
+            default -> throw problem("model_unavailable", "模型类型不受支持。");
+        }
+        result.put("maxPromptCharacters", 20_000);
+        return Map.copyOf(result);
+    }
+
+    private Map<String, Object> metadata(Map<String, Object> row) {
+        Object raw = row.get("metadataJson");
+        if (raw instanceof Map<?, ?> map) {
+            Map<String, Object> result = new LinkedHashMap<>();
+            map.forEach((key, value) -> result.put(String.valueOf(key), value));
+            return Map.copyOf(result);
+        }
+        if (!(raw instanceof String text) || text.isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(text, new TypeReference<>() { });
+        } catch (Exception ignored) {
+            return Map.of();
+        }
+    }
+
+    private Map<String, Object> syntheticTextModel() {
+        return Map.ofEntries(
+                Map.entry("id", defaultTextModel()), Map.entry("modality", "chat"),
+                Map.entry("providerId", "openai"), Map.entry("protocol", "openai_chat_completions"),
+                Map.entry("displayName", defaultTextModel()), Map.entry("supportsVision", false),
+                Map.entry("supportsTools", false), Map.entry("enabled", true), Map.entry("creditCost", 1),
+                Map.entry("minModelTier", "free"), Map.entry("metadataJson", Map.of()));
+    }
+
+    private String defaultTextModel() {
+        String model = textProvider.defaultModelId();
+        return model == null || model.isBlank() ? "gpt-5.6-luna" : model;
+    }
+
+    static String normalizeRequestedModality(String value) {
+        String modality = value == null || value.isBlank() ? "" : value.trim().toLowerCase(Locale.ROOT);
+        if (modality.isEmpty()) return "";
+        if ("chat".equals(modality)) return "text";
+        if (!ComposerDraftMapper.MODALITIES.contains(modality)) {
+            throw new ComposerProblem(HttpStatus.BAD_REQUEST, "invalid_draft", "modality 不受支持。", false);
+        }
+        return modality;
+    }
+
+    private static String normalizeCatalogModality(String value) {
+        return "chat".equalsIgnoreCase(value) ? "text" : value.toLowerCase(Locale.ROOT);
+    }
+
+    private static List<String> strings(Object value) {
+        if (!(value instanceof Iterable<?> values)) return List.of();
+        List<String> result = new ArrayList<>();
+        values.forEach(item -> result.add(String.valueOf(item)));
+        return List.copyOf(result);
+    }
+
+    private static int intValue(Object value, int fallback) {
+        return value instanceof Number number ? Math.max(0, number.intValue()) : fallback;
+    }
+
+    private static int defaultCredit(String modality) {
+        return switch (modality) {
+            case "image" -> 10;
+            case "video" -> 50;
+            default -> 1;
+        };
+    }
+
+    private static boolean asBool(Object value) {
+        return value instanceof Boolean bool ? bool : Boolean.parseBoolean(String.valueOf(value));
+    }
+
+    private static String stringOrNull(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+
+    private static ComposerProblem problem(String code, String message) {
+        return new ComposerProblem(HttpStatus.UNPROCESSABLE_ENTITY, code, message, false);
+    }
+
+    record ResolvedModel(
+            String id,
+            String providerId,
+            String modality,
+            int creditCost,
+            String minModelTier,
+            Map<String, Object> capabilities
+    ) {
+    }
+}

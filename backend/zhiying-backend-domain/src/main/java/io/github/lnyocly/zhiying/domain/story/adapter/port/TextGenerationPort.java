@@ -6,6 +6,38 @@ import java.util.Map;
 public interface TextGenerationPort {
     ChatResult chat(String modelId, String userText, List<Map<String, String>> history) throws Exception;
 
+    default ChatResult chat(String modelId, String userText, List<Map<String, String>> history,
+                            String operation) throws Exception {
+        return chat(modelId, userText, history);
+    }
+
+    default boolean isConfigured() {
+        return true;
+    }
+
+    default String defaultModelId() {
+        return null;
+    }
+
+    class ProviderException extends Exception {
+        private final String code;
+        private final boolean retryable;
+
+        public ProviderException(String code, String message, boolean retryable) {
+            super(message);
+            this.code = code;
+            this.retryable = retryable;
+        }
+
+        public String code() {
+            return code;
+        }
+
+        public boolean retryable() {
+            return retryable;
+        }
+    }
+
     record ChatResult(
             String text,
             String providerId,
