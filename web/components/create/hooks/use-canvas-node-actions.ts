@@ -5,13 +5,17 @@ import {
   getRichTextDocument,
   getTextContentPlainText,
   markTextEditOpened,
+  parseMarkdownToRichText,
+  removeWorkflowEdge,
   serializeRichTextMarkdown,
   type NodeContent,
   type TryActionKind,
   type WorkflowDocument,
+  type WorkflowEdgeId,
   type WorkflowNode,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
+import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
@@ -83,6 +87,57 @@ export function useCanvasNodeActions({
     });
   }, [setWorkflow]);
 
+  const applyComposerSubmission = useCallback((nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => {
+    const submitted = submission.status === "queued" || submission.status === "running" || submission.status === "succeeded";
+    const hasTextResult = submission.status === "succeeded"
+      && (Boolean(submission.result?.markdown?.trim()) || Boolean(submission.result?.richText));
+    setWorkflow((current) => {
+      const target = current.nodes.find((node) => node.id === nodeId);
+      if (!target) return current;
+      const nextStatus = submission.status === "queued" || submission.status === "running"
+        ? "generating"
+        : submission.status === "succeeded" ? "success" : submission.status === "failed" ? "error" : "default";
+      let content = target.content;
+      if (target.kind === "text" && (submission.status === "queued" || submission.status === "running")) {
+        const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
+        content = { ...existing, status: submission.status, progress: submission.progress ?? 0 };
+      } else if (target.kind === "text" && submission.status === "succeeded") {
+        const result = submission.result;
+        if (result?.richText && typeof result.richText === "object") {
+          content = { ...createTextNodeContent(result.richText as ReturnType<typeof getRichTextDocument>), status: submission.status, progress: submission.progress ?? 100 };
+        } else if (result?.markdown?.trim()) {
+          content = { ...createTextNodeContent(parseMarkdownToRichText(result.markdown)), status: submission.status, progress: submission.progress ?? 100 };
+        }
+      } else if (target.kind === "text" && submission.status === "failed") {
+        const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
+        content = { ...existing, status: submission.status, progress: submission.progress ?? 0 };
+      } else if (target.kind === "image") {
+        const existing = target.content?.kind === "image" ? target.content : { kind: "image" as const };
+        content = { ...existing, prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
+      } else if (target.kind === "video") {
+        const existing = target.content?.kind === "video" ? target.content : { kind: "video" as const };
+        content = { ...existing, prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
+      } else if (target.kind === "audio") {
+        const existing = target.content?.kind === "audio" ? target.content : { kind: "audio" as const };
+        content = { ...existing, text: prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
+      }
+      return { ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: nextStatus, content } : node) };
+    });
+    if (submitted) {
+      setComposerNodeId((current) => current === nodeId ? null : current);
+    }
+    if (hasTextResult) {
+      setBanner("文本已生成并写回当前节点。");
+    }
+  }, [setBanner, setComposerNodeId, setWorkflow]);
+
+  const removeComposerReference = useCallback((edgeId: string) => {
+    if (!workflow.edges.some((edge) => String(edge.id) === edgeId)) return;
+    pushCanvasSnapshot();
+    setWorkflow((current) => removeWorkflowEdge(current, edgeId as WorkflowEdgeId));
+    setBanner("已移除当前引用，源节点保持不变。");
+  }, [pushCanvasSnapshot, setBanner, setWorkflow, workflow.edges]);
+
   const createComposerOutput = useCallback((sourceNodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) => {
     const sourceNode = getNode(workflow, sourceNodeId);
     if (!sourceNode) return;
@@ -150,5 +205,5 @@ export function useCanvasNodeActions({
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
 
-  return { handleNodeContentChange, handleComposerPromptCommit, createComposerOutput, handleTryAction, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
+  return { handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, createComposerOutput, handleTryAction, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
 }

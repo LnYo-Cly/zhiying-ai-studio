@@ -22,7 +22,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
 
-  useCanvasGestures({ setWorkflow, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, gridSnapRef, panMovedRef, setCanvasPanPosition, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
+  useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, gridSnapRef, panMovedRef, setCanvasPanPosition, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
 
   useEffect(() => {
     const initialZoom = window.matchMedia("(max-width: 767px)").matches ? 1 : CANVAS_DESKTOP_FIT_ZOOM;

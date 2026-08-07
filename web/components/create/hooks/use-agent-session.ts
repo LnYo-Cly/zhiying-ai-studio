@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentAssistantContent, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
@@ -8,6 +8,8 @@ import { createAgentPreview, operationsFromGenerationIntents, previewFromBackend
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 type Args = {
+  initialPrompt: string;
+  initialSessionId: string | null;
   seedWorkflow: WorkflowDocument;
   workflow: WorkflowDocument;
   selectedNodeId: WorkflowNodeId | null;
@@ -18,13 +20,14 @@ type Args = {
   setBanner: (value: string) => void;
 };
 
-export function useAgentSession({ seedWorkflow, workflow, selectedNodeId, agentTargetTitle, currentModel, setCurrentModel, setAgentPreview, setBanner }: Args) {
+export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, selectedNodeId, agentTargetTitle, currentModel, setCurrentModel, setAgentPreview, setBanner }: Args) {
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
-  const [studioSessionId, setStudioSessionId] = useState<string | null>(null);
+  const [studioSessionId, setStudioSessionId] = useState<string | null>(initialSessionId);
   const [pendingAskUser, setPendingAskUser] = useState<AskUserPending | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
   const [agentSessions, setAgentSessions] = useState<Array<{ id: string; title: string; updatedAt: string; lastMessageAt?: string | null }>>([]);
+  const launchSubmittedRef = useRef(false);
 
   useEffect(() => { let cancelled = false; studioAgentApi.listModels().then((models) => { if (!cancelled) setModelCatalog(models); }).catch(() => {}); return () => { cancelled = true; }; }, []);
   async function refreshSessions(workspaceId: string) { try { setAgentSessions(await studioAgentApi.listSessions(workspaceId)); } catch { /* offline */ } }
@@ -79,6 +82,12 @@ export function useAgentSession({ seedWorkflow, workflow, selectedNodeId, agentT
       setBanner(fallback ? "后端 Agent 调用失败，已回退本地画布操作。" : "后端 Agent 调用失败，已回退本地能力。");
     } finally { setAgentBusy(false); }
   }
+
+  useEffect(() => {
+    if (!initialSessionId || !initialPrompt || launchSubmittedRef.current) return;
+    launchSubmittedRef.current = true;
+    void handleAgentSubmit(initialPrompt);
+  }, [handleAgentSubmit, initialPrompt, initialSessionId]);
 
   async function handleAskUserAnswer(optionId?: string, freeText?: string) {
     if (!pendingAskUser || !studioSessionId) return;

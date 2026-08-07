@@ -71,6 +71,10 @@ export function WorkflowNodeCard({
   const isError = node.status === "error";
   const isTextNode = node.kind === "text";
   const hasTextContent = isTextNode && Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim());
+  const rawGenerationProgress = node.content && "progress" in node.content ? node.content.progress : null;
+  const generationProgress = typeof rawGenerationProgress === "number"
+    ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress)))
+    : null;
 
   const shellClass = selected
     ? `z-30 ${meta.selected}`
@@ -86,7 +90,7 @@ export function WorkflowNodeCard({
   return (
     <div
       className="group/node select-none"
-      style={{ position: "absolute", left: node.box.x, top: node.box.y, width: node.box.width, height: node.box.height }}
+      style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined }}
       data-node-card
       data-node-id={node.id}
       onPointerDown={onDragStart}
@@ -154,13 +158,11 @@ export function WorkflowNodeCard({
 
         {/* Generating overlay */}
         {isGenerating && (
-          <div className="pointer-events-none absolute inset-0 z-10">
-            {node.kind === "image" && <div className="absolute inset-0 backdrop-blur-xl" />}
-            {node.kind !== "image" && <div className="absolute inset-0 bg-[#111214]/80" />}
+          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] bg-[#111]/55 backdrop-blur-[2px]">
             <div className="absolute inset-0 flex items-center justify-center">
-              <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[#3a3d44] bg-[#1d1f22]/90 px-3 py-1.5">
-                <span className="text-[11px] text-[#d9dadd]">生成中...</span>
-                <button type="button" className="text-[11px] text-[#9ca0a8] hover:text-white" onClick={(e) => e.stopPropagation()}>取消</button>
+              <div className="pointer-events-auto flex min-h-8 items-center justify-center gap-2.5 rounded-lg border-[0.5px] border-[rgba(196,196,196,0.6)] bg-[rgba(0,0,0,0.45)] px-4 py-2 backdrop-blur-[16px]" role="status" aria-live="polite">
+                <span className="whitespace-nowrap text-[14px] font-medium text-white">{generationProgress && generationProgress > 0 ? `生成中 ${generationProgress}%...` : "生成中…"}</span>
+                <button type="button" className="whitespace-nowrap text-[14px] text-white/50 transition-colors hover:text-white/80" onClick={(e) => e.stopPropagation()}>取消</button>
               </div>
             </div>
           </div>

@@ -149,6 +149,8 @@ export type TextNodeContent = {
   body: string;
   /** TipTap JSON only. HTML is never persisted or rendered. */
   document?: RichTextDocument;
+  status?: string;
+  progress?: number;
 };
 
 // ---- Video generation types ----
@@ -182,7 +184,8 @@ export interface VideoGenerationSettings {
 export type NodeContent =
   | { kind: "script"; shots: ScriptShot[] }
   | {
-      kind: "image";
+    kind: "image";
+      taskId?: string;
       url?: string;
       base64?: string;
       prompt?: string;
@@ -193,6 +196,8 @@ export type NodeContent =
       count?: number;
       /** Multiple result URLs when count > 1 */
       urls?: string[];
+      assetIds?: string[];
+      status?: string;
       /** Index of the user-selected "main" image among urls */
       selectedIndex?: number;
     }
@@ -209,6 +214,7 @@ export type NodeContent =
       settings?: VideoGenerationSettings;
       /** Progress 0-100 during generation */
       progress?: number;
+      assetIds?: string[];
     }
   | {
       kind: "audio";
@@ -221,6 +227,9 @@ export type NodeContent =
       audioUrl?: string;
       /** Duration in milliseconds */
       durationMs?: number;
+      taskId?: string;
+      status?: string;
+      assetIds?: string[];
     }
   | TextNodeContent
   | { kind: "character"; profile: CharacterProfile }
@@ -243,6 +252,8 @@ export interface WorkflowEdge {
   target: WorkflowPortRef;
   label: string;
   note: string;
+  /** Stable Composer reference badge/order for this target node. */
+  referenceOrdinal?: number;
 }
 
 export interface WorkflowDocument {

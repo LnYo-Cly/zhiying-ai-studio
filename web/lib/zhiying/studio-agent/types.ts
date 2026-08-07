@@ -8,6 +8,67 @@ export type AgentProtocol =
   | "openai_chat_completions"
   | "openai_responses";
 
+export type ComposerModality = "text" | "image" | "video" | "audio";
+export type ComposerOperation = "generate" | "translate" | "polish" | "rewrite";
+export type ComposerReferenceSlot =
+  | "reference" | "first-frame" | "last-frame" | "image" | "audio" | "text" | "style" | "motion" | "voice";
+
+export type ComposerReference = {
+  referenceId: string;
+  sourceNodeId: string;
+  sourceNodeKind: ComposerModality;
+  edgeId?: string;
+  slot: ComposerReferenceSlot;
+  ordinal: number;
+  assetId?: string;
+};
+
+export type ComposerDraft = {
+  schemaVersion: "1";
+  projectId: string;
+  nodeId: string;
+  nodeKind: ComposerModality;
+  modality: ComposerModality;
+  operation: ComposerOperation;
+  prompt?: string;
+  richText?: Record<string, unknown>;
+  references: ComposerReference[];
+  modelId?: string;
+  parameters: Record<string, unknown>;
+  clientRequestId: string;
+};
+
+export type ComposerQuote = {
+  quoteId: string;
+  modelId: string;
+  modality: ComposerModality;
+  operation: ComposerOperation;
+  estimatedCredits: number;
+  balance: number;
+  expiresAt: string;
+  warnings: string[];
+};
+
+export type ComposerSubmissionStatus = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+export type ComposerSubmission = {
+  submissionId: string;
+  status: ComposerSubmissionStatus;
+  modality: ComposerModality;
+  taskId?: string;
+  reservedCredits: number;
+  progress?: number;
+  result?: { markdown?: string; richText?: Record<string, unknown>; assetIds?: string[]; outputNodeId?: string };
+  error?: { code: string; message: string };
+};
+
+export type ComposerModelCapabilities = {
+  supportedOperations: ComposerOperation[];
+  supportedReferenceSlots: ComposerReferenceSlot[];
+  supportedGenerationTypes?: Array<"text-to-video" | "image-to-video" | "first-frame" | "first-last-frame" | "multi-reference">;
+  parameterSchema?: Record<string, unknown>;
+  maxPromptCharacters?: number;
+};
+
 export type AgentSession = {
   id: string;
   workspaceId: string;
@@ -84,7 +145,7 @@ export type AgentRun = {
 
 export type ModelCatalogItem = {
   id: string;
-  modality: "chat" | "image" | "video" | "embedding";
+  modality: "chat" | ComposerModality | "embedding";
   providerId: string;
   protocol: AgentProtocol | "provider_native";
   displayName: string;
@@ -94,6 +155,7 @@ export type ModelCatalogItem = {
   enabled: boolean;
   /** 每次调用消耗的积分（用于前端展示与预估） */
   creditCost?: number;
+  composerCapabilities?: ComposerModelCapabilities;
   /** 使用此模型所需的最低订阅档位标识 */
   minModelTier?: string;
   metadata?: Record<string, unknown>;

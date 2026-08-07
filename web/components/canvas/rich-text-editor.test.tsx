@@ -141,6 +141,11 @@ test("inline variant editor surface uses z-40 so it renders above the z-30 selec
   const toolbar = container?.querySelector<HTMLElement>("[data-rich-text-toolbar]");
   assert(toolbar, "expected the floating toolbar to be mounted");
   expect(toolbar.className).toContain("z-40");
+  expect(editorSurface.className).toContain("overflow-hidden");
+  const proseMirror = editorSurface.querySelector<HTMLElement>(".ProseMirror");
+  assert(proseMirror, "expected the inline ProseMirror surface");
+  expect(proseMirror.className).toContain("max-h-full");
+  expect(proseMirror.className).toContain("overflow-y-auto");
 });
 
 test("toolbar buttons call preventDefault on mousedown to preserve the editor selection", () => {

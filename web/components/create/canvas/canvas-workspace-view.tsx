@@ -29,7 +29,7 @@ export function CanvasWorkspaceView(props: Props) {
     handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, clearAgentConversation,
     undoAgentOperation, agentSessions, setStudioSessionId, setAgentMessages, modelCatalog, currentModel,
     handleSwitchModel, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
-    moveToolActive, canvasZoom, canvasPan, canvasGridSize, canvasDotRadius, displayedEdges,
+    moveToolActive, canvasZoom, canvasPan, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft,
     displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick,
@@ -38,7 +38,7 @@ export function CanvasWorkspaceView(props: Props) {
     handlePortPointerDown, startNodeDrag, startNodeResize, handleTryAction, handleTitleRename,
     handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId,
-    setDetailNodeId, handleComposerPromptCommit, createComposerOutput,
+    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference,
     insertNode, setQuickConnect, setConnectionDraft,
     setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap,
@@ -105,6 +105,8 @@ export function CanvasWorkspaceView(props: Props) {
                  canvasGridSize={canvasGridSize}
                  canvasDotRadius={canvasDotRadius}
                  displayedEdges={displayedEdges}
+                 referenceEdges={visibleEdges}
+                 projectId={workflow.projectId}
                  nodeMap={nodeMap}
                  selectedEdgeId={selectedEdgeId}
                  selectedNodeId={selectedNodeId}
@@ -151,10 +153,10 @@ export function CanvasWorkspaceView(props: Props) {
                    setComposerNodeId(null);
                    setRichTextNodeId(nodeId);
                  }}
-                 onOpenDetails={(nodeId) => setDetailNodeId(nodeId)}
                  onPromptCommit={handleComposerPromptCommit}
-                 onCreateOutput={createComposerOutput}
                  onSwitchModel={handleSwitchModel}
+                 onRemoveComposerReference={removeComposerReference}
+                 onComposerSubmission={applyComposerSubmission}
                  onCloseMenu={() => setMenuOpen(false)}
                  onPickMenu={insertNode}
                  getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}

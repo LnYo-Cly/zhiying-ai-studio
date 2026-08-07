@@ -31,6 +31,7 @@ export function openSession(body: {
   projectId?: string;
   title?: string;
   modelId?: string;
+  selectedSkillIds?: string[];
 }) {
   return api<AgentSession>("/api/v1/studio/agent/sessions", { method: "POST", body });
 }
@@ -54,6 +55,7 @@ export function sendMessage(
   body: {
     text: string;
     clientRequestId?: string;
+    selectedSkillIds?: string[];
     workspaceSnapshot?: Record<string, unknown>;
   },
 ) {

@@ -196,7 +196,43 @@ test("selecting an empty text node shows the composer; selecting a content text 
   expect(container?.querySelector("[data-node-local-composer]")).toBeNull();
 });
 
-test("expanding directly from the empty Composer returns to inline editing", async () => {
+test("selecting a generating text node keeps the composer hidden and shows node progress", async () => {
+  const projectId = "prj_composer_generating";
+  const added = addWorkflowNode({ ...createEmptyWorkflow(), projectId }, "text", { x: 120, y: 160 });
+  assert.ok(added.nodeId);
+  const workflow = {
+    ...added.workflow,
+    nodes: added.workflow.nodes.map((node) => node.id === added.nodeId ? { ...node, status: "generating" as const } : node),
+  };
+  const worldbook = createDefaultWorldbook(projectId);
+
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
+    const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/projects" && method === "POST") return json(project(projectId));
+    if (path.endsWith("/workspace") && method === "GET") return json({ schemaVersion: "workspace-document.v1", projectId, revision: 1, workflow, worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+    if (path.endsWith("/workspace") && method === "PUT") {
+      const body = JSON.parse(String(init?.body)) as { workflow: unknown; worldbook: unknown };
+      return json({ schemaVersion: "workspace-document.v1", projectId, revision: 2, workflow: body.workflow, worldbook: body.worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+    }
+    return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "composer-generating" } }, 404);
+  }));
+
+  await renderCreateFlow();
+  await wait(80);
+  const nodeCard = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${added.nodeId}"]`);
+  expect(nodeCard).not.toBeNull();
+  await act(async () => {
+    nodeCard?.click();
+    await flush();
+  });
+
+  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).toBeNull();
+  expect(nodeCard?.textContent).toContain("生成中");
+});
+
+test("expanding the empty Composer opens its own overlay and returns to the Composer", async () => {
   const projectId = "prj_composer_expand";
   const added = addWorkflowNode({ ...createEmptyWorkflow(), projectId }, "text", { x: 120, y: 160 });
   assert.ok(added.nodeId);
@@ -224,22 +260,24 @@ test("expanding directly from the empty Composer returns to inline editing", asy
     await flush();
   });
 
-  const composerExpandBtn = container?.querySelector<HTMLButtonElement>(`[data-node-local-composer][data-node-id="${added.nodeId}"] [aria-label="展开"]`);
+  const composerExpandBtn = container?.querySelector<HTMLButtonElement>(`[data-node-local-composer][data-node-id="${added.nodeId}"] [aria-label="展开编辑"]`);
   expect(composerExpandBtn).toBeTruthy();
   await act(async () => {
     composerExpandBtn?.click();
     await flush();
   });
-  expect(container?.querySelector('[role="dialog"][data-rich-text-dialog]')).not.toBeNull();
+  expect(container?.querySelector('[role="dialog"][data-composer-expanded]')).not.toBeNull();
+  expect(container?.querySelector('[role="dialog"][data-rich-text-dialog]')).toBeNull();
 
-  const closeDialog = container?.querySelector<HTMLButtonElement>('[aria-label="关闭 (ESC)"]');
+  const closeDialog = container?.querySelector<HTMLButtonElement>('[aria-label="收起编辑"]');
   await act(async () => {
     closeDialog?.click();
     await flush();
   });
   await wait(120);
   expect(container?.querySelector('[role="dialog"]')).toBeNull();
-  expect(container?.querySelector("[data-rich-text-toolbar]")).not.toBeNull();
+  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
+  expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
 });
 
 function project(projectId: string) {

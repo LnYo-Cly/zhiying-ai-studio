@@ -1,6 +1,8 @@
 import type { JSONContent } from "@tiptap/core";
 import type { NodeContent, RichTextDocument, TextNodeContent } from "./workflow-types";
 
+export const LEGACY_TEXT_PLACEHOLDER = "请编写内容，开始你的创作。";
+
 const richTextBlockNodeTypes = new Set([
   "paragraph",
   "heading",
@@ -33,7 +35,8 @@ export function createRichTextDocument(body = ""): RichTextDocument {
 }
 
 export function getRichTextDocument(content: TextNodeContent | undefined): RichTextDocument {
-  return content?.document ?? createRichTextDocument(content?.body ?? "");
+  const document = content?.document ?? createRichTextDocument(content?.body ?? "");
+  return isLegacyTextPlaceholder(extractRichTextPlainText(document)) ? createRichTextDocument() : document;
 }
 
 export function extractRichTextPlainText(document: JSONContent): string {
@@ -149,14 +152,90 @@ function renderMarkdownInline(nodes: JSONContent[]): string {
 }
 
 export function createTextNodeContent(document: RichTextDocument): TextNodeContent {
+  const plainText = extractRichTextPlainText(document);
+  if (isLegacyTextPlaceholder(plainText)) {
+    return { kind: "text", body: "", document: createRichTextDocument() };
+  }
   return {
     kind: "text",
-    body: extractRichTextPlainText(document),
+    body: plainText,
     document,
   };
 }
 
 export function getTextContentPlainText(content: NodeContent | undefined): string {
   if (content?.kind !== "text") return "";
-  return content.document ? extractRichTextPlainText(content.document) : content.body;
+  const plainText = content.document ? extractRichTextPlainText(content.document) : content.body;
+  return isLegacyTextPlaceholder(plainText) ? "" : plainText;
+}
+
+export function isLegacyTextPlaceholder(value: string | undefined): boolean {
+  return value?.replace(/\s+/gu, " ").trim() === LEGACY_TEXT_PLACEHOLDER;
+}
+
+/** Convert the neutral Markdown returned by Composer v1 into the shared TipTap JSON shape. */
+export function parseMarkdownToRichText(markdown: string): RichTextDocument {
+  const lines = markdown.replace(/\r\n?/gu, "\n").split("\n");
+  const blocks: JSONContent[] = [];
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index].trimEnd();
+    if (!line.trim()) { index += 1; continue; }
+    const heading = /^(#{1,3})\s+(.+)$/u.exec(line);
+    if (heading) {
+      blocks.push({ type: "heading", attrs: { level: heading[1].length }, content: parseMarkdownInline(heading[2]) });
+      index += 1;
+      continue;
+    }
+    if (/^([-*_])(?:\s*\1){2,}\s*$/u.test(line)) {
+      blocks.push({ type: "horizontalRule" });
+      index += 1;
+      continue;
+    }
+    const list = /^(\s*)([-*+] |\d+[.)] )(.+)$/u.exec(line);
+    if (list) {
+      const ordered = /^\d/.test(list[2]);
+      const items: JSONContent[] = [];
+      while (index < lines.length) {
+        const item = /^(\s*)([-*+] |\d+[.)] )(.+)$/u.exec(lines[index].trimEnd());
+        if (!item || /^\d/.test(item[2]) !== ordered) break;
+        items.push({ type: "listItem", content: [{ type: "paragraph", content: parseMarkdownInline(item[3]) }] });
+        index += 1;
+      }
+      blocks.push({ type: ordered ? "orderedList" : "bulletList", content: items });
+      continue;
+    }
+    const paragraph: string[] = [line.trim()];
+    index += 1;
+    while (index < lines.length && lines[index].trim() && !isMarkdownBlockStart(lines[index])) {
+      paragraph.push(lines[index].trim());
+      index += 1;
+    }
+    blocks.push({ type: "paragraph", content: parseMarkdownInline(paragraph.join("\n")) });
+  }
+  return { type: "doc", content: blocks.length ? blocks : [{ type: "paragraph" }] };
+}
+
+function parseMarkdownInline(value: string): JSONContent[] {
+  const result: JSONContent[] = [];
+  const pattern = /(\*\*[^*]+\*\*|__[^_]+__|~~[^~]+~~|(?<!\*)\*[^*]+\*(?!\*)|(?<!_)_[^_]+_(?!_)|`[^`]+`)/gu;
+  let cursor = 0;
+  for (const match of value.matchAll(pattern)) {
+    const start = match.index ?? 0;
+    if (start > cursor) result.push({ type: "text", text: value.slice(cursor, start) });
+    const token = match[0];
+    const wrapped = token.slice(2, -2);
+    const single = token.slice(1, -1);
+    const mark = token.startsWith("**") || token.startsWith("__")
+      ? "bold"
+      : token.startsWith("~~") ? "strike" : token.startsWith("`") ? "code" : "italic";
+    result.push({ type: "text", text: token.startsWith("**") || token.startsWith("__") || token.startsWith("~~") ? wrapped : single, marks: [{ type: mark }] });
+    cursor = start + token.length;
+  }
+  if (cursor < value.length) result.push({ type: "text", text: value.slice(cursor) });
+  return result;
+}
+
+function isMarkdownBlockStart(value: string): boolean {
+  return /^(#{1,3})\s+/.test(value) || /^(?:[-*+] |\d+[.)] )/.test(value) || /^([-*_])(?:\s*\1){2,}\s*$/.test(value);
 }

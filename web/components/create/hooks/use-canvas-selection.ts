@@ -132,7 +132,7 @@ export function useCanvasSelection({
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setEditingTextNodeId((current) => current && current !== nodeId ? null : current);
-    const shouldShowComposer = Boolean(node && isLocalComposerNode(node) && (node.kind !== "text" || !getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim()));
+    const shouldShowComposer = Boolean(node && node.status !== "generating" && isLocalComposerNode(node) && (node.kind !== "text" || !getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim()));
     setComposerNodeId(shouldShowComposer ? nodeId : null);
     setBanner(node ? `已选中 ${node.title}。` : "先选择一个画布节点。");
   }

@@ -76,7 +76,7 @@ export function RichTextEditor({
     editorProps: {
       attributes: {
         class: [
-          "markdown-content min-h-[100px] w-full outline-none",
+          `markdown-content w-full max-w-full outline-none whitespace-pre-wrap break-words ${variant === "inline" ? "h-full min-h-0 max-h-full overflow-y-auto overscroll-contain" : "min-h-[100px]"}`,
           "[&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight",
           "[&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight",
           "[&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight",
@@ -157,8 +157,8 @@ export function RichTextEditor({
           // therefore invisible. z-40 places the editor above the article
           // while staying below the floating toolbar (also z-40, anchored in a
           // separate zero-size wrapper so the two never overlap).
-          className="absolute inset-0 z-40 cursor-text px-4 py-3 text-[14px] leading-[24px] text-[#f7f7f7]"
-          style={{ pointerEvents: "auto" }}
+          className="absolute inset-0 z-40 min-h-0 min-w-0 max-w-full cursor-text overflow-hidden px-4 py-3 text-[14px] leading-[24px] text-[#f7f7f7]"
+          style={{ pointerEvents: "auto", overflowWrap: "anywhere", wordBreak: "break-word" }}
           data-rich-text-inline-editor
           onPointerDown={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
@@ -168,7 +168,7 @@ export function RichTextEditor({
             }
           }}
         >
-          <EditorContent editor={editor} />
+          <EditorContent editor={editor} className="h-full min-h-0 min-w-0 max-w-full overflow-hidden [&_.ProseMirror]:min-w-0 [&_.ProseMirror]:max-w-full [&_.ProseMirror]:[overflow-wrap:anywhere] [&_.ProseMirror]:[word-break:break-word]" />
         </div>
       </>
     );

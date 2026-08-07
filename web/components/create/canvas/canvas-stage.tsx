@@ -2,7 +2,7 @@
 
 import type { RefObject } from "react";
 
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import {
   type RichTextDocument,
   type TryActionKind,
@@ -14,6 +14,8 @@ import {
   type WorkflowPortSide,
 } from "@/lib/zhiying/workflow-model";
 import { NodeLocalComposer, isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
+import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 import { NodeQuickConnectPanel, type QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
 import { WorkflowNodeMenu } from "./workflow-node-menu";
 import { WorkflowNodeCard } from "./workflow-node-card";
@@ -32,6 +34,8 @@ export function CanvasStage({
   canvasGridSize,
   canvasDotRadius,
   displayedEdges,
+  referenceEdges,
+  projectId,
   nodeMap,
   selectedEdgeId,
   selectedNodeId,
@@ -72,10 +76,10 @@ export function CanvasStage({
   onComposerClose,
   onOpenTextEditor,
   onExpandTextEditor,
-  onOpenDetails,
   onPromptCommit,
-  onCreateOutput,
   onSwitchModel,
+  onRemoveComposerReference,
+  onComposerSubmission,
   onCloseMenu,
   onPickMenu,
   getNodeTitle,
@@ -93,6 +97,8 @@ export function CanvasStage({
   canvasGridSize: number;
   canvasDotRadius: number;
   displayedEdges: WorkflowEdge[];
+  referenceEdges: WorkflowEdge[];
+  projectId?: string;
   nodeMap: Map<WorkflowNodeId, WorkflowNode>;
   selectedEdgeId: WorkflowEdgeId | null;
   selectedNodeId: WorkflowNodeId | null;
@@ -133,10 +139,10 @@ export function CanvasStage({
   onComposerClose: () => void;
   onOpenTextEditor: (nodeId: WorkflowNodeId) => void;
   onExpandTextEditor: (nodeId: WorkflowNodeId) => void;
-  onOpenDetails: (nodeId: WorkflowNodeId) => void;
   onPromptCommit: (nodeId: WorkflowNodeId, prompt: string) => void;
-  onCreateOutput: (nodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) => void;
   onSwitchModel: (modelId: string) => void | Promise<void>;
+  onRemoveComposerReference: (edgeId: string) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
   onCloseMenu: () => void;
   onPickMenu: (kind: Parameters<typeof WorkflowNodeMenu>[0]["onPick"] extends (kind: infer K) => void ? K : never) => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
@@ -151,7 +157,7 @@ export function CanvasStage({
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
         {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={() => onSelectNode(node.id)} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
-        {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onOpenDetails={() => onOpenDetails(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onCreateOutput={(kind, prompt) => onCreateOutput(selectedNode.id, kind, prompt)} onSwitchModel={onSwitchModel} /> : null}
+        {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} /> : null}
         {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
       </div>
@@ -166,6 +172,6 @@ function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, Wo
   return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-sky-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="rgba(56,189,248,0.95)" /></svg>;
 }
 
-function ComposerAnchor({ node, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onOpenDetails, onPromptCommit, onCreateOutput, onSwitchModel }: { node: WorkflowNode; canvasZoom: number; models: ModelCatalogItem[]; currentModel: string; onClose: () => void; onOpenTextEditor: () => void; onExpandTextEditor: () => void; onOpenDetails: () => void; onPromptCommit: (prompt: string) => void; onCreateOutput: (kind: "image" | "video" | "audio", prompt: string) => void; onSwitchModel: (modelId: string) => void | Promise<void> }) {
-  return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onOpenDetails={onOpenDetails} onPromptCommit={onPromptCommit} onCreateOutput={onCreateOutput} onSwitchModel={onSwitchModel} /></div>;
+function ComposerAnchor({ node, projectId, references, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onPromptCommit, onSwitchModel, onRemoveReference, onSubmissionChange }: { node: WorkflowNode; projectId?: string; references: ComposerReferenceCard[]; canvasZoom: number; models: ModelCatalogItem[]; currentModel: string; onClose: () => void; onOpenTextEditor: () => void; onExpandTextEditor: () => void; onPromptCommit: (prompt: string) => void; onSwitchModel: (modelId: string) => void | Promise<void>; onRemoveReference: (edgeId: string) => void; onSubmissionChange: (submission: ComposerSubmission, prompt: string) => void }) {
+  return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} projectId={projectId} references={references} onRemoveReference={onRemoveReference} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onPromptCommit={onPromptCommit} onSwitchModel={onSwitchModel} onSubmissionChange={onSubmissionChange} /></div>;
 }

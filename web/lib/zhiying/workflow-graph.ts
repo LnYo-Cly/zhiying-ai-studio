@@ -96,6 +96,9 @@ export function connectWorkflowNodes(
   );
   if (existing) return { workflow, edgeId: existing.id };
 
+  const incoming = workflow.edges.filter((edge) => edge.target.nodeId === targetNodeId);
+  const referenceOrdinal = incoming.reduce((max, edge, index) => Math.max(max, edge.referenceOrdinal ?? index + 1), 0) + 1;
+
   const edge: WorkflowEdge = {
     id: createWorkflowId("edge") as WorkflowEdgeId,
     kind: edgeKind,
@@ -103,6 +106,7 @@ export function connectWorkflowNodes(
     target: { nodeId: targetNodeId, side: "input" },
     label: describeWorkflowEdgeKind(edgeKind),
     note: buildEdgeNote(source.kind, target.kind, edgeKind),
+    referenceOrdinal,
   };
   return { workflow: { ...workflow, updatedAt: new Date().toISOString(), edges: [...workflow.edges, edge] }, edgeId: edge.id };
 }
@@ -154,6 +158,7 @@ export function buildEdge(
   label: string,
   note: string,
   edgeId?: WorkflowEdgeId,
+  referenceOrdinal?: number,
 ): WorkflowEdge {
   return {
     id: edgeId ?? (createWorkflowId("edge") as WorkflowEdgeId),
@@ -162,6 +167,7 @@ export function buildEdge(
     target: { nodeId: targetNodeId, side: "input" },
     label,
     note,
+    referenceOrdinal,
   };
 }
 

@@ -28,14 +28,27 @@ export const VIDEO_RATIOS = ["Auto", "16:9", "4:3", "1:1", "3:4", "9:16", "21:9"
 export const VIDEO_QUALITIES = ["480p", "720p", "1080p", "4k"] as const;
 export const GEN_TYPES: { value: VideoGenerationType; label: string }[] = [
   { value: "text-to-video", label: "文生视频" },
-  { value: "first-frame", label: "首帧" },
-  { value: "last-frame", label: "尾帧" },
-  { value: "first-last-frame", label: "首尾帧" },
   { value: "image-to-video", label: "图生视频" },
+  { value: "first-frame", label: "首帧" },
+  { value: "first-last-frame", label: "首尾帧" },
+  { value: "multi-reference", label: "多图参考" },
 ];
 
+export function getComposerModels(models: ModelCatalogItem[], modality: WorkflowNode["kind"]) {
+  const enabled = models.filter((model) => model.enabled);
+  return enabled.filter((model) => modality === "text"
+    ? model.modality === "chat" || model.modality === "text"
+    : model.modality === modality);
+}
+
+export function getAvailableGenerationTypes(models: ModelCatalogItem[], currentModel: string) {
+  const supported = models.find((model) => model.id === currentModel)?.composerCapabilities?.supportedGenerationTypes;
+  return supported?.length ? GEN_TYPES.filter((type) => supported.includes(type.value as NonNullable<typeof supported>[number])) : GEN_TYPES;
+}
+
 export function isLocalComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
-  return node?.kind === "text" || node?.kind === "image" || node?.kind === "video" || node?.kind === "audio";
+  if (!node || node.status === "generating") return false;
+  return node.kind === "text" || node.kind === "image" || node.kind === "video" || node.kind === "audio";
 }
 
 export function getComposerPrompt(node: WorkflowNode) {

@@ -41,6 +41,7 @@ export function WorkflowEdgeLayer({
               strokeWidth={32}
               pointerEvents="stroke"
               data-workflow-edge={edge.id}
+              data-workflow-edge-path={edge.id}
               onClick={(event) => {
                 event.stopPropagation();
                 onSelectEdge(edge.id);
@@ -55,6 +56,7 @@ export function WorkflowEdgeLayer({
               strokeLinecap="round"
               strokeDasharray={hasFlow ? "6 4" : selected ? "9 8" : "0"}
               opacity={selected ? 1 : hasFlow ? 0.85 : 0.55}
+              data-workflow-edge-path={edge.id}
               style={hasFlow ? { animation: "edge-flow 1s linear infinite" } : undefined}
             />
           </g>

@@ -12,6 +12,7 @@ import {
   getWorkflowNode,
   getWorkflowVisibleNodes,
   getTextContentPlainText,
+  parseMarkdownToRichText,
   getWorkflowNodeTemplate,
   markTextEditOpened,
   migrateWorkflowCanvasLayout,
@@ -529,6 +530,24 @@ test("migrateWorkflowCanvasLayout collapses a 350x350 text node that has been ed
   const migrated = migrateWorkflowCanvasLayout(flagged);
   const node = migrated.nodes.find((n) => n.id === inserted.nodeId)!;
   assert.equal(node.box.height, 200);
+});
+
+test("legacy text placeholder is treated as empty and is never persisted by normalization", () => {
+  const document = createTextNodeContent({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "请编写内容，开始你的创作。" }] }],
+  });
+  assert.equal(document.body, "");
+  assert.equal(getTextContentPlainText(document), "");
+  assert.equal(getRichTextDocument(document).content?.[0]?.content, undefined);
+});
+
+test("Composer Markdown fallback preserves headings, lists, marks, and horizontal rules", () => {
+  const document = parseMarkdownToRichText("# 标题\n\n**重点**\n\n- 第一项\n- 第二项\n\n---");
+  assert.equal(document.content?.[0]?.type, "heading");
+  assert.equal(document.content?.[1]?.content?.[0]?.marks?.[0]?.type, "bold");
+  assert.equal(document.content?.[2]?.type, "bulletList");
+  assert.equal(document.content?.[3]?.type, "horizontalRule");
 });
 
 test("addWorkflowNode auto-numbers new text nodes 文本节点N and never reuses a non-max number", () => {
