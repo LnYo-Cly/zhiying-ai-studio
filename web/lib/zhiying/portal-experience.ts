@@ -1,0 +1,16 @@
+export type ShowcaseWorkType = "canvas" | "short-film" | "animation" | "advertising" | "other";
+export type PortalActionType = "route" | "project" | "skill" | "external";
+export type ProcessVisibility = "private" | "public" | "tips";
+export type PortalAction = { type: PortalActionType; ref: string };
+export type PortalAnnouncement = { id: string; label: string; body: string; action?: PortalAction; expiresAt?: string; dismissible: boolean };
+export type PortalEntryCampaignSlide = { id: string; title: string; description?: string; imageAssetId?: string; videoAssetId?: string; action?: PortalAction; sortOrder: number };
+export type PortalEntryCampaign = { id: string; title: string; description?: string; slides: PortalEntryCampaignSlide[]; dismissible: boolean; expiresAt?: string };
+export type ShowcaseBanner = { id: string; title: string; imageAssetId: string; action?: PortalAction; sortOrder: number; enabled: boolean };
+export type CreationSkill = { id: string; name: string; iconAssetId?: string; description?: string; category?: string; priceCredits?: number; available: boolean };
+export type ShowcaseCategory = { id: string; label: string; sortOrder: number };
+export type ShowcaseWorkCard = { id: string; projectId?: string; title: string; coverAssetId?: string; workType: ShowcaseWorkType; authorDisplayName: string; authorAvatarAssetId?: string; metrics: { views?: number; likes?: number; processCount?: number }; processAvailable: boolean; publishedAt?: string };
+export type RecentProject = { id: string; name: string; coverAssetId?: string; modelLabel?: string; updatedAt: string; status: "draft" | "active" | "archived" };
+export type CursorPage<T> = { items: T[]; nextCursor?: string; hasMore: boolean };
+export type PortalOverview = { schemaVersion: "1"; auth: { authenticated: boolean; loginRequired: boolean }; announcement?: PortalAnnouncement; entryCampaign?: PortalEntryCampaign; banners: ShowcaseBanner[]; skills: CreationSkill[]; categories: ShowcaseCategory[]; recentProjects: RecentProject[]; works: CursorPage<ShowcaseWorkCard>; composer: { enabled: boolean; placeholder: string; maxLength: number } };
+export type PublishWorkRequest = { schemaVersion: "1"; projectId: string; workType: ShowcaseWorkType; title: string; description?: string; videoAssetId: string; coverAssetId: string; processVisibility: ProcessVisibility; tipMinimumCredits?: number; clientRequestId: string };
+export type PublishWorkResponse = { publicationId: string; status: "queued" | "reviewing" | "published" | "rejected"; workId?: string; error?: { code: string; message: string } };

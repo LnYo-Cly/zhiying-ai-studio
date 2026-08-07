@@ -25,10 +25,12 @@ export const durationOptions = [
 
 export type MenuKey = "model" | "ratio" | "duration" | null;
 
-export function buildCanvasHref(input: { prompt: string; model: string; ratio: string; duration: string }) {
+export function buildCanvasHref(input: { prompt: string; model: string; ratio: string; duration: string; projectId?: string; sessionId?: string }) {
   const query = new URLSearchParams();
   const trimmed = input.prompt.trim();
   if (trimmed) query.set("prompt", trimmed);
+  if (input.projectId) query.set("projectId", input.projectId);
+  if (input.sessionId) query.set("sessionId", input.sessionId);
   if (input.model && input.model !== "auto") query.set("model", input.model);
   if (input.ratio && input.ratio !== "9:16") query.set("ratio", input.ratio);
   if (input.duration && input.duration !== "auto") query.set("duration", input.duration);
