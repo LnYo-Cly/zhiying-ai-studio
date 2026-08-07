@@ -64,7 +64,7 @@ GET http://localhost:8080/actuator/health/readiness
 GET http://localhost:8080/actuator/metrics
 ```
 
-G0 运维开关默认由环境变量提供，并可由 `zy_feature_flags` 表覆盖：`registration.enabled` / `auth.login.enabled` / `asset.write.enabled` / `generation.api.enabled`。应急步骤见 `backend/RUNBOOK.md`。
+G0 运维开关默认由环境变量提供，并可由 `operations_feature_flag` 表覆盖：`registration.enabled` / `auth.login.enabled` / `asset.write.enabled` / `generation.api.enabled`。应急步骤见 `backend/RUNBOOK.md`。
 
 启用最终本地 ai4j 版本：
 

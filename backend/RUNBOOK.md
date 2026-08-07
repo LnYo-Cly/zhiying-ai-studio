@@ -2,7 +2,7 @@
 
 ## 灰度 / Kill switch
 
-配置默认值走环境变量；数据库 `zy_feature_flags` 有同名 key 时覆盖配置。
+配置默认值走环境变量；数据库 `operations_feature_flag` 有同名 key 时覆盖配置。
 
 | key | 默认环境变量 | 关闭效果 |
 | --- | --- | --- |
@@ -14,7 +14,7 @@
 DB 覆盖示例：
 
 ```sql
-insert into zy_feature_flags(key, enabled, scope, updated_by, created_at, updated_at)
+insert into operations_feature_flag(key, enabled, scope, updated_by, created_at, updated_at)
 values ('asset.write.enabled', false, '{}'::jsonb, 'runbook', now(), now())
 on conflict (key) do update
 set enabled = excluded.enabled,
@@ -30,7 +30,7 @@ set enabled = excluded.enabled,
 - Storage：health 中 `storage` 组件应为 UP；DOWN 时写入会失败或返回 `storage_unavailable`。
 - Metrics：`GET /actuator/metrics`，重点看 `zhiying.audit.events`、HTTP server request 指标、JDBC/Hikari、Redis。
 - Logs：每个 HTTP 响应和错误包络都有 `X-Request-Id` / `requestId`；日志 level pattern 包含 `requestId`。
-- Audit：查 `zy_audit_logs`，重点 action：`auth.register`、`auth.login`、`auth.refresh`、`auth.logout`、`asset.create`、`asset.update`、`asset.upload`、`asset.delete`、`generation.create`。
+- Audit：查 `operations_audit_log`，重点 action：`auth.register`、`auth.login`、`auth.refresh`、`auth.logout`、`asset.create`、`asset.update`、`asset.upload`、`asset.delete`、`generation.create`。
 
 不要在日志、审计 metadata 或 HA progress 中记录 password、access token、refresh token、SMTP/API key、私有素材正文。
 

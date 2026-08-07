@@ -27,6 +27,7 @@ C:\Users\1\.codex\skills\xfg-ddd-skills\SKILL.md
 6. API DTO 使用 `RequestDTO` / `ResponseDTO` 后缀；Case 使用 `I{Xxx}Case` / `{Xxx}CaseImpl`。
 7. Java 文件 500 行以内为目标；501–600 行必须登记原因；超过 600 行禁止合并。
 8. 跨上下文只能通过公开 API、Case、Domain Port 或领域事件通信，不得直接访问其他上下文的 Mapper、PO 或 Infrastructure 实现。
+9. 数据库表名使用单数 `snake_case` 的 `{bounded_context}_{entity}`，例如 `ai_provider`、`billing_credit_account`；禁止使用 `zy_` 等产品缩写前缀，也禁止使用无法表达所属领域的通用名。
 
 ## 最小验证
 

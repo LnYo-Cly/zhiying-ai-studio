@@ -70,7 +70,7 @@ zhiying:
       interval-ms: ${ZY_GEN_POLL_INTERVAL_MS:5000}
       batch-size: ${ZY_GEN_POLL_BATCH_SIZE:10}
       max-age-minutes: ${ZY_GEN_POLL_MAX_AGE_MINUTES:30}
-    # YAML is a local/bootstrap fallback. Runtime resolves encrypted zy_provider rows first,
+    # YAML is a local/bootstrap fallback. Runtime resolves encrypted ai_provider rows first,
     # so provider changes do not require a release. A provider with any blank field is unconfigured.
     providers:
       seedance:
