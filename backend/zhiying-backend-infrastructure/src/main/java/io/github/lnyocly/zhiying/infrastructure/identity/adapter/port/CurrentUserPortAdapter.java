@@ -7,4 +7,7 @@ import org.springframework.stereotype.Component;
 @Component
 public class CurrentUserPortAdapter implements CurrentUserPort {
     public String userId() { return StpUtil.getLoginIdAsString(); }
+
+    @Override
+    public boolean authenticated() { return StpUtil.isLogin(); }
 }
