@@ -50,29 +50,48 @@ public class ProviderCaseImpl implements IProviderCase {
         return listAll().stream()
                 .map(provider -> new ProviderResponseDTO(
                         provider.getId(),
+                        provider.getPlatformCode(),
                         provider.getDisplayName(),
                         provider.getBaseUrl(),
                         provider.getApiKeyCipher() != null && !provider.getApiKeyCipher().isBlank(),
+                        provider.getCredentialCount(),
                         provider.isEnabled(),
                         provider.getSortOrder()))
                 .toList();
     }
 
-    public void save(String id, String displayName, String baseUrl, String apiKey,
-                     boolean enabled, int sortOrder) {
+    public void save(String id, String platformCode, String displayName, String baseUrl, String apiKey,
+                     String credentialName, String credentialPurpose, boolean enabled, int sortOrder) {
         if (id == null || id.isBlank() || displayName == null || displayName.isBlank()) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "Provider ID 和显示名称不能为空", false);
         }
+        String normalizedPlatform = platformCode == null || platformCode.isBlank()
+                ? "openai" : platformCode.trim().toLowerCase(java.util.Locale.ROOT);
+        String normalizedCredential = credentialName == null || credentialName.isBlank()
+                ? "default" : credentialName.trim();
+        String normalizedPurpose = credentialPurpose == null || credentialPurpose.isBlank()
+                ? "general" : credentialPurpose.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!List.of("general", "text", "image", "video", "audio").contains(normalizedPurpose)) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "invalid_request", "credentialPurpose 不受支持", false);
+        }
         ProviderEntity existing = providers.findById(id);
-        String cipher = apiKey == null || apiKey.isBlank()
-                ? existing == null ? null : existing.getApiKeyCipher()
-                : crypto.encrypt(apiKey);
-        if (cipher == null || cipher.isBlank()) {
+        String cipher = apiKey == null || apiKey.isBlank() ? null : crypto.encrypt(apiKey);
+        if (cipher == null && (existing == null || existing.getApiKeyCipher() == null || existing.getApiKeyCipher().isBlank())) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "provider_api_key_required", "新 Provider 必须提供 API Key", false);
         }
-        providers.upsert(id, displayName, baseUrl, cipher, enabled, sortOrder, Instant.now());
+        Instant now = Instant.now();
+        providers.upsert(id, normalizedPlatform, displayName, baseUrl, enabled, sortOrder, now);
+        if (cipher != null) {
+            providers.upsertCredential(id, normalizedCredential, normalizedPurpose, cipher, enabled, sortOrder, now);
+        }
         invalidateCache();
-        log.info("provider {} saved (enabled={})", id, enabled);
+        log.info("provider instance {} saved (platform={}, enabled={})", id, normalizedPlatform, enabled);
+    }
+
+    /** Compatibility overload for existing admin/bootstrap callers. */
+    public void save(String id, String displayName, String baseUrl, String apiKey,
+                     boolean enabled, int sortOrder) {
+        save(id, "openai", displayName, baseUrl, apiKey, "default", "general", enabled, sortOrder);
     }
 
     public boolean delete(String id) {

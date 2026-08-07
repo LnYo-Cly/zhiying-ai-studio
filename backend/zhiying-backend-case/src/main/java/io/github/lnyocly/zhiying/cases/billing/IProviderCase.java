@@ -7,7 +7,8 @@ import java.util.List;
 public interface IProviderCase {
     List<ProviderResponseDTO> listAllResponses();
 
-    void save(String id, String displayName, String baseUrl, String apiKey, boolean enabled, int sortOrder);
+    void save(String id, String platformCode, String displayName, String baseUrl, String apiKey,
+              String credentialName, String credentialPurpose, boolean enabled, int sortOrder);
 
     boolean delete(String id);
 

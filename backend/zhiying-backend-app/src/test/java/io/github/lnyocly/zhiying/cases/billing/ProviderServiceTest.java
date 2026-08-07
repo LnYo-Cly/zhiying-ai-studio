@@ -29,14 +29,17 @@ class ProviderServiceTest {
         when(mapper.findById("chatfire")).thenReturn(existing);
 
         new ProviderCaseImpl(mapper, crypto).save(
-                "chatfire", "Chatfire", "https://provider.example/v1", "", true, 0
+                "chatfire", "openai", "Chatfire", "https://provider.example/v1", "",
+                "default", "text", true, 0
         );
 
         verify(crypto, never()).encrypt(anyString());
         verify(mapper).upsert(
-                eq("chatfire"), eq("Chatfire"), eq("https://provider.example/v1"),
-                eq("existing-cipher"), eq(true), eq(0), any()
+                eq("chatfire"), eq("openai"), eq("Chatfire"), eq("https://provider.example/v1"),
+                eq(true), eq(0), any()
         );
+        verify(mapper, never()).upsertCredential(anyString(), anyString(), anyString(), anyString(),
+                eq(true), eq(0), any());
     }
 
     @Test
@@ -45,7 +48,8 @@ class ProviderServiceTest {
         ProviderSecretCipher crypto = mock(ProviderSecretCipher.class);
 
         ApiProblem problem = assertThrows(ApiProblem.class, () -> new ProviderCaseImpl(mapper, crypto).save(
-                "new-provider", "New Provider", "https://provider.example/v1", "", true, 0
+                "new-provider", "openai", "New Provider", "https://provider.example/v1", "",
+                "default", "general", true, 0
         ));
 
         assertEquals("provider_api_key_required", problem.code());
@@ -61,13 +65,18 @@ class ProviderServiceTest {
         when(crypto.encrypt("replacement")).thenReturn("replacement-cipher");
 
         new ProviderCaseImpl(mapper, crypto).save(
-                "chatfire", "Chatfire", "https://provider.example/v1", "replacement", true, 1
+                "chatfire", "openai", "Chatfire", "https://provider.example/v1", "replacement",
+                "text-primary", "text", true, 1
         );
 
         verify(crypto).encrypt("replacement");
         verify(mapper).upsert(
-                eq("chatfire"), eq("Chatfire"), eq("https://provider.example/v1"),
-                eq("replacement-cipher"), eq(true), eq(1), any()
+                eq("chatfire"), eq("openai"), eq("Chatfire"), eq("https://provider.example/v1"),
+                eq(true), eq(1), any()
+        );
+        verify(mapper).upsertCredential(
+                eq("chatfire"), eq("text-primary"), eq("text"), eq("replacement-cipher"),
+                eq(true), eq(1), any()
         );
     }
 }

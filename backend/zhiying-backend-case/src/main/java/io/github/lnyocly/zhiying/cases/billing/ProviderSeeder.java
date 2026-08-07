@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Seeds zy_provider from environment variables on first boot (when the table is empty).
+ * Seeds ai_provider from environment variables on first boot (when the table is empty).
  * After that, providers are managed via the admin API — env vars are only the bootstrap path.
  *
  * <p>The keys read here mirror the names in application.yml and .env.example, so no new config
@@ -60,16 +60,33 @@ public class ProviderSeeder implements CommandLineRunner {
             String baseUrl = env.getProperty(entry.getValue()[1], "");
             String apiKey = env.getProperty(entry.getValue()[2], "");
 
+            if ("openai".equals(id)) {
+                baseUrl = firstNonBlank(baseUrl, env.getProperty("SPEC_AI_BASE_URL", ""));
+                apiKey = firstNonBlank(apiKey, env.getProperty("SPEC_AI_API_KEY", ""));
+            }
+
             if (baseUrl.isBlank() || apiKey.isBlank()) {
                 log.info("provider seeder: skipping {} (missing {} or {})", id, entry.getValue()[1], entry.getValue()[2]);
                 continue;
             }
-            providerService.save(id, displayName, baseUrl, apiKey, true, order++);
+            providerService.save(id, platformCode(id),
+                    displayName, baseUrl, apiKey, "default", "general", true, order++);
             seeded++;
         }
         if (seeded > 0) {
             log.info("provider seeder: seeded {} provider(s) from env", seeded);
             providerService.invalidateCache();
         }
+    }
+
+    private static String firstNonBlank(String primary, String fallback) {
+        return primary != null && !primary.isBlank() ? primary : fallback;
+    }
+
+    private static String platformCode(String providerId) {
+        return switch (providerId) {
+            case "openai", "chatfire", "happyapi", "happyapi-image" -> "openai";
+            default -> providerId;
+        };
     }
 }

@@ -28,7 +28,20 @@ public class ProviderResolverAdapter implements ProviderResolver {
             return null;
         }
         try {
-            return new ResolvedProvider(provider.getId(), provider.getBaseUrl(),
+            return new ResolvedProvider(provider.getId(), provider.getPlatformCode(), provider.getBaseUrl(),
+                    secretCipher.decrypt(provider.getApiKeyCipher()));
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    @Override
+    public ResolvedProvider resolveFor(String modelId, String modality, String operation) {
+        if (modelId == null || modality == null || operation == null) return null;
+        ProviderPO provider = providerDao.findRoute(modelId, modality, operation);
+        if (provider == null || !provider.isEnabled()) return null;
+        try {
+            return new ResolvedProvider(provider.getId(), provider.getPlatformCode(), provider.getBaseUrl(),
                     secretCipher.decrypt(provider.getApiKeyCipher()));
         } catch (RuntimeException ignored) {
             return null;

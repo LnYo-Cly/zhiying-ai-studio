@@ -5,7 +5,15 @@ public interface ProviderResolver {
 
     ResolvedProvider resolve(String providerId);
 
-    record ResolvedProvider(String id, String baseUrl, String apiKey) {
+    default ResolvedProvider resolveFor(String modelId, String modality, String operation) {
+        return null;
+    }
+
+    record ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey) {
+        public ResolvedProvider(String id, String baseUrl, String apiKey) {
+            this(id, "openai", baseUrl, apiKey);
+        }
+
         public boolean usable() {
             return baseUrl != null && !baseUrl.isBlank()
                     && apiKey != null && !apiKey.isBlank();
