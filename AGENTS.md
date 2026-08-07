@@ -32,7 +32,8 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 - `web/app/**` 页面、`web/lib/**` 领域模型/普通业务库不得超过 500 行；测试文件不得超过 800 行。
 - 规模检查跳过空行、纯注释行，并排除 `web/public/**`、`.next/**`、覆盖率/生成资产。
 - 超过阈值必须拆分为单一职责模块；临时例外只能登记在 `web/source-size-exceptions.json`，并包含路径、阈值、可信理由、责任人、过期日期。
-- 新增前端源码文件、组件、Hook 和目录不得使用 `xyq` 前缀或同义旧产品缩写；使用当前领域名称（如 `home-page`、`canvas-workspace`）。历史文档和 legacy 证据可保留原始名称，但不得在新代码或新文档中复制。
+- 新增前端源码文件、组件、Hook 和目录不得使用 `xyq` 前缀或同义旧产品缩写；使用当前领域名称（如 `portal-page`、`showcase-work-feed`、`canvas-workspace`）。历史文档和 legacy 证据可保留原始名称，但不得在新代码或新文档中复制。
+- 页面位置不是业务领域：不得把 `home`/`Home` 作为新组件、DTO、用例、领域类型或 API 资源的前缀。根路由 `/` 可以承载入口聚合，但能力应按 `portal`、`showcase`、`workspace`、`studio`、`publication` 等实际职责命名。
 - `npm run lint --prefix web` 是前端提交前硬门槛；不得用长期例外替代拆分。
 
 ## 任务阅读矩阵
