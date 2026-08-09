@@ -217,7 +217,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                         now.plusSeconds(120), now)
                 .orElse(null);
         if (claimed == null) {
-            return completeFailure(reserved, "submission_claim_failed", "生成任务无法进入运行状态，已退还积分。");
+            return payloads.submission(submissions.findById(reserved.submissionId(), userId).orElse(reserved));
         }
         return processSubmission(claimed, draft, model, quote);
     }

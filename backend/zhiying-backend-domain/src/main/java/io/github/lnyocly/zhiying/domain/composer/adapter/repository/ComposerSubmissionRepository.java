@@ -28,5 +28,6 @@ public interface ComposerSubmissionRepository {
 
     default int reclaimExpired(Instant now) { return 0; }
 
+    /** Reserved for a provider with a verifiable idempotency boundary; current worker is fail-closed. */
     default int requeue(String submissionId, Instant nextAttemptAt, Instant now) { return 0; }
 }

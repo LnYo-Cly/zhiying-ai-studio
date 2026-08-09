@@ -57,6 +57,7 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
         if (candidate == null || dao.claim(submissionId, leaseOwner, leaseUntil, now) != 1) {
             return Optional.empty();
         }
+        // The pre-claim attempt is the dispatch fence: a reclaimed attempt must fail closed.
         return Optional.of(toDomain(candidate));
     }
 
