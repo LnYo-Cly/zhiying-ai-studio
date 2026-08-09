@@ -64,6 +64,14 @@ final class ComposerDraftMapper {
         return draft;
     }
 
+    ComposerDraft mapJson(String json) {
+        try {
+            return map(objectMapper.readValue(json, ComposerDraftRequestDTO.class));
+        } catch (Exception exception) {
+            throw invalid("持久化 Composer 草稿无法恢复。");
+        }
+    }
+
     String fingerprint(ComposerDraft draft) {
         try {
             ObjectNode node = objectMapper.valueToTree(draft);

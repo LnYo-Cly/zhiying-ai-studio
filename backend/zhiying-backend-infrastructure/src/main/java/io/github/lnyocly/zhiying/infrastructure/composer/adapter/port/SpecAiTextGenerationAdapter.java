@@ -33,6 +33,7 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
     private final String fallbackBaseUrl;
     private final String fallbackApiKey;
     private final String defaultModel;
+    private final boolean bootstrapFallbackEnabled;
 
     @Autowired
     public SpecAiTextGenerationAdapter(
@@ -41,9 +42,11 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
             @Value("${SPEC_AI_BASE_URL:}") String baseUrl,
             @Value("${SPEC_AI_API_KEY:}") String apiKey,
             @Value("${SPEC_AI_TEXT_MODEL:gpt-5.6-luna}") String defaultModel,
-            @Value("${SPEC_AI_TIMEOUT_SECONDS:45}") long timeoutSeconds
+            @Value("${SPEC_AI_TIMEOUT_SECONDS:45}") long timeoutSeconds,
+            @Value("${SPEC_AI_BOOTSTRAP_FALLBACK:false}") boolean bootstrapFallbackEnabled
     ) {
-        this(openAiChatService(timeoutSeconds), providerResolver, providerId, baseUrl, apiKey, defaultModel);
+        this(openAiChatService(timeoutSeconds), providerResolver, providerId, baseUrl, apiKey, defaultModel,
+                bootstrapFallbackEnabled);
     }
 
     SpecAiTextGenerationAdapter(
@@ -54,12 +57,25 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
             String apiKey,
             String defaultModel
     ) {
+        this(chatService, providerResolver, providerId, baseUrl, apiKey, defaultModel, false);
+    }
+
+    SpecAiTextGenerationAdapter(
+            IChatService chatService,
+            ProviderResolver providerResolver,
+            String providerId,
+            String baseUrl,
+            String apiKey,
+            String defaultModel,
+            boolean bootstrapFallbackEnabled
+    ) {
         this.chatService = chatService;
         this.providerResolver = providerResolver;
         this.providerId = trim(providerId).isEmpty() ? "openai" : trim(providerId);
         this.fallbackBaseUrl = trim(baseUrl);
         this.fallbackApiKey = trim(apiKey);
         this.defaultModel = trim(defaultModel).isEmpty() ? "gpt-5.6-luna" : trim(defaultModel);
+        this.bootstrapFallbackEnabled = bootstrapFallbackEnabled;
     }
 
     static IChatService openAiChatService(long timeoutSeconds) {
@@ -86,7 +102,12 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
 
     @Override
     public boolean isConfigured() {
-        return resolveProvider() != null;
+        return isConfigured(defaultModel, "generate");
+    }
+
+    @Override
+    public boolean isConfigured(String modelId, String operation) {
+        return resolveProvider(blankTo(modelId, defaultModel), blankTo(operation, "generate")) != null;
     }
 
     @Override
@@ -102,12 +123,11 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
     @Override
     public ChatResult chat(String modelId, String userText, List<Map<String, String>> history,
                            String operation) throws Exception {
-        if (!isConfigured()) {
-            throw new ProviderException("model_unavailable", "文本生成服务未配置。", false);
-        }
-
         String selectedModel = blankTo(modelId, defaultModel);
         ProviderCredentials credentials = resolveProvider(selectedModel, operation);
+        if (credentials == null) {
+            throw new ProviderException("model_unavailable", "所选文本模型没有可用的数据库路由。", false);
+        }
         ChatCompletion completion = ChatCompletion.builder()
                 .model(selectedModel)
                 .messages(messages(history, userText))
@@ -152,35 +172,16 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
 
     private ProviderCredentials resolveProvider(String modelId, String operation) {
         if (providerResolver != null) {
-            try {
-                ProviderResolver.ResolvedProvider routed = providerResolver.resolveFor(modelId, "text",
-                        operation == null || operation.isBlank() ? "generate" : operation);
-                if (routed != null && routed.usable() && "openai".equalsIgnoreCase(routed.platformCode())) {
-                    return new ProviderCredentials(routed.id(), normalizeBaseUrl(routed.baseUrl()), routed.apiKey());
-                }
-            } catch (RuntimeException ignored) {
-                // Keep the configured provider fallback available during bootstrap.
-            }
-            for (String candidate : providerCandidates()) {
-                try {
-                    ProviderResolver.ResolvedProvider resolved = providerResolver.resolve(candidate);
-                    if (resolved != null && resolved.usable()) {
-                        return new ProviderCredentials(resolved.id(), normalizeBaseUrl(resolved.baseUrl()), resolved.apiKey());
-                    }
-                } catch (RuntimeException ignored) {
-                    // The environment fallback keeps bootstrap/dev startup usable when DB is unavailable.
-                }
+            ProviderResolver.ResolvedProvider routed = providerResolver.resolveFor(modelId, "text",
+                    operation == null || operation.isBlank() ? "generate" : operation, "text");
+            if (routed != null && routed.usable() && "openai".equalsIgnoreCase(routed.platformCode())) {
+                return new ProviderCredentials(routed.id(), normalizeBaseUrl(routed.baseUrl()), routed.apiKey());
             }
         }
-        if (!fallbackBaseUrl.isBlank() && !fallbackApiKey.isBlank()) {
+        if (bootstrapFallbackEnabled && !fallbackBaseUrl.isBlank() && !fallbackApiKey.isBlank()) {
             return new ProviderCredentials(providerId, normalizeBaseUrl(fallbackBaseUrl), fallbackApiKey);
         }
         return null;
-    }
-
-    private List<String> providerCandidates() {
-        if ("openai".equalsIgnoreCase(providerId)) return List.of(providerId, "specai");
-        return List.of(providerId);
     }
 
     private static ProviderException mapHttpError(int status) {

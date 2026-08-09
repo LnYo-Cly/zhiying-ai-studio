@@ -91,9 +91,20 @@ class SpecAiTextGenerationAdapterTest {
     }
 
     private static ProviderResolver providerResolver() {
-        return providerId -> "openai".equals(providerId)
-                ? new ProviderResolver.ResolvedProvider("openai", "https://db.example/", "db-secret")
-                : null;
+        return new ProviderResolver() {
+            @Override
+            public ResolvedProvider resolve(String providerId) {
+                return null;
+            }
+
+            @Override
+            public ResolvedProvider resolveFor(String modelId, String modality, String operation,
+                                               String credentialPurpose) {
+                return "gpt-5.6-sol".equals(modelId) && "text".equals(modality)
+                        ? new ResolvedProvider("openai", "https://db.example/", "db-secret")
+                        : null;
+            }
+        };
     }
 
     private static ChatCompletionResponse response(String text, long inputTokens, long outputTokens) {

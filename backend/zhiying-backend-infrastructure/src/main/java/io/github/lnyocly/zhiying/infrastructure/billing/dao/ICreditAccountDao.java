@@ -13,6 +13,10 @@ public interface ICreditAccountDao {
             "from billing_credit_account where user_id = #{userId}")
     CreditAccountPO findById(@Param("userId") String userId);
 
+    @Select("select user_id as \"userId\", balance, frozen, updated_at as \"updatedAt\" " +
+            "from billing_credit_account where user_id = #{userId} for update")
+    CreditAccountPO findByIdForUpdate(@Param("userId") String userId);
+
     @Insert("insert into billing_credit_account (user_id, balance, frozen, updated_at) " +
             "values (#{userId}, #{balance}, #{frozen}, #{now}) " +
             "on conflict (user_id) do update set " +

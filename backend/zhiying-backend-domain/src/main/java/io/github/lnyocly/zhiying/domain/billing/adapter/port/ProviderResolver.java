@@ -6,6 +6,15 @@ public interface ProviderResolver {
     ResolvedProvider resolve(String providerId);
 
     default ResolvedProvider resolveFor(String modelId, String modality, String operation) {
+        return resolveFor(modelId, modality, operation, modality);
+    }
+
+    default ResolvedProvider resolveFor(
+            String modelId,
+            String modality,
+            String operation,
+            String credentialPurpose
+    ) {
         return null;
     }
 

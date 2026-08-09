@@ -80,8 +80,7 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
-    void asyncSubmitReturnsQueuedBeforeProviderCompletes() throws Exception {
-        provider.gate = new CountDownLatch(1);
+    void asyncSubmitIsCompletedByDurableWorkerTick() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, json, 300, true);
@@ -92,19 +91,25 @@ class ComposerGenerationCaseTest {
 
         assertEquals("queued", queued.status());
         assertEquals(0, queued.progress());
-        provider.gate.countDown();
-        ComposerSubmissionResponseDTO completed = awaitSubmission(queued.submissionId());
+        new ComposerSubmissionWorker(submissions, service).tick();
+        ComposerSubmissionResponseDTO completed = service.get(queued.submissionId());
         assertEquals("succeeded", completed.status());
         assertEquals(100, completed.progress());
     }
 
-    private ComposerSubmissionResponseDTO awaitSubmission(String submissionId) throws InterruptedException {
-        for (int attempt = 0; attempt < 40; attempt++) {
-            ComposerSubmissionResponseDTO value = service.get(submissionId);
-            if ("succeeded".equals(value.status()) || "failed".equals(value.status())) return value;
-            Thread.sleep(10);
-        }
-        return service.get(submissionId);
+    @Test
+    void retryableProviderFailureReturnsSubmissionToQueue() {
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, json, 300, true);
+        provider.failure = new TextGenerationPort.ProviderException("provider_timeout", "timeout", true);
+        ComposerDraftRequestDTO draft = draft("重试", "retry-request", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+
+        ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+        new ComposerSubmissionWorker(submissions, service).tick();
+
+        assertEquals("queued", service.get(queued.submissionId()).status());
     }
 
     @Test
@@ -166,6 +171,32 @@ class ComposerGenerationCaseTest {
         assertEquals(100, accounts.balance);
         assertEquals(0, accounts.frozen);
         assertEquals(1, ledger.countByRef("composer_refund", result.submissionId()));
+    }
+
+    @Test
+    void invalidPersistedSubmissionIsTerminalAndRefunded() {
+        accounts.balance = 99;
+        accounts.frozen = 1;
+        ComposerSubmission persisted = new ComposerSubmission(
+                "sub-corrupt", "user-1", "corrupt-request", "missing-quote", "fingerprint", "not-json",
+                "running", "text", null, 1, 10, "{}", null, null, Instant.now(), Instant.now());
+        submissions.values.put(persisted.submissionId(), persisted);
+        LedgerEntryEntity freeze = new LedgerEntryEntity();
+        freeze.setId("ledger-corrupt-freeze");
+        freeze.setUserId("user-1");
+        freeze.setType("freeze");
+        freeze.setAmount(-1);
+        freeze.setRefType("composer_freeze");
+        freeze.setRefId("sub-corrupt");
+        ledger.insert(freeze);
+
+        service.processClaimed(persisted);
+
+        ComposerSubmission failed = submissions.values.get(persisted.submissionId());
+        assertEquals("failed", failed.status());
+        assertEquals("invalid_draft", failed.errorCode());
+        assertEquals(100, accounts.balance);
+        assertEquals(0, accounts.frozen);
     }
 
     @Test
@@ -294,10 +325,18 @@ class ComposerGenerationCaseTest {
 
     private static final class FakeLedger implements CreditLedgerRepository {
         private final Map<String, String> refs = new HashMap<>();
-        public int insert(LedgerEntryEntity entry) { refs.put(entry.getRefType() + ":" + entry.getRefId(), entry.getId()); return 1; }
+        private final Map<String, LedgerEntryEntity> values = new HashMap<>();
+        public int insert(LedgerEntryEntity entry) {
+            String key = entry.getRefType() + ":" + entry.getRefId();
+            refs.put(key, entry.getId());
+            values.put(entry.getType() + ":" + key, entry);
+            return 1;
+        }
         public List<LedgerEntryEntity> listByUser(String userId, int limit) { return List.of(); }
         public int countByRef(String refType, String refId) { return refs.containsKey(refType + ":" + refId) ? 1 : 0; }
-        public LedgerEntryEntity findByRef(String type, String refType, String refId) { return null; }
+        public LedgerEntryEntity findByRef(String type, String refType, String refId) {
+            return values.get(type + ":" + refType + ":" + refId);
+        }
     }
 
     private static final class FakeSubscriptions implements SubscriptionRepository {
@@ -335,6 +374,39 @@ class ComposerGenerationCaseTest {
             if (values.values().stream().anyMatch(s -> s.userId().equals(value.userId()) && s.clientRequestId().equals(value.clientRequestId()))) return false;
             values.put(value.submissionId(), value); return true;
         }
-        public void update(ComposerSubmission value) { values.put(value.submissionId(), value); }
+        public int update(ComposerSubmission value) { values.put(value.submissionId(), value); return 1; }
+
+        public List<ComposerSubmission> findRunnable(Instant now, int limit) {
+            return values.values().stream()
+                    .filter(value -> "queued".equals(value.status()) || "running".equals(value.status()))
+                    .limit(Math.max(1, limit))
+                    .toList();
+        }
+
+        public Optional<ComposerSubmission> claim(String id, String leaseOwner, Instant leaseUntil, Instant now) {
+            ComposerSubmission value = values.get(id);
+            if (value == null || ("running".equals(value.status()) && value.updatedAt().isAfter(now))) {
+                return Optional.empty();
+            }
+            ComposerSubmission running = new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(),
+                    value.quoteId(), value.draftFingerprint(), value.draftJson(), "running", value.modality(),
+                    value.taskId(), value.reservedCredits(), value.progress(), value.resultJson(), value.errorCode(),
+                    value.errorMessage(), value.createdAt(), now);
+            values.put(id, running);
+            return Optional.of(running);
+        }
+
+        public int reclaimExpired(Instant now) { return 0; }
+
+        public int requeue(String id, Instant nextAttemptAt, Instant now) {
+            ComposerSubmission value = values.get(id);
+            if (value == null) return 0;
+            ComposerSubmission queued = new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(),
+                    value.quoteId(), value.draftFingerprint(), value.draftJson(), "queued", value.modality(),
+                    value.taskId(), value.reservedCredits(), 1, value.resultJson(), value.errorCode(),
+                    value.errorMessage(), value.createdAt(), now);
+            values.put(id, queued);
+            return 1;
+        }
     }
 }

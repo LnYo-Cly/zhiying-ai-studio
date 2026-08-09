@@ -6,6 +6,8 @@ import io.github.lnyocly.zhiying.infrastructure.composer.dao.IComposerSubmission
 import io.github.lnyocly.zhiying.infrastructure.composer.dao.po.ComposerSubmissionPO;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -33,8 +35,34 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     }
 
     @Override
-    public void update(ComposerSubmission submission) {
-        dao.update(toPo(submission));
+    public int update(ComposerSubmission submission) {
+        return dao.update(toPo(submission));
+    }
+
+    @Override
+    public List<ComposerSubmission> findRunnable(Instant now, int limit) {
+        return dao.findRunnable(now, Math.max(1, Math.min(limit, 100))).stream()
+                .map(ComposerSubmissionRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    public Optional<ComposerSubmission> claim(String submissionId, String leaseOwner,
+                                              Instant leaseUntil, Instant now) {
+        ComposerSubmissionPO candidate = dao.findByIdForWorker(submissionId);
+        if (candidate == null || dao.claim(submissionId, leaseOwner, leaseUntil, now) != 1) {
+            return Optional.empty();
+        }
+        return Optional.of(toDomain(candidate));
+    }
+
+    @Override
+    public int reclaimExpired(Instant now) {
+        return dao.reclaimExpired(now);
+    }
+
+    @Override
+    public int requeue(String submissionId, Instant nextAttemptAt, Instant now) {
+        return dao.requeue(submissionId, nextAttemptAt, now);
     }
 
     private static ComposerSubmission toDomain(ComposerSubmissionPO po) {

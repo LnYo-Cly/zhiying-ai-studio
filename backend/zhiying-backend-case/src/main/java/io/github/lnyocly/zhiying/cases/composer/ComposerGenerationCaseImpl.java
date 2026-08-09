@@ -6,6 +6,7 @@ import io.github.lnyocly.zhiying.api.composer.dto.ComposerDraftRequestDTO;
 import io.github.lnyocly.zhiying.api.composer.dto.ComposerQuoteResponseDTO;
 import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionRequestDTO;
 import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionResponseDTO;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.error.ComposerProblem;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
@@ -23,8 +24,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
@@ -32,7 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 
 @Service
 public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
@@ -46,6 +47,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     private final ComposerDraftMapper drafts;
     private final ComposerModelPolicy models;
     private final ComposerPayloadMapper payloads;
+    private final TransactionTemplate terminalTransactions;
     private final long quoteTtlSeconds;
     private final boolean asyncEnabled;
 
@@ -60,6 +62,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             ModelCatalogRepository modelCatalog,
             @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
             ObjectMapper objectMapper,
+            PlatformTransactionManager transactionManager,
             @Value("${zhiying.composer.quote-ttl-seconds:300}") long quoteTtlSeconds,
             @Value("${zhiying.composer.async:true}") boolean asyncEnabled
     ) {
@@ -73,6 +76,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         this.drafts = new ComposerDraftMapper(objectMapper);
         this.models = new ComposerModelPolicy(modelCatalog, textProvider, objectMapper);
         this.payloads = new ComposerPayloadMapper(objectMapper);
+        this.terminalTransactions = transactionManager == null ? null : new TransactionTemplate(transactionManager);
         this.quoteTtlSeconds = Math.max(30, quoteTtlSeconds);
         this.asyncEnabled = asyncEnabled;
     }
@@ -90,7 +94,24 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             long quoteTtlSeconds
     ) {
         this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
-                textProvider, objectMapper, quoteTtlSeconds, false);
+                textProvider, objectMapper, null, quoteTtlSeconds, false);
+    }
+
+    public ComposerGenerationCaseImpl(
+            CurrentUserPort currentUser,
+            ProjectRepository projects,
+            ComposerQuoteRepository quotes,
+            ComposerSubmissionRepository submissions,
+            CreditCaseImpl credits,
+            SubscriptionCaseImpl subscriptions,
+            ModelCatalogRepository modelCatalog,
+            @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
+            ObjectMapper objectMapper,
+            long quoteTtlSeconds,
+            boolean asyncEnabled
+    ) {
+        this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
+                textProvider, objectMapper, null, quoteTtlSeconds, asyncEnabled);
     }
 
     @Override
@@ -188,9 +209,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             throw insufficient(quote.estimatedCredits(), credits.balance(userId));
         }
         ComposerSubmission reserved = state(queued, "queued", quote.estimatedCredits(), 0, null, null, null);
-        submissions.update(reserved);
+        persist(reserved);
         if (asyncEnabled) {
-            dispatchAfterCommit(reserved, draft, model, quote);
             return payloads.submission(reserved);
         }
         return processSubmission(reserved, draft, model, quote);
@@ -227,19 +247,32 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         }
     }
 
-    private void dispatchAfterCommit(ComposerSubmission submission, ComposerDraft draft,
-                                     ComposerModelPolicy.ResolvedModel model, ComposerQuote quote) {
-        Runnable dispatch = () -> CompletableFuture.runAsync(() -> processSubmission(submission, draft, model, quote));
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    dispatch.run();
-                }
-            });
-        } else {
-            dispatch.run();
+    public void processClaimed(ComposerSubmission submission) {
+        try {
+            processStored(submission);
+        } catch (ApiProblem exception) {
+            if (!exception.retryable()) {
+                failRecoveredSubmission(submission, exception.code(), exception.getMessage());
+            }
+        } catch (IllegalStateException exception) {
+            failRecoveredSubmission(submission, "persisted_submission_invalid", "持久化的 Composer 提交无法恢复。");
+        } catch (Exception exception) {
+            // The lease is deliberately left to the worker/recovery path when payload
+            // reconstruction or provider resolution fails before a terminal write.
         }
+    }
+
+    private void failRecoveredSubmission(ComposerSubmission submission, String code, String message) {
+        completeFailure(submission, submission.reservedCredits(), code,
+                message == null || message.isBlank() ? "持久化的 Composer 提交无法恢复。" : message);
+    }
+
+    private ComposerSubmissionResponseDTO processStored(ComposerSubmission submission) {
+        ComposerDraft draft = drafts.mapJson(submission.draftJson());
+        ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
+        ComposerQuote quote = quotes.findById(submission.quoteId(), submission.userId())
+                .orElseThrow(() -> new IllegalStateException("composer quote missing"));
+        return processSubmission(submission, draft, model, quote);
     }
 
     private ComposerSubmissionResponseDTO processSubmission(
@@ -249,9 +282,10 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             ComposerQuote quote
     ) {
         ComposerSubmission running = state(queued, "running", quote.estimatedCredits(), 10, null, null, null);
-        submissions.update(running);
+        persist(running);
+        TextGenerationPort.ChatResult generated;
         try {
-            TextGenerationPort.ChatResult generated = textProvider.chat(
+            generated = textProvider.chat(
                     model.id(), drafts.meaningfulText(draft), List.of(Map.of(
                             "role", "system", "content", systemInstruction(draft.operation(), draft.parameters()))),
                     draft.operation());
@@ -260,24 +294,63 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                 throw new TextGenerationPort.ProviderException(
                         "provider_empty_response", "文本服务返回了空结果。", true);
             }
-            credits.settle(queued.userId(), quote.estimatedCredits(), "composer_settle", queued.submissionId());
-            ComposerSubmission succeeded = state(running, "succeeded", quote.estimatedCredits(), 100,
-                    drafts.writeJson(Map.of("markdown", markdown)), null, null);
-            submissions.update(succeeded);
-            return payloads.submission(succeeded);
         } catch (TextGenerationPort.ProviderException exception) {
-            credits.refund(queued.userId(), quote.estimatedCredits(), "composer_refund", queued.submissionId());
-            ComposerSubmission failed = state(running, "failed", quote.estimatedCredits(), 0, "{}",
-                    exception.code(), exception.getMessage());
-            submissions.update(failed);
-            return payloads.submission(failed);
+            if (exception.retryable() && asyncEnabled) {
+                submissions.requeue(queued.submissionId(), Instant.now().plusSeconds(10), Instant.now());
+                return payloads.submission(submissions.findById(queued.submissionId(), queued.userId()).orElse(queued));
+            }
+            return completeFailure(running, quote.estimatedCredits(), exception.code(), exception.getMessage());
         } catch (Exception exception) {
-            credits.refund(queued.userId(), quote.estimatedCredits(), "composer_refund", queued.submissionId());
-            ComposerSubmission failed = state(running, "failed", quote.estimatedCredits(), 0, "{}",
-                    "provider_error", "文本服务暂时不可用。");
-            submissions.update(failed);
-            return payloads.submission(failed);
+            if (asyncEnabled) {
+                submissions.requeue(queued.submissionId(), Instant.now().plusSeconds(10), Instant.now());
+                return payloads.submission(submissions.findById(queued.submissionId(), queued.userId()).orElse(queued));
+            }
+            return completeFailure(running, quote.estimatedCredits(), "provider_error", "文本服务暂时不可用。");
         }
+        String markdown = generated.text().trim();
+        return completeSuccess(running, quote.estimatedCredits(), markdown);
+    }
+
+    private ComposerSubmissionResponseDTO completeSuccess(
+            ComposerSubmission running, int creditsAmount, String markdown) {
+        return inTerminalTransaction(() -> {
+            ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);
+            if (isTerminal(current.status())) return payloads.submission(current);
+            credits.settle(current.userId(), creditsAmount, "composer_settle", current.submissionId());
+            ComposerSubmission succeeded = state(current, "succeeded", creditsAmount, 100,
+                    drafts.writeJson(Map.of("markdown", markdown)), null, null);
+            persist(succeeded);
+            return payloads.submission(succeeded);
+        });
+    }
+
+    private ComposerSubmissionResponseDTO completeFailure(
+            ComposerSubmission running, int creditsAmount, String code, String message) {
+        return inTerminalTransaction(() -> {
+            ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);
+            if (isTerminal(current.status())) return payloads.submission(current);
+            if (creditsAmount > 0) {
+                credits.refund(current.userId(), creditsAmount, "composer_refund", current.submissionId());
+            }
+            ComposerSubmission failed = state(current, "failed", creditsAmount, 0, "{}", code,
+                    message == null || message.isBlank() ? "文本服务暂时不可用。" : message);
+            persist(failed);
+            return payloads.submission(failed);
+        });
+    }
+
+    private <T> T inTerminalTransaction(Supplier<T> action) {
+        return terminalTransactions == null ? action.get() : terminalTransactions.execute(status -> action.get());
+    }
+
+    private void persist(ComposerSubmission submission) {
+        if (submissions.update(submission) != 1) {
+            throw new IllegalStateException("composer submission state was not persisted");
+        }
+    }
+
+    private static boolean isTerminal(String status) {
+        return "succeeded".equals(status) || "failed".equals(status) || "cancelled".equals(status);
     }
 
     private static ComposerSubmission state(

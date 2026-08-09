@@ -4,24 +4,38 @@ import io.github.lnyocly.zhiying.api.billing.dto.LedgerEntryResponseDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditReservationRepository;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.UUID;
 
 @Service
 public class CreditCaseImpl implements ICreditCase {
     private final CreditAccountRepository accounts;
     private final CreditLedgerRepository ledger;
+    private final CreditReservationRepository reservations;
 
-    public CreditCaseImpl(CreditAccountRepository accounts, CreditLedgerRepository ledger) {
+    @Autowired
+    public CreditCaseImpl(CreditAccountRepository accounts, CreditLedgerRepository ledger,
+                          CreditReservationRepository reservations) {
         this.accounts = accounts;
         this.ledger = ledger;
+        this.reservations = reservations;
+    }
+
+    /** Compatibility constructor for small in-memory hosts and legacy tests. */
+    public CreditCaseImpl(CreditAccountRepository accounts, CreditLedgerRepository ledger) {
+        this(accounts, ledger, new InMemoryCreditReservationRepository());
     }
 
     public int balance(String userId) {
@@ -64,12 +78,10 @@ public class CreditCaseImpl implements ICreditCase {
     @Transactional
     public int freeze(String userId, int amount, String refType, String refId) {
         if (amount <= 0) return 0;
-        ensureAccount(userId);
-        if (accounts.freeze(userId, amount, Instant.now()) == 0) {
+        if (!tryFreeze(userId, amount, refType, refId)) {
             throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
                     "需要 " + amount + " 积分，余额 " + balance(userId), false);
         }
-        appendLedger(userId, "freeze", -amount, refType, refId, "冻结生成费用");
         return amount;
     }
 
@@ -77,22 +89,93 @@ public class CreditCaseImpl implements ICreditCase {
     public boolean tryFreeze(String userId, int amount, String refType, String refId) {
         if (amount <= 0) return true;
         ensureAccount(userId);
+        String freezeRefType = freezeRefType(refType);
+        CreditReservationRepository.Reservation existing = reservation(userId, freezeRefType, refId);
+        if (existing != null) return sameReservation(existing, amount);
+        accounts.findByIdForUpdate(userId);
+        existing = reservation(userId, freezeRefType, refId);
+        if (existing != null) return sameReservation(existing, amount);
+
+        // Preserve replay safety for rows created before the reservation table existed.
+        LedgerEntryEntity legacyFreeze = ledger.findByRef("freeze", freezeRefType, refId);
+        if (legacyFreeze != null) {
+            int legacyAmount = Math.abs(legacyFreeze.getAmount());
+            if (legacyAmount != amount) {
+                throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_MISMATCH",
+                        "积分预留金额与历史冻结金额不一致。", false);
+            }
+            if (reservations.insert(newReservation(userId, freezeRefType, refId, legacyAmount, "frozen")) == 0) {
+                return sameReservation(reservation(userId, freezeRefType, refId), amount);
+            }
+            return true;
+        }
+
         if (accounts.freeze(userId, amount, Instant.now()) == 0) return false;
-        appendLedger(userId, "freeze", -amount, refType, refId, "冻结生成费用");
+        if (reservations.insert(newReservation(userId, freezeRefType, refId, amount, "frozen")) != 1) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_CONFLICT",
+                    "积分预留已被另一笔请求占用。", false);
+        }
+        appendLedger(userId, "freeze", -amount, freezeRefType, refId, "冻结生成费用");
         return true;
     }
 
     @Transactional
     public void settle(String userId, int amount, String refType, String refId) {
         if (amount <= 0) return;
-        accounts.settle(userId, amount, Instant.now());
+        String freezeRefType = freezeRefType(refType);
+        CreditReservationRepository.Reservation reservation = reservation(userId, freezeRefType, refId);
+        if (ledger.findByRef("settle", refType, refId) != null) {
+            requireKnownReservationAmount(reservation, ledger.findByRef("freeze", freezeRefType, refId), amount);
+            return;
+        }
+        if (ledger.findByRef("refund", refType, refId) != null) {
+            requireKnownReservationAmount(reservation, ledger.findByRef("freeze", freezeRefType, refId), amount);
+            return;
+        }
+        accounts.findByIdForUpdate(userId);
+        if (ledger.findByRef("settle", refType, refId) != null) return;
+        if (ledger.findByRef("refund", refType, refId) != null) return;
+        reservation = ensureLegacyReservation(userId, freezeRefType, refId, amount, reservation);
+        requireReservationAmount(reservation, amount);
+        if (!"frozen".equals(reservation.status())) return;
+        if (accounts.settle(userId, amount, Instant.now()) == 0) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_NOT_FOUND",
+                    "积分预留不存在或已经完成结算。", false);
+        }
+        if (reservations.markSettled(userId, freezeRefType, refId, Instant.now()) != 1) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_NOT_FOUND",
+                    "积分预留状态无法完成结算。", false);
+        }
         appendLedger(userId, "settle", 0, refType, refId, "生成完成，扣除冻结");
     }
 
     @Transactional
     public void refund(String userId, int amount, String refType, String refId) {
         if (amount <= 0) return;
-        accounts.refund(userId, amount, Instant.now());
+        String freezeRefType = freezeRefType(refType);
+        CreditReservationRepository.Reservation reservation = reservation(userId, freezeRefType, refId);
+        if (ledger.findByRef("refund", refType, refId) != null) {
+            requireKnownReservationAmount(reservation, ledger.findByRef("freeze", freezeRefType, refId), amount);
+            return;
+        }
+        if (ledger.findByRef("settle", refType, refId) != null) {
+            requireKnownReservationAmount(reservation, ledger.findByRef("freeze", freezeRefType, refId), amount);
+            return;
+        }
+        accounts.findByIdForUpdate(userId);
+        if (ledger.findByRef("refund", refType, refId) != null) return;
+        if (ledger.findByRef("settle", refType, refId) != null) return;
+        reservation = ensureLegacyReservation(userId, freezeRefType, refId, amount, reservation);
+        requireReservationAmount(reservation, amount);
+        if (!"frozen".equals(reservation.status())) return;
+        if (accounts.refund(userId, amount, Instant.now()) == 0) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_NOT_FOUND",
+                    "积分预留不存在或已经完成结算。", false);
+        }
+        if (reservations.markRefunded(userId, freezeRefType, refId, Instant.now()) != 1) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_NOT_FOUND",
+                    "积分预留状态无法完成退款。", false);
+        }
         appendLedger(userId, "refund", 0, refType, refId, "生成失败，退还冻结");
     }
 
@@ -142,5 +225,107 @@ public class CreditCaseImpl implements ICreditCase {
         entry.setNote(note);
         entry.setCreatedAt(Instant.now());
         ledger.insert(entry);
+    }
+
+    private CreditReservationRepository.Reservation reservation(String userId, String freezeRefType, String refId) {
+        return reservations.find(userId, freezeRefType, refId).orElse(null);
+    }
+
+    private CreditReservationRepository.Reservation ensureLegacyReservation(
+            String userId,
+            String freezeRefType,
+            String refId,
+            int amount,
+            CreditReservationRepository.Reservation existing
+    ) {
+        if (existing != null) return existing;
+        LedgerEntryEntity freeze = ledger.findByRef("freeze", freezeRefType, refId);
+        if (freeze == null) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_NOT_FOUND",
+                    "积分预留不存在或已经完成结算。", false);
+        }
+        int legacyAmount = Math.abs(freeze.getAmount());
+        CreditReservationRepository.Reservation created = newReservation(
+                userId, freezeRefType, refId, legacyAmount > 0 ? legacyAmount : amount, "frozen");
+        if (reservations.insert(created) == 1) return created;
+        return reservation(userId, freezeRefType, refId);
+    }
+
+    private static void requireReservationAmount(CreditReservationRepository.Reservation reservation, int amount) {
+        if (reservation == null || reservation.amount() != amount) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_MISMATCH",
+                    "结算金额与原始积分预留不一致。", false);
+        }
+    }
+
+    private static void requireKnownReservationAmount(
+            CreditReservationRepository.Reservation reservation, LedgerEntryEntity freeze, int amount) {
+        int expected = reservation == null || reservation.amount() <= 0
+                ? freeze == null ? -1 : Math.abs(freeze.getAmount())
+                : reservation.amount();
+        if (expected != amount) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_MISMATCH",
+                    "结算金额与原始积分预留不一致。", false);
+        }
+    }
+
+    private static boolean sameReservation(CreditReservationRepository.Reservation reservation, int amount) {
+        if (reservation == null || reservation.amount() != amount) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "CREDIT_RESERVATION_MISMATCH",
+                    "积分预留金额与原始请求不一致。", false);
+        }
+        return true;
+    }
+
+    private static CreditReservationRepository.Reservation newReservation(
+            String userId, String freezeRefType, String refId, int amount, String status) {
+        Instant now = Instant.now();
+        return new CreditReservationRepository.Reservation(
+                "res_" + UUID.randomUUID().toString().replace("-", ""),
+                userId, freezeRefType, refId, amount, status, now, now);
+    }
+
+    private static String freezeRefType(String refType) {
+        if (refType == null) return "";
+        if (refType.endsWith("_settle")) return refType.substring(0, refType.length() - 7) + "_freeze";
+        if (refType.endsWith("_refund")) return refType.substring(0, refType.length() - 7) + "_freeze";
+        return refType;
+    }
+
+    private static final class InMemoryCreditReservationRepository implements CreditReservationRepository {
+        private final Map<String, Reservation> values = new ConcurrentHashMap<>();
+
+        @Override
+        public Optional<Reservation> find(String userId, String freezeRefType, String refId) {
+            return Optional.ofNullable(values.get(key(userId, freezeRefType, refId)));
+        }
+
+        @Override
+        public synchronized int insert(Reservation reservation) {
+            return values.putIfAbsent(key(reservation.userId(), reservation.freezeRefType(), reservation.refId()), reservation) == null ? 1 : 0;
+        }
+
+        @Override
+        public synchronized int markSettled(String userId, String freezeRefType, String refId, Instant now) {
+            return mark(userId, freezeRefType, refId, "settled", now);
+        }
+
+        @Override
+        public synchronized int markRefunded(String userId, String freezeRefType, String refId, Instant now) {
+            return mark(userId, freezeRefType, refId, "refunded", now);
+        }
+
+        private int mark(String userId, String freezeRefType, String refId, String status, Instant now) {
+            String key = key(userId, freezeRefType, refId);
+            Reservation current = values.get(key);
+            if (current == null || !"frozen".equals(current.status())) return 0;
+            values.put(key, new Reservation(current.reservationId(), current.userId(), current.freezeRefType(),
+                    current.refId(), current.amount(), status, current.createdAt(), now));
+            return 1;
+        }
+
+        private static String key(String userId, String freezeRefType, String refId) {
+            return userId + "\u0000" + freezeRefType + "\u0000" + refId;
+        }
     }
 }

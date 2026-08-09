@@ -13,6 +13,7 @@ public class CreditAccountRepositoryAdapter implements CreditAccountRepository {
     private final ICreditAccountDao dao;
     public CreditAccountRepositoryAdapter(ICreditAccountDao dao) { this.dao = dao; }
     public CreditAccountEntity findById(String userId) { return toEntity(dao.findById(userId)); }
+    public CreditAccountEntity findByIdForUpdate(String userId) { return toEntity(dao.findByIdForUpdate(userId)); }
     public int upsert(String userId, int balance, int frozen, Instant now) { return dao.upsert(userId, balance, frozen, now); }
     public int freeze(String userId, int amount, Instant now) { return dao.freeze(userId, amount, now); }
     public int settle(String userId, int amount, Instant now) { return dao.settle(userId, amount, now); }

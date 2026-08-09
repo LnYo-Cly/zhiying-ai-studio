@@ -61,7 +61,7 @@ final class ComposerModelPolicy {
         if (!draft.modality().equals(modelModality)) {
             throw problem("model_unavailable", "所选模型不支持当前 Composer 类型。");
         }
-        if ("text".equals(modelModality) && !textProvider.isConfigured()) {
+        if ("text".equals(modelModality) && !textProvider.isConfigured(modelId, draft.operation())) {
             throw problem("model_unavailable", "文本生成服务未配置。");
         }
 
@@ -97,7 +97,7 @@ final class ComposerModelPolicy {
         Map<String, Object> metadata = metadata(row);
         boolean enabled = asBool(row.getOrDefault("enabled", true));
         if ("text".equals(modality)) {
-            enabled = enabled && textProvider.isConfigured();
+            enabled = enabled && textProvider.isConfigured(String.valueOf(row.get("id")), "generate");
         }
         return new ModelCatalogItemResponseDTO(
                 String.valueOf(row.get("id")), modality, String.valueOf(row.get("providerId")),

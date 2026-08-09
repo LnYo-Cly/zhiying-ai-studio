@@ -37,8 +37,16 @@ public class ProviderResolverAdapter implements ProviderResolver {
 
     @Override
     public ResolvedProvider resolveFor(String modelId, String modality, String operation) {
+        return resolveFor(modelId, modality, operation, modality);
+    }
+
+    @Override
+    public ResolvedProvider resolveFor(String modelId, String modality, String operation,
+                                       String credentialPurpose) {
         if (modelId == null || modality == null || operation == null) return null;
-        ProviderPO provider = providerDao.findRoute(modelId, modality, operation);
+        String purpose = credentialPurpose == null || credentialPurpose.isBlank()
+                ? modality : credentialPurpose.trim().toLowerCase(java.util.Locale.ROOT);
+        ProviderPO provider = providerDao.findRoute(modelId, modality, operation, purpose);
         if (provider == null || !provider.isEnabled()) return null;
         try {
             return new ResolvedProvider(provider.getId(), provider.getPlatformCode(), provider.getBaseUrl(),

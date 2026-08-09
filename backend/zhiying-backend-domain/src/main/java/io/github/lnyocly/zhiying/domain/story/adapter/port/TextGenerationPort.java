@@ -15,6 +15,10 @@ public interface TextGenerationPort {
         return true;
     }
 
+    default boolean isConfigured(String modelId, String operation) {
+        return isConfigured();
+    }
+
     default String defaultModelId() {
         return null;
     }

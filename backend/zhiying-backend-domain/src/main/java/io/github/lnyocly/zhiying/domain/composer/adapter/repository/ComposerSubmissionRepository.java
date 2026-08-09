@@ -2,6 +2,8 @@ package io.github.lnyocly.zhiying.domain.composer.adapter.repository;
 
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
 
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 public interface ComposerSubmissionRepository {
@@ -11,5 +13,16 @@ public interface ComposerSubmissionRepository {
 
     boolean insertIfAbsent(ComposerSubmission submission);
 
-    void update(ComposerSubmission submission);
+    int update(ComposerSubmission submission);
+
+    default List<ComposerSubmission> findRunnable(Instant now, int limit) { return List.of(); }
+
+    default Optional<ComposerSubmission> claim(String submissionId, String leaseOwner,
+                                               Instant leaseUntil, Instant now) {
+        return Optional.empty();
+    }
+
+    default int reclaimExpired(Instant now) { return 0; }
+
+    default int requeue(String submissionId, Instant nextAttemptAt, Instant now) { return 0; }
 }

@@ -7,6 +7,9 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
+import java.time.Instant;
+import java.util.List;
+
 @Mapper
 public interface IComposerSubmissionDao {
     @Select("""
@@ -25,10 +28,63 @@ public interface IComposerSubmissionDao {
                    status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
                    result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
                    created_at as "createdAt", updated_at as "updatedAt"
+            from composer_submission where submission_id = #{submissionId}
+            """)
+    ComposerSubmissionPO findByIdForWorker(@Param("submissionId") String submissionId);
+
+    @Select("""
+            select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
+                   quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
+                   created_at as "createdAt", updated_at as "updatedAt"
             from composer_submission where user_id = #{userId} and client_request_id = #{clientRequestId}
             """)
     ComposerSubmissionPO findByClientRequestId(@Param("userId") String userId,
                                                @Param("clientRequestId") String clientRequestId);
+
+    @Select("""
+            select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
+                   quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
+                   created_at as "createdAt", updated_at as "updatedAt"
+            from composer_submission
+            where (status = 'queued' and next_attempt_at <= #{now})
+               or (status = 'running' and lease_until < #{now})
+            order by created_at, submission_id
+            limit #{limit}
+            """)
+    List<ComposerSubmissionPO> findRunnable(@Param("now") Instant now, @Param("limit") int limit);
+
+    @Update("""
+            update composer_submission
+               set status = 'running', attempt_count = attempt_count + 1,
+                   lease_owner = #{leaseOwner}, lease_until = #{leaseUntil}, updated_at = #{now}
+             where submission_id = #{submissionId}
+               and ((status = 'queued' and next_attempt_at <= #{now})
+                 or (status = 'running' and lease_until < #{now}))
+            """)
+    int claim(@Param("submissionId") String submissionId, @Param("leaseOwner") String leaseOwner,
+              @Param("leaseUntil") Instant leaseUntil, @Param("now") Instant now);
+
+    @Update("""
+            update composer_submission
+               set status = 'queued', lease_owner = null, lease_until = null,
+                   next_attempt_at = #{now}, updated_at = #{now}
+             where status = 'running' and lease_until < #{now}
+            """)
+    int reclaimExpired(@Param("now") Instant now);
+
+    @Update("""
+            update composer_submission
+               set status = 'queued', lease_owner = null, lease_until = null,
+                   next_attempt_at = #{nextAttemptAt}, updated_at = #{now}
+             where submission_id = #{submissionId} and status = 'running'
+            """)
+    int requeue(@Param("submissionId") String submissionId,
+                @Param("nextAttemptAt") Instant nextAttemptAt,
+                @Param("now") Instant now);
 
     @Insert("""
             insert into composer_submission
