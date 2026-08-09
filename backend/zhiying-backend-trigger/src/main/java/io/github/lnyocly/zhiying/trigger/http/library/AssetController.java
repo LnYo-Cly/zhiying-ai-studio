@@ -5,6 +5,8 @@ import io.github.lnyocly.zhiying.api.library.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -68,6 +70,29 @@ public class AssetController {
             @RequestParam(defaultValue = "original") String kind
     ) {
         return assets.upload(projectId, assetId, kind, file);
+    }
+
+    @GetMapping("/{assetId}/files/{fileId}/content")
+    public ResponseEntity<byte[]> content(
+            @PathVariable String projectId,
+            @PathVariable String assetId,
+            @PathVariable String fileId,
+            @RequestParam long expires,
+            @RequestParam String signature
+    ) {
+        AssetDeliveryResponseDTO delivery = assets.deliver(projectId, assetId, fileId, expires, signature);
+        MediaType mediaType;
+        try {
+            mediaType = delivery.contentType() == null
+                    ? MediaType.APPLICATION_OCTET_STREAM
+                    : MediaType.parseMediaType(delivery.contentType());
+        } catch (IllegalArgumentException exception) {
+            mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        }
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"asset-content\"")
+                .body(delivery.content());
     }
 
     @DeleteMapping("/{assetId}")

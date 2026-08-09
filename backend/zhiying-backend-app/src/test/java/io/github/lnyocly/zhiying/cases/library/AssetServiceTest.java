@@ -10,6 +10,7 @@ import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetDeliverySigner;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
@@ -43,6 +44,7 @@ class AssetServiceTest {
     private final InMemoryFiles files = new InMemoryFiles();
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
     private final FakeStorage storage = new FakeStorage();
+    private final FakeDeliverySigner deliverySigner = new FakeDeliverySigner();
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, Boolean> flags = new HashMap<>();
     private AssetCaseImpl service;
@@ -50,7 +52,7 @@ class AssetServiceTest {
     @BeforeEach
     void setUp() {
         currentUser.userId = "usr_owner";
-        service = new AssetCaseImpl(projects, assets, files, currentUser, storage, objectMapper, featureFlags(), audit());
+        service = new AssetCaseImpl(projects, assets, files, currentUser, storage, deliverySigner, objectMapper, featureFlags(), audit());
         projects.insert(new ProjectEntity("prj_owner", "usr_owner", "项目", null, "active", null, Instant.now(), Instant.now()));
         projects.insert(new ProjectEntity("prj_other", "usr_other", "别人的项目", null, "active", null, Instant.now(), Instant.now()));
     }
@@ -65,7 +67,7 @@ class AssetServiceTest {
                 objectMapper.createObjectNode().put("canonicalModel", "web/lib/zhiying/asset-model.ts compatible payload")
         ));
 
-        assertEquals("asset.v1", response.schemaVersion());
+        assertEquals("asset.v2", response.schemaVersion());
         assertTrue(response.assetId().startsWith("ast_"));
         assertEquals("character", response.type());
         assertEquals("女主-洛宁", response.name());
@@ -122,11 +124,13 @@ class AssetServiceTest {
         );
 
         AssetResponseDTO afterUpload = service.get("prj_owner", created.assetId());
-        assertEquals(fileResponse.storageUri(), afterUpload.previewUri());
-        assertEquals(fileResponse.storageUri(), afterUpload.storageUri());
+        assertNull(afterUpload.previewUri());
+        assertNull(afterUpload.storageUri());
+        assertNotNull(afterUpload.deliveryUrl());
         assertEquals(1, afterUpload.files().size());
         assertEquals("preview", afterUpload.files().get(0).kind());
-        assertTrue(afterUpload.files().get(0).storageUri().startsWith("storage://"));
+        assertNull(afterUpload.files().get(0).storageUri());
+        assertNotNull(afterUpload.files().get(0).deliveryUrl());
     }
 
     @Test
@@ -335,6 +339,24 @@ class AssetServiceTest {
                     "base64",
                     contentType
             );
+        }
+
+        @Override
+        public StoredContent read(String storageUri) {
+            return new StoredContent("content".getBytes(), "text/plain");
+        }
+    }
+
+    private static class FakeDeliverySigner implements AssetDeliverySigner {
+        @Override
+        public String sign(String projectId, String assetId, String fileId, String ownerUserId, long expiresEpochSecond) {
+            return "signature";
+        }
+
+        @Override
+        public boolean verify(String projectId, String assetId, String fileId, String ownerUserId,
+                              long expiresEpochSecond, String signature) {
+            return "signature".equals(signature);
         }
     }
 }

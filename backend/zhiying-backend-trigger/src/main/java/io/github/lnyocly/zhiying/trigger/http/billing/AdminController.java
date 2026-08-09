@@ -4,9 +4,16 @@ import io.github.lnyocly.zhiying.cases.billing.ICreditCase;
 import io.github.lnyocly.zhiying.cases.billing.IProviderCase;
 import io.github.lnyocly.zhiying.cases.billing.ISubscriptionCase;
 import io.github.lnyocly.zhiying.cases.agent.IAgentSkillCatalogCase;
+import io.github.lnyocly.zhiying.cases.agent.IModelCatalogAdminCase;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentSkillResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.DeleteAgentSkillRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.ModelCapabilityResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.ModelDefinitionResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.ModelRouteResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SaveAgentSkillRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SaveModelCapabilityRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SaveModelCatalogRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SaveModelRouteRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.AssignSubscriptionRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.GrantCreditsRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.PlanResponseDTO;
@@ -32,23 +39,26 @@ public class AdminController {
     private final ISubscriptionCase subscriptionService;
     private final ICreditCase creditService;
     private final IAgentSkillCatalogCase skillService;
+    private final IModelCatalogAdminCase modelCatalogService;
 
     @Autowired
     public AdminController(IProviderCase providerService,
                            ISubscriptionCase subscriptionService,
                            ICreditCase creditService,
-                           IAgentSkillCatalogCase skillService) {
+                           IAgentSkillCatalogCase skillService,
+                           IModelCatalogAdminCase modelCatalogService) {
         this.providerService = providerService;
         this.subscriptionService = subscriptionService;
         this.creditService = creditService;
         this.skillService = skillService;
+        this.modelCatalogService = modelCatalogService;
     }
 
     /** Compatibility constructor for existing unit tests and small host integrations. */
     public AdminController(IProviderCase providerService,
                            ISubscriptionCase subscriptionService,
                            ICreditCase creditService) {
-        this(providerService, subscriptionService, creditService, null);
+        this(providerService, subscriptionService, creditService, null, null);
     }
 
     // ---- providers ----
@@ -77,6 +87,44 @@ public class AdminController {
     @DeleteMapping("/providers/{id}")
     public Map<String, Object> deleteProvider(@PathVariable String id) {
         return Map.of("ok", providerService.delete(id));
+    }
+
+    // ---- model catalog, route and capability management ----
+
+    @GetMapping("/models")
+    public List<ModelDefinitionResponseDTO> listModels() {
+        requireModelCatalogService();
+        return modelCatalogService.listModels();
+    }
+
+    @PostMapping("/models")
+    public ModelDefinitionResponseDTO saveModel(@RequestBody SaveModelCatalogRequestDTO request) {
+        requireModelCatalogService();
+        return modelCatalogService.saveModel(request);
+    }
+
+    @GetMapping("/models/{modelId}/routes")
+    public List<ModelRouteResponseDTO> listModelRoutes(@PathVariable String modelId) {
+        requireModelCatalogService();
+        return modelCatalogService.listRoutes(modelId);
+    }
+
+    @PostMapping("/model-routes")
+    public ModelRouteResponseDTO saveModelRoute(@RequestBody SaveModelRouteRequestDTO request) {
+        requireModelCatalogService();
+        return modelCatalogService.saveRoute(request);
+    }
+
+    @GetMapping("/models/{modelId}/capabilities")
+    public List<ModelCapabilityResponseDTO> listModelCapabilities(@PathVariable String modelId) {
+        requireModelCatalogService();
+        return modelCatalogService.listCapabilities(modelId);
+    }
+
+    @PostMapping("/model-capabilities")
+    public ModelCapabilityResponseDTO saveModelCapability(@RequestBody SaveModelCapabilityRequestDTO request) {
+        requireModelCatalogService();
+        return modelCatalogService.saveCapability(request);
     }
 
     // ---- plans ----
@@ -143,5 +191,9 @@ public class AdminController {
 
     private void requireSkillService() {
         if (skillService == null) throw new IllegalStateException("Skill catalog is unavailable");
+    }
+
+    private void requireModelCatalogService() {
+        if (modelCatalogService == null) throw new IllegalStateException("Model catalog is unavailable");
     }
 }

@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.cases.library;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.api.library.dto.AssetFileResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.AssetDeliveryResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetListResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.CreateAssetRequestDTO;
@@ -11,6 +12,7 @@ import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetDeliverySigner;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
@@ -35,6 +37,7 @@ public class AssetCaseImpl implements IAssetCase {
     private static final String ASSET_SCHEMA = "asset.v1";
     private static final String ASSET_LIST_SCHEMA = "asset-list.v1";
     private static final String FILE_SCHEMA = "asset-file.v1";
+    private static final long DELIVERY_TTL_SECONDS = 300;
     private static final Set<String> ALLOWED_TYPES = Set.of(
             "character", "scene", "reference_image", "prop", "costume",
             "voice", "audio", "video", "other"
@@ -47,6 +50,7 @@ public class AssetCaseImpl implements IAssetCase {
     private final AssetFileRepository files;
     private final CurrentUserPort currentUser;
     private final StorageService storage;
+    private final AssetDeliverySigner deliverySigner;
     private final ObjectMapper objectMapper;
     private final FeatureFlagCaseImpl featureFlags;
     private final AuditLogCaseImpl audit;
@@ -57,6 +61,7 @@ public class AssetCaseImpl implements IAssetCase {
             AssetFileRepository files,
             CurrentUserPort currentUser,
             StorageService storage,
+            AssetDeliverySigner deliverySigner,
             ObjectMapper objectMapper,
             FeatureFlagCaseImpl featureFlags,
             AuditLogCaseImpl audit
@@ -66,6 +71,7 @@ public class AssetCaseImpl implements IAssetCase {
         this.files = files;
         this.currentUser = currentUser;
         this.storage = storage;
+        this.deliverySigner = deliverySigner;
         this.objectMapper = objectMapper;
         this.featureFlags = featureFlags;
         this.audit = audit;
@@ -169,7 +175,7 @@ public class AssetCaseImpl implements IAssetCase {
             throw assetNotFound();
         }
         audit.record(currentUser.userId(), "asset.upload", assetId, "success");
-        return toResponse(assetFile);
+        return toResponse(asset, assetFile);
     }
 
     @Transactional
@@ -180,6 +186,35 @@ public class AssetCaseImpl implements IAssetCase {
             throw assetNotFound();
         }
         audit.record(currentUser.userId(), "asset.delete", assetId, "success");
+    }
+
+    @Override
+    public AssetDeliveryResponseDTO deliver(
+            String projectId,
+            String assetId,
+            String fileId,
+            long expires,
+            String signature
+    ) {
+        requireProject(projectId);
+        requireAsset(projectId, assetId);
+        long now = Instant.now().getEpochSecond();
+        if (expires < now || expires > now + DELIVERY_TTL_SECONDS + 30) {
+            throw new ApiProblem(HttpStatus.FORBIDDEN, "asset_delivery_expired", "资产读取地址已过期", false);
+        }
+        String ownerUserId = currentUser.userId();
+        if (!deliverySigner.verify(projectId, assetId, fileId, ownerUserId, expires, signature)) {
+            throw new ApiProblem(HttpStatus.FORBIDDEN, "asset_delivery_signature_invalid", "资产读取签名无效", false);
+        }
+        AssetFileEntity file = files.findById(assetId, fileId);
+        if (file == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "asset_file_not_found", "资产文件不存在", false);
+        }
+        StorageService.StoredContent content = storage.read(file.getStorageUri());
+        String contentType = content.contentType() == null || content.contentType().isBlank()
+                ? file.getContentType()
+                : content.contentType();
+        return new AssetDeliveryResponseDTO(content.content(), contentType, file.getOriginalFilename());
     }
 
     private void requireProject(String projectId) {
@@ -204,36 +239,54 @@ public class AssetCaseImpl implements IAssetCase {
     }
 
     private AssetResponseDTO toResponse(AssetEntity asset) {
+        List<AssetFileEntity> assetFiles = files.listByAsset(asset.getId());
+        AssetFileEntity preferred = assetFiles.stream()
+                .filter(file -> "preview".equals(file.getKind()))
+                .findFirst()
+                .orElseGet(() -> assetFiles.stream().findFirst().orElse(null));
         return new AssetResponseDTO(
-                ASSET_SCHEMA,
+                "asset.v2",
                 asset.getId(),
                 asset.getProjectId(),
                 asset.getType(),
                 asset.getName(),
                 asset.getStatus(),
                 parseTags(asset.getTags()),
-                asset.getStorageUri(),
-                asset.getPreviewUri(),
+                null,
+                null,
+                preferred == null ? null : deliveryUrl(asset, preferred),
                 parseMetadata(asset.getMetadata()),
-                files.listByAsset(asset.getId()).stream().map(this::toResponse).toList(),
+                assetFiles.stream().map(file -> toResponse(asset, file)).toList(),
                 asset.getCreatedAt(),
                 asset.getUpdatedAt()
         );
     }
 
-    private AssetFileResponseDTO toResponse(AssetFileEntity file) {
+    private AssetFileResponseDTO toResponse(AssetEntity asset, AssetFileEntity file) {
         return new AssetFileResponseDTO(
-                FILE_SCHEMA,
+                "asset-file.v2",
                 file.getId(),
                 file.getAssetId(),
                 file.getKind(),
-                file.getStorageUri(),
+                null,
+                deliveryUrl(asset, file),
                 file.getChecksumSha256(),
                 file.getSizeBytes(),
                 file.getOriginalFilename(),
                 file.getContentType(),
                 file.getCreatedAt()
         );
+    }
+
+    private String deliveryUrl(AssetEntity asset, AssetFileEntity file) {
+        long expires = Instant.now().plusSeconds(DELIVERY_TTL_SECONDS).getEpochSecond();
+        String signature = deliverySigner.sign(
+                asset.getProjectId(), asset.getId(), file.getId(), asset.getOwnerUserId(), expires);
+        return "/api/v1/projects/" + asset.getProjectId()
+                + "/assets/" + asset.getId()
+                + "/files/" + file.getId()
+                + "/content?expires=" + expires
+                + "&signature=" + signature;
     }
 
     private String supportedType(String type) {

@@ -80,7 +80,10 @@ public class ProviderCaseImpl implements IProviderCase {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "provider_api_key_required", "新 Provider 必须提供 API Key", false);
         }
         Instant now = Instant.now();
-        providers.upsert(id, normalizedPlatform, displayName, baseUrl, enabled, sortOrder, now);
+        if (providers.upsert(id, normalizedPlatform, displayName, baseUrl, enabled, sortOrder, now) != 1) {
+            throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "provider_platform_not_found",
+                    "Provider 对应的平台不存在，未写入凭据。", false);
+        }
         if (cipher != null) {
             providers.upsertCredential(id, normalizedCredential, normalizedPurpose, cipher, enabled, sortOrder, now);
         }

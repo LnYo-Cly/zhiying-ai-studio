@@ -23,6 +23,12 @@ public class AssetFileRepositoryAdapter implements AssetFileRepository {
     }
 
     @Override
+    public AssetFileEntity findById(String assetId, String fileId) {
+        AssetFilePO file = dao.findById(assetId, fileId);
+        return file == null ? null : toEntity(file);
+    }
+
+    @Override
     public int insert(AssetFileEntity file) {
         return dao.insert(toPO(file));
     }

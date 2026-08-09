@@ -67,9 +67,13 @@ public interface IProviderDao {
             "p.enabled, p.sort_order as \"sortOrder\" from ai_model_route r " +
             "join ai_provider_instance p on p.id = r.provider_instance_id " +
             "join ai_platform platform on platform.id = p.platform_id " +
-            "left join ai_provider_credential c on c.credential_id = r.credential_id and c.enabled = true " +
+            "left join ai_provider_credential c on c.enabled = true " +
+            "and (c.credential_id = r.credential_id or (r.credential_id is null and c.provider_instance_id = p.id)) " +
             "where r.model_id = #{modelId} and r.modality = #{modality} and r.operation = #{operation} " +
-            "and r.enabled = true and p.enabled = true order by r.priority, r.route_id limit 1")
+            "and r.enabled = true and p.enabled = true " +
+            "and (c.purpose = #{credentialPurpose} or c.purpose = 'general') " +
+            "order by case when c.purpose = #{credentialPurpose} then 0 else 1 end, " +
+            "c.sort_order, r.priority, r.route_id limit 1")
     ProviderPO findRoute(@Param("modelId") String modelId, @Param("modality") String modality,
-                         @Param("operation") String operation);
+                         @Param("operation") String operation, @Param("credentialPurpose") String credentialPurpose);
 }

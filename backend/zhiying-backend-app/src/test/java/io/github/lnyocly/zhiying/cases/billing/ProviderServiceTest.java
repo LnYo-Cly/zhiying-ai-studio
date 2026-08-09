@@ -27,6 +27,7 @@ class ProviderServiceTest {
         ProviderEntity existing = new ProviderEntity();
         existing.setApiKeyCipher("existing-cipher");
         when(mapper.findById("chatfire")).thenReturn(existing);
+        when(mapper.upsert(anyString(), anyString(), anyString(), anyString(), eq(true), eq(0), any())).thenReturn(1);
 
         new ProviderCaseImpl(mapper, crypto).save(
                 "chatfire", "openai", "Chatfire", "https://provider.example/v1", "",
@@ -63,6 +64,7 @@ class ProviderServiceTest {
         ProviderRepository mapper = mock(ProviderRepository.class);
         ProviderSecretCipher crypto = mock(ProviderSecretCipher.class);
         when(crypto.encrypt("replacement")).thenReturn("replacement-cipher");
+        when(mapper.upsert(anyString(), anyString(), anyString(), anyString(), eq(true), eq(1), any())).thenReturn(1);
 
         new ProviderCaseImpl(mapper, crypto).save(
                 "chatfire", "openai", "Chatfire", "https://provider.example/v1", "replacement",

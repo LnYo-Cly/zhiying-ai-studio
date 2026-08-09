@@ -3,6 +3,11 @@ package io.github.lnyocly.zhiying.cases.portal;
 import io.github.lnyocly.zhiying.api.portal.dto.PortalOverviewResponseDTO;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
+import io.github.lnyocly.zhiying.domain.portal.adapter.repository.PortalRepository;
+import io.github.lnyocly.zhiying.domain.portal.model.PortalContent;
+import io.github.lnyocly.zhiying.domain.portal.model.PortalPublication;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,12 +18,15 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PortalCaseTest {
     private final InMemoryProjects projects = new InMemoryProjects();
+    private final InMemoryAssets assets = new InMemoryAssets();
+    private final InMemoryPortal portal = new InMemoryPortal();
     private final PublicSkills skills = new PublicSkills();
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
     private PortalCaseImpl service;
@@ -27,7 +35,7 @@ class PortalCaseTest {
     void setUp() {
         currentUser.id = "usr_owner";
         currentUser.authenticated = true;
-        service = new PortalCaseImpl(projects, currentUser, null, skills);
+        service = new PortalCaseImpl(projects, currentUser, assets, skills, portal);
     }
 
     @Test
@@ -84,9 +92,54 @@ class PortalCaseTest {
         assertTrue(response.recentProjects().isEmpty());
     }
 
+    @Test
+    void publishPersistsReviewingPublicationAndReplaysIdempotently() {
+        projects.insert(project("prj_owner", "usr_owner", "我的项目", "active"));
+        assets.values.add(asset("video-1", "video"));
+        assets.values.add(asset("cover-1", "reference_image"));
+        var request = new io.github.lnyocly.zhiying.api.portal.dto.PublishWorkRequestDTO(
+                "1", "prj_owner", "short-film", "作品一", "描述", "video-1", "cover-1", "public", 0, "request-1");
+
+        var first = service.publish(request);
+        var replay = service.publish(request);
+
+        assertEquals("reviewing", first.status());
+        assertEquals(first.publicationId(), replay.publicationId());
+        assertEquals(1, portal.values.size());
+    }
+
+    @Test
+    void portalActionsFailClosedBeforeTheyReachTheBrowser() {
+        portal.content = new PortalContent(
+                new PortalContent.Announcement("ann-1", "公告", "内容",
+                        new PortalContent.Action("external", "javascript:alert(1)"), null, true),
+                null, List.of(), List.of());
+
+        assertEquals(null, service.summary().announcement().action());
+    }
+
+    @Test
+    void worksReadsPublishedRowsFromThePortalRepository() {
+        Instant now = Instant.now();
+        portal.values.add(new PortalPublication(
+                "pub-1", "usr_owner", "prj_owner", null, "short-film", "公开作品", "描述",
+                "video-1", "cover-1", "public", 0, "request-1", "fingerprint", "published", "work-1",
+                null, null, "创作者", null, 3, 2, 1, now, now, now));
+
+        var response = service.works(null, null, null, 12);
+
+        assertEquals(List.of("公开作品"), response.items().stream()
+                .map(PortalOverviewResponseDTO.WorkCardResponseDTO::title).toList());
+    }
+
     private ProjectEntity project(String id, String owner, String title, String status) {
         Instant now = Instant.now();
         return new ProjectEntity(id, owner, title, null, status, null, now, now);
+    }
+
+    private AssetEntity asset(String id, String type) {
+        Instant now = Instant.now();
+        return new AssetEntity(id, "prj_owner", "usr_owner", type, id, "active", "[]", "{}", null, null, null, now, now);
     }
 
     private static class FakeCurrentUser implements CurrentUserPort {
@@ -118,7 +171,10 @@ class PortalCaseTest {
 
         @Override
         public ProjectEntity findOwned(String id, String ownerUserId) {
-            return null;
+            return values.values().stream()
+                    .filter(project -> id.equals(project.getId()))
+                    .filter(project -> ownerUserId.equals(project.getOwnerUserId()))
+                    .findFirst().orElse(null);
         }
 
         @Override
@@ -135,6 +191,45 @@ class PortalCaseTest {
         @Override
         public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) {
             return 0;
+        }
+    }
+
+    private static class InMemoryAssets implements AssetRepository {
+        private final List<AssetEntity> values = new ArrayList<>();
+
+        @Override
+        public List<AssetEntity> listByProject(String projectId, String ownerUserId) {
+            return values.stream().filter(asset -> projectId.equals(asset.getProjectId()) && ownerUserId.equals(asset.getOwnerUserId())).toList();
+        }
+
+        @Override
+        public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) {
+            return values.stream().filter(asset -> assetId.equals(asset.getId()) && projectId.equals(asset.getProjectId()) && ownerUserId.equals(asset.getOwnerUserId())).findFirst().orElse(null);
+        }
+
+        public int insert(AssetEntity asset) { values.add(asset); return 1; }
+        public int updateOwned(AssetEntity asset) { return 1; }
+        public int softDeleteOwned(String projectId, String assetId, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
+    }
+
+    private static class InMemoryPortal implements PortalRepository {
+        private final List<PortalPublication> values = new ArrayList<>();
+        private PortalContent content = new PortalContent(null, null, List.of(), List.of());
+
+        public PortalContent loadContent(Instant now) { return content; }
+
+        public List<PortalPublication> listPublished(String categoryId, String query, Instant beforePublishedAt, String beforeId, int limit) {
+            return values.stream().filter(value -> "published".equals(value.status())).limit(limit).toList();
+        }
+
+        public PortalPublication findByOwnerAndRequestId(String ownerUserId, String clientRequestId) {
+            return values.stream().filter(value -> ownerUserId.equals(value.ownerUserId()) && clientRequestId.equals(value.clientRequestId())).findFirst().orElse(null);
+        }
+
+        public int insertPublication(PortalPublication publication) {
+            if (findByOwnerAndRequestId(publication.ownerUserId(), publication.clientRequestId()) != null) return 0;
+            values.add(publication);
+            return 1;
         }
     }
 

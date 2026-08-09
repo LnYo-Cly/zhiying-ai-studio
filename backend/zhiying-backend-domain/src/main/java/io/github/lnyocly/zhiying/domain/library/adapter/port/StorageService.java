@@ -10,6 +10,9 @@ public interface StorageService {
     /** Decode base64 data and store. Returns the storage URI. */
     StoredFile storeFromBase64(String projectId, String kind, String base64Data, String contentType) throws Exception;
 
+    /** Resolve an internal storage URI without exposing its physical location. */
+    StoredContent read(String storageUri);
+
     record UploadFile(byte[] content, String originalFilename, String contentType) {
         public UploadFile {
             if (content == null) {
@@ -25,5 +28,13 @@ public interface StorageService {
             String originalFilename,
             String contentType
     ) {
+    }
+
+    record StoredContent(byte[] content, String contentType) {
+        public StoredContent {
+            if (content == null) {
+                throw new IllegalArgumentException("content must not be null");
+            }
+        }
     }
 }
