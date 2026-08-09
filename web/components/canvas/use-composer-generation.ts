@@ -47,8 +47,8 @@ function errorMessage(error: unknown) {
 
 function shouldRetryPolling(error: unknown) {
   const value = error as { status?: number; retryable?: boolean };
-  return value.retryable !== false && (value.retryable === true || value.status === undefined
-    || value.status === 408 || value.status === 429 || value.status >= 500);
+  if (value.status !== undefined) return value.status === 408 || value.status === 429 || value.status >= 500;
+  return value.retryable !== false;
 }
 
 function isMeaningfulDraft(draft: DraftInput) {
