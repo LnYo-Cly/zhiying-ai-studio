@@ -284,7 +284,10 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         ComposerSubmission current = submissions.findById(submission.submissionId(), submission.userId())
                 .orElse(submission);
         if (isTerminal(current.status())) return payloads.submission(current);
-        if (current.attemptCount() > 1) {
+        if (!"running".equals(current.status()) || current.attemptCount() != submission.attemptCount()) {
+            return payloads.submission(current);
+        }
+        if (submission.attemptCount() > 1) {
             return completeFailure(submission, "provider_outcome_unknown",
                     "外部生成结果无法确认，已停止重放并退还积分。");
         }
@@ -301,7 +304,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             ComposerModelPolicy.ResolvedModel model,
             ComposerQuote quote
     ) {
-        ComposerSubmission current = submissions.findById(queued.submissionId(), queued.userId()).orElse(queued);
+        ComposerSubmission current = queued;
         if (isTerminal(current.status())) return payloads.submission(current);
         ComposerSubmission running = "running".equals(current.status())
                 ? current
