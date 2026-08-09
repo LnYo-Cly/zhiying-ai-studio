@@ -98,6 +98,16 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
+    void synchronousClaimHandoffReturnsRunningWithoutProviderOrRefund() {
+        submissions.loseNextClaimToWorker = true;
+        ComposerDraftRequestDTO draft = draft("竞争认领", "claim-handoff", "text", "generate", List.of());
+        ComposerSubmissionResponseDTO result = service.submit(new ComposerSubmissionRequestDTO(service.quote(draft).quoteId(), draft));
+        assertEquals("running", result.status());
+        assertEquals(0, provider.calls.get()); assertEquals(99, accounts.balance);
+        assertEquals(1, accounts.frozen); assertEquals(0, ledger.countByRef("composer_refund", result.submissionId()));
+    }
+
+    @Test
     void reclaimedSubmissionFailsClosedWithoutCallingProviderAgain() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
@@ -428,6 +438,7 @@ class ComposerGenerationCaseTest {
 
     private static final class FakeSubmissions implements ComposerSubmissionRepository {
         private final Map<String, ComposerSubmission> values = new ConcurrentHashMap<>();
+        private boolean loseNextClaimToWorker;
         public Optional<ComposerSubmission> findById(String id, String userId) { return Optional.ofNullable(values.get(id)).filter(s -> s.userId().equals(userId)); }
         public Optional<ComposerSubmission> findByClientRequestId(String userId, String requestId) {
             return values.values().stream().filter(s -> s.userId().equals(userId) && s.clientRequestId().equals(requestId)).findFirst();
@@ -455,6 +466,14 @@ class ComposerGenerationCaseTest {
         public Optional<ComposerSubmission> claim(String id, String leaseOwner, Instant leaseUntil, Instant now) {
             ComposerSubmission value = values.get(id);
             if (value == null || ("running".equals(value.status()) && value.updatedAt().isAfter(now))) {
+                return Optional.empty();
+            }
+            if (loseNextClaimToWorker) {
+                loseNextClaimToWorker = false;
+                values.put(id, new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(),
+                        value.quoteId(), value.draftFingerprint(), value.draftJson(), "running", value.modality(),
+                        value.taskId(), value.reservedCredits(), value.progress(), value.attemptCount() + 1, value.resultJson(),
+                        value.errorCode(), value.errorMessage(), value.createdAt(), now));
                 return Optional.empty();
             }
             ComposerSubmission running = new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(),
