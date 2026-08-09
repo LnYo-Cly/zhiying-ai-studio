@@ -1,5 +1,5 @@
-import { getAccessToken } from "@/lib/auth/auth-client";
-import type { CursorPage, PortalActionType, ShowcaseBanner, ShowcaseCategory, PublishWorkRequest, PublishWorkResponse, CreationSkill, PortalOverview, ShowcaseWorkCard, ShowcaseWorkType, RecentProject, PortalEntryCampaign, PortalEntryCampaignSlide } from "@/lib/zhiying/portal-experience";
+import { api, type AuthError } from "@/lib/auth/auth-client";
+import type { CursorPage, PortalAction, PortalActionType, ShowcaseBanner, ShowcaseCategory, PublishWorkRequest, PublishWorkResponse, CreationSkill, PortalOverview, ShowcaseWorkCard, ShowcaseWorkType, RecentProject, PortalEntryCampaign, PortalEntryCampaignSlide } from "@/lib/zhiying/portal-experience";
 export type { CursorPage, PortalAction, PortalActionType, PortalAnnouncement, PortalEntryCampaign, PortalEntryCampaignSlide, ShowcaseBanner, ShowcaseCategory, PublishWorkRequest, PublishWorkResponse, CreationSkill, PortalOverview, ShowcaseWorkCard, ShowcaseWorkType, ProcessVisibility, RecentProject } from "@/lib/zhiying/portal-experience";
 
 export class PortalApiError extends Error {
@@ -33,7 +33,7 @@ export async function fetchShowcaseWorks(
 export async function publishWork(input: PublishWorkRequest) {
   return request("/publish", undefined, parsePublishResponse, {
     method: "POST",
-    body: JSON.stringify(input),
+    body: input,
   });
 }
 
@@ -43,51 +43,54 @@ export function createClientRequestId() {
     : `portal-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
 
+const publicIdPattern = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/u;
+const allowedExternalOrigins = new Set(
+  (process.env.NEXT_PUBLIC_PORTAL_EXTERNAL_ORIGINS ?? "")
+    .split(",")
+    .map((value) => value.trim().replace(/\/$/u, ""))
+    .filter(Boolean),
+);
+
+/** Reject unconfigured navigation instead of handing server content to the browser. */
+export function isSafePortalAction(action: PortalAction) {
+  if (!action || typeof action.ref !== "string" || !action.ref.trim()) return false;
+  if (action.type === "skill" || action.type === "project") return publicIdPattern.test(action.ref);
+  if (action.type === "route") return ["/", "/canvas", "/login"].includes(action.ref);
+  if (action.type !== "external") return false;
+  try {
+    const url = new URL(action.ref);
+    return url.protocol === "https:" && allowedExternalOrigins.has(url.origin);
+  } catch {
+    return false;
+  }
+}
+
 async function request<T>(
   path: string,
   signal: AbortSignal | undefined,
   parse: (value: unknown) => T,
-  options: RequestInit = {},
+  options: { method?: string; body?: unknown } = {},
 ) {
-  const headers = new Headers(options.headers);
-  headers.set("Accept", "application/json");
-  const token = getAccessToken();
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (options.body) headers.set("Content-Type", "application/json");
-  let response: Response;
+  let value: unknown;
   try {
-    response = await fetch(`/api/backend/api/v1/portal${path}`, {
+    value = await api<unknown>(`/api/v1/portal${path}`, {
       ...options,
-      headers,
       signal,
-      cache: "no-store",
     });
   } catch (error) {
     if (isAbortError(error)) throw error;
+    const authError = error as AuthError;
+    if (authError.status !== undefined || authError.code) {
+      throw new PortalApiError(
+        authError.message || `首页请求失败（HTTP ${authError.status}）。`,
+        authError.status,
+        authError.code,
+        authError.retryable,
+      );
+    }
     throw new PortalApiError("首页服务暂时不可用，请稍后重试。", undefined, "NETWORK_ERROR", true);
   }
-
-  const value = await readJson(response);
-  if (!response.ok) {
-    const envelope = isRecord(value) && isRecord(value.error) ? value.error : {};
-    throw new PortalApiError(
-      stringValue(envelope.message) || `首页请求失败（HTTP ${response.status}）。`,
-      response.status,
-      stringValue(envelope.code),
-      Boolean(envelope.retryable),
-    );
-  }
   return parse(value);
-}
-
-async function readJson(response: Response) {
-  const text = await response.text();
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    throw new PortalApiError("首页服务返回了无法识别的数据。", response.status, "INVALID_JSON", true);
-  }
 }
 
 export function parsePortalOverview(value: unknown): PortalOverview {
@@ -135,6 +138,7 @@ function parseEntryCampaignSlide(value: unknown): PortalEntryCampaignSlide {
     description: optionalString(record.description),
     imageAssetId: optionalString(record.imageAssetId),
     videoAssetId: optionalString(record.videoAssetId),
+    deliveryUrl: optionalString(record.deliveryUrl),
     action: parseAction(record.action),
     sortOrder: numberValue(record.sortOrder),
   };
@@ -159,6 +163,7 @@ function parseBanner(value: unknown): ShowcaseBanner {
     id: requiredString(record.id, "首页 Banner 缺少 id。"),
     title: requiredString(record.title, "首页 Banner 缺少 title。"),
     imageAssetId: requiredString(record.imageAssetId, "首页 Banner 缺少 imageAssetId。"),
+    deliveryUrl: optionalString(record.deliveryUrl),
     action: parseAction(record.action),
     sortOrder: numberValue(record.sortOrder),
     enabled: record.enabled !== false,
@@ -171,6 +176,7 @@ function parseSkill(value: unknown): CreationSkill {
     id: requiredString(record.id, "首页 Skill 缺少 id。"),
     name: requiredString(record.name, "首页 Skill 缺少 name。"),
     iconAssetId: optionalString(record.iconAssetId),
+    deliveryUrl: optionalString(record.deliveryUrl),
     description: optionalString(record.description),
     category: optionalString(record.category),
     priceCredits: typeof record.priceCredits === "number" ? record.priceCredits : undefined,
@@ -192,6 +198,7 @@ function parseWork(value: unknown): ShowcaseWorkCard {
     projectId: optionalString(record.projectId),
     title: requiredString(record.title, "首页作品缺少 title。"),
     coverAssetId: optionalString(record.coverAssetId),
+    deliveryUrl: optionalString(record.deliveryUrl),
     workType: workType as ShowcaseWorkType,
     authorDisplayName: requiredString(record.authorDisplayName, "首页作品缺少 authorDisplayName。"),
     authorAvatarAssetId: optionalString(record.authorAvatarAssetId),
@@ -209,6 +216,7 @@ function parseProject(value: unknown): RecentProject {
     id: requiredString(record.id, "最近项目缺少 id。"),
     name: requiredString(record.name, "最近项目缺少 name。"),
     coverAssetId: optionalString(record.coverAssetId),
+    deliveryUrl: optionalString(record.deliveryUrl),
     modelLabel: optionalString(record.modelLabel),
     updatedAt: requiredString(record.updatedAt, "最近项目缺少 updatedAt。"),
     status: status as RecentProject["status"],

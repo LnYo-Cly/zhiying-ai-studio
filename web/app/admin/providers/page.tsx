@@ -21,9 +21,12 @@ import {
 
 const EMPTY_FORM: ProviderUpsertBody = {
   id: "",
+  platformCode: "openai",
   displayName: "",
   baseUrl: "",
   apiKey: "",
+  credentialName: "default",
+  credentialPurpose: "general",
   enabled: true,
   sortOrder: 0,
 };
@@ -64,9 +67,18 @@ export default function AdminProvidersPage() {
   function startEdit(provider: ProviderRow) {
     setForm({
       id: provider.id,
+      platformCode: provider.platformCode || "openai",
       displayName: provider.displayName,
       baseUrl: provider.baseUrl,
       apiKey: "",
+      credentialName: provider.credentialName || "default",
+      credentialPurpose:
+        provider.credentialPurpose === "text" ||
+        provider.credentialPurpose === "image" ||
+        provider.credentialPurpose === "video" ||
+        provider.credentialPurpose === "audio"
+          ? provider.credentialPurpose
+          : "general",
       enabled: provider.enabled,
       sortOrder: provider.sortOrder,
     });
@@ -186,6 +198,16 @@ export default function AdminProvidersPage() {
                 className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
               />
             </FormField>
+            <FormField label="平台">
+              <input
+                value={form.platformCode}
+                onChange={(e) =>
+                  setForm({ ...form, platformCode: e.target.value })
+                }
+                placeholder="例如 openai"
+                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
+              />
+            </FormField>
             <FormField label="显示名称">
               <input
                 value={form.displayName}
@@ -228,6 +250,34 @@ export default function AdminProvidersPage() {
                 }
                 className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
               />
+            </FormField>
+            <FormField label="凭证名称">
+              <input
+                value={form.credentialName}
+                onChange={(e) =>
+                  setForm({ ...form, credentialName: e.target.value })
+                }
+                placeholder="例如 text-primary"
+                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
+              />
+            </FormField>
+            <FormField label="凭证用途">
+              <select
+                value={form.credentialPurpose}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    credentialPurpose: e.target.value as ProviderUpsertBody["credentialPurpose"],
+                  })
+                }
+                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93]"
+              >
+                <option value="general">通用</option>
+                <option value="text">文本</option>
+                <option value="image">图片</option>
+                <option value="video">视频</option>
+                <option value="audio">音频</option>
+              </select>
             </FormField>
             <FormField label="排序">
               <input

@@ -8,7 +8,7 @@ import type { PublishWorkRequest, PublishWorkResponse, ShowcaseWorkType, RecentP
 import { createClientRequestId } from "./portal-api";
 
 export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: boolean; onClose: () => void; onAuthenticated?: (user: AuthUser) => void }) {
-  const dialogRef = useDialogFocus(open, onClose);
+  const dialogRef = useDialogFocus<HTMLElement>(open, onClose);
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -61,7 +61,7 @@ export function PublishDialog({
   onRequireLogin: () => void;
   onSubmit: (request: PublishWorkRequest) => void;
 }) {
-  const dialogRef = useDialogFocus(open, onClose);
+  const dialogRef = useDialogFocus<HTMLDivElement>(open, onClose);
   const [projectId, setProjectId] = useState("");
   const [workType, setWorkType] = useState<ShowcaseWorkType>("short-film");
   const [title, setTitle] = useState("");
@@ -92,8 +92,8 @@ export function PublishDialog({
   return <DialogFrame label="发布作品" onClose={onClose} dialogRef={dialogRef} wide><form onSubmit={submit} className="flex max-h-[min(88vh,680px)] flex-col"><div className="flex items-start justify-between gap-4 border-b border-white/[0.08] px-5 py-4 sm:px-7"><div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#5eead4]">作品投稿</p><h2 className="mt-2 text-xl font-semibold text-white">发布到作品流</h2></div><button type="button" onClick={onClose} aria-label="关闭发布弹层" className="grid size-10 place-items-center rounded-lg text-white/45 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.96]"><X className="size-4" aria-hidden="true" /></button></div><div className="grid gap-5 overflow-y-auto px-5 py-5 sm:grid-cols-2 sm:px-7"><Field label="项目" required><select value={projectId} onChange={(event) => setProjectId(event.target.value)} className="form-field" disabled={!projects.length}><option value="" className="bg-[#1a1a1a]">{projects.length ? "选择项目" : "暂无可发布项目"}</option>{projects.map((project) => <option key={project.id} value={project.id} className="bg-[#1a1a1a]">{project.name}</option>)}</select></Field><Field label="作品类型"><select value={workType} onChange={(event) => setWorkType(event.target.value as ShowcaseWorkType)} className="form-field"><option value="short-film" className="bg-[#1a1a1a]">短片</option><option value="canvas" className="bg-[#1a1a1a]">画布</option><option value="animation" className="bg-[#1a1a1a]">漫剧</option><option value="advertising" className="bg-[#1a1a1a]">广告</option><option value="other" className="bg-[#1a1a1a]">其他</option></select></Field><Field label="标题" required><input value={title} onChange={(event) => setTitle(event.target.value.slice(0, 80))} maxLength={80} className="form-field" placeholder="给作品起个名字" /><FieldCount value={title.length} max={80} /></Field><Field label="创作过程"><select value={visibility} onChange={(event) => setVisibility(event.target.value as PublishWorkRequest["processVisibility"])} className="form-field"><option value="private" className="bg-[#1a1a1a]">不公开</option><option value="public" className="bg-[#1a1a1a]">公开</option><option value="tips" className="bg-[#1a1a1a]">支持 Tips</option></select></Field><Field label="描述"><textarea value={description} onChange={(event) => setDescription(event.target.value.slice(0, 500))} maxLength={500} rows={4} className="form-field min-h-28 resize-y py-3" placeholder="补充作品背景或创作说明" /><FieldCount value={description.length} max={500} /></Field><div className="space-y-3"><Field label="视频资产 ID" required><input value={videoAssetId} onChange={(event) => setVideoAssetId(event.target.value)} className="form-field" placeholder="由资产接口返回" /></Field><Field label="封面资产 ID" required><input value={coverAssetId} onChange={(event) => setCoverAssetId(event.target.value)} className="form-field" placeholder="由资产接口返回" /></Field></div><p className="sm:col-span-2 rounded-lg border border-dashed border-white/15 bg-white/[0.02] px-3 py-3 text-xs leading-5 text-white/40">首页只提交已归属当前项目的 `assetId`。当前未实现文件上传和资产选择，不会把本地文件名伪装成可发布媒体。</p>{formError || error ? <p className="sm:col-span-2 rounded-lg border border-red-300/20 bg-red-300/[0.06] px-3 py-3 text-sm text-red-100" role="alert">{formError || error}</p> : null}{result ? <p className="sm:col-span-2 rounded-lg border border-[#5eead4]/20 bg-[#5eead4]/[0.06] px-3 py-3 text-sm text-[#d1fae5]" role="status">{publishStatusLabel(result.status)}{result.error ? `：${result.error.message}` : "。作品流会在服务端状态更新后刷新。"}</p> : null}</div><div className="flex flex-col-reverse gap-2 border-t border-white/[0.08] px-5 py-4 sm:flex-row sm:justify-end sm:px-7"><button type="button" onClick={onClose} className="min-h-10 rounded-lg border border-white/10 px-4 text-sm font-semibold text-white/65 transition-[background-color,color,transform] duration-150 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.96]">取消</button><button type="submit" disabled={submitting} className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-[#141414] transition-[background-color,opacity,transform] duration-150 hover:bg-[#d1fae5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.96] disabled:cursor-wait disabled:opacity-55">{submitting ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Send className="size-4" aria-hidden="true" />}{authenticated ? "发布并投稿" : "登录后发布"}</button></div></form></DialogFrame>;
 }
 
-function DialogFrame({ label, onClose, dialogRef, wide, children }: { label: string; onClose: () => void; dialogRef: RefObject<HTMLDivElement | null>; wide?: boolean; children: ReactNode }) {
-  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className={`w-full overflow-hidden rounded-2xl border border-white/10 bg-[#1a1a1a] text-white shadow-[0_24px_60px_rgba(0,0,0,0.55)] ${wide ? "max-w-[980px]" : "max-w-md"}`}>{children}</div></div>;
+function DialogFrame({ label, onClose, dialogRef, wide, children }: { label: string; onClose: () => void; dialogRef: RefObject<HTMLElement | null>; wide?: boolean; children: ReactNode }) {
+  return <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><div ref={dialogRef as RefObject<HTMLDivElement | null>} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className={`w-full overflow-hidden rounded-2xl border border-white/10 bg-[#1a1a1a] text-white shadow-[0_24px_60px_rgba(0,0,0,0.55)] ${wide ? "max-w-[980px]" : "max-w-md"}`}>{children}</div></div>;
 }
 
 function Field({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
@@ -104,15 +104,44 @@ function FieldCount({ value, max }: { value: number; max: number }) {
   return <span className="absolute bottom-2 right-2 text-[10px] font-normal tabular-nums text-white/35">{value}/{max}</span>;
 }
 
-function useDialogFocus(open: boolean, onClose: () => void) {
-  const dialogRef = useRef<HTMLDivElement | null>(null);
+export function useDialogFocus<T extends HTMLElement = HTMLDivElement>(open: boolean, onClose: () => void, dismissible = true) {
+  const dialogRef = useRef<T | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
-    dialogRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusDialog = () => {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusable = dialog.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])");
+      (focusable[0] ?? dialog).focus();
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (dismissible) { event.preventDefault(); onCloseRef.current(); }
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(dialog.querySelectorAll<HTMLElement>("button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])"));
+      if (!focusable.length) { event.preventDefault(); dialog.focus(); return; }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+    };
+    const frame = window.requestAnimationFrame(focusDialog);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, open]);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("keydown", onKeyDown);
+      openerRef.current?.focus();
+      openerRef.current = null;
+    };
+  }, [dismissible, open]);
   return dialogRef;
 }
 

@@ -4,11 +4,14 @@ import type { PlanRow } from "@/lib/zhiying/billing/types";
 /** Provider 行 —— GET /api/v1/admin/providers */
 export type ProviderRow = {
   id: string;
+  platformCode: string;
   displayName: string;
   baseUrl: string;
   apiKeyConfigured: boolean;
   enabled: boolean;
   sortOrder: number;
+  credentialName?: string;
+  credentialPurpose?: string;
 };
 
 type AdminOkResponse = { ok: boolean };
@@ -23,9 +26,12 @@ export type UserCreditsResponse = {
 /** Provider 的 POST body */
 export type ProviderUpsertBody = {
   id: string;
+  platformCode: string;
   displayName: string;
   baseUrl: string;
   apiKey: string;
+  credentialName: string;
+  credentialPurpose: "general" | "text" | "image" | "video" | "audio";
   enabled: boolean;
   sortOrder: number;
 };

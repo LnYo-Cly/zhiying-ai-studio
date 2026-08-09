@@ -12,7 +12,7 @@ import { PortalAnnouncement } from "./portal-announcement";
 import { PortalEntryCampaignModal } from "./portal-entry-campaign";
 import { PortalEntrySection } from "./portal-entry-section";
 import { PortalNavigation, PortalTopbar } from "./portal-navigation";
-import { PortalApiError, publishWork, type CreationSkill, type PortalAction, type PublishWorkRequest, type PublishWorkResponse, type ShowcaseWorkCard } from "./portal-api";
+import { isSafePortalAction, PortalApiError, publishWork, type CreationSkill, type PortalAction, type PublishWorkRequest, type PublishWorkResponse, type ShowcaseWorkCard } from "./portal-api";
 import { ShowcaseWorkFeed } from "./showcase-work-feed";
 import { WorkspaceProjectShelf } from "./workspace-project-shelf";
 import { usePortalData } from "./use-portal-data";
@@ -48,8 +48,8 @@ export function PortalPage() {
   const openLogin = useCallback(() => setLoginOpen(true), []);
   const openCreate = useCallback(() => { if (!authenticated) return openLogin(); router.push("/canvas"); }, [authenticated, openLogin, router]);
   const openProjects = useCallback(() => { if (!authenticated) return openLogin(); router.push("/canvas"); }, [authenticated, openLogin, router]);
-  const openSkills = useCallback(() => router.push("/skill"), [router]);
-  const openChallenge = useCallback(() => router.push("/challenge"), [router]);
+  const openSkills = useCallback(() => document.getElementById("skills")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
+  const openChallenge = useCallback(() => setLaunchError("创作者挑战赛尚未开放。"), []);
   const openPublish = useCallback(() => { if (!authenticated) return openLogin(); setPublishOpen(true); setPublishError(null); setPublishResult(null); }, [authenticated, openLogin]);
 
   const handleSkillClick = useCallback((skill: CreationSkill) => {
@@ -59,6 +59,10 @@ export function PortalPage() {
   }, []);
 
   const handleAction = useCallback((action: PortalAction) => {
+    if (!isSafePortalAction(action)) {
+      setLaunchError("该入口暂不可用。请稍后重试。");
+      return;
+    }
     if (action.type === "skill") {
       const skill = skills.find((item) => item.id === action.ref);
       if (skill) handleSkillClick(skill);
@@ -71,7 +75,7 @@ export function PortalPage() {
     }
     if (action.type === "route") {
       if (action.ref === "/canvas") return openCreate();
-      if (action.ref.startsWith("/")) router.push(action.ref); else window.location.assign(action.ref);
+      router.push(action.ref);
       return;
     }
     window.open(action.ref, "_blank", "noopener,noreferrer");

@@ -123,14 +123,16 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
     const activeDraft = currentDraftRef.current;
     if (!activeDraft || !canSubmit || submitInFlightRef.current) return null;
     submitInFlightRef.current = true;
+    const generateDraft: ComposerDraft = { ...activeDraft, operation: "generate", clientRequestId: makeClientRequestId() };
+    currentDraftRef.current = generateDraft;
     activeSubmissionIdRef.current = null;
     pendingOperationRef.current = "generate";
     setSubmission({ status: "queued", data: null });
     setQuote({ status: "loading" });
     try {
-      const nextQuote = await quoteComposer(activeDraft);
+      const nextQuote = await quoteComposer(generateDraft);
       setQuote({ status: "ready", data: nextQuote });
-      const result = await submitComposer(nextQuote.quoteId, activeDraft).catch((error) => {
+      const result = await submitComposer(nextQuote.quoteId, generateDraft).catch((error) => {
         activeSubmissionIdRef.current = null;
         pendingOperationRef.current = null;
         setSubmission({ status: "failed", data: null, error: errorMessage(error) });
@@ -154,7 +156,6 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
     if (!activeDraft || !activeDraft.prompt?.trim() || submitInFlightRef.current) return null;
     submitInFlightRef.current = true;
     const nextDraft: ComposerDraft = { ...activeDraft, operation, clientRequestId: makeClientRequestId() };
-    currentDraftRef.current = nextDraft;
     activeSubmissionIdRef.current = null;
     pendingOperationRef.current = operation;
     setQuote({ status: "loading" });
@@ -166,6 +167,7 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
       publishSubmission(result);
       return result;
     } catch (error) {
+      pendingOperationRef.current = null;
       setQuote({ status: "error", error: errorMessage(error) });
       setSubmission({ status: "failed", data: null, error: errorMessage(error) });
       return null;

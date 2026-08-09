@@ -27,7 +27,7 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
           <div className="grid gap-3 sm:grid-cols-2 lg:col-span-3 lg:grid-cols-3">
             {state === "loading" ? Array.from({ length: 4 }, (_, index) => <LoadingSkeleton key={index} className="aspect-video rounded-2xl" />) : null}
             {state !== "loading" ? cards.map((banner) => <button key={banner.id} type="button" onClick={() => banner.action && onAction(banner.action)} className="group relative aspect-video min-w-0 overflow-hidden rounded-2xl bg-[#242424] text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
-              <MediaPlaceholder assetId={banner.imageAssetId} label={banner.title} className="p-3" />
+              <MediaPlaceholder assetId={banner.imageAssetId} deliveryUrl={banner.deliveryUrl} label={banner.title} className="p-3" />
               <span className="absolute inset-x-3 bottom-3 z-[1] flex min-w-0 items-end justify-between gap-3">
                 <span className="min-w-0 truncate text-[14px] font-medium text-white">{banner.title}</span>
                 <span className="grid size-7 shrink-0 place-items-center rounded-full border border-white/20 bg-[#a8e6c1] text-[#141414] opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"><ArrowUpRight className="size-4" /></span>

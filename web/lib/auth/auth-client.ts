@@ -35,6 +35,16 @@ type ApiErrorEnvelope = {
   };
 };
 
+type ApiOptions = {
+  method?: string;
+  body?: unknown;
+  token?: string;
+  auth?: boolean;
+  formData?: FormData;
+  retryOnUnauthorized?: boolean;
+  signal?: AbortSignal;
+};
+
 const ACCESS_TOKEN_KEY = "zhiying.accessToken.v1";
 const ACCESS_EXPIRES_AT_KEY = "zhiying.accessExpiresAt.v1";
 const REFRESH_TOKEN_KEY = "zhiying.refreshToken.v1";
@@ -150,14 +160,7 @@ export async function ensureSession() {
 
 export async function api<T>(
   path: string,
-  options: {
-    method?: string;
-    body?: unknown;
-    token?: string;
-    auth?: boolean;
-    formData?: FormData;
-    retryOnUnauthorized?: boolean;
-  } = {}
+  options: ApiOptions = {}
 ) {
   const auth = options.auth !== false;
   let token = options.token;
@@ -181,7 +184,13 @@ export async function api<T>(
   if (canRetry) {
     const session = await refreshSession();
     if (session?.accessToken) {
-      const retry = await rawFetch(path, { method: options.method, body: options.body, formData: options.formData, token: session.accessToken });
+      const retry = await rawFetch(path, {
+        method: options.method,
+        body: options.body,
+        formData: options.formData,
+        signal: options.signal,
+        token: session.accessToken,
+      });
       if (retry.status === 204) return undefined as T;
       const retryText = await retry.text();
       const retryData = parseJson<T | ApiErrorEnvelope>(retryText);
@@ -200,6 +209,7 @@ async function rawFetch(
     body?: unknown;
     token?: string;
     formData?: FormData;
+    signal?: AbortSignal;
   }
 ) {
   const headers: Record<string, string> = { Accept: "application/json" };
@@ -218,6 +228,7 @@ async function rawFetch(
     headers,
     body,
     cache: "no-store",
+    signal: options.signal,
   });
 }
 
