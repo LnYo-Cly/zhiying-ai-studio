@@ -9,6 +9,7 @@
     "sync:director-desk": "node scripts/sync-director-desk.mjs",
     "start": "next start",
     "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint . --max-warnings=0 && node scripts/check-source-size.mjs",
     "test:route-coverage": "vitest run --coverage lib/zhiying/route-editor/spline.test.ts lib/zhiying/route-editor/utils.test.ts lib/zhiying/route-editor/components.test.tsx"
   },

@@ -45,6 +45,12 @@ function errorMessage(error: unknown) {
   return error instanceof Error && error.message ? error.message : "报价或提交失败，请稍后重试。";
 }
 
+function shouldRetryPolling(error: unknown) {
+  const value = error as { status?: number; retryable?: boolean };
+  return value.retryable !== false && (value.retryable === true || value.status === undefined
+    || value.status === 408 || value.status === 429 || value.status >= 500);
+}
+
 function isMeaningfulDraft(draft: DraftInput) {
   return Boolean(draft.prompt?.trim() || draft.richText || draft.references.length);
 }
@@ -98,20 +104,32 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
   }, [quote]);
 
   useEffect(() => {
-    if (!submission.data || !ACTIVE_STATUSES.has(submission.data.status)) return;
-    const timer = window.setTimeout(() => {
-      const submissionId = submission.data!.submissionId;
-      void getComposerSubmission(submission.data!.submissionId)
-        .then((next) => {
-          if (activeSubmissionIdRef.current === submissionId) publishSubmission(next);
-        })
-        .catch((error) => {
-          if (activeSubmissionIdRef.current === submissionId) {
-            setSubmission((current) => ({ ...current, error: errorMessage(error) }));
-          }
-        });
-    }, 900);
-    return () => window.clearTimeout(timer);
+    const active = submission.data;
+    if (!active || !ACTIVE_STATUSES.has(active.status)) return;
+    let disposed = false;
+    let timer: number | undefined;
+    let failures = 0;
+    const poll = async () => {
+      try {
+        const next = await getComposerSubmission(active.submissionId);
+        if (disposed || activeSubmissionIdRef.current !== active.submissionId) return;
+        failures = 0;
+        publishSubmission(next);
+        if (ACTIVE_STATUSES.has(next.status)) timer = window.setTimeout(poll, 900);
+      } catch (error) {
+        if (disposed || activeSubmissionIdRef.current !== active.submissionId) return;
+        setSubmission((current) => ({ ...current, error: errorMessage(error) }));
+        failures += 1;
+        if (shouldRetryPolling(error) && failures < 5) {
+          timer = window.setTimeout(poll, Math.min(5000, 900 * 2 ** (failures - 1)));
+        }
+      }
+    };
+    timer = window.setTimeout(poll, 900);
+    return () => {
+      disposed = true;
+      if (timer !== undefined) window.clearTimeout(timer);
+    };
   }, [publishSubmission, submission.data?.submissionId, submission.data?.status]);
 
   const isQuoteExpired = quote.status === "ready" && Date.parse(quote.data.expiresAt) <= Date.now();

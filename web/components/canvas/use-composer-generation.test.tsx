@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import type { ComposerDraft, ComposerQuote } from "@/lib/zhiying/studio-agent/types";
-import { quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
+import { getComposerSubmission, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import { useComposerGeneration } from "./use-composer-generation";
 
 vi.mock("@/lib/zhiying/studio-agent/composer-client", () => ({
@@ -105,6 +105,68 @@ test("quote failure leaves submission in an actionable error state", async () =>
   expect(container.querySelector("[data-quote]")?.textContent).toBe("error");
   expect(container.querySelector("[data-submission]")?.textContent).toBe("failed");
   expect(submitComposer).not.toHaveBeenCalled();
+});
+
+test("polls queued and running submissions until terminal", async () => {
+  vi.useFakeTimers();
+  vi.mocked(quoteComposer).mockResolvedValue(quote("poll_quote"));
+  vi.mocked(submitComposer).mockResolvedValue({
+    submissionId: "submission_poll",
+    status: "queued",
+    modality: "text",
+    reservedCredits: 1,
+    progress: 0,
+  });
+  vi.mocked(getComposerSubmission)
+    .mockResolvedValueOnce({ submissionId: "submission_poll", status: "running", modality: "text", reservedCredits: 1, progress: 10 })
+    .mockResolvedValueOnce({ submissionId: "submission_poll", status: "running", modality: "text", reservedCredits: 1, progress: 55 })
+    .mockResolvedValueOnce({ submissionId: "submission_poll", status: "succeeded", modality: "text", reservedCredits: 1, progress: 100 });
+
+  function Harness() {
+    const state = useComposerGeneration({ draft: draft("轮询") });
+    return <><button type="button" onClick={() => void state.submit()}>submit</button><output>{state.submission.status}</output></>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector("button")?.click(); await flush(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+
+  expect(getComposerSubmission).toHaveBeenCalledTimes(3);
+  expect(container.querySelector("output")?.textContent).toBe("succeeded");
+});
+
+test("stops polling on a permanent submission error", async () => {
+  vi.useFakeTimers();
+  vi.mocked(quoteComposer).mockResolvedValue(quote("error_quote"));
+  vi.mocked(submitComposer).mockResolvedValue({
+    submissionId: "submission_error",
+    status: "queued",
+    modality: "text",
+    reservedCredits: 1,
+    progress: 0,
+  });
+  const error = Object.assign(new Error("不存在"), { status: 404, retryable: false });
+  vi.mocked(getComposerSubmission).mockRejectedValue(error);
+
+  function Harness() {
+    const state = useComposerGeneration({ draft: draft("错误") });
+    return <button type="button" onClick={() => void state.submit()}>submit</button>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector("button")?.click(); await flush(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+
+  expect(getComposerSubmission).toHaveBeenCalledTimes(1);
 });
 
 async function flush() {
