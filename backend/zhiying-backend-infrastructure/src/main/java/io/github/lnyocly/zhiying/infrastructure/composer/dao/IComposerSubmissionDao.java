@@ -15,7 +15,7 @@ public interface IComposerSubmissionDao {
     @Select("""
             select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
                    quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
-                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress, attempt_count as "attemptCount",
                    result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
                    created_at as "createdAt", updated_at as "updatedAt"
             from composer_submission where submission_id = #{submissionId} and user_id = #{userId}
@@ -25,7 +25,7 @@ public interface IComposerSubmissionDao {
     @Select("""
             select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
                    quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
-                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress, attempt_count as "attemptCount",
                    result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
                    created_at as "createdAt", updated_at as "updatedAt"
             from composer_submission where submission_id = #{submissionId}
@@ -35,7 +35,7 @@ public interface IComposerSubmissionDao {
     @Select("""
             select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
                    quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
-                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress, attempt_count as "attemptCount",
                    result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
                    created_at as "createdAt", updated_at as "updatedAt"
             from composer_submission where user_id = #{userId} and client_request_id = #{clientRequestId}
@@ -46,7 +46,7 @@ public interface IComposerSubmissionDao {
     @Select("""
             select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
                    quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
-                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress, attempt_count as "attemptCount",
                    result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
                    created_at as "createdAt", updated_at as "updatedAt"
             from composer_submission
@@ -105,4 +105,15 @@ public interface IComposerSubmissionDao {
              where submission_id = #{submissionId} and user_id = #{userId}
             """)
     int update(ComposerSubmissionPO submission);
+
+    @Update("""
+            update composer_submission
+               set status = #{status}, task_id = #{taskId}, reserved_credits = #{reservedCredits},
+                   progress = #{progress}, attempt_count = #{attemptCount}, result_json = cast(#{resultJson} as jsonb),
+                   error_code = #{errorCode}, error_message = #{errorMessage}, lease_owner = null,
+                   lease_until = null, next_attempt_at = #{updatedAt}, updated_at = #{updatedAt}
+             where submission_id = #{submissionId} and user_id = #{userId}
+               and status in ('queued', 'running')
+            """)
+    int updateTerminalIfActive(ComposerSubmissionPO submission);
 }

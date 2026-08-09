@@ -14,6 +14,7 @@ public class ComposerSubmissionPO {
     private String taskId;
     private int reservedCredits;
     private int progress;
+    private int attemptCount;
     private String resultJson;
     private String errorCode;
     private String errorMessage;
@@ -42,6 +43,8 @@ public class ComposerSubmissionPO {
     public void setReservedCredits(int value) { reservedCredits = value; }
     public int getProgress() { return progress; }
     public void setProgress(int value) { progress = value; }
+    public int getAttemptCount() { return attemptCount; }
+    public void setAttemptCount(int value) { attemptCount = value; }
     public String getResultJson() { return resultJson; }
     public void setResultJson(String value) { resultJson = value; }
     public String getErrorCode() { return errorCode; }

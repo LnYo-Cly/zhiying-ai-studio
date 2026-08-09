@@ -121,7 +121,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
 
     @Override
     @Transactional
-    public synchronized ComposerQuoteResponseDTO quote(ComposerDraftRequestDTO request) {
+    public ComposerQuoteResponseDTO quote(ComposerDraftRequestDTO request) {
         String userId = currentUser.userId();
         ComposerDraft draft = drafts.map(request);
         requireOwnedProject(draft.projectId(), userId);
@@ -160,7 +160,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
 
     @Override
     @Transactional
-    public synchronized ComposerSubmissionResponseDTO submit(ComposerSubmissionRequestDTO request) {
+    public ComposerSubmissionResponseDTO submit(ComposerSubmissionRequestDTO request) {
         if (request == null || request.quoteId() == null || request.quoteId().isBlank()) {
             throw invalid("quoteId 不能为空。");
         }
@@ -197,7 +197,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
 
         ComposerSubmission queued = new ComposerSubmission(
                 id("sub"), userId, draft.clientRequestId(), quote.quoteId(), fingerprint,
-                drafts.writeJson(draft), "queued", draft.modality(), null, 0, 0, "{}", null, null, now, now);
+                drafts.writeJson(draft), "queued", draft.modality(), null, 0, 0, 0, "{}", null, null, now, now);
         if (!submissions.insertIfAbsent(queued)) {
             ComposerSubmission raced = submissions.findByClientRequestId(userId, draft.clientRequestId())
                     .orElseThrow(() -> conflict("提交幂等状态冲突，请重试。"));
@@ -213,7 +213,13 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         if (asyncEnabled) {
             return payloads.submission(reserved);
         }
-        return processSubmission(reserved, draft, model, quote);
+        ComposerSubmission claimed = submissions.claim(reserved.submissionId(), id("sync-lease"),
+                        now.plusSeconds(120), now)
+                .orElse(null);
+        if (claimed == null) {
+            return completeFailure(reserved, "submission_claim_failed", "生成任务无法进入运行状态，已退还积分。");
+        }
+        return processSubmission(claimed, draft, model, quote);
     }
 
     @Override
@@ -222,6 +228,16 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         return submissions.findById(submissionId, currentUser.userId())
                 .map(payloads::submission)
                 .orElseThrow(ComposerGenerationCaseImpl::notFound);
+    }
+
+    @Override
+    @Transactional
+    public ComposerSubmissionResponseDTO cancel(String submissionId) {
+        if (submissionId == null || submissionId.isBlank()) throw notFound();
+        ComposerSubmission current = submissions.findById(submissionId, currentUser.userId())
+                .orElseThrow(ComposerGenerationCaseImpl::notFound);
+        if (isTerminal(current.status())) return payloads.submission(current);
+        return completeCancelled(current);
     }
 
     private void requireOwnedProject(String projectId, String userId) {
@@ -251,23 +267,27 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         try {
             processStored(submission);
         } catch (ApiProblem exception) {
-            if (!exception.retryable()) {
-                failRecoveredSubmission(submission, exception.code(), exception.getMessage());
-            }
+            failRecoveredSubmission(submission, exception.code(), exception.getMessage());
         } catch (IllegalStateException exception) {
             failRecoveredSubmission(submission, "persisted_submission_invalid", "持久化的 Composer 提交无法恢复。");
         } catch (Exception exception) {
-            // The lease is deliberately left to the worker/recovery path when payload
-            // reconstruction or provider resolution fails before a terminal write.
+            failRecoveredSubmission(submission, "persisted_submission_invalid", "持久化的 Composer 提交无法恢复。");
         }
     }
 
     private void failRecoveredSubmission(ComposerSubmission submission, String code, String message) {
-        completeFailure(submission, submission.reservedCredits(), code,
+        completeFailure(submission, code,
                 message == null || message.isBlank() ? "持久化的 Composer 提交无法恢复。" : message);
     }
 
     private ComposerSubmissionResponseDTO processStored(ComposerSubmission submission) {
+        ComposerSubmission current = submissions.findById(submission.submissionId(), submission.userId())
+                .orElse(submission);
+        if (isTerminal(current.status())) return payloads.submission(current);
+        if (submission.attemptCount() > 0) {
+            return completeFailure(current, "provider_outcome_unknown",
+                    "外部生成结果无法确认，已停止重放并退还积分。");
+        }
         ComposerDraft draft = drafts.mapJson(submission.draftJson());
         ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
         ComposerQuote quote = quotes.findById(submission.quoteId(), submission.userId())
@@ -281,8 +301,12 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             ComposerModelPolicy.ResolvedModel model,
             ComposerQuote quote
     ) {
-        ComposerSubmission running = state(queued, "running", quote.estimatedCredits(), 10, null, null, null);
-        persist(running);
+        ComposerSubmission current = submissions.findById(queued.submissionId(), queued.userId()).orElse(queued);
+        if (isTerminal(current.status())) return payloads.submission(current);
+        ComposerSubmission running = "running".equals(current.status())
+                ? current
+                : state(current, "running", quote.estimatedCredits(), 10, null, null, null);
+        if (!"running".equals(current.status())) persist(running);
         TextGenerationPort.ChatResult generated;
         try {
             generated = textProvider.chat(
@@ -292,50 +316,63 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             String markdown = generated.text() == null ? "" : generated.text().trim();
             if (markdown.isBlank()) {
                 throw new TextGenerationPort.ProviderException(
-                        "provider_empty_response", "文本服务返回了空结果。", true);
+                        "provider_empty_response", "文本服务返回了空结果。", false);
             }
         } catch (TextGenerationPort.ProviderException exception) {
-            if (exception.retryable() && asyncEnabled) {
-                submissions.requeue(queued.submissionId(), Instant.now().plusSeconds(10), Instant.now());
-                return payloads.submission(submissions.findById(queued.submissionId(), queued.userId()).orElse(queued));
-            }
-            return completeFailure(running, quote.estimatedCredits(), exception.code(), exception.getMessage());
+            return completeFailure(running,
+                    exception.retryable() ? "provider_outcome_unknown" : exception.code(),
+                    exception.retryable() ? "外部生成结果无法确认，已停止重放并退还积分。" : exception.getMessage());
         } catch (Exception exception) {
-            if (asyncEnabled) {
-                submissions.requeue(queued.submissionId(), Instant.now().plusSeconds(10), Instant.now());
-                return payloads.submission(submissions.findById(queued.submissionId(), queued.userId()).orElse(queued));
-            }
-            return completeFailure(running, quote.estimatedCredits(), "provider_error", "文本服务暂时不可用。");
+            return completeFailure(running, "provider_outcome_unknown",
+                    "外部生成结果无法确认，已停止重放并退还积分。");
         }
         String markdown = generated.text().trim();
-        return completeSuccess(running, quote.estimatedCredits(), markdown);
+        return completeSuccess(running, markdown);
     }
 
-    private ComposerSubmissionResponseDTO completeSuccess(
-            ComposerSubmission running, int creditsAmount, String markdown) {
+    private ComposerSubmissionResponseDTO completeSuccess(ComposerSubmission running, String markdown) {
         return inTerminalTransaction(() -> {
             ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);
             if (isTerminal(current.status())) return payloads.submission(current);
-            credits.settle(current.userId(), creditsAmount, "composer_settle", current.submissionId());
-            ComposerSubmission succeeded = state(current, "succeeded", creditsAmount, 100,
+            ComposerSubmission succeeded = state(current, "succeeded", current.reservedCredits(), 100,
                     drafts.writeJson(Map.of("markdown", markdown)), null, null);
-            persist(succeeded);
+            if (submissions.updateTerminalIfActive(succeeded) != 1) {
+                return payloads.submission(submissions.findById(current.submissionId(), current.userId()).orElse(current));
+            }
+            credits.settle(current.userId(), current.reservedCredits(), "composer_settle", current.submissionId());
             return payloads.submission(succeeded);
         });
     }
 
-    private ComposerSubmissionResponseDTO completeFailure(
-            ComposerSubmission running, int creditsAmount, String code, String message) {
+    private ComposerSubmissionResponseDTO completeFailure(ComposerSubmission running, String code, String message) {
         return inTerminalTransaction(() -> {
             ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);
             if (isTerminal(current.status())) return payloads.submission(current);
-            if (creditsAmount > 0) {
-                credits.refund(current.userId(), creditsAmount, "composer_refund", current.submissionId());
-            }
-            ComposerSubmission failed = state(current, "failed", creditsAmount, 0, "{}", code,
+            ComposerSubmission failed = state(current, "failed", current.reservedCredits(), 0, "{}", code,
                     message == null || message.isBlank() ? "文本服务暂时不可用。" : message);
-            persist(failed);
+            if (submissions.updateTerminalIfActive(failed) != 1) {
+                return payloads.submission(submissions.findById(current.submissionId(), current.userId()).orElse(current));
+            }
+            if (current.reservedCredits() > 0) {
+                credits.refund(current.userId(), current.reservedCredits(), "composer_refund", current.submissionId());
+            }
             return payloads.submission(failed);
+        });
+    }
+
+    private ComposerSubmissionResponseDTO completeCancelled(ComposerSubmission current) {
+        return inTerminalTransaction(() -> {
+            ComposerSubmission latest = submissions.findById(current.submissionId(), current.userId()).orElse(current);
+            if (isTerminal(latest.status())) return payloads.submission(latest);
+            ComposerSubmission cancelled = state(latest, "cancelled", latest.reservedCredits(), 0,
+                    "{}", "cancelled", "已取消生成。");
+            if (submissions.updateTerminalIfActive(cancelled) != 1) {
+                return payloads.submission(submissions.findById(latest.submissionId(), latest.userId()).orElse(latest));
+            }
+            if (latest.reservedCredits() > 0) {
+                credits.refund(latest.userId(), latest.reservedCredits(), "composer_refund", latest.submissionId());
+            }
+            return payloads.submission(cancelled);
         });
     }
 
@@ -363,9 +400,9 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             String errorMessage
     ) {
         return new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(), value.quoteId(),
-                value.draftFingerprint(), value.draftJson(), status, value.modality(), value.taskId(), reserved,
-                progress, resultJson == null ? value.resultJson() : resultJson, errorCode, errorMessage,
-                value.createdAt(), Instant.now());
+                 value.draftFingerprint(), value.draftJson(), status, value.modality(), value.taskId(), reserved,
+                 progress, value.attemptCount(), resultJson == null ? value.resultJson() : resultJson, errorCode, errorMessage,
+                 value.createdAt(), Instant.now());
     }
 
     private static String systemInstruction(String operation, Map<String, Object> parameters) {

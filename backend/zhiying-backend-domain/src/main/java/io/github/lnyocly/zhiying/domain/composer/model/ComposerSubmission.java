@@ -14,6 +14,7 @@ public record ComposerSubmission(
         String taskId,
         int reservedCredits,
         int progress,
+        int attemptCount,
         String resultJson,
         String errorCode,
         String errorMessage,

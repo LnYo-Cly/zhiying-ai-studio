@@ -35,4 +35,9 @@ public class ComposerGenerationController {
     public ComposerSubmissionResponseDTO get(@PathVariable String submissionId) {
         return composer.get(submissionId);
     }
+
+    @PostMapping("/submissions/{submissionId}/cancel")
+    public ComposerSubmissionResponseDTO cancel(@PathVariable String submissionId) {
+        return composer.cancel(submissionId);
+    }
 }

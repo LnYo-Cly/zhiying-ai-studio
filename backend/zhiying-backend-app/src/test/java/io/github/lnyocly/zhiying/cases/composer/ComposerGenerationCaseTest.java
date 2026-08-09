@@ -98,7 +98,51 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
-    void retryableProviderFailureReturnsSubmissionToQueue() {
+    void reclaimedSubmissionFailsClosedWithoutCallingProviderAgain() {
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, json, 300, true);
+        ComposerDraftRequestDTO draft = draft("恢复", "reclaim-request", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+        ComposerSubmission value = submissions.values.get(queued.submissionId());
+        submissions.values.put(value.submissionId(), new ComposerSubmission(value.submissionId(), value.userId(),
+                value.clientRequestId(), value.quoteId(), value.draftFingerprint(), value.draftJson(), "running",
+                value.modality(), value.taskId(), value.reservedCredits(), 10, 1, value.resultJson(), null, null,
+                value.createdAt(), Instant.now().minusSeconds(1)));
+
+        new ComposerSubmissionWorker(submissions, service).tick();
+
+        ComposerSubmissionResponseDTO failed = service.get(queued.submissionId());
+        assertEquals("failed", failed.status());
+        assertEquals("provider_outcome_unknown", failed.error().code());
+        assertEquals(0, provider.calls.get());
+        assertEquals(100, accounts.balance);
+    }
+
+    @Test
+    void cancellingQueuedSubmissionRefundsOnceAndWorkerSkipsIt() {
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, json, 300, true);
+        ComposerDraftRequestDTO draft = draft("取消", "cancel-request", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        ComposerSubmissionResponseDTO cancelled = service.cancel(queued.submissionId());
+        ComposerSubmissionResponseDTO replay = service.cancel(queued.submissionId());
+        new ComposerSubmissionWorker(submissions, service).tick();
+
+        assertEquals("cancelled", cancelled.status());
+        assertEquals(cancelled.submissionId(), replay.submissionId());
+        assertEquals("cancelled", service.get(queued.submissionId()).status());
+        assertEquals(0, provider.calls.get());
+        assertEquals(100, accounts.balance);
+        assertEquals(1, ledger.countByRef("composer_refund", queued.submissionId()));
+    }
+
+    @Test
+    void retryableProviderFailureFailsClosedAndRefunds() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, json, 300, true);
@@ -109,7 +153,10 @@ class ComposerGenerationCaseTest {
         ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
         new ComposerSubmissionWorker(submissions, service).tick();
 
-        assertEquals("queued", service.get(queued.submissionId()).status());
+        ComposerSubmissionResponseDTO failed = service.get(queued.submissionId());
+        assertEquals("failed", failed.status());
+        assertEquals("provider_outcome_unknown", failed.error().code());
+        assertEquals(100, accounts.balance);
     }
 
     @Test
@@ -167,10 +214,23 @@ class ComposerGenerationCaseTest {
         ComposerSubmissionResponseDTO result = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
 
         assertEquals("failed", result.status());
-        assertEquals("provider_timeout", result.error().code());
+        assertEquals("provider_outcome_unknown", result.error().code());
         assertEquals(100, accounts.balance);
         assertEquals(0, accounts.frozen);
         assertEquals(1, ledger.countByRef("composer_refund", result.submissionId()));
+    }
+
+    @Test
+    void emptyProviderResponseKeepsItsStableErrorCode() {
+        provider.empty = true;
+        ComposerDraftRequestDTO draft = draft("空响应", "empty-response-id", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+
+        ComposerSubmissionResponseDTO result = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        assertEquals("failed", result.status());
+        assertEquals("provider_empty_response", result.error().code());
+        assertEquals(100, accounts.balance);
     }
 
     @Test
@@ -179,7 +239,7 @@ class ComposerGenerationCaseTest {
         accounts.frozen = 1;
         ComposerSubmission persisted = new ComposerSubmission(
                 "sub-corrupt", "user-1", "corrupt-request", "missing-quote", "fingerprint", "not-json",
-                "running", "text", null, 1, 10, "{}", null, null, Instant.now(), Instant.now());
+                "running", "text", null, 1, 10, 0, "{}", null, null, Instant.now(), Instant.now());
         submissions.values.put(persisted.submissionId(), persisted);
         LedgerEntryEntity freeze = new LedgerEntryEntity();
         freeze.setId("ledger-corrupt-freeze");
@@ -292,6 +352,7 @@ class ComposerGenerationCaseTest {
     private static final class FakeTextProvider implements TextGenerationPort {
         private final AtomicInteger calls = new AtomicInteger();
         private ProviderException failure;
+        private boolean empty;
         private CountDownLatch gate;
         public boolean isConfigured() { return true; }
         public String defaultModelId() { return "gpt-5.6-sol"; }
@@ -299,6 +360,7 @@ class ComposerGenerationCaseTest {
             calls.incrementAndGet();
             if (gate != null) gate.await();
             if (failure != null) throw failure;
+            if (empty) return new ChatResult("", "specai", modelId, "openai_chat_completions", 0, 0, true);
             return new ChatResult("# 结果\n\n- 成功", "specai", modelId, "openai_chat_completions", 2, 3, true);
         }
     }
@@ -376,6 +438,13 @@ class ComposerGenerationCaseTest {
         }
         public int update(ComposerSubmission value) { values.put(value.submissionId(), value); return 1; }
 
+        public int updateTerminalIfActive(ComposerSubmission value) {
+            ComposerSubmission current = values.get(value.submissionId());
+            if (current == null || !("queued".equals(current.status()) || "running".equals(current.status()))) return 0;
+            values.put(value.submissionId(), value);
+            return 1;
+        }
+
         public List<ComposerSubmission> findRunnable(Instant now, int limit) {
             return values.values().stream()
                     .filter(value -> "queued".equals(value.status()) || "running".equals(value.status()))
@@ -389,11 +458,11 @@ class ComposerGenerationCaseTest {
                 return Optional.empty();
             }
             ComposerSubmission running = new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(),
-                    value.quoteId(), value.draftFingerprint(), value.draftJson(), "running", value.modality(),
-                    value.taskId(), value.reservedCredits(), value.progress(), value.resultJson(), value.errorCode(),
-                    value.errorMessage(), value.createdAt(), now);
+                     value.quoteId(), value.draftFingerprint(), value.draftJson(), "running", value.modality(),
+                     value.taskId(), value.reservedCredits(), value.progress(), value.attemptCount() + 1, value.resultJson(), value.errorCode(),
+                     value.errorMessage(), value.createdAt(), now);
             values.put(id, running);
-            return Optional.of(running);
+            return Optional.of(value);
         }
 
         public int reclaimExpired(Instant now) { return 0; }
@@ -403,7 +472,7 @@ class ComposerGenerationCaseTest {
             if (value == null) return 0;
             ComposerSubmission queued = new ComposerSubmission(value.submissionId(), value.userId(), value.clientRequestId(),
                     value.quoteId(), value.draftFingerprint(), value.draftJson(), "queued", value.modality(),
-                    value.taskId(), value.reservedCredits(), 1, value.resultJson(), value.errorCode(),
+                    value.taskId(), value.reservedCredits(), 1, value.attemptCount(), value.resultJson(), value.errorCode(),
                     value.errorMessage(), value.createdAt(), now);
             values.put(id, queued);
             return 1;

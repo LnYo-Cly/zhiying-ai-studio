@@ -40,6 +40,11 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     }
 
     @Override
+    public int updateTerminalIfActive(ComposerSubmission submission) {
+        return dao.updateTerminalIfActive(toPo(submission));
+    }
+
+    @Override
     public List<ComposerSubmission> findRunnable(Instant now, int limit) {
         return dao.findRunnable(now, Math.max(1, Math.min(limit, 100))).stream()
                 .map(ComposerSubmissionRepositoryAdapter::toDomain).toList();
@@ -68,7 +73,7 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     private static ComposerSubmission toDomain(ComposerSubmissionPO po) {
         return new ComposerSubmission(po.getSubmissionId(), po.getUserId(), po.getClientRequestId(), po.getQuoteId(),
                 po.getDraftFingerprint(), po.getDraftJson(), po.getStatus(), po.getModality(), po.getTaskId(),
-                po.getReservedCredits(), po.getProgress(), po.getResultJson(), po.getErrorCode(), po.getErrorMessage(),
+                po.getReservedCredits(), po.getProgress(), po.getAttemptCount(), po.getResultJson(), po.getErrorCode(), po.getErrorMessage(),
                 po.getCreatedAt(), po.getUpdatedAt());
     }
 
@@ -78,7 +83,7 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
         po.setClientRequestId(value.clientRequestId()); po.setQuoteId(value.quoteId());
         po.setDraftFingerprint(value.draftFingerprint()); po.setDraftJson(value.draftJson());
         po.setStatus(value.status()); po.setModality(value.modality()); po.setTaskId(value.taskId());
-        po.setReservedCredits(value.reservedCredits()); po.setProgress(value.progress()); po.setResultJson(value.resultJson());
+        po.setReservedCredits(value.reservedCredits()); po.setProgress(value.progress()); po.setAttemptCount(value.attemptCount()); po.setResultJson(value.resultJson());
         po.setErrorCode(value.errorCode()); po.setErrorMessage(value.errorMessage());
         po.setCreatedAt(value.createdAt()); po.setUpdatedAt(value.updatedAt());
         return po;

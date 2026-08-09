@@ -16,4 +16,6 @@ public interface IComposerGenerationCase {
     ComposerSubmissionResponseDTO submit(ComposerSubmissionRequestDTO request);
 
     ComposerSubmissionResponseDTO get(String submissionId);
+
+    ComposerSubmissionResponseDTO cancel(String submissionId);
 }
