@@ -152,10 +152,15 @@ test("stops polling on a permanent submission error", async () => {
   });
   const error = Object.assign(new Error("不存在"), { status: 404, retryable: false });
   vi.mocked(getComposerSubmission).mockRejectedValue(error);
+  const changes: string[] = [];
 
   function Harness() {
-    const state = useComposerGeneration({ draft: draft("错误") });
-    return <button type="button" onClick={() => void state.submit()}>submit</button>;
+    const state = useComposerGeneration({ draft: draft("错误"), onSubmissionChange: (value) => changes.push(value.status) });
+    return <>
+      <button type="button" onClick={() => void state.submit()} disabled={!state.canSubmit}>submit</button>
+      <output data-status>{state.submission.status}</output>
+      <output data-error>{state.submission.error}</output>
+    </>;
   }
 
   container = document.createElement("div");
@@ -167,6 +172,10 @@ test("stops polling on a permanent submission error", async () => {
   await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
 
   expect(getComposerSubmission).toHaveBeenCalledTimes(1);
+  expect(container.querySelector("[data-status]")?.textContent).toBe("failed");
+  expect(container.querySelector("[data-error]")?.textContent).toBe("不存在");
+  expect(container.querySelector("button")?.disabled).toBe(false);
+  expect(changes[changes.length - 1]).toBe("failed");
 });
 
 async function flush() {

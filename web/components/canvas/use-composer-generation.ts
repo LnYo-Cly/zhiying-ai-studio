@@ -118,10 +118,17 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
         if (ACTIVE_STATUSES.has(next.status)) timer = window.setTimeout(poll, 900);
       } catch (error) {
         if (disposed || activeSubmissionIdRef.current !== active.submissionId) return;
-        setSubmission((current) => ({ ...current, error: errorMessage(error) }));
+        const message = errorMessage(error);
+        setSubmission((current) => ({ ...current, error: message }));
         failures += 1;
         if (shouldRetryPolling(error) && failures < 5) {
           timer = window.setTimeout(poll, Math.min(5000, 900 * 2 ** (failures - 1)));
+        } else {
+          publishSubmission({
+            ...active,
+            status: "failed",
+            error: { code: "submission_poll_failed", message },
+          });
         }
       }
     };
