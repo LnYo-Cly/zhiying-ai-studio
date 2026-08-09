@@ -284,8 +284,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         ComposerSubmission current = submissions.findById(submission.submissionId(), submission.userId())
                 .orElse(submission);
         if (isTerminal(current.status())) return payloads.submission(current);
-        if (submission.attemptCount() > 0) {
-            return completeFailure(current, "provider_outcome_unknown",
+        if (current.attemptCount() > 1) {
+            return completeFailure(submission, "provider_outcome_unknown",
                     "外部生成结果无法确认，已停止重放并退还积分。");
         }
         ComposerDraft draft = drafts.mapJson(submission.draftJson());
@@ -336,7 +336,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             if (isTerminal(current.status())) return payloads.submission(current);
             ComposerSubmission succeeded = state(current, "succeeded", current.reservedCredits(), 100,
                     drafts.writeJson(Map.of("markdown", markdown)), null, null);
-            if (submissions.updateTerminalIfActive(succeeded) != 1) {
+            if (submissions.updateClaimedTerminal(succeeded, running.attemptCount()) != 1) {
                 return payloads.submission(submissions.findById(current.submissionId(), current.userId()).orElse(current));
             }
             credits.settle(current.userId(), current.reservedCredits(), "composer_settle", current.submissionId());
@@ -350,7 +350,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             if (isTerminal(current.status())) return payloads.submission(current);
             ComposerSubmission failed = state(current, "failed", current.reservedCredits(), 0, "{}", code,
                     message == null || message.isBlank() ? "文本服务暂时不可用。" : message);
-            if (submissions.updateTerminalIfActive(failed) != 1) {
+            if (submissions.updateClaimedTerminal(failed, running.attemptCount()) != 1) {
                 return payloads.submission(submissions.findById(current.submissionId(), current.userId()).orElse(current));
             }
             if (current.reservedCredits() > 0) {

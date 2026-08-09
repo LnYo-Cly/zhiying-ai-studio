@@ -16,18 +16,19 @@ import static org.mockito.Mockito.when;
 
 class ComposerSubmissionRepositoryAdapterTest {
     @Test
-    void claimReturnsThePreDispatchAttempt() {
+    void claimReturnsThePostDispatchAttempt() {
         IComposerSubmissionDao dao = mock(IComposerSubmissionDao.class);
         ComposerSubmissionPO queued = submission("queued", 0);
-        when(dao.findByIdForWorker("sub-1")).thenReturn(queued);
+        ComposerSubmissionPO running = submission("running", 1);
+        when(dao.findByIdForWorker("sub-1")).thenReturn(queued, running);
         when(dao.claim(eq("sub-1"), any(), any(), any())).thenReturn(1);
 
         ComposerSubmission claimed = new ComposerSubmissionRepositoryAdapter(dao)
                 .claim("sub-1", "worker-1", Instant.now().plusSeconds(60), Instant.now())
                 .orElseThrow();
 
-        assertEquals(0, claimed.attemptCount());
-        verify(dao).findByIdForWorker("sub-1");
+        assertEquals(1, claimed.attemptCount());
+        verify(dao, org.mockito.Mockito.times(2)).findByIdForWorker("sub-1");
     }
 
     private static ComposerSubmissionPO submission(String status, int attemptCount) {

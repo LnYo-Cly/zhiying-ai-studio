@@ -47,7 +47,10 @@ function errorMessage(error: unknown) {
 
 function shouldRetryPolling(error: unknown) {
   const value = error as { status?: number; retryable?: boolean };
-  if (value.status !== undefined) return value.status === 408 || value.status === 429 || value.status >= 500;
+  if (value.status !== undefined) {
+    const transient = value.status === 408 || value.status === 429 || value.status >= 500;
+    return transient && value.retryable !== false;
+  }
   return value.retryable !== false;
 }
 

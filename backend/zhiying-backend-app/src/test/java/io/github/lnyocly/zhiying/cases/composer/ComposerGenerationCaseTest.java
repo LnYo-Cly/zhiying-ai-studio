@@ -131,6 +131,28 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
+    void staleWorkerCannotFinalizeAReclaimedSubmission() {
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, json, 300, true);
+        ComposerDraftRequestDTO draft = draft("旧 worker", "stale-worker", "text", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        ComposerSubmission firstClaim = submissions.claim(queued.submissionId(), "worker-1",
+                Instant.now().plusSeconds(60), Instant.now()).orElseThrow();
+        submissions.requeue(queued.submissionId(), Instant.now(), Instant.now());
+        ComposerSubmission secondClaim = submissions.claim(queued.submissionId(), "worker-2",
+                Instant.now().plusSeconds(60), Instant.now()).orElseThrow();
+
+        service.processClaimed(firstClaim);
+
+        assertEquals(0, provider.calls.get());
+        assertEquals(2, secondClaim.attemptCount());
+        assertEquals("running", service.get(queued.submissionId()).status());
+    }
+
+    @Test
     void cancellingQueuedSubmissionRefundsOnceAndWorkerSkipsIt() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
@@ -456,6 +478,13 @@ class ComposerGenerationCaseTest {
             return 1;
         }
 
+        public int updateClaimedTerminal(ComposerSubmission value, int expectedAttemptCount) {
+            ComposerSubmission current = values.get(value.submissionId());
+            if (current == null || !"running".equals(current.status()) || current.attemptCount() != expectedAttemptCount) return 0;
+            values.put(value.submissionId(), value);
+            return 1;
+        }
+
         public List<ComposerSubmission> findRunnable(Instant now, int limit) {
             return values.values().stream()
                     .filter(value -> "queued".equals(value.status()) || "running".equals(value.status()))
@@ -481,7 +510,7 @@ class ComposerGenerationCaseTest {
                      value.taskId(), value.reservedCredits(), value.progress(), value.attemptCount() + 1, value.resultJson(), value.errorCode(),
                      value.errorMessage(), value.createdAt(), now);
             values.put(id, running);
-            return Optional.of(value);
+            return Optional.of(running);
         }
 
         public int reclaimExpired(Instant now) { return 0; }

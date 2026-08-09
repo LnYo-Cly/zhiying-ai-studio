@@ -19,6 +19,10 @@ public interface ComposerSubmissionRepository {
         return update(submission);
     }
 
+    default int updateClaimedTerminal(ComposerSubmission submission, int expectedAttemptCount) {
+        return updateTerminalIfActive(submission);
+    }
+
     default List<ComposerSubmission> findRunnable(Instant now, int limit) { return List.of(); }
 
     default Optional<ComposerSubmission> claim(String submissionId, String leaseOwner,

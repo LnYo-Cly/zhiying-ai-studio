@@ -116,4 +116,15 @@ public interface IComposerSubmissionDao {
                and status in ('queued', 'running')
             """)
     int updateTerminalIfActive(ComposerSubmissionPO submission);
+
+    @Update("""
+            update composer_submission
+               set status = #{status}, task_id = #{taskId}, reserved_credits = #{reservedCredits},
+                   progress = #{progress}, attempt_count = #{attemptCount}, result_json = cast(#{resultJson} as jsonb),
+                   error_code = #{errorCode}, error_message = #{errorMessage}, lease_owner = null,
+                   lease_until = null, next_attempt_at = #{updatedAt}, updated_at = #{updatedAt}
+             where submission_id = #{submissionId} and user_id = #{userId}
+               and status = 'running' and attempt_count = #{expectedAttemptCount}
+            """)
+    int updateClaimedTerminal(ComposerSubmissionPO submission, @Param("expectedAttemptCount") int expectedAttemptCount);
 }

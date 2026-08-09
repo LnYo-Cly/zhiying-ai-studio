@@ -178,6 +178,37 @@ test("stops polling on a permanent submission error", async () => {
   expect(changes[changes.length - 1]).toBe("failed");
 });
 
+test("honors retryable false for transient HTTP polling errors", async () => {
+  vi.useFakeTimers();
+  vi.mocked(quoteComposer).mockResolvedValue(quote("server_error_quote"));
+  vi.mocked(submitComposer).mockResolvedValue({
+    submissionId: "submission_server_error",
+    status: "queued",
+    modality: "text",
+    reservedCredits: 1,
+    progress: 0,
+  });
+  vi.mocked(getComposerSubmission).mockRejectedValue(
+    Object.assign(new Error("服务不可用"), { status: 500, retryable: false }),
+  );
+
+  function Harness() {
+    const state = useComposerGeneration({ draft: draft("服务器错误") });
+    return <><button type="button" onClick={() => void state.submit()}>submit</button><output>{state.submission.status}</output></>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector("button")?.click(); await flush(); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(900); });
+  await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+
+  expect(getComposerSubmission).toHaveBeenCalledTimes(1);
+  expect(container.querySelector("output")?.textContent).toBe("failed");
+});
+
 async function flush() {
   await Promise.resolve();
   await Promise.resolve();

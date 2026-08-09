@@ -45,6 +45,11 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     }
 
     @Override
+    public int updateClaimedTerminal(ComposerSubmission submission, int expectedAttemptCount) {
+        return dao.updateClaimedTerminal(toPo(submission), expectedAttemptCount);
+    }
+
+    @Override
     public List<ComposerSubmission> findRunnable(Instant now, int limit) {
         return dao.findRunnable(now, Math.max(1, Math.min(limit, 100))).stream()
                 .map(ComposerSubmissionRepositoryAdapter::toDomain).toList();
@@ -57,8 +62,10 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
         if (candidate == null || dao.claim(submissionId, leaseOwner, leaseUntil, now) != 1) {
             return Optional.empty();
         }
-        // The pre-claim attempt is the dispatch fence: a reclaimed attempt must fail closed.
-        return Optional.of(toDomain(candidate));
+        ComposerSubmissionPO claimed = dao.findByIdForWorker(submissionId);
+        if (claimed == null) return Optional.empty();
+        // Read the CAS result: attempt 1 is the only first-dispatch fence; later claims fail closed.
+        return Optional.of(toDomain(claimed));
     }
 
     @Override
