@@ -90,7 +90,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 
 ## 当前残余
 
-- CI / PR template / branch protection 尚未配置：单人早期项目暂不加，首个可合并业务切片前再补。
+- CI、PR 模板与 `master` 分支保护已配置；当前独立开发阶段审批数为 0，首个第二位审查者加入后再启用至少一名非提交者批准。
 - 后端 backend/ 已有服务骨架；G0 正在推进登录注册、真实 PostgreSQL 持久化、项目/资产沉淀、灰度/监控/应急。ai4j provider 调度仍由后续 M1/G2 接入。
 - harness/context/product/legacy-decision-log.md 是历史快照；新承重决策必须走 HA decision。
 
