@@ -34,6 +34,13 @@ jobs:
     steps:
       - name: Check out tagged source
         uses: actions/checkout@v4
+      - name: Check out ai4j source
+        uses: actions/checkout@v4
+        with:
+          repository: LnYo-Cly/ai4j
+          ref: main
+          path: ai4j
+          fetch-depth: 1
       - name: Set release version
         id: version
         run: |
@@ -52,6 +59,9 @@ jobs:
           distribution: temurin
           java-version: 17
           cache: maven
+      - name: Install ai4j snapshot dependencies
+        working-directory: ai4j
+        run: mvn -B -ntp -DskipTests -Droot.publish.skip=false -Dspotbugs.skip=true -Djacoco.skip=true -Danimal.sniffer.skip=true -Dcheckstyle.skip=true -pl ai4j,ai4j-agent -am install
       - name: Verify Maven project version
         shell: bash
         run: |

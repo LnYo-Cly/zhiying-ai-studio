@@ -72,6 +72,9 @@ G0 运维开关默认由环境变量提供，并可由 `operations_feature_flag`
 mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 ```
 
+CI 与正式 tag 构建会从 `LnYo-Cly/ai4j` 的 `main` 分支安装当前
+`2.4.3-SNAPSHOT` 的 `ai4j` 与 `ai4j-agent` 模块；本机测试也必须先安装同一版本，不能依赖个人 Maven 缓存。
+
 ## 当前 API
 
 - `POST /api/v1/auth/register`：创建待验证账号并发送 HTML 验证邮件。
