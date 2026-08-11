@@ -47,7 +47,9 @@ desktop.ini
 outputs/
 renders/
 tmp/
-storage/
+/storage/
+backend/storage/
+backend/zhiying-backend-app/storage/
 
 # === Agent scratch ===
 .playwright-cli/
