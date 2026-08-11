@@ -1,0 +1,133 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance:
+    name: governance
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate repository governance
+        env:
+          PR_BRANCH: ${{ github.head_ref || github.ref_name }}
+          PR_TITLE: ${{ github.event.pull_request.title || '' }}
+        run: node scripts/validate-governance.mjs
+      - name: Check whitespace errors
+        run: git diff --check
+
+  frontend-quality:
+    name: frontend-quality
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint and source-size gate
+        run: npm run lint
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit tests
+        run: npm run test
+      - name: Production build
+        run: npm run build
+      - name: Stage master frontend artifact
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+        run: |
+          mkdir -p ../release/web/.next/standalone/.next
+          cp -R .next/standalone/. ../release/web/.next/standalone/
+          cp -R .next/static ../release/web/.next/standalone/.next/static
+          if [ -d public ]; then cp -R public ../release/web/.next/standalone/public; fi
+          tar -C ../release/web -czf "../release/zhiying-web-${{ github.run_number }}-standalone.tar.gz" .next/standalone
+      - name: Upload master frontend artifact
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiying-web-${{ github.run_number }}-standalone
+          path: release/zhiying-web-${{ github.run_number }}-standalone.tar.gz
+          retention-days: 14
+
+  backend-quality:
+    name: backend-quality
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: zhiying
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d zhiying"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://127.0.0.1:5432/zhiying
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_DATA_REDIS_PORT: 1
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: maven
+      - name: Maven tests
+        run: mvn -B -ntp test -f backend/pom.xml
+      - name: Build master backend artifact
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+        run: mvn -B -ntp package -DskipTests -f backend/pom.xml
+      - name: Upload master backend artifact
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: zhiying-backend-${{ github.run_number }}
+          path: backend/zhiying-backend-app/target/zhiying-backend-app.jar
+          retention-days: 14
+
+  quality-gate:
+    name: quality-gate
+    if: ${{ always() }}
+    needs: [governance, frontend-quality, backend-quality]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require all quality jobs to pass
+        run: |
+          test "${{ needs.governance.result }}" = "success"
+          test "${{ needs.frontend-quality.result }}" = "success"
+          test "${{ needs.backend-quality.result }}" = "success"
