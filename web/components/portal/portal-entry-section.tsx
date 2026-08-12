@@ -34,7 +34,15 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
               </span>
             </button>) : null}
             {state === "error" ? <div className="sm:col-span-2 lg:col-span-3"><AsyncStateCard kind="error" title="入口内容暂时不可用" body="服务端没有返回可用的入口内容。" /></div> : null}
-            {state !== "loading" && state !== "error" && cards.length === 0 ? <div className="sm:col-span-2 lg:col-span-3"><AsyncStateCard kind="empty" title="暂无入口内容" body="后端准备好内容后，这里会显示可操作的创作入口。" /></div> : null}
+            {state !== "loading" && state !== "error" && cards.length === 0 ? (
+              <div className="relative hidden overflow-hidden rounded-2xl bg-[#242424] sm:col-span-2 lg:col-span-3 lg:block">
+                <div className="absolute inset-0 bg-[linear-gradient(120deg,rgba(168,230,193,0.10),transparent_45%),linear-gradient(300deg,rgba(94,234,212,0.06),transparent_55%)]" />
+                <div className="relative z-[1] flex h-full min-h-[160px] flex-col justify-center gap-2 px-7">
+                  <span className="text-xs font-bold text-white/50">知影 · 创作工作台</span>
+                  <span className="max-w-md text-sm leading-6 text-white/70">一张画布连接你的多种创意想法：角色一致性、3D 导演台、智能剪辑、逐帧拉片，从灵感到成片的全链路工作台。</span>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       </div>
