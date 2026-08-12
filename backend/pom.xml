@@ -10,7 +10,7 @@
     </parent>
     <groupId>io.github.lnyocly.zhiying</groupId>
     <artifactId>zhiying-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
     <packaging>pom</packaging>
     <name>zhiying-backend</name>
     <description>知影模块化单体 DDD 后端</description>
