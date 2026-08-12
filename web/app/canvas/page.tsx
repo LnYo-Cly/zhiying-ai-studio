@@ -12,6 +12,7 @@ export default async function CanvasPage({
     ratio?: string;
     duration?: string;
     sessionId?: string;
+    readonly?: string;
   }>;
 }) {
   const params = await searchParams;

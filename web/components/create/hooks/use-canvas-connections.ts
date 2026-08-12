@@ -20,9 +20,10 @@ type Args = {
   getNodeTitle: (workflow: WorkflowDocument, nodeId: WorkflowNodeId) => string;
   toCanvasPoint: (clientX: number, clientY: number) => WorkflowPoint;
   scrollNodesIntoView: (workflow: WorkflowDocument, nodeIds: Iterable<WorkflowNodeId>) => void;
+  readOnly?: boolean;
 };
 
-export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setComposerNodeId, pushCanvasSnapshot, setBanner, getNodeTitle, toCanvasPoint, scrollNodesIntoView }: Args) {
+export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setComposerNodeId, pushCanvasSnapshot, setBanner, getNodeTitle, toCanvasPoint, scrollNodesIntoView, readOnly }: Args) {
   const [connectionDraft, setConnectionDraft] = useState<ConnectionDraft | null>(null);
   const [connectionPreview, setConnectionPreview] = useState<ConnectionPreview | null>(null);
   const [quickConnect, setQuickConnect] = useState<QuickConnectRequest | null>(null);
@@ -62,6 +63,7 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
   const quickConnectOptions: QuickConnectOption[] = useMemo(() => (["text", "image", "video", "audio", "director", "script", "shot", "smart-clip", "frame-analysis"] as Exclude<WorkflowNodeKind, "start" | "end">[]).map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon, accent: meta.port }; }), []);
 
   function handleQuickConnectPick(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
+    if (readOnly) { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); return; } // 只读模式：不创建节点
     const request = quickConnect; if (!request) return;
     const anchorNode = getWorkflowNode(workflow, request.anchorNodeId);
     if (!anchorNode) { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); return; }

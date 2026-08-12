@@ -40,6 +40,7 @@ type Args = {
   onOrganize: () => void;
   onUndo: () => void;
   onRedo: () => void;
+  readOnly?: boolean;
 };
 
 export function useCanvasSelection({
@@ -72,6 +73,7 @@ export function useCanvasSelection({
   onOrganize,
   onUndo,
   onRedo,
+  readOnly,
 }: Args) {
   function clearWorkspaceSelection() {
     setSelectedNodeId(null);
@@ -91,6 +93,7 @@ export function useCanvasSelection({
   }
 
   function openMenu(anchorNodeId?: WorkflowNodeId | null, position?: WorkflowPoint | null) {
+    if (readOnly) return; // 只读模式：不打开添加节点菜单（双击/工具栏/右键-add 全由此锁）
     const anchor = anchorNodeId === undefined ? selectedNodeId : anchorNodeId;
     const anchorNode = anchor ? workflow.nodes.find((node) => node.id === anchor) : undefined;
     const viewport = canvasViewportRef.current;

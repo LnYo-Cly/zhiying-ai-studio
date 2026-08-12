@@ -16,6 +16,7 @@ export type CanvasLaunchInput = {
   duration?: string | null;
   projectId?: string | null;
   sessionId?: string | null;
+  readonly?: string | null;
 };
 
 export type CanvasLaunchParams = {
@@ -26,6 +27,8 @@ export type CanvasLaunchParams = {
   projectId: string | null;
   sessionId: string | null;
   hasPrompt: boolean;
+  /** 只读模式（画廊"查看创作过程"）：锁编辑入口，仅可浏览/平移/缩放。 */
+  readOnly: boolean;
 };
 
 export const DEFAULT_LAUNCH_MODEL: LaunchModel = "auto";
@@ -46,7 +49,13 @@ export function parseCanvasLaunchParams(input: CanvasLaunchInput = {}): CanvasLa
     projectId: normalizeProjectId(input.projectId),
     sessionId: normalizeProjectId(input.sessionId),
     hasPrompt: prompt.length > 0,
+    readOnly: isTruthyFlag(input.readonly),
   };
+}
+
+function isTruthyFlag(value: string | null | undefined): boolean {
+  const raw = String(value ?? "").trim().toLowerCase();
+  return raw === "1" || raw === "true" || raw === "yes" || raw === "on";
 }
 
 export function normalizeLaunchModel(value?: string | null): LaunchModel {
@@ -73,6 +82,7 @@ function normalizeProjectId(value?: string | null): string | null {
 }
 
 export function formatLaunchBanner(params: CanvasLaunchParams): string {
+  if (params.readOnly) return "只读模式 · 此为他人作品的创作过程展示，不可编辑";
   if (!params.hasPrompt) return "";
   const modelLabel = params.model === "auto" ? "自动模型" : params.model;
   const durationLabel = params.duration === "auto" ? "自动时长" : `约 ${params.duration}s`;
