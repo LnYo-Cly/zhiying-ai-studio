@@ -1,4 +1,7 @@
-import { Image as ImageIcon, Plus } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import { Image as ImageIcon } from "lucide-react";
 import type { CreationSkill } from "./portal-api";
 
 type SkillGroup = { label: string; skills: CreationSkill[] };
@@ -7,26 +10,65 @@ export function PortalSkillGroups({ skills, onSelect }: { skills: CreationSkill[
   const groups = groupSkills(skills);
   if (groups.length === 0) return null;
 
-  return <div className="relative z-[1] grid gap-4 px-1 pb-1 sm:grid-cols-2 lg:grid-cols-3">
-    {groups.map((group) => <section key={group.label} aria-label={`${group.label} Skills`} className="min-w-0">
-      <header className="flex h-[46px] items-center justify-between px-2">
-        <h3 className="truncate text-[14px] font-medium leading-[22px] text-white">{group.label}</h3>
-        <span className="inline-flex h-7 shrink-0 items-center rounded-full px-2 text-[12px] leading-[18px] text-white/60">共 {group.skills.length} 个</span>
-      </header>
-      <div className="grid gap-2">
-        {group.skills.slice(0, 3).map((skill) => <SkillGroupCard key={skill.id} skill={skill} onSelect={onSelect} />)}
-      </div>
-    </section>)}
-  </div>;
+  return (
+    <div className="relative z-[1] flex flex-col gap-5 px-1 pb-1">
+      {groups.map((group) => (
+        <section key={group.label} aria-label={`${group.label} Skills`} className="min-w-0">
+          <header className="flex h-7 items-center justify-between px-2">
+            <h3 className="truncate text-sm font-bold leading-5 text-white">{group.label}</h3>
+            <span className="ml-2 shrink-0 text-xs leading-4 text-white/40">共 {group.skills.length} 个</span>
+          </header>
+          <div className="mt-2 flex flex-col gap-2 lg:flex-row lg:overflow-x-auto lg:pb-1">
+            {group.skills.map((skill) => (
+              <SkillGroupCard key={skill.id} skill={skill} onSelect={onSelect} />
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
 }
 
 function SkillGroupCard({ skill, onSelect }: { skill: CreationSkill; onSelect: (skill: CreationSkill) => void }) {
-  const image = skill.iconAssetId && (skill.iconAssetId.startsWith("/") || skill.iconAssetId.startsWith("http")) ? skill.iconAssetId : null;
-  return <button type="button" disabled={!skill.available} onClick={() => onSelect(skill)} className="group flex min-h-16 items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors duration-150 hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 disabled:cursor-not-allowed disabled:opacity-40">
-    {image ? <img src={image} alt="" className="size-12 shrink-0 rounded-lg object-cover" /> : <span className="grid size-12 shrink-0 place-items-center rounded-lg bg-white/[0.07] text-white/55"><ImageIcon className="size-5" /></span>}
-    <span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium leading-5 text-white">{skill.name}</span><span className="mt-0.5 block line-clamp-2 text-[12px] leading-[18px] text-white/45">{skill.description || "暂无说明"}</span></span>
-    <span className="grid size-5 shrink-0 place-items-center rounded-full border border-white/15 text-white/55 opacity-0 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"><Plus className="size-3" /></span>
-  </button>;
+  const [imgFailed, setImgFailed] = useState(false);
+  const coverSrc = skill.iconAssetId && !imgFailed ? `/api/backend/api/v1/portal/assets/${skill.iconAssetId}` : null;
+  const meta = typeof skill.priceCredits === "number" ? `${skill.priceCredits} 积分` : "知影官方";
+  return (
+    <div className="group flex w-full gap-3 rounded-3xl bg-transparent p-3 text-left transition-colors duration-100 ease-[cubic-bezier(0,0,0.2,1)] hover:bg-white/[0.06] focus-within:bg-white/[0.06] lg:w-[358px] lg:shrink-0">
+      <div className="relative aspect-video w-[150px] shrink-0 overflow-hidden rounded-2xl bg-white/[0.06]">
+        {coverSrc ? (
+          <img
+            src={coverSrc}
+            alt=""
+            loading="lazy"
+            className="size-full object-cover"
+            onError={() => setImgFailed(true)}
+          />
+        ) : (
+          <span className="grid size-full place-items-center text-white/40">
+            <ImageIcon className="size-6" aria-hidden="true" />
+          </span>
+        )}
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
+        <div className="min-w-0">
+          <div className="truncate text-sm font-medium leading-5 text-white">{skill.name}</div>
+          <p className="mt-1 line-clamp-1 text-xs leading-[18px] text-white/45">{skill.description || "暂无说明"}</p>
+        </div>
+        <div className="flex items-center justify-between gap-2">
+          <span className="truncate text-[11px] leading-[14px] text-white/40">{meta}</span>
+          <button
+            type="button"
+            disabled={!skill.available}
+            onClick={() => onSelect(skill)}
+            className="inline-flex h-6 shrink-0 items-center rounded-full bg-[var(--brand)] px-3 text-[11px] font-semibold leading-4 text-[var(--brand-foreground)] transition-transform duration-100 ease-[cubic-bezier(0,0,0.2,1)] hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
+          >
+            使用 Skill
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function groupSkills(skills: CreationSkill[]): SkillGroup[] {

@@ -90,6 +90,9 @@
   --canvas-grid: oklch(0.42 0 0);
   --canvas-node: oklch(0.272 0 0);
   --canvas-edge: var(--brand);
+  /* 全局动效 easing token（供 portal 等区域引用） */
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-portal: cubic-bezier(0, 0, 0.2, 1);
 }
 
 .dark {
