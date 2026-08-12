@@ -35,7 +35,8 @@ export function PortalSkillGroups({ skills, onSelect, loading }: { skills: Creat
 
 function SkillGroupCard({ skill, onSelect }: { skill: CreationSkill; onSelect: (skill: CreationSkill) => void }) {
   const [imgFailed, setImgFailed] = useState(false);
-  const coverSrc = skill.iconAssetId && !imgFailed ? `/api/backend/api/v1/portal/assets/${skill.iconAssetId}` : null;
+  const isPath = skill.iconAssetId?.startsWith("/") || skill.iconAssetId?.startsWith("http");
+  const coverSrc = skill.iconAssetId && !imgFailed ? (isPath ? skill.iconAssetId : `/api/backend/api/v1/portal/assets/${skill.iconAssetId}`) : null;
   const meta = typeof skill.priceCredits === "number" ? `${skill.priceCredits} 积分` : "知影官方";
   return (
     <div className="group flex w-full gap-3 rounded-[24px] bg-transparent p-2 text-left transition-colors duration-100 ease-[cubic-bezier(0,0,0.2,1)] hover:bg-white/[0.06] focus-within:bg-white/[0.06] lg:w-[358px] lg:shrink-0">
