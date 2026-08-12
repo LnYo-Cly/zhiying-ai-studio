@@ -11,7 +11,6 @@ import { PortalAgentSection } from "./portal-agent-section";
 import { PortalAnnouncement } from "./portal-announcement";
 import { PortalEntryCampaignModal } from "./portal-entry-campaign";
 import { PortalEntrySection } from "./portal-entry-section";
-import { PortalFeatureCarousel } from "./portal-feature-carousel";
 import { PortalNavigation, PortalTopbar } from "./portal-navigation";
 import { isSafePortalAction, PortalApiError, publishWork, type CreationSkill, type PortalAction, type PublishWorkRequest, type PublishWorkResponse, type ShowcaseWorkCard } from "./portal-api";
 import { ShowcaseWorkFeed } from "./showcase-work-feed";
@@ -120,7 +119,6 @@ export function PortalPage() {
       <PortalAnnouncement announcement={summary?.announcement} onAction={handleAction} />
       <main id="portal" className="mx-auto flex max-w-[1480px] flex-col gap-[60px] px-5 pb-20 pt-6 sm:px-8 lg:px-10 lg:pt-8">
         <PortalEntrySection state={summaryStateForUi} banners={summary?.banners ?? []} onAction={handleAction} onCreateCanvas={openCreate} />
-        <PortalFeatureCarousel onCreateCanvas={openCreate} />
         <PortalAgentSection enabled={composer.enabled && !launching} placeholder={composer.placeholder} maxLength={composer.maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={setPrompt} onModelChange={(value) => setModel(value as typeof model)} onSubmit={() => void handleGenerate()} onSkillClick={handleSkillClick} onSkillRemove={(skill) => setSelectedSkillIds((current) => current.filter((id) => id !== skill.id))} onViewSkills={openSkills} />
         {launchError ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{launchError}</p> : null}
         {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{errorMessage(summaryError)}</p> : null}

@@ -65,9 +65,16 @@ export function StudioLauncher({
 
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor || editor.querySelector("[data-skill-tag]")) return;
+    if (!editor) return;
+    const renderedSkillIds = [...editor.querySelectorAll<HTMLElement>("[data-skill-tag]")].map((tag) => tag.dataset.skillTag ?? "");
+    const selectedIds = selectedSkills.map((skill) => skill.id);
+    if (renderedSkillIds.join("|") !== selectedIds.join("|")) {
+      renderEditorContent(editor, selectedSkills, extractPrompt(editor) || prompt, onSkillRemove, onPromptChange);
+      return;
+    }
+    if (selectedIds.length > 0) return;
     if (editor.textContent !== prompt) editor.textContent = prompt;
-  }, [prompt]);
+  }, [onPromptChange, onSkillRemove, prompt, selectedSkills]);
 
   useEffect(() => {
     if (!menu) return;

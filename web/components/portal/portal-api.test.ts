@@ -4,7 +4,7 @@ import { fetchShowcaseWorks, parsePortalOverview } from "./portal-api";
 const summaryValue = {
   schemaVersion: "1",
   auth: { authenticated: false, loginRequired: true },
-  banners: [{ id: "banner-1", title: "首映季", imageAssetId: "asset-banner", sortOrder: 1, enabled: true }],
+  banners: [{ id: "banner-1", title: "首映季", imageAssetId: "asset-banner", videoAssetId: "asset-video", sortOrder: 1, enabled: true }],
   skills: [{ id: "skill-1", name: "分镜规划", available: true }],
   categories: [{ id: "all", label: "全部", sortOrder: 0 }],
   recentProjects: [],
@@ -17,6 +17,7 @@ afterEach(() => vi.restoreAllMocks());
 test("parses the portal contract without inventing asset URLs", () => {
   const summary = parsePortalOverview(summaryValue);
   expect(summary.banners[0].imageAssetId).toBe("asset-banner");
+  expect(summary.banners[0].videoAssetId).toBe("asset-video");
   expect(summary.skills[0].name).toBe("分镜规划");
   expect(summary.works.items).toEqual([]);
 });

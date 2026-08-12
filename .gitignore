@@ -47,6 +47,7 @@ desktop.ini
 outputs/
 renders/
 tmp/
+image_tmp/
 /storage/
 backend/storage/
 backend/zhiying-backend-app/storage/
@@ -65,3 +66,6 @@ harness/
 
 # 竞品界面参考截图（分析结论已落盘为 docs/research/ 文字 spec）
 docs/design-references/
+
+# User-supplied local visual calibration files; source input and copied runtime fixtures stay local.
+web/public/portal-fixtures/

@@ -227,7 +227,7 @@ public class PortalCaseImpl implements IPortalCase {
     }
 
     private PortalOverviewResponseDTO.BannerResponseDTO banner(PortalContent.Banner value) {
-        return new PortalOverviewResponseDTO.BannerResponseDTO(value.id(), value.title(), value.imageAssetId(), action(value.action()), value.sortOrder(), value.enabled());
+        return new PortalOverviewResponseDTO.BannerResponseDTO(value.id(), value.title(), value.imageAssetId(), value.videoAssetId(), action(value.action()), value.sortOrder(), value.enabled());
     }
 
     private PortalOverviewResponseDTO.CategoryResponseDTO category(PortalContent.Category value) {
