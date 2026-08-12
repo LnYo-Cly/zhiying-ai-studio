@@ -1,0 +1,123 @@
+import type { MouseEvent } from "react";
+import {
+  getWorkflowNodeTemplate,
+  type WorkflowDocument,
+  type WorkflowNode,
+  type WorkflowNodeId,
+  type WorkflowNodeKind,
+  type WorkflowPortSide,
+  type WorkflowPoint,
+} from "@/lib/zhiying/workflow-model";
+
+export function isRenderableNode(node: WorkflowNode) {
+  return node.visible !== false && node.kind !== "start" && node.kind !== "end";
+}
+
+/**
+ * LibTV §11.9: this workflow model currently exposes both React Flow sides
+ * for every renderable node. Keep the capability check centralized so a
+ * future template can opt out without duplicating conditional JSX; do not
+ * infer one-sided ports from composer modality because the live text node has
+ * both a target and a source handle.
+ */
+export function nodeHasPort(kind: WorkflowNodeKind, side: WorkflowPortSide): boolean {
+  return kind !== "start" && kind !== "end" && (side === "input" || side === "output");
+}
+
+export function isInteractiveElement(target: EventTarget) {
+  return target instanceof HTMLElement && Boolean(target.closest("button,a,input,textarea,select,[contenteditable=true],[data-rich-text-input],[data-node-local-composer],[data-menu]"));
+}
+
+export function isBlankCanvasEvent(event: MouseEvent<HTMLElement>) {
+  const target = event.target;
+  return target instanceof HTMLElement && !target.closest("[data-node-card],[data-menu],[data-node-local-composer],button,a,input,textarea,select,[contenteditable=true],[data-rich-text-input]");
+}
+
+export function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(value, max));
+}
+
+export function moveWorkflowNode(workflow: WorkflowDocument, nodeId: WorkflowNodeId, position: WorkflowPoint): WorkflowDocument {
+  return {
+    ...workflow,
+    updatedAt: new Date().toISOString(),
+    nodes: workflow.nodes.map((node) =>
+      node.id === nodeId
+        ? {
+            ...node,
+            box: {
+              ...node.box,
+              x: position.x,
+              y: position.y,
+            },
+          }
+        : node
+    ),
+  };
+}
+
+export function resizeWorkflowNode(workflow: WorkflowDocument, nodeId: WorkflowNodeId, size: { width: number; height: number }): WorkflowDocument {
+  return {
+    ...workflow,
+    updatedAt: new Date().toISOString(),
+    nodes: workflow.nodes.map((node) => node.id === nodeId ? { ...node, box: { ...node.box, ...size } } : node),
+  };
+}
+
+export function getSpawnPosition(
+  kind: Exclude<WorkflowNodeKind, "start" | "end">,
+  anchorNode: WorkflowNode | undefined,
+  workflow: WorkflowDocument,
+  origin?: WorkflowPoint | null
+): WorkflowPoint {
+  const template = getWorkflowNodeTemplate(kind);
+  const fallback: Record<Exclude<WorkflowNodeKind, "start" | "end">, WorkflowPoint> = {
+    character: { x: 168, y: 184 },
+    scene: { x: 448, y: 128 },
+    image: { x: 448, y: 440 },
+    director: { x: 704, y: 408 },
+    script: { x: 736, y: 272 },
+    shot: { x: 1044, y: 360 },
+    video: { x: 1262, y: 156 },
+    text: { x: 80, y: 320 },
+    audio: { x: 1044, y: 520 },
+  };
+
+  // An explicit release/menu coordinate wins over the anchor layout. The
+  // quick-connect gesture is anchored by the pointer, not by the source node.
+  if (origin && template) {
+    return {
+      x: Math.round(origin.x),
+      y: Math.round(origin.y),
+    };
+  }
+
+  if (!anchorNode) {
+    return fallback[kind];
+  }
+
+  if (!template) {
+    return fallback[kind];
+  }
+
+  const offsetX = anchorNode.box.x + anchorNode.box.width + 120;
+  const offsetY = anchorNode.box.y + 24;
+  return {
+    x: Math.round(offsetX),
+    y: Math.round(offsetY),
+  };
+}
+
+export function getPortPoint(node: WorkflowNode, side: WorkflowPortSide): WorkflowPoint {
+  return {
+    x: side === "output" ? node.box.x + node.box.width : node.box.x,
+    y: node.box.y + node.box.height / 2,
+  };
+}
+
+export function buildCurve(source: WorkflowPoint, target: WorkflowPoint) {
+  const distance = Math.max(110, Math.abs(target.x - source.x) * 0.48);
+  const direction = target.x >= source.x ? 1 : -1;
+  const curve = Math.min(distance, 240);
+  return `M ${source.x} ${source.y} C ${source.x + curve * direction} ${source.y}, ${target.x - curve * direction} ${target.y}, ${target.x} ${target.y}`;
+}

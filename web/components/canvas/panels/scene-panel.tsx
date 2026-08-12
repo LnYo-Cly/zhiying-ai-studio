@@ -45,7 +45,6 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
       clearTimeout(timerRef.current);
       timerRef.current = null;
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id]);
 
   function commit(next: SceneProfile) {
@@ -171,7 +170,6 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
                 key={i}
                 className="relative h-16 w-16 overflow-hidden rounded-md border border-[#303237] bg-[#191b1e]"
               >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={img}
                   alt={`参考图 ${i + 1}`}

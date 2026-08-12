@@ -152,6 +152,16 @@
     background: transparent;
   }
 
+  .scrollbar-none {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+
   body {
     @apply bg-background text-foreground;
   }
@@ -190,4 +200,38 @@
 .auth-input[aria-invalid="true"] {
   border-color: #d9776d;
   box-shadow: 0 0 0 3px rgba(217, 119, 109, 0.1);
+}
+
+.portal-surface {
+  min-height: 100vh;
+  background-color: #141414;
+}
+
+.form-field {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.625rem;
+  background: rgb(255 255 255 / 0.04);
+  padding: 0 0.75rem;
+  color: rgb(255 255 255 / 0.86);
+  font-size: 0.875rem;
+  outline: none;
+  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.form-field::placeholder {
+  color: rgb(255 255 255 / 0.32);
+}
+
+.form-field:hover {
+  border-color: rgb(255 255 255 / 0.2);
+}
+
+.form-field:focus {
+  border-color: rgb(94 234 212 / 0.7);
+  background: rgb(255 255 255 / 0.06);
+  box-shadow: 0 0 0 3px rgb(94 234 212 / 0.12);
 }

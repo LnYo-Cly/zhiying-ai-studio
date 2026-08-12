@@ -1,0 +1,31 @@
+package io.github.lnyocly.zhiying.cases.library;
+
+import io.github.lnyocly.zhiying.api.library.dto.AssetFileResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.AssetDeliveryResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.AssetListResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.AssetResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.CreateAssetRequestDTO;
+import io.github.lnyocly.zhiying.api.library.dto.UpdateAssetRequestDTO;
+import org.springframework.web.multipart.MultipartFile;
+
+public interface IAssetCase {
+    AssetListResponseDTO list(String projectId, String type, String status);
+
+    AssetResponseDTO create(String projectId, CreateAssetRequestDTO request);
+
+    AssetResponseDTO get(String projectId, String assetId);
+
+    AssetResponseDTO update(String projectId, String assetId, UpdateAssetRequestDTO request);
+
+    AssetFileResponseDTO upload(String projectId, String assetId, String kind, MultipartFile file);
+
+    AssetDeliveryResponseDTO deliver(
+            String projectId,
+            String assetId,
+            String fileId,
+            long expires,
+            String signature
+    );
+
+    void delete(String projectId, String assetId);
+}

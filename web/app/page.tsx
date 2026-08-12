@@ -1,5 +1,5 @@
-import { XyqHome } from "@/components/home/xyq-home";
+import { PortalPage } from "@/components/portal/portal-page";
 
-export default function Home() {
-  return <XyqHome />;
+export default function PortalRoute() {
+  return <PortalPage />;
 }

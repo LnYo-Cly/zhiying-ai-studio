@@ -1,0 +1,66 @@
+import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import {
+  getTextContentPlainText,
+  type WorkflowNode,
+  type VideoGenerationType,
+} from "@/lib/zhiying/workflow-model";
+
+export type PromptTarget = "image" | "video" | "audio";
+
+export interface ImageSettings {
+  ratio: string;
+  resolution: "1k" | "2k" | "4k";
+  count: 1 | 2 | 4;
+}
+
+export interface VideoSettings {
+  ratio: string;
+  quality: "480p" | "720p" | "1080p" | "4k";
+  durationSeconds: number;
+  generateAudio: boolean;
+  count: 1 | 2 | 4;
+}
+
+export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { ratio: "16:9", resolution: "1k", count: 1 };
+export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
+export const IMAGE_RATIOS = ["1:1", "9:16", "16:9", "3:4", "4:3"] as const;
+export const VIDEO_RATIOS = ["Auto", "16:9", "4:3", "1:1", "3:4", "9:16", "21:9"] as const;
+export const VIDEO_QUALITIES = ["480p", "720p", "1080p", "4k"] as const;
+export const GEN_TYPES: { value: VideoGenerationType; label: string }[] = [
+  { value: "text-to-video", label: "文生视频" },
+  { value: "image-to-video", label: "图生视频" },
+  { value: "first-frame", label: "首帧" },
+  { value: "first-last-frame", label: "首尾帧" },
+  { value: "multi-reference", label: "多图参考" },
+];
+
+export function getComposerModels(models: ModelCatalogItem[], modality: WorkflowNode["kind"]) {
+  const enabled = models.filter((model) => model.enabled);
+  return enabled.filter((model) => modality === "text"
+    ? model.modality === "chat" || model.modality === "text"
+    : model.modality === modality);
+}
+
+export function getAvailableGenerationTypes(models: ModelCatalogItem[], currentModel: string) {
+  const supported = models.find((model) => model.id === currentModel)?.composerCapabilities?.supportedGenerationTypes;
+  return supported?.length ? GEN_TYPES.filter((type) => supported.includes(type.value as NonNullable<typeof supported>[number])) : GEN_TYPES;
+}
+
+export function isLocalComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
+  if (!node || node.status === "generating") return false;
+  return node.kind === "text" || node.kind === "image" || node.kind === "video" || node.kind === "audio";
+}
+
+export function getComposerPrompt(node: WorkflowNode) {
+  if (node.content?.kind === "image" || node.content?.kind === "video") {
+    return (node.content as { prompt?: string }).prompt ?? "";
+  }
+  if (node.content?.kind === "audio") return (node.content as { text?: string }).text ?? "";
+  return "";
+}
+
+export function getTextPreview(node: WorkflowNode) {
+  return getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined);
+}
+
+export type ComposerModel = ModelCatalogItem;

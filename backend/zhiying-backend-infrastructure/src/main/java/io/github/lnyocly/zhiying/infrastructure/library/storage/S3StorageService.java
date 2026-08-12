@@ -1,0 +1,187 @@
+package io.github.lnyocly.zhiying.infrastructure.library.storage;
+
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.types.error.ServiceProblem;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.stereotype.Service;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+
+import java.io.InputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.DigestInputStream;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+@ConditionalOnProperty(prefix = "zhiying.storage", name = "type", havingValue = "s3")
+public class S3StorageService implements StorageService {
+
+    private final S3Client s3;
+    private final String bucket;
+    private final String publicEndpoint;
+    private final HttpClient downloadClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(15))
+            .build();
+
+    public S3StorageService(S3Client s3, StorageProperties properties) {
+        this.s3 = s3;
+        this.bucket = S3StorageConfig.required(properties.getS3().getBucket(), "bucket");
+        String ep = properties.getS3().getEndpoint();
+        if (ep != null && ep.endsWith("/")) {
+            ep = ep.substring(0, ep.length() - 1);
+        }
+        this.publicEndpoint = ep == null ? "" : ep;
+    }
+
+    @Override
+    public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
+        if (file == null || file.content().length == 0) {
+            throw new ServiceProblem(400, "invalid_request", "上传文件不能为空", false);
+        }
+        String originalFilename = StorageObjectKeys.safeOriginalFilename(file.originalFilename());
+        String filename = UUID.randomUUID() + StorageObjectKeys.extension(originalFilename);
+        String key = StorageObjectKeys.assetFileKey(projectId, assetId, kind, filename);
+        String contentType = file.contentType() == null || file.contentType().isBlank()
+                ? "application/octet-stream" : file.contentType();
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            try (InputStream input = new DigestInputStream(new java.io.ByteArrayInputStream(file.content()), digest)) {
+                s3.putObject(PutObjectRequest.builder()
+                                .bucket(bucket)
+                                .key(key)
+                                .contentType(contentType)
+                                .build(),
+                        RequestBody.fromInputStream(input, file.content().length));
+            }
+            return new StoredFile(
+                    StorageObjectKeys.storageUri(key),
+                    HexFormat.of().formatHex(digest.digest()),
+                    file.content().length,
+                    originalFilename,
+                    contentType
+            );
+        } catch (Exception exception) {
+            throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
+        }
+    }
+
+    @Override
+    public StoredFile storeFromUrl(String projectId, String kind, String sourceUrl) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(sourceUrl))
+                .timeout(Duration.ofSeconds(120))
+                .GET()
+                .build();
+        HttpResponse<byte[]> resp = downloadClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
+        if (resp.statusCode() >= 400) {
+            throw new IllegalStateException("download failed HTTP " + resp.statusCode() + " for " + sourceUrl);
+        }
+        byte[] bytes = resp.body();
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalStateException("download returned empty body for " + sourceUrl);
+        }
+        String contentType = resp.headers().firstValue("content-type").orElse(null);
+        if (contentType != null && contentType.contains(";")) {
+            contentType = contentType.substring(0, contentType.indexOf(';')).trim();
+        }
+        String ext = extensionFromUrl(sourceUrl);
+        if (ext.isEmpty() && contentType != null) {
+            ext = extensionFromContentType(contentType);
+        }
+        return uploadBytes(projectId, kind, bytes, ext, contentType);
+    }
+
+    @Override
+    public StoredFile storeFromBase64(String projectId, String kind, String base64Data, String contentType) throws Exception {
+        byte[] bytes = Base64.getDecoder().decode(base64Data);
+        String ext = extensionFromContentType(contentType);
+        return uploadBytes(projectId, kind, bytes, ext, contentType);
+    }
+
+    @Override
+    public StoredContent read(String storageUri) {
+        String key = storageKey(storageUri);
+        try {
+            var response = s3.getObjectAsBytes(GetObjectRequest.builder().bucket(bucket).key(key).build());
+            return new StoredContent(response.asByteArray(), response.response().contentType());
+        } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException exception) {
+            throw new ServiceProblem(404, "asset_file_not_found", "资产文件不存在", false);
+        } catch (Exception exception) {
+            throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
+        }
+    }
+
+    private StoredFile uploadBytes(String projectId, String kind, byte[] bytes, String ext, String contentType) {
+        String ct = contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType;
+        String filename = UUID.randomUUID() + ext;
+        String key = projectId + "/" + kind + "/" + filename;
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            digest.update(bytes);
+            s3.putObject(PutObjectRequest.builder()
+                            .bucket(bucket)
+                            .key(key)
+                            .contentType(ct)
+                            .build(),
+                    RequestBody.fromBytes(bytes));
+            return new StoredFile(
+                    publicEndpoint + "/" + bucket + "/" + key,
+                    HexFormat.of().formatHex(digest.digest()),
+                    bytes.length,
+                    filename,
+                    ct
+            );
+        } catch (Exception exception) {
+            throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
+        }
+    }
+
+    private String storageKey(String storageUri) {
+        if (storageUri == null || !storageUri.startsWith("storage://")) {
+            throw new ServiceProblem(400, "asset_storage_uri_invalid", "资产存储引用无效", false);
+        }
+        String key = storageUri.substring("storage://".length());
+        if (key.isBlank() || key.startsWith("/") || key.contains("..") || key.contains("\\")) {
+            throw new ServiceProblem(400, "asset_storage_uri_invalid", "资产存储引用无效", false);
+        }
+        return key;
+    }
+
+    private static String extensionFromUrl(String url) {
+        String path;
+        try {
+            path = URI.create(url).getPath();
+        } catch (Exception e) {
+            return "";
+        }
+        if (path == null) return "";
+        int slash = path.lastIndexOf('/');
+        String name = slash >= 0 ? path.substring(slash + 1) : path;
+        return StorageObjectKeys.extension(name);
+    }
+
+    private static String extensionFromContentType(String contentType) {
+        if (contentType == null) return "";
+        return switch (contentType.toLowerCase(Locale.ROOT)) {
+            case "image/png" -> ".png";
+            case "image/jpeg" -> ".jpg";
+            case "image/webp" -> ".webp";
+            case "image/gif" -> ".gif";
+            case "video/mp4" -> ".mp4";
+            case "audio/mpeg", "audio/mp3" -> ".mp3";
+            case "audio/wav" -> ".wav";
+            case "audio/ogg" -> ".ogg";
+            default -> "";
+        };
+    }
+
+}

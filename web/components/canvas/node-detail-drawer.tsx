@@ -84,9 +84,6 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
   const upstreamContent = upstream.map((n) => ({ kind: n.kind, title: n.title, content: n.content }));
   const upstreamReadyCount = upstreamContent.filter((n) => n.content != null).length;
 
-  // Check for upstream director node with reference video
-  const upstreamDirector = upstream.find((n) => n.kind === "director" && n.directorReferenceVideo?.availableInSession);
-
   // Build mention items from all visible canvas nodes (for @ references in panels)
   const mentionItems: MentionItem[] = workflow.nodes
     .filter((n) => n.visible !== false && n.kind !== "start" && n.kind !== "end" && n.id !== node.id)

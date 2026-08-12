@@ -126,7 +126,7 @@ function applyOne(snapshot: WorkspaceSnapshot, op: WorkspaceOp): WorkspaceSnapsh
       const edge = getWorkflowEdge(snapshot.workflow, op.edgeId);
       if (!edge) return snapshot;
       // Drop old edge, reconnect with optional new endpoints.
-      let workflow = removeWorkflowEdge(snapshot.workflow, op.edgeId);
+      const workflow = removeWorkflowEdge(snapshot.workflow, op.edgeId);
       const sourceId = op.sourceNodeId ?? edge.source.nodeId;
       const targetId = op.targetNodeId ?? edge.target.nodeId;
       const connected = connectWorkflowNodes(workflow, sourceId, targetId, op.edgeKind ?? edge.kind);

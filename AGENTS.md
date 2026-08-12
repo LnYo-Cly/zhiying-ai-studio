@@ -26,6 +26,16 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 9. 声称完成前至少跑一个相关检查；前端当前最小 gate 是 npm run build --prefix web，后端当前最小 gate 是 mvn test -f backend/pom.xml，治理/文档任务至少跑 ha check --json。
 10. 分支名使用 type/YYYY-MM-DD-purpose，例如 feature/2026-07-12-canvas-alignment、fix/2026-07-12-mobile-menu-overlap；purpose 使用简短 ASCII kebab-case。
 
+### 前端源码规模与模块化硬规则
+
+- `web/components/**` 组件和 `web/**/hooks/**` Hook 的有效代码行数不得超过 300 行。
+- `web/app/**` 页面、`web/lib/**` 领域模型/普通业务库不得超过 500 行；测试文件不得超过 800 行。
+- 规模检查跳过空行、纯注释行，并排除 `web/public/**`、`.next/**`、覆盖率/生成资产。
+- 超过阈值必须拆分为单一职责模块；临时例外只能登记在 `web/source-size-exceptions.json`，并包含路径、阈值、可信理由、责任人、过期日期。
+- 新增前端源码文件、组件、Hook 和目录不得使用 `xyq` 前缀或同义旧产品缩写；使用当前领域名称（如 `portal-page`、`showcase-work-feed`、`canvas-workspace`）。历史文档和 legacy 证据可保留原始名称，但不得在新代码或新文档中复制。
+- 页面位置不是业务领域：不得把 `home`/`Home` 作为新组件、DTO、用例、领域类型或 API 资源的前缀。根路由 `/` 可以承载入口聚合，但能力应按 `portal`、`showcase`、`workspace`、`studio`、`publication` 等实际职责命名。
+- `npm run lint --prefix web` 是前端提交前硬门槛；不得用长期例外替代拆分。
+
 ## 任务阅读矩阵
 
 | 任务类型 | 先读文件 |
@@ -41,7 +51,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 | 竞品 / 模型能力 / 生产耗时证据 | harness/context/research/ |
 | 外部集成 / Chatfire / Seedance / Kling / ai4j | harness/context/integrations/zhiying-integrations.md、harness/standards/contracts/ |
 | 前端实现 | web/AGENTS.md、web/app/、web/components/、web/lib/ |
-| 后端实现 | backend/README.md、backend/pom.xml、backend/src/、harness/standards/contracts/ |
+| 后端实现 | backend/AGENTS.md、backend/README.md、backend/pom.xml、backend/src/、harness/standards/contracts/ |
 | 本地启动 / 构建 | README.md、web/AGENTS.md、backend/README.md |
 
 ## 标准执行流程
@@ -80,6 +90,44 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 
 ## 当前残余
 
-- CI / PR template / branch protection 尚未配置：单人早期项目暂不加，首个可合并业务切片前再补。
+- CI、PR 模板与 `master` 分支保护已配置；当前独立开发阶段审批数为 0，首个第二位审查者加入后再启用至少一名非提交者批准。
 - 后端 backend/ 已有服务骨架；G0 正在推进登录注册、真实 PostgreSQL 持久化、项目/资产沉淀、灰度/监控/应急。ai4j provider 调度仍由后续 M1/G2 接入。
 - harness/context/product/legacy-decision-log.md 是历史快照；新承重决策必须走 HA decision。
+
+## 范围与判断约束
+
+=== SCOPE LIMITS (these bound what you PROPOSE, never what you look for) ===
+Report anything that is actually wrong here — including a rare-looking case, if
+this project actually produces it. Then keep the fix in scope:
+1. This is not a security paper. Verification is welcome; over-defense is not.
+   Unless this project states otherwise, assume a cooperating operator on their
+   own machine; if it has a real adversary, it will say so and that scope wins.
+2. Do not add hashes, checksums or fingerprints unless the hash replaces a
+   materially more expensive operation AND its result changes what happens next.
+3. No defensive scaffolding: no feature flags, migration frameworks, compat
+   layers or wrappers for cases that do not occur here.
+4. No corner-case obsession: exotic encodings, symlink races, RTL text and
+   millisecond races are out of scope unless the case is reachable through this
+   project's supported use — its documented inputs, its published interface, its
+   real data. Reachable is enough; you do not need a reproduction. Constructible
+   in principle is not enough.
+5. Where judgement is needed, judge. Do not replace it with a scoring table, a
+   checklist, or a re-verification loop over something already settled.
+6. None of this overrides security, migration, verification or review that the
+   user, this project's own conventions, or a higher-priority rule asked for.
+   Those were requested; they are the work, not scope creep.
+Shapes already seen, for calibration. Examples, not a checklist — a real finding
+is not dismissed by resembling one:
+  H  hashing every row of two spreadsheets to answer what comparing cells answers
+  H  writing checksum files that nothing ever reads
+  E  hardening the accounts of an app that has no users and no deployment
+  R  auditing your own patch all night while the feature stays unwritten
+  R  a reviewer that returns a failing verdict on everything
+  O  guards whose justification is the previous guard, not the requirement
+And two that look like the above and are not. Report these:
+  ✓  a digest that lets you skip re-reading a large file you already have
+  ✓  a rare-looking input this project's own documentation example produces
+
+Before running any check, answer: what specific failure would this detect, and
+what would I do differently if it occurred? No answer means do not run it.
+Say plainly when something is correct. Do not manufacture findings.

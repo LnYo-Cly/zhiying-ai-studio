@@ -1,0 +1,37 @@
+package io.github.lnyocly.zhiying.domain.composer.adapter.repository;
+
+import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+
+public interface ComposerSubmissionRepository {
+    Optional<ComposerSubmission> findById(String submissionId, String userId);
+
+    Optional<ComposerSubmission> findByClientRequestId(String userId, String clientRequestId);
+
+    boolean insertIfAbsent(ComposerSubmission submission);
+
+    int update(ComposerSubmission submission);
+
+    default int updateTerminalIfActive(ComposerSubmission submission) {
+        return update(submission);
+    }
+
+    default int updateClaimedTerminal(ComposerSubmission submission, int expectedAttemptCount) {
+        return updateTerminalIfActive(submission);
+    }
+
+    default List<ComposerSubmission> findRunnable(Instant now, int limit) { return List.of(); }
+
+    default Optional<ComposerSubmission> claim(String submissionId, String leaseOwner,
+                                               Instant leaseUntil, Instant now) {
+        return Optional.empty();
+    }
+
+    default int reclaimExpired(Instant now) { return 0; }
+
+    /** Reserved for a provider with a verifiable idempotency boundary; current worker is fail-closed. */
+    default int requeue(String submissionId, Instant nextAttemptAt, Instant now) { return 0; }
+}

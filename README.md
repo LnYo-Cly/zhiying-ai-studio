@@ -23,7 +23,16 @@ docs/project-context/ 退役指针，不再承载计划
 
 ```powershell
 npm run dev --prefix web
+npm run lint --prefix web
+npm run typecheck --prefix web
+npm run test --prefix web
 npm run build --prefix web
-mvn test -f backend/pom.xml
+mvn -B -ntp test -f backend/pom.xml
+pwsh ./scripts/quality-gate.ps1
 ha check --json
 ```
+
+Pull Requests into `master` run the frontend, backend, and governance CI gates. A
+tag such as `v0.1.0` publishes the versioned JAR, Next.js standalone bundle, and
+release manifest as a GitHub Release; server deployment is intentionally out of
+scope for now.

@@ -1,113 +1,222 @@
 "use client";
 
-import { ImageIcon, PencilLine, Save, SlidersHorizontal, Volume2, WandSparkles, X } from "lucide-react";
-import { type CSSProperties, useEffect, useState } from "react";
+import { Maximize2, Minimize2, Parentheses, Plus, Sparkles, X } from "lucide-react";
+import { type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import type { ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
+import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
+import { extractRichTextPlainText, type RichTextDocument, type WorkflowNode, type VideoGenerationType } from "@/lib/zhiying/workflow-model";
+import { ComposerBottomBar } from "./node-local-composer-bottom-bar";
+import { ComposerReferenceCards, type ComposerReferenceCard } from "./composer-reference-cards";
+import { ComposerTextInput } from "./composer-text-input";
+import { useComposerGeneration } from "./use-composer-generation";
+import { remapComposerReferenceSlots } from "./composer-reference-utils";
+import {
+  DEFAULT_IMAGE_SETTINGS, DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
+  getComposerPrompt, type ImageSettings, type PromptTarget, type VideoSettings,
+} from "./node-local-composer-types";
 
-import { getTextContentPlainText, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+export type { PromptTarget } from "./node-local-composer-types";
+export { isLocalComposerNode } from "./node-local-composer-types";
 
-type PromptTarget = "image" | "video" | "audio";
-
-function getPrompt(node: WorkflowNode) {
-  if (node.content?.kind === "image" || node.content?.kind === "video") return node.content.prompt ?? "";
-  if (node.content?.kind === "audio") return node.content.text ?? "";
-  return "";
+function QuickActionButton({ icon, label, onClick }: { icon: ReactNode; label: string; onClick?: () => void }) {
+  return <button type="button" className="flex items-center gap-1.5 rounded-full bg-[#252629] px-2.5 py-[5px] text-[11px] font-medium text-[#c7cad1] transition-[background-color,color,transform] duration-150 hover:bg-[#35383e] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={onClick}>{icon}<span>{label}</span></button>;
 }
 
-export function isLocalComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
-  return node?.kind === "text" || node?.kind === "image" || node?.kind === "video" || node?.kind === "audio";
+function modalityFor(node: WorkflowNode) {
+  return node.kind === "image" || node.kind === "video" || node.kind === "audio" ? node.kind : "text" as const;
+}
+
+type ExpandedResizeEdge = "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left";
+type ExpandedResizeDraft = { edge: ExpandedResizeEdge; startX: number; startY: number; width: number; height: number };
+
+const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
+
+function resizeDelta(edge: ExpandedResizeEdge, dx: number, dy: number) {
+  const left = edge.includes("left");
+  const right = edge.includes("right");
+  const top = edge.includes("top");
+  const bottom = edge.includes("bottom");
+  return {
+    width: right ? dx : left ? -dx : 0,
+    height: bottom ? dy : top ? -dy : 0,
+  };
 }
 
 export function NodeLocalComposer({
-  node,
-  onClose,
-  onOpenTextEditor,
-  onOpenDetails,
-  onPromptCommit,
-  onCreateOutput,
-  style,
+  node, projectId, models, currentModel, references = [], onRemoveReference, onClose,
+  onPromptCommit, onSwitchModel, onSubmissionChange, style,
 }: {
   node: WorkflowNode;
+  projectId?: string;
+  models: ModelCatalogItem[];
+  currentModel: string;
+  references?: ComposerReferenceCard[];
+  onRemoveReference?: (edgeId: string) => void;
   onClose: () => void;
   onOpenTextEditor: () => void;
-  onOpenDetails: () => void;
+  onExpandTextEditor?: () => void;
+  /** @deprecated Media submission now stays on the current node via Composer v1. */
+  onCreateOutput?: (target: PromptTarget, prompt: string) => void;
   onPromptCommit: (prompt: string) => void;
-  onCreateOutput: (target: PromptTarget, prompt: string) => void;
+  onSwitchModel: (modelId: string) => void;
+  onSubmissionChange?: (submission: ComposerSubmission, prompt: string) => void;
   style?: CSSProperties;
 }) {
-  const initialPrompt = getPrompt(node);
-  const [prompt, setPrompt] = useState(initialPrompt);
+  const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
+  const [showModel, setShowModel] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [imageSettings, setImageSettings] = useState<ImageSettings>(DEFAULT_IMAGE_SETTINGS);
+  const [videoSettings, setVideoSettings] = useState<VideoSettings>(DEFAULT_VIDEO_SETTINGS);
+  const [genType, setGenType] = useState<VideoGenerationType>("text-to-video");
+  const [showGenType, setShowGenType] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [expandedSize, setExpandedSize] = useState(EXPANDED_DEFAULT_SIZE);
+  const [remoteModels, setRemoteModels] = useState<ModelCatalogItem[] | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const expandedResizeRef = useRef<ExpandedResizeDraft | null>(null);
+  const isText = node.kind === "text";
+  const isImage = node.kind === "image";
+  const isVideo = node.kind === "video";
+  const isAudio = node.kind === "audio";
+  const modality = modalityFor(node);
+  const composerModels = useMemo(() => getComposerModels(remoteModels ?? models, node.kind), [models, node.kind, remoteModels]);
+  const effectiveModel = composerModels.some((model) => model.id === currentModel) ? currentModel : composerModels[0]?.id;
+  const currentModelItem = composerModels.find((model) => model.id === effectiveModel);
+  const generationTypes = useMemo(() => getAvailableGenerationTypes(composerModels, effectiveModel ?? currentModel), [composerModels, currentModel, effectiveModel]);
+  const settingsLabel = isImage ? `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张` : isVideo ? `${videoSettings.ratio} · ${videoSettings.quality.toUpperCase()} · ${videoSettings.durationSeconds}s` : null;
+  const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
+  const draft = useMemo(() => ({
+    schemaVersion: "1" as const,
+    projectId: projectId ?? "local-canvas",
+    nodeId: node.id,
+    nodeKind: modality,
+    modality,
+    operation: "generate" as const,
+    prompt: prompt || undefined,
+    references: composerReferences,
+    modelId: effectiveModel,
+    parameters: { generationType: isVideo ? genType : undefined, image: isImage ? imageSettings : undefined, video: isVideo ? videoSettings : undefined },
+  }), [composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, modality, node.id, projectId, prompt, videoSettings]);
+  const handleSubmissionChange = (submission: ComposerSubmission) => onSubmissionChange?.(submission, prompt);
+  const applyTranslatedResult = (submission: ComposerSubmission) => {
+    if (submission.status !== "succeeded") return;
+    const translated = submission.result?.markdown
+      ?? (submission.result?.richText ? extractRichTextPlainText(submission.result.richText as RichTextDocument) : "");
+    if (!translated) return;
+    setPrompt(translated);
+    if (!isText) onPromptCommit(translated);
+  };
+  const { quote, submission, isQuoteExpired, canSubmit, submit, translate } = useComposerGeneration({
+    draft,
+    enabled: Boolean(prompt.trim() || composerReferences.length),
+    modelCreditCost: currentModelItem?.creditCost,
+    onSubmissionChange: handleSubmissionChange,
+    onOperationResult: (operation, result) => { if (operation === "translate") applyTranslatedResult(result); },
+  });
 
   useEffect(() => {
-    setPrompt(getPrompt(node));
-  }, [initialPrompt, node.id]);
+    setPrompt(getComposerPrompt(node));
+    setExpanded(false);
+    setShowModel(false);
+    setShowSettings(false);
+    setShowGenType(false);
+  }, [node.id]);
 
-  const text = getTextContentPlainText(node.content);
-  const isText = node.kind === "text";
+  useEffect(() => {
+    let cancelled = false;
+    setRemoteModels(null);
+    void listComposerModels(modality)
+      .then((catalog) => { if (!cancelled) setRemoteModels(catalog); })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [modality]);
 
-  return (
-    <section
-      className="absolute z-40 w-[min(360px,calc(100vw-32px))] rounded-lg border border-[#3a3d44] bg-[#18191b]/98 p-2 shadow-[0_16px_42px_rgba(0,0,0,0.42)] backdrop-blur-xl"
-      data-node-local-composer
-      data-node-id={node.id}
-      style={style}
-      onClick={(event) => event.stopPropagation()}
-      onPointerDown={(event) => event.stopPropagation()}
-    >
-      <div className="flex items-center justify-between gap-2 px-1 pb-1.5">
-        <span className="truncate text-[11px] font-bold text-[#e4e5e7]">{node.title}</span>
-        <button type="button" className="grid size-6 shrink-0 place-items-center rounded-md text-[#858a93] hover:bg-[#2a2c30] hover:text-white" onClick={onClose} aria-label="关闭局部编辑" title="关闭">
-          <X className="size-3.5" />
-        </button>
+  useEffect(() => {
+    if (!generationTypes.some((type) => type.value === genType)) setGenType(generationTypes[0]?.value ?? "text-to-video");
+  }, [genType, generationTypes]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setExpanded(false);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [expanded]);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const move = (event: PointerEvent) => {
+      const draft = expandedResizeRef.current;
+      if (!draft) return;
+      const delta = resizeDelta(draft.edge, event.clientX - draft.startX, event.clientY - draft.startY);
+      setExpandedSize({
+        width: Math.max(520, Math.min(window.innerWidth - 32, draft.width + delta.width)),
+        height: Math.max(360, Math.min(window.innerHeight - 32, draft.height + delta.height)),
+      });
+    };
+    const up = () => { expandedResizeRef.current = null; };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    return () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      expandedResizeRef.current = null;
+    };
+  }, [expanded]);
+
+  const commit = () => { if (!isText) onPromptCommit(prompt); };
+  const handleSend = () => { commit(); void submit(); };
+  const handleTranslate = async () => {
+    await translate();
+  };
+  const insertToken = (token: string) => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    const start = textarea.selectionStart;
+    const next = `${prompt.slice(0, start)}${token}${prompt.slice(textarea.selectionEnd)}`;
+    setPrompt(next);
+    onPromptCommit(next);
+    requestAnimationFrame(() => { textarea.focus(); textarea.setSelectionRange(start + token.length, start + token.length); });
+  };
+  const quickRow = <div className="flex items-center gap-1.5">{isImage ? <><QuickActionButton icon={<Plus className="size-3" />} label="参考" /><QuickActionButton icon={<Sparkles className="size-3" />} label="风格" /></> : null}{isVideo ? <><QuickActionButton icon={<Plus className="size-3" />} label="参考" /><QuickActionButton icon={<Sparkles className="size-3" />} label="标记" /><QuickActionButton icon={<Sparkles className="size-3" />} label="特效" /><QuickActionButton icon={<Sparkles className="size-3" />} label="运镜" /></> : null}{isAudio ? <><QuickActionButton icon={<span className="font-mono text-[9px] leading-none">&lt;#&gt;</span>} label="停顿" onClick={() => insertToken("<#>")} /><QuickActionButton icon={<Parentheses className="size-3" />} label="语气词" onClick={() => insertToken("()")} /></> : null}</div>;
+  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} showModel={showModel} setShowModel={setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} />;
+  const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
+  const mentionOptions = composerReferences.map((reference) => ({ id: reference.referenceId, label: reference.sourceTitle, kind: reference.sourceKindLabel }));
+
+  if (expanded) return <>
+    <div className="fixed inset-0 z-[600] bg-[rgba(0,0,0,.5)]" role="presentation" onClick={() => setExpanded(false)} />
+    <div className="fixed left-1/2 top-1/2 z-[601] flex max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_24px_80px_rgba(0,0,0,.3)]" style={{ width: expandedSize.width, height: expandedSize.height }} role="dialog" aria-modal="true" aria-label={`${node.title} 展开编辑`} data-composer-expanded onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setExpanded(false); } }} tabIndex={-1}>
+      <ExpandedResizeHandles onStart={(edge, event) => { event.preventDefault(); event.stopPropagation(); expandedResizeRef.current = { edge, startX: event.clientX, startY: event.clientY, width: expandedSize.width, height: expandedSize.height }; }} />
+      <button type="button" className="bg-[#262626] absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-[#303030] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={() => setExpanded(false)} aria-label="收起编辑"><Minimize2 className="size-3.5" /></button>
+      <div className="min-h-0 flex-1 px-3 py-3">
+        {isText ? <ComposerTextInput value={prompt} placeholder="写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。" mentions={mentionOptions} expanded autoFocus className="relative flex size-full min-h-0 flex-col overflow-hidden rounded-xl p-2" onChange={setPrompt} onSubmit={handleSend} /> : <textarea ref={textareaRef} value={prompt} autoFocus onChange={(event) => { setPrompt(event.target.value); onPromptCommit(event.target.value); }} onKeyDown={(event) => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); handleSend(); } }} placeholder={isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…"} className="size-full resize-none rounded-xl bg-transparent px-2 py-2 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none placeholder:text-[#525252]" />}
       </div>
+      <div className="shrink-0 px-2 pb-2">{bottomBar}</div>
+    </div>
+  </>;
 
-      {isText ? (
-        <>
-          <button type="button" className="block w-full rounded-md border border-[#303237] bg-[#202225] px-2.5 py-2 text-left text-xs leading-5 text-[#c7cad1] hover:border-[#565b64]" onClick={onOpenTextEditor}>
-            <span className="line-clamp-3">{text || "从手写开始，或将此文本作为下游生成提示词。"}</span>
-          </button>
-          <div className="mt-2 grid grid-cols-4 gap-1">
-            <ComposerAction label="手写" icon={PencilLine} onClick={onOpenTextEditor} />
-            <ComposerAction label="生成视频" icon={WandSparkles} onClick={() => onCreateOutput("video", text)} />
-            <ComposerAction label="图片提示词" icon={ImageIcon} onClick={() => onCreateOutput("image", text)} />
-            <ComposerAction label="音频" icon={Volume2} onClick={() => onCreateOutput("audio", text)} />
-          </div>
-        </>
-      ) : (
-        <>
-          <textarea
-            value={prompt}
-            onChange={(event) => setPrompt(event.target.value)}
-            onBlur={() => onPromptCommit(prompt)}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-                event.preventDefault();
-                onPromptCommit(prompt);
-              }
-            }}
-            placeholder={node.kind === "audio" ? "输入要合成的文本…" : "描述要生成的内容…"}
-            className="min-h-20 w-full resize-y rounded-md border border-[#303237] bg-[#202225] px-2.5 py-2 text-xs leading-5 text-[#e0e1e4] outline-none placeholder:text-[#777c85] focus:border-[#656a74]"
-            aria-label={`${node.title} 提示词`}
-          />
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <button type="button" className="inline-flex h-7 items-center gap-1.5 rounded-md border border-[#3a3d44] px-2 text-[11px] font-semibold text-[#c7cad1] hover:bg-[#2a2c30] hover:text-white" onClick={onOpenDetails}>
-              <SlidersHorizontal className="size-3.5" /> 详细编辑
-            </button>
-            <button type="button" className="grid size-7 place-items-center rounded-md bg-[#f1f1f2] text-[#18191b] hover:bg-white" onClick={() => onPromptCommit(prompt)} aria-label="保存提示词" title="保存提示词">
-              <Save className="size-3.5" />
-            </button>
-          </div>
-        </>
-      )}
-    </section>
-  );
+  return <section className={`relative flex w-[660px] min-w-[660px] max-w-[660px] flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_4px_10px_rgba(0,0,0,0.12)] ${composerReferences.length ? "min-h-[201.6px]" : "h-[149.6px]"}`} data-node-local-composer data-generator-card data-node-id={node.id} style={style} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+    <ComposerReferenceCards references={composerReferences} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
+    {!isText ? <div className="flex items-center gap-1.5 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><button type="button" className="grid size-7 shrink-0 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-[#2a2c30] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={() => setExpanded(true)} aria-label="展开"><Maximize2 className="size-3.5" /></button><button type="button" className="grid size-7 shrink-0 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-[#2a2c30] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={onClose} aria-label="关闭"><X className="size-3.5" /></button></div> : null}
+    <div className="flex min-h-0 flex-1 flex-col p-2"><div className="flex items-center gap-2 pl-1 pt-1" /><div className="relative flex min-h-0 flex-1 gap-1">{isText ? <ComposerTextInput value={prompt} placeholder="写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。" mentions={mentionOptions} className="relative flex-1 overflow-hidden rounded-xl p-2 min-h-20" onChange={setPrompt} onSubmit={handleSend} /> : <textarea ref={textareaRef} value={prompt} onChange={(event) => { setPrompt(event.target.value); if (!isText) onPromptCommit(event.target.value); }} onBlur={commit} onKeyDown={(event) => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); handleSend(); } }} placeholder={isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…"} className="block min-h-[80px] max-h-[100px] w-full resize-y rounded-xl bg-transparent px-3 py-2 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none placeholder:text-[#525252] focus-visible:ring-1 focus-visible:ring-white/20" aria-label={`${node.title} 提示词`} />}</div><div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div></div>{isText ? <button type="button" className="bg-[#262626] absolute right-2 top-2 z-10 grid size-7 shrink-0 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-[#303030] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={() => setExpanded(true)} aria-label="展开编辑"><Maximize2 className="size-3.5" /></button> : null}
+    {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-[#777c85]" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
+    {bottomBar}
+  </section>;
 }
 
-function ComposerAction({ label, icon: Icon, onClick }: { label: string; icon: typeof PencilLine; onClick: () => void }) {
-  return (
-    <button type="button" className="flex min-w-0 flex-col items-center gap-1 rounded-md px-1 py-1.5 text-[10px] font-semibold text-[#aeb2ba] hover:bg-[#2a2c30] hover:text-white" onClick={onClick} title={label}>
-      <Icon className="size-3.5" />
-      <span className="w-full truncate text-center">{label}</span>
-    </button>
-  );
+function ExpandedResizeHandles({ onStart }: { onStart: (edge: ExpandedResizeEdge, event: ReactPointerEvent<HTMLButtonElement>) => void }) {
+  const handles: Array<{ edge: ExpandedResizeEdge; className: string; label: string }> = [
+    { edge: "top", className: "inset-x-3 top-0 h-2 cursor-ns-resize", label: "调整展开面板高度" },
+    { edge: "right", className: "inset-y-3 right-0 w-2 cursor-ew-resize", label: "调整展开面板宽度" },
+    { edge: "bottom", className: "inset-x-3 bottom-0 h-2 cursor-ns-resize", label: "调整展开面板高度" },
+    { edge: "left", className: "inset-y-3 left-0 w-2 cursor-ew-resize", label: "调整展开面板宽度" },
+    { edge: "top-left", className: "left-0 top-0 size-3 cursor-nwse-resize", label: "调整展开面板大小" },
+    { edge: "top-right", className: "right-0 top-0 size-3 cursor-nesw-resize", label: "调整展开面板大小" },
+    { edge: "bottom-left", className: "bottom-0 left-0 size-3 cursor-nesw-resize", label: "调整展开面板大小" },
+    { edge: "bottom-right", className: "bottom-0 right-0 size-3 cursor-nwse-resize", label: "调整展开面板大小" },
+  ];
+  return <>{handles.map((handle) => <button key={handle.edge} type="button" aria-label={handle.label} data-composer-resize-handle className={`absolute z-20 bg-transparent ${handle.className}`} onPointerDown={(event) => onStart(handle.edge, event)} />)}</>;
 }

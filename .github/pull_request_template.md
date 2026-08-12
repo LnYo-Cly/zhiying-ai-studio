@@ -30,8 +30,14 @@
 
 ## 验证
 
+- [ ] PR 标题符合 `feat:` / `fix:` / `docs:` / `chore:`
+- [ ] 分支符合 `feature/YYYY-MM-DD-purpose` 或 `hotfix/YYYY-MM-DD-purpose`
+- [ ] `npm run lint --prefix web`（若改前端）
+- [ ] `npm run typecheck --prefix web`（若改前端）
+- [ ] `npm run test --prefix web`（若改前端）
 - [ ] `npm run build --prefix web`（若改前端）
-- [ ] `mvn -B test -f backend/pom.xml`（若改后端）
+- [ ] `mvn -B -ntp test -f backend/pom.xml`（若改后端）
+- [ ] `git diff --check`
 - [ ] `ha check --json`（若改 harness / 治理）
 - [ ] 手测路径：
   - [ ] 
@@ -55,3 +61,9 @@
 - Issue / HA task：
 - 设计 / 契约 / 决策：
 - 相关 PR：
+
+## 合并规则
+
+- `master` 只接受 Pull Request，不直接 push。
+- 当前独立开发阶段不要求审批人数；CI 全部通过后使用 Squash Merge。
+- 有第二位审查者后，再启用至少一名非提交者批准。

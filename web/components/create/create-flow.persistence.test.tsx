@@ -74,7 +74,7 @@ test("creates a project and saves the first workspace revision", async () => {
   expect(requests.some((request) => request.method === "POST" && request.path === "/api/backend/api/v1/projects")).toBe(true);
   expect(requests.some((request) => request.method === "GET" && request.path.endsWith("/workspace"))).toBe(true);
   expect(save?.body).toMatchObject({ schemaVersion: "workspace-document.v1", expectedRevision: 0 });
-  expect(container.querySelector('[aria-label="已保存"]')).not.toBeNull();
+  expect(container?.querySelector('[aria-label="已保存"]')).not.toBeNull();
 });
 
 test("uses an existing remote workspace instead of the local recovery copy", async () => {

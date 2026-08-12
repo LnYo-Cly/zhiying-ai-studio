@@ -15,6 +15,7 @@ export type CanvasLaunchInput = {
   ratio?: string | null;
   duration?: string | null;
   projectId?: string | null;
+  sessionId?: string | null;
 };
 
 export type CanvasLaunchParams = {
@@ -23,6 +24,7 @@ export type CanvasLaunchParams = {
   ratio: LaunchRatio;
   duration: LaunchDuration;
   projectId: string | null;
+  sessionId: string | null;
   hasPrompt: boolean;
 };
 
@@ -42,6 +44,7 @@ export function parseCanvasLaunchParams(input: CanvasLaunchInput = {}): CanvasLa
     ratio: normalizeLaunchRatio(input.ratio),
     duration: normalizeLaunchDuration(input.duration),
     projectId: normalizeProjectId(input.projectId),
+    sessionId: normalizeProjectId(input.sessionId),
     hasPrompt: prompt.length > 0,
   };
 }

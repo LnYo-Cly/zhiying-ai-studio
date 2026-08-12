@@ -2,6 +2,25 @@
 
 这是知影后端，目标是给 `/canvas` 的工作流提供稳定的账号、项目、资产、生成任务、Agent 和运营管理边界。当前已完成契约、校验、错误包络、Flyway/PostgreSQL 迁移、Sa-Token 登录态、项目与资产持久化、JDBC 生成任务和 Agent 会话、Provider/套餐/积分/支付表、Admin API，以及 local/S3 对象存储适配。真实 Provider 调用仍取决于隔离环境中已配置的 Provider endpoint 与凭据；默认配置不会填充这些凭据。
 
+## 模块化单体目录
+
+正式入口采用 `xfg-ddd-skills` 的七层 Maven 模块；业务上下文不拆成独立 Maven 工程，而是在各层按同名包组织：
+
+```text
+backend/
+├── zhiying-backend-types
+├── zhiying-backend-domain
+├── zhiying-backend-infrastructure
+├── zhiying-backend-api
+├── zhiying-backend-case
+├── zhiying-backend-trigger
+└── zhiying-backend-app
+```
+
+依赖方向固定为 `Trigger → API → Case → Domain ← Infrastructure`，`App` 只负责启动、配置、装配和 Flyway。业务上下文为 `identity`、`studio`、`library`、`story`、`generation`、`agent`、`billing`、`operations`；`production` 在出现真实能力前不创建空代码。
+
+新增或修改后端代码前，先读取 `C:\Users\1\.codex\skills\xfg-ddd-skills\SKILL.md` 和 `backend/AGENTS.md`。Domain 不得依赖框架，Case/Trigger 不得直接访问 DAO/PO，禁止新增 `persistent`、`platform`、`common` 包。Java 文件超过 500 行要登记原因，超过 600 行由架构门禁失败。
+
 ## 技术选型
 
 | 层 | 版本/选型 | 决策依据 |
@@ -34,7 +53,7 @@ ai4j starter 的 POM 构建依赖仍显示 Spring Boot 2.3.12，但这只是 sta
 
 ```powershell
 cd backend
-mvn spring-boot:run
+mvn -pl zhiying-backend-app spring-boot:run
 ```
 
 健康检查：
@@ -45,13 +64,16 @@ GET http://localhost:8080/actuator/health/readiness
 GET http://localhost:8080/actuator/metrics
 ```
 
-G0 运维开关默认由环境变量提供，并可由 `zy_feature_flags` 表覆盖：`registration.enabled` / `auth.login.enabled` / `asset.write.enabled` / `generation.api.enabled`。应急步骤见 `backend/RUNBOOK.md`。
+G0 运维开关默认由环境变量提供，并可由 `operations_feature_flag` 表覆盖：`registration.enabled` / `auth.login.enabled` / `asset.write.enabled` / `generation.api.enabled`。应急步骤见 `backend/RUNBOOK.md`。
 
 启用最终本地 ai4j 版本：
 
 ```powershell
 mvn -Pai4j-local -Dai4j.version=<用户最终版本> test
 ```
+
+CI 与正式 tag 构建会从 `LnYo-Cly/ai4j` 的 `main` 分支安装当前
+`2.4.3-SNAPSHOT` 的 `ai4j` 与 `ai4j-agent` 模块；本机测试也必须先安装同一版本，不能依赖个人 Maven 缓存。
 
 ## 当前 API
 

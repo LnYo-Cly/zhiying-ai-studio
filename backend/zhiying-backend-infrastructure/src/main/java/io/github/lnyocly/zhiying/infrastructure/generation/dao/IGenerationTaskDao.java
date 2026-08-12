@@ -1,0 +1,80 @@
+package io.github.lnyocly.zhiying.infrastructure.generation.dao;
+
+import io.github.lnyocly.zhiying.infrastructure.generation.dao.po.GenerationTaskPO;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+import java.util.List;
+
+@Mapper
+public interface IGenerationTaskDao {
+
+    String COLUMNS = """
+            task_id as taskId, project_id as projectId, shot_id as shotId,
+            idempotency_key as idempotencyKey, request_fingerprint as requestFingerprint,
+            request_payload as requestPayloadJson,
+            model, status, candidate_count as candidateCount, provider_task_id as providerTaskId,
+            candidates as candidatesJson, error_payload as errorJson,
+            created_at as createdAt, updated_at as updatedAt, completed_at as completedAt
+            """;
+
+    /**
+     * Upsert: the poller re-saves the same task as it advances through statuses, and the
+     * (project_id, idempotency_key) unique key already guards duplicate submissions.
+     */
+    @org.apache.ibatis.annotations.Insert("""
+            insert into generation_task(
+              task_id, project_id, shot_id, idempotency_key, request_fingerprint, request_payload,
+              model, status, candidate_count, provider_task_id, candidates, error_payload,
+              created_at, updated_at, completed_at
+            ) values (
+              #{taskId}, #{projectId}, #{shotId}, #{idempotencyKey}, #{requestFingerprint},
+              cast(#{requestPayloadJson} as jsonb),
+              #{model}, #{status}, #{candidateCount}, #{providerTaskId},
+              cast(#{candidatesJson} as jsonb), cast(#{errorJson} as jsonb),
+              #{createdAt}, #{updatedAt}, #{completedAt}
+            )
+            -- request_payload is immutable; only progress columns move.
+            on conflict (task_id) do update set
+              status = excluded.status,
+              provider_task_id = excluded.provider_task_id,
+              candidates = excluded.candidates,
+              error_payload = excluded.error_payload,
+              updated_at = excluded.updated_at,
+              completed_at = excluded.completed_at
+            """)
+    int upsert(GenerationTaskPO entity);
+
+    @Select("select " + COLUMNS + " from generation_task where task_id = #{taskId}")
+    GenerationTaskPO findById(@Param("taskId") String taskId);
+
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            where project_id = #{projectId} and idempotency_key = #{idempotencyKey}
+            """)
+    GenerationTaskPO findByIdempotency(
+            @Param("projectId") String projectId,
+            @Param("idempotencyKey") String idempotencyKey
+    );
+
+    /** Oldest-first so a backlog drains in submission order. */
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            where status in ('queued', 'submitted', 'running')
+            order by updated_at asc
+            limit #{limit}
+            """)
+    List<GenerationTaskPO> findPending(@Param("limit") int limit);
+
+    @org.apache.ibatis.annotations.Update("""
+            update generation_task set status = 'cancelled', updated_at = #{now}, completed_at = #{now}
+            where task_id = #{taskId} and status in ('queued', 'submitted', 'running')
+            """)
+    int cancel(@Param("taskId") String taskId, @Param("now") java.time.Instant now);
+}

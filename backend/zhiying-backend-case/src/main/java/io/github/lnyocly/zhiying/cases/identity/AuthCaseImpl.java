@@ -1,0 +1,248 @@
+package io.github.lnyocly.zhiying.cases.identity;
+
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
+import io.github.lnyocly.zhiying.api.identity.dto.AuthSessionResponseDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.EmailVerificationSentResponseDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.LoginRequestDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.RegisterRequestDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.UserResponseDTO;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.EmailVerificationEntity;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.UserCredentialEntity;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.EmailVerificationMailPort;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.PasswordHasher;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.SessionTokenPort;
+import io.github.lnyocly.zhiying.domain.identity.adapter.repository.EmailVerificationRepository;
+import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserCredentialRepository;
+import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
+import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
+import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.UUID;
+
+@Service
+public class AuthCaseImpl implements IAuthCase {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+
+    private final UserRepository users;
+    private final UserCredentialRepository credentials;
+    private final EmailVerificationRepository verifications;
+    private final PasswordHasher passwordHasher;
+    private final SessionTokenPort tokens;
+    private final CurrentUserPort currentUser;
+    private final EmailVerificationMailPort mailer;
+    private final FeatureFlagCaseImpl featureFlags;
+    private final AuditLogCaseImpl audit;
+    private final CreditCaseImpl creditService;
+    private final SubscriptionCaseImpl subscriptionService;
+    private final long emailVerificationTimeoutSeconds;
+
+    public AuthCaseImpl(
+            UserRepository users,
+            UserCredentialRepository credentials,
+            EmailVerificationRepository verifications,
+            PasswordHasher passwordHasher,
+            SessionTokenPort tokens,
+            CurrentUserPort currentUser,
+            EmailVerificationMailPort mailer,
+            FeatureFlagCaseImpl featureFlags,
+            AuditLogCaseImpl audit,
+            CreditCaseImpl creditService,
+            SubscriptionCaseImpl subscriptionService,
+            @Value("${zhiying.auth.email-verification-timeout-seconds:1800}") long emailVerificationTimeoutSeconds
+    ) {
+        this.users = users;
+        this.credentials = credentials;
+        this.verifications = verifications;
+        this.passwordHasher = passwordHasher;
+        this.tokens = tokens;
+        this.currentUser = currentUser;
+        this.mailer = mailer;
+        this.featureFlags = featureFlags;
+        this.audit = audit;
+        this.creditService = creditService;
+        this.subscriptionService = subscriptionService;
+        this.emailVerificationTimeoutSeconds = emailVerificationTimeoutSeconds;
+    }
+
+    @Transactional
+    public EmailVerificationSentResponseDTO register(RegisterRequestDTO request) {
+        if (!featureFlags.enabled(FeatureFlagCaseImpl.REGISTRATION)) {
+            audit.record(null, "auth.register", "registration", "denied");
+            throw problem(HttpStatus.LOCKED, "registration_disabled", "注册已关闭");
+        }
+
+        String email = request.email().trim();
+        String normalized = normalizeEmail(email);
+        if (users.findByEmailNormalized(normalized) != null) {
+            throw problem(HttpStatus.CONFLICT, "auth_email_taken", "邮箱已注册");
+        }
+
+        Instant now = Instant.now();
+        UserEntity user = new UserEntity(
+                "usr_" + UUID.randomUUID(),
+                email,
+                normalized,
+                displayName(request.displayName(), email),
+                "pending_email",
+                now,
+                now
+        );
+        try {
+            users.insert(user);
+            credentials.insert(new UserCredentialEntity(user.getId(), passwordHasher.encode(request.password()), now));
+            String verificationToken = randomToken();
+            verifications.insert(new EmailVerificationEntity(
+                    "emv_" + UUID.randomUUID(),
+                    user.getId(),
+                    user.getEmail(),
+                    hash(verificationToken),
+                    now.plusSeconds(emailVerificationTimeoutSeconds),
+                    null,
+                    now
+            ));
+            mailer.send(user.getEmail(), user.getDisplayName(), verificationToken, emailVerificationTimeoutSeconds);
+            audit.record(user.getId(), "auth.register", user.getId(), "success");
+        } catch (DuplicateKeyException exception) {
+            throw problem(HttpStatus.CONFLICT, "auth_email_taken", "邮箱已注册");
+        }
+        return new EmailVerificationSentResponseDTO("email-verification-sent.v1", user.getEmail(), emailVerificationTimeoutSeconds);
+    }
+
+    @Transactional
+    public AuthSessionResponseDTO verifyEmail(String token) {
+        Instant now = Instant.now();
+        EmailVerificationEntity verification = verifications.findValid(hash(token), now);
+        if (verification == null) {
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_email_verification_invalid", "邮箱验证链接无效或已过期");
+        }
+        UserEntity user = users.findById(verification.getUserId());
+        if (user == null) {
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_email_verification_invalid", "邮箱验证链接无效或已过期");
+        }
+        if (verifications.markUsed(verification.getId(), now) != 1) {
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_email_verification_invalid", "邮箱验证链接无效或已过期");
+        }
+        users.updateStatus(user.getId(), "active", now);
+        user.setStatus("active");
+        // Provision credit account and assign the free plan on first activation.
+        if (creditService != null) {
+            creditService.onboardNewUser(user.getId(), subscriptionService);
+        }
+        audit.record(user.getId(), "auth.verify_email", user.getId(), "success");
+        return session(user);
+    }
+
+    public AuthSessionResponseDTO login(LoginRequestDTO request) {
+        if (!featureFlags.enabled(FeatureFlagCaseImpl.AUTH_LOGIN)) {
+            audit.record(null, "auth.login", "login", "denied");
+            throw problem(HttpStatus.LOCKED, "auth_login_disabled", "登录已临时关闭");
+        }
+        UserEntity user = users.findByEmailNormalized(normalizeEmail(request.email()));
+        UserCredentialEntity credential = user == null ? null : credentials.findByUserId(user.getId());
+        if (user == null || credential == null || !passwordHasher.matches(request.password(), credential.getPasswordHash())) {
+            audit.record(null, "auth.login", "login", "failure");
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_invalid_credentials", "邮箱或密码错误");
+        }
+        if ("pending_email".equals(user.getStatus())) {
+            audit.record(user.getId(), "auth.login", user.getId(), "email_unverified");
+            throw problem(HttpStatus.FORBIDDEN, "auth_email_unverified", "请先完成邮箱验证");
+        }
+        if (!"active".equals(user.getStatus())) {
+            audit.record(user.getId(), "auth.login", user.getId(), "forbidden");
+            throw problem(HttpStatus.FORBIDDEN, "auth_forbidden", "账号不可用");
+        }
+        audit.record(user.getId(), "auth.login", user.getId(), "success");
+        return session(user);
+    }
+
+    public AuthSessionResponseDTO refresh(String refreshToken) {
+        SessionTokenPort.TokenPair pair = tokens.refresh(refreshToken);
+        UserEntity user = users.findById(pair.userId());
+        if (user == null || !"active".equals(user.getStatus())) {
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_token_invalid", "登录态无效或已过期");
+        }
+        audit.record(user.getId(), "auth.refresh", user.getId(), "success");
+        return session(user, pair);
+    }
+
+    public void logout(String refreshToken) {
+        audit.record(currentUser.userId(), "auth.logout", "session", "success");
+        tokens.logout(refreshToken);
+    }
+
+    public UserResponseDTO me() {
+        UserEntity user = users.findById(currentUser.userId());
+        if (user == null || !"active".equals(user.getStatus())) {
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_token_invalid", "登录态无效或已过期");
+        }
+        return toUser(user);
+    }
+
+    private AuthSessionResponseDTO session(UserEntity user) {
+        return session(user, tokens.create(user.getId()));
+    }
+
+    private AuthSessionResponseDTO session(UserEntity user, SessionTokenPort.TokenPair pair) {
+        return new AuthSessionResponseDTO(
+                "auth-session.v1",
+                pair.accessToken(),
+                pair.refreshToken(),
+                "Bearer",
+                pair.accessExpiresInSeconds(),
+                pair.refreshExpiresInSeconds(),
+                toUser(user)
+        );
+    }
+
+    private UserResponseDTO toUser(UserEntity user) {
+        return new UserResponseDTO(user.getId(), user.getEmail(), user.getDisplayName(), List.of("USER"));
+    }
+
+    private String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private String displayName(String displayName, String email) {
+        if (displayName != null && !displayName.isBlank()) {
+            return displayName.trim();
+        }
+        return email.substring(0, email.indexOf('@'));
+    }
+
+    private String randomToken() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private String hash(String value) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(value.getBytes(StandardCharsets.UTF_8)));
+        } catch (Exception exception) {
+            throw new IllegalStateException("无法生成验证 token hash", exception);
+        }
+    }
+
+    private ApiProblem problem(HttpStatus status, String code, String message) {
+        return new ApiProblem(status, code, message, false);
+    }
+}

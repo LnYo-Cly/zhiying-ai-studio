@@ -1,0 +1,263 @@
+package io.github.lnyocly.zhiying.cases.portal;
+
+import io.github.lnyocly.zhiying.api.portal.dto.PortalOverviewResponseDTO;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
+import io.github.lnyocly.zhiying.domain.portal.adapter.repository.PortalRepository;
+import io.github.lnyocly.zhiying.domain.portal.model.PortalContent;
+import io.github.lnyocly.zhiying.domain.portal.model.PortalPublication;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.ArrayList;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PortalCaseTest {
+    private final InMemoryProjects projects = new InMemoryProjects();
+    private final InMemoryAssets assets = new InMemoryAssets();
+    private final InMemoryPortal portal = new InMemoryPortal();
+    private final PublicSkills skills = new PublicSkills();
+    private final FakeCurrentUser currentUser = new FakeCurrentUser();
+    private PortalCaseImpl service;
+
+    @BeforeEach
+    void setUp() {
+        currentUser.id = "usr_owner";
+        currentUser.authenticated = true;
+        service = new PortalCaseImpl(projects, currentUser, assets, skills, portal);
+    }
+
+    @Test
+    void summaryReturnsStableContractAndOwnedRecentProjects() {
+        projects.insert(project("prj_owner", "usr_owner", "我的项目", "active"));
+        projects.insert(project("prj_other", "usr_other", "别人的项目", "active"));
+
+        PortalOverviewResponseDTO response = service.summary();
+
+        assertEquals("1", response.schemaVersion());
+        assertTrue(response.auth().authenticated());
+        assertEquals(List.of("prj_owner"), response.recentProjects().stream()
+                .map(PortalOverviewResponseDTO.RecentProjectResponseDTO::id).toList());
+        assertTrue(response.banners().isEmpty());
+        assertTrue(response.skills().isEmpty());
+        assertTrue(response.categories().isEmpty());
+        assertTrue(response.works().items().isEmpty());
+        assertEquals(false, response.works().hasMore());
+        assertTrue(response.composer().enabled());
+    }
+
+    @Test
+    void summaryProjectsOnlyPublicSkillFields() {
+        skills.values.add(new SkillCatalogPort.PublicSkill(
+                "skill_storyboard_planner",
+                "分镜规划",
+                "把一句灵感拆成可执行的镜头路径",
+                "/brand/skills/storyboard.svg",
+                "编排",
+                0,
+                true
+        ));
+
+        PortalOverviewResponseDTO.SkillResponseDTO skill = service.summary().skills().get(0);
+
+        assertEquals("skill_storyboard_planner", skill.id());
+        assertEquals("分镜规划", skill.name());
+        assertEquals("把一句灵感拆成可执行的镜头路径", skill.description());
+        assertEquals("/brand/skills/storyboard.svg", skill.iconAssetId());
+        assertEquals("编排", skill.category());
+        assertEquals(0, skill.priceCredits());
+        assertTrue(skill.available());
+    }
+
+    @Test
+    void unauthenticatedSummaryDoesNotReadPrivateProjects() {
+        currentUser.authenticated = false;
+        projects.insert(project("prj_owner", "usr_owner", "私有项目", "active"));
+
+        PortalOverviewResponseDTO response = service.summary();
+
+        assertEquals(false, response.auth().authenticated());
+        assertEquals(true, response.auth().loginRequired());
+        assertTrue(response.recentProjects().isEmpty());
+    }
+
+    @Test
+    void publishPersistsReviewingPublicationAndReplaysIdempotently() {
+        projects.insert(project("prj_owner", "usr_owner", "我的项目", "active"));
+        assets.values.add(asset("video-1", "video"));
+        assets.values.add(asset("cover-1", "reference_image"));
+        var request = new io.github.lnyocly.zhiying.api.portal.dto.PublishWorkRequestDTO(
+                "1", "prj_owner", "short-film", "作品一", "描述", "video-1", "cover-1", "public", 0, "request-1");
+
+        var first = service.publish(request);
+        var replay = service.publish(request);
+
+        assertEquals("reviewing", first.status());
+        assertEquals(first.publicationId(), replay.publicationId());
+        assertEquals(1, portal.values.size());
+    }
+
+    @Test
+    void portalActionsFailClosedBeforeTheyReachTheBrowser() {
+        portal.content = new PortalContent(
+                new PortalContent.Announcement("ann-1", "公告", "内容",
+                        new PortalContent.Action("external", "javascript:alert(1)"), null, true),
+                null, List.of(), List.of());
+
+        assertEquals(null, service.summary().announcement().action());
+    }
+
+    @Test
+    void worksReadsPublishedRowsFromThePortalRepository() {
+        Instant now = Instant.now();
+        portal.values.add(new PortalPublication(
+                "pub-1", "usr_owner", "prj_owner", null, "short-film", "公开作品", "描述",
+                "video-1", "cover-1", "public", 0, "request-1", "fingerprint", "published", "work-1",
+                null, null, "创作者", null, 3, 2, 1, now, now, now));
+
+        var response = service.works(null, null, null, 12);
+
+        assertEquals(List.of("公开作品"), response.items().stream()
+                .map(PortalOverviewResponseDTO.WorkCardResponseDTO::title).toList());
+    }
+
+    private ProjectEntity project(String id, String owner, String title, String status) {
+        Instant now = Instant.now();
+        return new ProjectEntity(id, owner, title, null, status, null, now, now);
+    }
+
+    private AssetEntity asset(String id, String type) {
+        Instant now = Instant.now();
+        return new AssetEntity(id, "prj_owner", "usr_owner", type, id, "active", "[]", "{}", null, null, null, now, now);
+    }
+
+    private static class FakeCurrentUser implements CurrentUserPort {
+        private String id;
+        private boolean authenticated;
+
+        @Override
+        public String userId() {
+            return id;
+        }
+
+        @Override
+        public boolean authenticated() {
+            return authenticated;
+        }
+    }
+
+    private static class InMemoryProjects implements ProjectRepository {
+        private final Map<String, ProjectEntity> values = new HashMap<>();
+
+        @Override
+        public List<ProjectEntity> listByOwner(String ownerUserId) {
+            return values.values().stream()
+                    .filter(project -> ownerUserId.equals(project.getOwnerUserId()))
+                    .filter(project -> project.getDeletedAt() == null)
+                    .sorted(Comparator.comparing(ProjectEntity::getUpdatedAt).reversed())
+                    .toList();
+        }
+
+        @Override
+        public ProjectEntity findOwned(String id, String ownerUserId) {
+            return values.values().stream()
+                    .filter(project -> id.equals(project.getId()))
+                    .filter(project -> ownerUserId.equals(project.getOwnerUserId()))
+                    .findFirst().orElse(null);
+        }
+
+        @Override
+        public int insert(ProjectEntity project) {
+            values.put(project.getId(), project);
+            return 1;
+        }
+
+        @Override
+        public int updateOwned(ProjectEntity project) {
+            return 0;
+        }
+
+        @Override
+        public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) {
+            return 0;
+        }
+    }
+
+    private static class InMemoryAssets implements AssetRepository {
+        private final List<AssetEntity> values = new ArrayList<>();
+
+        @Override
+        public List<AssetEntity> listByProject(String projectId, String ownerUserId) {
+            return values.stream().filter(asset -> projectId.equals(asset.getProjectId()) && ownerUserId.equals(asset.getOwnerUserId())).toList();
+        }
+
+        @Override
+        public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) {
+            return values.stream().filter(asset -> assetId.equals(asset.getId()) && projectId.equals(asset.getProjectId()) && ownerUserId.equals(asset.getOwnerUserId())).findFirst().orElse(null);
+        }
+
+        public int insert(AssetEntity asset) { values.add(asset); return 1; }
+        public int updateOwned(AssetEntity asset) { return 1; }
+        public int softDeleteOwned(String projectId, String assetId, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
+    }
+
+    private static class InMemoryPortal implements PortalRepository {
+        private final List<PortalPublication> values = new ArrayList<>();
+        private PortalContent content = new PortalContent(null, null, List.of(), List.of());
+
+        public PortalContent loadContent(Instant now) { return content; }
+
+        public List<PortalPublication> listPublished(String categoryId, String query, Instant beforePublishedAt, String beforeId, int limit) {
+            return values.stream().filter(value -> "published".equals(value.status())).limit(limit).toList();
+        }
+
+        public PortalPublication findByOwnerAndRequestId(String ownerUserId, String clientRequestId) {
+            return values.stream().filter(value -> ownerUserId.equals(value.ownerUserId()) && clientRequestId.equals(value.clientRequestId())).findFirst().orElse(null);
+        }
+
+        public int insertPublication(PortalPublication publication) {
+            if (findByOwnerAndRequestId(publication.ownerUserId(), publication.clientRequestId()) != null) return 0;
+            values.add(publication);
+            return 1;
+        }
+    }
+
+    private static class PublicSkills implements SkillCatalogPort {
+        private final List<PublicSkill> values = new java.util.ArrayList<>();
+
+        @Override
+        public List<PublicSkill> listPublicSkills() {
+            return List.copyOf(values);
+        }
+
+        @Override
+        public List<RuntimeSkill> listRuntimeSkills() {
+            return List.of();
+        }
+
+        @Override
+        public List<SkillDefinition> listDefinitions() {
+            return List.of();
+        }
+
+        @Override
+        public void save(SkillDefinition skill) {
+        }
+
+        @Override
+        public boolean delete(String publicId) {
+            return false;
+        }
+    }
+}

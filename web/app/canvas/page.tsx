@@ -11,6 +11,7 @@ export default async function CanvasPage({
     model?: string;
     ratio?: string;
     duration?: string;
+    sessionId?: string;
   }>;
 }) {
   const params = await searchParams;

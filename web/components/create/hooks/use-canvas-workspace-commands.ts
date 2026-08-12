@@ -1,0 +1,67 @@
+import { useMemo } from "react";
+import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, removeWorkflowEdge, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { AgentMentionItem } from "@/components/agent/agent-panel";
+import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, canvasHelp, nodeKindMeta } from "../canvas/canvas-types";
+import { findFallbackSelectedNodeId, getNodeTitle } from "../canvas/director-desk-utils";
+import { isRenderableNode } from "../canvas/canvas-utils";
+import type { AgentWorkspace } from "./use-agent-workspace";
+import { useCanvasKeyboard } from "./use-canvas-keyboard";
+import { useCanvasNodeMutations } from "./use-canvas-node-mutations";
+import { useCanvasSelection } from "./use-canvas-selection";
+import { useWorkspaceActions } from "./use-workspace-actions";
+import type { CanvasWorkspaceRuntime } from "./use-canvas-workspace-runtime";
+import type { CanvasWorkspaceSetup } from "./use-canvas-workspace-setup";
+
+export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime: CanvasWorkspaceRuntime, agent: AgentWorkspace) {
+  const { workflow, worldbook, selectedNodeId, selectedEdgeId, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setQuickConnect, setContextMenu, setBanner, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setWorldbookSelectedId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, connectionDraft, connectionPreview, menuOpen, zoomMenuOpen, canvasPanel, richTextNodeId, editingTextNodeId, detailNodeId, composerNodeId, worldbookSelectedId } = setup;
+  const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
+  const visibleNodes = getWorkflowVisibleNodes(workflow);
+  const visibleEdges = getWorkflowVisibleEdges(workflow);
+  const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
+  const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
+  const richTextNode = richTextNodeId ? getWorkflowNode(workflow, richTextNodeId) : null;
+  const selectedWorldbookEntry = worldbook.entries.find((entry) => entry.id === worldbookSelectedId);
+  const agentTargetTitle = selectedNode?.title ?? selectedWorldbookEntry?.title ?? null;
+  const canvasGridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * setup.canvasZoom);
+  const canvasDotRadius = CANVAS_DOT_RADIUS_BASE * setup.canvasZoom;
+  const displayedEdges = setup.hideEdges ? [] : visibleEdges;
+  const displayedConnectionPreview = setup.hideEdges ? null : connectionPreview;
+  const statusLine = connectionDraft ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}` : setup.banner;
+  const showStatusLine = statusLine !== canvasHelp;
+  const { modelCatalog } = agent;
+  const agentMentionItems = useMemo<AgentMentionItem[]>(() => [
+    ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind as Exclude<typeof node.kind, "start" | "end">].label })),
+    ...runtime.assetLibrary.referenceImages.map((asset) => ({ id: asset.id, label: asset.label, kind: asset.role === "scene-background" ? "场景" : asset.role === "style" ? "风格" : "资产" })),
+    ...worldbook.entries.map((entry) => ({ id: entry.id, label: entry.title, kind: "世界书" })),
+    ...modelCatalog.filter((model) => model.enabled).map((model) => ({ id: model.id, label: model.displayName + (typeof model.creditCost === "number" ? `（${model.creditCost}积分/次）` : "") + (model.minModelTier && model.minModelTier !== "free" ? ` 🔒${model.minModelTier}` : ""), kind: "模型" })),
+  ], [runtime.assetLibrary.referenceImages, visibleNodes, worldbook.entries, modelCatalog]);
+
+  const workspaceActions = useWorkspaceActions({ workflow, visibleNodes, worldbook, assetLibrary: runtime.assetLibrary, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken: agent.setAgentFocusToken, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getCanvasCenterPoint: setup.getCanvasCenterPoint, toCanvasPoint: setup.toCanvasPoint, locateNode });
+  const nodeMutations = useCanvasNodeMutations({ workflow, selectedNodeId, selectedNode, menuAnchorNodeId: setup.menuAnchorNodeId, menuPosition: setup.menuPosition, composerNodeId, detailNodeId, richTextNodeId, editingTextNodeId, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, findFallbackSelectedNodeId });
+  const { duplicateNode, deleteNodeById } = nodeMutations;
+  const selection = useCanvasSelection({ workflow, selectedNodeId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setConnectionPreview, setQuickConnect, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, setContextMenu, getCanvasPoint: setup.toCanvasPoint, onClearCanvas: workspaceActions.clearCanvas, onDuplicateNode: duplicateNode, onDeleteNode: deleteNodeById, onOrganize: setup.organizeCanvas, onUndo: setup.undoCanvasOp, onRedo: setup.redoCanvasOp });
+  const { clearWorkspaceSelection, selectNode } = selection;
+  const closeRichTextEdit = () => runtime.closeRichTextEdit(setup.richTextReturnMode);
+  useCanvasKeyboard({ richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, spacePressedRef: setup.spacePressedRef });
+
+  function locateNode(nodeId: WorkflowNodeId) {
+    if (!getWorkflowNode(workflow, nodeId) || !canvasViewportRef.current) return;
+    selectNode(nodeId);
+    setup.scrollNodesIntoView(workflow, [nodeId]);
+  }
+
+  function deleteSelection() {
+    if (selectedEdgeId && selectedEdge) {
+      setup.pushCanvasSnapshot();
+      setWorkflow((current) => removeWorkflowEdge(current, selectedEdge.id));
+      setSelectedEdgeId(null); setSelectedNodeId(selectedEdge.source.nodeId); setConnectionDraft(null); setBanner(`已删除连线 ${selectedEdge.label}。`);
+      return true;
+    }
+    if (selectedNodeId && selectedNode && isRenderableNode(selectedNode)) { deleteNodeById(selectedNode.id); return true; }
+    return false;
+  }
+
+  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, canvasGridSize, canvasDotRadius, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap: new Map(visibleNodes.map((node) => [node.id, node] as const)) };
+}
+
+export type CanvasWorkspaceCommands = ReturnType<typeof useCanvasWorkspaceCommands>;

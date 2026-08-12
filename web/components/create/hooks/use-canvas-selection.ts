@@ -1,0 +1,191 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import {
+  getTextContentPlainText,
+  type WorkflowDocument,
+  type WorkflowEdgeId,
+  type WorkflowNodeId,
+  type WorkflowPoint,
+} from "@/lib/zhiying/workflow-model";
+import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { clamp, isBlankCanvasEvent } from "../canvas/canvas-utils";
+import { NODE_MENU_VISUAL_HEIGHT } from "../canvas/canvas-types";
+
+type Args = {
+  workflow: WorkflowDocument;
+  selectedNodeId: WorkflowNodeId | null;
+  canvasViewportRef: MutableRefObject<HTMLDivElement | null>;
+  canvasZoomRef: MutableRefObject<number>;
+  canvasPanRef: MutableRefObject<{ x: number; y: number }>;
+  suppressCanvasClickRef: MutableRefObject<boolean>;
+  suppressNodeClickRef: MutableRefObject<boolean>;
+  setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setSelectedEdgeId: Dispatch<SetStateAction<WorkflowEdgeId | null>>;
+  setMenuOpen: (value: boolean) => void;
+  setMenuAnchorNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setMenuPosition: Dispatch<SetStateAction<WorkflowPoint | null>>;
+  setConnectionDraft: (value: null) => void;
+  setConnectionPreview: (value: null) => void;
+  setQuickConnect: (value: null) => void;
+  setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setEditingTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setDetailNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setRichTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setRichTextReturnMode: Dispatch<SetStateAction<"inline" | "preview" | null>>;
+  setBanner: (value: string) => void;
+  setContextMenu: Dispatch<SetStateAction<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>>;
+  getCanvasPoint: (clientX: number, clientY: number) => WorkflowPoint;
+  onClearCanvas: () => void;
+  onDuplicateNode: (nodeId: WorkflowNodeId) => void;
+  onDeleteNode: (nodeId: WorkflowNodeId) => void;
+  onOrganize: () => void;
+  onUndo: () => void;
+  onRedo: () => void;
+};
+
+export function useCanvasSelection({
+  workflow,
+  selectedNodeId,
+  canvasViewportRef,
+  canvasZoomRef,
+  canvasPanRef,
+  suppressCanvasClickRef,
+  suppressNodeClickRef,
+  setSelectedNodeId,
+  setSelectedEdgeId,
+  setMenuOpen,
+  setMenuAnchorNodeId,
+  setMenuPosition,
+  setConnectionDraft,
+  setConnectionPreview,
+  setQuickConnect,
+  setComposerNodeId,
+  setEditingTextNodeId,
+  setDetailNodeId,
+  setRichTextNodeId,
+  setRichTextReturnMode,
+  setBanner,
+  setContextMenu,
+  getCanvasPoint,
+  onClearCanvas,
+  onDuplicateNode,
+  onDeleteNode,
+  onOrganize,
+  onUndo,
+  onRedo,
+}: Args) {
+  function clearWorkspaceSelection() {
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setConnectionDraft(null);
+    setConnectionPreview(null);
+    setQuickConnect(null);
+    setMenuOpen(false);
+    setMenuAnchorNodeId(null);
+    setMenuPosition(null);
+    setDetailNodeId(null);
+    setRichTextNodeId(null);
+    setEditingTextNodeId(null);
+    setRichTextReturnMode(null);
+    setComposerNodeId(null);
+    setBanner("已清空选中状态。");
+  }
+
+  function openMenu(anchorNodeId?: WorkflowNodeId | null, position?: WorkflowPoint | null) {
+    const anchor = anchorNodeId === undefined ? selectedNodeId : anchorNodeId;
+    const anchorNode = anchor ? workflow.nodes.find((node) => node.id === anchor) : undefined;
+    const viewport = canvasViewportRef.current;
+    const zoom = canvasZoomRef.current || 1;
+    const pan = canvasPanRef.current;
+    let resolvedPosition = position ?? null;
+    if (viewport) {
+      const menuWidth = 236 / zoom;
+      const menuHeight = NODE_MENU_VISUAL_HEIGHT / zoom;
+      const gutter = 10 / zoom;
+      const visibleLeft = -pan.x / zoom + gutter;
+      const visibleTop = -pan.y / zoom + gutter;
+      const visibleWidth = viewport.clientWidth / zoom;
+      const visibleHeight = viewport.clientHeight / zoom;
+      const maxX = Math.max(visibleLeft, visibleLeft + visibleWidth - menuWidth - gutter);
+      const maxY = Math.max(visibleTop, visibleTop + visibleHeight - menuHeight - gutter);
+      if (resolvedPosition) resolvedPosition = { x: clamp(resolvedPosition.x, visibleLeft, maxX), y: clamp(resolvedPosition.y, visibleTop, maxY) };
+      else if (anchorNode) {
+        const desiredRight = anchorNode.box.x + anchorNode.box.width + 14;
+        resolvedPosition = { x: desiredRight <= maxX ? desiredRight : clamp(anchorNode.box.x - menuWidth - 14, visibleLeft, maxX), y: clamp(anchorNode.box.y - 12, visibleTop, maxY) };
+      }
+    }
+    setMenuAnchorNodeId(anchor ?? null);
+    setMenuPosition(resolvedPosition);
+    setMenuOpen(true);
+    if (anchor) {
+      setSelectedNodeId(anchor);
+      setSelectedEdgeId(null);
+    }
+  }
+
+  function selectNode(nodeId: WorkflowNodeId) {
+    if (suppressNodeClickRef.current) {
+      suppressNodeClickRef.current = false;
+      return;
+    }
+    const node = workflow.nodes.find((item) => item.id === nodeId);
+    setSelectedNodeId(nodeId);
+    setSelectedEdgeId(null);
+    setMenuOpen(false);
+    setEditingTextNodeId((current) => current && current !== nodeId ? null : current);
+    const shouldShowComposer = Boolean(node && node.status !== "generating" && isLocalComposerNode(node) && (node.kind !== "text" || !getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim()));
+    setComposerNodeId(shouldShowComposer ? nodeId : null);
+    setBanner(node ? `已选中 ${node.title}。` : "先选择一个画布节点。");
+  }
+
+  function selectEdge(edgeId: WorkflowEdgeId) {
+    setSelectedEdgeId(edgeId);
+    setSelectedNodeId(null);
+    setMenuOpen(false);
+  }
+
+  function handleBackgroundClick(event: React.MouseEvent<HTMLElement>) {
+    if (suppressCanvasClickRef.current) {
+      suppressCanvasClickRef.current = false;
+      return;
+    }
+    if (!isBlankCanvasEvent(event)) return;
+    clearWorkspaceSelection();
+  }
+
+  function handleCanvasContextMenu(event: React.MouseEvent<HTMLElement>) {
+    event.preventDefault();
+    const nodeEl = (event.target as HTMLElement).closest("[data-node-card]");
+    const nodeId = nodeEl?.getAttribute("data-node-id") as WorkflowNodeId | null;
+    setContextMenu({ x: event.clientX, y: event.clientY, nodeId });
+  }
+
+  function handleCanvasDoubleClick(event: React.MouseEvent<HTMLElement>) {
+    if (!isBlankCanvasEvent(event)) return;
+    setSelectedNodeId(null);
+    setSelectedEdgeId(null);
+    setConnectionDraft(null);
+    setConnectionPreview(null);
+    openMenu(null, getCanvasPoint(event.clientX, event.clientY));
+    setBanner("已从空白画布打开节点菜单。");
+  }
+
+  function openToolbarMenu(event: React.MouseEvent<HTMLButtonElement>) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    openMenu(selectedNodeId, getCanvasPoint(rect.left, rect.top - NODE_MENU_VISUAL_HEIGHT - 8));
+  }
+
+  function handleContextAction(action: string, nodeId: WorkflowNodeId | null) {
+    if (action === "fit") return onOrganize();
+    if (action === "clear") return onClearCanvas();
+    if (action === "duplicate" && nodeId) return onDuplicateNode(nodeId);
+    if (action === "delete" && nodeId) return onDeleteNode(nodeId);
+    if (action === "undo") return onUndo();
+    if (action === "redo") return onRedo();
+    if (action === "expand" && nodeId) {
+      setSelectedNodeId(nodeId);
+      setDetailNodeId(nodeId);
+    }
+  }
+
+  return { clearWorkspaceSelection, openMenu, selectNode, selectEdge, handleBackgroundClick, handleCanvasContextMenu, handleCanvasDoubleClick, openToolbarMenu, handleContextAction };
+}

@@ -1,145 +1,59 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<project xmlns="http://maven.apache.org/POM/4.0.0"
-         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
-
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
         <version>3.5.3</version>
         <relativePath/>
     </parent>
-
     <groupId>io.github.lnyocly.zhiying</groupId>
     <artifactId>zhiying-backend</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>0.1.0</version>
+    <packaging>pom</packaging>
     <name>zhiying-backend</name>
-    <description>知影 AI 影视创作工作台后端</description>
-
+    <description>知影模块化单体 DDD 后端</description>
+    <modules>
+        <module>zhiying-backend-types</module>
+        <module>zhiying-backend-domain</module>
+        <module>zhiying-backend-infrastructure</module>
+        <module>zhiying-backend-api</module>
+        <module>zhiying-backend-case</module>
+        <module>zhiying-backend-trigger</module>
+        <module>zhiying-backend-app</module>
+    </modules>
     <properties>
         <java.version>17</java.version>
+        <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <mybatis-plus.version>3.5.17</mybatis-plus.version>
         <sa-token.version>1.44.0</sa-token.version>
         <aws-sdk.version>2.48.3</aws-sdk.version>
-        <!-- Replace once the user's final locally-installed ai4j version is confirmed. -->
-        <ai4j.version>2.4.2</ai4j.version>
+        <ai4j.version>2.4.3-SNAPSHOT</ai4j.version>
     </properties>
-
-    <dependencies>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-validation</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-actuator</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-mail</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>cn.dev33</groupId>
-            <artifactId>sa-token-spring-boot3-starter</artifactId>
-            <version>${sa-token.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>cn.dev33</groupId>
-            <artifactId>sa-token-redis-template</artifactId>
-            <version>${sa-token.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.apache.commons</groupId>
-            <artifactId>commons-pool2</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-crypto</artifactId>
-        </dependency>
-
-        <dependency>
-            <groupId>com.baomidou</groupId>
-            <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
-            <version>${mybatis-plus.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>s3</artifactId>
-            <version>${aws-sdk.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>software.amazon.awssdk</groupId>
-            <artifactId>url-connection-client</artifactId>
-            <version>${aws-sdk.version}</version>
-        </dependency>
-
-        <dependency>
-            <groupId>org.postgresql</groupId>
-            <artifactId>postgresql</artifactId>
-            <scope>runtime</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
-        </dependency>
-        <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-database-postgresql</artifactId>
-        </dependency>
-
-
-        <dependency>
-            <groupId>io.github.lnyo-cly</groupId>
-            <artifactId>ai4j</artifactId>
-            <version>${ai4j.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>io.github.lnyo-cly</groupId>
-            <artifactId>ai4j-agent</artifactId>
-            <version>${ai4j.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-test</artifactId>
-            <scope>test</scope>
-        </dependency>
-    </dependencies>
-
-    <profiles>
-        <profile>
-            <id>ai4j-local</id>
-            <dependencies>
-                <dependency>
-                    <groupId>io.github.lnyo-cly</groupId>
-                    <artifactId>ai4j-spring-boot-starter</artifactId>
-                    <version>${ai4j.version}</version>
-                </dependency>
-                <dependency>
-                    <groupId>io.github.lnyo-cly</groupId>
-                    <artifactId>ai4j-agent</artifactId>
-                    <version>${ai4j.version}</version>
-                </dependency>
-                <dependency>
-                    <groupId>io.github.lnyo-cly</groupId>
-                    <artifactId>ai4j-plugin-ask-user</artifactId>
-                    <version>${ai4j.version}</version>
-                </dependency>
-            </dependencies>
-        </profile>
-    </profiles>
-
+    <dependencyManagement>
+        <dependencies>
+            <dependency><groupId>org.mybatis.spring.boot</groupId><artifactId>mybatis-spring-boot-starter</artifactId><version>3.0.4</version></dependency>
+            <dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-types</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-domain</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-infrastructure</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-api</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-case</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-trigger</artifactId><version>${project.version}</version></dependency>
+            <dependency><groupId>com.baomidou</groupId><artifactId>mybatis-plus-spring-boot3-starter</artifactId><version>${mybatis-plus.version}</version></dependency>
+            <dependency><groupId>cn.dev33</groupId><artifactId>sa-token-spring-boot3-starter</artifactId><version>${sa-token.version}</version></dependency>
+            <dependency><groupId>cn.dev33</groupId><artifactId>sa-token-redis-template</artifactId><version>${sa-token.version}</version></dependency>
+            <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>${aws-sdk.version}</version></dependency>
+            <dependency><groupId>software.amazon.awssdk</groupId><artifactId>url-connection-client</artifactId><version>${aws-sdk.version}</version></dependency>
+            <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j</artifactId><version>${ai4j.version}</version></dependency>
+            <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-agent</artifactId><version>${ai4j.version}</version></dependency>
+        </dependencies>
+    </dependencyManagement>
     <build>
         <plugins>
             <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
+                <groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId>
+                <configuration><release>${java.version}</release><encoding>${project.build.sourceEncoding}</encoding></configuration>
             </plugin>
         </plugins>
     </build>

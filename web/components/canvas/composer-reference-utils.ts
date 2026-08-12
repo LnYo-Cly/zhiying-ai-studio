@@ -1,0 +1,73 @@
+import type { ComposerModality, ComposerReference, ComposerReferenceSlot } from "@/lib/zhiying/studio-agent/types";
+import type { WorkflowEdge, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
+import type { ComposerReferenceCard } from "./composer-reference-cards";
+
+const KIND_LABELS: Record<ComposerModality, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
+
+function getPreviewUrl(node: WorkflowNode | undefined) {
+  if (node?.content?.kind === "image") {
+    return node.content.urls?.[node.content.selectedIndex ?? 0] ?? node.content.url ?? node.content.base64;
+  }
+  if (node?.content?.kind === "video") return node.content.thumbnailUrl;
+  return undefined;
+}
+
+export function getComposerModality(kind: WorkflowNode["kind"]): ComposerModality {
+  return kind === "image" || kind === "video" || kind === "audio" ? kind : "text";
+}
+
+export function getReferenceSlot(source: ComposerModality, target: ComposerModality, ordinal: number, generationType?: VideoGenerationType): ComposerReferenceSlot {
+  if (target === "video") {
+    if (source === "image") {
+      if (generationType === "image-to-video") return "image";
+      if (generationType === "first-frame") return "first-frame";
+      if (generationType === "first-last-frame") return ordinal === 1 ? "first-frame" : ordinal === 2 ? "last-frame" : "reference";
+      if (generationType === "multi-reference") return "reference";
+      return "reference";
+    }
+    if (source === "audio") return "audio";
+    if (source === "video") return "motion";
+    return "text";
+  }
+  if (target === "image") return source === "text" ? "text" : "reference";
+  if (target === "audio") return source === "text" ? "text" : "voice";
+  if (source === "image") return "image";
+  if (source === "audio") return "audio";
+  return source === "text" ? "text" : "reference";
+}
+
+export function getIncomingComposerReferences(node: WorkflowNode, edges: WorkflowEdge[], nodes: Map<string, WorkflowNode>): ComposerReferenceCard[] {
+  const incoming = edges.filter((edge) => edge.target.nodeId === node.id);
+  const targetKind = getComposerModality(node.kind);
+  return incoming.map((edge, index) => {
+    const sourceNode = nodes.get(edge.source.nodeId);
+    const sourceKind = getComposerModality(sourceNode?.kind ?? "text");
+    const ordinal = edge.referenceOrdinal ?? index + 1;
+    const reference: ComposerReference = {
+      referenceId: `edge:${edge.id}`,
+      sourceNodeId: edge.source.nodeId,
+      sourceNodeKind: sourceKind,
+      edgeId: edge.id,
+      slot: getReferenceSlot(sourceKind, targetKind, ordinal),
+      ordinal,
+    };
+    return {
+      ...reference,
+      sourceTitle: sourceNode?.title ?? "未命名节点",
+      sourceKindLabel: KIND_LABELS[sourceKind],
+      previewUrl: getPreviewUrl(sourceNode),
+    };
+  });
+}
+
+export function remapComposerReferenceSlots(
+  references: ComposerReferenceCard[],
+  target: ComposerModality,
+  generationType?: VideoGenerationType,
+) {
+  return references.map((reference) => ({
+    ...reference,
+    slot: getReferenceSlot(reference.sourceNodeKind, target, reference.ordinal, generationType),
+  }));
+}

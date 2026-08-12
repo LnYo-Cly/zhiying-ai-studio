@@ -4,13 +4,23 @@ import { test } from "vitest";
 import {
   addWorkflowNode,
   appendDirectorVideoExport,
+  connectWorkflowNodes,
   createTextNodeContent,
   createEmptyWorkflow,
   createSeedWorkflow,
   getRichTextDocument,
+  getWorkflowNode,
+  getWorkflowVisibleNodes,
   getTextContentPlainText,
+  parseMarkdownToRichText,
   getWorkflowNodeTemplate,
+  markTextEditOpened,
+  migrateWorkflowCanvasLayout,
+  nextTextNodeTitle,
+  organizeWorkflowCanvasLayout,
   parseWorkflow,
+  removeWorkflowNode,
+  serializeRichTextMarkdown,
   serializeWorkflow,
 } from "./workflow-model";
 
@@ -46,6 +56,24 @@ test("text nodes preserve TipTap JSON, legacy bodies, and a plain-text preview",
     } : node),
   };
   assert.equal(parseWorkflow(JSON.stringify(unsafe)), null);
+});
+
+test("serializeRichTextMarkdown keeps headings, marks, lists, and dividers", () => {
+  const document = {
+    type: "doc" as const,
+    content: [
+      { type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "标题" }] },
+      { type: "paragraph", content: [{ type: "text", marks: [{ type: "bold" }], text: "粗体" }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "列表项" }] }] }] },
+      { type: "orderedList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "有序项" }] }] }] },
+      { type: "horizontalRule" },
+    ],
+  };
+
+  assert.equal(
+    serializeRichTextMarkdown(document),
+    "# 标题\n\n**粗体**\n\n- 列表项\n\n1. 有序项\n\n---\n",
+  );
 });
 
 test("workflow routes survive serialization and reject malformed iframe payloads", () => {
@@ -238,4 +266,335 @@ test("director exports keep searching for a free slot after the initial grid is 
     && exportedNode.box.y + exportedNode.box.height + 32 > node.box.y
   ));
   assert.equal(overlaps, false);
+});
+
+test("organizeWorkflowCanvasLayout lays visible nodes out in left-to-right layers without overlap", () => {
+  // Graph: a -> b -> c, plus d -> b. So a,d are layer 0; b is layer 1; c is layer 2.
+  // Scattered positions must be ignored — only the edge graph drives the layout.
+  let workflow = createEmptyWorkflow();
+  const a = addWorkflowNode(workflow, "text", { x: -2000, y: 8000 }, { title: "A" });
+  const d = addWorkflowNode(a.workflow, "text", { x: 9999, y: -4242 }, { title: "D" });
+  const b = addWorkflowNode(d.workflow, "text", { x: 5000, y: -3000 }, { title: "B" });
+  const c = addWorkflowNode(b.workflow, "text", { x: -7777, y: 12345 }, { title: "C" });
+  const ab = connectWorkflowNodes(c.workflow, a.nodeId!, b.nodeId!);
+  const db = connectWorkflowNodes(ab.workflow, d.nodeId!, b.nodeId!);
+  const bc = connectWorkflowNodes(db.workflow, b.nodeId!, c.nodeId!);
+  workflow = bc.workflow;
+
+  const before = workflow;
+  const result = organizeWorkflowCanvasLayout(workflow);
+
+  const boxOf = (id: string) => result.nodes.find((n) => n.id === id)!.box;
+
+  // Hidden start/end anchors are left untouched.
+  for (const anchor of before.nodes.filter((n) => n.kind === "start" || n.kind === "end")) {
+    assert.deepEqual(boxOf(anchor.id), anchor.box);
+  }
+
+  const aBox = boxOf(a.nodeId!);
+  const dBox = boxOf(d.nodeId!);
+  const bBox = boxOf(b.nodeId!);
+  const cBox = boxOf(c.nodeId!);
+
+  // Upstream nodes sit strictly left of their downstream neighbors.
+  assert.ok(aBox.x + aBox.width <= bBox.x, "A should sit left of B");
+  assert.ok(dBox.x + dBox.width <= bBox.x, "D should sit left of B");
+  assert.ok(bBox.x + bBox.width <= cBox.x, "B should sit left of C");
+  // Same-layer nodes (a, d) share the same column and stack vertically.
+  assert.equal(aBox.x, dBox.x);
+  assert.notEqual(aBox.y, dBox.y);
+
+  // No two visible nodes overlap.
+  const visible = getWorkflowVisibleNodes(result);
+  for (let i = 0; i < visible.length; i += 1) {
+    for (let j = i + 1; j < visible.length; j += 1) {
+      const l = visible[i].box;
+      const r = visible[j].box;
+      const overlap = l.x < r.x + r.width && l.x + l.width > r.x && l.y < r.y + r.height && l.y + l.height > r.y;
+      assert.equal(overlap, false, `${visible[i].title} must not overlap ${visible[j].title}`);
+    }
+  }
+
+  // Node sizes, content, ids, and edges are preserved (only positions changed).
+  assert.equal(result.nodes.length, before.nodes.length);
+  assert.equal(result.edges.length, before.edges.length);
+  for (const edge of before.edges) {
+    assert.ok(result.edges.some((e) => e.id === edge.id), `edge ${edge.id} should be preserved`);
+  }
+  for (const node of before.nodes) {
+    const next = result.nodes.find((n) => n.id === node.id)!;
+    assert.equal(next.box.width, node.box.width);
+    assert.equal(next.box.height, node.box.height);
+    assert.deepEqual(next.content, node.content);
+    assert.deepEqual(next.config, node.config);
+  }
+
+  // Pure + deterministic: re-running on the same input reproduces every box.
+  const again = organizeWorkflowCanvasLayout(before);
+  assert.deepEqual(again.nodes.map((n) => n.box), result.nodes.map((n) => n.box));
+
+  // Empty canvas is a no-op (returns the same reference, no dirty fingerprint).
+  const empty = createEmptyWorkflow();
+  assert.equal(organizeWorkflowCanvasLayout(empty), empty);
+});
+
+test("organizeWorkflowCanvasLayout uses barycenter ordering to reduce edge crossings", () => {
+  // Bipartite graph where the spatial seed order creates a crossing.
+  //   Layer 0: A(y=100) → D    B(y=500) → C
+  //   Layer 1 seed by Y: C(y=100, pos 0), D(y=500, pos 1)
+  // With that seed, A→D (0→1) crosses B→C (1→0).
+  // Barycenter must flip layer 1 to [D, C] so both edges run horizontally.
+  let workflow = createEmptyWorkflow();
+  const a = addWorkflowNode(workflow, "text", { x: 0, y: 100 }, { title: "A" });
+  const b = addWorkflowNode(a.workflow, "text", { x: 0, y: 500 }, { title: "B" });
+  const c = addWorkflowNode(b.workflow, "text", { x: 600, y: 100 }, { title: "C" });
+  const d = addWorkflowNode(c.workflow, "text", { x: 600, y: 500 }, { title: "D" });
+  const ad = connectWorkflowNodes(d.workflow, a.nodeId!, d.nodeId!);
+  const bc = connectWorkflowNodes(ad.workflow, b.nodeId!, c.nodeId!);
+  workflow = bc.workflow;
+
+  const result = organizeWorkflowCanvasLayout(workflow);
+  const boxOf = (id: string) => result.nodes.find((n) => n.id === id)!.box;
+
+  // D's original Y (500) was below C's (100); the barycenter sweep must place
+  // D above C to align A→D horizontally.
+  assert.ok(boxOf(d.nodeId!).y < boxOf(c.nodeId!).y, "barycenter should place D above C");
+  assert.ok(boxOf(a.nodeId!).y < boxOf(b.nodeId!).y, "A should stay above B in layer 0");
+
+  // No overlap.
+  const visible = getWorkflowVisibleNodes(result);
+  for (let i = 0; i < visible.length; i += 1) {
+    for (let j = i + 1; j < visible.length; j += 1) {
+      const l = visible[i].box;
+      const r = visible[j].box;
+      const overlap = l.x < r.x + r.width && l.x + l.width > r.x && l.y < r.y + r.height && l.y + l.height > r.y;
+      assert.equal(overlap, false, `${visible[i].title} must not overlap ${visible[j].title}`);
+    }
+  }
+
+  // Deterministic.
+  const again = organizeWorkflowCanvasLayout(workflow);
+  assert.deepEqual(again.nodes.map((n) => n.box), result.nodes.map((n) => n.box));
+});
+
+test("organizeWorkflowCanvasLayout arranges isolated nodes in a multi-column grid", () => {
+  // Six edge-less nodes. The old single-column behavior stacked them in one
+  // ultra-tall column; the grid layout must spread them across ≥2 columns.
+  let workflow = createEmptyWorkflow();
+  const ids: string[] = [];
+  for (let index = 0; index < 6; index += 1) {
+    const added = addWorkflowNode(workflow, "text", { x: index * 400, y: index * 400 }, { title: `Iso ${index}` });
+    workflow = added.workflow;
+    ids.push(added.nodeId!);
+  }
+
+  const result = organizeWorkflowCanvasLayout(workflow);
+  const boxOf = (id: string) => result.nodes.find((n) => n.id === id)!.box;
+
+  // Multiple unique X positions prove a multi-column layout.
+  const uniqueX = new Set(ids.map((id) => boxOf(id).x));
+  assert.ok(uniqueX.size >= 2, `isolated nodes should span multiple columns, got ${uniqueX.size}`);
+
+  // No two isolated nodes overlap.
+  for (let i = 0; i < ids.length; i += 1) {
+    for (let j = i + 1; j < ids.length; j += 1) {
+      const l = boxOf(ids[i]);
+      const r = boxOf(ids[j]);
+      const overlap = l.x < r.x + r.width && l.x + l.width > r.x && l.y < r.y + r.height && l.y + l.height > r.y;
+      assert.equal(overlap, false, `isolated nodes ${i} and ${j} must not overlap`);
+    }
+  }
+
+  // Deterministic.
+  const again = organizeWorkflowCanvasLayout(workflow);
+  assert.deepEqual(again.nodes.map((n) => n.box), result.nodes.map((n) => n.box));
+});
+
+test("organizeWorkflowCanvasLayout separates connected and isolated subgraphs without overlap", () => {
+  // Connected chain A → B → C  plus three isolated nodes.
+  let workflow = createEmptyWorkflow();
+  const a = addWorkflowNode(workflow, "text", { x: 0, y: 0 }, { title: "A" });
+  const b = addWorkflowNode(a.workflow, "text", { x: 400, y: 0 }, { title: "B" });
+  const c = addWorkflowNode(b.workflow, "text", { x: 800, y: 0 }, { title: "C" });
+  const ab = connectWorkflowNodes(c.workflow, a.nodeId!, b.nodeId!);
+  const bc = connectWorkflowNodes(ab.workflow, b.nodeId!, c.nodeId!);
+  const iso1 = addWorkflowNode(bc.workflow, "text", { x: 0, y: 0 }, { title: "Iso1" });
+  const iso2 = addWorkflowNode(iso1.workflow, "text", { x: 0, y: 0 }, { title: "Iso2" });
+  const iso3 = addWorkflowNode(iso2.workflow, "text", { x: 0, y: 0 }, { title: "Iso3" });
+  workflow = iso3.workflow;
+
+  const result = organizeWorkflowCanvasLayout(workflow);
+  const visible = getWorkflowVisibleNodes(result);
+
+  // No two visible nodes overlap (covers connected↔isolated boundaries too).
+  for (let i = 0; i < visible.length; i += 1) {
+    for (let j = i + 1; j < visible.length; j += 1) {
+      const l = visible[i].box;
+      const r = visible[j].box;
+      const overlap = l.x < r.x + r.width && l.x + l.width > r.x && l.y < r.y + r.height && l.y + l.height > r.y;
+      assert.equal(overlap, false, `${visible[i].title} must not overlap ${visible[j].title}`);
+    }
+  }
+
+  const boxOf = (id: string) => result.nodes.find((n) => n.id === id)!.box;
+
+  // Connected nodes form left-to-right layers (A left of B left of C).
+  assert.ok(boxOf(a.nodeId!).x + boxOf(a.nodeId!).width <= boxOf(b.nodeId!).x, "A should be left of B");
+  assert.ok(boxOf(b.nodeId!).x + boxOf(b.nodeId!).width <= boxOf(c.nodeId!).x, "B should be left of C");
+
+  // Isolated nodes sit strictly below the connected subgraph.
+  const connectedBottom = Math.max(
+    boxOf(a.nodeId!).y + boxOf(a.nodeId!).height,
+    boxOf(b.nodeId!).y + boxOf(b.nodeId!).height,
+    boxOf(c.nodeId!).y + boxOf(c.nodeId!).height,
+  );
+  for (const node of visible) {
+    if (node.title.startsWith("Iso")) {
+      assert.ok(node.box.y >= connectedBottom, `${node.title} should be below connected subgraph`);
+    }
+  }
+
+  // Deterministic.
+  const again = organizeWorkflowCanvasLayout(workflow);
+  assert.deepEqual(again.nodes.map((n) => n.box), result.nodes.map((n) => n.box));
+});
+
+test("markTextEditOpened collapses empty text nodes to the 350x200 soft-empty state and persists through migration", () => {
+  // LibTV §11.8: opening the rich text editor on a 350x350 text node with no
+  // body collapses it to ~350x200 and stamps `config.textEditorOpened` so the
+  // soft-empty renderer takes over on next paint.
+  const empty = createEmptyWorkflow();
+  const inserted = addWorkflowNode(empty, "text", { x: 120, y: 160 });
+  assert.ok(inserted.nodeId);
+  const before = inserted.workflow.nodes.find((n) => n.id === inserted.nodeId)!;
+  assert.equal(before.box.height, 350);
+  assert.equal(before.config?.textEditorOpened, undefined);
+
+  const marked = markTextEditOpened(inserted.workflow, inserted.nodeId);
+  const after = marked.nodes.find((n) => n.id === inserted.nodeId)!;
+  assert.equal(after.box.height, 200);
+  assert.equal(after.config?.textEditorOpened, true);
+
+  // Idempotent: a second call on the now-200-tall node keeps the same box and flag.
+  const again = markTextEditOpened(marked, inserted.nodeId);
+  const againNode = again.nodes.find((n) => n.id === inserted.nodeId)!;
+  assert.equal(againNode.box.height, 200);
+  assert.equal(againNode.config?.textEditorOpened, true);
+
+  // Re-serializing and parsing preserves both the box and the flag.
+  const restored = parseWorkflow(serializeWorkflow(again));
+  const restoredNode = restored!.nodes.find((n) => n.id === inserted.nodeId)!;
+  assert.equal(restoredNode.box.height, 200);
+  assert.equal(restoredNode.config?.textEditorOpened, true);
+
+  // Migration is a no-op for a node already at 350x200, even with the flag set.
+  const migrated = migrateWorkflowCanvasLayout(restored!);
+  const migratedNode = migrated.nodes.find((n) => n.id === inserted.nodeId)!;
+  assert.equal(migratedNode.box.height, 200);
+});
+
+test("markTextEditOpened leaves text nodes with content at the 350x200 content height", () => {
+  const empty = createEmptyWorkflow();
+  const inserted = addWorkflowNode(empty, "text", { x: 120, y: 160 });
+  assert.ok(inserted.nodeId);
+  const document = {
+    type: "doc" as const,
+    content: [{ type: "paragraph", content: [{ type: "text", text: "雨夜天台" }] }],
+  };
+  const withContent: typeof inserted.workflow = {
+    ...inserted.workflow,
+    nodes: inserted.workflow.nodes.map((n) => n.id === inserted.nodeId
+      ? { ...n, content: createTextNodeContent(document) }
+      : n),
+  };
+  const marked = markTextEditOpened(withContent, inserted.nodeId);
+  const node = marked.nodes.find((n) => n.id === inserted.nodeId)!;
+  assert.equal(node.box.height, 200);
+  assert.equal(node.config?.textEditorOpened, true);
+  assert.equal(getTextContentPlainText(node.content), "雨夜天台");
+});
+
+test("migrateWorkflowCanvasLayout collapses a 350x350 text node that has been editor-opened", () => {
+  // Simulate a serialized-then-reloaded workflow where the box was not yet
+  // resized but the config flag persisted. Migration must restore the 200px
+  // soft-empty height on the next load.
+  const empty = createEmptyWorkflow();
+  const inserted = addWorkflowNode(empty, "text", { x: 120, y: 160 });
+  assert.ok(inserted.nodeId);
+  const flagged: typeof inserted.workflow = {
+    ...inserted.workflow,
+    nodes: inserted.workflow.nodes.map((n) => n.id === inserted.nodeId
+      ? { ...n, config: { ...n.config, textEditorOpened: true } }
+      : n),
+  };
+  const migrated = migrateWorkflowCanvasLayout(flagged);
+  const node = migrated.nodes.find((n) => n.id === inserted.nodeId)!;
+  assert.equal(node.box.height, 200);
+});
+
+test("legacy text placeholder is treated as empty and is never persisted by normalization", () => {
+  const document = createTextNodeContent({
+    type: "doc",
+    content: [{ type: "paragraph", content: [{ type: "text", text: "请编写内容，开始你的创作。" }] }],
+  });
+  assert.equal(document.body, "");
+  assert.equal(getTextContentPlainText(document), "");
+  assert.equal(getRichTextDocument(document).content?.[0]?.content, undefined);
+});
+
+test("Composer Markdown fallback preserves headings, lists, marks, and horizontal rules", () => {
+  const document = parseMarkdownToRichText("# 标题\n\n**重点**\n\n- 第一项\n- 第二项\n\n---");
+  assert.equal(document.content?.[0]?.type, "heading");
+  assert.equal(document.content?.[1]?.content?.[0]?.marks?.[0]?.type, "bold");
+  assert.equal(document.content?.[2]?.type, "bulletList");
+  assert.equal(document.content?.[3]?.type, "horizontalRule");
+});
+
+test("addWorkflowNode auto-numbers new text nodes 文本节点N and never reuses a non-max number", () => {
+  // LibTV §11.8: default title for a new text node scans every existing text
+  // node's title for digits and uses max+1. Explicit titles are preserved.
+  const empty = createEmptyWorkflow();
+  assert.equal(nextTextNodeTitle(empty), "文本节点1");
+
+  const first = addWorkflowNode(empty, "text", { x: 0, y: 0 });
+  assert.equal(getWorkflowNode(first.workflow, first.nodeId!)?.title, "文本节点1");
+  assert.equal(nextTextNodeTitle(first.workflow), "文本节点2");
+
+  const second = addWorkflowNode(first.workflow, "text", { x: 200, y: 0 });
+  assert.equal(getWorkflowNode(second.workflow, second.nodeId!)?.title, "文本节点2");
+  const third = addWorkflowNode(second.workflow, "text", { x: 400, y: 0 });
+  assert.equal(getWorkflowNode(third.workflow, third.nodeId!)?.title, "文本节点3");
+
+  // Delete the middle node: array-length counting would reuse "文本节点2",
+  // but the scan keeps the high-water mark so the next insert is 4.
+  const afterDelete = removeWorkflowNode(third.workflow, second.nodeId!);
+  assert.equal(nextTextNodeTitle(afterDelete), "文本节点4");
+  const fourth = addWorkflowNode(afterDelete, "text", { x: 600, y: 0 });
+  assert.equal(getWorkflowNode(fourth.workflow, fourth.nodeId!)?.title, "文本节点4");
+
+  // The largest node is also never reused after deletion, including after a
+  // serialize/parse round trip where the persisted high-water mark is the
+  // only remaining evidence of the deleted title.
+  const afterMaxDelete = removeWorkflowNode(fourth.workflow, fourth.nodeId!);
+  assert.equal(nextTextNodeTitle(afterMaxDelete), "文本节点5");
+  const restored = parseWorkflow(serializeWorkflow(afterMaxDelete));
+  assert.equal(restored && nextTextNodeTitle(restored), "文本节点5");
+
+  // Custom / legacy titles contribute their numeric tail to the high-water mark.
+  const withCustom = addWorkflowNode(afterMaxDelete, "text", { x: 800, y: 0 }, { title: "分镜7" });
+  assert.equal(getWorkflowNode(withCustom.workflow, withCustom.nodeId!)?.title, "分镜7");
+  assert.equal(nextTextNodeTitle(withCustom.workflow), "文本节点8");
+});
+
+test("addWorkflowNode preserves an explicit text-node title and leaves non-text kinds untouched", () => {
+  const empty = createEmptyWorkflow();
+  // Explicit title wins over the auto-numbered default.
+  const named = addWorkflowNode(empty, "text", { x: 0, y: 0 }, { title: "开场独白" });
+  assert.equal(getWorkflowNode(named.workflow, named.nodeId!)?.title, "开场独白");
+  // "开场独白" carries no digits, so the next auto-numbered text node is still 1.
+  const auto = addWorkflowNode(named.workflow, "text", { x: 200, y: 0 }, { title: undefined });
+  assert.equal(getWorkflowNode(auto.workflow, auto.nodeId!)?.title, "文本节点1");
+  // Non-text kinds keep using their template label (image -> "图片节点").
+  const image = addWorkflowNode(auto.workflow, "image", { x: 400, y: 0 });
+  assert.equal(getWorkflowNode(image.workflow, image.nodeId!)?.title, "图片节点");
 });

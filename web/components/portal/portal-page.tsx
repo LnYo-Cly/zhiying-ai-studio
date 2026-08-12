@@ -1,0 +1,142 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ensureSession, logout, type AuthUser } from "@/lib/auth/auth-client";
+import { createCanvasProject } from "@/lib/zhiying/project-workspace-api";
+import { openSession } from "@/lib/zhiying/studio-agent/client";
+import { durationOptions, modelOptions, ratioOptions, buildCanvasHref } from "./portal-data";
+import { LoginGateDialog, PublishDialog } from "./portal-dialogs";
+import { PortalAgentSection } from "./portal-agent-section";
+import { PortalAnnouncement } from "./portal-announcement";
+import { PortalEntryCampaignModal } from "./portal-entry-campaign";
+import { PortalEntrySection } from "./portal-entry-section";
+import { PortalNavigation, PortalTopbar } from "./portal-navigation";
+import { isSafePortalAction, PortalApiError, publishWork, type CreationSkill, type PortalAction, type PublishWorkRequest, type PublishWorkResponse, type ShowcaseWorkCard } from "./portal-api";
+import { ShowcaseWorkFeed } from "./showcase-work-feed";
+import { WorkspaceProjectShelf } from "./workspace-project-shelf";
+import { usePortalData } from "./use-portal-data";
+
+export function PortalPage() {
+  const router = useRouter();
+  const { summary, summaryState, summaryError, works, worksState, filter, reload, refreshWorks, appendWorks } = usePortalData();
+  const [prompt, setPrompt] = useState("");
+  const [selectedSkillIds, setSelectedSkillIds] = useState<string[]>([]);
+  const [launching, setLaunching] = useState(false);
+  const [launchError, setLaunchError] = useState<string | null>(null);
+  const [model, setModel] = useState<(typeof modelOptions)[number]["id"]>("auto");
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [publishResult, setPublishResult] = useState<PublishWorkResponse | null>(null);
+  const [publishError, setPublishError] = useState<string | null>(null);
+  const authenticated = Boolean(user);
+  const skills = summary?.skills ?? [];
+  const selectedSkills = useMemo(() => skills.filter((skill) => selectedSkillIds.includes(skill.id)), [selectedSkillIds, skills]);
+  const composer = summary?.composer ?? { enabled: true, placeholder: "请输入你的创作灵感，或从下方挑选一个 Skill 开始", maxLength: 500 };
+  const summaryStateForUi = toUiState(summaryState);
+  const worksRetry = useCallback(() => { if (summary) void refreshWorks(filter.categoryId, filter.query); else void reload(); }, [filter.categoryId, filter.query, refreshWorks, reload, summary]);
+
+  useEffect(() => {
+    let cancelled = false;
+    ensureSession().then((current) => { if (!cancelled) { setUser(current); setAuthReady(true); } }).catch(() => { if (!cancelled) { setUser(null); setAuthReady(true); } });
+    return () => { cancelled = true; };
+  }, []);
+
+  const openLogin = useCallback(() => setLoginOpen(true), []);
+  const openCreate = useCallback(() => { if (!authenticated) return openLogin(); router.push("/canvas"); }, [authenticated, openLogin, router]);
+  const openProjects = useCallback(() => { if (!authenticated) return openLogin(); router.push("/canvas"); }, [authenticated, openLogin, router]);
+  const openSkills = useCallback(() => document.getElementById("skills")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
+  const openChallenge = useCallback(() => setLaunchError("创作者挑战赛尚未开放。"), []);
+  const openPublish = useCallback(() => { if (!authenticated) return openLogin(); setPublishOpen(true); setPublishError(null); setPublishResult(null); }, [authenticated, openLogin]);
+
+  const handleSkillClick = useCallback((skill: CreationSkill) => {
+    if (!skill.available) return false;
+    setSelectedSkillIds((current) => current.includes(skill.id) ? current : [...current, skill.id]);
+    return true;
+  }, []);
+
+  const handleAction = useCallback((action: PortalAction) => {
+    if (!isSafePortalAction(action)) {
+      setLaunchError("该入口暂不可用。请稍后重试。");
+      return;
+    }
+    if (action.type === "skill") {
+      const skill = skills.find((item) => item.id === action.ref);
+      if (skill) handleSkillClick(skill);
+      return;
+    }
+    if (action.type === "project") {
+      if (!authenticated) return openLogin();
+      router.push(`/canvas?projectId=${encodeURIComponent(action.ref)}`);
+      return;
+    }
+    if (action.type === "route") {
+      if (action.ref === "/canvas") return openCreate();
+      router.push(action.ref);
+      return;
+    }
+    window.open(action.ref, "_blank", "noopener,noreferrer");
+  }, [authenticated, handleSkillClick, openCreate, openLogin, router, skills]);
+
+  const handleGenerate = async () => {
+    if (!prompt.trim() && !selectedSkillIds.length) return;
+    if (!authenticated) return openLogin();
+    setLaunching(true); setLaunchError(null);
+    try {
+      const title = (prompt.trim() || selectedSkills[0]?.name || "新建创作").replace(/\s+/gu, " ").slice(0, 60);
+      const project = await createCanvasProject(title);
+      const session = await openSession({ workspaceId: project.projectId, projectId: project.projectId, title: `${title} Agent`, selectedSkillIds });
+      router.push(buildCanvasHref({ prompt, model, ratio: ratioOptions[0].id, duration: durationOptions[0].id, projectId: project.projectId, sessionId: session.id }));
+    } catch (error) {
+      setLaunchError(error instanceof Error ? error.message : "创作工作区创建失败，请稍后重试。");
+    } finally {
+      setLaunching(false);
+    }
+  };
+
+  const handleProcess = (work: ShowcaseWorkCard) => { if (!authenticated) return openLogin(); if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}`); };
+  const handleProject = (project: { id: string }) => { if (!authenticated) return openLogin(); router.push(`/canvas?projectId=${encodeURIComponent(project.id)}`); };
+  const handlePublish = async (request: PublishWorkRequest) => {
+    setPublishing(true); setPublishError(null); setPublishResult(null);
+    try {
+      const result = await publishWork(request);
+      setPublishResult(result);
+      if (result.status === "published") void refreshWorks(filter.categoryId, filter.query);
+    } catch (error) {
+      setPublishError(error instanceof PortalApiError ? error.message : "发布请求失败，请稍后重试。");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  return <div className="portal-surface flex min-h-screen font-sans text-white selection:bg-[#5eead4]/30 selection:text-white">
+    <PortalNavigation authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenProjects={openProjects} onOpenSkills={openSkills} onOpenChallenge={openChallenge} onOpenPublish={openPublish} onLogout={async () => { await logout(); setUser(null); }} />
+    <div className="min-w-0 flex-1 pt-[50px] lg:pt-0">
+      <PortalTopbar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenPublish={openPublish} onLogout={async () => { await logout(); setUser(null); }} />
+      <PortalAnnouncement announcement={summary?.announcement} onAction={handleAction} />
+      <main id="portal" className="mx-auto flex max-w-[1480px] flex-col gap-[60px] px-5 pb-20 pt-6 sm:px-8 lg:px-10 lg:pt-8">
+        <PortalEntrySection state={summaryStateForUi} banners={summary?.banners ?? []} onAction={handleAction} onCreateCanvas={openCreate} />
+        <PortalAgentSection enabled={composer.enabled && !launching} placeholder={composer.placeholder} maxLength={composer.maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={setPrompt} onModelChange={(value) => setModel(value as typeof model)} onSubmit={() => void handleGenerate()} onSkillClick={handleSkillClick} onSkillRemove={(skill) => setSelectedSkillIds((current) => current.filter((id) => id !== skill.id))} onViewSkills={openSkills} />
+        {launchError ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{launchError}</p> : null}
+        {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{errorMessage(summaryError)}</p> : null}
+        <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} />
+        <WorkspaceProjectShelf state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
+      </main>
+      <footer id="footer" className="border-t border-white/[0.08] px-5 py-8 text-xs text-white/35 sm:px-8 lg:px-10"><div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3"><span>知影 · AI 影视创作工作台</span><nav className="flex gap-4" aria-label="页脚导航"><a href="#portal" className="hover:text-white">回到顶部</a><a href="/legal/privacy" className="hover:text-white">隐私政策</a><a href="/legal/terms" className="hover:text-white">用户协议</a></nav></div></footer>
+    </div>
+    <PortalEntryCampaignModal campaign={summary?.entryCampaign} onAction={handleAction} />
+    <LoginGateDialog open={loginOpen} onClose={() => setLoginOpen(false)} onAuthenticated={(current) => { setUser(current); setAuthReady(true); setLoginOpen(false); }} />
+    <PublishDialog open={publishOpen} authenticated={authenticated} projects={summary?.recentProjects ?? []} submitting={publishing} result={publishResult} error={publishError} onClose={() => setPublishOpen(false)} onRequireLogin={openLogin} onSubmit={(request) => void handlePublish(request)} />
+  </div>;
+}
+
+function toUiState(state: "idle" | "loading" | "ready" | "empty" | "error") {
+  return state === "error" ? "error" : state === "empty" ? "empty" : state === "loading" || state === "idle" ? "loading" : "ready";
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof PortalApiError ? error.message : "首页接口没有返回可用数据，稍后可以重试。";
+}

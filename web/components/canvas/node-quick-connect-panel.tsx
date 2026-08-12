@@ -1,0 +1,125 @@
+"use client";
+
+import { Search, X } from "lucide-react";
+import { useState, type ComponentType } from "react";
+
+import type { WorkflowNodeKind, WorkflowPoint } from "@/lib/zhiying/workflow-model";
+
+// LibTV §11.8 "拖到空白释放" quick-connect panel: a small, self-contained
+// popover anchored at the release point. It lists the node kinds the source
+// can connect to, and lets the parent create + auto-wire the picked node at
+// the release coordinate. The component owns no canvas state — it only
+// reports the user's pick back through `onPick`, so callers reuse the
+// existing `addWorkflowNode` / `connectWorkflowNodes` / snapshot helpers.
+
+export interface QuickConnectOption {
+  kind: Exclude<WorkflowNodeKind, "start" | "end">;
+  label: string;
+  hint: string;
+  icon: ComponentType<{ className?: string }>;
+  accent: string;
+}
+
+export interface NodeQuickConnectPanelProps {
+  /** Title of the node the new connection originates from. */
+  anchorTitle: string;
+  /** Release coordinate in canvas world space (already counter-scaled). */
+  position: WorkflowPoint;
+  /** Current canvas zoom — used to counter-scale the panel like other overlays. */
+  zoom: number;
+  options: QuickConnectOption[];
+  onClose: () => void;
+  onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+}
+
+export function NodeQuickConnectPanel({
+  anchorTitle,
+  position,
+  zoom,
+  options,
+  onClose,
+  onPick,
+}: NodeQuickConnectPanelProps) {
+  const [query, setQuery] = useState("");
+  const normalizedQuery = query.trim().toLowerCase();
+  const visible = normalizedQuery
+    ? options.filter((option) => [option.label, option.hint].some((value) => value.toLowerCase().includes(normalizedQuery)))
+    : options;
+
+  return (
+    <div
+      className="absolute z-50 w-[220px] overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+      style={{
+        left: position.x,
+        top: position.y,
+        transform: `scale(${1 / zoom})`,
+        transformOrigin: "0 0",
+      }}
+      data-quick-connect-panel
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
+    >
+      <div className="flex items-center justify-between gap-2 border-b border-[#363636] px-3 py-2">
+        <span className="truncate text-[12px] font-semibold text-[#d9dadd]">
+          引用 <span className="text-[#f7f7f7]">{anchorTitle}</span> 生成
+        </span>
+        <button
+          type="button"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-[#9ca0a8] transition hover:bg-[#2a2c30] hover:text-white"
+          onClick={onClose}
+          aria-label="关闭快速连接面板"
+          title="关闭"
+        >
+          <X className="size-3.5" />
+        </button>
+      </div>
+      <div className="border-b border-[#363636] p-2">
+        <label className="flex h-8 items-center gap-1.5 rounded-lg border border-[#363636] bg-[#171717] px-2 text-[#9ca0a8] focus-within:border-[#565b64]">
+          <Search className="size-3.5 shrink-0" />
+          <input
+            value={query}
+            autoFocus
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="搜索可接续节点"
+            className="min-w-0 flex-1 bg-transparent text-[11px] text-[#e0e1e4] outline-none placeholder:text-[#5f646d]"
+            aria-label="搜索可接续节点"
+          />
+          {query ? (
+            <button
+              type="button"
+              className="grid size-4 place-items-center rounded text-[#9ca0a8] hover:bg-[#2a2c30] hover:text-white"
+              onClick={() => setQuery("")}
+              aria-label="清空搜索"
+            >
+              <X className="size-3" />
+            </button>
+          ) : null}
+        </label>
+      </div>
+      <div className="max-h-[260px] overflow-auto p-1">
+        {visible.map((option) => {
+          const Icon = option.icon;
+          return (
+            <button
+              key={option.kind}
+              type="button"
+              className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[#2a2c30] focus-visible:bg-[#2a2c30] focus-visible:outline-none"
+              onClick={() => onPick(option.kind)}
+            >
+              <span className={`grid size-5 shrink-0 place-items-center rounded-md ${option.accent}`}>
+                <Icon className="size-3 text-white" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[12px] font-medium text-[#d9dadd]">{option.label}</span>
+                <span className="block truncate text-[10px] text-[#777c85]">{option.hint}</span>
+              </span>
+            </button>
+          );
+        })}
+        {visible.length === 0 ? (
+          <div className="px-3 py-5 text-center text-[11px] text-[#777c85]">没有可接续的节点</div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
