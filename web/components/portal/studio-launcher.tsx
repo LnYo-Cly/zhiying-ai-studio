@@ -167,7 +167,7 @@ export function StudioLauncher({
                 className={`max-w-full min-h-0 w-full cursor-text whitespace-pre-wrap rounded-lg px-0 text-left text-[14px] leading-6 text-[#f7f7f7] outline-none empty:before:text-[#919191] empty:before:content-[attr(data-placeholder)] ${expanded ? "pb-2" : ""} ${enabled ? "" : "cursor-not-allowed opacity-55"}`}
               />
             </div>
-            <span aria-hidden="true" className={`flex h-8 shrink-0 items-center justify-center self-center overflow-hidden rounded-full bg-[#919191] text-[#171717] transition-[width,opacity] duration-300 ${expanded ? "w-0 opacity-0" : "w-8 opacity-100"}`}><ArrowUp className="size-3" strokeWidth={2} /></span>
+            <span aria-hidden="true" className={`flex h-8 shrink-0 items-center justify-center self-center overflow-hidden rounded-full bg-[var(--brand)] text-[var(--brand-foreground)] transition-[width,opacity] duration-300 ${expanded ? "w-0 opacity-0" : "w-8 opacity-100"}`}><ArrowUp className="size-3" strokeWidth={2} /></span>
           </div>
           <div className={`grid w-full transition-[grid-template-rows,opacity] duration-300 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
           <div className={`flex min-h-0 items-center gap-1 overflow-hidden ${expanded ? "" : "pointer-events-none"}`}>
@@ -177,7 +177,7 @@ export function StudioLauncher({
               <ToolAnchor expanded={menu === "skill"} popover={menu === "skill" ? <SkillPopover placement="below" skills={filteredSkills} query={skillQuery} onQueryChange={setSkillQuery} onSkillClick={insertSkill} /> : null}><ComposerIconButton label="Skill" active={menu === "skill"} onClick={() => setMenu(menu === "skill" ? null : "skill")}><WandSparkles className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
               <ToolAnchor expanded={menu === "mode"} popover={menu === "mode" ? <ModePopover mode={mode} onChange={(next) => { setMode(next); setMenu(null); }} /> : null}><ComposerIconButton label="生成模式" active={menu === "mode"} onClick={() => setMenu(menu === "mode" ? null : "mode")}><RefreshCw className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
             </div>
-            <button type="submit" disabled={!canSubmit} aria-label="Send" title={canSubmit ? "发送" : "请输入创作内容"} className="ml-auto grid size-8 shrink-0 place-items-center rounded-xl bg-[#f7f7f7] text-[#171717] transition-[background-color,opacity,transform] duration-150 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-[#919191] disabled:opacity-100"><ArrowUp className="size-3" strokeWidth={2} /></button>
+            <button type="submit" disabled={!canSubmit} aria-label="Send" title={canSubmit ? "发送" : "请输入创作内容"} className="ml-auto grid size-8 shrink-0 place-items-center rounded-xl bg-[var(--brand)] text-[var(--brand-foreground)] transition-[background-color,opacity,transform] duration-150 hover:bg-[var(--brand)]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-white/[0.1] disabled:text-white/40"><ArrowUp className="size-3" strokeWidth={2} /></button>
           </div>
           </div>
         </form>
