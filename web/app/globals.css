@@ -51,9 +51,9 @@
 }
 
 :root {
-  /* 品牌：liblib 青 #09CAF5（色相 197），深一档用于亮底对比 */
-  --brand: oklch(0.62 0.15 197);
-  --brand-foreground: oklch(0.985 0 0);
+  /* 品牌：知影薄荷绿 #a8e6c1（不要青色） */
+  --brand: oklch(0.87 0.08 158);
+  --brand-foreground: oklch(0.21 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -96,8 +96,8 @@
 }
 
 .dark {
-  /* liblib 暗色调色板（实测）：底 #141414 / 字 #F7F7F7 / 卡 #262626 / 青 #09CAF5（色相197） */
-  --brand: oklch(0.79 0.14 197);
+  /* 知影暗色调色板：底 #141414 / 字 #F7F7F7 / 卡 #262626 / 品牌薄荷绿 #a8e6c1 */
+  --brand: oklch(0.87 0.08 158);
   --brand-foreground: oklch(0.21 0 0);
   --background: oklch(0.196 0 0);
   --foreground: oklch(0.974 0 0);

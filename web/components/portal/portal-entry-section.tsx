@@ -21,7 +21,7 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
                   <span>只需一张画布</span>
                   <span>连接你的多种创意想法</span>
                 </h2>
-                <button type="button" onClick={onCreateCanvas} className="mt-7 flex h-12 w-full items-center justify-center gap-0.5 rounded-xl bg-[#09caf5] px-4 text-[14px] font-medium leading-[22px] text-black transition-[background-color,transform] duration-150 hover:bg-[#38d5f8] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.99] min-[768px]:w-auto min-[768px]:min-w-36">
+                <button type="button" onClick={onCreateCanvas} className="mt-7 flex h-12 w-full items-center justify-center gap-0.5 rounded-xl bg-[var(--brand)] px-4 text-[14px] font-medium leading-[22px] text-[var(--brand-foreground)] transition-[background-color,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.99] min-[768px]:w-auto min-[768px]:min-w-36">
                   <Plus className="size-[18px]" />
                   新建画布创作
                 </button>
