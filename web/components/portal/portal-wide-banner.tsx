@@ -16,8 +16,8 @@ export type PortalWideBannerItem = {
 
 const AUTOPLAY_MS = 5000;
 
-/** 长条 banner 自动轮播（swiper）：一次显示一张 8:1 宽图，每 5 秒切换，
- *  鼠标悬停暂停，左右箭头 + 小圆点。对齐 liblib 的 h5-banner 轮播。 */
+/** 长条 banner 自动轮播（swiper）：横向滑动轨道（translateX 平移，GPU 加速），
+ *  一次显示一张 8:1 宽图，每 5 秒切换，鼠标悬停暂停，左右箭头 + 小圆点。 */
 export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerItem[]; onAction: (action: PortalAction) => void }) {
   const count = items.length;
   const [index, setIndex] = useState(0);
@@ -41,7 +41,8 @@ export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerI
       role="region"
       aria-label="长条 banner 轮播"
     >
-      <div className="relative aspect-[2/1] w-full sm:aspect-[4/1] lg:aspect-[8/1]">
+      {/* 横向滑动轨道：所有幻灯片排成一行，整条平移 */}
+      <div className="flex w-full transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-transform" style={{ transform: `translateX(-${index * 100}%)` }}>
         {items.map((item, i) => (
           <WideBannerSlide key={i} item={item} active={i === index} onAction={onAction} />
         ))}
@@ -72,7 +73,6 @@ function WideBannerSlide({ item, active, onAction }: { item: PortalWideBannerIte
   const sources = [item.deliveryUrl, item.imageAssetId ? `/api/backend/api/v1/portal/assets/${item.imageAssetId}` : undefined, item.posterSrc].filter((s): s is string => Boolean(s));
   const videoSource = item.previewSrc ?? (item.videoAssetId ? `/api/backend/api/v1/portal/assets/${item.videoAssetId}` : undefined);
 
-  // 当前幻灯片自动播放视频，非当前暂停
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -85,7 +85,7 @@ function WideBannerSlide({ item, active, onAction }: { item: PortalWideBannerIte
       onClick={() => item.action && onAction(item.action)}
       aria-hidden={!active}
       tabIndex={active ? 0 : -1}
-      className={`absolute inset-0 overflow-hidden transition-opacity duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] ${active ? "opacity-100" : "pointer-events-none opacity-0"}`}
+      className="relative aspect-[2/1] w-full shrink-0 overflow-hidden sm:aspect-[4/1] lg:aspect-[8/1]"
     >
       {failed || sources.length === 0 ? (
         <span className="grid size-full place-items-center bg-gradient-to-r from-white/[0.06] to-white/[0.02]" aria-label={`${item.title}，暂无封面`} />
