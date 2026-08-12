@@ -40,7 +40,7 @@ function SkillGroupCard({ skill, onSelect }: { skill: CreationSkill; onSelect: (
   const meta = typeof skill.priceCredits === "number" ? `${skill.priceCredits} 积分` : "知影官方";
   return (
     <div className="group flex w-full gap-3 rounded-[24px] bg-transparent p-2 text-left transition-colors duration-100 ease-[cubic-bezier(0,0,0.2,1)] hover:bg-white/[0.06] focus-within:bg-white/[0.06] lg:w-[358px] lg:shrink-0">
-      <div className="relative aspect-video w-[150px] shrink-0 overflow-hidden rounded-2xl bg-white/[0.06]">
+      <div className="relative aspect-video w-[200px] shrink-0 overflow-hidden rounded-2xl bg-white/[0.06]">
         {coverSrc ? (
           <img
             src={coverSrc}
@@ -58,7 +58,7 @@ function SkillGroupCard({ skill, onSelect }: { skill: CreationSkill; onSelect: (
       <div className="flex min-w-0 flex-1 flex-col justify-between gap-1">
         <div className="min-w-0">
           <div className="truncate text-sm font-medium leading-5 text-white">{skill.name}</div>
-          <p className="mt-1 line-clamp-1 text-xs leading-[18px] text-white/45">{skill.description || "暂无说明"}</p>
+          <p className="mt-1 line-clamp-2 text-xs leading-[18px] text-white/45">{skill.description || "暂无说明"}</p>
         </div>
         <div className="flex items-center justify-between gap-2">
           <span className="truncate text-[11px] leading-[14px] text-white/40">{meta}</span>
