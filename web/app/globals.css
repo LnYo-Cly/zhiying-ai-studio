@@ -51,9 +51,9 @@
 }
 
 :root {
-  /* 品牌：知影薄荷绿 #a8e6c1（不要青色） */
-  --brand: oklch(0.87 0.08 158);
-  --brand-foreground: oklch(0.21 0 0);
+  /* 品牌：高级黑单色系——主按钮用白色（白底黑字），深邃黑底，无饱和强调色 */
+  --brand: oklch(1 0 0);
+  --brand-foreground: oklch(0.18 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -96,9 +96,9 @@
 }
 
 .dark {
-  /* 知影暗色调色板：底 #141414 / 字 #F7F7F7 / 卡 #262626 / 品牌薄荷绿 #a8e6c1 */
-  --brand: oklch(0.87 0.08 158);
-  --brand-foreground: oklch(0.21 0 0);
+  /* 知影高级黑：深邃黑底 / 字 #F7F7F7 / 卡 #1c1c1c / 主按钮白底黑字（单色系） */
+  --brand: oklch(1 0 0);
+  --brand-foreground: oklch(0.18 0 0);
   --background: oklch(0.196 0 0);
   --foreground: oklch(0.974 0 0);
   --card: oklch(0.272 0 0);
