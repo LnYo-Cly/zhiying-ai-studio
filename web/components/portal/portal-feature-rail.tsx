@@ -23,7 +23,7 @@ function RailThumbnail({ banner }: { banner: ShowcaseBanner }) {
   const source = banner.deliveryUrl || `/api/backend/api/v1/portal/assets/${encodeURIComponent(banner.imageAssetId)}`;
   return (
     <span className="relative grid size-[46px] shrink-0 place-items-center overflow-hidden rounded-xl bg-white/[0.07] text-white/45">
-      {!failed ? <img src={source} alt="" className="size-full object-cover" onError={() => setFailed(true)} /> : null}
+      {!failed ? <img src={source} alt="" loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailed(true)} /> : null}
       {failed ? <ImageIcon className="size-4" aria-hidden="true" /> : null}
     </span>
   );
