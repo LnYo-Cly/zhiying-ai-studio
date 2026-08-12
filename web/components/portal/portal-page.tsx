@@ -113,7 +113,7 @@ export function PortalPage() {
     }
   };
 
-  return <div className="portal-surface flex min-h-screen font-sans text-white selection:bg-[#5eead4]/30 selection:text-white">
+  return <div className="portal-surface dark flex min-h-screen font-sans text-white selection:bg-[#5eead4]/30 selection:text-white">
     <PortalNavigation authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenProjects={openProjects} onOpenSkills={openSkills} onOpenChallenge={openChallenge} onOpenPublish={openPublish} onLogout={async () => { await logout(); setUser(null); }} />
     <div className="min-w-0 flex-1 pt-[50px] lg:pt-0">
       <PortalTopbar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenPublish={openPublish} onLogout={async () => { await logout(); setUser(null); }} />
@@ -124,7 +124,7 @@ export function PortalPage() {
           { title: "视频生成 · Seedance / Kling 多模型候选", posterSrc: "/portal-fixtures/banner-long-1.webp", action: { type: "route", ref: "/canvas" } },
           { title: "3D 导演台 · 复杂构图与机位一键搞定", posterSrc: "/portal-fixtures/banner-long-2.webp", action: { type: "route", ref: "/canvas" } },
         ]} onAction={handleAction} />
-        <PortalAgentSection enabled={composer.enabled && !launching} placeholder={composer.placeholder} maxLength={composer.maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={setPrompt} onModelChange={(value) => setModel(value as typeof model)} onSubmit={() => void handleGenerate()} onSkillClick={handleSkillClick} onSkillRemove={(skill) => setSelectedSkillIds((current) => current.filter((id) => id !== skill.id))} onViewSkills={openSkills} />
+        <PortalAgentSection enabled={composer.enabled && !launching} placeholder={composer.placeholder} maxLength={composer.maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} loading={summaryStateForUi === "loading"} onPromptChange={setPrompt} onModelChange={(value) => setModel(value as typeof model)} onSubmit={() => void handleGenerate()} onSkillClick={handleSkillClick} onSkillRemove={(skill) => setSelectedSkillIds((current) => current.filter((id) => id !== skill.id))} onViewSkills={openSkills} />
         {launchError ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{launchError}</p> : null}
         {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{errorMessage(summaryError)}</p> : null}
         <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} />

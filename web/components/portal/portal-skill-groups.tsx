@@ -2,13 +2,17 @@
 
 import { useState } from "react";
 import { Image as ImageIcon } from "lucide-react";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { CreationSkill } from "./portal-api";
 
 type SkillGroup = { label: string; skills: CreationSkill[] };
 
-export function PortalSkillGroups({ skills, onSelect }: { skills: CreationSkill[]; onSelect: (skill: CreationSkill) => void }) {
+export function PortalSkillGroups({ skills, onSelect, loading }: { skills: CreationSkill[]; onSelect: (skill: CreationSkill) => void; loading?: boolean }) {
   const groups = groupSkills(skills);
-  if (groups.length === 0) return null;
+  if (groups.length === 0) {
+    if (loading) return <SkillSkeleton rows={3} />;
+    return null;
+  }
 
   return (
     <div className="relative z-[1] flex flex-col gap-5 px-1 pb-1">
@@ -78,4 +82,32 @@ function groupSkills(skills: CreationSkill[]): SkillGroup[] {
     groups.set(label, [...(groups.get(label) ?? []), skill]);
   }
   return [...groups.entries()].map(([label, items]) => ({ label, skills: items }));
+}
+
+/** 加载骨架：分类标题占位 + 几张脉冲技能卡占位（复用组件库 Skeleton，避免空白→弹出的卡感） */
+function SkillSkeleton({ rows = 3 }: { rows?: number }) {
+  return (
+    <div className="flex flex-col gap-5 px-1 pb-1">
+      {Array.from({ length: rows }).map((_, i) => (
+        <section key={i} className="min-w-0">
+          <div className="flex h-7 items-center justify-between px-2">
+            <Skeleton className="h-3.5 w-20" />
+            <Skeleton className="h-3 w-10" />
+          </div>
+          <div className="mt-2 flex gap-2 overflow-hidden">
+            {Array.from({ length: 3 }).map((_, j) => (
+              <div key={j} className="flex w-full gap-3 rounded-[24px] p-2 lg:w-[358px] lg:shrink-0">
+                <Skeleton className="aspect-video w-[150px] shrink-0 rounded-2xl" />
+                <div className="flex flex-1 flex-col justify-center gap-2">
+                  <Skeleton className="h-3.5 w-2/3" />
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-1/3" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
 }

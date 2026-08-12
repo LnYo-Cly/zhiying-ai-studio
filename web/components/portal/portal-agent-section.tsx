@@ -4,7 +4,7 @@ import type { CreationSkill } from "./portal-api";
 import { PortalSkillGroups } from "./portal-skill-groups";
 import { StudioLauncher } from "./studio-launcher";
 
-export function PortalAgentSection({ enabled, placeholder, maxLength, prompt, model, skills, selectedSkills, onPromptChange, onModelChange, onSubmit, onSkillClick, onSkillRemove, onViewSkills }: { enabled: boolean; placeholder: string; maxLength: number; prompt: string; model: string; skills: CreationSkill[]; selectedSkills: CreationSkill[]; onPromptChange: (value: string) => void; onModelChange: (value: string) => void; onSubmit: () => void; onSkillClick: (skill: CreationSkill) => void | boolean; onSkillRemove: (skill: CreationSkill) => void; onViewSkills: () => void }) {
+export function PortalAgentSection({ enabled, placeholder, maxLength, prompt, model, skills, selectedSkills, loading, onPromptChange, onModelChange, onSubmit, onSkillClick, onSkillRemove, onViewSkills }: { enabled: boolean; placeholder: string; maxLength: number; prompt: string; model: string; skills: CreationSkill[]; selectedSkills: CreationSkill[]; loading?: boolean; onPromptChange: (value: string) => void; onModelChange: (value: string) => void; onSubmit: () => void; onSkillClick: (skill: CreationSkill) => void | boolean; onSkillRemove: (skill: CreationSkill) => void; onViewSkills: () => void }) {
   const selectSkill = (skill: CreationSkill) => { if (skill.available) onSkillClick(skill); };
   return (
     <section id="skills" aria-label="知影 Agent" className="flex w-full flex-col gap-5">
@@ -22,7 +22,7 @@ export function PortalAgentSection({ enabled, placeholder, maxLength, prompt, mo
         <div className="relative z-[1] flex w-full justify-center py-8 sm:py-10">
           <StudioLauncher enabled={enabled} placeholder={placeholder} maxLength={maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={onPromptChange} onModelChange={onModelChange} onSubmit={onSubmit} onSkillClick={onSkillClick} onSkillRemove={onSkillRemove} />
         </div>
-        <PortalSkillGroups skills={skills} onSelect={selectSkill} />
+        <PortalSkillGroups skills={skills} onSelect={selectSkill} loading={loading} />
       </div>
     </section>
   );
