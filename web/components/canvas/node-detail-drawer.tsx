@@ -16,6 +16,7 @@ import { AudioPanel } from "@/components/canvas/panels/audio-panel";
 import { CharacterPanel } from "@/components/canvas/panels/character-panel";
 import { ScenePanel } from "@/components/canvas/panels/scene-panel";
 import { RoutePanel } from "@/components/canvas/panels/route-panel";
+import { NodePlaceholderPanel } from "@/components/canvas/panels/node-placeholder-panel";
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
 
@@ -38,6 +39,10 @@ const NODE_KIND_LABELS: Record<string, string> = {
   image: "图片",
   video: "视频",
   script: "脚本",
+  audio: "音频",
+  text: "文本",
+  "smart-clip": "智能剪辑",
+  "frame-analysis": "逐帧拉片",
 };
 
 export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
@@ -197,12 +202,11 @@ function renderPanel(
     case "director":
       return <RoutePanel node={node} onRouteChange={(route) => onDirectorRouteChange(node.id, route)} onOpenDirectorDesk={() => onOpenDirectorDesk(node.id)} />;
     case "shot":
-      return (
-        <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-          <div className="text-2xl">🚧</div>
-          <div className="text-sm font-bold text-[#9ca0a8]">此节点面板即将上线</div>
-        </div>
-      );
+      return <NodePlaceholderPanel title="分镜" description="把一段剧情拆成可执行镜头，再把首尾帧串起来。分镜面板将在故事板模式中完整提供。" actionLabel="生成分镜" hint="先连接角色、场景与脚本节点作为分镜上下文。" />;
+    case "smart-clip":
+      return <NodePlaceholderPanel title="智能剪辑" description="把多段视频素材按节奏与转场自动拼成一条片子，适合讲解视频与素材混剪。" actionLabel="一键成片" hint="先把多个视频节点连接到本节点的输入口。" />;
+    case "frame-analysis":
+      return <NodePlaceholderPanel title="逐帧拉片" description="逐帧拆解一段视频，提取关键帧与镜头亮点，输出可复用的镜头清单。" actionLabel="提取关键帧" hint="先把一个视频节点连接到本节点的输入口。" />;
     default:
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">

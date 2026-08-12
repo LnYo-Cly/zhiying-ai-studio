@@ -249,6 +249,57 @@ export const workflowNodeTemplates = [
     composerPlaceholder: "输入要合成的文本",
     composerMode: "audio" as const,
   },
+  {
+    kind: "smart-clip",
+    label: "智能剪辑",
+    subtitle: "素材混剪 / 节奏拼接",
+    summary: "把多段视频素材按节奏与转场自动拼成一条片子。",
+    detail: "智能剪辑节点接收多个视频输入，按顺序、节奏点和转场规则自动拼接成片，适合讲解视频、素材混剪与视觉追踪广告的快速成片。",
+    tags: ["混剪", "转场", "成片"],
+    metrics: [
+      { label: "素材", value: "0" },
+      { label: "时长", value: "0s" },
+    ],
+    actions: [
+      { id: "assemble", label: "一键成片", hint: "按顺序与节奏拼接所选素材", kind: "primary" },
+    ],
+    preview: {
+      kind: "stack",
+      assets: [],
+      caption: "拖入或选择多段视频素材",
+    },
+    box: { width: 196, height: 150 },
+    menuHint: "素材混剪与成片",
+    menuBadge: "Beta",
+    tryActions: [],
+    composerPlaceholder: "描述成片风格、节奏或转场要求…",
+    composerMode: "none" as const,
+  },
+  {
+    kind: "frame-analysis",
+    label: "逐帧拉片",
+    subtitle: "关键帧提取 / 镜头分析",
+    summary: "逐帧拆解一段视频，提取关键帧与镜头亮点。",
+    detail: "逐帧拉片节点对输入视频做关键帧提取与镜头分析，输出可复用的镜头清单和分镜参考，便于拆解爆款或做风格学习。",
+    tags: ["关键帧", "拉片", "镜头"],
+    metrics: [
+      { label: "帧数", value: "0" },
+      { label: "镜头", value: "0" },
+    ],
+    actions: [
+      { id: "extract", label: "提取关键帧", hint: "按间隔抽取关键帧并分析", kind: "primary" },
+    ],
+    preview: {
+      kind: "image-grid",
+      assets: [],
+      caption: "关键帧 / 镜头清单",
+    },
+    box: { width: 196, height: 150 },
+    menuHint: "关键帧提取与拉片",
+    tryActions: [],
+    composerPlaceholder: "描述要重点分析的画面或镜头…",
+    composerMode: "none" as const,
+  },
 ] satisfies ReadonlyArray<WorkflowNodeTemplate>;
 
 export const workflowNodeTemplateMap = new Map(workflowNodeTemplates.map((template) => [template.kind, template]));

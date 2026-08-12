@@ -6,6 +6,8 @@ import {
   FileText,
   Film,
   ImageIcon,
+  ScanLine,
+  Scissors,
   Type,
   UserRound,
   Volume2,
@@ -226,9 +228,11 @@ export const nodeKindMeta = {
   image: { label: "图片", icon: ImageIcon, port: "bg-[#e7ad3c]", badge: "border-[#6d5224] bg-[#3b2b12] text-[#f7d995]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#f0c65f] ring-2 ring-[#e7ad3c]/20", preview: "from-[#3b2b12] to-[#202225]" },
   director: { label: "3D", icon: Box, port: "bg-[#9ca3af]", badge: "border-[#4b5058] bg-[#2b2e33] text-[#d9dde3]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#c6cbd2] ring-2 ring-white/10", preview: "from-[#2b2e33] to-[#202225]" },
   video: { label: "视频", icon: Film, port: "bg-[#a875f4]", badge: "border-[#5b3d86] bg-[#34224d] text-[#d6b8ff]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#bd8cff] ring-2 ring-[#a875f4]/20", preview: "from-[#34224d] to-[#202225]" },
-  script: { label: "思考", icon: Type, port: "bg-[#9298a3]", badge: "border-[#444951] bg-[#292c31] text-[#d1d4da]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#b5bac4] ring-2 ring-[#9298a3]/20", preview: "from-[#292c31] to-[#202225]" },
+  script: { label: "脚本", icon: Type, port: "bg-[#9298a3]", badge: "border-[#444951] bg-[#292c31] text-[#d1d4da]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#b5bac4] ring-2 ring-[#9298a3]/20", preview: "from-[#292c31] to-[#202225]" },
   text: { label: "文本", icon: FileText, port: "bg-[#7dd3fc]", badge: "border-[#3a5a73] bg-[#1e3a4a] text-[#bae6fd]", shell: "border-[#525252] bg-[#262626]", selected: "border-[#a8a8a8]", preview: "from-[#1e3a4a] to-[#202225]" },
   audio: { label: "音频", icon: Volume2, port: "bg-[#f472b6]", badge: "border-[#6d3a58] bg-[#3d2235] text-[#fbbacf]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#f472b6] ring-2 ring-[#f472b6]/20", preview: "from-[#3d2235] to-[#202225]" },
+  "smart-clip": { label: "智能剪辑", icon: Scissors, port: "bg-[#2dd4bf]", badge: "border-[#1f5b57] bg-[#123a37] text-[#9ff2e3]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#5fe9d8] ring-2 ring-[#2dd4bf]/20", preview: "from-[#123a37] to-[#202225]" },
+  "frame-analysis": { label: "逐帧拉片", icon: ScanLine, port: "bg-[#818cf8]", badge: "border-[#3f3f72] bg-[#26264a] text-[#c7c9ff]", shell: "border-[#35383e] bg-[#202225]", selected: "border-[#a5acff] ring-2 ring-[#818cf8]/20", preview: "from-[#26264a] to-[#202225]" },
 } satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
   label: string;
   icon: ComponentType<{ className?: string }>;
@@ -240,8 +244,9 @@ export const nodeKindMeta = {
 }>;
 
 export const edgeKindMeta = {
-  reference:  { stroke: "rgba(56,189,248,0.45)",  badge: "border-sky-200 bg-sky-50 text-sky-600" },
-  continuity: { stroke: "rgba(56,189,248,0.75)",  badge: "border-sky-300 bg-sky-100 text-sky-700" },
-  compose:    { stroke: "rgba(56,189,248,0.40)",  badge: "border-sky-200 bg-sky-50 text-sky-500" },
-  result:     { stroke: "rgba(56,189,248,0.70)",  badge: "border-sky-300 bg-sky-100 text-sky-700" },
+  // 语义分色：引用=青（默认）/ 连续=琥珀 / 组合=紫 / 结果=绿。色相复用节点调色板保持一致。
+  reference:  { stroke: "rgba(56,189,248,0.55)",  badge: "border-sky-300 bg-sky-500/15 text-sky-300" },
+  continuity: { stroke: "rgba(231,173,60,0.70)",  badge: "border-amber-300 bg-amber-500/15 text-amber-300" },
+  compose:    { stroke: "rgba(168,117,244,0.65)", badge: "border-violet-300 bg-violet-500/15 text-violet-300" },
+  result:     { stroke: "rgba(74,201,148,0.70)",  badge: "border-emerald-300 bg-emerald-500/15 text-emerald-300" },
 } satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;

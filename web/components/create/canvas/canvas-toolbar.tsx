@@ -20,11 +20,12 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import type { RefObject } from "react";
+import type { ComponentType, RefObject } from "react";
 
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import {
   CANVAS_ZOOM_PRESETS,
+  nodeKindMeta,
 } from "./canvas-types";
 
 type MiniMapProjection = {
@@ -72,6 +73,7 @@ export function CanvasToolbar({
   onOpenPanel,
   onShowToolbox,
   onShowCharacters,
+  onLocateNode,
   onShowTutorial,
   onClosePanel,
   onUndo,
@@ -86,7 +88,7 @@ export function CanvasToolbar({
   selectedNodeId: string | null;
   miniMapOpen: boolean;
   zoomMenuOpen: boolean;
-  panel: null | "shortcuts" | "history";
+  panel: null | "shortcuts" | "history" | "characters";
   hideEdges: boolean;
   gridSnap: boolean;
   moveToolActive: boolean;
@@ -115,9 +117,10 @@ export function CanvasToolbar({
   onOpenAdd: React.MouseEventHandler<HTMLButtonElement>;
   onToggleMoveTool: () => void;
   onOpenAssets: () => void;
-  onOpenPanel: (panel: "shortcuts" | "history") => void;
+  onOpenPanel: (panel: "shortcuts" | "history" | "characters") => void;
   onShowToolbox: () => void;
   onShowCharacters: () => void;
+  onLocateNode: (nodeId: string) => void;
   onShowTutorial: () => void;
   onClosePanel: () => void;
   onUndo: () => void;
@@ -175,6 +178,31 @@ export function CanvasToolbar({
 
       {panel === "shortcuts" ? <Panel title="快捷键" onClose={onClosePanel}><dl className="space-y-1 text-[12px]"><div className="flex justify-between"><dt>添加节点</dt><dd className="text-[#9ca0a8]">双击画布</dd></div><div className="flex justify-between"><dt>移动画布</dt><dd className="text-[#9ca0a8]">Space + 拖动 / 中键</dd></div><div className="flex justify-between"><dt>缩放画布</dt><dd className="text-[#9ca0a8]">Ctrl + 滚轮</dd></div><div className="flex justify-between"><dt>整理画布</dt><dd className="text-[#9ca0a8]">Alt+Shift+F / 0</dd></div><div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-[#9ca0a8]">1</dd></div><div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-[#9ca0a8]">⌘Z / ⇧⌘Z</dd></div><div className="flex justify-between"><dt>删除选中</dt><dd className="text-[#9ca0a8]">Delete</dd></div><div className="flex justify-between"><dt>关闭面板</dt><dd className="text-[#9ca0a8]">Esc</dd></div></dl></Panel> : null}
       {panel === "history" ? <Panel title="历史记录" width="280px" onClose={onClosePanel}><div className="flex gap-2"><button type="button" className="flex-1 rounded-lg border border-[#363636] bg-[#171717] px-3 py-2 text-[12px] transition hover:bg-[#3a3a3a] disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button><button type="button" className="flex-1 rounded-lg border border-[#363636] bg-[#171717] px-3 py-2 text-[12px] transition hover:bg-[#3a3a3a] disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button></div><p className="mt-2 text-[11px] text-[#9ca0a8]">画布级快照最多保留 20 步。</p></Panel> : null}
+      {panel === "characters" ? (
+        <Panel title="角色库" width="320px" onClose={onClosePanel}>
+          {(() => {
+            const items = visibleNodes.filter((node) => node.kind === "character" || node.kind === "scene");
+            if (items.length === 0) return <p className="text-[12px] text-[#9ca0a8]">画布还没有角色或场景节点。在画布添加「角色」「场景」节点后，会在此显示并快速定位。</p>;
+            return (
+              <ul className="flex flex-col gap-1">
+                {items.map((node) => {
+                  const meta = nodeKindMeta[node.kind as "character" | "scene"];
+                  const Icon = meta.icon as ComponentType<{ className?: string }>;
+                  return (
+                    <li key={node.id}>
+                      <button type="button" onClick={() => { onLocateNode(node.id); onClosePanel(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition hover:bg-[#3a3a3a]">
+                        <span className={`grid size-5 shrink-0 place-items-center rounded ${meta.port}`}><Icon className="size-3 text-white" /></span>
+                        <span className="min-w-0 flex-1 truncate text-[#d2d4d8]">{node.title}</span>
+                        <span className="shrink-0 text-[10px] text-[#9ca0a8]">{meta.label}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            );
+          })()}
+        </Panel>
+      ) : null}
       {showStatusLine ? <div className="pointer-events-none absolute bottom-[120px] left-1/2 z-20 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-md border border-[#303237] bg-[#1b1d20]/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite">{statusLine}</div> : null}
     </>
   );

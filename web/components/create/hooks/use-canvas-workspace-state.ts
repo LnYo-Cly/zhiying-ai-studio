@@ -30,7 +30,7 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [gridSnap, setGridSnap] = useState(false);
   const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(false);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
-  const [canvasPanel, setCanvasPanel] = useState<null | "shortcuts" | "history">(null);
+  const [canvasPanel, setCanvasPanel] = useState<null | "shortcuts" | "history" | "characters">(null);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
   const [richTextNodeId, setRichTextNodeId] = useState<WorkflowNodeId | null>(null);
   const [editingTextNodeId, setEditingTextNodeId] = useState<WorkflowNodeId | null>(null);

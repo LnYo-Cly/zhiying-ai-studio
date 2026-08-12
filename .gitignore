@@ -62,3 +62,6 @@ tmp-chatfire-doc/
 # to harness/* would make a bare `git add .` stage harness as an embedded gitlink.
 harness/
 .stitch/
+
+# 竞品界面参考截图（分析结论已落盘为 docs/research/ 文字 spec）
+docs/design-references/

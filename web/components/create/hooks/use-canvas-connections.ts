@@ -59,7 +59,7 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     completeConnection(connectionDraft, nodeId, side);
   }
 
-  const quickConnectOptions: QuickConnectOption[] = useMemo(() => ([("text"), ("image"), ("video"), ("audio"), ("director"), ("script"), ("shot")] as Exclude<WorkflowNodeKind, "start" | "end">[]).map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon, accent: meta.port }; }), []);
+  const quickConnectOptions: QuickConnectOption[] = useMemo(() => (["text", "image", "video", "audio", "director", "script", "shot", "smart-clip", "frame-analysis"] as Exclude<WorkflowNodeKind, "start" | "end">[]).map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon, accent: meta.port }; }), []);
 
   function handleQuickConnectPick(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
     const request = quickConnect; if (!request) return;

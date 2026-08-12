@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import type { ReactNode } from "react";
 import { CanvasHeader } from "./canvas/canvas-header";
 
-export type WorkspaceView = "workflow" | "worldbook";
+export type WorkspaceView = "workflow" | "storyboard" | "worldbook";
 
 export function WorkspaceShell({
   view,

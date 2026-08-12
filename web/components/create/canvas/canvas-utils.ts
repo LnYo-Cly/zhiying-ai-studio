@@ -81,6 +81,8 @@ export function getSpawnPosition(
     video: { x: 1262, y: 156 },
     text: { x: 80, y: 320 },
     audio: { x: 1044, y: 520 },
+    "smart-clip": { x: 1262, y: 360 },
+    "frame-analysis": { x: 1262, y: 520 },
   };
 
   // An explicit release/menu coordinate wins over the anchor layout. The
