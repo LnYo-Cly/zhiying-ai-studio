@@ -127,7 +127,7 @@ export function StudioLauncher({
         id="composer"
         aria-label="Agent 创作入口"
         data-prompt-box="true"
-        className={`relative mx-auto flex w-full flex-col border border-[#363636] bg-[#212121] shadow-[0_16px_24px_-8px_rgba(0,0,0,0.06),0_4px_8px_-4px_rgba(0,0,0,0.04)] transition-[max-width,min-height,height,gap,border-radius,padding] duration-300 ease-out ${expanded ? "max-w-[640px] min-h-[114px] gap-2 rounded-3xl px-2 pb-2 pt-3" : "min-h-0 max-w-[500px] cursor-text gap-0 rounded-[32px] px-2 py-0"}`}
+        className={`relative mx-auto flex w-full flex-col border border-[#363636] bg-[#212121] shadow-[0_16px_24px_-8px_rgba(0,0,0,0.06),0_4px_8px_-4px_rgba(0,0,0,0.04)] transition-[max-width,min-height,height,gap,border-radius,padding] duration-300 ease-out ${expanded ? "max-w-[720px] min-h-[114px] gap-2 rounded-[20px] px-2 pb-2 pt-3" : "min-h-0 max-w-[680px] cursor-text gap-0 rounded-[20px] px-3 py-2.5"}`}
       >
         <form
           className={`flex min-h-[46px] w-full flex-1 flex-col transition-[gap] duration-300 ease-out ${expanded ? "gap-2" : "gap-0"}`}
