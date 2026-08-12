@@ -1,122 +1,102 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { PortalAction } from "./portal-api";
 
 export type PortalWideBannerItem = {
   title: string;
   imageAssetId?: string;
-  videoAssetId?: string;
   deliveryUrl?: string;
   posterSrc?: string;
   previewSrc?: string;
+  videoAssetId?: string;
   action?: PortalAction;
 };
 
-export function PortalWideBanner({
-  items,
-  onAction,
-}: {
-  items: PortalWideBannerItem[];
-  onAction: (action: PortalAction) => void;
-}) {
-  if (items.length === 0) return null;
+const AUTOPLAY_MS = 5000;
+
+/** 长条 banner 自动轮播（swiper）：一次显示一张 8:1 宽图，每 5 秒切换，
+ *  鼠标悬停暂停，左右箭头 + 小圆点。对齐 liblib 的 h5-banner 轮播。 */
+export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerItem[]; onAction: (action: PortalAction) => void }) {
+  const count = items.length;
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+
+  const go = useCallback((next: number) => setIndex(((next % count) + count) % count), [count]);
+
+  useEffect(() => {
+    if (paused || count <= 1) return;
+    const timer = window.setInterval(() => setIndex((current) => (current + 1) % count), AUTOPLAY_MS);
+    return () => window.clearInterval(timer);
+  }, [paused, count]);
+
+  if (count === 0) return null;
+
   return (
-    <div className="grid grid-cols-1 gap-3 sm:gap-4">
-      {items.map((item, index) => (
-        <PortalWideBannerCard key={`${item.title}-${index}`} item={item} onAction={onAction} />
-      ))}
+    <div
+      className="relative overflow-hidden rounded-[16px]"
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      role="region"
+      aria-label="长条 banner 轮播"
+    >
+      <div className="relative aspect-[2/1] w-full sm:aspect-[4/1] lg:aspect-[8/1]">
+        {items.map((item, i) => (
+          <WideBannerSlide key={i} item={item} active={i === index} onAction={onAction} />
+        ))}
+      </div>
+
+      {count > 1 ? (
+        <>
+          <button type="button" onClick={() => go(index - 1)} className="absolute left-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm transition hover:bg-black/55" aria-label="上一张">
+            <ChevronLeft className="size-4" />
+          </button>
+          <button type="button" onClick={() => go(index + 1)} className="absolute right-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm transition hover:bg-black/55" aria-label="下一张">
+            <ChevronRight className="size-4" />
+          </button>
+          <div className="absolute bottom-2.5 left-1/2 z-[2] flex -translate-x-1/2 items-center gap-1.5">
+            {items.map((_, i) => (
+              <button key={i} type="button" onClick={() => go(i)} aria-label={`第 ${i + 1} 张`} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white/85" : "w-1.5 bg-white/35 hover:bg-white/55"}`} />
+            ))}
+          </div>
+        </>
+      ) : null}
     </div>
   );
 }
 
-function PortalWideBannerCard({
-  item,
-  onAction,
-}: {
-  item: PortalWideBannerItem;
-  onAction: (action: PortalAction) => void;
-}) {
+function WideBannerSlide({ item, active, onAction }: { item: PortalWideBannerItem; active: boolean; onAction: (action: PortalAction) => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [playing, setPlaying] = useState(false);
-  const [sourceIndex, setSourceIndex] = useState(0);
-  const [previewFailed, setPreviewFailed] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const sources = [item.deliveryUrl, item.imageAssetId ? `/api/backend/api/v1/portal/assets/${item.imageAssetId}` : undefined, item.posterSrc].filter((s): s is string => Boolean(s));
+  const videoSource = item.previewSrc ?? (item.videoAssetId ? `/api/backend/api/v1/portal/assets/${item.videoAssetId}` : undefined);
 
-  const imageSources = [
-    item.deliveryUrl,
-    item.imageAssetId ? portalAssetUrl(item.imageAssetId) : undefined,
-    item.posterSrc,
-  ].filter((src): src is string => Boolean(src));
-  const imageUrl = imageSources[sourceIndex];
-  const imageFailed = sourceIndex >= imageSources.length;
-  const videoUrl = previewFailed
-    ? undefined
-    : (item.previewSrc ?? (item.videoAssetId ? portalAssetUrl(item.videoAssetId) : undefined));
-
-  const startPreview = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    void video.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
-  };
-
-  const stopPreview = () => {
-    const video = videoRef.current;
-    if (!video) return;
-    video.pause();
-    video.currentTime = 0;
-    setPlaying(false);
-  };
+  // 当前幻灯片自动播放视频，非当前暂停
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (active) { void v.play().catch(() => undefined); } else { v.pause(); }
+  }, [active]);
 
   return (
     <button
       type="button"
       onClick={() => item.action && onAction(item.action)}
-      onMouseEnter={startPreview}
-      onMouseLeave={stopPreview}
-      onFocus={startPreview}
-      onBlur={stopPreview}
-      className="group relative block w-full overflow-hidden rounded-[16px] bg-[#171b17] text-left transition-transform duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:scale-[1.01] focus-visible:scale-[1.01] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 motion-reduce:transition-none"
+      aria-hidden={!active}
+      tabIndex={active ? 0 : -1}
+      className={`absolute inset-0 overflow-hidden transition-opacity duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] ${active ? "opacity-100" : "pointer-events-none opacity-0"}`}
     >
-      <span className="relative block aspect-[2/1] w-full overflow-hidden md:aspect-[8/1]">
-        {!imageFailed && imageUrl ? (
-          <img
-            src={imageUrl}
-            alt=""
-            onError={() => setSourceIndex((idx) => idx + 1)}
-            className="absolute inset-0 size-full object-cover"
-          />
-        ) : (
-          <span
-            aria-label={`${item.title}，资产加载失败`}
-            className="absolute inset-0 size-full bg-gradient-to-br from-white/[0.06] to-white/[0.02]"
-          />
-        )}
-        {videoUrl ? (
-          <video
-            ref={videoRef}
-            src={videoUrl}
-            poster={imageUrl}
-            muted
-            loop
-            playsInline
-            preload="metadata"
-            aria-label={`${item.title} 动态预览`}
-            onError={() => {
-              setPreviewFailed(true);
-              setPlaying(false);
-            }}
-            className={`absolute inset-0 size-full object-cover transition-opacity duration-300 ease-in-out ${playing ? "opacity-100" : "opacity-0"}`}
-          />
-        ) : null}
-        <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-        <span className="pointer-events-none absolute inset-x-0 bottom-0 flex items-end p-4 sm:p-5">
-          <span className="line-clamp-2 text-sm font-medium text-[#f7f7f7] sm:text-base">{item.title}</span>
-        </span>
-      </span>
+      {failed || sources.length === 0 ? (
+        <span className="grid size-full place-items-center bg-gradient-to-r from-white/[0.06] to-white/[0.02]" aria-label={`${item.title}，暂无封面`} />
+      ) : (
+        <img src={sources[0]} alt={item.title} onError={() => setFailed(true)} className="size-full object-cover" loading="lazy" />
+      )}
+      {videoSource && !failed ? (
+        <video ref={videoRef} src={videoSource} poster={sources[0]} muted loop playsInline preload="metadata" className="absolute inset-0 size-full object-cover" onError={() => setFailed(true)} />
+      ) : null}
+      <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+      <span className="pointer-events-none absolute bottom-2 left-3 z-[1] truncate text-sm font-medium text-white/90 drop-shadow">{item.title}</span>
     </button>
   );
-}
-
-function portalAssetUrl(assetId: string) {
-  return `/api/backend/api/v1/portal/assets/${encodeURIComponent(assetId)}`;
 }
