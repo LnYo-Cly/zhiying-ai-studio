@@ -5,7 +5,7 @@ import type { ComposerReferenceCard } from "./composer-reference-cards";
 
 const KIND_LABELS: Record<ComposerModality, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
 
-function getPreviewUrl(node: WorkflowNode | undefined) {
+export function getPreviewUrl(node: WorkflowNode | undefined) {
   if (node?.content?.kind === "image") {
     return node.content.urls?.[node.content.selectedIndex ?? 0] ?? node.content.url ?? node.content.base64;
   }

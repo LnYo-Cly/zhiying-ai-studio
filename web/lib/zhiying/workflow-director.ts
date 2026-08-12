@@ -1,6 +1,7 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { richTextMarkTypes, richTextNodeTypes } from "./workflow-rich-text";
+import { workflowNodeTemplateMap } from "./workflow-templates";
 import type { DirectorProjectSnapshot, DirectorVideoExport, NodeContent, RichTextDocument, WorkflowEdgeKind, WorkflowNodeKind } from "./workflow-types";
 
 export function isWorkflowNode(value: unknown) {
@@ -146,7 +147,9 @@ export function isWorkflowEdge(value: unknown) {
 }
 
 function isWorkflowNodeKind(value: unknown): value is WorkflowNodeKind {
-  return typeof value === "string" && ["start", "character", "scene", "director", "shot", "image", "video", "script", "text", "audio", "end"].includes(value);
+  // 单一数据源：start/end 是画布锚点，其余种类以节点模板表为准，新增模板自动覆盖，避免白名单漂移。
+  if (typeof value !== "string") return false;
+  return value === "start" || value === "end" || workflowNodeTemplateMap.has(value as Exclude<WorkflowNodeKind, "start" | "end">);
 }
 
 function isWorkflowEdgeKind(value: unknown): value is WorkflowEdgeKind {

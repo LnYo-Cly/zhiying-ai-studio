@@ -3,6 +3,7 @@
 import { useMemo, type ComponentType } from "react";
 import { Clapperboard, Workflow } from "lucide-react";
 import type { WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { getPreviewUrl } from "@/components/canvas/composer-reference-utils";
 import { nodeKindMeta } from "./canvas-types";
 
 // 故事板泳道顺序：按创作管线从上游到下游排列。
@@ -12,13 +13,14 @@ export interface StoryboardViewProps {
   workflow: WorkflowDocument;
   selectedNodeId: WorkflowNodeId | null;
   onSelectNode: (nodeId: WorkflowNodeId) => void;
-  onOpenDetail: (nodeId: WorkflowNodeId) => void;
+  /** 在工作流视图中打开并定位到某节点（切视图 + 选中 + 居中）。 */
+  onEditNode: (nodeId: WorkflowNodeId) => void;
   onEditInWorkflow: () => void;
 }
 
 /** 知影自有：工作流数据的泳道投影。同一批节点按类型横向分道，便于纵览。
  *  只读视图——编辑仍在「工作流」视图进行。后端无需改动（同一份 workflow 文档）。 */
-export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onOpenDetail, onEditInWorkflow }: StoryboardViewProps) {
+export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onEditNode, onEditInWorkflow }: StoryboardViewProps) {
   const lanes = useMemo(() => {
     const nodes = workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end" && node.visible !== false);
     return STORYBOARD_LANE_ORDER.map((kind) => ({ kind, nodes: nodes.filter((node) => node.kind === kind) })).filter((lane) => lane.nodes.length > 0);
@@ -52,7 +54,7 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onOpenD
         ) : (
           <div className="flex flex-col gap-3">
             {lanes.map((lane) => (
-              <StoryboardLane key={lane.kind} kind={lane.kind} nodes={lane.nodes} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} onOpenDetail={onOpenDetail} />
+              <StoryboardLane key={lane.kind} kind={lane.kind} nodes={lane.nodes} selectedNodeId={selectedNodeId} onSelectNode={onSelectNode} onEditNode={onEditNode} />
             ))}
           </div>
         )}
@@ -61,7 +63,7 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onOpenD
   );
 }
 
-function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onOpenDetail }: { kind: (typeof STORYBOARD_LANE_ORDER)[number]; nodes: WorkflowNode[]; selectedNodeId: WorkflowNodeId | null; onSelectNode: (nodeId: WorkflowNodeId) => void; onOpenDetail: (nodeId: WorkflowNodeId) => void }) {
+function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onEditNode }: { kind: (typeof STORYBOARD_LANE_ORDER)[number]; nodes: WorkflowNode[]; selectedNodeId: WorkflowNodeId | null; onSelectNode: (nodeId: WorkflowNodeId) => void; onEditNode: (nodeId: WorkflowNodeId) => void }) {
   const meta = nodeKindMeta[kind];
   const Icon = meta.icon as ComponentType<{ className?: string }>;
   return (
@@ -73,17 +75,17 @@ function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onOpenDetai
       </header>
       <div className="flex gap-3 overflow-x-auto p-3">
         {nodes.map((node) => (
-          <StoryboardCard key={node.id} node={node} meta={meta} selected={node.id === selectedNodeId} onSelect={() => onSelectNode(node.id)} onOpen={() => onOpenDetail(node.id)} />
+          <StoryboardCard key={node.id} node={node} meta={meta} selected={node.id === selectedNodeId} onSelect={() => onSelectNode(node.id)} onEdit={() => onEditNode(node.id)} />
         ))}
       </div>
     </section>
   );
 }
 
-function StoryboardCard({ node, meta, selected, onSelect, onOpen }: { node: WorkflowNode; meta: { port: string; preview: string; label: string }; selected: boolean; onSelect: () => void; onOpen: () => void }) {
-  const thumb = readThumbnail(node);
+function StoryboardCard({ node, meta, selected, onSelect, onEdit }: { node: WorkflowNode; meta: { port: string; preview: string; label: string }; selected: boolean; onSelect: () => void; onEdit: () => void }) {
+  const thumb = getPreviewUrl(node);
   return (
-    <button type="button" onClick={onSelect} onDoubleClick={onOpen} className={`group flex w-52 shrink-0 flex-col overflow-hidden rounded-lg border bg-[#1b1d20] text-left transition hover:border-[#45484f] hover:bg-[#202225] ${selected ? "border-[#f0c65f] ring-1 ring-[#f0c65f]/40" : "border-[#2a2c30]"}`} aria-pressed={selected}>
+    <button type="button" onClick={onSelect} onDoubleClick={onEdit} title="单击选中，双击到工作流编辑" className={`group flex w-52 shrink-0 flex-col overflow-hidden rounded-lg border bg-[#1b1d20] text-left transition hover:border-[#45484f] hover:bg-[#202225] ${selected ? "border-[#f0c65f] ring-1 ring-[#f0c65f]/40" : "border-[#2a2c30]"}`} aria-pressed={selected}>
       <div className="relative aspect-video w-full overflow-hidden bg-[#111214]">
         {thumb ? (
           <img src={thumb} alt={node.title} className="size-full object-cover" loading="lazy" />
@@ -98,13 +100,4 @@ function StoryboardCard({ node, meta, selected, onSelect, onOpen }: { node: Work
       </div>
     </button>
   );
-}
-
-/** 取节点内容里的缩略图（图片/视频），用于泳道卡片封面。 */
-function readThumbnail(node: WorkflowNode): string | undefined {
-  const content = node.content;
-  if (!content) return undefined;
-  if (content.kind === "image") return content.url ?? content.base64 ?? content.urls?.[0];
-  if (content.kind === "video") return content.thumbnailUrl;
-  return undefined;
 }

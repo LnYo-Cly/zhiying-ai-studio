@@ -86,7 +86,7 @@ export function CanvasWorkspaceView(props: Props) {
           persistenceLabel={getPersistenceLabel(persistenceState)}
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}
-          leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
+          leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId) => { if (workspaceView === "storyboard") { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); } else { locateNode(nodeId); } }} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
             agentTargetTitle, agentFocusToken, agentMentionItems, handleAgentSubmit, applyAgentPreview,
@@ -263,7 +263,7 @@ export function CanvasWorkspaceView(props: Props) {
               ) : null}
             </div>
           ) : workspaceView === "storyboard" ? (
-            <StoryboardView workflow={workflow} selectedNodeId={selectedNodeId} onSelectNode={selectNode} onOpenDetail={(nodeId) => setDetailNodeId(nodeId)} onEditInWorkflow={() => setWorkspaceView("workflow")} />
+            <StoryboardView workflow={workflow} selectedNodeId={selectedNodeId} onSelectNode={selectNode} onEditNode={(nodeId) => { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); }} onEditInWorkflow={() => setWorkspaceView("workflow")} />
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />
       </section>
