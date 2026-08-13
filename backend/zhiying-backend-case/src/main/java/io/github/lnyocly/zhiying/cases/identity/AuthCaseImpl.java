@@ -213,7 +213,9 @@ public class AuthCaseImpl implements IAuthCase {
     }
 
     private UserResponseDTO toUser(UserEntity user) {
-        return new UserResponseDTO(user.getId(), user.getEmail(), user.getDisplayName(), List.of("USER"));
+        String role = user.getRole();
+        return new UserResponseDTO(user.getId(), user.getEmail(), user.getDisplayName(),
+                role == null || role.isBlank() ? List.of("user") : List.of(role));
     }
 
     private String normalizeEmail(String email) {
