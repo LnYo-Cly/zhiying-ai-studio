@@ -1,3 +1,10 @@
+# =============================================================================
+# 配置真相源（single source of truth）：
+#   1. 本文件 = 提交的默认值（无密钥；开箱可用 local 存储 + PostgreSQL 默认库 zhiying）。
+#   2. backend/.env = 本地/运行时覆盖（密钥、RustFS、真实 provider）；见 .env.example；已 gitignore。
+# 不使用 dev/prod/test profile（已移除遗留 application-{dev,prod,test}.yml）。
+# 所有 ${VAR:default} 占位：未设环境变量时取 default。
+# =============================================================================
 spring:
   application:
     name: zhiying-backend
