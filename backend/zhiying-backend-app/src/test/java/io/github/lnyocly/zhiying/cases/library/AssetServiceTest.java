@@ -16,6 +16,10 @@ import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetReposito
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository;
+import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository;
+import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
+import io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
@@ -181,11 +185,29 @@ class AssetServiceTest {
     }
 
     private FeatureFlagCaseImpl featureFlags() {
-        return new FeatureFlagCaseImpl(flags::get, true, true, true, true);
+        FeatureFlagRepository repo = new FeatureFlagRepository() {
+            @Override
+            public Boolean findOverride(String key) { return flags.get(key); }
+            @Override
+            public FeatureFlagEntity findByKey(String key) { return null; }
+            @Override
+            public List<FeatureFlagEntity> listAll() { return List.of(); }
+            @Override
+            public void upsert(String key, boolean enabled, String updatedBy, Instant now) { }
+        };
+        return new FeatureFlagCaseImpl(repo, true, true, true, true);
     }
 
     private AuditLogCaseImpl audit() {
-        return new AuditLogCaseImpl(log -> { }, objectMapper, new SimpleMeterRegistry(), () -> null);
+        AuditLogRepository repo = new AuditLogRepository() {
+            @Override
+            public void insert(AuditLogEntity log) { }
+            @Override
+            public List<AuditLogEntity> list(String q, String actionPrefix, Instant from, Instant to, int limit, int offset) { return List.of(); }
+            @Override
+            public long count(String q, String actionPrefix, Instant from, Instant to) { return 0; }
+        };
+        return new AuditLogCaseImpl(repo, objectMapper, new SimpleMeterRegistry(), () -> null);
     }
 
     private static class InMemoryProjects implements ProjectRepository {

@@ -3,5 +3,8 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>io.github.lnyocly.zhiying</groupId><artifactId>zhiying-backend</artifactId><version>0.1.0</version></parent>
   <artifactId>zhiying-backend-domain</artifactId>
-  <dependencies><dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-types</artifactId></dependency></dependencies>
+  <dependencies>
+    <dependency><groupId>${project.groupId}</groupId><artifactId>zhiying-backend-types</artifactId></dependency>
+    <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><optional>true</optional></dependency>
+  </dependencies>
 </project>

@@ -2,7 +2,10 @@ package io.github.lnyocly.zhiying.trigger.http.identity;
 
 import io.github.lnyocly.zhiying.api.identity.dto.PermissionResponseDTO;
 import io.github.lnyocly.zhiying.api.identity.dto.ReplaceRolePermissionsRequestDTO;
+import io.github.lnyocly.zhiying.cases.identity.IIdentityCase;
 import io.github.lnyocly.zhiying.cases.identity.IRbacCase;
+import io.github.lnyocly.zhiying.cases.operations.IAuditLogCase;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -19,13 +22,12 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/v1/admin")
+@RequiredArgsConstructor
 public class RolePermissionController {
 
     private final IRbacCase rbacService;
-
-    public RolePermissionController(IRbacCase rbacService) {
-        this.rbacService = rbacService;
-    }
+    private final IAuditLogCase auditLogCase;
+    private final IIdentityCase identityCase;
 
     @GetMapping("/permissions")
     public List<PermissionResponseDTO> listPermissions() {
@@ -41,6 +43,13 @@ public class RolePermissionController {
     public Map<String, Object> replaceRolePermissions(@PathVariable String role,
                                                       @RequestBody ReplaceRolePermissionsRequestDTO request) {
         rbacService.replaceRolePermissions(role, request.permissionCodes());
+        auditLogCase.record(
+                identityCase.currentUserId(),
+                "admin.rbac.replace",
+                role,
+                "ok",
+                Map.of("count", request.permissionCodes() == null ? 0 : request.permissionCodes().size())
+        );
         return Map.of("ok", true);
     }
 }

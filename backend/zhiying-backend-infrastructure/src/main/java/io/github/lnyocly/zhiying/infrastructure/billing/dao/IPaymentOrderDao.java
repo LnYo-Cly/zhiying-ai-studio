@@ -49,6 +49,14 @@ public interface IPaymentOrderDao {
                                   @Param("limit") int limit,
                                   @Param("offset") int offset);
 
+    /** 查询全部订单列表（分页，管理台）。 */
+    @Select("select id, user_id as \"userId\", amount_cents as \"amountCents\", credits, plan_id as \"planId\", " +
+            "status, gateway, gateway_order_id as \"gatewayOrderId\", gateway_pay_url as \"gatewayPayUrl\", " +
+            "gateway_callback_data as \"gatewayCallbackData\", created_at as \"createdAt\", " +
+            "updated_at as \"updatedAt\", completed_at as \"completedAt\" " +
+            "from billing_payment_order order by created_at desc limit #{limit} offset #{offset}")
+    List<PaymentOrder> findAll(@Param("limit") int limit, @Param("offset") int offset);
+
     /** 更新订单状态（支付成功时调用）。 */
     @Update("update billing_payment_order set status = #{status}, gateway_callback_data = #{callbackData}, " +
             "updated_at = #{now}, completed_at = #{completedAt} where id = #{id} and status = 'pending'")

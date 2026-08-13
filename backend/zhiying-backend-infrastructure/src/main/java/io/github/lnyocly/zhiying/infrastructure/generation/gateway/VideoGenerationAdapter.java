@@ -105,16 +105,18 @@ public class VideoGenerationAdapter {
     }
 
     /**
-     * Resolve video credentials DB-first: the admin-managed {@code chatfire} provider instance,
-     * falling back to the legacy env {@code @Value} fields when the registry has no usable row.
-     * ponytail: instance-based resolve (video is bound to a known provider, not model-routed);
-     * each call reads live DB state, so admin edits take effect without a restart.
+     * Resolve video credentials DB-first. Env fallback is allowed only when there is
+     * <strong>no</strong> admin row for {@code chatfire}; disabled/unusable rows hard-stop.
      */
     private Credentials resolve() {
         if (providerResolver != null) {
-            ProviderResolver.ResolvedProvider provider = providerResolver.resolve("chatfire");
-            if (provider != null && provider.usable()) {
+            ProviderResolver.Lookup lookup = providerResolver.lookup("chatfire");
+            ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
+            if (provider != null) {
                 return new Credentials(provider.baseUrl(), provider.apiKey());
+            }
+            if (!lookup.allowsEnvFallback()) {
+                return null;
             }
         }
         if (chatfireApiKey != null && !chatfireApiKey.isBlank()

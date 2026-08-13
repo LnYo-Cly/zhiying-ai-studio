@@ -226,15 +226,18 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     /**
-     * Resolve image credentials DB-first (admin-managed provider instance), falling back to the
-     * legacy env {@code @Value} fields. ponytail: instance-based resolve; live DB read per call so
-     * admin edits apply without restart.
+     * Resolve image credentials DB-first. Env fallback only when admin has no row for
+     * {@code providerId}; disabled/unusable rows hard-stop.
      */
     private Credentials resolve(String providerId, String envBaseUrl, String envApiKey) {
         if (providerResolver != null) {
-            ProviderResolver.ResolvedProvider provider = providerResolver.resolve(providerId);
-            if (provider != null && provider.usable()) {
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId);
+            ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
+            if (provider != null) {
                 return new Credentials(provider.baseUrl(), provider.apiKey());
+            }
+            if (!lookup.allowsEnvFallback()) {
+                return null;
             }
         }
         if (envApiKey != null && !envApiKey.isBlank() && envBaseUrl != null && !envBaseUrl.isBlank()) {

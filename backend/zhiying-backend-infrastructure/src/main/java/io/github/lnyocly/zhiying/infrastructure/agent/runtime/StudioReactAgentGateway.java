@@ -104,12 +104,19 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
         return null;
     }
 
-    /** DB provider takes precedence over yml; null if neither has a usable key. */
+    /**
+     * DB provider takes precedence over yml. Yml/env fallback is only allowed when admin has
+     * no row for this id; disabled/unusable DB rows hard-stop.
+     */
     private Endpoint resolveEndpoint(String providerId) {
         if (providerResolver != null) {
-            ProviderResolver.ResolvedProvider db = providerResolver.resolve(providerId);
-            if (db != null && db.usable()) {
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId);
+            ProviderResolver.ResolvedProvider db = lookup.usableOrNull();
+            if (db != null) {
                 return new Endpoint(db.baseUrl(), db.apiKey());
+            }
+            if (!lookup.allowsEnvFallback()) {
+                return null;
             }
         }
         StudioLlmProperties.Provider yml = llmProperties.byId(providerId);

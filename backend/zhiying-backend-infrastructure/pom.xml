@@ -20,5 +20,6 @@
     <dependency><groupId>software.amazon.awssdk</groupId><artifactId>url-connection-client</artifactId></dependency>
     <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j</artifactId></dependency>
     <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-agent</artifactId></dependency>
+    <dependency><groupId>org.projectlombok</groupId><artifactId>lombok</artifactId><optional>true</optional></dependency>
   </dependencies>
 </project>

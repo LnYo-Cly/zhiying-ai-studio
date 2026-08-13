@@ -5,6 +5,15 @@ public interface ProviderResolver {
 
     ResolvedProvider resolve(String providerId);
 
+    /**
+     * Distinguish missing vs disabled vs usable so callers can honor admin disable
+     * without silently falling back to env credentials.
+     */
+    default Lookup lookup(String providerId) {
+        ResolvedProvider resolved = resolve(providerId);
+        return resolved == null ? Lookup.missing() : Lookup.ok(resolved);
+    }
+
     default ResolvedProvider resolveFor(String modelId, String modality, String operation) {
         return resolveFor(modelId, modality, operation, modality);
     }
@@ -16,6 +25,44 @@ public interface ProviderResolver {
             String credentialPurpose
     ) {
         return null;
+    }
+
+    enum Presence {
+        /** No DB row — env bootstrap fallback is allowed. */
+        MISSING,
+        /** DB row exists and enabled=false — env fallback must not run. */
+        DISABLED,
+        /** DB row exists but credentials unusable — env fallback must not run. */
+        UNUSABLE,
+        /** DB row enabled with usable credentials. */
+        OK
+    }
+
+    record Lookup(Presence presence, ResolvedProvider provider) {
+        public static Lookup missing() {
+            return new Lookup(Presence.MISSING, null);
+        }
+
+        public static Lookup disabled() {
+            return new Lookup(Presence.DISABLED, null);
+        }
+
+        public static Lookup unusable() {
+            return new Lookup(Presence.UNUSABLE, null);
+        }
+
+        public static Lookup ok(ResolvedProvider provider) {
+            return new Lookup(Presence.OK, provider);
+        }
+
+        /** Env/yml fallback is only honest when admin has no row for this id. */
+        public boolean allowsEnvFallback() {
+            return presence == Presence.MISSING;
+        }
+
+        public ResolvedProvider usableOrNull() {
+            return presence == Presence.OK && provider != null && provider.usable() ? provider : null;
+        }
     }
 
     record ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey) {

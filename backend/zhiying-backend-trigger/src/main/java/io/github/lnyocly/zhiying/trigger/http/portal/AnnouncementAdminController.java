@@ -2,7 +2,10 @@ package io.github.lnyocly.zhiying.trigger.http.portal;
 
 import io.github.lnyocly.zhiying.api.portal.dto.AnnouncementResponseDTO;
 import io.github.lnyocly.zhiying.api.portal.dto.SaveAnnouncementRequestDTO;
+import io.github.lnyocly.zhiying.cases.identity.IIdentityCase;
+import io.github.lnyocly.zhiying.cases.operations.IAuditLogCase;
 import io.github.lnyocly.zhiying.cases.portal.IPortalAnnouncementAdminCase;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -21,13 +24,12 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/v1/admin/announcements")
+@RequiredArgsConstructor
 public class AnnouncementAdminController {
 
     private final IPortalAnnouncementAdminCase service;
-
-    public AnnouncementAdminController(IPortalAnnouncementAdminCase service) {
-        this.service = service;
-    }
+    private final IAuditLogCase auditLogCase;
+    private final IIdentityCase identityCase;
 
     @GetMapping
     public List<AnnouncementResponseDTO> list() {
@@ -36,11 +38,15 @@ public class AnnouncementAdminController {
 
     @PostMapping
     public AnnouncementResponseDTO save(@RequestBody SaveAnnouncementRequestDTO request) {
-        return service.save(request);
+        AnnouncementResponseDTO saved = service.save(request);
+        auditLogCase.record(identityCase.currentUserId(), "admin.announcement.save", request.id(), "ok");
+        return saved;
     }
 
     @DeleteMapping("/{id}")
     public Map<String, Object> delete(@PathVariable String id) {
-        return Map.of("ok", service.delete(id));
+        boolean ok = service.delete(id);
+        auditLogCase.record(identityCase.currentUserId(), "admin.announcement.delete", id, ok ? "ok" : "miss");
+        return Map.of("ok", ok);
     }
 }
