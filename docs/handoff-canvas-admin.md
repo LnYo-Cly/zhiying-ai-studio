@@ -3,23 +3,34 @@
 > 交接日期：2026-08-13。分支 `feature/2026-08-12-libtv-deep-alignment`。
 > 接手者无需前序对话上下文；本文 + `docs/research/canvas-admin-deep-research.md` + `harness/context/research/libtv-canvas-ui-analysis.md` 三份够用。
 
+# 交接文档：画布内容对齐 + Admin 管理台
+
+> 交接日期：2026-08-13。分支 `feature/2026-08-12-libtv-deep-alignment`。
+> 接手者无需前序对话上下文；本文 + `docs/research/canvas-admin-deep-research.md` + `harness/context/research/libtv-canvas-ui-analysis.md` 三份够用。
+
 ## 一句话
 
-在本分支完成了「知影 Admin 管理台」（用户/权限/模型/公告/Provider/套餐 6 个管理面，前后端 + 细粒度 RBAC）+ 画布资产库接通真实 API + 后端配置收口；**已构建/编译 + 浏览器运行时验收通过**。**有一处 admin 布局改动未提交**（见 Git 状态）。
+在本分支完成了「知影 Admin 管理台」（用户/权限/模型/公告/Provider/套餐 6 个管理面，前后端 + 细粒度 RBAC）+ 画布资产库接通真实 API + 后端配置收口；**已构建/编译 + 浏览器运行时验收通过**。**新增 8 个提交（master/ccfb75a 之后）**，其中包含交接文档自身提交 + admin 布局改动（已提交）。
 
 ## Git 状态
 
 - **分支**：`feature/2026-08-12-libtv-deep-alignment`（master 之后）
-- **已提交（7 个）**：
-  1. `chore(backend)` 配置收口（删 dev/prod/test.yml + 补 .env.example + 对齐 docker-compose）
-  2. `feat(backend)` Admin 后端（RBAC + 用户列表 + 公告 CRUD + provider 凭证解耦）
-  3. `fix(auth)` 登录响应返回真实角色（原硬编码 USER 致 admin 台不可达）
-  4. `feat(web)` Admin 前端 + 画布资产库接通
-  5. `docs(research)` 双线调研基线
-  6. `fix(backend)` 补提 V26 RBAC 迁移
-  7. `feat(admin-ui)` 管理台侧边菜单+顶栏布局（shadcn）
-- **工作树状态**：以上已全部提交，工作树干净（`docs/design-references/` 下的参考截图未跟踪，可选提交）。
+- **新增提交（8 个）**：
+  1. `55fb706 docs: 画布+Admin 交接文档`
+  2. `9326499 feat(admin-ui): 管理台侧边菜单+顶栏布局（shadcn）`
+  3. `521e3c1 fix(backend): 补提 V26 RBAC 权限迁移脚本`
+  4. `c0501af docs(research): 画布内容对齐 + Admin 重构双线调研基线`
+  5. `3be88f3 feat(web): Admin 管理台前端 + 画布资产库接通真实 API`
+  6. `281ef3f fix(auth): 登录响应返回真实角色（修 admin 台不可达）`
+  7. `beb6bac feat(backend): Admin 管理台后端——RBAC + 用户列表 + 公告 CRUD + provider 解耦`
+  8. `1561e5f chore(backend): 配置收口`
+- **工作树状态**：干净（`docs/design-references/` 下的参考截图未跟踪，可选提交）。
 - `harness/` 是独立 HA 仓库（主仓 .gitignore 第 64 行 `harness/`），其内的契约/研究/任务进度**不在本仓 git 里**，走 harness 自己的版本管理。
+
+提交命令示例（若需重置）：
+```bash
+git reset --hard master/ccfb75a && git pull && git switch feature/2026-08-12-libtv-deep-alignment
+```
 
 ## 已完成（全部 build / mvn 编译 + 浏览器运行时验收）
 
@@ -38,7 +49,7 @@
 - **provider 解耦**：`VideoGenerationAdapter`/`ImageGenerationAdapter` 接 `ProviderResolver.resolve(providerId)`，**DB-first + env-fallback（零回归）**；仅切 baseUrl/apiKey（model 仍走 env）。
 - **关键 bug 修复**：`AuthCaseImpl.toUser` 原硬编码 `List.of("USER")`、忽略 `identity_user.role` → 前端 admin 门（`Set(["admin","staff"])`）**从不放行、admin 台从未能进入**。改为返回真实 role。
 
-**布局（未提交）**：sidebar（单一导航源）+ topbar（页标题 + 用户下拉：avatar/email/role badge/返回前台/登出）+ content；移动端 shadcn `Sheet` 左抽屉。用 shadcn 组件，没手搓菜单。
+**布局**：sidebar（单一导航源）+ topbar（页标题 + 用户下拉：avatar/email/role badge/返回前台/登出）+ content；移动端 shadcn `Sheet` 左抽屉。用 shadcn 组件，没手搓菜单。已作为 `9326499 feat(admin-ui)` 提交。
 
 ### 画布
 - **资产库接通真实 API**：`web/lib/zhiying/library-asset-api.ts` 调 `/api/v1/projects/{id}/assets`，typed-ID 约定 `character_/scene_/ref_/frame_` + `ast_<uuid>`；runtime hook 异步拉取（空库兜底）；删了 `asset-fixtures.ts`。
