@@ -4,11 +4,14 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Boxes,
   CreditCard,
   LayoutDashboard,
   LoaderCircle,
+  Megaphone,
   Server,
   Settings,
+  Shield,
   Users,
 } from "lucide-react";
 
@@ -19,8 +22,11 @@ const ADMIN_ROLES = new Set(["admin", "staff"]);
 const NAV_ITEMS = [
   { href: "/admin", label: "概览", icon: LayoutDashboard },
   { href: "/admin/providers", label: "Provider", icon: Server },
+  { href: "/admin/models", label: "可用模型", icon: Boxes },
   { href: "/admin/plans", label: "订阅套餐", icon: CreditCard },
+  { href: "/admin/permissions", label: "权限", icon: Shield },
   { href: "/admin/users", label: "用户积分", icon: Users },
+  { href: "/admin/announcements", label: "公告", icon: Megaphone },
 ] as const;
 
 export default function AdminLayout({
