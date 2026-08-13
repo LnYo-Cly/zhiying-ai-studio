@@ -5,15 +5,22 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Boxes,
+  ChevronLeft,
+  ChevronRight,
   CreditCard,
   LayoutDashboard,
   LoaderCircle,
   LogOut,
   Megaphone,
   Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  ScrollText,
   Server,
+  Settings2,
   Shield,
   Users,
+  Wallet,
 } from "lucide-react";
 
 import { ensureSession, logout, type AuthUser } from "@/lib/auth/auth-client";
@@ -36,41 +43,94 @@ import {
 } from "@/components/ui/sheet";
 
 const ADMIN_ROLES = new Set(["admin", "staff"]);
+const COLLAPSE_KEY = "zhiying.admin.sidebar.collapsed";
 
 const NAV_ITEMS = [
   { href: "/admin", label: "概览", icon: LayoutDashboard },
+  { href: "/admin/users", label: "用户", icon: Users },
   { href: "/admin/providers", label: "Provider", icon: Server },
   { href: "/admin/models", label: "可用模型", icon: Boxes },
   { href: "/admin/plans", label: "订阅套餐", icon: CreditCard },
-  { href: "/admin/permissions", label: "权限", icon: Shield },
-  { href: "/admin/users", label: "用户积分", icon: Users },
+  { href: "/admin/recharge", label: "充值/订单", icon: Wallet },
   { href: "/admin/announcements", label: "公告", icon: Megaphone },
+  { href: "/admin/permissions", label: "权限", icon: Shield },
+  { href: "/admin/logs", label: "审计日志", icon: ScrollText },
+  { href: "/admin/config", label: "功能开关", icon: Settings2 },
 ] as const;
 
+const NAV_LABELS: Record<string, string> = Object.fromEntries(
+  NAV_ITEMS.map((item) => [item.href, item.label]),
+);
+
 function usePageTitle(pathname: string) {
-  const exact = NAV_ITEMS.find((i) => i.href === pathname);
-  if (exact) return exact.label;
-  const prefix = NAV_ITEMS.filter((i) => i.href !== "/admin").find((i) => pathname.startsWith(i.href + "/") || pathname === i.href);
+  if (NAV_LABELS[pathname]) return NAV_LABELS[pathname];
+  const prefix = NAV_ITEMS.filter((i) => i.href !== "/admin").find(
+    (i) => pathname === i.href || pathname.startsWith(`${i.href}/`),
+  );
   return prefix?.label ?? "管理台";
 }
 
-function NavList({ pathname, onNavigate }: { pathname: string; onNavigate?: () => void }) {
+function Breadcrumb({ pathname }: { pathname: string }) {
+  const segments = pathname.split("/").filter(Boolean);
+  if (segments.length <= 1) return null;
+  let acc = "";
+  return (
+    <nav aria-label="breadcrumb" className="hidden items-center gap-1 text-[11px] text-muted-foreground sm:flex">
+      {segments.map((segment, index) => {
+        acc += `/${segment}`;
+        const isLast = index === segments.length - 1;
+        const href = acc;
+        const label =
+          NAV_LABELS[href] ??
+          (segment === "admin" ? "管理台" : segment.replace(/[-_]/g, " "));
+        return (
+          <span key={href} className="flex items-center gap-1">
+            {index > 0 ? <ChevronRight className="size-3 opacity-60" /> : null}
+            {isLast ? (
+              <span className="font-bold text-foreground">{label}</span>
+            ) : (
+              <Link href={href} className="transition hover:text-foreground">
+                {label}
+              </Link>
+            )}
+          </span>
+        );
+      })}
+    </nav>
+  );
+}
+
+function NavList({
+  pathname,
+  onNavigate,
+  collapsed,
+}: {
+  pathname: string;
+  onNavigate?: () => void;
+  collapsed?: boolean;
+}) {
   return (
     <nav className="flex-1 space-y-1 p-2">
       {NAV_ITEMS.map((item) => {
-        const active = pathname === item.href;
+        const active =
+          item.href === "/admin"
+            ? pathname === "/admin"
+            : pathname === item.href || pathname.startsWith(`${item.href}/`);
         const Icon = item.icon;
         return (
           <Link
             key={item.href}
             href={item.href}
+            title={collapsed ? item.label : undefined}
             onClick={onNavigate}
             className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-bold transition ${
-              active ? "bg-[#25272b] text-white" : "text-[#858a93] hover:bg-[#202225] hover:text-[#c7cad0]"
-            }`}
+              active
+                ? "bg-accent text-foreground"
+                : "text-muted-foreground hover:bg-card hover:text-foreground"
+            } ${collapsed ? "justify-center px-2" : ""}`}
           >
-            <Icon className="size-3.5" />
-            {item.label}
+            <Icon className="size-3.5 shrink-0" />
+            {!collapsed ? <span className="truncate">{item.label}</span> : null}
           </Link>
         );
       })}
@@ -83,21 +143,52 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [ready, setReady] = useState(false);
   const [account, setAccount] = useState<AuthUser | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const pageTitle = usePageTitle(pathname);
 
+  useEffect(() => {
+    try {
+      setCollapsed(window.localStorage.getItem(COLLAPSE_KEY) === "1");
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(COLLAPSE_KEY, collapsed ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [collapsed]);
+
+  // ponytail: validate once on mount; admin-internal navigations don't need re-validation
   useEffect(() => {
     let cancelled = false;
     ensureSession()
       .then((user) => {
         if (cancelled) return;
-        if (!user) { router.replace(`/login?returnTo=${encodeURIComponent(pathname || "/admin")}`); return; }
-        if (!user.roles.some((r) => ADMIN_ROLES.has(r))) { router.replace("/"); return; }
+        if (!user) {
+          router.replace(`/login?returnTo=${encodeURIComponent(pathname || "/admin")}`);
+          return;
+        }
+        if (!user.roles.some((r) => ADMIN_ROLES.has(r))) {
+          router.replace("/");
+          return;
+        }
         setAccount(user);
         setReady(true);
       })
-      .catch(() => { if (!cancelled) router.replace(`/login?returnTo=${encodeURIComponent(pathname || "/admin")}`); });
-    return () => { cancelled = true; };
-  }, [pathname, router]);
+      .catch(() => {
+        if (!cancelled) {
+          router.replace(`/login?returnTo=${encodeURIComponent(pathname || "/admin")}`);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleLogout() {
     await logout();
@@ -106,8 +197,8 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   if (!ready || !account) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#18191b] text-[#f1f1f2]">
-        <div className="inline-flex items-center gap-2 text-sm font-bold text-[#858a93]">
+      <main className="dark grid min-h-dvh place-items-center bg-background text-foreground">
+        <div className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground">
           <LoaderCircle className="size-4 animate-spin" />
           正在验证管理权限…
         </div>
@@ -119,63 +210,108 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const initial = (account.displayName || account.email || "?").slice(0, 1).toUpperCase();
 
   return (
-    <div className="flex min-h-screen bg-[#18191b] text-[#f1f1f2]">
-      {/* Desktop sidebar — single source of navigation */}
-      <aside className="sticky top-0 hidden h-screen w-56 shrink-0 flex-col border-r border-[#2a2c30] lg:flex">
-        <div className="flex h-14 items-center gap-2 border-b border-[#2a2c30] px-4">
-          <span className="grid size-7 place-items-center rounded-md bg-[#f1f1f2] text-[#18191b] text-xs font-black">管</span>
-          <span className="text-sm font-black">知影管理台</span>
+    <div className="dark flex min-h-dvh bg-background text-foreground">
+      <aside
+        className={`sticky top-0 hidden h-screen flex-col border-r border-border bg-background transition-[width] duration-200 lg:flex ${
+          collapsed ? "w-14" : "w-56"
+        }`}
+      >
+        <div className={`flex h-14 items-center gap-2 border-b border-border ${collapsed ? "justify-center px-2" : "px-4"}`}>
+          <span className="grid size-7 shrink-0 place-items-center rounded-md bg-foreground text-xs font-black text-background">
+            管
+          </span>
+          {!collapsed ? <span className="truncate text-sm font-black">知影管理台</span> : null}
         </div>
-        <NavList pathname={pathname} />
-        <div className="border-t border-[#2a2c30] p-2">
-          <Link href="/" className="flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-bold text-[#858a93] transition hover:bg-[#202225] hover:text-[#c7cad0]">
-            <span>←</span> 返回前台
+        <NavList pathname={pathname} collapsed={collapsed} />
+        <div className="space-y-1 border-t border-border p-2">
+          <button
+            type="button"
+            onClick={() => setCollapsed((v) => !v)}
+            className={`flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-xs font-bold text-muted-foreground transition hover:bg-card hover:text-foreground ${
+              collapsed ? "justify-center px-2" : ""
+            }`}
+            aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
+          >
+            {collapsed ? <PanelLeftOpen className="size-3.5" /> : <PanelLeftClose className="size-3.5" />}
+            {!collapsed ? "折叠侧栏" : null}
+          </button>
+          <Link
+            href="/"
+            className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-bold text-muted-foreground transition hover:bg-card hover:text-foreground ${
+              collapsed ? "justify-center px-2" : ""
+            }`}
+            title={collapsed ? "返回前台" : undefined}
+          >
+            <ChevronLeft className="size-3.5" />
+            {!collapsed ? "返回前台" : null}
           </Link>
         </div>
       </aside>
 
-      {/* Content column: topbar + main */}
       <div className="flex w-full min-w-0 flex-col">
-        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[#2a2c30] bg-[#18191b]/95 px-4 backdrop-blur">
-          {/* Mobile drawer trigger */}
-          <Sheet>
-            <SheetTrigger render={<button type="button" className="grid size-8 place-items-center rounded-md text-[#858a93] transition hover:bg-[#202225] hover:text-white lg:hidden" aria-label="打开导航" />}>
+        <header className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-border bg-background/95 px-4 backdrop-blur">
+          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+            <SheetTrigger
+              render={
+                <button
+                  type="button"
+                  className="grid size-8 place-items-center rounded-md text-muted-foreground transition hover:bg-card hover:text-foreground lg:hidden"
+                  aria-label="打开导航"
+                />
+              }
+            >
               <Menu className="size-4" />
             </SheetTrigger>
-            <SheetContent side="left" className="flex w-64 flex-col border-[#2a2c30] bg-[#18191b] p-0 text-[#f1f1f2]">
-              <SheetHeader className="flex h-14 flex-row items-center gap-2 border-b border-[#2a2c30] px-4">
-                <span className="grid size-7 place-items-center rounded-md bg-[#f1f1f2] text-[#18191b] text-xs font-black">管</span>
-                <SheetTitle className="text-sm font-black text-[#f1f1f2]">知影管理台</SheetTitle>
+            <SheetContent side="left" className="flex w-64 flex-col border-border bg-background p-0 text-foreground">
+              <SheetHeader className="flex h-14 flex-row items-center gap-2 border-b border-border px-4">
+                <span className="grid size-7 place-items-center rounded-md bg-foreground text-xs font-black text-background">
+                  管
+                </span>
+                <SheetTitle className="text-sm font-black text-foreground">知影管理台</SheetTitle>
               </SheetHeader>
-              <NavList pathname={pathname} />
+              <NavList pathname={pathname} onNavigate={() => setMobileOpen(false)} />
             </SheetContent>
           </Sheet>
 
-          {/* Page title (context: where am I) */}
-          <h1 className="truncate text-sm font-black tracking-[-0.02em] text-[#f1f1f2]">{pageTitle}</h1>
-
-          {/* User identity + actions (right) */}
-          <div className="ml-auto flex items-center gap-2">
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<button type="button" className="flex items-center gap-2 rounded-md py-1 pl-1 pr-2 transition hover:bg-[#202225]" aria-label="账户菜单" />}>
-                <Avatar className="size-7">
-                  <AvatarFallback className="bg-[#25272b] text-[10px] font-black text-[#c7cad0]">{initial}</AvatarFallback>
-                </Avatar>
-                <span className="hidden max-w-[160px] truncate text-xs font-bold text-[#c7cad0] sm:block">{account.email}</span>
-                <Badge variant="outline" className="border-[#3a3d44] text-[10px] text-[#9ca0a8]">{role}</Badge>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 border-[#2a2c30] bg-[#1c1e21] text-[#e0e1e4]">
-                <DropdownMenuLabel className="truncate text-xs text-[#9ca0a8]">{account.email}</DropdownMenuLabel>
-                <DropdownMenuSeparator className="bg-[#2a2c30]" />
-                <DropdownMenuItem render={<Link href="/" />} className="cursor-pointer text-xs focus:bg-[#25272b]">
-                  <LogOut className="mr-2 size-3.5 rotate-180" /> 返回前台
-                </DropdownMenuItem>
-                <DropdownMenuItem className="cursor-pointer text-xs text-[#e8a09a] focus:bg-[#2a1512]" onClick={handleLogout}>
-                  <LogOut className="mr-2 size-3.5" /> 登出
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-sm font-black tracking-[-0.02em] text-foreground">{pageTitle}</h1>
+            <Breadcrumb pathname={pathname} />
           </div>
+
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              render={
+                <button
+                  type="button"
+                  className="flex items-center gap-2 rounded-md py-1 pl-1 pr-2 transition hover:bg-card"
+                  aria-label="账户菜单"
+                />
+              }
+            >
+              <Avatar className="size-7">
+                <AvatarFallback className="bg-muted text-[10px] font-black text-foreground">
+                  {initial}
+                </AvatarFallback>
+              </Avatar>
+              <span className="hidden max-w-[160px] truncate text-xs font-bold text-foreground sm:block">
+                {account.email}
+              </span>
+              <Badge variant="outline" className="border-input text-[10px] text-muted-foreground">
+                {role}
+              </Badge>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel className="truncate text-xs text-muted-foreground">{account.email}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                className="cursor-pointer text-xs"
+                onClick={handleLogout}
+              >
+                <LogOut className="mr-2 size-3.5" /> 登出
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </header>
 
         <main className="flex-1 overflow-auto">{children}</main>

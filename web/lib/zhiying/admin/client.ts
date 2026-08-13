@@ -1,6 +1,8 @@
 import { api } from "@/lib/auth/auth-client";
 import type { PlanRow } from "@/lib/zhiying/billing/types";
 
+export type { PlanRow };
+
 /** Provider 行 —— GET /api/v1/admin/providers */
 export type ProviderRow = {
   id: string;
@@ -237,4 +239,81 @@ export function deleteAnnouncement(id: string) {
     `/api/v1/admin/announcements/${encodeURIComponent(id)}`,
     { method: "DELETE" },
   );
+}
+
+/* ── 支付订单（Admin）── */
+export type OrderRow = {
+  id: string;
+  userId: string;
+  amountCents: number;
+  credits: number;
+  planId?: string;
+  status: string;
+  gateway: string;
+  gatewayOrderId: string;
+  gatewayPayUrl?: string;
+  gatewayCallbackData?: string;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string;
+};
+
+export function listOrders(page = 1, size = 20) {
+  return api<OrderRow[]>(
+    `/api/v1/admin/orders?page=${encodeURIComponent(page)}&size=${encodeURIComponent(size)}`,
+  );
+}
+
+/* ── 审计日志（operations_audit_log）── */
+export type AuditLogRow = {
+  id: string;
+  actorUserId: string | null;
+  action: string;
+  target: string;
+  result: string;
+  requestId: string | null;
+  metadata: string | null;
+  createdAt: string;
+};
+
+export type AuditLogPage = {
+  items: AuditLogRow[];
+  total: number;
+  page: number;
+  size: number;
+};
+
+export function listAuditLogs(params: {
+  q?: string;
+  actionPrefix?: string;
+  page?: number;
+  size?: number;
+  days?: number;
+}) {
+  const query = new URLSearchParams();
+  if (params.q?.trim()) query.set("q", params.q.trim());
+  if (params.actionPrefix?.trim()) query.set("actionPrefix", params.actionPrefix.trim());
+  if (params.page) query.set("page", String(params.page));
+  if (params.size) query.set("size", String(params.size));
+  if (params.days) query.set("days", String(params.days));
+  const qs = query.toString();
+  return api<AuditLogPage>(`/api/v1/admin/audit-logs${qs ? `?${qs}` : ""}`);
+}
+
+/* ── Feature flags（operations_feature_flag）── */
+export type FeatureFlagRow = {
+  key: string;
+  enabled: boolean;
+  hasDbOverride: boolean;
+  envDefault: boolean;
+  updatedBy: string | null;
+  updatedAt: string | null;
+};
+
+export function listFeatureFlags() {
+  return api<FeatureFlagRow[]>("/api/v1/admin/feature-flags");
+}
+
+export function saveFeatureFlag(body: { key: string; enabled: boolean }) {
+  return api<FeatureFlagRow>("/api/v1/admin/feature-flags", { method: "POST", body });
 }
