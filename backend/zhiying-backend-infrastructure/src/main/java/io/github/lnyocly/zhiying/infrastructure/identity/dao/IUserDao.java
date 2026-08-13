@@ -34,6 +34,13 @@ public interface IUserDao {
     @Select("select id from identity_user where status = 'active'")
     List<String> listActiveIds();
 
+    @Select("""
+            select id, email, email_normalized, display_name, status, role, created_at, updated_at
+            from identity_user
+            order by created_at desc
+            """)
+    List<UserEntity> findAll();
+
     @Insert("""
             insert into identity_user (id, email, email_normalized, display_name, status, created_at, updated_at)
             values (#{id}, #{email}, #{emailNormalized}, #{displayName}, #{status}, #{createdAt}, #{updatedAt})

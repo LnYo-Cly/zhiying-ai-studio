@@ -21,6 +21,8 @@ import io.github.lnyocly.zhiying.api.billing.dto.ProviderResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SavePlanRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SaveProviderRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.UserCreditsResponseDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.UserSummaryResponseDTO;
+import io.github.lnyocly.zhiying.cases.identity.IIdentityAdminCase;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -40,25 +42,36 @@ public class AdminController {
     private final ICreditCase creditService;
     private final IAgentSkillCatalogCase skillService;
     private final IModelCatalogAdminCase modelCatalogService;
+    private final IIdentityAdminCase identityAdminService;
 
     @Autowired
     public AdminController(IProviderCase providerService,
                            ISubscriptionCase subscriptionService,
                            ICreditCase creditService,
                            IAgentSkillCatalogCase skillService,
-                           IModelCatalogAdminCase modelCatalogService) {
+                           IModelCatalogAdminCase modelCatalogService,
+                           IIdentityAdminCase identityAdminService) {
         this.providerService = providerService;
         this.subscriptionService = subscriptionService;
         this.creditService = creditService;
         this.skillService = skillService;
         this.modelCatalogService = modelCatalogService;
+        this.identityAdminService = identityAdminService;
     }
 
     /** Compatibility constructor for existing unit tests and small host integrations. */
     public AdminController(IProviderCase providerService,
                            ISubscriptionCase subscriptionService,
                            ICreditCase creditService) {
-        this(providerService, subscriptionService, creditService, null, null);
+        this(providerService, subscriptionService, creditService, null, null, null);
+    }
+
+    // ---- users ----
+
+    @GetMapping("/users")
+    public List<UserSummaryResponseDTO> listUsers(@RequestParam(required = false) String q) {
+        requireIdentityAdminService();
+        return identityAdminService.listUsers(q);
     }
 
     // ---- providers ----
@@ -195,5 +208,9 @@ public class AdminController {
 
     private void requireModelCatalogService() {
         if (modelCatalogService == null) throw new IllegalStateException("Model catalog is unavailable");
+    }
+
+    private void requireIdentityAdminService() {
+        if (identityAdminService == null) throw new IllegalStateException("Identity admin service is unavailable");
     }
 }

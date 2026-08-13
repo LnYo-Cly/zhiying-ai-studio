@@ -250,6 +250,11 @@ class AuthServiceTest {
         }
 
         @Override
+        public java.util.List<UserEntity> findAll() {
+            return new java.util.ArrayList<>(byId.values());
+        }
+
+        @Override
         public int updateStatus(String id, String status, Instant updatedAt) {
             UserEntity user = byId.get(id);
             user.setStatus(status);

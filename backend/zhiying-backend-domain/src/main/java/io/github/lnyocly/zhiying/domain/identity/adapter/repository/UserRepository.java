@@ -9,6 +9,7 @@ public interface UserRepository {
     UserEntity findByEmailNormalized(String emailNormalized);
     String findRoleById(String id);
     List<String> listActiveIds();
+    List<UserEntity> findAll();
     int insert(UserEntity user);
     int updateStatus(String id, String status, Instant updatedAt);
 }
