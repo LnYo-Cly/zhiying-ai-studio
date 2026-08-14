@@ -63,7 +63,7 @@ function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
 // 画布项目没有封面资产，卡片只承载识别信息：名称 + 状态 + 精确到秒的更新时间。
 function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (project: RecentProject) => void }) {
   return (
-    <button type="button" onClick={() => onOpen(project)} className="group flex size-full min-h-[124px] flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#171b17] p-4 text-left transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-white/15 hover:bg-[#1c201c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70">
+    <button type="button" onClick={() => onOpen(project)} className="group flex size-full min-h-[124px] flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#1b1b1b] p-4 text-left transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-white/15 hover:bg-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70">
       <div className="flex min-w-0 items-center justify-between gap-2">
         <span className="truncate text-sm font-semibold text-white/90" title={project.name}>{project.name}</span>
         <Badge variant="secondary" className="shrink-0">{statusLabel(project.status)}</Badge>
