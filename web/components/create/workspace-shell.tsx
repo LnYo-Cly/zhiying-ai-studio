@@ -1,11 +1,26 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { ReactNode } from "react";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { CanvasHeader } from "./canvas/canvas-header";
 
 export type WorkspaceView = "workflow" | "storyboard" | "worldbook";
+
+// 画布桌面布局断点（侧栏/Agent 面板仅在桌面以可拖拽面板呈现）。
+function useDesktop() {
+  const [isDesktop, setIsDesktop] = useState(false);
+  useEffect(() => {
+    const mql = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => setIsDesktop(mql.matches);
+    onChange();
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }, []);
+  return isDesktop;
+}
 
 export function WorkspaceShell({
   view,
@@ -46,10 +61,10 @@ export function WorkspaceShell({
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
 }) {
-  const canvasInset = `top-[72px] bottom-0 ${leftOpen ? "lg:left-[clamp(248px,22vw,320px)]" : "lg:left-0"} ${agentOpen ? "lg:right-[clamp(336px,25vw,420px)]" : "lg:right-0"}`;
+  const isDesktop = useDesktop();
 
   return (
-    <div className="relative size-full overflow-hidden border border-[#2a2c30] bg-[#111214] text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
+    <div className="flex size-full flex-col overflow-hidden border border-[#2a2c30] bg-[#111214] text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
       <CanvasHeader
         view={view}
         onViewChange={onViewChange}
@@ -65,17 +80,27 @@ export function WorkspaceShell({
         onExportWorkflow={onExportWorkflow}
         onClearCanvas={onClearCanvas}
       />
-      <div className={`absolute inset-0 transition-[left,right] duration-200 ${canvasInset}`}>
-        {canvas}
-      </div>
-
-      <aside className={`absolute bottom-0 left-0 top-[72px] z-40 hidden w-[clamp(248px,22vw,320px)] flex-col border-r border-[#2a2c30] bg-[#18191b] lg:flex ${leftOpen ? "" : "lg:hidden"}`} aria-label="画布和资产">
-        <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
-      </aside>
-
-      <aside className={`absolute bottom-0 right-0 top-[72px] z-40 hidden w-[clamp(336px,25vw,420px)] border-l border-[#2a2c30] bg-[#18191b] lg:block ${agentOpen ? "" : "lg:hidden"}`} aria-label="工作区 Agent">
-        {agentPanel}
-      </aside>
+      <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
+        {isDesktop && leftOpen ? (
+          <>
+            <ResizablePanel id="left-assets" defaultSize={20} minSize={14} maxSize={30} className="min-w-0 overflow-hidden border-r border-[#2a2c30] bg-[#18191b]" aria-label="画布和资产">
+              {leftPanel}
+            </ResizablePanel>
+            <ResizableHandle className="bg-[#2a2c30]" />
+          </>
+        ) : null}
+        <ResizablePanel id="canvas" minSize={30} className="relative min-w-0 overflow-hidden">
+          {canvas}
+        </ResizablePanel>
+        {isDesktop && agentOpen ? (
+          <>
+            <ResizableHandle className="bg-[#2a2c30]" />
+            <ResizablePanel id="agent" defaultSize={24} minSize={18} maxSize={38} className="min-w-0 overflow-hidden border-l border-[#2a2c30] bg-[#18191b]" aria-label="工作区 Agent">
+              {agentPanel}
+            </ResizablePanel>
+          </>
+        ) : null}
+      </ResizablePanelGroup>
 
       {mobileLeftOpen ? (
         <Sheet open onOpenChange={(open) => { if (!open) onToggleMobileLeft(); }}>

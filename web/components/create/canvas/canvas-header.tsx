@@ -77,7 +77,7 @@ export function CanvasHeader({
   };
 
   return (
-    <header className="dark absolute inset-x-0 top-0 z-[80] h-[72px] border-b border-[#292b2f] bg-[#141414]/96 text-[#f2f2f3] shadow-[0_8px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl">
+    <header className="dark relative z-[80] h-[72px] shrink-0 border-b border-[#292b2f] bg-[#141414]/96 text-[#f2f2f3] shadow-[0_8px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl">
       <div className="flex h-full items-center justify-between gap-3 px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <StudioBrand compact />
