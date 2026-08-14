@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DataTable, type Column } from "../_components/data-table";
 
 type FormState = {
   id: string;
@@ -83,8 +83,6 @@ function toSaveBody(f: FormState): AnnouncementSaveBody {
 // native select/textarea share these token classes; <Input> covers text/number/datetime inputs
 const nativeFieldCls =
   "w-full rounded-lg border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
-
-const TABLE_COLUMNS = ["ID", "标题", "动作", "排序", "失效", "状态"] as const;
 
 export default function AdminAnnouncementsPage() {
   const [state, setState] = useState<PageState>({ status: "loading" });
@@ -165,6 +163,43 @@ export default function AdminAnnouncementsPage() {
     }
   }
 
+  const columns: Column<AnnouncementRow>[] = [
+    { key: "id", header: "ID", render: (r) => <span className="font-bold text-foreground">{r.id}</span> },
+    {
+      key: "label", header: "标题", render: (r) => (
+        <>
+          <div className="text-foreground">{r.label}</div>
+          <div className="mt-0.5 max-w-[280px] truncate text-[10px] text-muted-foreground">{r.body}</div>
+        </>
+      ),
+    },
+    { key: "action", header: "动作", render: (r) => <span className="text-muted-foreground">{r.actionType ? `${r.actionType} → ${r.actionRef}` : "—"}</span> },
+    { key: "sortOrder", header: "排序", render: (r) => <span className="text-muted-foreground">{r.sortOrder}</span> },
+    { key: "expiresAt", header: "失效", render: (r) => <span className="text-muted-foreground">{r.expiresAt ? r.expiresAt.slice(0, 10) : "—"}</span> },
+    {
+      key: "enabled", header: "状态", render: (r) => (
+        <Badge variant={r.enabled ? "secondary" : "outline"}>{r.enabled ? "启用" : "停用"}</Badge>
+      ),
+    },
+    {
+      key: "actions", header: "操作", align: "right", render: (r) => (
+        <div className="flex justify-end gap-1">
+          <Button variant="ghost" size="xs" onClick={() => startEdit(r)}>编辑</Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={deletingId === r.id}
+            onClick={() => handleDelete(r.id)}
+            className="hover:bg-destructive/10 hover:text-destructive"
+            aria-label={`删除公告 ${r.id}`}
+          >
+            {deletingId === r.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between gap-3">
@@ -190,7 +225,7 @@ export default function AdminAnnouncementsPage() {
           <form onSubmit={handleSubmit} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <FormField label="ID">
-                <Input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} placeholder="例如 spring-launch" className="text-xs" />
+                <Input value={form.id} onChange={(e) => setForm({ ...form, id: e.target.value })} placeholder="例如 spring-launch" disabled={!!editing} className="text-xs" />
               </FormField>
               <FormField label="标题（label）">
                 <Input value={form.label} onChange={(e) => setForm({ ...form, label: e.target.value })} placeholder="例如 新功能上线" className="text-xs" />
@@ -241,88 +276,21 @@ export default function AdminAnnouncementsPage() {
       </Dialog>
 
       <div className="mt-5">
-        {state.status === "loading" ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {TABLE_COLUMNS.map((c) => (
-                    <th key={c} className="px-3 py-2 font-bold">{c}</th>
-                  ))}
-                  <th className="px-3 py-2 text-right font-bold">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <tr key={i} className="bg-background">
-                    <td className="px-3 py-2.5"><Skeleton className="h-3.5 w-20" /></td>
-                    <td className="px-3 py-2.5"><Skeleton className="h-3.5 w-32" /></td>
-                    <td className="px-3 py-2.5"><Skeleton className="h-3.5 w-16" /></td>
-                    <td className="px-3 py-2.5"><Skeleton className="h-3.5 w-8" /></td>
-                    <td className="px-3 py-2.5"><Skeleton className="h-3.5 w-16" /></td>
-                    <td className="px-3 py-2.5"><Skeleton className="h-4 w-12 rounded-full" /></td>
-                    <td className="px-3 py-2.5"><div className="flex justify-end"><Skeleton className="h-5 w-16" /></div></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : state.status === "error" ? (
-          <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />{state.message}
-            <Button variant="outline" size="xs" className="ml-auto shrink-0" onClick={load}>重试</Button>
-          </div>
-        ) : state.rows.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card py-12 text-center">
-            <Megaphone className="mx-auto size-6 text-muted-foreground" />
-            <p className="mt-2 text-xs text-muted-foreground">暂无公告，点击右上角新增。</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {TABLE_COLUMNS.map((c) => (
-                    <th key={c} className="px-3 py-2 font-bold">{c}</th>
-                  ))}
-                  <th className="px-3 py-2 text-right font-bold">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {state.rows.map((r) => (
-                  <tr key={r.id} className="bg-background">
-                    <td className="px-3 py-2.5 font-bold text-foreground">{r.id}</td>
-                    <td className="px-3 py-2.5">
-                      <div className="text-foreground">{r.label}</div>
-                      <div className="mt-0.5 max-w-[280px] truncate text-[10px] text-muted-foreground">{r.body}</div>
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{r.actionType ? `${r.actionType} → ${r.actionRef}` : "—"}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{r.sortOrder}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{r.expiresAt ? r.expiresAt.slice(0, 10) : "—"}</td>
-                    <td className="px-3 py-2.5">
-                      <Badge variant={r.enabled ? "secondary" : "outline"}>{r.enabled ? "启用" : "停用"}</Badge>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="xs" onClick={() => startEdit(r)}>编辑</Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          disabled={deletingId === r.id}
-                          onClick={() => handleDelete(r.id)}
-                          className="hover:bg-destructive/10 hover:text-destructive"
-                          aria-label={`删除公告 ${r.id}`}
-                        >
-                          {deletingId === r.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          columns={columns}
+          rows={state.status === "ok" ? state.rows : []}
+          rowKey={(r) => r.id}
+          loading={state.status === "loading"}
+          empty={
+            <div className="py-12 text-center">
+              <Megaphone className="mx-auto size-6 text-muted-foreground" />
+              <p className="mt-2 text-xs text-muted-foreground">暂无公告，点击右上角新增。</p>
+            </div>
+          }
+          error={state.status === "error" ? { message: state.message } : null}
+          onRetry={load}
+          pageSize={20}
+        />
       </div>
     </div>
   );

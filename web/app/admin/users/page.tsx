@@ -20,7 +20,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+
+import { DataTable, type Column } from "../_components/data-table";
 
 import {
   assignSubscription,
@@ -44,8 +45,6 @@ const ROLE_VARIANT: Record<string, "secondary" | "outline"> = {
   staff: "outline",
   user: "outline",
 };
-
-const LIST_HEADS = ["邮箱", "用户 ID", "角色", "状态", "注册时间", "操作"];
 
 // ponytail: status is a free-form server string; map known shapes to monochrome badge variants.
 function statusVariant(status: string): "secondary" | "outline" | "destructive" {
@@ -188,6 +187,43 @@ export default function AdminUsersPage() {
 
   const firstLoad = users == null && searching;
 
+  // ponytail: DataTable owns chrome/skeleton/empty/pager; columns preserve the prior cell content.
+  const columns: Column<UserSummaryRow>[] = [
+    { key: "email", header: "邮箱", render: (u) => <span className="text-foreground">{u.email}</span> },
+    {
+      key: "id",
+      header: "用户 ID",
+      render: (u) => <span className="font-mono text-[10px] text-muted-foreground">{u.id}</span>,
+    },
+    {
+      key: "role",
+      header: "角色",
+      render: (u) => <Badge variant={ROLE_VARIANT[u.role] ?? "outline"}>{u.role}</Badge>,
+    },
+    {
+      key: "status",
+      header: "状态",
+      render: (u) => <Badge variant={statusVariant(u.status)}>{u.status}</Badge>,
+    },
+    {
+      key: "createdAt",
+      header: "注册时间",
+      render: (u) => (
+        <span className="text-muted-foreground">{u.createdAt ? u.createdAt.slice(0, 10) : "—"}</span>
+      ),
+    },
+    {
+      key: "actions",
+      header: "操作",
+      align: "right",
+      render: (u) => (
+        <Button variant="ghost" size="sm" onClick={() => loadUser(u.id)}>
+          管理
+        </Button>
+      ),
+    },
+  ];
+
   return (
     <div className="p-6">
       <p className="mt-1 text-xs text-muted-foreground">
@@ -224,94 +260,30 @@ export default function AdminUsersPage() {
       ) : null}
 
       <div className="mt-4">
-        {firstLoad ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {LIST_HEADS.map((h, i) => (
-                    <th key={h} className={`px-3 py-2 font-bold ${i === LIST_HEADS.length - 1 ? "text-right" : ""}`}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {Array.from({ length: 5 }).map((_, r) => (
-                  <tr key={r}>
-                    {LIST_HEADS.map((h, c) => (
-                      <td key={h} className="px-3 py-2.5">
-                        <Skeleton className={c === LIST_HEADS.length - 1 ? "ml-auto h-3.5 w-12" : "h-3.5 w-full"} />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : users == null && listError ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-10 text-center">
-            <AlertCircle className="size-5 text-muted-foreground" />
-            <p className="text-xs text-muted-foreground">{listError}</p>
-            <Button variant="outline" size="sm" onClick={() => loadList(activeQuery)}>
-              <RotateCw className="size-3.5" />
-              重试
-            </Button>
-          </div>
-        ) : users != null && users.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card px-3.5 py-12 text-center">
-            <Users className="size-6 text-muted-foreground" />
-            {activeQuery ? (
-              <>
-                <p className="text-xs text-muted-foreground">无匹配结果</p>
-                <Button variant="outline" size="sm" onClick={clearFilter}>
-                  清除筛选
-                </Button>
-              </>
-            ) : (
-              <p className="text-xs text-muted-foreground">暂无用户。</p>
-            )}
-          </div>
-        ) : users != null ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {LIST_HEADS.map((h, i) => (
-                    <th key={h} className={`px-3 py-2 font-bold ${i === LIST_HEADS.length - 1 ? "text-right" : ""}`}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-foreground">
-                {users.map((u) => {
-                  const active = loadState.status === "ok" && loadState.data.userId === u.id;
-                  return (
-                    <tr key={u.id} className={`hover:bg-muted ${active ? "ring-1 ring-inset ring-border" : ""}`}>
-                      <td className="px-3 py-2.5 text-foreground">{u.email}</td>
-                      <td className="px-3 py-2.5 font-mono text-[10px] text-muted-foreground">{u.id}</td>
-                      <td className="px-3 py-2.5">
-                        <Badge variant={ROLE_VARIANT[u.role] ?? "outline"}>{u.role}</Badge>
-                      </td>
-                      <td className="px-3 py-2.5">
-                        <Badge variant={statusVariant(u.status)}>{u.status}</Badge>
-                      </td>
-                      <td className="px-3 py-2.5 text-muted-foreground">
-                        {u.createdAt ? u.createdAt.slice(0, 10) : "—"}
-                      </td>
-                      <td className="px-3 py-2.5 text-right">
-                        <Button variant="ghost" size="sm" onClick={() => loadUser(u.id)}>
-                          管理
-                        </Button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        ) : null}
+        <DataTable
+          columns={columns}
+          rows={users ?? []}
+          rowKey={(u) => u.id}
+          loading={firstLoad}
+          empty={
+            <div className="flex flex-col items-center gap-3 text-center">
+              <Users className="size-6 text-muted-foreground" />
+              {activeQuery ? (
+                <>
+                  <p className="text-xs text-muted-foreground">无匹配结果</p>
+                  <Button variant="outline" size="sm" onClick={clearFilter}>
+                    清除筛选
+                  </Button>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">暂无用户。</p>
+              )}
+            </div>
+          }
+          error={users == null && listError ? { message: listError } : null}
+          onRetry={() => loadList(activeQuery)}
+          pageSize={20}
+        />
       </div>
 
       {actionSuccess ? (

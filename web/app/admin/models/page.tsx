@@ -5,8 +5,8 @@ import { AlertCircle, Boxes, LoaderCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { listModels, saveModel, type ModelRow, type ModelSaveBody } from "@/lib/zhiying/admin/client";
+import { DataTable, type Column } from "../_components/data-table";
 
 const MODALITY_LABEL: Record<string, string> = {
   text: "文本",
@@ -14,8 +14,6 @@ const MODALITY_LABEL: Record<string, string> = {
   video: "视频",
   audio: "音频",
 };
-
-const COLUMNS = ["ID", "名称", "模态", "Provider", "协议", "积分", "最低等级", "能力", "状态"] as const;
 
 type PageState =
   | { status: "loading" }
@@ -71,6 +69,65 @@ export default function AdminModelsPage() {
     }
   }
 
+  const columns: Column<ModelRow>[] = [
+    { key: "id", header: "ID", render: (m) => <span className="font-bold text-foreground">{m.id}</span> },
+    { key: "name", header: "名称", render: (m) => m.displayName },
+    {
+      key: "modality",
+      header: "模态",
+      render: (m) => <span className="text-muted-foreground">{MODALITY_LABEL[m.modality] ?? m.modality}</span>,
+    },
+    {
+      key: "provider",
+      header: "Provider",
+      render: (m) => <span className="text-muted-foreground">{m.providerInstanceId || "—"}</span>,
+    },
+    {
+      key: "protocol",
+      header: "协议",
+      render: (m) => <span className="text-muted-foreground">{m.protocol || "—"}</span>,
+    },
+    { key: "credit", header: "积分", render: (m) => <span className="text-muted-foreground">{m.creditCost}</span> },
+    {
+      key: "tier",
+      header: "最低等级",
+      render: (m) => <span className="text-muted-foreground">{m.minModelTier || "—"}</span>,
+    },
+    {
+      key: "ability",
+      header: "能力",
+      render: (m) => (
+        <div className="flex flex-wrap gap-1">
+          {m.supportsVision ? <Badge variant="secondary">视觉</Badge> : null}
+          {m.supportsTools ? <Badge variant="secondary">工具</Badge> : null}
+          {!m.supportsVision && !m.supportsTools ? (
+            <span className="text-muted-foreground">—</span>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: "status",
+      header: "状态",
+      align: "right",
+      render: (m) => (
+        <Button
+          type="button"
+          variant={m.enabled ? "secondary" : "outline"}
+          size="xs"
+          onClick={() => toggleEnabled(m)}
+          disabled={togglingId === m.id}
+          title={m.enabled ? "点击停用" : "点击启用"}
+        >
+          {togglingId === m.id ? <LoaderCircle className="animate-spin" /> : null}
+          {m.enabled ? "启用" : "停用"}
+        </Button>
+      ),
+    },
+  ];
+
+  const rows = state.status === "ok" ? state.models : [];
+
   return (
     <div className="p-6">
       <div>
@@ -87,96 +144,21 @@ export default function AdminModelsPage() {
       ) : null}
 
       <div className="mt-5">
-        {state.status === "loading" ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {COLUMNS.map((c) => (
-                    <th key={c} className="px-3 py-2 font-bold">{c}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {Array.from({ length: 6 }).map((_, i) => (
-                  <tr key={i} className="bg-background">
-                    {COLUMNS.map((c) => (
-                      <td key={c} className="px-3 py-2.5">
-                        <Skeleton className="h-3 w-full max-w-[6rem]" />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : state.status === "error" ? (
-          <div className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-            <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              {state.message}
-            </div>
-            <Button variant="outline" size="xs" onClick={load}>
-              重试
-            </Button>
-          </div>
-        ) : state.models.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card py-12 text-center">
-            <Boxes className="mx-auto size-6 text-muted-foreground" />
-            <p className="mt-2 text-xs text-muted-foreground">暂无模型记录。</p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {COLUMNS.map((c) => (
-                    <th key={c} className="px-3 py-2 font-bold">{c}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {state.models.map((m) => (
-                  <tr key={m.id} className="bg-background">
-                    <td className="px-3 py-2.5 font-bold text-foreground">{m.id}</td>
-                    <td className="px-3 py-2.5 text-foreground">{m.displayName}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {MODALITY_LABEL[m.modality] ?? m.modality}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {m.providerInstanceId || "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{m.protocol || "—"}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{m.creditCost}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground">{m.minModelTier || "—"}</td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex flex-wrap gap-1">
-                        {m.supportsVision ? <Badge variant="secondary">视觉</Badge> : null}
-                        {m.supportsTools ? <Badge variant="secondary">工具</Badge> : null}
-                        {!m.supportsVision && !m.supportsTools ? (
-                          <span className="text-muted-foreground">—</span>
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Button
-                        type="button"
-                        variant={m.enabled ? "secondary" : "outline"}
-                        size="xs"
-                        onClick={() => toggleEnabled(m)}
-                        disabled={togglingId === m.id}
-                        title={m.enabled ? "点击停用" : "点击启用"}
-                      >
-                        {togglingId === m.id ? <LoaderCircle className="animate-spin" /> : null}
-                        {m.enabled ? "启用" : "停用"}
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          columns={columns}
+          rows={rows}
+          rowKey={(m) => m.id}
+          loading={state.status === "loading"}
+          empty={
+            <>
+              <Boxes className="mx-auto size-6 text-muted-foreground" />
+              <p className="mt-2">暂无模型记录。</p>
+            </>
+          }
+          error={state.status === "error" ? { message: state.message } : null}
+          onRetry={load}
+          pageSize={20}
+        />
       </div>
     </div>
   );

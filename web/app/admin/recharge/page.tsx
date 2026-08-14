@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { AlertCircle, CreditCard, LoaderCircle, Plus, Wallet } from "lucide-react";
+import { AlertCircle, LoaderCircle, Plus, Wallet } from "lucide-react";
 
 import {
   grantCredits,
@@ -21,14 +21,28 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DataTable, type Column } from "../_components/data-table";
 
 type ListState =
   | { status: "loading" }
   | { status: "error"; message: string; orders: OrderRow[] }
   | { status: "ok"; orders: OrderRow[] };
 
-const TABLE_HEAD = ["订单 ID", "用户", "金额", "积分", "套餐", "状态", "创建时间"] as const;
+// 订单状态 -> Badge 变体；未命中按 outline 兜底
+const STATUS: Record<string, "secondary" | "destructive" | "outline"> = {
+  paid: "secondary",
+  failed: "destructive",
+};
+
+const ORDER_COLUMNS: Column<OrderRow>[] = [
+  { key: "id", header: "订单 ID", render: (o) => <span className="font-mono text-[10px] text-muted-foreground">{o.id}</span> },
+  { key: "user", header: "用户", render: (o) => <span className="font-mono text-xs text-muted-foreground">{o.userId}</span> },
+  { key: "amount", header: "金额", render: (o) => `¥${(o.amountCents / 100).toFixed(2)}` },
+  { key: "credits", header: "积分", render: (o) => <span className="font-mono">{o.credits}</span> },
+  { key: "plan", header: "套餐", render: (o) => <span className="text-muted-foreground">{o.planId || "—"}</span> },
+  { key: "status", header: "状态", render: (o) => <Badge variant={STATUS[o.status] ?? "outline"}>{o.status}</Badge> },
+  { key: "createdAt", header: "创建时间", render: (o) => <span className="text-muted-foreground">{o.createdAt ? new Date(o.createdAt).toLocaleString("zh-CN") : "—"}</span> },
+];
 
 export default function AdminRechargePage() {
   const [ordersState, setOrdersState] = useState<ListState>({ status: "loading" });
@@ -160,32 +174,16 @@ export default function AdminRechargePage() {
         </DialogContent>
       </Dialog>
 
-      {ordersState.status === "loading" ? (
-        <OrdersSkeleton />
-      ) : ordersState.status === "error" ? (
-        <>
-          <div className="mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-xs text-destructive">
-            <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              <span>{ordersState.message}</span>
-            </div>
-            <Button variant="outline" size="sm" onClick={() => loadOrders()}>
-              重试
-            </Button>
-          </div>
-          {ordersState.orders.length > 0 ? <OrdersTable orders={ordersState.orders} /> : null}
-        </>
-      ) : ordersState.orders.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-lg border border-border bg-card py-12 text-center">
-          <CreditCard className="size-6 text-muted-foreground" />
-          <p className="text-xs text-muted-foreground">暂无订单。</p>
-          <Button variant="outline" size="sm" onClick={() => loadOrders()}>
-            刷新
-          </Button>
-        </div>
-      ) : (
-        <OrdersTable orders={ordersState.orders} />
-      )}
+      <DataTable
+        columns={ORDER_COLUMNS}
+        rows={ordersState.status === "loading" ? [] : ordersState.orders}
+        rowKey={(o) => o.id}
+        loading={ordersState.status === "loading"}
+        empty="暂无订单。"
+        error={ordersState.status === "error" ? { message: ordersState.message } : null}
+        onRetry={() => loadOrders()}
+        pageSize={20}
+      />
     </div>
   );
 }
@@ -333,78 +331,3 @@ function UserPicker({
   );
 }
 
-function OrdersTable({ orders }: { orders: OrderRow[] }) {
-  return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-border bg-card text-muted-foreground">
-          <tr>
-            {TABLE_HEAD.map((h) => (
-              <th key={h} className="px-4 py-3 font-bold">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border text-foreground">
-          {orders.map((o) => (
-            <tr key={o.id} className="hover:bg-muted">
-              <td className="px-4 py-3 font-mono text-[10px] text-muted-foreground">{o.id}</td>
-              <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{o.userId}</td>
-              <td className="px-4 py-3">¥{(o.amountCents / 100).toFixed(2)}</td>
-              <td className="px-4 py-3 font-mono">{o.credits}</td>
-              <td className="px-4 py-3 text-muted-foreground">{o.planId || "—"}</td>
-              <td className="px-4 py-3">
-                <Badge
-                  variant={
-                    o.status === "paid"
-                      ? "secondary"
-                      : o.status === "failed"
-                        ? "destructive"
-                        : "outline"
-                  }
-                >
-                  {o.status}
-                </Badge>
-              </td>
-              <td className="px-4 py-3 text-muted-foreground">
-                {o.createdAt ? new Date(o.createdAt).toLocaleString("zh-CN") : "—"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
-
-function OrdersSkeleton() {
-  return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-left text-xs">
-        <thead className="border-b border-border bg-card text-muted-foreground">
-          <tr>
-            {TABLE_HEAD.map((h) => (
-              <th key={h} className="px-4 py-3 font-bold">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <tr key={i}>
-              <td className="px-4 py-3"><Skeleton className="h-3 w-24" /></td>
-              <td className="px-4 py-3"><Skeleton className="h-3 w-20" /></td>
-              <td className="px-4 py-3"><Skeleton className="h-3 w-12" /></td>
-              <td className="px-4 py-3"><Skeleton className="h-3 w-10" /></td>
-              <td className="px-4 py-3"><Skeleton className="h-3 w-16" /></td>
-              <td className="px-4 py-3"><Skeleton className="h-3 w-12" /></td>
-              <td className="px-4 py-3"><Skeleton className="h-3 w-28" /></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}

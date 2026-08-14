@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DataTable, type Column } from "../_components/data-table";
 import {
   deleteProvider,
   listProviders,
@@ -40,8 +40,6 @@ const EMPTY_FORM: ProviderUpsertBody = {
   enabled: true,
   sortOrder: 0,
 };
-
-const TABLE_HEADS = ["ID", "名称", "Base URL", "凭证", "排序", "状态"];
 
 type PageState =
   | { status: "loading" }
@@ -147,6 +145,76 @@ export default function AdminProvidersPage() {
       setDeletingId(null);
     }
   }
+
+  const columns: Column<ProviderRow>[] = [
+    {
+      key: "id",
+      header: "ID",
+      render: (p) => <span className="font-bold text-foreground">{p.id}</span>,
+    },
+    {
+      key: "name",
+      header: "名称",
+      render: (p) => <span className="text-foreground">{p.displayName}</span>,
+    },
+    {
+      key: "baseUrl",
+      header: "Base URL",
+      render: (p) => (
+        <span className="text-muted-foreground">{p.baseUrl || "—"}</span>
+      ),
+    },
+    {
+      key: "credential",
+      header: "凭证",
+      render: (p) => (
+        <span className="text-muted-foreground">
+          {p.apiKeyConfigured ? "已配置" : "未配置"}
+        </span>
+      ),
+    },
+    {
+      key: "sortOrder",
+      header: "排序",
+      render: (p) => (
+        <span className="text-muted-foreground">{p.sortOrder}</span>
+      ),
+    },
+    {
+      key: "status",
+      header: "状态",
+      render: (p) => (
+        <Badge variant={p.enabled ? "secondary" : "outline"}>
+          {p.enabled ? "启用" : "停用"}
+        </Badge>
+      ),
+    },
+    {
+      key: "actions",
+      header: "操作",
+      align: "right",
+      render: (p) => (
+        <div className="flex items-center justify-end gap-1">
+          <Button variant="ghost" size="sm" onClick={() => startEdit(p)}>
+            编辑
+          </Button>
+          <Button
+            variant="destructive"
+            size="icon-sm"
+            onClick={() => handleDelete(p.id)}
+            disabled={deletingId === p.id}
+            aria-label={`删除 ${p.id}`}
+          >
+            {deletingId === p.id ? (
+              <LoaderCircle className="size-3.5 animate-spin" />
+            ) : (
+              <Trash2 className="size-3.5" />
+            )}
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
   return (
     <div className="p-6">
@@ -325,131 +393,21 @@ export default function AdminProvidersPage() {
 
       {/* Table */}
       <div className="mt-5">
-        {state.status === "loading" ? (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {TABLE_HEADS.map((h) => (
-                    <th key={h} className="px-3 py-2 font-bold">
-                      {h}
-                    </th>
-                  ))}
-                  <th className="px-3 py-2 font-bold text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <tr key={i} className="bg-background">
-                    <td className="px-3 py-2.5">
-                      <Skeleton className="h-3.5 w-16" />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Skeleton className="h-3.5 w-24" />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Skeleton className="h-3.5 w-40" />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Skeleton className="h-3.5 w-16" />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Skeleton className="h-3.5 w-8" />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Skeleton className="h-4 w-12 rounded-full" />
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Skeleton className="ml-auto h-5 w-20" />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : state.status === "error" ? (
-          <div className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-            <div className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              {state.message}
-            </div>
-            <Button onClick={load} variant="outline" size="sm">
-              重试
-            </Button>
-          </div>
-        ) : state.providers.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card py-12 text-center">
-            <Server className="mx-auto size-6 text-muted-foreground" />
-            <p className="mt-2 text-xs text-muted-foreground">
-              暂无 Provider，点击右上角新增。
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {TABLE_HEADS.map((h) => (
-                    <th key={h} className="px-3 py-2 font-bold">
-                      {h}
-                    </th>
-                  ))}
-                  <th className="px-3 py-2 font-bold text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {state.providers.map((p) => (
-                  <tr key={p.id} className="bg-background">
-                    <td className="px-3 py-2.5 font-bold text-foreground">
-                      {p.id}
-                    </td>
-                    <td className="px-3 py-2.5 text-foreground">
-                      {p.displayName}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {p.baseUrl || "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {p.apiKeyConfigured ? "已配置" : "未配置"}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {p.sortOrder}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Badge variant={p.enabled ? "secondary" : "outline"}>
-                        {p.enabled ? "启用" : "停用"}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <div className="flex items-center justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => startEdit(p)}
-                        >
-                          编辑
-                        </Button>
-                        <Button
-                          variant="destructive"
-                          size="icon-sm"
-                          onClick={() => handleDelete(p.id)}
-                          disabled={deletingId === p.id}
-                          aria-label={`删除 ${p.id}`}
-                        >
-                          {deletingId === p.id ? (
-                            <LoaderCircle className="size-3.5 animate-spin" />
-                          ) : (
-                            <Trash2 className="size-3.5" />
-                          )}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          columns={columns}
+          rows={state.status === "ok" ? state.providers : []}
+          rowKey={(p) => p.id}
+          loading={state.status === "loading"}
+          empty={
+            <>
+              <Server className="mx-auto size-6" />
+              <p className="mt-2">暂无 Provider，点击右上角新增。</p>
+            </>
+          }
+          error={state.status === "error" ? { message: state.message } : null}
+          onRetry={load}
+          pageSize={20}
+        />
       </div>
     </div>
   );

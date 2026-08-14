@@ -12,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { DataTable, type Column } from "../_components/data-table";
 
 import {
   listPlans,
@@ -47,17 +47,6 @@ type PageState =
 function formatPrice(cents: number) {
   return `¥${(cents / 100).toFixed(2)}`;
 }
-
-const TABLE_COLS = [
-  "ID",
-  "名称",
-  "价格",
-  "月积分",
-  "模型档位",
-  "并发",
-  "排序",
-  "状态",
-] as const;
 
 export default function AdminPlansPage() {
   const [state, setState] = useState<PageState>({ status: "loading" });
@@ -141,6 +130,72 @@ export default function AdminPlansPage() {
     }
   }
 
+  const columns: Column<PlanRow>[] = [
+    {
+      key: "id",
+      header: "ID",
+      render: (p) => <span className="font-bold">{p.id}</span>,
+    },
+    { key: "name", header: "名称", render: (p) => p.name },
+    {
+      key: "price",
+      header: "价格",
+      render: (p) => (
+        <span className="text-muted-foreground">{formatPrice(p.priceCents)}</span>
+      ),
+    },
+    {
+      key: "credits",
+      header: "月积分",
+      render: (p) => (
+        <span className="text-muted-foreground">{p.creditsMonthly}</span>
+      ),
+    },
+    {
+      key: "tier",
+      header: "模型档位",
+      render: (p) => (
+        <span className="text-muted-foreground">{p.modelTier || "—"}</span>
+      ),
+    },
+    {
+      key: "concurrent",
+      header: "并发",
+      render: (p) => (
+        <span className="text-muted-foreground">{p.maxConcurrentGen}</span>
+      ),
+    },
+    {
+      key: "sort",
+      header: "排序",
+      render: (p) => <span className="text-muted-foreground">{p.sortOrder}</span>,
+    },
+    {
+      key: "status",
+      header: "状态",
+      render: (p) => (
+        <Badge variant={p.enabled ? "secondary" : "outline"}>
+          {p.enabled ? "启用" : "停用"}
+        </Badge>
+      ),
+    },
+    {
+      key: "actions",
+      header: "操作",
+      align: "right",
+      render: (p) => (
+        <Button
+          type="button"
+          variant="ghost"
+          size="xs"
+          onClick={() => startEdit(p)}
+        >
+          编辑
+        </Button>
+      ),
+    },
+  ];
+
   return (
     <div className="p-6">
       <div className="flex items-center justify-between gap-3">
@@ -175,6 +230,7 @@ export default function AdminPlansPage() {
                   value={form.id}
                   onChange={(e) => setForm({ ...form, id: e.target.value })}
                   placeholder="例如 free"
+                  disabled={isEditing}
                 />
               </FormField>
               <FormField label="名称">
@@ -282,95 +338,23 @@ export default function AdminPlansPage() {
 
       {/* Table */}
       <div className="mt-5">
-        {state.status === "loading" ? (
-          <div className="overflow-hidden rounded-lg border border-border">
-            <div className="border-b border-border bg-card px-3 py-2">
-              <Skeleton className="h-4 w-full" />
-            </div>
-            <div className="bg-background">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={i}
-                  className="border-b border-border px-3 py-2.5 last:border-b-0"
-                >
-                  <Skeleton className="h-4 w-full" />
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : state.status === "error" ? (
-          <div className="flex flex-col items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive sm:flex-row sm:items-center sm:justify-between">
-            <span className="flex items-start gap-2">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
-              {state.message}
-            </span>
-            <Button type="button" variant="outline" size="sm" onClick={load}>
-              重试
-            </Button>
-          </div>
-        ) : state.plans.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card py-12 text-center">
-            <CreditCard className="mx-auto size-6 text-muted-foreground" />
-            <p className="mt-2 text-xs text-muted-foreground">
-              暂无套餐，点击右上角新增。
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-border">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
-                <tr>
-                  {TABLE_COLS.map((c) => (
-                    <th key={c} className="px-3 py-2 font-bold">
-                      {c}
-                    </th>
-                  ))}
-                  <th className="px-3 py-2 text-right font-bold">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {state.plans.map((p) => (
-                  <tr key={p.id} className="bg-background">
-                    <td className="px-3 py-2.5 font-bold text-foreground">
-                      {p.id}
-                    </td>
-                    <td className="px-3 py-2.5 text-foreground">{p.name}</td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {formatPrice(p.priceCents)}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {p.creditsMonthly}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {p.modelTier || "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {p.maxConcurrentGen}
-                    </td>
-                    <td className="px-3 py-2.5 text-muted-foreground">
-                      {p.sortOrder}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <Badge variant={p.enabled ? "secondary" : "outline"}>
-                        {p.enabled ? "启用" : "停用"}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        onClick={() => startEdit(p)}
-                      >
-                        编辑
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          columns={columns}
+          rows={state.status === "ok" ? state.plans : []}
+          rowKey={(p) => p.id}
+          loading={state.status === "loading"}
+          empty={
+            <>
+              <CreditCard className="mx-auto size-6 text-muted-foreground" />
+              <p className="mt-2 text-xs text-muted-foreground">
+                暂无套餐，点击右上角新增。
+              </p>
+            </>
+          }
+          error={state.status === "error" ? { message: state.message } : null}
+          onRetry={load}
+          pageSize={20}
+        />
       </div>
     </div>
   );
