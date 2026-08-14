@@ -43,9 +43,10 @@ test("rejects an unsupported portal schema", () => {
 });
 
 test("sends cursor and submitted filters to the works endpoint", async () => {
-  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify({ items: [], nextCursor: "next-2", hasMore: true }), { status: 200 }));
+  const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify({ items: [], nextCursor: "next-2", hasMore: true }), { status: 200 }));
   await fetchShowcaseWorks({ categoryId: "animation", query: "雨夜", cursor: "next-1", limit: 20 });
-  const requestUrl = String(fetchMock.mock.calls[0]?.[0]);
+  // 匿名且内存无 token 时，api() 会先静默 refresh 一次再发业务请求，按路径找 works 调用。
+  const requestUrl = fetchMock.mock.calls.map((call) => String(call[0])).find((url) => url.includes("/works"));
   expect(requestUrl).toContain("categoryId=animation");
   expect(requestUrl).toContain("query=%E9%9B%A8%E5%A4%9C");
   expect(requestUrl).toContain("cursor=next-1");

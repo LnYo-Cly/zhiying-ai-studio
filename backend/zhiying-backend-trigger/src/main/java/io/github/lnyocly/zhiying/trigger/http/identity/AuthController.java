@@ -1,9 +1,15 @@
 package io.github.lnyocly.zhiying.trigger.http.identity;
 
-import io.github.lnyocly.zhiying.cases.identity.IAuthCase;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.identity.dto.*;
+import io.github.lnyocly.zhiying.cases.identity.IAuthCase;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseCookie;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -11,14 +17,30 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Duration;
+import java.util.List;
+
 @RestController
 @RequestMapping("/api/v1/auth")
 public class AuthController {
 
-    private final IAuthCase authService;
+    static final String REFRESH_COOKIE = "zhiying_rt";
+    // Path 必须是 /：浏览器侧请求走 /api/backend/api/v1/auth/* 代理前缀，窄 Path 会导致
+    // cookie 既到不了 refresh 也到不了 RSC 门禁（契约 auth-session-cookie-v1）。
+    static final String REFRESH_COOKIE_PATH = "/";
 
-    public AuthController(IAuthCase authService) {
+    private final IAuthCase authService;
+    private final boolean cookieSecure;
+    private final List<String> allowedOrigins;
+
+    public AuthController(
+            IAuthCase authService,
+            @Value("${zhiying.auth.cookie.secure:true}") boolean cookieSecure,
+            @Value("${zhiying.auth.cookie.allowed-origins:}") List<String> allowedOrigins
+    ) {
         this.authService = authService;
+        this.cookieSecure = cookieSecure;
+        this.allowedOrigins = allowedOrigins;
     }
 
     @PostMapping("/register")
@@ -28,28 +50,100 @@ public class AuthController {
     }
 
     @PostMapping("/verify-email")
-    public AuthSessionResponseDTO verifyEmail(@Valid @RequestBody VerifyEmailRequestDTO request) {
-        return authService.verifyEmail(request.token());
+    public AuthSessionResponseDTO verifyEmail(@Valid @RequestBody VerifyEmailRequestDTO request, HttpServletResponse response) {
+        AuthSessionResponseDTO session = authService.verifyEmail(request.token());
+        setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
+        return session;
     }
 
     @PostMapping("/login")
-    public AuthSessionResponseDTO login(@Valid @RequestBody LoginRequestDTO request) {
-        return authService.login(request);
+    public AuthSessionResponseDTO login(@Valid @RequestBody LoginRequestDTO request, HttpServletResponse response) {
+        AuthSessionResponseDTO session = authService.login(request);
+        setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
+        return session;
     }
 
     @PostMapping("/refresh")
-    public AuthSessionResponseDTO refresh(@Valid @RequestBody RefreshRequestDTO request) {
-        return authService.refresh(request.refreshToken());
+    public AuthSessionResponseDTO refresh(
+            @Valid @RequestBody(required = false) RefreshRequestDTO request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
+        checkOrigin(httpRequest);
+        String refreshToken = resolveRefreshToken(request == null ? null : request.refreshToken(), httpRequest);
+        try {
+            if (refreshToken == null) {
+                throw new ApiProblem(HttpStatus.UNAUTHORIZED, "auth_token_invalid", "登录态无效或已过期", false);
+            }
+            AuthSessionResponseDTO session = authService.refresh(refreshToken);
+            setRefreshCookie(httpResponse, session.refreshToken(), session.refreshExpiresInSeconds());
+            return session;
+        } catch (RuntimeException exception) {
+            clearRefreshCookie(httpResponse);
+            throw exception;
+        }
     }
 
     @PostMapping("/logout")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void logout(@RequestBody(required = false) LogoutRequestDTO request) {
-        authService.logout(request == null ? null : request.refreshToken());
+    public void logout(
+            @RequestBody(required = false) LogoutRequestDTO request,
+            HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse
+    ) {
+        authService.logout(resolveRefreshToken(request == null ? null : request.refreshToken(), httpRequest));
+        clearRefreshCookie(httpResponse);
     }
 
     @GetMapping("/me")
     public UserResponseDTO me() {
         return authService.me();
+    }
+
+    /** body 优先（兼容期），否则取 zhiying_rt cookie；都没有时返回 null。 */
+    private String resolveRefreshToken(String bodyToken, HttpServletRequest request) {
+        if (bodyToken != null && !bodyToken.isBlank()) {
+            return bodyToken;
+        }
+        Cookie[] cookies = request.getCookies();
+        if (cookies != null) {
+            for (Cookie cookie : cookies) {
+                if (REFRESH_COOKIE.equals(cookie.getName()) && !cookie.getValue().isBlank()) {
+                    return cookie.getValue();
+                }
+            }
+        }
+        return null;
+    }
+
+    /** SameSite=Lax 之外的 CSRF 纵深防御：带 Origin 时必须同源或在允许清单内。 */
+    private void checkOrigin(HttpServletRequest request) {
+        String origin = request.getHeader("Origin");
+        if (origin == null || origin.isBlank() || allowedOrigins.contains(origin) || origin.equals(requestBaseUrl(request))) {
+            return;
+        }
+        throw new ApiProblem(HttpStatus.UNAUTHORIZED, "auth_origin_rejected", "请求来源不被允许", false);
+    }
+
+    private String requestBaseUrl(HttpServletRequest request) {
+        int port = request.getServerPort();
+        boolean defaultPort = (request.isSecure() && port == 443) || (!request.isSecure() && port == 80);
+        return request.getScheme() + "://" + request.getServerName() + (defaultPort ? "" : ":" + port);
+    }
+
+    private void setRefreshCookie(HttpServletResponse response, String token, long maxAgeSeconds) {
+        response.addHeader("Set-Cookie", refreshCookie(token).maxAge(Duration.ofSeconds(maxAgeSeconds)).build().toString());
+    }
+
+    private void clearRefreshCookie(HttpServletResponse response) {
+        response.addHeader("Set-Cookie", refreshCookie("").maxAge(Duration.ZERO).build().toString());
+    }
+
+    private ResponseCookie.ResponseCookieBuilder refreshCookie(String token) {
+        return ResponseCookie.from(REFRESH_COOKIE, token)
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path(REFRESH_COOKIE_PATH);
     }
 }
