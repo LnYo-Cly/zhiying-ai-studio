@@ -64,7 +64,7 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
     return true;
   }, [authenticated, openLogin]);
   const openCreate = useCallback(() => { if (gate(() => router.push("/canvas"))) return; router.push("/canvas"); }, [gate, router]);
-  const openProjects = useCallback(() => { if (gate(() => router.push("/canvas"))) return; router.push("/canvas"); }, [gate, router]);
+  const openProjects = useCallback(() => { if (gate(() => document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }))) return; document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [gate]);
   const openSkills = useCallback(() => document.getElementById("skills")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const openPublish = useCallback(() => {
     const open = () => { setPublishOpen(true); setPublishError(null); setPublishResult(null); };
@@ -144,7 +144,7 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
       <PortalSidebar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenProjects={openProjects} onOpenSkills={openSkills} />
       <SidebarInset className="min-w-0 flex-1 bg-transparent">
         <PortalMobileHeader authReady={authReady} user={user} onOpenLogin={openLogin} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
-        <PortalTopbar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
+        <PortalTopbar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
         <PortalAnnouncement announcement={summary?.announcement} onAction={handleAction} />
         <div id="portal" className="mx-auto flex w-full max-w-[1480px] flex-col gap-[60px] px-5 pb-20 pt-6 sm:px-8 lg:px-10 lg:pt-8">
         <PortalEntrySection state={summaryStateForUi} banners={summary?.banners ?? []} onAction={handleAction} onCreateCanvas={openCreate} />
@@ -156,7 +156,7 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
         {launchError ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{launchError}</p> : null}
         {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{errorMessage(summaryError)}</p> : null}
         <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} />
-        <WorkspaceProjectShelf state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
+        <WorkspaceProjectShelf authenticated={authenticated} state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
       </div>
       <footer id="footer" className="border-t border-white/[0.08] px-5 py-8 text-xs text-white/35 sm:px-8 lg:px-10"><div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3"><span>知影 · AI 影视创作工作台</span><nav className="flex gap-4" aria-label="页脚导航"><a href="#portal" className="hover:text-white">回到顶部</a><a href="/legal/privacy" className="hover:text-white">隐私政策</a><a href="/legal/terms" className="hover:text-white">用户协议</a></nav></div></footer>
       </SidebarInset>

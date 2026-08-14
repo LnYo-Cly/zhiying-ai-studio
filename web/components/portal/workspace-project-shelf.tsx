@@ -7,7 +7,9 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { MediaPlaceholder } from "./media-placeholder";
 import { AsyncStateCard, LoadingSkeleton } from "./async-state";
 
-export function WorkspaceProjectShelf({ state, projects, onOpenProject, onCreateCanvas }: { state: "loading" | "ready" | "empty" | "error"; projects: RecentProject[]; onOpenProject: (project: RecentProject) => void; onCreateCanvas: () => void }) {
+export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenProject, onCreateCanvas }: { authenticated: boolean; state: "loading" | "ready" | "empty" | "error"; projects: RecentProject[]; onOpenProject: (project: RecentProject) => void; onCreateCanvas: () => void }) {
+  // 匿名访客不渲染：这是登录用户视角的区块，公开首页不该展示"还没有最近项目"的空态文案。
+  if (!authenticated) return null;
   return (
     <section id="projects" className="mt-16 scroll-mt-28">
       <div className="flex items-center justify-between gap-4">
