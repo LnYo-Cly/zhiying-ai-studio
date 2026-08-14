@@ -23,6 +23,8 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
                         "/api/v1/auth/verify-email",
                         "/api/v1/auth/login",
                         "/api/v1/auth/refresh",
+                        // logout 由 zhiying_rt cookie 自证并撤销会话，幂等，不要求 Bearer
+                        "/api/v1/auth/logout",
                         "/api/v1/portal/summary",
                         "/api/v1/portal/works",
                         "/api/v1/portal/skills",

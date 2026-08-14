@@ -33,10 +33,23 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
 
   const method = request.method.toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";
-  return fetch(target, {
+  const upstream = await fetch(target, {
     method,
     headers,
     body: hasBody ? await request.arrayBuffer() : undefined,
     cache: "no-store",
   });
+
+  // Set-Cookie 必须显式转发：undici fetch 的 set-cookie 不进 Headers 常规序列化，
+  // 直接返回 upstream Response 会把后端下发的 zhiying_rt 会话 cookie 静默丢掉
+  // （曾导致：登录成功但 /canvas 服务端门控读不到 cookie，被误踢回 /login）。
+  const setCookies = upstream.headers.getSetCookie();
+  if (!setCookies.length) return upstream;
+  const response = new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: new Headers(upstream.headers),
+  });
+  for (const cookie of setCookies) response.headers.append("set-cookie", cookie);
+  return response;
 }

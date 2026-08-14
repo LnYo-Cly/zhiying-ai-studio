@@ -184,8 +184,20 @@ public class AuthCaseImpl implements IAuthCase {
     }
 
     public void logout(String refreshToken) {
-        audit.record(currentUser.userId(), "auth.logout", "session", "success");
-        tokens.logout(refreshToken);
+        // 幂等 logout（契约 auth-session-cookie-v1）：cookie-only 调用没有 Bearer 上下文，
+        // currentUser.userId() 会抛 auth_token_invalid——审计可缺，撤销尽力而为。
+        String userId = null;
+        try {
+            userId = currentUser.userId();
+        } catch (RuntimeException ignore) {
+            // 无登录上下文（会话已失效的清理请求）
+        }
+        if (userId != null) {
+            audit.record(userId, "auth.logout", "session", "success");
+        }
+        if (refreshToken != null && !refreshToken.isBlank()) {
+            tokens.logout(refreshToken);
+        }
     }
 
     public UserResponseDTO me() {

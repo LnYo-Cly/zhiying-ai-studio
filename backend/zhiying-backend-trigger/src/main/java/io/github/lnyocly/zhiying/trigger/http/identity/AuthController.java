@@ -91,8 +91,12 @@ public class AuthController {
             HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        authService.logout(resolveRefreshToken(request == null ? null : request.refreshToken(), httpRequest));
-        clearRefreshCookie(httpResponse);
+        try {
+            authService.logout(resolveRefreshToken(request == null ? null : request.refreshToken(), httpRequest));
+        } finally {
+            // 幂等：无论撤销是否成功，本地 cookie 必须清掉
+            clearRefreshCookie(httpResponse);
+        }
     }
 
     @GetMapping("/me")
