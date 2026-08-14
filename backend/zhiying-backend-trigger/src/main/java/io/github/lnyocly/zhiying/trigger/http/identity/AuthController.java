@@ -130,6 +130,17 @@ public class AuthController {
     }
 
     private String requestBaseUrl(HttpServletRequest request) {
+        // 代理链路（Next /api/backend 转发）下 serverName 是 127.0.0.1:8080，
+        // 必须优先以 X-Forwarded-Host/Proto 重建浏览器可见的来源，否则同源请求被误拒。
+        String forwardedHost = request.getHeader("X-Forwarded-Host");
+        String forwardedProto = request.getHeader("X-Forwarded-Proto");
+        if (forwardedHost != null && !forwardedHost.isBlank()) {
+            String host = forwardedHost.split(",")[0].trim();
+            String scheme = forwardedProto != null && !forwardedProto.isBlank()
+                    ? forwardedProto.split(",")[0].trim()
+                    : request.getScheme();
+            return scheme + "://" + host;
+        }
         int port = request.getServerPort();
         boolean defaultPort = (request.isSecure() && port == 443) || (!request.isSecure() && port == 80);
         return request.getScheme() + "://" + request.getServerName() + (defaultPort ? "" : ":" + port);

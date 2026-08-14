@@ -30,6 +30,10 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   headers.delete("host");
   headers.delete("connection");
   headers.delete("content-length");
+  // 保留浏览器侧真实来源：后端 Origin 校验据此重建 baseUrl（代理转发会让 serverName 变成 127.0.0.1:8080，
+  // 不带这两个头时同源请求会被误判 auth_origin_rejected 并清掉会话 cookie）。
+  headers.set("x-forwarded-host", source.host);
+  headers.set("x-forwarded-proto", source.protocol.replace(":", ""));
 
   const method = request.method.toUpperCase();
   const hasBody = method !== "GET" && method !== "HEAD";

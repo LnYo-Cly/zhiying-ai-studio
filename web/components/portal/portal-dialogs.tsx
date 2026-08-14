@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { CheckCircle2, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Send, X } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, LoaderCircle, Mail, Send, X } from "lucide-react";
 import { loginWithEmail, registerWithEmail, type AuthUser } from "@/lib/auth/auth-client";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -14,7 +13,7 @@ import { createClientRequestId } from "./portal-api";
 // 暗色发布弹窗里的原生 select/textarea 共用样式（无 shadcn 对应原语），与 Input 暗色外观对齐。
 const formControl = "w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 text-sm text-white outline-none transition-colors focus:border-white/40";
 
-export function LoginGateDialog({ open, returnTo, onClose, onAuthenticated }: { open: boolean; returnTo?: string; onClose: () => void; onAuthenticated?: (user: AuthUser) => void }) {
+export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: boolean; onClose: () => void; onAuthenticated?: (user: AuthUser) => void }) {
   const [mode, setMode] = useState<"login" | "register">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -45,8 +44,7 @@ export function LoginGateDialog({ open, returnTo, onClose, onAuthenticated }: { 
   };
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent showCloseButton={false} className="grid gap-0 overflow-hidden rounded-3xl border border-white/10 bg-[#171717] p-0 text-white shadow-[0_24px_80px_rgba(0,0,0,.6)] sm:max-w-[760px] md:grid-cols-[0.85fr_1.15fr]">
-        <div className="hidden flex-col justify-between bg-[linear-gradient(145deg,#202020,#101010)] p-8 md:flex"><div><div className="grid size-10 place-items-center rounded-xl bg-white text-[#171717]"><LockKeyhole className="size-5" /></div><h2 className="mt-6 text-2xl font-semibold tracking-[-0.04em]">欢迎使用知影</h2><p className="mt-2 text-sm leading-6 text-white/50">登录或注册以继续。</p></div><p className="text-xs leading-5 text-white/35">你的项目、资产和 Agent 会话都保存在自己的创作空间。</p></div>
+      <DialogContent showCloseButton={false} className="gap-0 overflow-hidden rounded-3xl border border-white/10 bg-[#171717] p-0 text-white shadow-[0_24px_80px_rgba(0,0,0,.6)] sm:max-w-md">
         <div className="p-5 sm:p-8">
           <div className="flex items-start justify-between gap-4">
             <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/40">账户</p><h2 className="mt-2 text-xl font-semibold">登录或注册以继续</h2></div>
@@ -66,7 +64,6 @@ export function LoginGateDialog({ open, returnTo, onClose, onAuthenticated }: { 
             {message ? <p role={state === "error" ? "alert" : "status"} className={`rounded-xl px-3 py-2 text-xs leading-5 ${state === "error" ? "bg-red-300/[0.08] text-red-100" : "bg-white/[0.06] text-white/65"}`}>{state === "error" ? message : <><CheckCircle2 className="mr-1 inline size-3.5" />{message}</>}</p> : null}
             <button type="submit" disabled={state === "loading"} className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-white text-sm font-semibold text-[#171717] transition-[background-color,opacity,transform] duration-150 hover:bg-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.96] disabled:cursor-wait disabled:opacity-60">{state === "loading" ? <LoaderCircle className="size-4 animate-spin" /> : null}{state === "loading" ? "处理中…" : mode === "login" ? "登录" : "创建账号"}</button>
           </form>
-          <Link href={`/login?returnTo=${encodeURIComponent(returnTo ?? "/")}`} onClick={onClose} className="mt-4 block text-center text-xs text-white/40 underline underline-offset-4 hover:text-white/70">打开完整登录页</Link>
         </div>
       </DialogContent>
     </Dialog>

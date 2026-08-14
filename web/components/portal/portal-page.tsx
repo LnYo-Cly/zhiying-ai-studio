@@ -36,7 +36,6 @@ export function PortalPage() {
   const [publishError, setPublishError] = useState<string | null>(null);
   // 登录关卡：记录触发登录的待执行动作与回跳路径，登录成功后恢复，避免用户重复点击同一按钮。
   const pendingActionRef = useRef<(() => void) | null>(null);
-  const [pendingReturnTo, setPendingReturnTo] = useState("/");
   const authenticated = Boolean(user);
   const skills = summary?.skills ?? [];
   const selectedSkills = useMemo(() => skills.filter((skill) => selectedSkillIds.includes(skill.id)), [selectedSkillIds, skills]);
@@ -52,19 +51,18 @@ export function PortalPage() {
 
   const openLogin = useCallback(() => setLoginOpen(true), []);
   // 未登录时记录待执行动作并打开登录；登录成功后由 onAuthenticated 恢复。已登录返回 false 表示放行。
-  const gate = useCallback((run: () => void, returnTo: string) => {
+  const gate = useCallback((run: () => void) => {
     if (authenticated) return false;
     pendingActionRef.current = run;
-    setPendingReturnTo(returnTo);
     openLogin();
     return true;
   }, [authenticated, openLogin]);
-  const openCreate = useCallback(() => { if (gate(() => router.push("/canvas"), "/canvas")) return; router.push("/canvas"); }, [gate, router]);
-  const openProjects = useCallback(() => { if (gate(() => router.push("/canvas"), "/canvas")) return; router.push("/canvas"); }, [gate, router]);
+  const openCreate = useCallback(() => { if (gate(() => router.push("/canvas"))) return; router.push("/canvas"); }, [gate, router]);
+  const openProjects = useCallback(() => { if (gate(() => router.push("/canvas"))) return; router.push("/canvas"); }, [gate, router]);
   const openSkills = useCallback(() => document.getElementById("skills")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const openPublish = useCallback(() => {
     const open = () => { setPublishOpen(true); setPublishError(null); setPublishResult(null); };
-    if (gate(open, "/")) return;
+    if (gate(open)) return;
     open();
   }, [gate]);
 
@@ -86,7 +84,7 @@ export function PortalPage() {
     }
     if (action.type === "project") {
       const href = `/canvas?projectId=${encodeURIComponent(action.ref)}`;
-      if (gate(() => router.push(href), href)) return;
+      if (gate(() => router.push(href))) return;
       router.push(href);
       return;
     }
@@ -112,10 +110,10 @@ export function PortalPage() {
       setLaunching(false);
     }
   };
-  const handleGenerate = () => { if (gate(() => void runGenerate(), "/canvas")) return; void runGenerate(); };
+  const handleGenerate = () => { if (gate(() => void runGenerate())) return; void runGenerate(); };
 
-  const handleProcess = (work: ShowcaseWorkCard) => { if (work.projectId && gate(() => router.push(`/canvas?projectId=${encodeURIComponent(work.projectId as string)}&readonly=1`), "/")) return; if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}&readonly=1`); };
-  const handleProject = (project: { id: string }) => { const href = `/canvas?projectId=${encodeURIComponent(project.id)}`; if (gate(() => router.push(href), href)) return; router.push(href); };
+  const handleProcess = (work: ShowcaseWorkCard) => { if (work.projectId && gate(() => router.push(`/canvas?projectId=${encodeURIComponent(work.projectId as string)}&readonly=1`))) return; if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}&readonly=1`); };
+  const handleProject = (project: { id: string }) => { const href = `/canvas?projectId=${encodeURIComponent(project.id)}`; if (gate(() => router.push(href))) return; router.push(href); };
   const handlePublish = async (request: PublishWorkRequest) => {
     setPublishing(true); setPublishError(null); setPublishResult(null);
     try {
@@ -158,7 +156,7 @@ export function PortalPage() {
       </SidebarInset>
     </SidebarProvider>
     <PortalEntryCampaignModal campaign={summary?.entryCampaign} onAction={handleAction} />
-    <LoginGateDialog open={loginOpen} returnTo={pendingReturnTo} onClose={() => setLoginOpen(false)} onAuthenticated={(current) => { setUser(current); setAuthReady(true); setLoginOpen(false); const next = pendingActionRef.current; pendingActionRef.current = null; if (next) next(); }} />
+    <LoginGateDialog open={loginOpen} onClose={() => setLoginOpen(false)} onAuthenticated={(current) => { setUser(current); setAuthReady(true); setLoginOpen(false); const next = pendingActionRef.current; pendingActionRef.current = null; if (next) next(); }} />
     <PublishDialog open={publishOpen} authenticated={authenticated} projects={summary?.recentProjects ?? []} submitting={publishing} result={publishResult} error={publishError} onClose={() => { setPublishOpen(false); setPublishResult(null); setPublishError(null); }} onRequireLogin={openLogin} onSubmit={(request) => void handlePublish(request)} />
   </div>;
 }
