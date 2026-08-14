@@ -9,11 +9,17 @@ import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.infrastructure.generation.adapter.repository.InMemoryGenerationTaskRepository;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository;
+import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository;
+import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
+import io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -117,11 +123,29 @@ class GenerationTaskServiceTest {
     }
 
     private FeatureFlagCaseImpl featureFlags() {
-        return new FeatureFlagCaseImpl(flags::get, true, true, true, true);
+        FeatureFlagRepository repo = new FeatureFlagRepository() {
+            @Override
+            public Boolean findOverride(String key) { return flags.get(key); }
+            @Override
+            public FeatureFlagEntity findByKey(String key) { return null; }
+            @Override
+            public List<FeatureFlagEntity> listAll() { return List.of(); }
+            @Override
+            public void upsert(String key, boolean enabled, String updatedBy, Instant now) { }
+        };
+        return new FeatureFlagCaseImpl(repo, true, true, true, true);
     }
 
     private AuditLogCaseImpl audit() {
-        return new AuditLogCaseImpl(log -> { }, objectMapper, new SimpleMeterRegistry(), () -> null);
+        AuditLogRepository repo = new AuditLogRepository() {
+            @Override
+            public void insert(AuditLogEntity log) { }
+            @Override
+            public List<AuditLogEntity> list(String q, String actionPrefix, Instant from, Instant to, int limit, int offset) { return List.of(); }
+            @Override
+            public long count(String q, String actionPrefix, Instant from, Instant to) { return 0; }
+        };
+        return new AuditLogCaseImpl(repo, objectMapper, new SimpleMeterRegistry(), () -> null);
     }
 
     private GenerationRequestDTO request(String shotId, String prompt) {

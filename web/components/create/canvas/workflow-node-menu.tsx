@@ -21,7 +21,7 @@ export function WorkflowNodeMenu({
   const [query, setQuery] = useState("");
   const normalizedQuery = query.trim().toLowerCase();
   const menuGroups = [
-    { title: "添加节点", kinds: new Set<Exclude<WorkflowNodeKind, "start" | "end">>(["text", "image", "video", "audio", "director"]) },
+    { title: "添加节点", kinds: new Set<Exclude<WorkflowNodeKind, "start" | "end">>(["text", "image", "video", "audio", "director", "smart-clip", "frame-analysis"]) },
     { title: "脚本合成", kinds: new Set<Exclude<WorkflowNodeKind, "start" | "end">>(["script", "shot"]) },
   ];
   const visibleTemplates = workflowNodeTemplates.filter((template) => {

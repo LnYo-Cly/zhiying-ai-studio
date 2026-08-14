@@ -42,8 +42,8 @@ public interface IPortalDao {
     List<Map<String, Object>> listCampaignSlides(@Param("campaignId") String campaignId);
 
     @Select("""
-            select id, title, image_asset_id as \"imageAssetId\", action_type as \"actionType\",
-                   action_ref as \"actionRef\", sort_order as \"sortOrder\", enabled
+            select id, title, image_asset_id as \"imageAssetId\", video_asset_id as \"videoAssetId\",
+                   action_type as \"actionType\", action_ref as \"actionRef\", sort_order as \"sortOrder\", enabled
             from portal_banner
             where enabled
             order by sort_order, id
@@ -130,7 +130,7 @@ public interface IPortalDao {
                 where status = 'published' and (cover_asset_id = #{assetId} or video_asset_id = #{assetId})
                 union all
                 select 1 from portal_banner
-                where enabled and image_asset_id = #{assetId}
+                where enabled and (image_asset_id = #{assetId} or video_asset_id = #{assetId})
                 union all
                 select 1 from portal_campaign c
                 join portal_campaign_slide s on s.campaign_id = c.id

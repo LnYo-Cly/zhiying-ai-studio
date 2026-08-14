@@ -2,7 +2,8 @@
 
 import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
-import { AgentChatBody, AgentHistory, AgentPanelComposer, AgentPanelHeader, AgentPanelTabs } from "./agent-panel-sections";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AgentChatBody, AgentHistory, AgentPanelComposer, AgentPanelHeader } from "./agent-panel-sections";
 import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
 
 export type { AgentMentionItem } from "./agent-panel-types";
@@ -14,7 +15,6 @@ export function AgentPanel({
   const [draft, setDraft] = useState("");
   const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
-  const [showModelDropdown, setShowModelDropdown] = useState(false);
   const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
   const mentionSuggestions = useMemo(() => {
     const query = mentionQuery?.toLowerCase() ?? "";
@@ -52,5 +52,5 @@ export function AgentPanel({
     if (event.key === "Enter" && mentionSuggestions[0]) { event.preventDefault(); addMention(mentionSuggestions[0]); }
   }
 
-  return <div className="flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]"><AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} showModelDropdown={showModelDropdown} setShowModelDropdown={setShowModelDropdown} onClear={onClear} onUndo={onUndo} canUndo={canUndo} /><AgentPanelTabs tab={tab} setTab={setTab} />{tab === "history" ? <AgentHistory sessions={sessions ?? []} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /> : <AgentChatBody messages={messages} preview={preview} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} />}<AgentPanelComposer draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage} contextTitle={contextTitle} inputRef={inputRef} onDraftChange={setDraft} onDraftKeyDown={handleDraftKeyDown} onMention={addMention} onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))} onSubmit={submitPrompt} onQuickSubmit={onSubmit} onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }} onDrop={handleDrop} /></div>;
+  return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]"><AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} /><Tabs value={tab} onValueChange={(value) => setTab(value as "chat" | "history")} className="flex min-h-0 flex-1 flex-col gap-0"><TabsList variant="line" className="h-auto w-full justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0"><TabsTrigger value="chat" className="flex-1 py-2 text-xs font-bold">对话</TabsTrigger><TabsTrigger value="history" className="flex-1 py-2 text-xs font-bold">历史</TabsTrigger></TabsList><TabsContent value="chat" className="flex min-h-0 flex-1 flex-col"><AgentChatBody messages={messages} preview={preview} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} /></TabsContent><TabsContent value="history" className="flex min-h-0 flex-1 flex-col"><AgentHistory sessions={sessions ?? []} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /></TabsContent></Tabs><AgentPanelComposer draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage} contextTitle={contextTitle} inputRef={inputRef} onDraftChange={setDraft} onDraftKeyDown={handleDraftKeyDown} onMention={addMention} onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))} onSubmit={submitPrompt} onQuickSubmit={onSubmit} onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }} onDrop={handleDrop} /></div>;
 }

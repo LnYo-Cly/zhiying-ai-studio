@@ -15,6 +15,7 @@ public class UserRepositoryAdapter implements UserRepository {
     public UserEntity findByEmailNormalized(String emailNormalized) { return dao.findByEmailNormalized(emailNormalized); }
     public String findRoleById(String id) { return dao.findRoleById(id); }
     public List<String> listActiveIds() { return dao.listActiveIds(); }
+    public List<UserEntity> findAll() { return dao.findAll(); }
     public int insert(UserEntity user) { return dao.insert(user); }
     public int updateStatus(String id, String status, Instant updatedAt) { return dao.updateStatus(id, status, updatedAt); }
 }

@@ -6,7 +6,7 @@ export function MediaPlaceholder({ assetId, deliveryUrl, mediaKind = "image", la
   const source = deliveryUrl ?? (assetId ? `/api/backend/api/v1/portal/assets/${encodeURIComponent(assetId)}` : undefined);
   if (source && !failed) {
     return <div className={`relative h-full min-h-0 overflow-hidden bg-[#242424] ${className}`}>
-      {mediaKind === "video" ? <video src={source} className="size-full object-cover" controls={false} muted playsInline preload="metadata" onError={() => setFailed(true)} aria-label={label} /> : mediaKind === "audio" ? <div className="flex size-full items-center justify-center p-4"><audio src={source} className="w-full" controls preload="metadata" onError={() => setFailed(true)} aria-label={label} /></div> : <img src={source} alt={label} loading="lazy" className="size-full object-cover" onError={() => setFailed(true)} />}
+      {mediaKind === "video" ? <video src={source} className="size-full object-cover" controls={false} muted playsInline preload="metadata" onError={() => setFailed(true)} aria-label={label} /> : mediaKind === "audio" ? <div className="flex size-full items-center justify-center p-4"><audio src={source} className="w-full" controls preload="metadata" onError={() => setFailed(true)} aria-label={label} /></div> : <img src={source} alt={label} loading="lazy" decoding="async" className="size-full object-cover" onError={() => setFailed(true)} />}
     </div>;
   }
   return (

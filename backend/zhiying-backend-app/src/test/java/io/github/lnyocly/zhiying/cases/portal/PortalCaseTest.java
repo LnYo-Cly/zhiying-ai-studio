@@ -93,6 +93,19 @@ class PortalCaseTest {
     }
 
     @Test
+    void summaryProjectsOptionalBannerVideoPreview() {
+        portal.content = new PortalContent(null, null, List.of(
+                new PortalContent.Banner("banner-1", "片段重拍", "poster-1", "video-1",
+                        new PortalContent.Action("route", "/canvas"), 1, true)
+        ), List.of());
+
+        PortalOverviewResponseDTO.BannerResponseDTO banner = service.summary().banners().get(0);
+
+        assertEquals("poster-1", banner.imageAssetId());
+        assertEquals("video-1", banner.videoAssetId());
+    }
+
+    @Test
     void publishPersistsReviewingPublicationAndReplaysIdempotently() {
         projects.insert(project("prj_owner", "usr_owner", "我的项目", "active"));
         assets.values.add(asset("video-1", "video"));

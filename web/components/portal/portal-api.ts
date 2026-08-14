@@ -163,6 +163,7 @@ function parseBanner(value: unknown): ShowcaseBanner {
     id: requiredString(record.id, "首页 Banner 缺少 id。"),
     title: requiredString(record.title, "首页 Banner 缺少 title。"),
     imageAssetId: requiredString(record.imageAssetId, "首页 Banner 缺少 imageAssetId。"),
+    videoAssetId: optionalString(record.videoAssetId),
     deliveryUrl: optionalString(record.deliveryUrl),
     action: parseAction(record.action),
     sortOrder: numberValue(record.sortOrder),

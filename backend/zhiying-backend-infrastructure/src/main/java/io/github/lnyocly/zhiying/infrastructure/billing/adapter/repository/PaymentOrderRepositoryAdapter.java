@@ -15,6 +15,7 @@ public class PaymentOrderRepositoryAdapter implements PaymentOrderRepository {
     public PaymentOrder findById(String id) { return dao.findById(id); }
     public PaymentOrder findByGatewayOrderId(String gatewayOrderId) { return dao.findByGatewayOrderId(gatewayOrderId); }
     public List<PaymentOrder> listByUser(String userId, int limit, int offset) { return dao.listByUser(userId, limit, offset); }
+    public List<PaymentOrder> findAll(int limit, int offset) { return dao.findAll(limit, offset); }
     public int updateStatus(String id, String status, String callbackData, Instant updatedAt, Instant completedAt) {
         return dao.updateStatus(id, status, callbackData, updatedAt, completedAt);
     }

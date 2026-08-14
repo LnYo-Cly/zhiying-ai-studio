@@ -1,21 +1,33 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  AlertCircle,
-  CreditCard,
-  LoaderCircle,
-  Server,
-  Users,
-} from "lucide-react";
+import { Activity, AlertCircle } from "lucide-react";
 
 import {
+  listAuditLogs,
+  listModels,
+  listOrders,
   listPlans,
   listProviders,
+  listUsers,
+  type AuditLogRow,
+  type ModelRow,
+  type OrderRow,
+  type PlanRow,
   type ProviderRow,
+  type UserSummaryRow,
 } from "@/lib/zhiying/admin/client";
-import type { PlanRow } from "@/lib/zhiying/billing/types";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { NewUsersChart } from "./_components/user-growth-chart";
+import { AuditActivityChart } from "./_components/audit-activity-chart";
 
 type OverviewState =
   | { status: "loading" }
@@ -24,33 +36,95 @@ type OverviewState =
       status: "ok";
       providers: ProviderRow[];
       plans: PlanRow[];
+      users: UserSummaryRow[];
+      models: ModelRow[];
+      orders: OrderRow[];
+      auditEvents: AuditLogRow[];
+      auditTotal14d: number;
     };
+
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default function AdminOverviewPage() {
   const [state, setState] = useState<OverviewState>({ status: "loading" });
 
-  useEffect(() => {
+  const load = useCallback(() => {
     let cancelled = false;
-    Promise.all([listProviders(), listPlans()])
-      .then(([providers, plans]) => {
+    (async () => {
+      try {
+        const [providers, plans, users, models, orders, auditPage] = await Promise.all([
+          listProviders(),
+          listPlans(),
+          listUsers(""),
+          listModels(),
+          listOrders(1, 20),
+          listAuditLogs({ days: 14, size: 100, page: 1 }),
+        ]);
+        // Pull a 2nd page so the daily chart isn't silently truncated (cap 200).
+        let auditEvents = auditPage.items;
+        if (auditPage.items.length === 100 && auditPage.total > 100) {
+          try {
+            const p2 = await listAuditLogs({ days: 14, size: 100, page: 2 });
+            auditEvents = auditEvents.concat(p2.items);
+          } catch {
+            /* keep first page only */
+          }
+        }
         if (cancelled) return;
-        setState({ status: "ok", providers, plans });
-      })
-      .catch((err: unknown) => {
+        setState({
+          status: "ok",
+          providers,
+          plans,
+          users,
+          models,
+          orders,
+          auditEvents,
+          auditTotal14d: auditPage.total,
+        });
+      } catch (err: unknown) {
         if (cancelled) return;
-        const msg =
-          err instanceof Error ? err.message : "加载失败，请刷新重试。";
-        setState({ status: "error", message: msg });
-      });
+        setState({
+          status: "error",
+          message: err instanceof Error ? err.message : "加载失败，请刷新重试。",
+        });
+      }
+    })();
     return () => {
       cancelled = true;
     };
   }, []);
 
+  useEffect(() => load(), [load]);
+
   if (state.status === "loading") {
     return (
-      <div className="flex h-full items-center justify-center p-8">
-        <LoaderCircle className="size-5 animate-spin text-[#858a93]" />
+      <div className="p-6">
+        <p className="text-xs text-muted-foreground">
+          库存与活动的运营快照。
+        </p>
+        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 7 }).map((_, i) => (
+            <Card key={i}>
+              <CardHeader>
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-7 w-20" />
+                <Skeleton className="h-3 w-24" />
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+        <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {Array.from({ length: 2 }).map((_, i) => (
+            <Card key={i}>
+              <CardHeader>
+                <Skeleton className="h-3 w-24" />
+              </CardHeader>
+              <div className="px-6 pb-6">
+                <Skeleton className="h-56 w-full" />
+              </div>
+            </Card>
+          ))}
+        </div>
       </div>
     );
   }
@@ -58,9 +132,12 @@ export default function AdminOverviewPage() {
   if (state.status === "error") {
     return (
       <div className="p-6">
-        <div className="flex items-start gap-2 rounded-lg border border-[#5a3530] bg-[#2a1512] px-3.5 py-3 text-xs text-[#e8a09a]">
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          {state.message}
+          <span className="flex-1">{state.message}</span>
+          <Button variant="outline" size="xs" onClick={() => load()}>
+            重试
+          </Button>
         </div>
       </div>
     );
@@ -68,65 +145,99 @@ export default function AdminOverviewPage() {
 
   const enabledProviders = state.providers.filter((p) => p.enabled).length;
   const enabledPlans = state.plans.filter((p) => p.enabled).length;
+  const enabledModels = state.models.filter((m) => m.enabled).length;
+  const paidOrders = state.orders.filter((o) => o.status === "paid").length;
+  const sevenDaysAgo = Date.now() - SEVEN_DAYS_MS;
+  const newUsers7d = state.users.filter(
+    (u) => u.createdAt && new Date(u.createdAt).getTime() >= sevenDaysAgo,
+  ).length;
 
-  const cards = [
-    {
-      label: "Provider 总数",
-      value: state.providers.length,
-      sub: `${enabledProviders} 个启用`,
-      href: "/admin/providers",
-      icon: Server,
-    },
-    {
-      label: "订阅套餐",
-      value: state.plans.length,
-      sub: `${enabledPlans} 个启用`,
-      href: "/admin/plans",
-      icon: CreditCard,
-    },
-    {
-      label: "用户积分管理",
-      value: "—",
-      sub: "搜索用户并充值",
-      href: "/admin/users",
-      icon: Users,
-    },
+  // ponytail: listOrders(1,20) is a capped window, not a global total — label says so.
+  const inventory = [
+    { label: "Provider", value: state.providers.length, sub: `${enabledProviders} 个启用`, href: "/admin/providers" },
+    { label: "订阅套餐", value: state.plans.length, sub: `${enabledPlans} 个启用`, href: "/admin/plans" },
+    { label: "用户", value: state.users.length, sub: "账号总数", href: "/admin/users" },
+    { label: "可用模型", value: state.models.length, sub: `${enabledModels} 个启用`, href: "/admin/models" },
+  ];
+  const activity = [
+    { label: "近 14 天审计", value: state.auditTotal14d, sub: "条事件", href: "/admin/logs" },
+    { label: "近 7 天新增用户", value: newUsers7d, sub: "人", href: "/admin/users" },
+    { label: "近 20 笔订单", value: state.orders.length, sub: `其中 ${paidOrders} 笔已支付`, href: "/admin/recharge" },
   ];
 
   return (
     <div className="p-6">
-      <h1 className="text-lg font-black tracking-[-0.04em] text-[#f1f1f2]">
-        管理台概览
-      </h1>
-      <p className="mt-1 text-xs text-[#858a93]">
-        管理 Provider、订阅套餐和用户积分。
-      </p>
+      <p className="text-xs text-muted-foreground">库存与活动的运营快照。</p>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {cards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <Link
-              key={card.href}
-              href={card.href}
-              className="rounded-xl border border-[#2a2c30] bg-[#202225] p-4 transition hover:border-[#555a63] hover:bg-[#272a2e]"
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#858a93]">
-                  {card.label}
-                </span>
-                <span className="grid size-8 place-items-center rounded-md bg-[#18191b] text-[#c7cad0]">
-                  <Icon className="size-4" />
-                </span>
-              </div>
-              <div className="mt-3 text-2xl font-black text-[#f1f1f2]">
-                {card.value}
-              </div>
-              <div className="mt-1 text-[11px] text-[#777c85]">{card.sub}</div>
-            </Link>
-          );
-        })}
+      <StatGroup title="库存">
+        {inventory.map((c) => (
+          <StatCard key={c.href + c.label} {...c} />
+        ))}
+      </StatGroup>
+
+      <StatGroup title="活动">
+        {activity.map((c) => (
+          <StatCard key={c.href + c.label} {...c} />
+        ))}
+      </StatGroup>
+
+      <div className="mt-8">
+        <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-muted-foreground">
+          <Activity className="size-4" />
+          趋势
+        </h2>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardDescription>近 30 天新增用户（按日）</CardDescription>
+            </CardHeader>
+            <div className="px-6 pb-6">
+              <NewUsersChart users={state.users} />
+            </div>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>审计活动（近 14 天，按日）</CardDescription>
+            </CardHeader>
+            <div className="px-6 pb-6">
+              <AuditActivityChart events={state.auditEvents} />
+            </div>
+          </Card>
+        </div>
       </div>
     </div>
+  );
+}
+
+function StatGroup({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="mt-6">
+      <h2 className="mb-3 text-sm font-bold text-muted-foreground">{title}</h2>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  sub,
+  href,
+}: {
+  label: string;
+  value: number;
+  sub: string;
+  href: string;
+}) {
+  return (
+    <Link href={href} className="block">
+      <Card className="h-full cursor-pointer transition-colors hover:bg-muted active:bg-accent">
+        <CardHeader>
+          <CardDescription>{label}</CardDescription>
+          <CardTitle className="text-2xl font-black text-foreground">{value}</CardTitle>
+          <CardDescription>{sub}</CardDescription>
+        </CardHeader>
+      </Card>
+    </Link>
   );
 }

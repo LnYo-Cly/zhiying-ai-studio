@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Bot, Search, X } from "lucide-react";
 import { getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { nodeKindMeta } from "./canvas-types";
 
 export function WorkflowSidebar({
@@ -32,19 +33,20 @@ export function WorkflowSidebar({
 
   return (
     <div className="flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
-      <div className="flex h-10 shrink-0 border-b border-[#2a2c30] px-2">
-        <button type="button" className={`flex-1 border-b-2 text-xs font-black ${tab === "canvas" ? "border-white text-white" : "border-transparent text-[#777c85] hover:text-[#d9dadd]"}`} onClick={() => setTab("canvas")}>画布 <span className="ml-1 text-[10px] font-medium text-[#6b7079]">{filteredNodes.length}</span></button>
-        <button type="button" className={`flex-1 border-b-2 text-xs font-black ${tab === "assets" ? "border-white text-white" : "border-transparent text-[#777c85] hover:text-[#d9dadd]"}`} onClick={() => setTab("assets")}>资产 <span className="ml-1 text-[10px] font-medium text-[#6b7079]">{filteredAssets.length}</span></button>
-      </div>
-      <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#2a2c30] px-3">
-        <span className="min-w-0 flex-1 truncate text-[11px] font-black text-[#d9dadd]">{tab === "canvas" ? "画布元素" : "个人资产"}</span>
-        <label className="flex h-7 w-[min(58%,190px)] items-center gap-1.5 rounded-md border border-[#303237] bg-[#202225] px-2 text-[#777c85] focus-within:border-[#565b64]">
-          <Search className="size-3.5 shrink-0" />
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索" className="min-w-0 flex-1 bg-transparent text-[11px] text-[#e0e1e4] outline-none placeholder:text-[#777c85]" aria-label="搜索画布和资产" />
-          {query ? <button type="button" className="grid size-4 place-items-center rounded text-[#777c85] hover:bg-[#303237] hover:text-white" onClick={() => setQuery("")} aria-label="清空搜索"><X className="size-3" /></button> : null}
-        </label>
-      </div>
-      {tab === "canvas" ? (
+      <Tabs value={tab} onValueChange={(value) => setTab(value as "canvas" | "assets")} className="flex min-h-0 flex-1 flex-col gap-0">
+        <TabsList variant="line" className="h-10 w-full shrink-0 justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0">
+          <TabsTrigger value="canvas" className="flex-1 text-xs font-bold">画布 <span className="ml-1 text-[10px] font-medium text-[#6b7079]">{filteredNodes.length}</span></TabsTrigger>
+          <TabsTrigger value="assets" className="flex-1 text-xs font-bold">资产 <span className="ml-1 text-[10px] font-medium text-[#6b7079]">{filteredAssets.length}</span></TabsTrigger>
+        </TabsList>
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-[#2a2c30] px-3">
+          <span className="min-w-0 flex-1 truncate text-[11px] font-black text-[#d9dadd]">{tab === "canvas" ? "画布元素" : "个人资产"}</span>
+          <label className="flex h-7 w-[min(58%,190px)] items-center gap-1.5 rounded-md border border-[#303237] bg-[#202225] px-2 text-[#777c85] focus-within:border-[#565b64]">
+            <Search className="size-3.5 shrink-0" />
+            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索" className="min-w-0 flex-1 bg-transparent text-[11px] text-[#e0e1e4] outline-none placeholder:text-[#777c85]" aria-label="搜索画布和资产" />
+            {query ? <button type="button" className="grid size-4 place-items-center rounded text-[#777c85] hover:bg-[#303237] hover:text-white" onClick={() => setQuery("")} aria-label="清空搜索"><X className="size-3" /></button> : null}
+          </label>
+        </div>
+        <TabsContent value="canvas" className="min-h-0 flex-1 outline-none">
         <div className="min-h-0 flex-1 overflow-auto">
           {filteredNodes.length > 0 ? filteredNodes.map((node) => {
             const meta = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">];
@@ -73,7 +75,8 @@ export function WorkflowSidebar({
             );
           }) : <div className="p-4 text-center text-xs text-[#777c85]">{normalizedQuery ? "暂无匹配节点" : "画布暂无节点"}</div>}
         </div>
-      ) : (
+        </TabsContent>
+        <TabsContent value="assets" className="min-h-0 flex-1 outline-none">
         <div className="relative min-h-0 flex-1 overflow-auto p-2">
           <div className="px-2 py-2 text-[10px] leading-4 text-[#777c85]">拖入画布即可创建节点</div>
           {previewAsset ? (
@@ -93,7 +96,8 @@ export function WorkflowSidebar({
           {filteredAssets.map((asset) => <div key={asset.id} draggable className="flex cursor-grab items-center gap-2 border-b border-[#27292d] px-2 py-2.5 active:cursor-grabbing" onClick={() => setPreviewAssetId(asset.id)} onDoubleClick={() => onCreateAssetNode(asset.id)} onDragStart={(event) => { event.dataTransfer.effectAllowed = "copy"; event.dataTransfer.setData("application/x-zhiying-asset", asset.id); event.dataTransfer.setData("text/plain", asset.label); }}><span className={`grid size-8 shrink-0 place-items-center rounded-md text-[10px] font-black ${asset.role === "scene-background" ? "bg-[#17362d] text-[#93e9bf]" : asset.role === "style" ? "bg-[#3b2b12] text-[#f7d995]" : "bg-[#15383d] text-[#8debf2]"}`}>{asset.role === "scene-background" ? "景" : asset.role === "style" ? "风" : "图"}</span><span className="min-w-0"><span className="block truncate text-xs font-bold text-[#d9dadd]">{asset.label}</span><span className="mt-0.5 block truncate text-[10px] text-[#777c85]">{asset.notes}</span></span></div>)}
           {filteredAssets.length === 0 ? <div className="p-4 text-center text-xs text-[#777c85]">暂无匹配资产</div> : null}
         </div>
-      )}
+        </TabsContent>
+      </Tabs>
       <div className="flex h-8 shrink-0 items-center justify-between border-t border-[#2a2c30] px-3 text-[10px] text-[#777c85]">
         <span>{tab === "canvas" ? "画布元素" : "个人资产"}</span>
         <span>{tab === "canvas" ? filteredNodes.length : filteredAssets.length} 项</span>

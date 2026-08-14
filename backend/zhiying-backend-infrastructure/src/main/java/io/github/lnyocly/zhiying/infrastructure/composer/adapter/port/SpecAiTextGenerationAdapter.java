@@ -177,6 +177,11 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
             if (routed != null && routed.usable() && "openai".equalsIgnoreCase(routed.platformCode())) {
                 return new ProviderCredentials(routed.id(), normalizeBaseUrl(routed.baseUrl()), routed.apiKey());
             }
+            // Instance disable must kill env bootstrap for the configured provider id.
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId);
+            if (!lookup.allowsEnvFallback()) {
+                return null;
+            }
         }
         if (bootstrapFallbackEnabled && !fallbackBaseUrl.isBlank() && !fallbackApiKey.isBlank()) {
             return new ProviderCredentials(providerId, normalizeBaseUrl(fallbackBaseUrl), fallbackApiKey);

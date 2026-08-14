@@ -55,6 +55,7 @@ public record PortalContent(
             String id,
             String title,
             String imageAssetId,
+            String videoAssetId,
             Action action,
             int sortOrder,
             boolean enabled

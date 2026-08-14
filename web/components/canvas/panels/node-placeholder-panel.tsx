@@ -1,0 +1,38 @@
+"use client";
+
+export interface NodePlaceholderPanelProps {
+  /** 节点中文名 */
+  title: string;
+  /** 一句话能力说明 */
+  description: string;
+  /** 主操作文案 */
+  actionLabel: string;
+  /** 连线提示，告诉用户先接什么上游 */
+  hint?: string;
+}
+
+/**
+ * 知影自有：用于已注册但生成能力随 G0→M1 逐步接入的节点类型。
+ * 给出明确的交互入口与连线引导，而非空白。
+ */
+export function NodePlaceholderPanel({ title, description, actionLabel, hint }: NodePlaceholderPanelProps) {
+  return (
+    <div className="flex h-full flex-col gap-4 p-4">
+      <div className="flex flex-col gap-1.5">
+        <span className="w-fit rounded bg-[#25262a] px-1.5 py-0.5 text-[10px] font-bold text-[#9ca0a8]">{title}</span>
+        <p className="text-[13px] leading-5 text-[#c9ccd2]">{description}</p>
+      </div>
+      {hint ? <p className="rounded-lg border border-[#2a2c30] bg-[#1d2024] px-3 py-2 text-[12px] text-[#8b909a]">{hint}</p> : null}
+      <div className="mt-auto">
+        <button
+          type="button"
+          disabled
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-[#2a2c30] bg-[#202225] px-4 py-2.5 text-[13px] font-medium text-[#6b7079]"
+        >
+          {actionLabel}（即将就绪）
+        </button>
+        <p className="mt-2 text-center text-[11px] text-[#5f646d]">生成能力将在模型接入后启用</p>
+      </div>
+    </div>
+  );
+}

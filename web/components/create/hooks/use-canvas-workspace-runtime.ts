@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { m1SeedAssetLibrary } from "@/lib/zhiying/asset-fixtures";
+import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
@@ -17,7 +17,16 @@ type LocalWorkspaceLoadedHandler = (workflow: CanvasWorkspaceSetup["workflow"], 
 export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { setup: CanvasWorkspaceSetup; onLocalWorkspaceLoaded: LocalWorkspaceLoadedHandler }) {
   const { workflow, worldbook, seedWorkflow, seedWorldbook, launch, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, canvasZoomRef, gridSnapRef, panMovedRef, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, setCanvasPanPosition, cancelCanvasAnimation, fitCanvas, setCanvasZoom } = setup;
   const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation });
-  const [assetLibrary] = useState<AssetLibrary>(m1SeedAssetLibrary);
+  const projectId = workflow.projectId;
+  const [assetLibrary, setAssetLibrary] = useState<AssetLibrary>(() => emptyAssetLibrary(projectId));
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    fetchProjectAssetLibrary(projectId)
+      .then((library) => { if (!cancelled) setAssetLibrary(library); })
+      .catch(() => { /* 资产库拉取失败时保持空库，不阻塞画布 */ });
+    return () => { cancelled = true; };
+  }, [projectId]);
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });

@@ -73,7 +73,7 @@ public class PortalRepositoryAdapter implements PortalRepository {
 
     private static PortalContent.Banner mapBanner(Map<String, Object> row) {
         return new PortalContent.Banner(string(row, "id"), string(row, "title"), string(row, "imageAssetId"),
-                action(row), integer(row, "sortOrder"), bool(row, "enabled"));
+                string(row, "videoAssetId"), action(row), integer(row, "sortOrder"), bool(row, "enabled"));
     }
 
     private static PortalContent.Category mapCategory(Map<String, Object> row) {

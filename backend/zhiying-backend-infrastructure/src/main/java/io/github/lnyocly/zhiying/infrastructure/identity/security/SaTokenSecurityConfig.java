@@ -24,6 +24,11 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
                         "/api/v1/auth/login",
                         "/api/v1/auth/refresh",
                         "/api/v1/portal/summary",
+                        "/api/v1/portal/works",
+                        "/api/v1/portal/skills",
+                        "/api/v1/portal/recentProjects",
+                        // portal 公共资产投递（banner/作品封面经 <img> 加载，无法携带 Bearer token，须匿名放行）
+                        "/api/v1/portal/assets/**",
                         "/api/v1/billing/payment/callback/**",
                         "/actuator/health",
                         "/actuator/health/**",

@@ -7,6 +7,7 @@ import io.github.lnyocly.ai4j.platform.openai.video.OpenAiVideoService;
 import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoCreateRequest;
 import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoResponse;
 import io.github.lnyocly.ai4j.service.Configuration;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,6 +35,7 @@ public class VideoGenerationAdapter {
 
     private final OpenAiVideoService videoService;
     private final ObjectMapper objectMapper;
+    private final ProviderResolver providerResolver;
 
     @Value("${zhiying.generation.providers.chatfire.base-url:${ZY_GEN_CHATFIRE_BASE_URL:https://api.chatfire.cn/}}")
     private String chatfireBaseUrl;
@@ -44,16 +46,16 @@ public class VideoGenerationAdapter {
     @Value("${zhiying.generation.providers.chatfire.video-model:${ZY_GEN_CHATFIRE_VIDEO_MODEL:doubao-seedance-1-5-pro_480p}}")
     private String defaultVideoModel;
 
-    public VideoGenerationAdapter(ObjectMapper objectMapper) {
+    public VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver) {
         this.objectMapper = objectMapper;
+        this.providerResolver = providerResolver;
         Configuration config = new Configuration();
         config.setOpenAiConfig(new OpenAiConfig());
         this.videoService = new OpenAiVideoService(config);
     }
 
     public boolean supports(String adapterModel) {
-        return chatfireApiKey != null && !chatfireApiKey.isBlank()
-                && chatfireBaseUrl != null && !chatfireBaseUrl.isBlank();
+        return resolve() != null;
     }
 
     /**
@@ -66,6 +68,10 @@ public class VideoGenerationAdapter {
 
     /** Submit and return the provider-side task id. */
     public String submit(GenerationTask task) throws Exception {
+        Credentials credentials = resolve();
+        if (credentials == null) {
+            throw new IllegalStateException("video generation provider is not configured (chatfire)");
+        }
         JsonNode shot = readShot(task);
 
         VideoCreateRequest request = new VideoCreateRequest();
@@ -80,7 +86,7 @@ public class VideoGenerationAdapter {
 
         applyReferenceImages(task, request);
 
-        VideoResponse response = videoService.create(chatfireBaseUrl, chatfireApiKey, request);
+        VideoResponse response = videoService.create(credentials.baseUrl(), credentials.apiKey(), request);
         if (response == null || response.getId() == null || response.getId().isBlank()) {
             throw new IllegalStateException("provider returned no video id: " + brief(response));
         }
@@ -88,10 +94,39 @@ public class VideoGenerationAdapter {
     }
 
     public ProviderTaskStatus poll(GenerationTask task) throws Exception {
-        VideoResponse response = videoService.retrieve(chatfireBaseUrl, chatfireApiKey, task.providerTaskId());
+        Credentials credentials = resolve();
+        if (credentials == null) {
+            throw new IllegalStateException("video generation provider is not configured (chatfire)");
+        }
+        VideoResponse response = videoService.retrieve(credentials.baseUrl(), credentials.apiKey(), task.providerTaskId());
         String status = response == null ? null : response.getStatus();
         String videoUrl = response == null ? null : response.getVideoUrl();
         return new ProviderTaskStatus(status, videoUrl, null);
+    }
+
+    /**
+     * Resolve video credentials DB-first. Env fallback is allowed only when there is
+     * <strong>no</strong> admin row for {@code chatfire}; disabled/unusable rows hard-stop.
+     */
+    private Credentials resolve() {
+        if (providerResolver != null) {
+            ProviderResolver.Lookup lookup = providerResolver.lookup("chatfire");
+            ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
+            if (provider != null) {
+                return new Credentials(provider.baseUrl(), provider.apiKey());
+            }
+            if (!lookup.allowsEnvFallback()) {
+                return null;
+            }
+        }
+        if (chatfireApiKey != null && !chatfireApiKey.isBlank()
+                && chatfireBaseUrl != null && !chatfireBaseUrl.isBlank()) {
+            return new Credentials(chatfireBaseUrl, chatfireApiKey);
+        }
+        return null;
+    }
+
+    private record Credentials(String baseUrl, String apiKey) {
     }
 
     public static GenerationTaskStatus mapStatus(String providerStatus) {

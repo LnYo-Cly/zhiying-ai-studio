@@ -2,6 +2,8 @@
 
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import { AgentPanel } from "@/components/agent/agent-panel";
+import { Alert, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 
 export function CanvasAgentPanel(props: Record<string, any>) {
   const {
@@ -11,14 +13,14 @@ export function CanvasAgentPanel(props: Record<string, any>) {
     setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
   } = props;
   return (
-    <div className="flex size-full min-h-0 flex-col">
-      {pendingAskUser ? <div className="shrink-0 border-b border-[#2a2c30] bg-[#1d2024] px-3 py-2 text-xs text-[#f1f1f2]">
-        <div className="mb-2 font-semibold">需要确认：{pendingAskUser.request?.question || "请选择"}</div>
+    <div className="dark flex size-full min-h-0 flex-col">
+      {pendingAskUser ? <Alert className="shrink-0 gap-1.5 rounded-none border-x-0 border-t-0 px-3 py-2">
+        <AlertTitle className="text-xs font-semibold">需要确认：{pendingAskUser.request?.question || "请选择"}</AlertTitle>
         <div className="flex flex-wrap gap-2">
-          {(pendingAskUser.request?.options || []).map((opt: { id: string; label: string }) => <button key={opt.id} type="button" disabled={agentBusy} className="rounded-md bg-[#e9e9ea] px-2 py-1 font-bold text-[#18191b] disabled:opacity-50" onClick={() => handleAskUserAnswer(opt.id)}>{opt.label}</button>)}
-          <button type="button" disabled={agentBusy} className="rounded-md border border-[#3a3d44] px-2 py-1 text-[#c7cad1] disabled:opacity-50" onClick={() => handleAskUserAnswer(undefined, "稍后再说")}>稍后再说</button>
+          {(pendingAskUser.request?.options || []).map((opt: { id: string; label: string }) => <Button key={opt.id} type="button" size="sm" className="h-7 px-2 text-xs font-bold" disabled={agentBusy} onClick={() => handleAskUserAnswer(opt.id)}>{opt.label}</Button>)}
+          <Button type="button" size="sm" variant="outline" className="h-7 px-2 text-xs font-bold" disabled={agentBusy} onClick={() => handleAskUserAnswer(undefined, "稍后再说")}>稍后再说</Button>
         </div>
-      </div> : null}
+      </Alert> : null}
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}

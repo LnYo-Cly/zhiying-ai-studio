@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import org.slf4j.Logger;
@@ -42,6 +43,7 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     private final ObjectMapper objectMapper;
     private final HttpClient httpClient;
     private final StorageService storageService;
+    private final ProviderResolver providerResolver;
 
     @Value("${zhiying.generation.providers.image.api-key:${ZY_GEN_IMAGE_API_KEY:}}")
     private String apiKey;
@@ -55,22 +57,22 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     @Value("${zhiying.generation.providers.chatfire-image.base-url:https://api.chatfire.cn/}")
     private String chatfireBaseUrl;
 
-    public ImageGenerationAdapter(ObjectMapper objectMapper, StorageService storageService) {
+    public ImageGenerationAdapter(ObjectMapper objectMapper, StorageService storageService,
+                                  ProviderResolver providerResolver) {
         this.objectMapper = objectMapper;
         this.storageService = storageService;
+        this.providerResolver = providerResolver;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     }
 
     @Override
     public boolean isConfigured() {
-        return apiKey != null && !apiKey.isBlank()
-                && baseUrl != null && !baseUrl.isBlank();
+        return resolve("happyapi-image", baseUrl, apiKey) != null;
     }
 
     @Override
     public boolean isEditConfigured() {
-        return chatfireApiKey != null && !chatfireApiKey.isBlank()
-                && chatfireBaseUrl != null && !chatfireBaseUrl.isBlank();
+        return resolve("chatfire", chatfireBaseUrl, chatfireApiKey) != null;
     }
 
     /**
@@ -81,7 +83,8 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
      */
     @Override
     public List<String> generate(String model, String prompt, String size, int n) throws Exception {
-        if (!isConfigured()) {
+        Credentials credentials = resolve("happyapi-image", baseUrl, apiKey);
+        if (credentials == null) {
             throw new IllegalStateException("image generation provider is not configured");
         }
 
@@ -93,9 +96,9 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
             body.put("size", size);
         }
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(imagesUrl()))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(imagesUrl(credentials.baseUrl())))
                 .timeout(Duration.ofSeconds(120))
-                .header("Authorization", "Bearer " + apiKey)
+                .header("Authorization", "Bearer " + credentials.apiKey())
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
@@ -120,7 +123,8 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
      */
     @Override
     public String edit(String model, String prompt, String sourceImage, String size) throws Exception {
-        if (!isEditConfigured()) {
+        Credentials credentials = resolve("chatfire", chatfireBaseUrl, chatfireApiKey);
+        if (credentials == null) {
             throw new IllegalStateException("chatfire image provider is not configured");
         }
 
@@ -132,9 +136,9 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
             body.put("size", size);
         }
 
-        HttpRequest request = HttpRequest.newBuilder(URI.create(chatfireImagesUrl()))
+        HttpRequest request = HttpRequest.newBuilder(URI.create(imagesUrl(credentials.baseUrl())))
                 .timeout(Duration.ofSeconds(120))
-                .header("Authorization", "Bearer " + chatfireApiKey)
+                .header("Authorization", "Bearer " + credentials.apiKey())
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
                 .build();
@@ -216,14 +220,33 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         return urls;
     }
 
-    private String imagesUrl() {
-        String base = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-        return base + "v1/images/generations";
+    private String imagesUrl(String base) {
+        String normalized = base.endsWith("/") ? base : base + "/";
+        return normalized + "v1/images/generations";
     }
 
-    private String chatfireImagesUrl() {
-        String base = chatfireBaseUrl.endsWith("/") ? chatfireBaseUrl : chatfireBaseUrl + "/";
-        return base + "v1/images/generations";
+    /**
+     * Resolve image credentials DB-first. Env fallback only when admin has no row for
+     * {@code providerId}; disabled/unusable rows hard-stop.
+     */
+    private Credentials resolve(String providerId, String envBaseUrl, String envApiKey) {
+        if (providerResolver != null) {
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId);
+            ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
+            if (provider != null) {
+                return new Credentials(provider.baseUrl(), provider.apiKey());
+            }
+            if (!lookup.allowsEnvFallback()) {
+                return null;
+            }
+        }
+        if (envApiKey != null && !envApiKey.isBlank() && envBaseUrl != null && !envBaseUrl.isBlank()) {
+            return new Credentials(envBaseUrl, envApiKey);
+        }
+        return null;
+    }
+
+    private record Credentials(String baseUrl, String apiKey) {
     }
 
     private static String brief(JsonNode node) {

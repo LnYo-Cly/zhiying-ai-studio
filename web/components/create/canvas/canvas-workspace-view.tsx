@@ -12,6 +12,7 @@ import { DirectorDeskHost } from "./director-desk-host";
 import { WorkflowSidebar } from "./workflow-sidebar";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
+import { StoryboardView } from "./storyboard-view";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 
@@ -20,7 +21,7 @@ type Props = Record<string, any>;
 export function CanvasWorkspaceView(props: Props) {
   const {
     persistenceState, workspaceView, setWorkspaceView, setMobileLeftOpen, setMobileAgentOpen,
-    workflow, updateProjectTitle, leftOpen, agentOpen, mobileLeftOpen, mobileAgentOpen,
+    workflow, updateProjectTitle, leftOpen, agentOpen,
     setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind,
@@ -76,16 +77,12 @@ export function CanvasWorkspaceView(props: Props) {
           onProjectTitleChange={updateProjectTitle}
           leftOpen={leftOpen}
           agentOpen={agentOpen}
-          mobileLeftOpen={mobileLeftOpen}
-          mobileAgentOpen={mobileAgentOpen}
           onToggleLeft={() => setLeftOpen((current: boolean) => !current)}
           onToggleAgent={() => setAgentOpen((current: boolean) => !current)}
-          onToggleMobileLeft={() => { setMobileLeftOpen((current: boolean) => !current); setMobileAgentOpen(false); }}
-          onToggleMobileAgent={() => { setMobileAgentOpen((current: boolean) => !current); setMobileLeftOpen(false); }}
           persistenceLabel={getPersistenceLabel(persistenceState)}
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}
-          leftPanel={workspaceView === "workflow" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
+          leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId) => { if (workspaceView === "storyboard") { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); } else { locateNode(nodeId); } }} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
             agentTargetTitle, agentFocusToken, agentMentionItems, handleAgentSubmit, applyAgentPreview,
@@ -202,9 +199,10 @@ export function CanvasWorkspaceView(props: Props) {
                  onOpenAdd={openToolbarMenu}
                   onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
                  onOpenAssets={() => { setLeftOpen(true); setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
-                  onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history") => current === nextPanel ? null : nextPanel)}
+                  onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
                  onShowToolbox={() => setBanner("工具箱功能开发中。")}
-                 onShowCharacters={() => setBanner("角色库功能开发中。")}
+                 onShowCharacters={() => setCanvasPanel("characters")}
+                 onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
                  onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
                  onClosePanel={() => setCanvasPanel(null)}
                  onUndo={undoCanvasOp}
@@ -260,6 +258,8 @@ export function CanvasWorkspaceView(props: Props) {
                 />
               ) : null}
             </div>
+          ) : workspaceView === "storyboard" ? (
+            <StoryboardView workflow={workflow} selectedNodeId={selectedNodeId} onSelectNode={selectNode} onEditNode={(nodeId) => { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); }} onEditInWorkflow={() => setWorkspaceView("workflow")} />
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />
       </section>

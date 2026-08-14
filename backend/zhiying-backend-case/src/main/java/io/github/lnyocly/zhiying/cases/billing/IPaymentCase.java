@@ -11,5 +11,7 @@ public interface IPaymentCase {
 
     List<PaymentOrderResponseDTO> listOrderResponses(String userId, int page, int size);
 
+    List<PaymentOrderResponseDTO> listAllOrderResponses(int page, int size);
+
     String handleCallback(String gateway, Map<String, String> params);
 }

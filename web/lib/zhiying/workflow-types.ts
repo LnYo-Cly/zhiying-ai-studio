@@ -7,7 +7,7 @@ export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
 export type WorkflowNodeId = `node_${string}`;
 export type WorkflowEdgeId = `edge_${string}`;
 
-export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "end";
+export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "smart-clip" | "frame-analysis" | "end";
 export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
 export type WorkflowPortSide = "input" | "output";
 export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";

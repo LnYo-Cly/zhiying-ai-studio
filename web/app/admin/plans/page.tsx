@@ -1,14 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
   AlertCircle,
   Check,
-  CreditCard,
   LoaderCircle,
   Plus,
-  X,
 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { DataTable } from "../_components/data-table";
 
 import {
   listPlans,
@@ -58,6 +69,11 @@ export default function AdminPlansPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const isEditing =
+    !!form.id &&
+    state.status === "ok" &&
+    state.plans.some((p) => p.id === form.id);
 
   function startEdit(plan: PlanRow) {
     setForm({
@@ -114,251 +130,235 @@ export default function AdminPlansPage() {
     }
   }
 
+  const columns: ColumnDef<PlanRow>[] = [
+    {
+      accessorKey: "id",
+      header: "ID",
+      cell: ({ row }) => <span className="font-bold">{row.original.id}</span>,
+    },
+    { accessorKey: "name", header: "名称" },
+    {
+      accessorKey: "priceCents",
+      header: "价格",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {formatPrice(row.original.priceCents)}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "creditsMonthly",
+      header: "月积分",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.creditsMonthly}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "modelTier",
+      header: "模型档位",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.modelTier || "—"}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "maxConcurrentGen",
+      header: "并发",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.maxConcurrentGen}
+        </span>
+      ),
+    },
+    {
+      accessorKey: "sortOrder",
+      header: "排序",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">{row.original.sortOrder}</span>
+      ),
+    },
+    {
+      accessorKey: "enabled",
+      header: "状态",
+      cell: ({ row }) => (
+        <Badge variant={row.original.enabled ? "secondary" : "outline"}>
+          {row.original.enabled ? "启用" : "停用"}
+        </Badge>
+      ),
+    },
+    {
+      id: "actions",
+      header: "操作",
+      enableHiding: false,
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => startEdit(row.original)}
+          >
+            编辑
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-black tracking-[-0.04em] text-[#f1f1f2]">
-            订阅套餐管理
-          </h1>
-          <p className="mt-1 text-xs text-[#858a93]">
-            编辑可用的订阅套餐和定价。
-          </p>
-        </div>
-        {!showForm ? (
-          <button
-            type="button"
-            onClick={startCreate}
-            className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#f1f1f2] px-3 text-xs font-bold text-[#18191b] transition hover:bg-white"
-          >
-            <Plus className="size-3.5" />
-            新增套餐
-          </button>
-        ) : null}
-      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        编辑可用的订阅套餐和定价。
+      </p>
 
-      {actionError ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-[#5a3530] bg-[#2a1512] px-3.5 py-3 text-xs text-[#e8a09a]">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          {actionError}
-        </div>
-      ) : null}
-
-      {/* Inline form */}
-      {showForm ? (
-        <form
-          onSubmit={handleSubmit}
-          className="mt-4 rounded-xl border border-[#2a2c30] bg-[#202225] p-4"
-        >
-          <div className="mb-3 flex items-center justify-between">
-            <span className="text-xs font-black text-[#f1f1f2]">
-              {form.id && state.status === "ok" &&
-              state.plans.some((p) => p.id === form.id)
-                ? "编辑套餐"
-                : "新增套餐"}
-            </span>
-            <button
-              type="button"
-              onClick={cancelForm}
-              className="grid size-7 place-items-center rounded-md text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <FormField label="ID">
-              <input
-                value={form.id}
-                onChange={(e) => setForm({ ...form, id: e.target.value })}
-                placeholder="例如 free"
-                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
-              />
-            </FormField>
-            <FormField label="名称">
-              <input
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="例如 免费版"
-                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
-              />
-            </FormField>
-            <FormField label="价格（分）">
-              <input
-                type="number"
-                value={form.priceCents}
-                onChange={(e) =>
-                  setForm({ ...form, priceCents: Number(e.target.value) })
-                }
-                placeholder="0 表示免费"
-                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
-              />
-            </FormField>
-            <FormField label="月积分">
-              <input
-                type="number"
-                value={form.creditsMonthly}
-                onChange={(e) =>
-                  setForm({ ...form, creditsMonthly: Number(e.target.value) })
-                }
-                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
-              />
-            </FormField>
-            <FormField label="模型档位">
-              <input
-                value={form.modelTier}
-                onChange={(e) =>
-                  setForm({ ...form, modelTier: e.target.value })
-                }
-                placeholder="例如 standard"
-                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
-              />
-            </FormField>
-            <FormField label="最大并发">
-              <input
-                type="number"
-                value={form.maxConcurrentGen}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    maxConcurrentGen: Number(e.target.value),
-                  })
-                }
-                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
-              />
-            </FormField>
-            <FormField label="排序">
-              <input
-                type="number"
-                value={form.sortOrder}
-                onChange={(e) =>
-                  setForm({ ...form, sortOrder: Number(e.target.value) })
-                }
-                className="h-[34px] w-full rounded-md border border-[#3b3e44] bg-[#18191b] px-2.5 text-xs text-[#e0e1e4] outline-none transition focus:border-[#858a93] placeholder:text-[#777c85]"
-              />
-            </FormField>
-            <FormField label="启用">
-              <label className="flex h-[34px] items-center gap-2 text-xs text-[#c7cad0]">
-                <input
-                  type="checkbox"
-                  checked={form.enabled}
-                  onChange={(e) =>
-                    setForm({ ...form, enabled: e.target.checked })
-                  }
-                  className="size-4 accent-[#7dd3fc]"
-                />
-                启用此套餐
-              </label>
-            </FormField>
-          </div>
-
-          <div className="mt-4 flex gap-2">
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#f1f1f2] px-4 text-xs font-bold text-[#18191b] transition hover:bg-white disabled:opacity-60"
-            >
-              {submitting ? (
-                <LoaderCircle className="size-3.5 animate-spin" />
-              ) : (
-                <Check className="size-3.5" />
-              )}
-              保存
-            </button>
-            <button
-              type="button"
-              onClick={cancelForm}
-              className="inline-flex h-8 items-center rounded-md border border-[#35383e] px-3 text-xs font-bold text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
-            >
-              取消
-            </button>
-          </div>
-        </form>
-      ) : null}
-
-      {/* Table */}
       <div className="mt-5">
-        {state.status === "loading" ? (
-          <div className="flex items-center justify-center py-12">
-            <LoaderCircle className="size-5 animate-spin text-[#858a93]" />
-          </div>
-        ) : state.status === "error" ? (
-          <div className="flex items-start gap-2 rounded-lg border border-[#5a3530] bg-[#2a1512] px-3.5 py-3 text-xs text-[#e8a09a]">
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            {state.message}
-          </div>
-        ) : state.plans.length === 0 ? (
-          <div className="rounded-lg border border-[#2a2c30] bg-[#202225] py-12 text-center">
-            <CreditCard className="mx-auto size-6 text-[#555a63]" />
-            <p className="mt-2 text-xs text-[#777c85]">
-              暂无套餐，点击右上角新增。
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-[#2a2c30]">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#2a2c30] bg-[#202225] text-[#777c85]">
-                <tr>
-                  <th className="px-3 py-2 font-bold">ID</th>
-                  <th className="px-3 py-2 font-bold">名称</th>
-                  <th className="px-3 py-2 font-bold">价格</th>
-                  <th className="px-3 py-2 font-bold">月积分</th>
-                  <th className="px-3 py-2 font-bold">模型档位</th>
-                  <th className="px-3 py-2 font-bold">并发</th>
-                  <th className="px-3 py-2 font-bold">排序</th>
-                  <th className="px-3 py-2 font-bold">状态</th>
-                  <th className="px-3 py-2 font-bold text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#2a2c30]">
-                {state.plans.map((p) => (
-                  <tr key={p.id} className="bg-[#18191b]">
-                    <td className="px-3 py-2.5 font-bold text-[#e0e1e4]">
-                      {p.id}
-                    </td>
-                    <td className="px-3 py-2.5 text-[#c9ccd2]">{p.name}</td>
-                    <td className="px-3 py-2.5 text-[#858a93]">
-                      {formatPrice(p.priceCents)}
-                    </td>
-                    <td className="px-3 py-2.5 text-[#858a93]">
-                      {p.creditsMonthly}
-                    </td>
-                    <td className="px-3 py-2.5 text-[#858a93]">
-                      {p.modelTier || "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-[#858a93]">
-                      {p.maxConcurrentGen}
-                    </td>
-                    <td className="px-3 py-2.5 text-[#858a93]">
-                      {p.sortOrder}
-                    </td>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          p.enabled
-                            ? "border border-[#1f4a2f] bg-[#15291c] text-[#7ed99a]"
-                            : "border border-[#4a4a4a] bg-[#2a2a2a] text-[#858a93]"
-                        }`}
-                      >
-                        {p.enabled ? "启用" : "停用"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 text-right">
-                      <button
-                        type="button"
-                        onClick={() => startEdit(p)}
-                        className="rounded-md px-2 py-1 text-[11px] font-bold text-[#c7cad0] transition hover:bg-[#2a2c30] hover:text-white"
-                      >
-                        编辑
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <DataTable
+          columns={columns}
+          data={state.status === "ok" ? state.plans : []}
+          searchPlaceholder="搜索套餐 ID / 名称…"
+          loading={state.status === "loading"}
+          emptyMessage="暂无套餐，点击「新增套餐」添加。"
+          error={state.status === "error" ? { message: state.message } : null}
+          onRetry={load}
+          pageSize={20}
+          toolbar={
+            <Button type="button" onClick={startCreate} size="sm">
+              <Plus />
+              新增套餐
+            </Button>
+          }
+        />
       </div>
+
+      {/* Form dialog */}
+      <Dialog
+        open={showForm}
+        onOpenChange={(open) => {
+          if (submitting) return; // block close while submitting
+          if (!open) cancelForm();
+          else setShowForm(true);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{isEditing ? "编辑套餐" : "新增套餐"}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleSubmit} className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="ID">
+                <Input
+                  value={form.id}
+                  onChange={(e) => setForm({ ...form, id: e.target.value })}
+                  placeholder="例如 free"
+                  disabled={isEditing}
+                />
+              </FormField>
+              <FormField label="名称">
+                <Input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="例如 免费版"
+                />
+              </FormField>
+              <FormField label="价格（分）">
+                <Input
+                  type="number"
+                  value={form.priceCents}
+                  onChange={(e) =>
+                    setForm({ ...form, priceCents: Number(e.target.value) })
+                  }
+                  placeholder="0 表示免费"
+                />
+              </FormField>
+              <FormField label="月积分">
+                <Input
+                  type="number"
+                  value={form.creditsMonthly}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      creditsMonthly: Number(e.target.value),
+                    })
+                  }
+                />
+              </FormField>
+              <FormField label="模型档位">
+                <Input
+                  value={form.modelTier}
+                  onChange={(e) =>
+                    setForm({ ...form, modelTier: e.target.value })
+                  }
+                  placeholder="例如 standard"
+                />
+              </FormField>
+              <FormField label="最大并发">
+                <Input
+                  type="number"
+                  value={form.maxConcurrentGen}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      maxConcurrentGen: Number(e.target.value),
+                    })
+                  }
+                />
+              </FormField>
+              <FormField label="排序">
+                <Input
+                  type="number"
+                  value={form.sortOrder}
+                  onChange={(e) =>
+                    setForm({ ...form, sortOrder: Number(e.target.value) })
+                  }
+                />
+              </FormField>
+              <FormField label="启用">
+                <label className="flex h-8 items-center gap-2 text-xs text-foreground">
+                  <input
+                    type="checkbox"
+                    checked={form.enabled}
+                    onChange={(e) =>
+                      setForm({ ...form, enabled: e.target.checked })
+                    }
+                    className="size-4 accent-foreground"
+                  />
+                  启用此套餐
+                </label>
+              </FormField>
+            </div>
+
+            {actionError ? (
+              <div className="flex items-start gap-2 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                {actionError}
+              </div>
+            ) : null}
+
+            <DialogFooter className="mt-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={cancelForm}
+                disabled={submitting}
+              >
+                取消
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? (
+                  <LoaderCircle className="size-3.5 animate-spin" />
+                ) : (
+                  <Check />
+                )}
+                保存
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -372,7 +372,7 @@ function FormField({
 }) {
   return (
     <label className="block">
-      <span className="mb-1 flex items-center text-[11px] font-bold text-[#858a93]">
+      <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">
         {label}
       </span>
       {children}

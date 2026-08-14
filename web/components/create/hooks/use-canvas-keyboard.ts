@@ -7,7 +7,7 @@ type Args = {
   connectionDraft: { nodeId: WorkflowNodeId; side: string } | null;
   menuOpen: boolean;
   zoomMenuOpen: boolean;
-  canvasPanel: null | "shortcuts" | "history";
+  canvasPanel: null | "shortcuts" | "history" | "characters";
   setConnectionDraft: (value: null) => void;
   setConnectionPreview: (value: null) => void;
   setMenuOpen: (value: boolean) => void;

@@ -1,0 +1,266 @@
+"use client";
+
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { AlertCircle, LoaderCircle, RefreshCw } from "lucide-react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { DataTable } from "../_components/data-table";
+import {
+  getLlmUsageAggregates,
+  listLlmUsageRecent,
+  type LlmUsageAggregate,
+  type LlmUsagePage,
+  type LlmUsageRow,
+} from "@/lib/zhiying/admin/client";
+
+const PAGE_SIZE = 30;
+
+const recentColumns: ColumnDef<LlmUsageRow>[] = [
+  {
+    accessorKey: "timestamp",
+    header: "时间",
+    cell: ({ row }) =>
+      row.original.timestamp ? (
+        <span className="whitespace-nowrap text-muted-foreground">
+          {new Date(row.original.timestamp).toLocaleString("zh-CN")}
+        </span>
+      ) : (
+        "—"
+      ),
+  },
+  {
+    accessorKey: "userId",
+    header: "用户",
+    cell: ({ row }) => (
+      <span className="block max-w-[140px] truncate font-mono text-[11px]">
+        {row.original.userId ?? "—"}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "modelId",
+    header: "模型",
+    cell: ({ row }) => (
+      <span className="font-mono text-[11px]">{row.original.modelId ?? "—"}</span>
+    ),
+  },
+  {
+    accessorKey: "inputTokens",
+    header: "入 token",
+    cell: ({ row }) => row.original.inputTokens ?? "—",
+  },
+  {
+    accessorKey: "outputTokens",
+    header: "出 token",
+    cell: ({ row }) => row.original.outputTokens ?? "—",
+  },
+  {
+    accessorKey: "totalMs",
+    header: "耗时",
+    cell: ({ row }) =>
+      row.original.totalMs != null ? (
+        <span className="whitespace-nowrap text-muted-foreground">{row.original.totalMs} ms</span>
+      ) : (
+        "—"
+      ),
+  },
+  {
+    accessorKey: "status",
+    header: "状态",
+    cell: ({ row }) => (
+      <Badge variant={row.original.status === "ok" ? "outline" : "destructive"}>
+        {row.original.status}
+      </Badge>
+    ),
+  },
+];
+
+const aggregateColumns: ColumnDef<LlmUsageAggregate>[] = [
+  {
+    accessorKey: "day",
+    header: "日期",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap text-muted-foreground">{row.original.day}</span>
+    ),
+  },
+  {
+    accessorKey: "userId",
+    header: "用户",
+    cell: ({ row }) => (
+      <span className="block max-w-[140px] truncate font-mono text-[11px]">{row.original.userId}</span>
+    ),
+  },
+  {
+    accessorKey: "modelId",
+    header: "模型",
+    cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.modelId}</span>,
+  },
+  {
+    accessorKey: "requestCount",
+    header: "请求数",
+    cell: ({ row }) => row.original.requestCount,
+  },
+  {
+    accessorKey: "inputTokens",
+    header: "入 token",
+    cell: ({ row }) => row.original.inputTokens,
+  },
+  {
+    accessorKey: "outputTokens",
+    header: "出 token",
+    cell: ({ row }) => row.original.outputTokens,
+  },
+  {
+    id: "avgLatency",
+    header: "平均耗时",
+    cell: ({ row }) =>
+      row.original.requestCount > 0 ? (
+        <span className="text-muted-foreground">
+          {Math.round(row.original.latencyMsSum / row.original.requestCount)} ms
+        </span>
+      ) : (
+        "—"
+      ),
+  },
+  {
+    accessorKey: "latencyMsMax",
+    header: "最大耗时",
+    cell: ({ row }) => (
+      <span className="text-muted-foreground">{row.original.latencyMsMax} ms</span>
+    ),
+  },
+  {
+    accessorKey: "errorCount",
+    header: "错误",
+    cell: ({ row }) =>
+      row.original.errorCount > 0 ? (
+        <Badge variant="destructive">{row.original.errorCount}</Badge>
+      ) : (
+        <span className="text-muted-foreground">0</span>
+      ),
+  },
+];
+
+function renderRecentDetail(r: LlmUsageRow): ReactNode {
+  return (
+    <>
+      <div className="mb-1 text-[11px] font-bold text-muted-foreground">provider / request</div>
+      <div className="mb-2 font-mono text-[11px]">
+        {r.providerId ?? "—"} · {r.requestId ?? "—"}
+      </div>
+      {r.errorMessage ? (
+        <>
+          <div className="mb-1 text-[11px] font-bold text-destructive">异常</div>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-card p-2 text-[11px] text-destructive">
+            {r.errorMessage}
+          </pre>
+        </>
+      ) : null}
+    </>
+  );
+}
+
+export default function AdminUsagePage() {
+  const [model, setModel] = useState("");
+  const [status, setStatus] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [recent, setRecent] = useState<LlmUsagePage | null>(null);
+  const [aggregates, setAggregates] = useState<LlmUsageAggregate[] | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [r, a] = await Promise.all([
+        listLlmUsageRecent({ page: 1, size: PAGE_SIZE, modelId: model || undefined, status: status || undefined }),
+        getLlmUsageAggregates({}),
+      ]);
+      setRecent(r);
+      setAggregates(a);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载用量数据失败。");
+    } finally {
+      setLoading(false);
+    }
+  }, [model, status]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  return (
+    <div className="p-6">
+      <p className="mt-1 text-xs text-muted-foreground">
+        LLM 调用的 token / 耗时 / 错误。成本与扣费仍以「审计/积分」账本为准；此处补账本不存的明细。
+        最近请求为内存缓冲（重启清空），下方为按日聚合。
+      </p>
+
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void load();
+        }}
+        className="mt-4 flex flex-wrap items-center gap-2"
+      >
+        <Input
+          value={model}
+          onChange={(e) => setModel(e.target.value)}
+          placeholder="模型 modelId"
+          className="h-8 w-40"
+        />
+        <Input
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+          placeholder="状态 ok / error"
+          className="h-8 w-40"
+        />
+        <Button type="submit" size="sm" disabled={loading}>
+          {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+          筛选
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={loading} onClick={() => void load()}>
+          <RefreshCw className="size-3.5" />
+          刷新
+        </Button>
+      </form>
+
+      {error ? (
+        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <span className="flex-1">{error}</span>
+          <Button variant="outline" size="xs" onClick={() => void load()}>
+            重试
+          </Button>
+        </div>
+      ) : null}
+
+      {/* Recent raw requests */}
+      <h2 className="mb-3 mt-6 text-sm font-bold text-muted-foreground">最近请求</h2>
+      <DataTable<LlmUsageRow>
+        columns={recentColumns}
+        data={recent?.items ?? []}
+        loading={loading && !recent}
+        showSearch
+        searchPlaceholder="按模型 / 用户筛选…"
+        emptyMessage="暂无记录（发起一次 Agent 对话或文本生成后会出现）。"
+        getRowId={(r) => String(r.id)}
+        renderExpanded={renderRecentDetail}
+      />
+
+      {/* Daily aggregates */}
+      <h2 className="mb-3 mt-8 text-sm font-bold text-muted-foreground">按日聚合（近 30 天）</h2>
+      <DataTable<LlmUsageAggregate>
+        columns={aggregateColumns}
+        data={aggregates ?? []}
+        loading={loading && !aggregates}
+        showSearch
+        searchPlaceholder="按模型 / 用户筛选…"
+        emptyMessage="暂无聚合数据。"
+      />
+    </div>
+  );
+}

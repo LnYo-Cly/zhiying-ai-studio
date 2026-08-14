@@ -49,13 +49,11 @@ export function StudioLauncher({
   const editorRef = useRef<HTMLDivElement | null>(null);
   const attachmentInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const [focused, setFocused] = useState(false);
   const [menu, setMenu] = useState<MenuKey>(null);
   const [showAllSkills, setShowAllSkills] = useState(false);
   const [mode, setMode] = useState<Mode>("auto");
   const [modality, setModality] = useState<"image" | "video">("image");
   const [skillQuery, setSkillQuery] = useState("");
-  const expanded = focused || Boolean(prompt.trim()) || selectedSkills.length > 0 || menu !== null;
   const canSubmit = enabled && (prompt.trim().length > 0 || selectedSkills.length > 0);
   const visibleSkills = showAllSkills ? skills : skills.slice(0, 3);
   const filteredSkills = useMemo(() => {
@@ -65,9 +63,16 @@ export function StudioLauncher({
 
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor || editor.querySelector("[data-skill-tag]")) return;
+    if (!editor) return;
+    const renderedSkillIds = [...editor.querySelectorAll<HTMLElement>("[data-skill-tag]")].map((tag) => tag.dataset.skillTag ?? "");
+    const selectedIds = selectedSkills.map((skill) => skill.id);
+    if (renderedSkillIds.join("|") !== selectedIds.join("|")) {
+      renderEditorContent(editor, selectedSkills, extractPrompt(editor) || prompt, onSkillRemove, onPromptChange);
+      return;
+    }
+    if (selectedIds.length > 0) return;
     if (editor.textContent !== prompt) editor.textContent = prompt;
-  }, [prompt]);
+  }, [onPromptChange, onSkillRemove, prompt, selectedSkills]);
 
   useEffect(() => {
     if (!menu) return;
@@ -105,7 +110,6 @@ export function StudioLauncher({
       return;
     }
     if (onSkillClick(skill) === false) return;
-    setFocused(true);
     setMenu(null);
     const editor = editorRef.current;
     if (editor) {
@@ -120,13 +124,13 @@ export function StudioLauncher({
         id="composer"
         aria-label="Agent 创作入口"
         data-prompt-box="true"
-        className={`relative mx-auto flex w-full flex-col border border-[#363636] bg-[#212121] shadow-[0_16px_24px_-8px_rgba(0,0,0,0.06),0_4px_8px_-4px_rgba(0,0,0,0.04)] transition-[max-width,min-height,height,gap,border-radius,padding] duration-300 ease-out ${expanded ? "max-w-[640px] min-h-[114px] gap-2 rounded-3xl px-2 pb-2 pt-3" : "min-h-0 max-w-[500px] cursor-text gap-0 rounded-[32px] px-2 py-0"}`}
+        className="relative mx-auto flex w-full max-w-[720px] min-h-[114px] flex-col gap-2 rounded-[20px] border border-[#363636] bg-[#212121] px-2 pb-2 pt-3 shadow-[0_16px_24px_-8px_rgba(0,0,0,0.06),0_4px_8px_-4px_rgba(0,0,0,0.04)]"
       >
         <form
-          className={`flex min-h-[46px] w-full flex-1 flex-col transition-[gap] duration-300 ease-out ${expanded ? "gap-2" : "gap-0"}`}
+          className="flex min-h-[46px] w-full flex-1 flex-col gap-2"
           onSubmit={(event: FormEvent) => { event.preventDefault(); if (canSubmit) onSubmit(); }}
         >
-            <div data-pc-row="true" className="flex min-h-[46px] w-full flex-1">
+          <div data-pc-row="true" className="flex min-h-[46px] w-full flex-1">
             <input
               ref={attachmentInputRef}
               type="file"
@@ -141,8 +145,7 @@ export function StudioLauncher({
                 event.target.value = "";
               }}
             />
-            <span aria-hidden="true" className={`flex h-8 shrink-0 items-center justify-center self-center overflow-hidden text-[#919191] transition-[width,opacity] duration-300 ${expanded ? "w-0 opacity-0" : "w-8 opacity-100"}`}><Plus className="size-4" strokeWidth={1.7} /></span>
-            <div className={`scrollbar-none min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-auto px-1 transition-[max-height,min-height,padding] duration-300 ease-out ${expanded ? "max-h-[min(45vh,15rem)] min-h-[44px]" : "max-h-[46px] min-h-0 py-[11px]"}`}>
+            <div className="scrollbar-none min-w-0 w-full flex-1 overflow-y-auto overflow-x-hidden overscroll-auto px-1 max-h-[min(45vh,15rem)] min-h-[44px]">
               <div
                 ref={editorRef}
                 data-pc-editor="true"
@@ -153,25 +156,22 @@ export function StudioLauncher({
                 contentEditable={enabled}
                 suppressContentEditableWarning
                 data-placeholder={placeholder}
-                onFocus={() => setFocused(true)}
-                onBlur={() => setFocused(false)}
                 onInput={handleInput}
                 onKeyDown={handleKeyDown}
-                className={`max-w-full min-h-0 w-full cursor-text whitespace-pre-wrap rounded-lg px-0 text-left text-[14px] leading-6 text-[#f7f7f7] outline-none empty:before:text-[#919191] empty:before:content-[attr(data-placeholder)] ${expanded ? "pb-2" : ""} ${enabled ? "" : "cursor-not-allowed opacity-55"}`}
+                className={`max-w-full min-h-0 w-full cursor-text whitespace-pre-wrap rounded-lg px-0 pb-2 text-left text-[14px] leading-6 text-[#f7f7f7] outline-none empty:before:text-[#919191] empty:before:content-[attr(data-placeholder)] ${enabled ? "" : "cursor-not-allowed opacity-55"}`}
               />
             </div>
-            <span aria-hidden="true" className={`flex h-8 shrink-0 items-center justify-center self-center overflow-hidden rounded-full bg-[#919191] text-[#171717] transition-[width,opacity] duration-300 ${expanded ? "w-0 opacity-0" : "w-8 opacity-100"}`}><ArrowUp className="size-3" strokeWidth={2} /></span>
           </div>
-          <div className={`grid w-full transition-[grid-template-rows,opacity] duration-300 ease-out ${expanded ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`}>
-          <div className={`flex min-h-0 items-center gap-1 overflow-hidden ${expanded ? "" : "pointer-events-none"}`}>
-            <div className="flex min-h-0 items-center gap-1 overflow-hidden text-[#919191]">
-              <ComposerIconButton label="添加附件" onClick={() => attachmentInputRef.current?.click()}><Plus className="size-4" strokeWidth={1.7} /></ComposerIconButton>
-              <ToolAnchor expanded={menu === "model"} popover={menu === "model" ? <ModelPopover placement="below" model={model} modality={modality} onModalityChange={setModality} onModelChange={(value) => { onModelChange(value); setMenu(null); }} /> : null}><ComposerIconButton label="选择模型" active={menu === "model"} onClick={() => setMenu(menu === "model" ? null : "model")}><Box className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
-              <ToolAnchor expanded={menu === "skill"} popover={menu === "skill" ? <SkillPopover placement="below" skills={filteredSkills} query={skillQuery} onQueryChange={setSkillQuery} onSkillClick={insertSkill} /> : null}><ComposerIconButton label="Skill" active={menu === "skill"} onClick={() => setMenu(menu === "skill" ? null : "skill")}><WandSparkles className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
-              <ToolAnchor expanded={menu === "mode"} popover={menu === "mode" ? <ModePopover mode={mode} onChange={(next) => { setMode(next); setMenu(null); }} /> : null}><ComposerIconButton label="生成模式" active={menu === "mode"} onClick={() => setMenu(menu === "mode" ? null : "mode")}><RefreshCw className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
+          <div className="grid w-full grid-rows-[1fr] opacity-100">
+            <div className="flex min-h-0 items-center gap-1 overflow-hidden">
+              <div className="flex min-h-0 items-center gap-1 overflow-hidden text-[#919191]">
+                <ComposerIconButton label="添加附件" onClick={() => attachmentInputRef.current?.click()}><Plus className="size-4" strokeWidth={1.7} /></ComposerIconButton>
+                <ToolAnchor expanded={menu === "model"} popover={menu === "model" ? <ModelPopover placement="below" model={model} modality={modality} onModalityChange={setModality} onModelChange={(value) => { onModelChange(value); setMenu(null); }} /> : null}><ComposerIconButton label="选择模型" active={menu === "model"} onClick={() => setMenu(menu === "model" ? null : "model")}><Box className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
+                <ToolAnchor expanded={menu === "skill"} popover={menu === "skill" ? <SkillPopover placement="below" skills={filteredSkills} query={skillQuery} onQueryChange={setSkillQuery} onSkillClick={insertSkill} /> : null}><ComposerIconButton label="Skill" active={menu === "skill"} onClick={() => setMenu(menu === "skill" ? null : "skill")}><WandSparkles className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
+                <ToolAnchor expanded={menu === "mode"} popover={menu === "mode" ? <ModePopover mode={mode} onChange={(next) => { setMode(next); setMenu(null); }} /> : null}><ComposerIconButton label="生成模式" active={menu === "mode"} onClick={() => setMenu(menu === "mode" ? null : "mode")}><RefreshCw className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
+              </div>
+              <button type="submit" disabled={!canSubmit} aria-label="Send" title={canSubmit ? "发送" : "请输入创作内容"} className="ml-auto grid size-8 shrink-0 place-items-center rounded-xl bg-[var(--brand)] text-[var(--brand-foreground)] transition-[background-color,opacity,transform] duration-150 hover:bg-[var(--brand)]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-white/[0.1] disabled:text-white/40"><ArrowUp className="size-3" strokeWidth={2} /></button>
             </div>
-            <button type="submit" disabled={!canSubmit} aria-label="Send" title={canSubmit ? "发送" : "请输入创作内容"} className="ml-auto grid size-8 shrink-0 place-items-center rounded-xl bg-[#f7f7f7] text-[#171717] transition-[background-color,opacity,transform] duration-150 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-[#919191] disabled:opacity-100"><ArrowUp className="size-3" strokeWidth={2} /></button>
-          </div>
           </div>
         </form>
       </section>
@@ -232,7 +232,9 @@ function SkillThumbnail({ skill, small = false }: { skill: CreationSkill; small?
 function extractPrompt(editor: HTMLDivElement) {
   const copy = editor.cloneNode(true) as HTMLDivElement;
   copy.querySelectorAll("[data-skill-tag]").forEach((tag) => tag.remove());
-  return (copy.textContent ?? "").replace(/\u00a0/gu, " ").trim();
+  // contentEditable 可能插入 NBSP，规整为普通空格。用 charCode 构造避免在源码里写字面 \u 转义。
+  const nbsp = new RegExp(String.fromCharCode(160), "gu");
+  return (copy.textContent ?? "").replace(nbsp, " ").trim();
 }
 
 function renderEditorContent(

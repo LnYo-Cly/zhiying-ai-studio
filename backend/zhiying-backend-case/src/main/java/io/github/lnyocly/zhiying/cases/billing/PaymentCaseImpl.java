@@ -132,6 +132,12 @@ public class PaymentCaseImpl implements IPaymentCase {
         return listOrders(userId, page, size).stream().map(PaymentCaseImpl::toResponse).toList();
     }
 
+    public List<PaymentOrderResponseDTO> listAllOrderResponses(int page, int size) {
+        int limit = Math.min(Math.max(size, 1), 100);
+        int offset = Math.max(page - 1, 0) * limit;
+        return orders.findAll(limit, offset).stream().map(PaymentCaseImpl::toResponse).toList();
+    }
+
     private static PaymentOrderResponseDTO toResponse(PaymentOrder order) {
         return new PaymentOrderResponseDTO(
                 order.id(),

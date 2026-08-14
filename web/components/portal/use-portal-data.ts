@@ -15,84 +15,100 @@ export function usePortalData() {
   const [worksError, setWorksError] = useState<unknown>(null);
   const [filter, setFilter] = useState({ categoryId: "", query: "" });
   const [nextCursor, setNextCursor] = useState<string | undefined>();
-  const requestRef = useRef<{ id: number; key: string; controller: AbortController | null }>({ id: 0, key: "", controller: null });
+  // summary 与 works 是两条独立数据流，各自持有独立的取消控制器与序列号，
+  // 互不打断：works 的刷新不得 abort 在途的 overview，否则 overview 永久卡 loading。
+  const summaryRef = useRef<{ id: number; controller: AbortController | null }>({ id: 0, controller: null });
+  const worksRef = useRef<{ id: number; key: string; controller: AbortController | null }>({ id: 0, key: "", controller: null });
 
   const loadSummary = useCallback(async () => {
-    requestRef.current.controller?.abort();
+    summaryRef.current.controller?.abort();
     const controller = new AbortController();
-    const id = ++requestRef.current.id;
-    requestRef.current = { id, key: "summary", controller };
+    const id = ++summaryRef.current.id;
+    summaryRef.current = { id, controller };
     setSummaryState("loading");
     setSummaryError(null);
-    setWorksState("initial-loading");
     try {
       const value = await fetchPortalOverview(controller.signal);
-      if (!isCurrent(id, "summary")) return;
+      if (summaryRef.current.id !== id) return;
       setSummary(value);
-      setFilter({ categoryId: "", query: "" });
-      setWorks(value.works.items);
-      setNextCursor(value.works.nextCursor);
-      setWorksState(value.works.items.length === 0 ? "empty" : value.works.hasMore ? "ready" : "exhausted");
+      // 仅当用户尚未发起独立的作品查询时，才用 overview 内嵌的首屏作品播种 works；
+      // 否则晚到的 overview 会覆盖用户已选的分类/搜索结果。
+      if (worksRef.current.id === 0) {
+        setFilter({ categoryId: "", query: "" });
+        setWorks(value.works.items);
+        setNextCursor(value.works.nextCursor);
+        setWorksState(value.works.items.length === 0 ? "empty" : value.works.hasMore ? "ready" : "exhausted");
+      }
       setSummaryState(hasPortalContent(value) ? "ready" : "empty");
     } catch (error) {
-      if (!isCurrent(id, "summary") || isAbortError(error)) return;
+      if (summaryRef.current.id !== id || isAbortError(error)) return;
       setSummary(null);
-      setWorks([]);
-      setNextCursor(undefined);
       setSummaryError(error);
-      setWorksError(error);
       setSummaryState("error");
-      setWorksState("error");
+      if (worksRef.current.id === 0) {
+        setWorks([]);
+        setNextCursor(undefined);
+        setWorksError(error);
+        setWorksState("error");
+      }
     }
   }, []);
 
   useEffect(() => {
     void loadSummary();
-    return () => requestRef.current.controller?.abort();
+    return () => summaryRef.current.controller?.abort();
   }, [loadSummary]);
 
   const refreshWorks = useCallback(async (categoryId: string, query: string) => {
-    const key = `${categoryId}\u0000${query}`;
-    requestRef.current.controller?.abort();
+    const key = worksKey(categoryId, query);
+    worksRef.current.controller?.abort();
     const controller = new AbortController();
-    const id = ++requestRef.current.id;
-    requestRef.current = { id, key, controller };
+    const id = ++worksRef.current.id;
+    worksRef.current = { id, key, controller };
     setFilter({ categoryId, query });
     setWorksState("refreshing");
     setWorksError(null);
     try {
       const value = await fetchShowcaseWorks({ categoryId, query }, controller.signal);
-      if (!isCurrent(id, key)) return;
+      if (!isCurrentWorks(id, key)) return;
       setWorks(value.items);
       setNextCursor(value.nextCursor);
       setWorksState(value.items.length === 0 ? "empty" : value.hasMore ? "ready" : "exhausted");
     } catch (error) {
-      if (!isCurrent(id, key) || isAbortError(error)) return;
+      if (!isCurrentWorks(id, key) || isAbortError(error)) return;
       setWorksError(error);
       setWorksState("error");
+    }
+
+    function isCurrentWorks(currentId: number, currentKey: string) {
+      return worksRef.current.id === currentId && worksRef.current.key === currentKey;
     }
   }, []);
 
   const appendWorks = useCallback(async () => {
     const { categoryId, query } = filter;
     if (!nextCursor || worksState === "appending" || worksState === "refreshing") return;
-    const key = `${categoryId}\u0000${query}`;
-    requestRef.current.controller?.abort();
+    const key = worksKey(categoryId, query);
+    worksRef.current.controller?.abort();
     const controller = new AbortController();
-    const id = ++requestRef.current.id;
-    requestRef.current = { id, key, controller };
+    const id = ++worksRef.current.id;
+    worksRef.current = { id, key, controller };
     setWorksState("appending");
     setWorksError(null);
     try {
       const value = await fetchShowcaseWorks({ categoryId, query, cursor: nextCursor }, controller.signal);
-      if (!isCurrent(id, key)) return;
+      if (!isCurrentWorks(id, key)) return;
       setWorks((current) => [...current, ...value.items]);
       setNextCursor(value.nextCursor);
       setWorksState(value.items.length === 0 && !value.hasMore ? "exhausted" : value.hasMore ? "ready" : "exhausted");
     } catch (error) {
-      if (!isCurrent(id, key) || isAbortError(error)) return;
+      if (!isCurrentWorks(id, key) || isAbortError(error)) return;
       setWorksError(error);
       setWorksState("error");
+    }
+
+    function isCurrentWorks(currentId: number, currentKey: string) {
+      return worksRef.current.id === currentId && worksRef.current.key === currentKey;
     }
   }, [filter, nextCursor, worksState]);
 
@@ -109,10 +125,11 @@ export function usePortalData() {
     refreshWorks,
     appendWorks,
   };
+}
 
-  function isCurrent(id: number, key: string) {
-    return requestRef.current.id === id && requestRef.current.key === key;
-  }
+// 结构化 key，避免分隔符字符碰撞（query 可含任意字符）。
+function worksKey(categoryId: string, query: string) {
+  return JSON.stringify([categoryId, query]);
 }
 
 function hasPortalContent(summary: PortalOverview) {

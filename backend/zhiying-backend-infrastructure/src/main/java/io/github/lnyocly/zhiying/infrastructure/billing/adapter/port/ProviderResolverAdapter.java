@@ -4,34 +4,43 @@ import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderSecretCipher;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.IProviderDao;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.po.ProviderPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** Database-backed implementation of the billing provider read port. */
 @Component
+@RequiredArgsConstructor
 public class ProviderResolverAdapter implements ProviderResolver {
 
     private final IProviderDao providerDao;
     private final ProviderSecretCipher secretCipher;
 
-    public ProviderResolverAdapter(IProviderDao providerDao, ProviderSecretCipher secretCipher) {
-        this.providerDao = providerDao;
-        this.secretCipher = secretCipher;
+    @Override
+    public ResolvedProvider resolve(String providerId) {
+        return lookup(providerId).usableOrNull();
     }
 
     @Override
-    public ResolvedProvider resolve(String providerId) {
+    public Lookup lookup(String providerId) {
         if (providerId == null || providerId.isBlank()) {
-            return null;
+            return Lookup.missing();
         }
         ProviderPO provider = providerDao.findById(providerId);
-        if (provider == null || !provider.isEnabled()) {
-            return null;
+        if (provider == null) {
+            return Lookup.missing();
+        }
+        if (!provider.isEnabled()) {
+            return Lookup.disabled();
         }
         try {
-            return new ResolvedProvider(provider.getId(), provider.getPlatformCode(), provider.getBaseUrl(),
+            ResolvedProvider resolved = new ResolvedProvider(
+                    provider.getId(),
+                    provider.getPlatformCode(),
+                    provider.getBaseUrl(),
                     secretCipher.decrypt(provider.getApiKeyCipher()));
+            return resolved.usable() ? Lookup.ok(resolved) : Lookup.unusable();
         } catch (RuntimeException ignored) {
-            return null;
+            return Lookup.unusable();
         }
     }
 
@@ -49,8 +58,12 @@ public class ProviderResolverAdapter implements ProviderResolver {
         ProviderPO provider = providerDao.findRoute(modelId, modality, operation, purpose);
         if (provider == null || !provider.isEnabled()) return null;
         try {
-            return new ResolvedProvider(provider.getId(), provider.getPlatformCode(), provider.getBaseUrl(),
+            ResolvedProvider resolved = new ResolvedProvider(
+                    provider.getId(),
+                    provider.getPlatformCode(),
+                    provider.getBaseUrl(),
                     secretCipher.decrypt(provider.getApiKeyCipher()));
+            return resolved.usable() ? resolved : null;
         } catch (RuntimeException ignored) {
             return null;
         }

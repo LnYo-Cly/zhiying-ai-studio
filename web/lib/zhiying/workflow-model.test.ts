@@ -22,6 +22,7 @@ import {
   removeWorkflowNode,
   serializeRichTextMarkdown,
   serializeWorkflow,
+  workflowNodeTemplates,
 } from "./workflow-model";
 
 test("text nodes preserve TipTap JSON, legacy bodies, and a plain-text preview", () => {
@@ -597,4 +598,18 @@ test("addWorkflowNode preserves an explicit text-node title and leaves non-text 
   // Non-text kinds keep using their template label (image -> "图片节点").
   const image = addWorkflowNode(auto.workflow, "image", { x: 400, y: 0 });
   assert.equal(getWorkflowNode(image.workflow, image.nodeId!)?.title, "图片节点");
+});
+
+// 防漂移：每种节点模板 kind 都必须能通过 serialize → parse 往返（catch isWorkflowNodeKind 白名单遗漏）。
+// 历史教训：新增 kind 忘记同步 workflow-director.ts 的运行时白名单，会导致含该节点的整个项目重载后 parse 失败、节点全丢。
+test("every template kind round-trips through parseWorkflow (guards node-kind allowlist drift)", () => {
+  let workflow = createEmptyWorkflow();
+  for (const template of workflowNodeTemplates) {
+    const added = addWorkflowNode(workflow, template.kind, { x: 0, y: 0 });
+    assert.ok(added.nodeId, `addWorkflowNode 应能创建 ${template.kind} 节点`);
+    workflow = added.workflow;
+  }
+  const parsed = parseWorkflow(serializeWorkflow(workflow));
+  assert.ok(parsed, "含全部节点类型的工作流应能被 parseWorkflow 接受（非 null）");
+  assert.equal(parsed!.nodes.length, workflow.nodes.length, "往返后不应丢失任何节点");
 });

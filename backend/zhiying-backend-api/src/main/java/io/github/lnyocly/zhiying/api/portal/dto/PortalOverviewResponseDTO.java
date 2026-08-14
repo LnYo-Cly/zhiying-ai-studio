@@ -67,6 +67,7 @@ public record PortalOverviewResponseDTO(
             String id,
             String title,
             String imageAssetId,
+            String videoAssetId,
             ActionResponseDTO action,
             int sortOrder,
             boolean enabled

@@ -9,5 +9,6 @@ public interface PaymentOrderRepository {
     PaymentOrder findById(String id);
     PaymentOrder findByGatewayOrderId(String gatewayOrderId);
     List<PaymentOrder> listByUser(String userId, int limit, int offset);
+    List<PaymentOrder> findAll(int limit, int offset);
     int updateStatus(String id, String status, String callbackData, Instant updatedAt, Instant completedAt);
 }
