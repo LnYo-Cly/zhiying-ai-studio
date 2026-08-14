@@ -66,6 +66,11 @@ sa-token:
 zhiying:
   auth:
     refresh-timeout-seconds: ${ZY_AUTH_REFRESH_TIMEOUT_SECONDS:604800}
+    cookie:
+      # zhiying_rt 刷新 cookie；本地纯 HTTP 调试可设 ZY_AUTH_COOKIE_SECURE=false
+      secure: ${ZY_AUTH_COOKIE_SECURE:true}
+      # /auth/refresh Origin 白名单（逗号分隔）；默认仅放行同源与无 Origin 请求
+      allowed-origins: ${ZY_AUTH_COOKIE_ALLOWED_ORIGINS:}
     email-verification-timeout-seconds: ${ZY_AUTH_EMAIL_VERIFICATION_TIMEOUT_SECONDS:1800}
     email-verification-url-template: "${ZY_AUTH_EMAIL_VERIFICATION_URL_TEMPLATE:http://localhost:3000/auth/verify-email?token=%s}"
     mail-from: ${ZY_AUTH_MAIL_FROM:${SPRING_MAIL_USERNAME:}}

@@ -7,10 +7,8 @@ export type AuthUser = {
 
 export type AuthSession = {
   accessToken: string;
-  refreshToken: string;
   tokenType: string;
   accessExpiresInSeconds: number;
-  refreshExpiresInSeconds: number;
   user: AuthUser;
 };
 
@@ -45,10 +43,21 @@ type ApiOptions = {
   signal?: AbortSignal;
 };
 
-const ACCESS_TOKEN_KEY = "zhiying.accessToken.v1";
-const ACCESS_EXPIRES_AT_KEY = "zhiying.accessExpiresAt.v1";
-const REFRESH_TOKEN_KEY = "zhiying.refreshToken.v1";
 const USER_KEY = "zhiying.user.v1";
+// cookie 架构之前写在 sessionStorage 的 token 键，只供启动迁移 shim 识别后删除。
+const LEGACY_TOKEN_KEYS = [
+  "zhiying.accessToken.v1",
+  "zhiying.accessExpiresAt.v1",
+  "zhiying.refreshToken.v1",
+];
+
+// access token 只保留在模块内存：刷新页面即丢，由 zhiying_rt cookie 静默 refresh 重建。
+let accessToken = "";
+let accessExpiresAt = 0;
+// refresh 已确认失败（无 cookie / 已吊销）后不再对每个匿名请求重复打 /refresh；
+// 登录、验证或 refresh 成功时复位。代价：其它标签页登录后本标签页需刷新页面才感知，
+// 与旧 sessionStorage 方案一致。
+let refreshKnownDead = false;
 
 let refreshPromise: Promise<AuthSession | null> | null = null;
 
@@ -69,14 +78,9 @@ export async function verifyEmailToken(token: string) {
 }
 
 export async function refreshSession() {
-  const refreshToken = getRefreshToken();
-  if (!refreshToken) return null;
   if (!refreshPromise) {
-    refreshPromise = api<AuthSession>("/api/v1/auth/refresh", {
-      method: "POST",
-      body: { refreshToken },
-      auth: false,
-    })
+    // 无 body、无 Authorization：身份只来自 zhiying_rt cookie（同源自动携带）。
+    refreshPromise = api<AuthSession>("/api/v1/auth/refresh", { method: "POST", auth: false })
       .then((session) => {
         saveSession(session);
         return session;
@@ -93,28 +97,18 @@ export async function refreshSession() {
 }
 
 export async function fetchCurrentUser() {
-  if (!getAccessToken() && !getRefreshToken()) return null;
   try {
     return await api<AuthUser>("/api/v1/auth/me");
   } catch (error) {
-    const status = (error as AuthError).status;
-    if (status === 401) clearSession();
+    if ((error as AuthError).status === 401) clearSession();
     throw error;
   }
 }
 
 export async function logout() {
-  const token = getAccessToken();
-  const refreshToken = getRefreshToken();
   clearSession();
-  if (token || refreshToken) {
-    await api<void>("/api/v1/auth/logout", {
-      method: "POST",
-      body: { refreshToken },
-      token: token || undefined,
-      auth: false,
-    }).catch(() => undefined);
-  }
+  // cookie 由服务端清理；接口幂等，本地态已清，失败可忽略。
+  await api<void>("/api/v1/auth/logout", { method: "POST", auth: false }).catch(() => undefined);
 }
 
 export function getStoredUser() {
@@ -129,20 +123,9 @@ export function getStoredUser() {
 }
 
 export function getAccessToken() {
-  if (typeof window === "undefined") return "";
-  const expiresAt = Number(window.sessionStorage.getItem(ACCESS_EXPIRES_AT_KEY) ?? 0);
   // keep a 15s skew so callers refresh slightly early
-  if (expiresAt && Date.now() > expiresAt - 15_000) return "";
-  return window.sessionStorage.getItem(ACCESS_TOKEN_KEY) ?? "";
-}
-
-export function getRefreshToken() {
-  if (typeof window === "undefined") return "";
-  return window.sessionStorage.getItem(REFRESH_TOKEN_KEY) ?? "";
-}
-
-export function isLoggedInLocally() {
-  return Boolean(getAccessToken() || getRefreshToken() || getStoredUser());
+  if (accessExpiresAt && Date.now() > accessExpiresAt - 15_000) return "";
+  return accessToken;
 }
 
 export async function ensureSession() {
@@ -153,7 +136,6 @@ export async function ensureSession() {
       // fall through to refresh
     }
   }
-  if (!getRefreshToken()) return null;
   const session = await refreshSession();
   return session?.user ?? null;
 }
@@ -166,7 +148,7 @@ export async function api<T>(
   let token = options.token;
   if (auth && !token) {
     token = getAccessToken();
-    if (!token && getRefreshToken()) {
+    if (!token && !refreshKnownDead) {
       const session = await refreshSession();
       token = session?.accessToken ?? "";
     }
@@ -180,7 +162,8 @@ export async function api<T>(
   if (response.ok) return data as T;
 
   const unauthorized = response.status === 401;
-  const canRetry = unauthorized && options.retryOnUnauthorized !== false && auth && Boolean(getRefreshToken()) && !options.token;
+  // 只对"带了 token 仍 401"的请求自愈重试；匿名 401 意味着 refresh 刚失败过，重试无意义。
+  const canRetry = unauthorized && options.retryOnUnauthorized !== false && auth && Boolean(token) && !options.token;
   if (canRetry) {
     const session = await refreshSession();
     if (session?.accessToken) {
@@ -228,24 +211,34 @@ async function rawFetch(
     headers,
     body,
     cache: "no-store",
+    credentials: "include",
     signal: options.signal,
   });
 }
 
 function saveSession(session: AuthSession) {
+  accessToken = session.accessToken;
+  accessExpiresAt = Date.now() + session.accessExpiresInSeconds * 1000;
+  refreshKnownDead = false;
   if (typeof window === "undefined") return;
-  window.sessionStorage.setItem(ACCESS_TOKEN_KEY, session.accessToken);
-  window.sessionStorage.setItem(REFRESH_TOKEN_KEY, session.refreshToken);
-  window.sessionStorage.setItem(ACCESS_EXPIRES_AT_KEY, String(Date.now() + session.accessExpiresInSeconds * 1000));
   window.sessionStorage.setItem(USER_KEY, JSON.stringify(session.user));
 }
 
 function clearSession() {
+  accessToken = "";
+  accessExpiresAt = 0;
+  refreshKnownDead = true;
   if (typeof window === "undefined") return;
-  window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
-  window.sessionStorage.removeItem(REFRESH_TOKEN_KEY);
-  window.sessionStorage.removeItem(ACCESS_EXPIRES_AT_KEY);
   window.sessionStorage.removeItem(USER_KEY);
+}
+
+// phase-2 迁移 shim：启动时发现旧 sessionStorage token 键就静默 refresh 一次
+// （cookie 已由 phase-1 后端在登录/验证时写入），随后删除旧键；没有 cookie 的
+// 旧会话会被判为未登录，需重新登录。phase 3 删除本段与 LEGACY_TOKEN_KEYS。
+if (typeof window !== "undefined" && LEGACY_TOKEN_KEYS.some((key) => window.sessionStorage.getItem(key) !== null)) {
+  refreshSession().finally(() => {
+    for (const key of LEGACY_TOKEN_KEYS) window.sessionStorage.removeItem(key);
+  });
 }
 
 function parseJson<T>(text: string) {
