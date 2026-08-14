@@ -2,6 +2,8 @@ package io.github.lnyocly.zhiying.infrastructure.operations.monitor;
 
 import io.github.lnyocly.zhiying.domain.operations.adapter.port.SystemMonitorPort;
 import lombok.extern.slf4j.Slf4j;
+import jakarta.annotation.PostConstruct;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.lang.management.ManagementFactory;
@@ -28,8 +30,36 @@ public class SystemMonitorAdapter implements SystemMonitorPort {
     private static final boolean IS_LINUX =
             System.getProperty("os.name", "").toLowerCase().contains("linux");
 
+    private volatile SystemSnapshot cache;
+
+    /**
+     * Refresh in the background (once at startup, then every 30s). The slow parts —
+     * {@code FileSystems.getFileStores()} (enumerates VMware/VPN mounts on Windows) and network
+     * enumeration — must never run on a request thread, or /system self-logs as a slow request.
+     */
+    @PostConstruct
+    @Scheduled(fixedDelay = 30_000)
+    public void refresh() {
+        try {
+            this.cache = buildSnapshot();
+        } catch (Exception e) {
+            log.warn("system monitor refresh failed: {}", e.toString());
+        }
+    }
+
     @Override
     public SystemSnapshot snapshot() {
+        SystemSnapshot snap = cache;
+        if (snap != null) {
+            return snap;
+        }
+        // ponytail: cold-start fallback if the first scheduled refresh hasn't completed
+        SystemSnapshot built = buildSnapshot();
+        this.cache = built;
+        return built;
+    }
+
+    private SystemSnapshot buildSnapshot() {
         return new SystemSnapshot(cpu(), memory(), disks(), network(), uptimeSeconds(), Instant.now());
     }
 
