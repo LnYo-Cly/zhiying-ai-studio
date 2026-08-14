@@ -1,9 +1,8 @@
 package io.github.lnyocly.zhiying.trigger.http.operations;
 
-import io.github.lnyocly.zhiying.domain.operations.adapter.port.StorageMonitorPort;
-import io.github.lnyocly.zhiying.domain.operations.adapter.port.StorageMonitorPort.StorageSnapshot;
-import io.github.lnyocly.zhiying.domain.operations.adapter.port.SystemMonitorPort;
-import io.github.lnyocly.zhiying.domain.operations.adapter.port.SystemMonitorPort.SystemSnapshot;
+import io.github.lnyocly.zhiying.api.operations.dto.MonitorStorageResponseDTO;
+import io.github.lnyocly.zhiying.api.operations.dto.MonitorSystemResponseDTO;
+import io.github.lnyocly.zhiying.cases.operations.IMonitorCase;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,16 +17,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class MonitorController {
 
-    private final SystemMonitorPort systemMonitorPort;
-    private final StorageMonitorPort storageMonitorPort;
+    private final IMonitorCase monitorCase;
 
     @GetMapping("/system")
-    public SystemSnapshot system() {
-        return systemMonitorPort.snapshot();
+    public MonitorSystemResponseDTO system() {
+        return monitorCase.systemSnapshot();
     }
 
     @GetMapping("/storage")
-    public StorageSnapshot storage() {
-        return storageMonitorPort.snapshot();
+    public MonitorStorageResponseDTO storage() {
+        return monitorCase.storageSnapshot();
     }
 }

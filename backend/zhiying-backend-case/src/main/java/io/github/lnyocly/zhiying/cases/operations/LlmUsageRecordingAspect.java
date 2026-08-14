@@ -1,4 +1,4 @@
-package io.github.lnyocly.zhiying.trigger.http.monitor;
+package io.github.lnyocly.zhiying.cases.operations;
 
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
@@ -19,13 +19,16 @@ import java.time.Instant;
  * Captures every LLM call at the port boundary (agent runtime + dial-tone fallback + story text
  * generation) and records a usage event. Non-invasive: no edits to the consuming use-cases.
  *
+ * <p>Lives in the case module (not trigger): the pointcut and result matching need direct
+ * access to the domain port types, which trigger must not import.
+ *
  * <p>TTFT and cache tokens are reserved (null) — wire when streaming / cache-token reporting exists.
  */
 @Slf4j
 @Aspect
 @Component
 @RequiredArgsConstructor
-public class LlmUsageAspect {
+public class LlmUsageRecordingAspect {
 
     private final LlmUsagePort port;
     private final io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser;
