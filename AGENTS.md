@@ -36,6 +36,20 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 - 页面位置不是业务领域：不得把 `home`/`Home` 作为新组件、DTO、用例、领域类型或 API 资源的前缀。根路由 `/` 可以承载入口聚合，但能力应按 `portal`、`showcase`、`workspace`、`studio`、`publication` 等实际职责命名。
 - `npm run lint --prefix web` 是前端提交前硬门槛；不得用长期例外替代拆分。
 
+### 前端组件库优先硬规则
+
+- 新写任何前端 UI 前必须先找现成组件：按场景从简单到复杂（布局、表单、按钮，到弹窗、菜单、表格、聊天等元素组件），先查项目内 `web/components/ui/`（shadcn 原语）和项目已封装的可复用组件（如 portal 的 AsyncStateCard、admin 的 ConfirmDialog/DataTable）；项目内没有再用 `npx shadcn@latest search` / `add` 获取，其次考虑维护良好的成熟组件库；确认无合适组件才允许手写。
+- 不得重复造轮子：仓内已有同能力组件（弹层、焦点管理、骨架、空态、下拉、确认框等）时，必须复用或扩展现有实现，不得另写一份。
+- 发现手写实现被组件库或项目组件替代后，应完成迁移并删除旧实现；同一能力只允许一个实现。
+
+## Git 分支与 Worktree 纪律
+
+- 主分支（默认分支——`master` 或 `main`，以仓库实际为准）只读：本地永不直接提交。任何改动在分支上完成后经 PR 合入远程主分支，再 `git pull` 同步本地。
+- 新开分支或 worktree 前，先把本地主分支更新到远程最新（`git fetch origin` 后 `git pull --ff-only`），保证分支基点不是过期的主分支。
+- worktree 只服务于多分支并行推进的场景（例如一条功能分支 + 一条 fix 分支同时开工）；单线任务直接在当前仓库开分支，不建 worktree。
+- 一个分支只做一类改动：功能、修复、重构分开开分支，不把不同性质的操作混进同一分支。
+- PR 合并后立即清理：删除已合并的远程与本地分支，`git worktree remove` 移除对应 worktree（残留目录用 `git worktree prune` 收尾），不留过期分支和工作树。
+
 ## 反过度工程行为规范
 
 目标：让 Agent 默认写最少、最直、删多于加的代码。
