@@ -6,6 +6,7 @@ import { CheckCircle2, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, Send, X } f
 import { loginWithEmail, registerWithEmail, type AuthUser } from "@/lib/auth/auth-client";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
 import { validateAuthForm } from "@/lib/auth/auth-form-validation";
 import type { PublishWorkRequest, PublishWorkResponse, ShowcaseWorkType, RecentProject } from "./portal-api";
 import { createClientRequestId } from "./portal-api";
@@ -32,6 +33,7 @@ export function LoginGateDialog({ open, returnTo, onClose, onAuthenticated }: { 
     try {
       if (mode === "login") {
         const session = await loginWithEmail({ email: email.trim(), password });
+        toast.add({ title: "登录成功", type: "success", description: `欢迎回来，${session.user.displayName || session.user.email}` });
         onAuthenticated?.(session.user);
         onClose();
       } else {

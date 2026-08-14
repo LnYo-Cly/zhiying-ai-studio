@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { fetchCurrentUser, getStoredUser, loginWithEmail, logout, registerWithEmail, type AuthError, type AuthUser } from "@/lib/auth/auth-client";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
 import { validateAuthForm } from "@/lib/auth/auth-form-validation";
 import { LEGAL_DOCS, type LegalDocKey } from "@/lib/zhiying/legal-content";
 
@@ -106,7 +107,8 @@ export function AuthPage({ mode, returnTo }: AuthPageProps) {
         const session = await loginWithEmail({ email: email.trim(), password });
         setCurrentUser(session.user);
         setFormState("success");
-        setMessage("登录成功，已从后端建立 access token 登录态。");
+        toast.add({ title: "登录成功", type: "success", description: `欢迎回来，${session.user.displayName || session.user.email}` });
+        setMessage("登录成功，正在进入工作台…");
       } else if (mode === "register") {
         const result = await registerWithEmail({ email: email.trim(), password, displayName: displayName.trim() || undefined });
         setFormState("success");
