@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Boxes, LoaderCircle } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { AlertCircle, LoaderCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { listModels, saveModel, type ModelRow, type ModelSaveBody } from "@/lib/zhiying/admin/client";
-import { DataTable, type Column } from "../_components/data-table";
+import { DataTable } from "../_components/data-table";
 
 const MODALITY_LABEL: Record<string, string> = {
   text: "文本",
@@ -69,64 +70,83 @@ export default function AdminModelsPage() {
     }
   }
 
-  const columns: Column<ModelRow>[] = [
-    { key: "id", header: "ID", render: (m) => <span className="font-bold text-foreground">{m.id}</span> },
-    { key: "name", header: "名称", render: (m) => m.displayName },
+  // ponytail: defined in-component because the 操作 cell closes over toggleEnabled/togglingId
+  const columns: ColumnDef<ModelRow>[] = [
     {
-      key: "modality",
+      accessorKey: "id",
+      header: "ID",
+      cell: ({ row }) => <span className="font-bold text-foreground">{row.original.id}</span>,
+    },
+    { accessorKey: "displayName", header: "名称" },
+    {
+      accessorKey: "modality",
       header: "模态",
-      render: (m) => <span className="text-muted-foreground">{MODALITY_LABEL[m.modality] ?? m.modality}</span>,
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">{MODALITY_LABEL[row.original.modality] ?? row.original.modality}</span>
+      ),
     },
     {
-      key: "provider",
+      accessorKey: "providerInstanceId",
       header: "Provider",
-      render: (m) => <span className="text-muted-foreground">{m.providerInstanceId || "—"}</span>,
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.providerInstanceId || "—"}</span>,
     },
     {
-      key: "protocol",
+      accessorKey: "protocol",
       header: "协议",
-      render: (m) => <span className="text-muted-foreground">{m.protocol || "—"}</span>,
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.protocol || "—"}</span>,
     },
-    { key: "credit", header: "积分", render: (m) => <span className="text-muted-foreground">{m.creditCost}</span> },
     {
-      key: "tier",
+      accessorKey: "creditCost",
+      header: "积分",
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.creditCost}</span>,
+    },
+    {
+      accessorKey: "minModelTier",
       header: "最低等级",
-      render: (m) => <span className="text-muted-foreground">{m.minModelTier || "—"}</span>,
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.minModelTier || "—"}</span>,
     },
     {
-      key: "ability",
+      id: "ability",
       header: "能力",
-      render: (m) => (
-        <div className="flex flex-wrap gap-1">
-          {m.supportsVision ? <Badge variant="secondary">视觉</Badge> : null}
-          {m.supportsTools ? <Badge variant="secondary">工具</Badge> : null}
-          {!m.supportsVision && !m.supportsTools ? (
-            <span className="text-muted-foreground">—</span>
-          ) : null}
-        </div>
-      ),
+      enableSorting: false,
+      cell: ({ row }) => {
+        const m = row.original;
+        return (
+          <div className="flex flex-wrap gap-1">
+            {m.supportsVision ? <Badge variant="secondary">视觉</Badge> : null}
+            {m.supportsTools ? <Badge variant="secondary">工具</Badge> : null}
+            {!m.supportsVision && !m.supportsTools ? <span className="text-muted-foreground">—</span> : null}
+          </div>
+        );
+      },
     },
     {
-      key: "status",
-      header: "状态",
-      align: "right",
-      render: (m) => (
-        <Button
-          type="button"
-          variant={m.enabled ? "secondary" : "outline"}
-          size="xs"
-          onClick={() => toggleEnabled(m)}
-          disabled={togglingId === m.id}
-          title={m.enabled ? "点击停用" : "点击启用"}
-        >
-          {togglingId === m.id ? <LoaderCircle className="animate-spin" /> : null}
-          {m.enabled ? "启用" : "停用"}
-        </Button>
-      ),
+      id: "actions",
+      header: "操作",
+      enableHiding: false,
+      enableSorting: false,
+      cell: ({ row }) => {
+        const m = row.original;
+        return (
+          <div className="flex justify-end">
+            <Button
+              type="button"
+              variant={m.enabled ? "secondary" : "outline"}
+              size="xs"
+              onClick={() => toggleEnabled(m)}
+              disabled={togglingId === m.id}
+              title={m.enabled ? "点击停用" : "点击启用"}
+            >
+              {togglingId === m.id ? <LoaderCircle className="animate-spin" /> : null}
+              {m.enabled ? "启用" : "停用"}
+            </Button>
+          </div>
+        );
+      },
     },
   ];
 
-  const rows = state.status === "ok" ? state.models : [];
+  const data = state.status === "ok" ? state.models : [];
 
   return (
     <div className="p-6">
@@ -146,15 +166,10 @@ export default function AdminModelsPage() {
       <div className="mt-5">
         <DataTable
           columns={columns}
-          rows={rows}
-          rowKey={(m) => m.id}
+          data={data}
+          searchPlaceholder="搜索模型 ID / 名称…"
           loading={state.status === "loading"}
-          empty={
-            <>
-              <Boxes className="mx-auto size-6 text-muted-foreground" />
-              <p className="mt-2">暂无模型记录。</p>
-            </>
-          }
+          emptyMessage="暂无模型记录。"
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}

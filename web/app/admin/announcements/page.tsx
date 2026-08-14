@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Check, LoaderCircle, Megaphone, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 
 import {
   deleteAnnouncement,
@@ -20,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { DataTable, type Column } from "../_components/data-table";
+import { DataTable } from "../_components/data-table";
 
 type FormState = {
   id: string;
@@ -163,37 +164,63 @@ export default function AdminAnnouncementsPage() {
     }
   }
 
-  const columns: Column<AnnouncementRow>[] = [
-    { key: "id", header: "ID", render: (r) => <span className="font-bold text-foreground">{r.id}</span> },
+  const columns: ColumnDef<AnnouncementRow>[] = [
     {
-      key: "label", header: "标题", render: (r) => (
+      accessorKey: "id",
+      header: "ID",
+      cell: ({ row }) => <span className="font-bold text-foreground">{row.original.id}</span>,
+    },
+    {
+      accessorKey: "label",
+      header: "标题",
+      cell: ({ row }) => (
         <>
-          <div className="text-foreground">{r.label}</div>
-          <div className="mt-0.5 max-w-[280px] truncate text-[10px] text-muted-foreground">{r.body}</div>
+          <div className="text-foreground">{row.original.label}</div>
+          <div className="mt-0.5 max-w-[280px] truncate text-[10px] text-muted-foreground">{row.original.body}</div>
         </>
       ),
     },
-    { key: "action", header: "动作", render: (r) => <span className="text-muted-foreground">{r.actionType ? `${r.actionType} → ${r.actionRef}` : "—"}</span> },
-    { key: "sortOrder", header: "排序", render: (r) => <span className="text-muted-foreground">{r.sortOrder}</span> },
-    { key: "expiresAt", header: "失效", render: (r) => <span className="text-muted-foreground">{r.expiresAt ? r.expiresAt.slice(0, 10) : "—"}</span> },
     {
-      key: "enabled", header: "状态", render: (r) => (
-        <Badge variant={r.enabled ? "secondary" : "outline"}>{r.enabled ? "启用" : "停用"}</Badge>
+      id: "action",
+      header: "动作",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">{row.original.actionType ? `${row.original.actionType} → ${row.original.actionRef}` : "—"}</span>
       ),
     },
     {
-      key: "actions", header: "操作", align: "right", render: (r) => (
+      accessorKey: "sortOrder",
+      header: "排序",
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.sortOrder}</span>,
+    },
+    {
+      accessorKey: "expiresAt",
+      header: "失效",
+      cell: ({ row }) => <span className="text-muted-foreground">{row.original.expiresAt ? row.original.expiresAt.slice(0, 10) : "—"}</span>,
+    },
+    {
+      accessorKey: "enabled",
+      header: "状态",
+      cell: ({ row }) => (
+        <Badge variant={row.original.enabled ? "secondary" : "outline"}>{row.original.enabled ? "启用" : "停用"}</Badge>
+      ),
+    },
+    {
+      id: "actions",
+      header: "操作",
+      enableHiding: false,
+      enableSorting: false,
+      cell: ({ row }) => (
         <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="xs" onClick={() => startEdit(r)}>编辑</Button>
+          <Button variant="ghost" size="xs" onClick={() => startEdit(row.original)}>编辑</Button>
           <Button
             variant="ghost"
             size="icon-sm"
-            disabled={deletingId === r.id}
-            onClick={() => handleDelete(r.id)}
+            disabled={deletingId === row.original.id}
+            onClick={() => handleDelete(row.original.id)}
             className="hover:bg-destructive/10 hover:text-destructive"
-            aria-label={`删除公告 ${r.id}`}
+            aria-label={`删除公告 ${row.original.id}`}
           >
-            {deletingId === r.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+            {deletingId === row.original.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
           </Button>
         </div>
       ),
@@ -202,14 +229,7 @@ export default function AdminAnnouncementsPage() {
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="mt-1 text-xs text-muted-foreground">管理首页/portal 顶部公告，支持动作跳转与失效时间。</p>
-        </div>
-        <Button onClick={startCreate} className="text-xs font-bold">
-          <Plus className="size-3.5" /> 新增公告
-        </Button>
-      </div>
+      <p className="mt-1 text-xs text-muted-foreground">管理首页/portal 顶部公告，支持动作跳转与失效时间。</p>
 
       {actionError && !showForm ? (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
@@ -278,18 +298,18 @@ export default function AdminAnnouncementsPage() {
       <div className="mt-5">
         <DataTable
           columns={columns}
-          rows={state.status === "ok" ? state.rows : []}
-          rowKey={(r) => r.id}
+          data={state.status === "ok" ? state.rows : []}
+          searchPlaceholder="搜索 ID、标题…"
           loading={state.status === "loading"}
-          empty={
-            <div className="py-12 text-center">
-              <Megaphone className="mx-auto size-6 text-muted-foreground" />
-              <p className="mt-2 text-xs text-muted-foreground">暂无公告，点击右上角新增。</p>
-            </div>
-          }
+          emptyMessage="暂无公告，点击新增。"
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
+          toolbar={
+            <Button onClick={startCreate} className="text-xs font-bold">
+              <Plus className="size-3.5" /> 新增公告
+            </Button>
+          }
         />
       </div>
     </div>

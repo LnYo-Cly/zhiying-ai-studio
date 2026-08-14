@@ -5,10 +5,9 @@ import {
   AlertCircle,
   LoaderCircle,
   RotateCw,
-  Search,
-  Users,
   Wallet,
 } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -28,7 +27,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 
-import { DataTable, type Column } from "../_components/data-table";
+import { DataTable } from "../_components/data-table";
 
 import {
   assignSubscription,
@@ -62,12 +61,10 @@ function statusVariant(status: string): "secondary" | "outline" | "destructive" 
 }
 
 export default function AdminUsersPage() {
-  const [listQuery, setListQuery] = useState("");
   // ponytail: keep last good snapshot on transient failure; users stays non-null across re-queries.
   const [users, setUsers] = useState<UserSummaryRow[] | null>(null);
   const [searching, setSearching] = useState(true);
   const [listError, setListError] = useState<string | null>(null);
-  const [activeQuery, setActiveQuery] = useState("");
 
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
   const [lastUserId, setLastUserId] = useState("");
@@ -95,7 +92,6 @@ export default function AdminUsersPage() {
     listUsers(q)
       .then((rows) => {
         setUsers(rows);
-        setActiveQuery(q.trim());
       })
       .catch((err: unknown) => {
         setListError(err instanceof Error ? err.message : "加载用户列表失败。");
@@ -133,16 +129,6 @@ export default function AdminUsersPage() {
       });
     }
   }, []);
-
-  function handleListSearch(e: FormEvent) {
-    e.preventDefault();
-    loadList(listQuery);
-  }
-
-  function clearFilter() {
-    setListQuery("");
-    loadList("");
-  }
 
   async function handleGrant(e: FormEvent) {
     e.preventDefault();
@@ -195,46 +181,57 @@ export default function AdminUsersPage() {
 
   const firstLoad = users == null && searching;
 
-  // ponytail: DataTable owns chrome/skeleton/empty/pager; columns preserve the prior cell content.
-  const columns: Column<UserSummaryRow>[] = [
-    { key: "email", header: "邮箱", render: (u) => <span className="text-foreground">{u.email}</span> },
+  // ponytail: DataTable owns search/skeleton/empty/pager; accessorKey powers the built-in global filter.
+  const columns: ColumnDef<UserSummaryRow>[] = [
     {
-      key: "id",
+      accessorKey: "email",
+      header: "邮箱",
+      cell: ({ row }) => <span className="text-foreground">{row.original.email}</span>,
+    },
+    {
+      accessorKey: "id",
       header: "用户 ID",
-      render: (u) => <span className="font-mono text-[10px] text-muted-foreground">{u.id}</span>,
-    },
-    {
-      key: "role",
-      header: "角色",
-      render: (u) => <Badge variant={ROLE_VARIANT[u.role] ?? "outline"}>{u.role}</Badge>,
-    },
-    {
-      key: "status",
-      header: "状态",
-      render: (u) => <Badge variant={statusVariant(u.status)}>{u.status}</Badge>,
-    },
-    {
-      key: "createdAt",
-      header: "注册时间",
-      render: (u) => (
-        <span className="text-muted-foreground">{u.createdAt ? u.createdAt.slice(0, 10) : "—"}</span>
+      cell: ({ row }) => (
+        <span className="font-mono text-[10px] text-muted-foreground">{row.original.id}</span>
       ),
     },
     {
-      key: "actions",
+      accessorKey: "role",
+      header: "角色",
+      cell: ({ row }) => <Badge variant={ROLE_VARIANT[row.original.role] ?? "outline"}>{row.original.role}</Badge>,
+    },
+    {
+      accessorKey: "status",
+      header: "状态",
+      cell: ({ row }) => <Badge variant={statusVariant(row.original.status)}>{row.original.status}</Badge>,
+    },
+    {
+      accessorKey: "createdAt",
+      header: "注册时间",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.createdAt ? row.original.createdAt.slice(0, 10) : "—"}
+        </span>
+      ),
+    },
+    {
+      id: "actions",
       header: "操作",
-      align: "right",
-      render: (u) => (
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setSelectedUser(u);
-            loadUser(u.id);
-          }}
-        >
-          管理
-        </Button>
+      enableHiding: false,
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setSelectedUser(row.original);
+              loadUser(row.original.id);
+            }}
+          >
+            管理
+          </Button>
+        </div>
       ),
     },
   ];
@@ -245,29 +242,12 @@ export default function AdminUsersPage() {
         浏览/搜索用户，充值积分、分配订阅套餐。
       </p>
 
-      {/* List + search */}
-      <form
-        onSubmit={handleListSearch}
-        className="mt-5 flex items-center gap-2 rounded-lg border border-input bg-card px-2.5 py-1.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
-      >
-        <Search className="size-4 shrink-0 text-muted-foreground" />
-        <Input
-          value={listQuery}
-          onChange={(e) => setListQuery(e.target.value)}
-          placeholder="按邮箱或用户 ID 搜索…"
-          className="h-7 border-transparent bg-transparent px-1 text-xs shadow-none focus-visible:border-transparent focus-visible:ring-0"
-        />
-        <Button type="submit" size="sm" disabled={searching}>
-          {searching ? <LoaderCircle className="animate-spin" /> : null}
-          搜索
-        </Button>
-      </form>
-
+      {/* transient error banner: last good snapshot stays visible in the table below */}
       {users != null && listError ? (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span className="flex-1">{listError}</span>
-          <Button variant="outline" size="xs" onClick={() => loadList(activeQuery)}>
+          <Button variant="outline" size="xs" onClick={() => loadList("")}>
             <RotateCw className="size-3" />
             重试
           </Button>
@@ -277,27 +257,13 @@ export default function AdminUsersPage() {
       <div className="mt-4">
         <DataTable
           columns={columns}
-          rows={users ?? []}
-          rowKey={(u) => u.id}
+          data={users ?? []}
+          searchPlaceholder="按邮箱或用户 ID 搜索…"
           loading={firstLoad}
-          empty={
-            <div className="flex flex-col items-center gap-3 text-center">
-              <Users className="size-6 text-muted-foreground" />
-              {activeQuery ? (
-                <>
-                  <p className="text-xs text-muted-foreground">无匹配结果</p>
-                  <Button variant="outline" size="sm" onClick={clearFilter}>
-                    清除筛选
-                  </Button>
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">暂无用户。</p>
-              )}
-            </div>
-          }
-          error={users == null && listError ? { message: listError } : null}
-          onRetry={() => loadList(activeQuery)}
+          emptyMessage="暂无用户。"
           pageSize={20}
+          error={users == null && listError ? { message: listError } : null}
+          onRetry={() => loadList("")}
         />
       </div>
 

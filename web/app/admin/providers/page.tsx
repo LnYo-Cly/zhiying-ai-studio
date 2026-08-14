@@ -6,7 +6,6 @@ import {
   Check,
   LoaderCircle,
   Plus,
-  Server,
   Trash2,
 } from "lucide-react";
 
@@ -20,7 +19,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { DataTable, type Column } from "../_components/data-table";
+import { DataTable } from "../_components/data-table";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
   deleteProvider,
   listProviders,
@@ -146,66 +146,77 @@ export default function AdminProvidersPage() {
     }
   }
 
-  const columns: Column<ProviderRow>[] = [
+  const columns: ColumnDef<ProviderRow>[] = [
     {
-      key: "id",
+      accessorKey: "id",
       header: "ID",
-      render: (p) => <span className="font-bold text-foreground">{p.id}</span>,
-    },
-    {
-      key: "name",
-      header: "名称",
-      render: (p) => <span className="text-foreground">{p.displayName}</span>,
-    },
-    {
-      key: "baseUrl",
-      header: "Base URL",
-      render: (p) => (
-        <span className="text-muted-foreground">{p.baseUrl || "—"}</span>
+      cell: ({ row }) => (
+        <span className="font-bold text-foreground">{row.original.id}</span>
       ),
     },
     {
-      key: "credential",
-      header: "凭证",
-      render: (p) => (
+      accessorKey: "displayName",
+      header: "名称",
+      cell: ({ row }) => (
+        <span className="text-foreground">{row.original.displayName}</span>
+      ),
+    },
+    {
+      accessorKey: "baseUrl",
+      header: "Base URL",
+      cell: ({ row }) => (
         <span className="text-muted-foreground">
-          {p.apiKeyConfigured ? "已配置" : "未配置"}
+          {row.original.baseUrl || "—"}
         </span>
       ),
     },
     {
-      key: "sortOrder",
-      header: "排序",
-      render: (p) => (
-        <span className="text-muted-foreground">{p.sortOrder}</span>
+      accessorKey: "apiKeyConfigured",
+      header: "凭证",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.apiKeyConfigured ? "已配置" : "未配置"}
+        </span>
       ),
     },
     {
-      key: "status",
+      accessorKey: "sortOrder",
+      header: "排序",
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">{row.original.sortOrder}</span>
+      ),
+    },
+    {
+      accessorKey: "enabled",
       header: "状态",
-      render: (p) => (
-        <Badge variant={p.enabled ? "secondary" : "outline"}>
-          {p.enabled ? "启用" : "停用"}
+      cell: ({ row }) => (
+        <Badge variant={row.original.enabled ? "secondary" : "outline"}>
+          {row.original.enabled ? "启用" : "停用"}
         </Badge>
       ),
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      align: "right",
-      render: (p) => (
+      enableHiding: false,
+      enableSorting: false,
+      cell: ({ row }) => (
         <div className="flex items-center justify-end gap-1">
-          <Button variant="ghost" size="sm" onClick={() => startEdit(p)}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => startEdit(row.original)}
+          >
             编辑
           </Button>
           <Button
             variant="destructive"
             size="icon-sm"
-            onClick={() => handleDelete(p.id)}
-            disabled={deletingId === p.id}
-            aria-label={`删除 ${p.id}`}
+            onClick={() => handleDelete(row.original.id)}
+            disabled={deletingId === row.original.id}
+            aria-label={`删除 ${row.original.id}`}
           >
-            {deletingId === p.id ? (
+            {deletingId === row.original.id ? (
               <LoaderCircle className="size-3.5 animate-spin" />
             ) : (
               <Trash2 className="size-3.5" />
@@ -218,17 +229,9 @@ export default function AdminProvidersPage() {
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            管理模型 Provider 的接入配置。
-          </p>
-        </div>
-        <Button onClick={startCreate} size="sm">
-          <Plus className="size-3.5" />
-          新增 Provider
-        </Button>
-      </div>
+      <p className="mt-1 text-xs text-muted-foreground">
+        管理模型 Provider 的接入配置。
+      </p>
 
       {actionError ? (
         <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
@@ -395,18 +398,19 @@ export default function AdminProvidersPage() {
       <div className="mt-5">
         <DataTable
           columns={columns}
-          rows={state.status === "ok" ? state.providers : []}
-          rowKey={(p) => p.id}
+          data={state.status === "ok" ? state.providers : []}
+          searchPlaceholder="搜索 ID、名称、Base URL…"
           loading={state.status === "loading"}
-          empty={
-            <>
-              <Server className="mx-auto size-6" />
-              <p className="mt-2">暂无 Provider，点击右上角新增。</p>
-            </>
-          }
+          emptyMessage="暂无 Provider，点击右上角新增。"
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
+          toolbar={
+            <Button onClick={startCreate} size="sm">
+              <Plus className="size-3.5" />
+              新增 Provider
+            </Button>
+          }
         />
       </div>
     </div>

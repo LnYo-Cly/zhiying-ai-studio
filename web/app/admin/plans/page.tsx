@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
 import {
   AlertCircle,
   Check,
-  CreditCard,
   LoaderCircle,
   Plus,
 } from "lucide-react";
@@ -19,7 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { DataTable, type Column } from "../_components/data-table";
+import { DataTable } from "../_components/data-table";
 
 import {
   listPlans,
@@ -130,84 +130,108 @@ export default function AdminPlansPage() {
     }
   }
 
-  const columns: Column<PlanRow>[] = [
+  const columns: ColumnDef<PlanRow>[] = [
     {
-      key: "id",
+      accessorKey: "id",
       header: "ID",
-      render: (p) => <span className="font-bold">{p.id}</span>,
+      cell: ({ row }) => <span className="font-bold">{row.original.id}</span>,
     },
-    { key: "name", header: "名称", render: (p) => p.name },
+    { accessorKey: "name", header: "名称" },
     {
-      key: "price",
+      accessorKey: "priceCents",
       header: "价格",
-      render: (p) => (
-        <span className="text-muted-foreground">{formatPrice(p.priceCents)}</span>
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {formatPrice(row.original.priceCents)}
+        </span>
       ),
     },
     {
-      key: "credits",
+      accessorKey: "creditsMonthly",
       header: "月积分",
-      render: (p) => (
-        <span className="text-muted-foreground">{p.creditsMonthly}</span>
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.creditsMonthly}
+        </span>
       ),
     },
     {
-      key: "tier",
+      accessorKey: "modelTier",
       header: "模型档位",
-      render: (p) => (
-        <span className="text-muted-foreground">{p.modelTier || "—"}</span>
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.modelTier || "—"}
+        </span>
       ),
     },
     {
-      key: "concurrent",
+      accessorKey: "maxConcurrentGen",
       header: "并发",
-      render: (p) => (
-        <span className="text-muted-foreground">{p.maxConcurrentGen}</span>
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">
+          {row.original.maxConcurrentGen}
+        </span>
       ),
     },
     {
-      key: "sort",
+      accessorKey: "sortOrder",
       header: "排序",
-      render: (p) => <span className="text-muted-foreground">{p.sortOrder}</span>,
+      cell: ({ row }) => (
+        <span className="text-muted-foreground">{row.original.sortOrder}</span>
+      ),
     },
     {
-      key: "status",
+      accessorKey: "enabled",
       header: "状态",
-      render: (p) => (
-        <Badge variant={p.enabled ? "secondary" : "outline"}>
-          {p.enabled ? "启用" : "停用"}
+      cell: ({ row }) => (
+        <Badge variant={row.original.enabled ? "secondary" : "outline"}>
+          {row.original.enabled ? "启用" : "停用"}
         </Badge>
       ),
     },
     {
-      key: "actions",
+      id: "actions",
       header: "操作",
-      align: "right",
-      render: (p) => (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          onClick={() => startEdit(p)}
-        >
-          编辑
-        </Button>
+      enableHiding: false,
+      enableSorting: false,
+      cell: ({ row }) => (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => startEdit(row.original)}
+          >
+            编辑
+          </Button>
+        </div>
       ),
     },
   ];
 
   return (
     <div className="p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            编辑可用的订阅套餐和定价。
-          </p>
-        </div>
-        <Button type="button" onClick={startCreate} size="sm">
-          <Plus />
-          新增套餐
-        </Button>
+      <p className="mt-1 text-xs text-muted-foreground">
+        编辑可用的订阅套餐和定价。
+      </p>
+
+      <div className="mt-5">
+        <DataTable
+          columns={columns}
+          data={state.status === "ok" ? state.plans : []}
+          searchPlaceholder="搜索套餐 ID / 名称…"
+          loading={state.status === "loading"}
+          emptyMessage="暂无套餐，点击「新增套餐」添加。"
+          error={state.status === "error" ? { message: state.message } : null}
+          onRetry={load}
+          pageSize={20}
+          toolbar={
+            <Button type="button" onClick={startCreate} size="sm">
+              <Plus />
+              新增套餐
+            </Button>
+          }
+        />
       </div>
 
       {/* Form dialog */}
@@ -335,27 +359,6 @@ export default function AdminPlansPage() {
           </form>
         </DialogContent>
       </Dialog>
-
-      {/* Table */}
-      <div className="mt-5">
-        <DataTable
-          columns={columns}
-          rows={state.status === "ok" ? state.plans : []}
-          rowKey={(p) => p.id}
-          loading={state.status === "loading"}
-          empty={
-            <>
-              <CreditCard className="mx-auto size-6 text-muted-foreground" />
-              <p className="mt-2 text-xs text-muted-foreground">
-                暂无套餐，点击右上角新增。
-              </p>
-            </>
-          }
-          error={state.status === "error" ? { message: state.message } : null}
-          onRetry={load}
-          pageSize={20}
-        />
-      </div>
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, LoaderCircle, Plus, Wallet } from "lucide-react";
+import type { ColumnDef } from "@tanstack/react-table";
 
 import {
   grantCredits,
@@ -21,7 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { DataTable, type Column } from "../_components/data-table";
+import { DataTable } from "../_components/data-table";
 
 type ListState =
   | { status: "loading" }
@@ -34,14 +35,54 @@ const STATUS: Record<string, "secondary" | "destructive" | "outline"> = {
   failed: "destructive",
 };
 
-const ORDER_COLUMNS: Column<OrderRow>[] = [
-  { key: "id", header: "订单 ID", render: (o) => <span className="font-mono text-[10px] text-muted-foreground">{o.id}</span> },
-  { key: "user", header: "用户", render: (o) => <span className="font-mono text-xs text-muted-foreground">{o.userId}</span> },
-  { key: "amount", header: "金额", render: (o) => `¥${(o.amountCents / 100).toFixed(2)}` },
-  { key: "credits", header: "积分", render: (o) => <span className="font-mono">{o.credits}</span> },
-  { key: "plan", header: "套餐", render: (o) => <span className="text-muted-foreground">{o.planId || "—"}</span> },
-  { key: "status", header: "状态", render: (o) => <Badge variant={STATUS[o.status] ?? "outline"}>{o.status}</Badge> },
-  { key: "createdAt", header: "创建时间", render: (o) => <span className="text-muted-foreground">{o.createdAt ? new Date(o.createdAt).toLocaleString("zh-CN") : "—"}</span> },
+const ORDER_COLUMNS: ColumnDef<OrderRow>[] = [
+  {
+    accessorKey: "id",
+    header: "订单 ID",
+    cell: ({ row }) => (
+      <span className="font-mono text-[10px] text-muted-foreground">{row.original.id}</span>
+    ),
+  },
+  {
+    accessorKey: "userId",
+    header: "用户",
+    cell: ({ row }) => (
+      <span className="font-mono text-xs text-muted-foreground">{row.original.userId}</span>
+    ),
+  },
+  {
+    accessorKey: "amountCents",
+    header: "金额",
+    cell: ({ row }) => `¥${(row.original.amountCents / 100).toFixed(2)}`,
+  },
+  {
+    accessorKey: "credits",
+    header: "积分",
+    cell: ({ row }) => <span className="font-mono">{row.original.credits}</span>,
+  },
+  {
+    accessorKey: "planId",
+    header: "套餐",
+    cell: ({ row }) => (
+      <span className="text-muted-foreground">{row.original.planId || "—"}</span>
+    ),
+  },
+  {
+    accessorKey: "status",
+    header: "状态",
+    cell: ({ row }) => (
+      <Badge variant={STATUS[row.original.status] ?? "outline"}>{row.original.status}</Badge>
+    ),
+  },
+  {
+    accessorKey: "createdAt",
+    header: "创建时间",
+    cell: ({ row }) => (
+      <span className="text-muted-foreground">
+        {row.original.createdAt ? new Date(row.original.createdAt).toLocaleString("zh-CN") : "—"}
+      </span>
+    ),
+  },
 ];
 
 export default function AdminRechargePage() {
@@ -108,15 +149,7 @@ export default function AdminRechargePage() {
 
   return (
     <div className="p-6">
-      <div className="mb-6 flex items-center justify-between gap-3">
-        <div>
-          <p className="mt-1 text-xs text-muted-foreground">查看支付订单，或给用户补充积分。</p>
-        </div>
-        <Button onClick={openGrantDialog}>
-          <Plus />
-          补充值
-        </Button>
-      </div>
+      <p className="mb-4 text-xs text-muted-foreground">查看支付订单，或给用户补充积分。</p>
 
       {actionOk ? <p className="mb-4 text-xs text-muted-foreground">{actionOk}</p> : null}
 
@@ -176,10 +209,16 @@ export default function AdminRechargePage() {
 
       <DataTable
         columns={ORDER_COLUMNS}
-        rows={ordersState.status === "loading" ? [] : ordersState.orders}
-        rowKey={(o) => o.id}
+        data={ordersState.status === "loading" ? [] : ordersState.orders}
+        searchPlaceholder="搜索订单 ID / 用户…"
         loading={ordersState.status === "loading"}
-        empty="暂无订单。"
+        emptyMessage="暂无订单。"
+        toolbar={
+          <Button onClick={openGrantDialog}>
+            <Plus />
+            补充值
+          </Button>
+        }
         error={ordersState.status === "error" ? { message: ordersState.message } : null}
         onRetry={() => loadOrders()}
         pageSize={20}
