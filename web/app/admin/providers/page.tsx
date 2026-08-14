@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "../_components/data-table";
+import { ConfirmDialog } from "../_components/confirm-dialog";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   deleteProvider,
@@ -53,6 +54,7 @@ export default function AdminProvidersPage() {
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setState({ status: "loading" });
@@ -131,7 +133,6 @@ export default function AdminProvidersPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!window.confirm(`确定删除 Provider「${id}」？`)) return;
     setDeletingId(id);
     setActionError("");
     try {
@@ -143,6 +144,7 @@ export default function AdminProvidersPage() {
       );
     } finally {
       setDeletingId(null);
+      setDeleteTarget(null);
     }
   }
 
@@ -212,7 +214,7 @@ export default function AdminProvidersPage() {
           <Button
             variant="destructive"
             size="icon-sm"
-            onClick={() => handleDelete(row.original.id)}
+            onClick={() => setDeleteTarget(row.original.id)}
             disabled={deletingId === row.original.id}
             aria-label={`删除 ${row.original.id}`}
           >
@@ -393,6 +395,17 @@ export default function AdminProvidersPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}
+        title="删除 Provider"
+        description={<>确定删除「{deleteTarget}」？此操作不可撤销。</>}
+        confirmText="删除"
+        destructive
+        loading={deletingId === deleteTarget}
+        onConfirm={() => { if (deleteTarget) handleDelete(deleteTarget); }}
+      />
 
       {/* Table */}
       <div className="mt-5">

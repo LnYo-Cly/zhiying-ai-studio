@@ -1,26 +1,167 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useState } from "react";
-import {
-  AlertCircle,
-  ChevronDown,
-  ChevronRight,
-  LoaderCircle,
-  RefreshCw,
-} from "lucide-react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { ColumnDef } from "@tanstack/react-table";
+import { AlertCircle, LoaderCircle, RefreshCw } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
+import { DataTable } from "../_components/data-table";
 import {
   getLlmUsageAggregates,
   listLlmUsageRecent,
   type LlmUsageAggregate,
   type LlmUsagePage,
+  type LlmUsageRow,
 } from "@/lib/zhiying/admin/client";
 
 const PAGE_SIZE = 30;
+
+const recentColumns: ColumnDef<LlmUsageRow>[] = [
+  {
+    accessorKey: "timestamp",
+    header: "时间",
+    cell: ({ row }) =>
+      row.original.timestamp ? (
+        <span className="whitespace-nowrap text-muted-foreground">
+          {new Date(row.original.timestamp).toLocaleString("zh-CN")}
+        </span>
+      ) : (
+        "—"
+      ),
+  },
+  {
+    accessorKey: "userId",
+    header: "用户",
+    cell: ({ row }) => (
+      <span className="block max-w-[140px] truncate font-mono text-[11px]">
+        {row.original.userId ?? "—"}
+      </span>
+    ),
+  },
+  {
+    accessorKey: "modelId",
+    header: "模型",
+    cell: ({ row }) => (
+      <span className="font-mono text-[11px]">{row.original.modelId ?? "—"}</span>
+    ),
+  },
+  {
+    accessorKey: "inputTokens",
+    header: "入 token",
+    cell: ({ row }) => row.original.inputTokens ?? "—",
+  },
+  {
+    accessorKey: "outputTokens",
+    header: "出 token",
+    cell: ({ row }) => row.original.outputTokens ?? "—",
+  },
+  {
+    accessorKey: "totalMs",
+    header: "耗时",
+    cell: ({ row }) =>
+      row.original.totalMs != null ? (
+        <span className="whitespace-nowrap text-muted-foreground">{row.original.totalMs} ms</span>
+      ) : (
+        "—"
+      ),
+  },
+  {
+    accessorKey: "status",
+    header: "状态",
+    cell: ({ row }) => (
+      <Badge variant={row.original.status === "ok" ? "outline" : "destructive"}>
+        {row.original.status}
+      </Badge>
+    ),
+  },
+];
+
+const aggregateColumns: ColumnDef<LlmUsageAggregate>[] = [
+  {
+    accessorKey: "day",
+    header: "日期",
+    cell: ({ row }) => (
+      <span className="whitespace-nowrap text-muted-foreground">{row.original.day}</span>
+    ),
+  },
+  {
+    accessorKey: "userId",
+    header: "用户",
+    cell: ({ row }) => (
+      <span className="block max-w-[140px] truncate font-mono text-[11px]">{row.original.userId}</span>
+    ),
+  },
+  {
+    accessorKey: "modelId",
+    header: "模型",
+    cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.modelId}</span>,
+  },
+  {
+    accessorKey: "requestCount",
+    header: "请求数",
+    cell: ({ row }) => row.original.requestCount,
+  },
+  {
+    accessorKey: "inputTokens",
+    header: "入 token",
+    cell: ({ row }) => row.original.inputTokens,
+  },
+  {
+    accessorKey: "outputTokens",
+    header: "出 token",
+    cell: ({ row }) => row.original.outputTokens,
+  },
+  {
+    id: "avgLatency",
+    header: "平均耗时",
+    cell: ({ row }) =>
+      row.original.requestCount > 0 ? (
+        <span className="text-muted-foreground">
+          {Math.round(row.original.latencyMsSum / row.original.requestCount)} ms
+        </span>
+      ) : (
+        "—"
+      ),
+  },
+  {
+    accessorKey: "latencyMsMax",
+    header: "最大耗时",
+    cell: ({ row }) => (
+      <span className="text-muted-foreground">{row.original.latencyMsMax} ms</span>
+    ),
+  },
+  {
+    accessorKey: "errorCount",
+    header: "错误",
+    cell: ({ row }) =>
+      row.original.errorCount > 0 ? (
+        <Badge variant="destructive">{row.original.errorCount}</Badge>
+      ) : (
+        <span className="text-muted-foreground">0</span>
+      ),
+  },
+];
+
+function renderRecentDetail(r: LlmUsageRow): ReactNode {
+  return (
+    <>
+      <div className="mb-1 text-[11px] font-bold text-muted-foreground">provider / request</div>
+      <div className="mb-2 font-mono text-[11px]">
+        {r.providerId ?? "—"} · {r.requestId ?? "—"}
+      </div>
+      {r.errorMessage ? (
+        <>
+          <div className="mb-1 text-[11px] font-bold text-destructive">异常</div>
+          <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-card p-2 text-[11px] text-destructive">
+            {r.errorMessage}
+          </pre>
+        </>
+      ) : null}
+    </>
+  );
+}
 
 export default function AdminUsagePage() {
   const [model, setModel] = useState("");
@@ -29,7 +170,6 @@ export default function AdminUsagePage() {
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<LlmUsagePage | null>(null);
   const [aggregates, setAggregates] = useState<LlmUsageAggregate[] | null>(null);
-  const [expanded, setExpanded] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -100,156 +240,27 @@ export default function AdminUsagePage() {
 
       {/* Recent raw requests */}
       <h2 className="mb-3 mt-6 text-sm font-bold text-muted-foreground">最近请求</h2>
-      {loading && !recent ? (
-        <RecentSkeleton />
-      ) : !recent || recent.items.length === 0 ? (
-        <div className="rounded-lg border border-border bg-card py-12 text-center text-xs text-muted-foreground">
-          暂无记录（发起一次 Agent 对话或文本生成后会出现）。
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-card text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-bold">时间</th>
-                <th className="px-3 py-2 font-bold">用户</th>
-                <th className="px-3 py-2 font-bold">模型</th>
-                <th className="px-3 py-2 font-bold">入 token</th>
-                <th className="px-3 py-2 font-bold">出 token</th>
-                <th className="px-3 py-2 font-bold">耗时</th>
-                <th className="px-3 py-2 font-bold">状态</th>
-                <th className="px-3 py-2" />
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-foreground">
-              {recent.items.map((row) => (
-                <Fragment key={row.id}>
-                  <tr
-                    className="cursor-pointer hover:bg-muted"
-                    onClick={() => setExpanded((c) => (c === row.id ? null : row.id))}
-                  >
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                      {row.timestamp ? new Date(row.timestamp).toLocaleString("zh-CN") : "—"}
-                    </td>
-                    <td className="max-w-[140px] truncate px-3 py-2 font-mono text-[11px]">
-                      {row.userId ?? "—"}
-                    </td>
-                    <td className="px-3 py-2 font-mono text-[11px]">{row.modelId ?? "—"}</td>
-                    <td className="px-3 py-2">{row.inputTokens ?? "—"}</td>
-                    <td className="px-3 py-2">{row.outputTokens ?? "—"}</td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
-                      {row.totalMs != null ? `${row.totalMs} ms` : "—"}
-                    </td>
-                    <td className="px-3 py-2">
-                      <Badge variant={row.status === "ok" ? "outline" : "destructive"}>
-                        {row.status}
-                      </Badge>
-                    </td>
-                    <td className="px-3 py-2 text-muted-foreground">
-                      {expanded === row.id ? (
-                        <ChevronDown className="size-4" />
-                      ) : (
-                        <ChevronRight className="size-4" />
-                      )}
-                    </td>
-                  </tr>
-                  {expanded === row.id ? (
-                    <tr>
-                      <td colSpan={8} className="bg-background px-3 py-3">
-                        <div className="mb-1 text-[11px] font-bold text-muted-foreground">
-                          provider / request
-                        </div>
-                        <div className="mb-2 font-mono text-[11px]">
-                          {row.providerId ?? "—"} · {row.requestId ?? "—"}
-                        </div>
-                        {row.errorMessage ? (
-                          <>
-                            <div className="mb-1 text-[11px] font-bold text-destructive">异常</div>
-                            <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-card p-2 text-[11px] text-destructive">
-                              {row.errorMessage}
-                            </pre>
-                          </>
-                        ) : null}
-                      </td>
-                    </tr>
-                  ) : null}
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <DataTable<LlmUsageRow>
+        columns={recentColumns}
+        data={recent?.items ?? []}
+        loading={loading && !recent}
+        showSearch
+        searchPlaceholder="按模型 / 用户筛选…"
+        emptyMessage="暂无记录（发起一次 Agent 对话或文本生成后会出现）。"
+        getRowId={(r) => String(r.id)}
+        renderExpanded={renderRecentDetail}
+      />
 
       {/* Daily aggregates */}
       <h2 className="mb-3 mt-8 text-sm font-bold text-muted-foreground">按日聚合（近 30 天）</h2>
-      {loading && !aggregates ? (
-        <Skeleton className="h-40 w-full" />
-      ) : !aggregates || aggregates.length === 0 ? (
-        <div className="rounded-lg border border-border bg-card py-12 text-center text-xs text-muted-foreground">
-          暂无聚合数据。
-        </div>
-      ) : (
-        <div className="overflow-x-auto rounded-lg border border-border">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-border bg-card text-muted-foreground">
-              <tr>
-                <th className="px-3 py-2 font-bold">日期</th>
-                <th className="px-3 py-2 font-bold">用户</th>
-                <th className="px-3 py-2 font-bold">模型</th>
-                <th className="px-3 py-2 font-bold">请求数</th>
-                <th className="px-3 py-2 font-bold">入 token</th>
-                <th className="px-3 py-2 font-bold">出 token</th>
-                <th className="px-3 py-2 font-bold">平均耗时</th>
-                <th className="px-3 py-2 font-bold">最大耗时</th>
-                <th className="px-3 py-2 font-bold">错误</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border text-foreground">
-              {aggregates.map((a, i) => (
-                <tr key={`${a.day}-${a.userId}-${a.modelId}-${i}`}>
-                  <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{a.day}</td>
-                  <td className="max-w-[140px] truncate px-3 py-2 font-mono text-[11px]">{a.userId}</td>
-                  <td className="px-3 py-2 font-mono text-[11px]">{a.modelId}</td>
-                  <td className="px-3 py-2">{a.requestCount}</td>
-                  <td className="px-3 py-2">{a.inputTokens}</td>
-                  <td className="px-3 py-2">{a.outputTokens}</td>
-                  <td className="px-3 py-2 text-muted-foreground">
-                    {a.requestCount > 0 ? `${Math.round(a.latencyMsSum / a.requestCount)} ms` : "—"}
-                  </td>
-                  <td className="px-3 py-2 text-muted-foreground">{a.latencyMsMax} ms</td>
-                  <td className="px-3 py-2">
-                    {a.errorCount > 0 ? (
-                      <Badge variant="destructive">{a.errorCount}</Badge>
-                    ) : (
-                      <span className="text-muted-foreground">0</span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function RecentSkeleton() {
-  return (
-    <div className="overflow-x-auto rounded-lg border border-border">
-      <table className="w-full text-left text-xs">
-        <tbody className="divide-y divide-border">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <tr key={i}>
-              {Array.from({ length: 8 }).map((__, j) => (
-                <td key={j} className="px-3 py-2.5">
-                  <Skeleton className="h-3.5 w-full" />
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <DataTable<LlmUsageAggregate>
+        columns={aggregateColumns}
+        data={aggregates ?? []}
+        loading={loading && !aggregates}
+        showSearch
+        searchPlaceholder="按模型 / 用户筛选…"
+        emptyMessage="暂无聚合数据。"
+      />
     </div>
   );
 }

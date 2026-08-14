@@ -376,7 +376,7 @@ export default function AdminUsersPage() {
           </DialogHeader>
           <form onSubmit={handleGrant} className="space-y-3">
             <p className="text-[11px] text-muted-foreground">正数增加、负数扣减。</p>
-            <div className="flex flex-wrap items-end gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
                 <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">数额</span>
                 <Input

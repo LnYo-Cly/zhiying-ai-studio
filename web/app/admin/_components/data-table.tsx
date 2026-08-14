@@ -3,19 +3,19 @@
 import { useState, type ReactNode } from "react";
 import {
   type ColumnDef,
+  type ExpandedState,
+  type Row,
   type SortingState,
   type VisibilityState,
   flexRender,
   getCoreRowModel,
+  getExpandedRowModel,
   getFilteredRowModel,
   getPaginationRowModel,
   getSortedRowModel,
   useReactTable,
 } from "@tanstack/react-table";
 import {
-  ArrowDownIcon,
-  ArrowUpIcon,
-  ArrowUpDownIcon,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -37,52 +37,99 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * TanStack-Table-backed admin data table. Built-in: global search, column visibility,
- * header sorting, page-size selector, pagination, loading skeleton, empty, error+retry.
- *
- * Pages pass `columns` (ColumnDef with accessorKey for searchable fields + cell for display)
- * and `data`. Put a "新增" button etc. in `toolbar`.
+ * TanStack-Table-backed admin data table.
+ * Built-in: global search (client), column visibility, header sorting, page-size selector,
+ * pagination, loading skeleton, empty, error+retry. Optional: manual(server) pagination,
+ * expandable rows, and a leading toolbar slot (tabs/server-search).
  */
 export function DataTable<TData>({
   columns,
   data,
   searchPlaceholder,
+  showSearch = true,
   loading,
   emptyMessage = "暂无数据。",
   pageSize = 10,
   toolbar,
+  toolbarLeft,
   error,
   onRetry,
+  // server/manual pagination
+  manual,
+  page,
+  pageCount,
+  total,
+  onPageChange,
+  // expanding
+  getRowId,
+  renderExpanded,
 }: {
   columns: ColumnDef<TData>[];
   data: TData[];
   searchPlaceholder?: string;
+  showSearch?: boolean;
   loading?: boolean;
   emptyMessage?: string;
   pageSize?: number;
   toolbar?: ReactNode;
+  toolbarLeft?: ReactNode;
   error?: { message: string } | null;
   onRetry?: () => void;
+  manual?: boolean;
+  page?: number; // 1-based, controlled (manual mode)
+  pageCount?: number;
+  total?: number; // total rows (manual mode, for "共 N 条")
+  onPageChange?: (page: number, pageSize: number) => void; // 1-based page
+  getRowId?: (row: TData) => string;
+  renderExpanded?: (row: TData) => ReactNode;
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [globalFilter, setGlobalFilter] = useState("");
+  const [expanded, setExpanded] = useState<ExpandedState>({});
+  const expandable = !!renderExpanded;
+
+  const controlledPagination = manual
+    ? { pageIndex: Math.max(0, (page ?? 1) - 1), pageSize }
+    : undefined;
 
   const table = useReactTable({
     data,
     columns,
-    initialState: { pagination: { pageSize } },
-    state: { sorting, columnVisibility, globalFilter },
+    initialState: manual ? undefined : { pagination: { pageSize } },
+    state: {
+      sorting,
+      columnVisibility,
+      globalFilter,
+      expanded,
+      ...(controlledPagination ? { pagination: controlledPagination } : {}),
+    },
     onSortingChange: setSorting,
     onColumnVisibilityChange: setColumnVisibility,
     onGlobalFilterChange: setGlobalFilter,
+    onExpandedChange: setExpanded,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
-    getPaginationRowModel: getPaginationRowModel(),
     getSortedRowModel: getSortedRowModel(),
+    ...(manual
+      ? {
+          manualPagination: true,
+          pageCount: pageCount ?? -1,
+          onPaginationChange: (updater) => {
+            const next =
+              typeof updater === "function"
+                ? updater(table?.getState?.().pagination ?? { pageIndex: 0, pageSize })
+                : updater;
+            onPageChange?.(next.pageIndex + 1, next.pageSize);
+          },
+        }
+      : { getPaginationRowModel: getPaginationRowModel() }),
+    ...(expandable
+      ? { getExpandedRowModel: getExpandedRowModel(), getRowId }
+      : {}),
   });
 
-  const filteredCount = table.getFilteredRowModel().rows.length;
+  const filteredCount = manual ? (total ?? data.length) : table.getFilteredRowModel().rows.length;
   const colCount = columns.length;
 
   if (error) {
@@ -98,19 +145,24 @@ export function DataTable<TData>({
     );
   }
 
+  const pg = table.getState().pagination;
+
   return (
     <div>
-      {/* toolbar: global search + extra (新增) + column visibility */}
+      {/* toolbar: leading (tabs/server-search) + global search + extra + column visibility */}
       <div className="flex flex-wrap items-center gap-2 pb-3">
-        <div className="flex h-8 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-input bg-card px-2.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-          <Search className="size-4 shrink-0 text-muted-foreground" />
-          <Input
-            value={globalFilter}
-            onChange={(e) => setGlobalFilter(e.target.value)}
-            placeholder={searchPlaceholder ?? "搜索…"}
-            className="h-7 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:border-transparent focus-visible:ring-0"
-          />
-        </div>
+        {toolbarLeft}
+        {showSearch ? (
+          <div className="flex h-8 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-input bg-card px-2.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
+            <Search className="size-4 shrink-0 text-muted-foreground" />
+            <Input
+              value={globalFilter}
+              onChange={(e) => setGlobalFilter(e.target.value)}
+              placeholder={searchPlaceholder ?? "搜索…"}
+              className="h-7 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:border-transparent focus-visible:ring-0"
+            />
+          </div>
+        ) : null}
         {toolbar}
         <DropdownMenu>
           <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
@@ -153,9 +205,7 @@ export function DataTable<TData>({
                         onClick={header.column.getToggleSortingHandler()}
                       >
                         {flexRender(header.column.columnDef.header, header.getContext())}
-                        {header.column.getCanSort() ? (
-                          <SortIcon dir={header.column.getIsSorted()} />
-                        ) : null}
+                        <SortMark dir={header.column.getIsSorted()} />
                       </div>
                     )}
                   </th>
@@ -164,7 +214,7 @@ export function DataTable<TData>({
             ))}
           </thead>
           <tbody className="divide-y divide-border text-foreground">
-            {loading ? (
+            {loading && table.getRowModel().rows.length === 0 ? (
               Array.from({ length: 6 }).map((_, r) => (
                 <tr key={r}>
                   {Array.from({ length: colCount }).map((__, c) => (
@@ -181,15 +231,7 @@ export function DataTable<TData>({
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((row) => (
-                <tr key={row.id} className="bg-background hover:bg-muted">
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-3 py-2.5">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))
+              table.getRowModel().rows.map((row) => <RowView key={row.id} row={row} expandable={expandable} renderExpanded={renderExpanded} />)
             )}
           </tbody>
         </table>
@@ -201,15 +243,15 @@ export function DataTable<TData>({
           <span>共 {filteredCount} 条</span>
           <DropdownMenu>
             <DropdownMenuTrigger render={<Button variant="outline" size="xs" />}>
-              每页 {table.getState().pagination.pageSize}
+              每页 {pg.pageSize}
               <ChevronDown className="size-3" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start">
               {[10, 20, 50].map((s) => (
                 <DropdownMenuItem
                   key={s}
+                  className={cn(pg.pageSize === s && "font-bold")}
                   onClick={() => table.setPageSize(s)}
-                  className={cn(table.getState().pagination.pageSize === s && "font-bold")}
                 >
                   每页 {s}
                 </DropdownMenuItem>
@@ -219,23 +261,13 @@ export function DataTable<TData>({
         </div>
         <div className="flex items-center gap-2">
           <span>
-            第 {table.getState().pagination.pageIndex + 1} / {table.getPageCount() || 1} 页
+            第 {pg.pageIndex + 1} / {table.getPageCount() || 1} 页
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!table.getCanPreviousPage()}
-            onClick={() => table.previousPage()}
-          >
+          <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
             <ChevronLeft className="size-4" />
             上一页
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!table.getCanNextPage()}
-            onClick={() => table.nextPage()}
-          >
+          <Button variant="outline" size="sm" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
             下一页
             <ChevronRight className="size-4" />
           </Button>
@@ -245,8 +277,41 @@ export function DataTable<TData>({
   );
 }
 
-function SortIcon({ dir }: { dir: false | "asc" | "desc" }) {
-  if (dir === "asc") return <ArrowUpIcon className="size-3" />;
-  if (dir === "desc") return <ArrowDownIcon className="size-3" />;
-  return <ArrowUpDownIcon className="size-3 opacity-40" />;
+function RowView<TData>({
+  row,
+  expandable,
+  renderExpanded,
+}: {
+  row: Row<TData>;
+  expandable: boolean;
+  renderExpanded?: (row: TData) => ReactNode;
+}) {
+  const open = expandable && row.getIsExpanded();
+  return (
+    <>
+      <tr
+        className={cn("bg-background hover:bg-muted", expandable && "cursor-pointer")}
+        onClick={expandable ? () => row.toggleExpanded() : undefined}
+      >
+        {row.getVisibleCells().map((cell) => (
+          <td key={cell.id} className="px-3 py-2.5">
+            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+          </td>
+        ))}
+      </tr>
+      {open && renderExpanded ? (
+        <tr>
+          <td colSpan={row.getVisibleCells().length} className="bg-background px-3 py-3">
+            {renderExpanded(row.original)}
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}
+
+function SortMark({ dir }: { dir: false | "asc" | "desc" }) {
+  if (dir === "asc") return <span className="text-foreground">↑</span>;
+  if (dir === "desc") return <span className="text-foreground">↓</span>;
+  return <span className="opacity-30">↕</span>;
 }

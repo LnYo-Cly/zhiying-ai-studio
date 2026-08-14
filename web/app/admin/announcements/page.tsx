@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "../_components/data-table";
+import { ConfirmDialog } from "../_components/confirm-dialog";
 
 type FormState = {
   id: string;
@@ -92,6 +93,7 @@ export default function AdminAnnouncementsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setState({ status: "loading" });
@@ -151,7 +153,6 @@ export default function AdminAnnouncementsPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!window.confirm(`确定删除公告「${id}」？`)) return;
     setDeletingId(id);
     setActionError("");
     try {
@@ -161,6 +162,7 @@ export default function AdminAnnouncementsPage() {
       setActionError(err instanceof Error ? err.message : "删除失败，请重试。");
     } finally {
       setDeletingId(null);
+      setDeleteTarget(null);
     }
   }
 
@@ -216,7 +218,7 @@ export default function AdminAnnouncementsPage() {
             variant="ghost"
             size="icon-sm"
             disabled={deletingId === row.original.id}
-            onClick={() => handleDelete(row.original.id)}
+            onClick={() => setDeleteTarget(row.original.id)}
             className="hover:bg-destructive/10 hover:text-destructive"
             aria-label={`删除公告 ${row.original.id}`}
           >
@@ -294,6 +296,17 @@ export default function AdminAnnouncementsPage() {
           </form>
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onOpenChange={(v) => { if (!v) setDeleteTarget(null); }}
+        title="删除公告"
+        description={<>确定删除「{deleteTarget}」？此操作不可撤销。</>}
+        confirmText="删除"
+        destructive
+        loading={deletingId === deleteTarget}
+        onConfirm={() => { if (deleteTarget) { void handleDelete(deleteTarget); } }}
+      />
 
       <div className="mt-5">
         <DataTable
