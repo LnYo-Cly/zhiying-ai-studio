@@ -62,6 +62,9 @@ export function WorkspaceShell({
   onClearCanvas: () => void;
 }) {
   const isDesktop = useDesktop();
+  // 头部/工具栏的开合入口按视口路由：桌面开合常驻面板，窄屏弹出移动端抽屉。
+  const handleToggleLeft = () => { if (isDesktop) onToggleLeft(); else onToggleMobileLeft(); };
+  const handleToggleAgent = () => { if (isDesktop) onToggleAgent(); else onToggleMobileAgent(); };
 
   return (
     <div className="flex size-full flex-col overflow-hidden border border-[#2a2c30] bg-[#111214] text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
@@ -73,8 +76,8 @@ export function WorkspaceShell({
         persistenceLabel={persistenceLabel}
         leftOpen={leftOpen}
         agentOpen={agentOpen}
-        onToggleLeft={onToggleLeft}
-        onToggleAgent={onToggleAgent}
+        onToggleLeft={handleToggleLeft}
+        onToggleAgent={handleToggleAgent}
         onToggleMobileLeft={onToggleMobileLeft}
         onToggleMobileAgent={onToggleMobileAgent}
         onExportWorkflow={onExportWorkflow}
