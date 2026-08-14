@@ -69,7 +69,7 @@ export function DataTable<TData>({
   searchPlaceholder?: string;
   showSearch?: boolean;
   loading?: boolean;
-  emptyMessage?: string;
+  emptyMessage?: ReactNode;
   pageSize?: number;
   toolbar?: ReactNode;
   toolbarLeft?: ReactNode;
