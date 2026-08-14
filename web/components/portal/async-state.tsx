@@ -1,14 +1,14 @@
-import { AlertCircle, Inbox, LoaderCircle, RefreshCcw } from "lucide-react";
+import { AlertCircle, Inbox, RefreshCcw } from "lucide-react";
 
 export function LoadingSkeleton({ className = "" }: { className?: string }) {
   return <div className={`animate-pulse rounded-xl bg-white/[0.06] ${className}`} aria-hidden="true" />;
 }
 
-export function AsyncStateCard({ kind, title, body, onRetry }: { kind: "loading" | "empty" | "error"; title: string; body: string; onRetry?: () => void }) {
-  const Icon = kind === "loading" ? LoaderCircle : kind === "error" ? AlertCircle : Inbox;
+export function AsyncStateCard({ kind, title, body, onRetry }: { kind: "empty" | "error"; title: string; body: string; onRetry?: () => void }) {
+  const Icon = kind === "error" ? AlertCircle : Inbox;
   return (
     <div className="flex min-h-36 flex-col items-center justify-center gap-2 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-5 py-8 text-center" role={kind === "error" ? "alert" : undefined}>
-      <Icon className={`size-5 text-white/45 ${kind === "loading" ? "animate-spin" : ""}`} aria-hidden="true" />
+      <Icon className="size-5 text-white/45" aria-hidden="true" />
       <p className="text-sm font-semibold text-white/75">{title}</p>
       <p className="max-w-md text-xs leading-5 text-white/45">{body}</p>
       {kind === "error" && onRetry ? (

@@ -64,7 +64,7 @@ export function PortalEntryCard({ banner, onAction }: { banner: PortalEntryCardM
             {banner.description ? <span className="line-clamp-1 text-[11px] leading-[16px] text-white/45 sm:text-[12px]">{banner.description}</span> : null}
           </span>
         </span>
-        <span className="pointer-events-none ml-2 flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08] text-white opacity-0 backdrop-blur-[22px] transition-opacity duration-300 ease-in-out group-hover:opacity-100 group-focus-visible:opacity-100">
+        <span className="pointer-events-none ml-2 flex size-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.08] text-white opacity-0 transition-opacity duration-300 ease-in-out group-hover:opacity-100 group-focus-visible:opacity-100">
           <ArrowUpRight className="size-4" />
         </span>
       </span>

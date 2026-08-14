@@ -17,15 +17,14 @@ export function RequireAuth({ children }: { children: ReactNode }) {
       .then((current) => {
         if (cancelled) return;
         if (!current) {
-          const returnTo = pathname && pathname !== "/login" ? pathname : "/";
-          router.replace(`/login?returnTo=${encodeURIComponent(returnTo)}`);
+          router.replace(`/login?returnTo=${encodeURIComponent(returnToWithSearch(pathname))}`);
           return;
         }
         setReady(true);
       })
       .catch(() => {
         if (cancelled) return;
-        router.replace(`/login?returnTo=${encodeURIComponent(pathname || "/")}`);
+        router.replace(`/login?returnTo=${encodeURIComponent(returnToWithSearch(pathname))}`);
       });
     return () => {
       cancelled = true;
@@ -52,4 +51,12 @@ export function useOptionalAuthUser() {
     ensureSession().then(setUser).catch(() => setUser(null));
   }, []);
   return user;
+}
+
+// returnTo 必须带上当前 query，否则会话过期/分享链接进 /canvas?prompt=.. 时
+// 登录后丢失全部 canvas 启动参数。
+function returnToWithSearch(pathname: string) {
+  if (!pathname || pathname === "/login") return "/";
+  const search = typeof window !== "undefined" ? window.location.search : "";
+  return search ? `${pathname}${search}` : pathname;
 }

@@ -18,8 +18,7 @@ export function PortalAgentSection({ enabled, placeholder, maxLength, prompt, mo
         </button>
       </div>
       <div className="relative flex flex-col gap-5 overflow-hidden rounded-[24px] border border-white/[0.08] bg-[#171b17] p-2">
-        <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_bottom,rgba(255,255,255,.04),transparent_50%)]" />
-        <div className="relative z-[1] flex w-full justify-center py-8 sm:py-10">
+        <div className="flex w-full justify-center py-8 sm:py-10">
           <StudioLauncher enabled={enabled} placeholder={placeholder} maxLength={maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={onPromptChange} onModelChange={onModelChange} onSubmit={onSubmit} onSkillClick={onSkillClick} onSkillRemove={onSkillRemove} />
         </div>
         <PortalSkillGroups skills={skills} onSelect={selectSkill} loading={loading} />

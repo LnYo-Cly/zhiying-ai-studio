@@ -20,11 +20,6 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
@@ -51,9 +46,10 @@
 }
 
 :root {
-  /* 品牌：高级黑单色系——主按钮用白色（白底黑字），深邃黑底，无饱和强调色 */
-  --brand: oklch(1 0 0);
-  --brand-foreground: oklch(0.18 0 0);
+  /* 品牌：高级黑单色系，无饱和强调色。深色模式主按钮白底黑字；浅色模式主按钮黑底白字——
+     primary 始终是与背景对比的极色，使 --ring(=--brand)/--primary 在浅色页（登录页）也可见。 */
+  --brand: oklch(0.18 0 0);
+  --brand-foreground: oklch(1 0 0);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -72,11 +68,6 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: var(--brand);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
@@ -117,11 +108,6 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --ring: var(--brand);
-  --chart-1: oklch(0.786 0.146 219);
-  --chart-2: oklch(0.7 0.15 160);
-  --chart-3: oklch(0.72 0.16 40);
-  --chart-4: oklch(0.65 0.18 300);
-  --chart-5: oklch(0.62 0.16 250);
   --sidebar: oklch(0.196 0 0);
   --sidebar-foreground: oklch(0.974 0 0);
   --sidebar-primary: var(--brand);
@@ -185,68 +171,7 @@
   }
 }
 
-.auth-input {
-  width: 100%;
-  min-width: 0;
-  height: 2.75rem;
-  border: 1px solid #dedbd5;
-  border-radius: 0.625rem;
-  background: #fff;
-  padding: 0 0.875rem;
-  color: #202328;
-  font-size: 0.9375rem;
-  outline: none;
-  transition: border-color 160ms ease, box-shadow 160ms ease, background-color 160ms ease;
-}
-
-.auth-input::placeholder {
-  color: #a0a3a7;
-}
-
-.auth-input:hover {
-  border-color: #c9c6c0;
-}
-
-.auth-input:focus {
-  border-color: #1f9ca0;
-  box-shadow: 0 0 0 3px rgba(31, 156, 160, 0.12);
-}
-
-.auth-input[aria-invalid="true"] {
-  border-color: #d9776d;
-  box-shadow: 0 0 0 3px rgba(217, 119, 109, 0.1);
-}
-
 .portal-surface {
   min-height: 100vh;
   background-color: #141414;
-}
-
-.form-field {
-  width: 100%;
-  min-width: 0;
-  min-height: 2.75rem;
-  margin-top: 0.5rem;
-  border: 1px solid rgb(255 255 255 / 0.12);
-  border-radius: 0.625rem;
-  background: rgb(255 255 255 / 0.04);
-  padding: 0 0.75rem;
-  color: rgb(255 255 255 / 0.86);
-  font-size: 0.875rem;
-  outline: none;
-  transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease;
-}
-
-.form-field::placeholder {
-  color: rgb(255 255 255 / 0.32);
-}
-
-.form-field:hover {
-  border-color: rgb(255 255 255 / 0.2);
-}
-
-.form-field:focus {
-  border-color: rgb(94 234 212 / 0.7);
-  background: rgb(255 255 255 / 0.06);
-  box-shadow: 0 0 0 3px rgb(94 234 212 / 0.12);
 }
