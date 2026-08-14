@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { ensureSession, logout, type AuthUser } from "@/lib/auth/auth-client";
+import { ensureSession, getStoredUser, logout, type AuthUser } from "@/lib/auth/auth-client";
 import { createCanvasProject } from "@/lib/zhiying/project-workspace-api";
 import { openSession } from "@/lib/zhiying/studio-agent/client";
 import { durationOptions, modelOptions, ratioOptions, buildCanvasHref } from "./portal-data";
@@ -43,9 +43,15 @@ export function PortalPage() {
   const summaryStateForUi = toUiState(summaryState);
   const worksRetry = useCallback(() => { if (summary) void refreshWorks(filter.categoryId, filter.query); else void reload(); }, [filter.categoryId, filter.query, refreshWorks, reload, summary]);
 
+  // 首帧前播种：刷新后 token 内存已清，但用户档案缓存可同步读，避免登录态闪断（Flash of Logged-Out Content）。
+  (typeof window === "undefined" ? useEffect : useLayoutEffect)(() => {
+    const cached = getStoredUser();
+    if (cached) { setUser(cached); setAuthReady(true); }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    ensureSession().then((current) => { if (!cancelled) { setUser(current); setAuthReady(true); } }).catch(() => { if (!cancelled) { setUser(null); setAuthReady(true); } });
+    ensureSession().then((current) => { if (!cancelled) { setUser((previous) => previous?.userId === current?.userId ? previous : current); setAuthReady(true); } }).catch(() => { if (!cancelled) { setUser(null); setAuthReady(true); } });
     return () => { cancelled = true; };
   }, []);
 
