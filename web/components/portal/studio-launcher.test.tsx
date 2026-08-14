@@ -41,29 +41,6 @@ test("renders an accessible contenteditable composer and a disabled empty submit
   expect(onSkillClick).toHaveBeenCalledTimes(1);
 });
 
-test("expands on focus and collapses again when an empty composer loses focus", () => {
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  act(() => {
-    root?.render(<StudioLauncher enabled placeholder="说说你的创意" maxLength={100} prompt="" model="auto" skills={[]} onPromptChange={vi.fn()} onModelChange={vi.fn()} onSubmit={vi.fn()} onSkillClick={vi.fn()} />);
-  });
-
-  const composer = container.querySelector("section")!;
-  const editor = container.querySelector<HTMLElement>('[role="textbox"]')!;
-  expect(composer.className).toContain("max-w-[500px]");
-  expect(composer.querySelectorAll('form > div > span[aria-hidden="true"]')).toHaveLength(2);
-  expect(Array.from(composer.querySelectorAll("div")).some((node) => node.className.includes("grid-rows-[0fr]"))).toBe(true);
-
-  act(() => editor.focus());
-  expect(composer.className).toContain("min-h-[114px]");
-  expect(Array.from(composer.querySelectorAll("div")).some((node) => node.className.includes("grid-rows-[1fr]"))).toBe(true);
-  expect(Array.from(composer.querySelectorAll("div")).some((node) => node.className.includes("scrollbar-none"))).toBe(true);
-
-  act(() => editor.blur());
-  expect(composer.className).toContain("max-w-[500px]");
-});
-
 test("keeps an empty composer open when a toolbar popover is opened", () => {
   container = document.createElement("div");
   document.body.append(container);

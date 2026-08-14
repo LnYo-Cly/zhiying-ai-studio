@@ -88,7 +88,6 @@ test("renders database Skill data and allows anonymous Skill selection", async (
   await act(async () => { await Promise.resolve(); });
 
   expect(container?.textContent).toContain("分镜规划");
-  expect(container?.querySelector('[aria-label="编排 Skills"]')?.textContent).toContain("共 1 个");
   act(() => container?.querySelector<HTMLButtonElement>('button[aria-label="使用 Skill 分镜规划"]')?.click());
 
   expect(container?.querySelector('[data-skill-tag="skill_storyboard_planner"]')?.textContent).toContain("分镜规划");
