@@ -22,7 +22,7 @@ test("uses the image as poster and previews the optional video on hover", async 
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  act(() => root?.render(<PortalEntryCard banner={{ id: "b1", title: "片段重拍", imageAssetId: "poster-1", videoAssetId: "video-1", sortOrder: 1, enabled: true }} onAction={vi.fn()} />));
+  act(() => root?.render(<PortalEntryCard banner={{ id: "b1", title: "片段重拍", imageAssetId: "poster-1", videoAssetId: "video-1" }} onAction={vi.fn()} />));
 
   const button = container.querySelector("button")!;
   const image = container.querySelector("img")!;

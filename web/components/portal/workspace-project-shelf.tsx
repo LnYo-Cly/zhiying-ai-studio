@@ -2,8 +2,10 @@
 
 import { ArrowUpRight, Clock3, FolderOpen, Plus } from "lucide-react";
 import type { RecentProject } from "./portal-api";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import { MediaPlaceholder } from "./media-placeholder";
-import { AsyncStateCard } from "./async-state";
+import { AsyncStateCard, LoadingSkeleton } from "./async-state";
 
 export function WorkspaceProjectShelf({ state, projects, onOpenProject, onCreateCanvas }: { state: "loading" | "ready" | "empty" | "error"; projects: RecentProject[]; onOpenProject: (project: RecentProject) => void; onCreateCanvas: () => void }) {
   return (
@@ -17,7 +19,7 @@ export function WorkspaceProjectShelf({ state, projects, onOpenProject, onCreate
         <div className="mt-5 grid grid-cols-1 gap-3 md:flex md:gap-4 md:overflow-x-auto md:pb-3 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden" aria-hidden="true">
           {Array.from({ length: 4 }, (_, index) => (
             <div key={index} className="md:w-[260px] md:shrink-0">
-              <div className="aspect-video animate-pulse rounded-[18px] bg-gradient-to-br from-[var(--brand)]/15 via-white/[0.05] to-transparent" />
+              <LoadingSkeleton className="aspect-video rounded-[18px]" />
             </div>
           ))}
         </div>
@@ -44,15 +46,17 @@ export function WorkspaceProjectShelf({ state, projects, onOpenProject, onCreate
 
 function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
   return (
-    <div className="flex min-h-36 flex-col items-center justify-center rounded-[18px] border border-white/10 bg-gradient-to-br from-[var(--brand)]/10 via-white/[0.03] to-transparent px-5 py-8 text-center">
-      <FolderOpen className="size-5 text-white/40" aria-hidden="true" />
-      <p className="mt-2 text-sm font-semibold text-white/75">还没有最近项目</p>
-      <p className="mt-1 text-xs text-white/45">从空白画布开始，项目会在后端保存后出现在这里。</p>
-      <button type="button" onClick={onCreateCanvas} className="mt-4 inline-flex min-h-10 items-center gap-2 rounded-lg bg-[var(--brand)] px-3 text-sm font-semibold text-[var(--brand-foreground)] transition-[background-color,transform] duration-150 ease-[cubic-bezier(0,0,0.2,1)] hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.96]">
-        <Plus className="size-4" aria-hidden="true" />
+    <Empty className="min-h-36 rounded-[18px] border border-white/10 bg-gradient-to-br from-[var(--brand)]/10 via-white/[0.03] to-transparent px-5 py-8">
+      <EmptyHeader>
+        <EmptyMedia variant="icon" className="bg-transparent text-white/40"><FolderOpen /></EmptyMedia>
+        <EmptyTitle className="text-white/75">还没有最近项目</EmptyTitle>
+        <EmptyDescription className="text-white/45">从空白画布开始，项目会在后端保存后出现在这里。</EmptyDescription>
+      </EmptyHeader>
+      <Button type="button" onClick={onCreateCanvas} className="mt-2 min-h-10 px-3">
+        <Plus data-icon="inline-start" />
         打开画布
-      </button>
-    </div>
+      </Button>
+    </Empty>
   );
 }
 

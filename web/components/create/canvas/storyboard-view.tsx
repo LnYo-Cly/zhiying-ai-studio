@@ -48,7 +48,7 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onEditN
             <div className="flex flex-col items-center gap-2">
               <div className="text-2xl">🎬</div>
               <div>画布还没有节点，切回工作流添加节点后即可在此纵览。</div>
-              <button type="button" onClick={onEditInWorkflow} className="mt-1 rounded-lg bg-[#a8e6c1] px-4 py-2 text-xs font-bold text-[#141414] hover:bg-[#bff0d1]">去工作流创建</button>
+              <button type="button" onClick={onEditInWorkflow} className="mt-1 rounded-lg bg-[#f2f2f3] px-4 py-2 text-xs font-bold text-[#171717] transition hover:bg-white">去工作流创建</button>
             </div>
           </div>
         ) : (

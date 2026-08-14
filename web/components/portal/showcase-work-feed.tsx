@@ -5,7 +5,7 @@ import { Eye, Heart, LoaderCircle, Search, Workflow } from "lucide-react";
 import type { ShowcaseCategory, ShowcaseWorkCard } from "./portal-api";
 import { MediaPlaceholder } from "./media-placeholder";
 import { LoadingSkeleton, AsyncStateCard } from "./async-state";
-import { SectionHeading } from "./showcase-carousel";
+import { SectionHeading } from "./section-heading";
 
 export function ShowcaseWorkFeed({
   state,
