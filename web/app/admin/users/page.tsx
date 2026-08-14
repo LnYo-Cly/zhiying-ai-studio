@@ -20,6 +20,13 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 
 import { DataTable, type Column } from "../_components/data-table";
 
@@ -64,6 +71,7 @@ export default function AdminUsersPage() {
 
   const [loadState, setLoadState] = useState<LoadState>({ status: "idle" });
   const [lastUserId, setLastUserId] = useState("");
+  const [selectedUser, setSelectedUser] = useState<UserSummaryRow | null>(null);
   const [plans, setPlans] = useState<PlanRow[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
 
@@ -217,7 +225,14 @@ export default function AdminUsersPage() {
       header: "操作",
       align: "right",
       render: (u) => (
-        <Button variant="ghost" size="sm" onClick={() => loadUser(u.id)}>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setSelectedUser(u);
+            loadUser(u.id);
+          }}
+        >
           管理
         </Button>
       ),
@@ -293,63 +308,93 @@ export default function AdminUsersPage() {
         </div>
       ) : null}
 
-      {loadState.status === "error" ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
-          <span className="flex-1">{loadState.message}</span>
-          <Button variant="outline" size="xs" onClick={() => loadUser(lastUserId)} disabled={!lastUserId}>
-            <RotateCw className="size-3" />
-            重试
-          </Button>
-        </div>
-      ) : null}
+      <Sheet
+        open={loadState.status !== "idle"}
+        onOpenChange={(open) => {
+          if (!open && !granting && !assigning) {
+            setLoadState({ status: "idle" });
+            setSelectedUser(null);
+            setActionError("");
+          }
+        }}
+      >
+        <SheetContent side="right" className="w-full sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle className="truncate">{selectedUser?.email ?? "用户"}</SheetTitle>
+            <SheetDescription className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+              <span>{selectedUser?.id ?? ""}</span>
+              {selectedUser ? (
+                <>
+                  <Badge variant={ROLE_VARIANT[selectedUser.role] ?? "outline"}>
+                    {selectedUser.role}
+                  </Badge>
+                  <Badge variant={statusVariant(selectedUser.status)}>{selectedUser.status}</Badge>
+                </>
+              ) : null}
+            </SheetDescription>
+          </SheetHeader>
 
-      {loadState.status === "ok" ? (
-        <div className="mt-5">
-          <div className="rounded-xl border border-border bg-card p-4">
-            <div className="flex items-center gap-3">
-              <span className="grid size-9 place-items-center rounded-md bg-background text-foreground">
-                <Users className="size-4" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-xs font-black text-foreground">
-                  {loadState.data.userId}
-                </div>
-                <div className="mt-0.5 flex items-center gap-3 text-[11px] text-muted-foreground">
-                  <span>
-                    积分余额：<b className="text-foreground">{loadState.data.balance}</b>
-                  </span>
-                  <span>
-                    当前套餐：<b className="text-foreground">{loadState.data.plan || "—"}</b>
-                  </span>
-                </div>
+          <div className="space-y-4 overflow-auto px-4 pb-6">
+            {loadState.status === "loading" ? (
+              <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                <LoaderCircle className="size-4 animate-spin" /> 加载中…
               </div>
-              <div className="flex shrink-0 gap-2">
+            ) : loadState.status === "error" ? (
+              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                <span className="flex-1">{loadState.message}</span>
                 <Button
-                  size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setActionError("");
-                    setGrantOpen(true);
-                  }}
+                  size="xs"
+                  onClick={() => loadUser(lastUserId)}
+                  disabled={!lastUserId}
                 >
-                  充值积分
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setActionError("");
-                    setAssignOpen(true);
-                  }}
-                >
-                  分配套餐
+                  重试
                 </Button>
               </div>
-            </div>
+            ) : loadState.status === "ok" ? (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="rounded-lg border border-border bg-card p-3">
+                    <div className="text-[11px] text-muted-foreground">积分余额</div>
+                    <div className="mt-1 text-lg font-black text-foreground">
+                      {loadState.data.balance}
+                    </div>
+                  </div>
+                  <div className="rounded-lg border border-border bg-card p-3">
+                    <div className="text-[11px] text-muted-foreground">当前套餐</div>
+                    <div className="mt-1 text-lg font-black text-foreground">
+                      {loadState.data.plan || "—"}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    className="flex-1"
+                    variant="outline"
+                    onClick={() => {
+                      setActionError("");
+                      setGrantOpen(true);
+                    }}
+                  >
+                    充值积分
+                  </Button>
+                  <Button
+                    className="flex-1"
+                    variant="outline"
+                    onClick={() => {
+                      setActionError("");
+                      setAssignOpen(true);
+                    }}
+                  >
+                    分配套餐
+                  </Button>
+                </div>
+              </>
+            ) : null}
           </div>
-        </div>
-      ) : null}
+        </SheetContent>
+      </Sheet>
 
       {/* 充值积分 */}
       <Dialog
