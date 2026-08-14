@@ -1,3 +1,11 @@
 {
-  "exceptions": []
+  "exceptions": [
+    {
+      "file": "components/ui/sidebar.tsx",
+      "threshold": 800,
+      "reason": "shadcn 官方 vendored 原语（CLI 安装的单文件组件），保持上游原样以便 add --diff 同步，不属于业务组件；不在此文件上堆积项目逻辑",
+      "owner": "LnYo-Cly",
+      "expires": "2027-02-14"
+    }
+  ]
 }
