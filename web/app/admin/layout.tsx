@@ -4,10 +4,12 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  Activity,
   Boxes,
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Gauge,
   LayoutDashboard,
   LoaderCircle,
   LogOut,
@@ -56,6 +58,8 @@ const NAV_ITEMS = [
   { href: "/admin/permissions", label: "权限", icon: Shield },
   { href: "/admin/logs", label: "审计日志", icon: ScrollText },
   { href: "/admin/config", label: "功能开关", icon: Settings2 },
+  { href: "/admin/system", label: "系统监控", icon: Gauge },
+  { href: "/admin/requests", label: "请求日志", icon: Activity },
 ] as const;
 
 const NAV_LABELS: Record<string, string> = Object.fromEntries(

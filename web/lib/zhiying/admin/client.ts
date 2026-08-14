@@ -317,3 +317,119 @@ export function listFeatureFlags() {
 export function saveFeatureFlag(body: { key: string; enabled: boolean }) {
   return api<FeatureFlagRow>("/api/v1/admin/feature-flags", { method: "POST", body });
 }
+
+/* ── 请求日志（trigger 模块内存环形缓冲，最新 1000 条）── */
+export type RequestLogRow = {
+  id: number;
+  requestId: string | null;
+  timestamp: string | null;
+  httpMethod: string | null;
+  handler: string | null;
+  path: string | null;
+  actorUserId: string | null;
+  status: number;
+  durationMs: number;
+  args: string | null;
+  result: string | null;
+  errorType: string | null;
+  errorMessage: string | null;
+  errorStack: string | null;
+};
+
+export type RequestLogPage = {
+  items: RequestLogRow[];
+  total: number;
+  page: number;
+  size: number;
+};
+
+/** GET /api/v1/admin/request-logs —— status 为精确状态码匹配 */
+export function listRequestLogs(params: {
+  page?: number;
+  size?: number;
+  method?: string;
+  status?: number;
+  q?: string;
+} = {}) {
+  const query = new URLSearchParams();
+  if (params.page) query.set("page", String(params.page));
+  if (params.size) query.set("size", String(params.size));
+  if (params.method?.trim()) query.set("method", params.method.trim().toUpperCase());
+  if (params.status != null && Number.isFinite(params.status)) {
+    query.set("status", String(params.status));
+  }
+  if (params.q?.trim()) query.set("q", params.q.trim());
+  const qs = query.toString();
+  return api<RequestLogPage>(`/api/v1/admin/request-logs${qs ? `?${qs}` : ""}`);
+}
+
+/* ── 系统监控（主机/JVM 遥测）── 镜像后端 SystemMonitorPort.SystemSnapshot */
+export type SystemSnapshot = {
+  cpu: {
+    availableProcessors: number;
+    systemCpuLoad: number;
+    processCpuLoad: number;
+    systemLoadAverage: number;
+  };
+  memory: {
+    physicalTotal: number;
+    physicalUsed: number;
+    physicalFree: number;
+    heapUsed: number;
+    heapMax: number;
+    heapCommitted: number;
+    nonHeapUsed: number;
+    nonHeapMax: number;
+  };
+  disks: Array<{
+    name: string | null;
+    mount: string | null;
+    total: number;
+    usable: number;
+    free: number;
+    usedPercent: number;
+  }>;
+  network: {
+    throughputSupported: boolean;
+    interfaces: Array<{
+      name: string | null;
+      displayName: string | null;
+      up: boolean;
+      mtu: number;
+      ipv4: string | null;
+      rxBytes: number | null;
+      txBytes: number | null;
+    }>;
+  };
+  uptimeSeconds: number;
+  timestamp: string | null;
+};
+
+/** GET /api/v1/admin/system */
+export function getSystemMonitor() {
+  return api<SystemSnapshot>("/api/v1/admin/system");
+}
+
+/* ── 存储监控 ── 镜像后端 StorageMonitorPort.StorageSnapshot；buckets(s3)/local 二选一 */
+export type StorageSnapshot = {
+  type: string;
+  healthy: boolean;
+  buckets: Array<{
+    name: string | null;
+    creationDate: string | null;
+    objectCountApprox: number;
+  }> | null;
+  local: {
+    root: string | null;
+    total: number;
+    usable: number;
+    free: number;
+    usedPercent: number;
+  } | null;
+  message: string | null;
+};
+
+/** GET /api/v1/admin/storage */
+export function getStorageMonitor() {
+  return api<StorageSnapshot>("/api/v1/admin/storage");
+}
