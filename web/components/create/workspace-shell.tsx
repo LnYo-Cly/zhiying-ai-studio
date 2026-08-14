@@ -83,19 +83,19 @@ export function WorkspaceShell({
       <ResizablePanelGroup orientation="horizontal" className="min-h-0 flex-1">
         {isDesktop && leftOpen ? (
           <>
-            <ResizablePanel id="left-assets" defaultSize={20} minSize={14} maxSize={30} className="min-w-0 overflow-hidden border-r border-[#2a2c30] bg-[#18191b]" aria-label="画布和资产">
+            <ResizablePanel id="left-assets" defaultSize={18} className="min-w-[248px] max-w-[320px] overflow-hidden border-r border-[#2a2c30] bg-[#18191b]" aria-label="画布和资产">
               {leftPanel}
             </ResizablePanel>
             <ResizableHandle className="bg-[#2a2c30]" />
           </>
         ) : null}
-        <ResizablePanel id="canvas" minSize={30} className="relative min-w-0 overflow-hidden">
+        <ResizablePanel id="canvas" defaultSize={58} className="relative min-w-0 overflow-hidden">
           {canvas}
         </ResizablePanel>
         {isDesktop && agentOpen ? (
           <>
             <ResizableHandle className="bg-[#2a2c30]" />
-            <ResizablePanel id="agent" defaultSize={24} minSize={18} maxSize={38} className="min-w-0 overflow-hidden border-l border-[#2a2c30] bg-[#18191b]" aria-label="工作区 Agent">
+            <ResizablePanel id="agent" defaultSize={24} className="min-w-[336px] max-w-[420px] overflow-hidden border-l border-[#2a2c30] bg-[#18191b]" aria-label="工作区 Agent">
               {agentPanel}
             </ResizablePanel>
           </>
