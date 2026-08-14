@@ -21,7 +21,7 @@ type Props = Record<string, any>;
 export function CanvasWorkspaceView(props: Props) {
   const {
     persistenceState, workspaceView, setWorkspaceView, setMobileLeftOpen, setMobileAgentOpen,
-    workflow, updateProjectTitle, leftOpen, agentOpen, mobileLeftOpen, mobileAgentOpen,
+    workflow, updateProjectTitle, leftOpen, agentOpen,
     setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind,
@@ -77,12 +77,8 @@ export function CanvasWorkspaceView(props: Props) {
           onProjectTitleChange={updateProjectTitle}
           leftOpen={leftOpen}
           agentOpen={agentOpen}
-          mobileLeftOpen={mobileLeftOpen}
-          mobileAgentOpen={mobileAgentOpen}
           onToggleLeft={() => setLeftOpen((current: boolean) => !current)}
           onToggleAgent={() => setAgentOpen((current: boolean) => !current)}
-          onToggleMobileLeft={() => { setMobileLeftOpen((current: boolean) => !current); setMobileAgentOpen(false); }}
-          onToggleMobileAgent={() => { setMobileAgentOpen((current: boolean) => !current); setMobileLeftOpen(false); }}
           persistenceLabel={getPersistenceLabel(persistenceState)}
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}

@@ -33,8 +33,6 @@ export function CanvasHeader({
   agentOpen,
   onToggleLeft,
   onToggleAgent,
-  onToggleMobileLeft,
-  onToggleMobileAgent,
   onExportWorkflow,
   onClearCanvas,
 }: {
@@ -47,8 +45,6 @@ export function CanvasHeader({
   agentOpen: boolean;
   onToggleLeft: () => void;
   onToggleAgent: () => void;
-  onToggleMobileLeft: () => void;
-  onToggleMobileAgent: () => void;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
 }) {
@@ -109,7 +105,7 @@ export function CanvasHeader({
           <button type="button" className="hidden size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] text-[#9ca0a8] transition hover:bg-[#282a2e] hover:text-white lg:grid" onClick={onToggleLeft} aria-label={leftOpen ? "收起资产栏" : "展开资产栏"} title={leftOpen ? "收起资产栏" : "展开资产栏"}>
             <span className="text-[11px] font-black">{leftOpen ? "‹" : "›"}</span>
           </button>
-          <button type="button" className="grid size-9 place-items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] text-[#9ca0a8] transition hover:bg-[#282a2e] hover:text-white lg:hidden" onClick={onToggleMobileLeft} aria-label="打开资产栏" title="打开资产栏">
+          <button type="button" className="grid size-9 place-items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] text-[#9ca0a8] transition hover:bg-[#282a2e] hover:text-white lg:hidden" onClick={onToggleLeft} aria-label="打开资产栏" title="打开资产栏">
             <Library className="size-4" />
           </button>
         </div>
@@ -128,7 +124,7 @@ export function CanvasHeader({
             <Bot className="size-4" />
             <span className="hidden sm:inline">Agent</span>
           </button>
-          <button type="button" className="grid size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1d1e21] text-[#b9bdc6] transition hover:bg-[#2a2b2f] hover:text-white lg:hidden" onClick={onToggleMobileAgent} aria-label="打开 Agent" title="打开 Agent">
+          <button type="button" className="grid size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1d1e21] text-[#b9bdc6] transition hover:bg-[#2a2b2f] hover:text-white lg:hidden" onClick={onToggleAgent} aria-label="打开 Agent" title="打开 Agent">
             <Bot className="size-4" />
           </button>
           <DropdownMenu>
