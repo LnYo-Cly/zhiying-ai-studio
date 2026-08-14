@@ -169,7 +169,6 @@ export default function AdminAnnouncementsPage() {
     <div className="p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">公告管理</h1>
           <p className="mt-1 text-xs text-muted-foreground">管理首页/portal 顶部公告，支持动作跳转与失效时间。</p>
         </div>
         <Button onClick={startCreate} className="text-xs font-bold">

@@ -127,7 +127,6 @@ export default function AdminRequestsPage() {
 
   return (
     <div className="p-6">
-      <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">请求日志</h1>
       <p className="mt-1 text-xs text-muted-foreground">
         trigger 模块内存环形缓冲（最新 1000 条）。点行展开入参 / 出参 / 异常。
       </p>

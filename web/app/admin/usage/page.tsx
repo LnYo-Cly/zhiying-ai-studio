@@ -54,7 +54,6 @@ export default function AdminUsagePage() {
 
   return (
     <div className="p-6">
-      <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">用量监控</h1>
       <p className="mt-1 text-xs text-muted-foreground">
         LLM 调用的 token / 耗时 / 错误。成本与扣费仍以「审计/积分」账本为准；此处补账本不存的明细。
         最近请求为内存缓冲（重启清空），下方为按日聚合。

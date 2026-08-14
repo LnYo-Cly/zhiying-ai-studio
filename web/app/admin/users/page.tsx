@@ -190,9 +190,6 @@ export default function AdminUsersPage() {
 
   return (
     <div className="p-6">
-      <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">
-        用户管理
-      </h1>
       <p className="mt-1 text-xs text-muted-foreground">
         浏览/搜索用户，充值积分、分配订阅套餐。
       </p>

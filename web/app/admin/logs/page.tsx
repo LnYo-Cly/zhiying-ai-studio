@@ -80,7 +80,6 @@ export default function AdminLogsPage() {
 
   return (
     <div className="p-6">
-      <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">审计日志</h1>
       <p className="mt-1 text-xs text-muted-foreground">
         读取 `operations_audit_log`（默认 30 天）。Admin 写操作与 auth/asset/generation 事件。
       </p>

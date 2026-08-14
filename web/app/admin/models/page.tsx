@@ -74,9 +74,6 @@ export default function AdminModelsPage() {
   return (
     <div className="p-6">
       <div>
-        <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">
-          可用模型
-        </h1>
         <p className="mt-1 text-xs text-muted-foreground">
           管理面向用户的模型目录与启用状态。模型中立：仅已验证的模型应启用（当前 Seedance 经 Chatfire 可用；Kling 需凭证）。
         </p>

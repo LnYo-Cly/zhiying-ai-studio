@@ -96,7 +96,6 @@ export default function AdminRechargePage() {
     <div className="p-6">
       <div className="mb-6 flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">充值/订单</h1>
           <p className="mt-1 text-xs text-muted-foreground">查看支付订单，或给用户补充积分。</p>
         </div>
         <Button onClick={openGrantDialog}>

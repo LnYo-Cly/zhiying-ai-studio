@@ -97,9 +97,6 @@ export default function AdminPermissionsPage() {
   return (
     <div className="p-6">
       <div>
-        <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">
-          权限管理
-        </h1>
         <p className="mt-1 text-xs text-muted-foreground">
           按角色分配细粒度权限。admin 拥有通配权限 <code className="text-foreground">*</code>
           ，自动拥有全部权限，无需单独分配。

@@ -62,7 +62,6 @@ export default function AdminConfigPage() {
 
   return (
     <div className="p-6">
-      <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">功能开关</h1>
       <p className="mt-1 text-xs text-muted-foreground">
         管理 `operations_feature_flag` kill switch。DB 覆盖优先于 env 默认；密钥与基础设施配置仍走 `.env`。
       </p>

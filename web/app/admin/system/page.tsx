@@ -123,7 +123,6 @@ export default function AdminSystemPage() {
     <div className="p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">系统监控</h1>
           <p className="mt-1 text-xs text-muted-foreground">
             主机 / JVM 遥测与存储健康，每 10 秒自动刷新。
           </p>

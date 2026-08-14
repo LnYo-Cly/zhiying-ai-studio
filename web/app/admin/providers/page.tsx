@@ -152,9 +152,6 @@ export default function AdminProvidersPage() {
     <div className="p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-black tracking-[-0.04em] text-foreground">
-            Provider 管理
-          </h1>
           <p className="mt-1 text-xs text-muted-foreground">
             管理模型 Provider 的接入配置。
           </p>
@@ -193,6 +190,7 @@ export default function AdminProvidersPage() {
                   value={form.id}
                   onChange={(e) => setForm({ ...form, id: e.target.value })}
                   placeholder="例如 openai"
+                  disabled={!!editingProvider}
                 />
               </FormField>
               <FormField label="平台">

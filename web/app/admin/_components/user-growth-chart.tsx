@@ -14,59 +14,44 @@ import {
 import type { UserSummaryRow } from "@/lib/zhiying/admin/client";
 
 // ponytail: admin is always dark-scoped; recharts needs concrete colors (CSS vars don't
-// resolve in SVG fill/stroke attributes), so these mirror the dark --foreground/--muted-foreground
-// tokens. Tooltip contentStyle uses var() (inline style resolves it).
+// resolve in SVG fill/stroke attributes), so these mirror the dark --foreground/--muted-foreground.
 const FG = "oklch(0.974 0 0)";
 const MUTED = "oklch(0.708 0 0)";
 
-type Point = { date: string; total: number };
+type Point = { date: string; count: number };
 
-function buildCumulative(users: UserSummaryRow[]): Point[] {
-  const withDate = users.filter((u) => u.createdAt);
-  if (withDate.length === 0) return [];
+/** Daily NEW-user count over the last 30 days (from createdAt). */
+function buildDailyNew(users: UserSummaryRow[]): Point[] {
+  const today = new Date();
   const byDay = new Map<string, number>();
-  for (const u of withDate) {
-    const key = u.createdAt!.slice(0, 10);
+  for (const u of users) {
+    if (!u.createdAt) continue;
+    const key = u.createdAt.slice(0, 10);
     byDay.set(key, (byDay.get(key) ?? 0) + 1);
   }
-  const sorted = [...withDate].sort((a, b) =>
-    a.createdAt!.localeCompare(b.createdAt!),
-  );
-  const start = new Date(sorted[0].createdAt!.slice(0, 10) + "T00:00:00Z");
-  const today = new Date();
   const points: Point[] = [];
-  let cum = 0;
-  for (const d = new Date(start); d <= today; d.setUTCDate(d.getUTCDate() + 1)) {
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(today);
+    d.setUTCDate(d.getUTCDate() - i);
     const key = d.toISOString().slice(0, 10);
-    cum += byDay.get(key) ?? 0;
-    points.push({ date: key, total: cum });
+    points.push({ date: key, count: byDay.get(key) ?? 0 });
   }
   return points;
 }
 
-export function UserGrowthChart({ users }: { users: UserSummaryRow[] }) {
-  const data = useMemo(() => buildCumulative(users), [users]);
-  if (data.length === 0) {
-    return (
-      <div className="grid h-56 place-items-center text-xs text-muted-foreground">
-        暂无带注册时间的用户。
-      </div>
-    );
-  }
+export function NewUsersChart({ users }: { users: UserSummaryRow[] }) {
+  const data = useMemo(() => buildDailyNew(users), [users]);
   return (
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
           <defs>
-            <linearGradient id="user-growth-fill" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id="new-users-fill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={FG} stopOpacity={0.28} />
               <stop offset="100%" stopColor={FG} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid
-            vertical={false}
-            stroke="oklch(1 0 0 / 0.06)"
-          />
+          <CartesianGrid vertical={false} stroke="oklch(1 0 0 / 0.06)" />
           <XAxis
             dataKey="date"
             tickFormatter={(d: string) => d.slice(5)}
@@ -90,15 +75,15 @@ export function UserGrowthChart({ users }: { users: UserSummaryRow[] }) {
               fontSize: 12,
               color: "var(--foreground)",
             }}
-            labelFormatter={(d) => `${d} 累计`}
-            formatter={(v) => [`${Number(v)} 人`, "累计用户"]}
+            labelFormatter={(d) => `${d} 新增`}
+            formatter={(v) => [`${Number(v)} 人`, "新增用户"]}
           />
           <Area
             type="monotone"
-            dataKey="total"
+            dataKey="count"
             stroke={FG}
             strokeWidth={2}
-            fill="url(#user-growth-fill)"
+            fill="url(#new-users-fill)"
             dot={false}
             activeDot={{ r: 4, fill: FG }}
           />
