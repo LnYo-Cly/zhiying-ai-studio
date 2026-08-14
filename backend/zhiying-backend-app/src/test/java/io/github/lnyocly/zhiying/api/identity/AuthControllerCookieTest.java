@@ -29,7 +29,7 @@ class AuthControllerCookieTest {
     private final FakeAuthCase authCase = new FakeAuthCase();
 
     private MockMvc mvc(boolean secure, List<String> allowedOrigins) {
-        return standaloneSetup(new AuthController(authCase, secure, allowedOrigins))
+        return standaloneSetup(new AuthController(authCase, secure, allowedOrigins, new com.fasterxml.jackson.databind.ObjectMapper()))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .build();
     }

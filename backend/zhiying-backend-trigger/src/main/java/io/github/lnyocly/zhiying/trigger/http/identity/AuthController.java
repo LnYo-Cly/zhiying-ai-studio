@@ -25,6 +25,9 @@ import java.util.List;
 public class AuthController {
 
     static final String REFRESH_COOKIE = "zhiying_rt";
+    // 用户快照 cookie：仅 userId/email/displayName/roles 的 JSON（无凭据），供服务端组件
+    // SSR 首帧直接渲染已登录外观，消除 Flash of Logged-Out Content（契约 v1 附录）。
+    static final String USER_COOKIE = "zhiying_u";
     // Path 必须是 /：浏览器侧请求走 /api/backend/api/v1/auth/* 代理前缀，窄 Path 会导致
     // cookie 既到不了 refresh 也到不了 RSC 门禁（契约 auth-session-cookie-v1）。
     static final String REFRESH_COOKIE_PATH = "/";
@@ -32,15 +35,18 @@ public class AuthController {
     private final IAuthCase authService;
     private final boolean cookieSecure;
     private final List<String> allowedOrigins;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
 
     public AuthController(
             IAuthCase authService,
             @Value("${zhiying.auth.cookie.secure:true}") boolean cookieSecure,
-            @Value("${zhiying.auth.cookie.allowed-origins:}") List<String> allowedOrigins
+            @Value("${zhiying.auth.cookie.allowed-origins:}") List<String> allowedOrigins,
+            com.fasterxml.jackson.databind.ObjectMapper objectMapper
     ) {
         this.authService = authService;
         this.cookieSecure = cookieSecure;
         this.allowedOrigins = allowedOrigins;
+        this.objectMapper = objectMapper;
     }
 
     @PostMapping("/register")
@@ -53,6 +59,7 @@ public class AuthController {
     public AuthSessionResponseDTO verifyEmail(@Valid @RequestBody VerifyEmailRequestDTO request, HttpServletResponse response) {
         AuthSessionResponseDTO session = authService.verifyEmail(request.token());
         setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
+        setUserCookie(response, session);
         return session;
     }
 
@@ -60,6 +67,7 @@ public class AuthController {
     public AuthSessionResponseDTO login(@Valid @RequestBody LoginRequestDTO request, HttpServletResponse response) {
         AuthSessionResponseDTO session = authService.login(request);
         setRefreshCookie(response, session.refreshToken(), session.refreshExpiresInSeconds());
+        setUserCookie(response, session);
         return session;
     }
 
@@ -77,9 +85,11 @@ public class AuthController {
             }
             AuthSessionResponseDTO session = authService.refresh(refreshToken);
             setRefreshCookie(httpResponse, session.refreshToken(), session.refreshExpiresInSeconds());
+            setUserCookie(httpResponse, session);
             return session;
         } catch (RuntimeException exception) {
             clearRefreshCookie(httpResponse);
+            clearUserCookie(httpResponse);
             throw exception;
         }
     }
@@ -96,6 +106,7 @@ public class AuthController {
         } finally {
             // 幂等：无论撤销是否成功，本地 cookie 必须清掉
             clearRefreshCookie(httpResponse);
+            clearUserCookie(httpResponse);
         }
     }
 
@@ -152,6 +163,32 @@ public class AuthController {
 
     private void clearRefreshCookie(HttpServletResponse response) {
         response.addHeader("Set-Cookie", refreshCookie("").maxAge(Duration.ZERO).build().toString());
+    }
+
+    private void setUserCookie(HttpServletResponse response, AuthSessionResponseDTO session) {
+        try {
+            String value = java.net.URLEncoder.encode(
+                    objectMapper.writeValueAsString(session.user()), java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", ResponseCookie.from(USER_COOKIE, value)
+                    .httpOnly(true)
+                    .secure(cookieSecure)
+                    .sameSite("Lax")
+                    .path(REFRESH_COOKIE_PATH)
+                    .maxAge(Duration.ofSeconds(session.refreshExpiresInSeconds()))
+                    .build().toString());
+        } catch (Exception ignore) {
+            // 快照 cookie 仅为 SSR 首帧优化，序列化失败不阻断登录主流程
+        }
+    }
+
+    private void clearUserCookie(HttpServletResponse response) {
+        response.addHeader("Set-Cookie", ResponseCookie.from(USER_COOKIE, "")
+                .httpOnly(true)
+                .secure(cookieSecure)
+                .sameSite("Lax")
+                .path(REFRESH_COOKIE_PATH)
+                .maxAge(Duration.ZERO)
+                .build().toString());
     }
 
     private ResponseCookie.ResponseCookieBuilder refreshCookie(String token) {

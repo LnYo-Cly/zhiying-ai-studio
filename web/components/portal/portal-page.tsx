@@ -19,7 +19,7 @@ import { ShowcaseWorkFeed } from "./showcase-work-feed";
 import { WorkspaceProjectShelf } from "./workspace-project-shelf";
 import { usePortalData } from "./use-portal-data";
 
-export function PortalPage() {
+export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
   const router = useRouter();
   const { summary, summaryState, summaryError, works, worksState, filter, reload, refreshWorks, appendWorks } = usePortalData();
   const [prompt, setPrompt] = useState("");
@@ -27,8 +27,8 @@ export function PortalPage() {
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [model, setModel] = useState<(typeof modelOptions)[number]["id"]>("auto");
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(initialUser ?? null);
+  const [authReady, setAuthReady] = useState(Boolean(initialUser));
   const [loginOpen, setLoginOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
