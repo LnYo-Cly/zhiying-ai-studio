@@ -433,3 +433,78 @@ export type StorageSnapshot = {
 export function getStorageMonitor() {
   return api<StorageSnapshot>("/api/v1/admin/storage");
 }
+
+/* ── LLM 用量监控（补 credit_ledger 不存的 token/延迟/错误）── */
+
+/** GET /api/v1/admin/llm-usage/recent —— 镜像后端 LlmUsageEvent */
+export type LlmUsageRow = {
+  id: number;
+  timestamp: string | null;
+  requestId: string | null;
+  userId: string | null;
+  providerId: string | null;
+  modelId: string | null;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheTokens: number | null; // reserved (TODO)
+  ttftMs: number | null; // reserved (TODO: streaming)
+  totalMs: number | null;
+  status: string;
+  errorMessage: string | null;
+};
+
+export type LlmUsagePage = {
+  items: LlmUsageRow[];
+  total: number;
+  page: number;
+  size: number;
+};
+
+export function listLlmUsageRecent(params: {
+  page?: number;
+  size?: number;
+  userId?: string;
+  providerId?: string;
+  modelId?: string;
+  status?: string;
+} = {}) {
+  const query = new URLSearchParams();
+  if (params.page) query.set("page", String(params.page));
+  if (params.size) query.set("size", String(params.size));
+  if (params.userId?.trim()) query.set("userId", params.userId.trim());
+  if (params.providerId?.trim()) query.set("providerId", params.providerId.trim());
+  if (params.modelId?.trim()) query.set("modelId", params.modelId.trim());
+  if (params.status?.trim()) query.set("status", params.status.trim());
+  const qs = query.toString();
+  return api<LlmUsagePage>(`/api/v1/admin/llm-usage/recent${qs ? `?${qs}` : ""}`);
+}
+
+/** GET /api/v1/admin/llm-usage/aggregates —— 镜像后端 LlmUsageAggregate */
+export type LlmUsageAggregate = {
+  day: string;
+  userId: string;
+  providerId: string;
+  modelId: string;
+  requestCount: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheTokens: number;
+  errorCount: number;
+  latencyMsSum: number;
+  latencyMsMax: number;
+};
+
+export function getLlmUsageAggregates(params: {
+  from?: string;
+  to?: string;
+  userId?: string;
+  modelId?: string;
+} = {}) {
+  const query = new URLSearchParams();
+  if (params.from) query.set("from", params.from);
+  if (params.to) query.set("to", params.to);
+  if (params.userId?.trim()) query.set("userId", params.userId.trim());
+  if (params.modelId?.trim()) query.set("modelId", params.modelId.trim());
+  const qs = query.toString();
+  return api<LlmUsageAggregate[]>(`/api/v1/admin/llm-usage/aggregates${qs ? `?${qs}` : ""}`);
+}
