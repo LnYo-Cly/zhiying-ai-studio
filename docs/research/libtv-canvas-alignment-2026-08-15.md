@@ -60,4 +60,10 @@
 
 - 单测 ✅：composer-shell（3）、multi-select-layer（4）、agent preset mentions（2）新增；全量 164/164。
 - 四道门 ✅：tsc=0、lint=0、vitest 164/164、build 通过。
-- 浏览器验收（对照 §11.22 数值）：PR 合并前在本机 dev server 走多选框选→操作栏居中、双击媒体→pill+mention、zoom 不变性三项。
+- 浏览器验收 ✅（2026-08-15，本机 dev server + smoke 账号，chrome-devtools 真实拖拽/键盘）：
+  1. 框选两节点 → 虚线包络框 + 操作栏出现，操作栏与选区水平居中误差 0px；
+  2. 打组 → 分组底板 + 「分组 1」标题渲染；
+  3. 双击视频节点 → 跟随 pill + Agent 输入 chip「@视频生成 · 视频」；
+  4. ESC（含 Agent 输入框聚焦时，经 onInputEscape 透传修复）→ pill 消失，chip 保留为草稿；
+  5. Ctrl+滚轮缩放至 2.2× → Composer 宽恒 660px（带引用 min-h 自然增高为语义正确行为）；
+  6. Agent 发送钮空输入 disabled（新壳生效）。
