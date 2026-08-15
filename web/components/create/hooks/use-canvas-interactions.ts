@@ -14,6 +14,7 @@ type Args = {
   setPanDraft: Dispatch<SetStateAction<PanDraft | null>>;
   canvasViewportRef: MutableRefObject<HTMLDivElement | null>;
   canvasPanRef: MutableRefObject<{ x: number; y: number }>;
+  moveToolActive: boolean;
   spacePressedRef: MutableRefObject<boolean>;
   panMovedRef: MutableRefObject<boolean>;
   cancelCanvasAnimation: () => void;
@@ -22,10 +23,12 @@ type Args = {
 export function useCanvasInteractions({
   workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft,
   setDragDraft, setResizeDraft, setPanDraft, canvasViewportRef,
-  canvasPanRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
+  canvasPanRef, moveToolActive, spacePressedRef, panMovedRef, cancelCanvasAnimation,
 }: Args) {
   function startNodeDrag(nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) {
     if (event.button !== 0 || isInteractiveElement(event.target)) return;
+    // 抓手工具：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
+    if (moveToolActive && event.pointerType === "mouse") return;
     const node = workflow.nodes.find((item) => item.id === nodeId);
     if (!node || !isRenderableNode(node)) return;
     setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
@@ -43,11 +46,13 @@ export function useCanvasInteractions({
   }
 
   function startCanvasPan(event: React.PointerEvent<HTMLElement>) {
-    if (!isBlankCanvasEvent(event)) return;
+    // 抓手工具下放宽命中：非交互元素（含节点卡片本体）皆可起平移
+    if (!isBlankCanvasEvent(event) && !(moveToolActive && event.pointerType === "mouse" && event.button === 0 && !isInteractiveElement(event.target))) return;
     const isMouseMiddlePan = event.pointerType === "mouse" && event.button === 1;
     const isMouseSpacePan = event.pointerType === "mouse" && event.button === 0 && spacePressedRef.current;
+    const isMouseMoveToolPan = event.pointerType === "mouse" && event.button === 0 && moveToolActive;
     const isTouchOrPenPan = event.pointerType !== "mouse" && event.button === 0;
-    if (!isMouseMiddlePan && !isMouseSpacePan && !isTouchOrPenPan || !canvasViewportRef.current) return;
+    if (!isMouseMiddlePan && !isMouseSpacePan && !isMouseMoveToolPan && !isTouchOrPenPan || !canvasViewportRef.current) return;
     cancelCanvasAnimation(); event.preventDefault(); panMovedRef.current = false;
     setPanDraft({ startClientX: event.clientX, startClientY: event.clientY, startPanX: canvasPanRef.current.x, startPanY: canvasPanRef.current.y, moved: false });
   }

@@ -165,7 +165,7 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
 
   useEffect(() => {
     const viewport = canvasViewportRef.current; if (!viewport) return;
-    function handleWheel(event: WheelEvent) { if (!event.ctrlKey && !event.metaKey) return; event.preventDefault(); cancelCanvasAnimation(); zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY); }
+    function handleWheel(event: WheelEvent) { event.preventDefault(); cancelCanvasAnimation(); zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY); }
     viewport.addEventListener("wheel", handleWheel, { passive: false }); return () => viewport.removeEventListener("wheel", handleWheel);
   }, []);
 
