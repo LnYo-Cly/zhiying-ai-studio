@@ -110,6 +110,16 @@ zhiying:
       path-style-access: ${ZY_STORAGE_S3_PATH_STYLE_ACCESS:true}
       connection-timeout: ${ZY_STORAGE_S3_CONNECTION_TIMEOUT:10s}
       socket-timeout: ${ZY_STORAGE_S3_SOCKET_TIMEOUT:30s}
+  agent:
+    # ai4j TraceConfig knobs (studio-agent-api-v1 §11.1) + per-run JSONL capture dir
+    trace:
+      record-input: ${ZY_AGENT_TRACE_RECORD_INPUT:true}
+      record-output: ${ZY_AGENT_TRACE_RECORD_OUTPUT:true}
+      record-tool-args: ${ZY_AGENT_TRACE_RECORD_TOOL_ARGS:true}
+      record-tool-output: ${ZY_AGENT_TRACE_RECORD_TOOL_OUTPUT:true}
+      console: ${ZY_AGENT_TRACE_CONSOLE:false}
+    capture:
+      dir: ${ZY_AGENT_CAPTURE_DIR:./data/agent-capture}
   studio:
     llm:
       default-provider: ${ZY_LLM_DEFAULT_PROVIDER:minimax}

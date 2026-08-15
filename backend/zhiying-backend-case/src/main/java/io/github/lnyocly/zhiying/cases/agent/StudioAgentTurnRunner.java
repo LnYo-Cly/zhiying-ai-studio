@@ -1,0 +1,308 @@
+package io.github.lnyocly.zhiying.cases.agent;
+
+import io.github.lnyocly.zhiying.api.agent.dto.SendMessageRequestDTO;
+import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentAskUserRepository;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentSessionRepository;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentAskUserEntity;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Executes one agent turn on a worker thread (contract §10.3): streams events to the run
+ * channel, folds them into message parts, and drives the run status machine. The HTTP
+ * request has already returned by the time this runs.
+ */
+class StudioAgentTurnRunner {
+
+    private static final Logger log = LoggerFactory.getLogger(StudioAgentTurnRunner.class);
+    private static final String ASK_USER_TOOL = "ask_user";
+    private static final String GENERATION_INTENT_KIND = "generation_intent";
+
+    private final AgentSessionRepository sessions;
+    private final AgentMessageRepository messages;
+    private final AgentRunRepository runs;
+    private final AgentAskUserRepository asks;
+    private final AgentDialTonePort dialTone;
+    private final AgentRuntimePort reactGateway;
+    private final CreditCaseImpl creditService;
+    private final StudioAgentPayloadMapper payloads;
+    private final AgentRunEventBus bus;
+
+    StudioAgentTurnRunner(AgentSessionRepository sessions, AgentMessageRepository messages,
+                          AgentRunRepository runs, AgentAskUserRepository asks,
+                          AgentDialTonePort dialTone, AgentRuntimePort reactGateway,
+                          CreditCaseImpl creditService, StudioAgentPayloadMapper payloads,
+                          AgentRunEventBus bus) {
+        this.sessions = sessions;
+        this.messages = messages;
+        this.runs = runs;
+        this.asks = asks;
+        this.dialTone = dialTone;
+        this.reactGateway = reactGateway;
+        this.creditService = creditService;
+        this.payloads = payloads;
+        this.bus = bus;
+    }
+
+    void run(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
+             int chatCost, List<String> runtimeSkillNames) {
+        String runId = run.getId();
+        try {
+            bus.publish(runId, "run.started", Map.of());
+            doRun(session, run, request, chatCost, runtimeSkillNames);
+        } catch (Exception fatal) {
+            // Neither the react runtime nor the dial-tone fallback produced a terminal state.
+            log.error("agent turn crashed for run {}", runId, fatal);
+            failRun(run, "AGENT_LOOP_ERROR", payloads.safeMessage(fatal));
+        } finally {
+            AgentTurnContext.clear();
+            touchSession(session);
+        }
+    }
+
+    private void doRun(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
+                       int chatCost, List<String> runtimeSkillNames) {
+        String ai4jSessionId = ensureAi4jSessionId(session);
+        AgentPartsCollector collector = new AgentPartsCollector();
+        List<Map<String, String>> history = buildFallbackHistory(session);
+
+        try {
+            AgentTurnContext.set(new AgentTurnContext(
+                    session.getUserId(), session.getWorkspaceId(), session.getId(), request.workspaceSnapshot()));
+            AgentRuntimePort.AgentResult agentResult = reactGateway.chat(
+                    new AgentRuntimePort.ChatRequest(
+                            ai4jSessionId,
+                            session.getUserId(),
+                            session.getWorkspaceId(),
+                            session.getId(),
+                            session.getProviderId(),
+                            session.getModelId(),
+                            session.getProtocol(),
+                            request.text(),
+                            request.workspaceSnapshot(),
+                            runtimeSkillNames
+                    ),
+                    event -> {
+                        bus.publish(run.getId(), event.type(), event.payload());
+                        collector.accept(event);
+                    });
+            String text = payloads.normalizeAssistantText(agentResult.outputText());
+            Map<String, Object> assistantContent = assistantContent(session, ai4jSessionId, agentResult, text);
+
+            List<Map<String, Object>> parts = collector.parts();
+            // content.text is derived: prefer the folded text parts, fall back to the final output.
+            AgentMessageEntity assistant = insertMessage(session, "assistant", assistantContent,
+                    parts.isEmpty() ? null : payloads.writeJson(parts),
+                    agentResult.inputTokens() == null ? null : Math.toIntExact(agentResult.inputTokens()),
+                    agentResult.outputTokens() == null ? null : Math.toIntExact(agentResult.outputTokens()),
+                    Instant.now());
+
+            run.setStatus("succeeded");
+            if (chatCost > 0) {
+                creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId());
+            }
+            run.setResultJson(payloads.writeJson(Map.of(
+                    "text", text, "live", true, "runtime", "react", "ai4jSessionId", ai4jSessionId)));
+            run.setFinishedAt(Instant.now());
+            runs.finish(run);
+
+            bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
+            bus.publish(run.getId(), "assistant.message", Map.of("messageId", assistant.getId(), "text", text));
+            bus.publish(run.getId(), "run.succeeded", Map.of());
+        } catch (AgentRuntimePort.AgentUserInputRequiredException askEx) {
+            handleAskUser(session, run, askEx);
+        } catch (Exception ex) {
+            dialToneFallback(session, run, request, history, ex);
+        }
+    }
+
+    private void handleAskUser(AgentSessionEntity session, AgentRunEntity run,
+                               AgentRuntimePort.AgentUserInputRequiredException askEx) {
+        Map<String, Object> askReq = new HashMap<>(askEx.getRequestEnvelope());
+        List<Map<String, String>> options = new ArrayList<>();
+        if (askEx.getChoices() != null) {
+            int i = 0;
+            for (String choice : askEx.getChoices()) {
+                options.add(Map.of("id", "opt_" + (i++), "label", choice));
+            }
+        }
+        askReq.put("options", options);
+        askReq.put("allowFreeText", true);
+        if (!options.isEmpty() && askEx.getDefaultChoice() != null) {
+            askReq.put("defaultChoice", askEx.getDefaultChoice());
+        }
+        AgentAskUserEntity ask = new AgentAskUserEntity();
+        ask.setId(payloads.id("ask"));
+        ask.setRunId(run.getId());
+        ask.setSessionId(session.getId());
+        ask.setUserId(session.getUserId());
+        ask.setRequestJson(payloads.writeJson(askReq));
+        ask.setAnswerJson(null);
+        ask.setStatus("pending");
+        ask.setCreatedAt(Instant.now());
+        asks.insert(ask);
+
+        Map<String, Object> askMsg = new HashMap<>();
+        askMsg.put("text", askEx.getQuestion());
+        askMsg.put("askUserId", ask.getId());
+        askMsg.put("tool", ASK_USER_TOOL);
+        askMsg.put("callId", askEx.getCallId());
+        askMsg.put("request", askReq);
+        insertMessage(session, "ask_user", askMsg, null, null, null, Instant.now());
+
+        run.setStatus("waiting_user");
+        run.setResultJson(payloads.writeJson(Map.of(
+                "askUserId", ask.getId(), "tool", ASK_USER_TOOL,
+                "callId", askEx.getCallId() == null ? "" : askEx.getCallId())));
+        run.setFinishedAt(null);
+        runs.finish(run);
+
+        Map<String, Object> askUser = payloads.toAskUser(ask);
+        bus.publish(run.getId(), "ask_user.requested", Map.of("askUser", askUser));
+        bus.publish(run.getId(), "run.waiting_user", Map.of("askUserId", ask.getId()));
+    }
+
+    /** Single-shot dial-tone fallback when the react runtime fails; keeps the turn usable. */
+    private void dialToneFallback(AgentSessionEntity session, AgentRunEntity run,
+                                  SendMessageRequestDTO request, List<Map<String, String>> history,
+                                  Exception reactError) {
+        try {
+            AgentDialTonePort.ChatResult llm = dialTone.chat(session.getModelId(), request.text(), history);
+            Map<String, Object> assistantContent = new HashMap<>();
+            assistantContent.put("text", llm.text());
+            assistantContent.put("live", llm.live());
+            assistantContent.put("runtime", "dialtone-fallback");
+            assistantContent.put("providerId", llm.providerId());
+            assistantContent.put("modelId", llm.modelId());
+            assistantContent.put("protocol", llm.protocol());
+            assistantContent.put("reactError", payloads.safeMessage(reactError));
+            AgentMessageEntity assistant = insertMessage(session, "assistant", assistantContent,
+                    null, llm.inputTokens(), llm.outputTokens(), Instant.now());
+
+            run.setStatus("succeeded");
+            run.setResultJson(payloads.writeJson(Map.of("text", llm.text(), "live", true,
+                    "runtime", "dialtone-fallback")));
+            run.setFinishedAt(Instant.now());
+            runs.finish(run);
+
+            bus.publish(run.getId(), "assistant.message",
+                    Map.of("messageId", assistant.getId(), "text", llm.text()));
+            bus.publish(run.getId(), "run.succeeded", Map.of());
+        } catch (Exception ignored) {
+            failRun(run, "LLM_ERROR", payloads.safeMessage(reactError));
+        }
+    }
+
+    private void failRun(AgentRunEntity run, String code, String message) {
+        Map<String, Object> errContent = Map.of("text", "模型调用失败：" + message, "live", false);
+        // Fail with a best-effort assistant note; message insert needs a session we may not have.
+        if (run.getSessionId() != null && !run.getSessionId().isBlank()) {
+            AgentSessionEntity session = sessions.findById(run.getSessionId());
+            if (session != null) {
+                insertMessage(session, "assistant", errContent, null, null, null, Instant.now());
+            }
+        }
+        run.setStatus("failed");
+        run.setErrorCode(code);
+        run.setErrorMessage(message);
+        run.setResultJson(payloads.writeJson(Map.of("error", message)));
+        run.setFinishedAt(Instant.now());
+        runs.finish(run);
+        bus.publish(run.getId(), "run.failed", Map.of("code", code, "message", message));
+    }
+
+    private Map<String, Object> assistantContent(AgentSessionEntity session, String ai4jSessionId,
+                                                 AgentRuntimePort.AgentResult agentResult, String text) {
+        Map<String, Object> assistantContent = new HashMap<>();
+        assistantContent.put("text", text);
+        assistantContent.put("live", true);
+        assistantContent.put("runtime", "react");
+        assistantContent.put("providerId", session.getProviderId());
+        assistantContent.put("modelId", session.getModelId());
+        assistantContent.put("protocol", session.getProtocol());
+        assistantContent.put("ai4jSessionId", ai4jSessionId);
+        assistantContent.put("steps", agentResult.steps());
+        AgentTurnContext turn = AgentTurnContext.get();
+        if (turn != null) {
+            List<Map<String, Object>> canvasBatches = new ArrayList<>();
+            List<Map<String, Object>> generationBatches = new ArrayList<>();
+            for (Map<String, Object> batch : turn.getProposedOpBatches()) {
+                if (GENERATION_INTENT_KIND.equals(batch.get("kind"))) {
+                    generationBatches.add(batch);
+                } else {
+                    canvasBatches.add(batch);
+                }
+            }
+            if (!canvasBatches.isEmpty()) {
+                assistantContent.put("workspaceOpsPreviews", canvasBatches);
+            }
+            List<Map<String, Object>> generationIntents = StudioAgentIntentSupport.collect(generationBatches);
+            if (!generationIntents.isEmpty()) {
+                assistantContent.put("generationIntents", generationIntents);
+            }
+        }
+        return assistantContent;
+    }
+
+    private String ensureAi4jSessionId(AgentSessionEntity session) {
+        if (session.getAi4jSessionId() != null && !session.getAi4jSessionId().isBlank()) {
+            return session.getAi4jSessionId();
+        }
+        String ai4jSessionId = "ai4j_" + session.getId();
+        session.setAi4jSessionId(ai4jSessionId);
+        sessions.updateAi4jSessionId(session.getId(), session.getUserId(), ai4jSessionId, Instant.now());
+        return ai4jSessionId;
+    }
+
+    private List<Map<String, String>> buildFallbackHistory(AgentSessionEntity session) {
+        List<Map<String, String>> history = new ArrayList<>();
+        for (AgentMessageEntity prior : messages.listBySession(session.getId(), session.getUserId())) {
+            Map<String, Object> content = payloads.readJson(prior.getContentJson());
+            Object text = content.get("text");
+            if (text == null) continue;
+            if ("ask_user".equals(prior.getRole()) || "tool".equals(prior.getRole())
+                    || "system".equals(prior.getRole())) {
+                continue;
+            }
+            String role = "assistant".equals(prior.getRole()) ? "assistant" : "user";
+            history.add(Map.of("role", role, "content", String.valueOf(text)));
+        }
+        return history;
+    }
+
+    private AgentMessageEntity insertMessage(AgentSessionEntity session, String role,
+                                             Map<String, Object> content, String partsJson,
+                                             Integer tokenIn, Integer tokenOut, Instant createdAt) {
+        AgentMessageEntity entity = new AgentMessageEntity();
+        entity.setId(payloads.id("msg"));
+        entity.setSessionId(session.getId());
+        entity.setUserId(session.getUserId());
+        entity.setRole(role);
+        entity.setContentJson(payloads.writeJson(content));
+        entity.setPartsJson(partsJson);
+        entity.setTokenInput(tokenIn);
+        entity.setTokenOutput(tokenOut);
+        entity.setCreatedAt(createdAt);
+        messages.insert(entity);
+        return entity;
+    }
+
+    private void touchSession(AgentSessionEntity session) {
+        sessions.updateStatus(session.getId(), session.getUserId(), "active", Instant.now());
+    }
+}

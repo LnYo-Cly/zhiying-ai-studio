@@ -1,0 +1,98 @@
+package io.github.lnyocly.zhiying.cases.agent;
+
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Folds streamed SSE events into AgentMessagePart segments (contract §10.1) for persistence:
+ * text/reasoning deltas append to the last same-type part, tool started/finished upsert by
+ * callId, task.updated upserts by taskId.
+ */
+final class AgentPartsCollector {
+
+    private final List<Map<String, Object>> parts = new ArrayList<>();
+
+    void accept(AgentRuntimePort.AgentStreamEvent event) {
+        if (event == null || event.type() == null) return;
+        switch (event.type()) {
+            case "assistant.delta" -> appendText("text", text(event));
+            case "reasoning.delta" -> appendText("reasoning", text(event));
+            case "tool.started" -> upsertTool(event.payload(), true);
+            case "tool.finished" -> upsertTool(event.payload(), false);
+            case "task.updated" -> upsertTask(event.payload());
+            default -> {
+                // run lifecycle events are run-level, not message parts
+            }
+        }
+    }
+
+    List<Map<String, Object>> parts() {
+        return parts;
+    }
+
+    private static String text(AgentRuntimePort.AgentStreamEvent event) {
+        Object text = event.payload() == null ? null : event.payload().get("text");
+        return text == null ? null : String.valueOf(text);
+    }
+
+    private void appendText(String type, String text) {
+        if (text == null || text.isEmpty()) return;
+        if (!parts.isEmpty()) {
+            Map<String, Object> last = parts.get(parts.size() - 1);
+            if (type.equals(last.get("type"))) {
+                last.put("text", String.valueOf(last.get("text")) + text);
+                return;
+            }
+        }
+        Map<String, Object> part = new LinkedHashMap<>();
+        part.put("type", type);
+        part.put("text", text);
+        part.put("state", "done");
+        parts.add(part);
+    }
+
+    private void upsertTool(Map<String, Object> payload, boolean started) {
+        if (payload == null) return;
+        String callId = String.valueOf(payload.get("callId"));
+        Map<String, Object> part = findBy("tool", "callId", callId);
+        if (part == null) {
+            part = new LinkedHashMap<>();
+            part.put("type", "tool");
+            part.put("toolName", payload.get("toolName"));
+            part.put("callId", payload.get("callId"));
+            parts.add(part);
+        }
+        if (payload.get("args") != null) part.put("args", payload.get("args"));
+        if (payload.get("result") != null) part.put("result", payload.get("result"));
+        if (payload.get("ok") != null) part.put("ok", payload.get("ok"));
+        part.put("state", started ? "running" : "finished");
+    }
+
+    private void upsertTask(Map<String, Object> payload) {
+        if (payload == null) return;
+        String taskId = String.valueOf(payload.get("taskId"));
+        Map<String, Object> part = findBy("task", "taskId", taskId);
+        if (part == null) {
+            part = new LinkedHashMap<>();
+            part.put("type", "task");
+            part.put("taskId", payload.get("taskId"));
+            parts.add(part);
+        }
+        if (payload.get("title") != null) part.put("title", payload.get("title"));
+        if (payload.get("status") != null) part.put("status", payload.get("status"));
+        if (payload.get("detail") != null) part.put("detail", payload.get("detail"));
+    }
+
+    private Map<String, Object> findBy(String type, String keyField, String value) {
+        for (Map<String, Object> part : parts) {
+            if (type.equals(part.get("type")) && value.equals(String.valueOf(part.get(keyField)))) {
+                return part;
+            }
+        }
+        return null;
+    }
+}
