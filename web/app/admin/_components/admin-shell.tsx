@@ -18,6 +18,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Route,
   ScrollText,
   Server,
   Settings2,
@@ -61,6 +62,7 @@ const NAV_ITEMS = [
   { href: "/admin/config", label: "功能开关", icon: Settings2 },
   { href: "/admin/system", label: "系统监控", icon: Gauge },
   { href: "/admin/requests", label: "请求日志", icon: Activity },
+  { href: "/admin/agent-traces", label: "Agent Trace", icon: Route },
   { href: "/admin/usage", label: "用量监控", icon: BarChart3 },
 ] as const;
 
