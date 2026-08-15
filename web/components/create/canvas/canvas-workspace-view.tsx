@@ -28,7 +28,7 @@ export function CanvasWorkspaceView(props: Props) {
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind,
     createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
-    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions,
+    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, liveRun,
     followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
     handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, clearAgentConversation,
     undoAgentOperation, agentSessions, setStudioSessionId, setAgentMessages, modelCatalog, currentModel,
@@ -87,7 +87,7 @@ export function CanvasWorkspaceView(props: Props) {
           onClearCanvas={clearCanvas}
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId) => { if (workspaceView === "storyboard") { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); } else { locateNode(nodeId); } }} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
-            pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
+            pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
             agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
             setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
             setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,

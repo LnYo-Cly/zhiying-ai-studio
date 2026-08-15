@@ -10,7 +10,7 @@
  * 重连（1s 起、×2、上限 30s），并带 Last-Event-ID 请求头让服务端重放。
  */
 import type { AgentSseEvent } from "./types";
-import { isTerminalRunEvent } from "./run-stream-reducer";
+import { isStreamEndEvent } from "./run-stream-reducer";
 
 export type SseSubscribeOptions = {
   url: string;
@@ -59,9 +59,9 @@ export function subscribeRunEvents(options: SseSubscribeOptions): SseSubscriptio
           const event = parseEnvelope(frame.data);
           if (!event) return;
           options.onEvent(event);
-          if (isTerminalRunEvent(event)) {
+          if (isStreamEndEvent(event)) {
             streamEndedWithoutTerminal = false;
-            closed = true; // 终态事件后服务端会关流；这里直接结束订阅
+            closed = true; // 终态/暂停事件后服务端会关流；这里直接结束订阅
           }
         });
       } catch (error) {

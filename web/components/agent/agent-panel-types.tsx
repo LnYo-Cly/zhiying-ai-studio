@@ -1,60 +1,29 @@
-import type { ReactNode } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 export type AgentMentionItem = { id: string; label: string; kind: string };
 export type AgentSessionItem = { id: string; title: string; updatedAt: string; lastMessageAt?: string | null };
 
+/** 快捷提示词（空态 Suggestions 数据源）。 */
 export const agentSuggestions = [
-  { label: "补一个角色节点", prompt: "添加一个角色节点" },
-  { label: "接入 3D 导演台", prompt: "把当前场景接入 3D 导演台" },
-  { label: "生成视频候选", prompt: "生成视频候选" },
+  { label: "🎬 导演台", prompt: "帮我规划这个场景的镜头和运镜" },
+  { label: "📝 分镜", prompt: "请帮我把剧情拆成分镜脚本" },
+  { label: "🖼️ 图片反推", prompt: "请描述当前选中图片的提示词，帮助我理解它的构成" },
+  { label: "🎵 配音", prompt: "帮我给当前场景的台词生成配音" },
+  { label: "➕ 角色节点", prompt: "添加一个角色节点" },
 ] as const;
 
-export const capabilityCards = [
-  { icon: "🎬", title: "分镜脚本", desc: "把剧情拆成镜头" },
-  { icon: "🖼️", title: "图片生成", desc: "文生图 / 图生图" },
-  { icon: "🎥", title: "视频生成", desc: "Seedance / Kling" },
-  { icon: "🎵", title: "语音合成", desc: "TTS 配音" },
-  { icon: "💡", title: "创意建议", desc: "剧情和风格" },
-] as const;
-
-export const toolPresets = [
-  { id: "director", icon: "🎬", label: "导演台", prompt: "帮我规划这个场景的镜头和运镜" },
-  { id: "img-reverse", icon: "🖼️", label: "图片反推", prompt: "请描述当前选中图片的提示词，帮助我理解它的构成" },
-  { id: "tts", icon: "🎵", label: "配音", prompt: "帮我给当前场景的台词生成配音" },
-  { id: "storyboard", icon: "📝", label: "分镜", prompt: "请帮我把剧情拆成分镜脚本" },
-] as const;
-
-export function renderInline(text: string): ReactNode {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
-    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index} className="font-bold text-[#f1f1f2]">{part.slice(2, -2)}</strong>;
-    if (part.startsWith("`") && part.endsWith("`")) return <code key={index} className="rounded bg-[#303237] px-1 py-0.5 text-[10px] text-[#e0e1e4]">{part.slice(1, -1)}</code>;
-    return <span key={index}>{part}</span>;
-  });
-}
-
-export function renderRichText(text: string): ReactNode {
-  const result: ReactNode[] = [];
-  const lines = text.split("\n");
-  let listItems: ReactNode[] = [];
-  let listKey = 0;
-  const flushList = () => {
-    if (!listItems.length) return;
-    result.push(<ul key={`ul-${listKey++}`} className="ml-3 list-disc space-y-0.5">{listItems}</ul>);
-    listItems = [];
-  };
-  lines.forEach((line, index) => {
-    if (line.trimStart().startsWith("- ")) listItems.push(<li key={`li-${index}`}>{renderInline(line.trimStart().slice(2))}</li>);
-    else { flushList(); result.push(<span key={`line-${index}`}>{renderInline(line)}</span>); if (index < lines.length - 1) result.push(<br key={`break-${index}`} />); }
-  });
-  flushList();
-  return <>{result}</>;
-}
+/** 流式中的 assistant 消息（挂在消息栈末尾，run 终态后并入 messages）。 */
+export type AgentLiveRun = { runId: string; state: RunStreamState };
 
 export type AgentPanelProps = {
   messages: AgentMessage[];
+  liveRun?: AgentLiveRun | null;
   preview: AgentOperationPreview | null;
+  pendingAskUser?: AskUserPending | null;
+  onAskUserAnswer?: (optionId?: string, freeText?: string) => void;
   canUndo: boolean;
   onSubmit: (text: string) => void;
   onApply: () => void;
@@ -74,3 +43,8 @@ export type AgentPanelProps = {
   currentModel?: string;
   onSwitchModel?: (modelId: string) => void;
 };
+
+/** parts 中 text 片段拼接（消息文本派生，同契约 content.text 派生规则）。 */
+export function textFromParts(parts: { type: string; text?: string }[] | undefined): string {
+  return (parts ?? []).filter((part) => part.type === "text").map((part) => part.text ?? "").join("");
+}

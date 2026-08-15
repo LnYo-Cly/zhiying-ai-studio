@@ -46,10 +46,6 @@ export function listMessages(sessionId: string) {
   return api<AgentMessage[]>(`/api/v1/studio/agent/sessions/${sessionId}/messages`);
 }
 
-export function listPendingAskUser(sessionId: string) {
-  return api<AskUserPending[]>(`/api/v1/studio/agent/sessions/${sessionId}/ask-user/pending`);
-}
-
 export function sendMessage(
   sessionId: string,
   body: {

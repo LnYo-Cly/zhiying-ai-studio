@@ -6,6 +6,34 @@
       "reason": "shadcn 官方 vendored 原语（CLI 安装的单文件组件），保持上游原样以便 add --diff 同步，不属于业务组件；不在此文件上堆积项目逻辑",
       "owner": "LnYo-Cly",
       "expires": "2027-02-14"
+    },
+    {
+      "file": "components/ai-elements/attachments.tsx",
+      "threshold": 500,
+      "reason": "AI Elements vendored registry 源码（npx ai-elements add 单件安装），保持上游原样以便后续 add --overwrite 同步，不在其上堆业务逻辑",
+      "owner": "LnYo-Cly",
+      "expires": "2027-02-14"
+    },
+    {
+      "file": "components/ai-elements/code-block.tsx",
+      "threshold": 500,
+      "reason": "AI Elements vendored registry 源码（npx ai-elements add 单件安装），保持上游原样以便后续 add --overwrite 同步，不在其上堆业务逻辑",
+      "owner": "LnYo-Cly",
+      "expires": "2027-02-14"
+    },
+    {
+      "file": "components/ai-elements/message.tsx",
+      "threshold": 500,
+      "reason": "AI Elements vendored registry 源码（npx ai-elements add 单件安装），保持上游原样以便后续 add --overwrite 同步，不在其上堆业务逻辑",
+      "owner": "LnYo-Cly",
+      "expires": "2027-02-14"
+    },
+    {
+      "file": "components/ai-elements/prompt-input.tsx",
+      "threshold": 1500,
+      "reason": "AI Elements vendored registry 源码（npx ai-elements add 单件安装），保持上游原样以便后续 add --overwrite 同步，不在其上堆业务逻辑",
+      "owner": "LnYo-Cly",
+      "expires": "2027-02-14"
     }
   ]
 }

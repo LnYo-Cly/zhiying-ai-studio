@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { applyRunStreamEvent, initialRunStreamState, type RunStreamState } from "./run-stream-reducer";
+import { applyRunStreamEvent, initialRunStreamState, isStreamEndEvent, isTerminalRunEvent, type RunStreamState } from "./run-stream-reducer";
 import type { AgentSseEvent } from "./types";
 
 function event(type: string, payload: Record<string, unknown> = {}): AgentSseEvent {
@@ -75,6 +75,9 @@ describe("SSE → parts 归并", () => {
     const state = run([event("run.started"), event("ask_user.requested", { askUser }), event("run.waiting_user")]);
     expect(state.phase).toBe("waiting_user");
     expect(state.pendingAskUser?.request?.question).toBe("选哪个？");
+    // waiting_user 是流收线条件（不重连），但不是 run 终态（不触发 finishRun）。
+    expect(isStreamEndEvent(event("run.waiting_user"))).toBe(true);
+    expect(isTerminalRunEvent(event("run.waiting_user"))).toBe(false);
   });
 
   test("workspace.ops.preview 落 opsPreviews 而非 parts", () => {

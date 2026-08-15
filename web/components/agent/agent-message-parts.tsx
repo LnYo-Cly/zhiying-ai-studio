@@ -1,0 +1,93 @@
+"use client";
+
+// 契约 §10.1 AgentMessagePart → AI Elements 件渲染。词表即组件，无第二套模型。
+
+import { Badge } from "@/components/ui/badge";
+import {
+  Reasoning,
+  ReasoningContent,
+  ReasoningTrigger,
+} from "@/components/ai-elements/reasoning";
+import { MessageResponse } from "@/components/ai-elements/message";
+import {
+  Source,
+  Sources,
+  SourcesContent,
+  SourcesTrigger,
+} from "@/components/ai-elements/sources";
+import {
+  Task,
+  TaskContent,
+  TaskItem,
+  TaskTrigger,
+} from "@/components/ai-elements/task";
+import {
+  Tool,
+  ToolContent,
+  ToolHeader,
+  ToolInput,
+  ToolOutput,
+} from "@/components/ai-elements/tool";
+import type { AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
+import type { ToolUIPartState } from "ai";
+
+const TASK_STATUS_LABEL: Record<string, string> = { created: "已创建", running: "进行中", done: "已完成", failed: "失败" };
+
+function toolState(part: Extract<AgentMessagePart, { type: "tool" }>): ToolUIPartState {
+  if (part.state === "running") return "input-available";
+  return part.ok === false ? "output-error" : "output-available";
+}
+
+function TaskStatusBadge({ status }: { status: string }) {
+  const variant = status === "failed" ? "destructive" : status === "done" ? "secondary" : "outline";
+  return <Badge variant={variant} className="text-[10px]">{TASK_STATUS_LABEL[status] ?? status}</Badge>;
+}
+
+export function AgentMessageParts({ parts }: { parts: AgentMessagePart[] }) {
+  return <>{parts.map((part, index) => <AgentMessagePartView key={index} part={part} streaming={part.type === "text" || part.type === "reasoning" ? part.state === "streaming" : false} />)}</>;
+}
+
+function AgentMessagePartView({ part, streaming }: { part: AgentMessagePart; streaming: boolean }) {
+  switch (part.type) {
+    case "text":
+      return <MessageResponse className="text-xs leading-5">{part.text}</MessageResponse>;
+    case "reasoning":
+      return (
+        <Reasoning className="mb-2" isStreaming={streaming}>
+          <ReasoningTrigger className="text-[11px]" getThinkingMessage={(isStreaming) => (isStreaming ? <span className="animate-pulse">思考中…</span> : <span>已思考</span>)} />
+          <ReasoningContent className="mt-1 text-[11px] leading-4">{part.text}</ReasoningContent>
+        </Reasoning>
+      );
+    case "tool":
+      return (
+        <Tool className="mb-2">
+          <ToolHeader className="p-2" type="dynamic-tool" state={toolState(part)} toolName={part.toolName} title={part.toolName} />
+          <ToolContent className="p-3 text-[11px]">
+            {part.args ? <ToolInput input={part.args} /> : null}
+            {part.result || part.ok === false ? <ToolOutput output={part.result ?? { ok: part.ok }} errorText={part.ok === false ? "工具执行失败" : undefined} /> : null}
+          </ToolContent>
+        </Tool>
+      );
+    case "task":
+      return (
+        <Task className="mb-2">
+          <TaskTrigger title={part.title} />
+          <TaskContent className="mt-1 text-[11px]">
+            <TaskItem><TaskStatusBadge status={part.status} /></TaskItem>
+            {part.detail ? <TaskItem>{Object.entries(part.detail).slice(0, 6).map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}</TaskItem> : null}
+          </TaskContent>
+        </Task>
+      );
+    case "source":
+      return (
+        <Sources>
+          <SourcesTrigger count={1} className="text-[11px]"><span className="font-medium">引用</span><span className="text-muted-foreground">{part.label}</span></SourcesTrigger>
+          <SourcesContent>{part.uri ? <Source href={part.uri} title={part.label} /> : <span className="font-medium">{part.label}</span>}</SourcesContent>
+        </Sources>
+      );
+    case "file":
+      return <Badge variant="outline" className="text-[10px]">{part.kind === "asset" ? "资源" : "节点"} · {part.label ?? part.fileId}</Badge>;
+    default:
+      return null;
+  }
+}

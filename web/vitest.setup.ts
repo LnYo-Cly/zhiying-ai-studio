@@ -24,3 +24,8 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   }
   (globalThis as Record<string, unknown>).ResizeObserver = ResizeObserverStub;
 }
+
+// jsdom 不实现 getAnimations；base-ui ScrollArea（AI Elements conversation）在 mount 时调用。
+if (typeof window !== "undefined" && typeof window.Element !== "undefined" && !Element.prototype.getAnimations) {
+  Object.defineProperty(Element.prototype, "getAnimations", { writable: true, value: () => [] });
+}

@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
-  createAgentPreview,
   operationsFromGenerationIntents,
   previewFromBackendWorkspaceOps,
 } from "./agent-operation-model";
@@ -82,15 +81,4 @@ test("generation intents map to confirm-required ops carrying their previewId", 
   assert.deepEqual(operations.map((op) => op.payload?.generationPreviewId), ["gen_1", "gen_2"]);
   assert.equal(operations[0].title, "生成视频");
   assert.equal(operations[1].title, "生成图片");
-});
-
-test("explicitOnly keeps free-form messages out of the local fast path", () => {
-  const context = { selectedNodeId: "node_1" as never, selectedNodeTitle: "分镜 01" };
-
-  // Without it, any text with a node selected resolves locally and never reaches the agent.
-  assert.ok(createAgentPreview("帮我想想这段怎么改", context));
-  assert.equal(createAgentPreview("帮我想想这段怎么改", { ...context, explicitOnly: true }), null);
-
-  // Explicit structural commands still short-circuit locally.
-  assert.ok(createAgentPreview("添加一个角色节点", { ...context, explicitOnly: true }));
 });

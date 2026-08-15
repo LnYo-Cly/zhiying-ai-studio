@@ -91,6 +91,11 @@ export function isTerminalRunEvent(event: AgentSseEvent) {
   return event.type === "run.succeeded" || event.type === "run.failed" || event.type === "run.cancelled";
 }
 
+/** SSE 收线条件：终态，或 run 暂停等用户输入（契约 §10.3，该流不会再有事件）。 */
+export function isStreamEndEvent(event: AgentSseEvent) {
+  return isTerminalRunEvent(event) || event.type === "run.waiting_user";
+}
+
 // —— 内部：parts 归并 ——
 
 function appendDelta(state: RunStreamState, kind: "text" | "reasoning", text: string, partId: string | undefined): Pick<RunStreamState, "parts" | "openTextKey"> {

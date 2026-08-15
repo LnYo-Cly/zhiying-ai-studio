@@ -1,17 +1,19 @@
 "use client";
 
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AgentChatBody, AgentHistory, AgentPanelComposer, AgentPanelHeader } from "./agent-panel-sections";
+import { AgentChatBody, AgentHistory } from "./agent-chat-body";
+import { AgentPanelComposer } from "./agent-panel-composer";
+import { AgentPanelHeader } from "./agent-panel-header";
 import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
 
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, preview, canUndo, onSubmit, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
 }: AgentPanelProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
   const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
@@ -55,10 +57,28 @@ export function AgentPanel({
     if (item) addMention(item);
   }
 
-  function handleDraftKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Backspace" && !draft && mentions.length) { event.preventDefault(); setMentions((current) => current.slice(0, -1)); }
     if (event.key === "Enter" && mentionSuggestions[0]) { event.preventDefault(); addMention(mentionSuggestions[0]); }
   }
 
-  return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]"><AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} /><Tabs value={tab} onValueChange={(value) => setTab(value as "chat" | "history")} className="flex min-h-0 flex-1 flex-col gap-0"><TabsList variant="line" className="h-auto w-full justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0"><TabsTrigger value="chat" className="flex-1 py-2 text-xs font-bold">对话</TabsTrigger><TabsTrigger value="history" className="flex-1 py-2 text-xs font-bold">历史</TabsTrigger></TabsList><TabsContent value="chat" className="flex min-h-0 flex-1 flex-col"><AgentChatBody messages={messages} preview={preview} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} /></TabsContent><TabsContent value="history" className="flex min-h-0 flex-1 flex-col"><AgentHistory sessions={sessions ?? []} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /></TabsContent></Tabs><AgentPanelComposer draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage} contextTitle={contextTitle} inputRef={inputRef} onDraftChange={setDraft} onDraftKeyDown={handleDraftKeyDown} onMention={addMention} onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))} onSubmit={submitPrompt} onQuickSubmit={onSubmit} onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }} onDrop={handleDrop} onInputEscape={onInputEscape} /></div>;
+  const composerStatus = liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming") ? "streaming" : undefined;
+
+  return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
+    <AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} />
+    <Tabs value={tab} onValueChange={(value) => setTab(value as "chat" | "history")} className="flex min-h-0 flex-1 flex-col gap-0">
+      <TabsList variant="line" className="h-auto w-full justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0"><TabsTrigger value="chat" className="flex-1 py-2 text-xs font-bold">对话</TabsTrigger><TabsTrigger value="history" className="flex-1 py-2 text-xs font-bold">历史</TabsTrigger></TabsList>
+      <TabsContent value="chat" className="flex min-h-0 flex-1 flex-col"><AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} /></TabsContent>
+      <TabsContent value="history" className="flex min-h-0 flex-1 flex-col"><AgentHistory sessions={sessions ?? []} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /></TabsContent>
+    </Tabs>
+    <AgentPanelComposer
+      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage}
+      contextTitle={contextTitle || (composerStatus ? "思考中…" : null)} status={composerStatus} inputRef={inputRef}
+      onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
+      onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
+      onSubmit={submitPrompt} onQuickSubmit={onSubmit}
+      onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }}
+      onDrop={handleDrop} onInputEscape={onInputEscape}
+    />
+  </div>;
 }

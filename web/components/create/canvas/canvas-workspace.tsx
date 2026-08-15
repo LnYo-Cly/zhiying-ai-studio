@@ -1,6 +1,5 @@
 "use client";
 
-import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
 import { buildDirectorDeskContext, readString } from "./director-desk-utils";
 import { CanvasWorkspaceView } from "./canvas-workspace-view";
 import { canvasHelp } from "./canvas-types";
@@ -12,9 +11,7 @@ import type { CanvasLaunchParams } from "@/lib/zhiying/launch-params";
 
 export function CanvasWorkspace({ launch }: { launch: CanvasLaunchParams }) {
   const setup = useCanvasWorkspaceSetup(launch);
-  const selectedNode = setup.selectedNodeId ? getWorkflowNode(setup.workflow, setup.selectedNodeId) : undefined;
-  const selectedWorldbookEntry = setup.worldbook.entries.find((entry) => entry.id === setup.worldbookSelectedId);
-  const agent = useAgentWorkspace({ initialPrompt: launch.prompt, initialSessionId: launch.sessionId, seedWorkflow: setup.seedWorkflow, workflow: setup.workflow, worldbook: setup.worldbook, selectedNodeId: setup.selectedNodeId, agentTargetTitle: selectedNode?.title ?? selectedWorldbookEntry?.title ?? null, setWorkflow: setup.setWorkflow, setWorldbook: setup.setWorldbook, setBanner: setup.setBanner, scrollNodesIntoView: setup.scrollNodesIntoView, readString, setSelectedNodeId: setup.setSelectedNodeId });
+  const agent = useAgentWorkspace({ initialPrompt: launch.prompt, initialSessionId: launch.sessionId, seedWorkflow: setup.seedWorkflow, workflow: setup.workflow, worldbook: setup.worldbook, selectedNodeId: setup.selectedNodeId, setWorkflow: setup.setWorkflow, setWorldbook: setup.setWorldbook, setBanner: setup.setBanner, scrollNodesIntoView: setup.scrollNodesIntoView, readString, setSelectedNodeId: setup.setSelectedNodeId });
   const onLocalWorkspaceLoaded = (nextWorkflow: typeof setup.workflow, nextWorldbook: typeof setup.worldbook, snapshots: Parameters<typeof agent.setAgentSnapshots>[0]) => {
     setup.setWorkflow(nextWorkflow);
     setup.setWorldbook(nextWorldbook);
