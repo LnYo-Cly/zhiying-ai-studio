@@ -74,7 +74,7 @@ test("login stores the access token in memory and only the user in sessionStorag
   expect(window.sessionStorage.getItem("zhiying.refreshToken.v1")).toBeNull();
 });
 
-test("refreshSession posts the refresh endpoint without body or auth header", async () => {
+test("refreshSession posts the refresh endpoint with empty JSON body and no auth header", async () => {
   router = (call) => (call.path === "/api/backend/api/v1/auth/refresh" ? json(sessionOf("at_new")) : unauthorized());
   const { refreshSession, getAccessToken } = await loadAuthClient();
 
@@ -84,7 +84,7 @@ test("refreshSession posts the refresh endpoint without body or auth header", as
   expect(getAccessToken()).toBe("at_new");
   const refreshCall = calls.find((call) => call.path === "/api/backend/api/v1/auth/refresh");
   expect(refreshCall?.method).toBe("POST");
-  expect(refreshCall?.body).toBeUndefined();
+  expect(refreshCall?.body).toEqual({});
   expect(refreshCall?.headers.Authorization).toBeUndefined();
   expect(refreshCall?.credentials).toBe("include");
 });
@@ -180,5 +180,5 @@ test("logout clears local state and posts the cookie-based server logout", async
   expect(getStoredUser()).toBeNull();
   const logoutCall = calls.find((call) => call.path === "/api/backend/api/v1/auth/logout");
   expect(logoutCall?.method).toBe("POST");
-  expect(logoutCall?.body).toBeUndefined();
+  expect(logoutCall?.body).toEqual({});
 });

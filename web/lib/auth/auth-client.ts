@@ -79,8 +79,9 @@ export async function verifyEmailToken(token: string) {
 
 export async function refreshSession() {
   if (!refreshPromise) {
-    // 无 body、无 Authorization：身份只来自 zhiying_rt cookie（同源自动携带）。
-    refreshPromise = api<AuthSession>("/api/v1/auth/refresh", { method: "POST", auth: false })
+    // 无 Authorization，body 为空 JSON 对象：身份只来自 zhiying_rt cookie（同源自动携带）。
+    // 发 {} 而非留空：真实容器对空 body 的 POST 会在 JSON 解析层 400（MockMvc 测不出）。
+    refreshPromise = api<AuthSession>("/api/v1/auth/refresh", { method: "POST", body: {}, auth: false })
       .then((session) => {
         saveSession(session);
         return session;
@@ -107,8 +108,8 @@ export async function fetchCurrentUser() {
 
 export async function logout() {
   clearSession();
-  // cookie 由服务端清理；接口幂等，本地态已清，失败可忽略。
-  await api<void>("/api/v1/auth/logout", { method: "POST", auth: false }).catch(() => undefined);
+  // cookie 由服务端清理（sa-token 对 /auth/logout 免登录，cookie 自证）；接口幂等，失败可忽略。
+  await api<void>("/api/v1/auth/logout", { method: "POST", body: {}, auth: false }).catch(() => undefined);
 }
 
 export function getStoredUser() {

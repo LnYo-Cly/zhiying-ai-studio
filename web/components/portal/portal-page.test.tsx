@@ -18,6 +18,7 @@ vi.mock("@/lib/auth/auth-client", () => ({
   ensureSession: mocks.ensureSession,
   logout: vi.fn(),
   getAccessToken: vi.fn(() => ""),
+  getStoredUser: vi.fn(() => null),
 }));
 vi.mock("@/lib/zhiying/project-workspace-api", () => ({ createCanvasProject: mocks.createCanvasProject }));
 vi.mock("@/lib/zhiying/studio-agent/client", () => ({ openSession: mocks.openSession }));

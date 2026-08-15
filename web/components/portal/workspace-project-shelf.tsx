@@ -2,12 +2,14 @@
 
 import { ArrowUpRight, Clock3, FolderOpen, Plus } from "lucide-react";
 import type { RecentProject } from "./portal-api";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { MediaPlaceholder } from "./media-placeholder";
 import { AsyncStateCard, LoadingSkeleton } from "./async-state";
 
-export function WorkspaceProjectShelf({ state, projects, onOpenProject, onCreateCanvas }: { state: "loading" | "ready" | "empty" | "error"; projects: RecentProject[]; onOpenProject: (project: RecentProject) => void; onCreateCanvas: () => void }) {
+export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenProject, onCreateCanvas }: { authenticated: boolean; state: "loading" | "ready" | "empty" | "error"; projects: RecentProject[]; onOpenProject: (project: RecentProject) => void; onCreateCanvas: () => void }) {
+  // 匿名访客不渲染：这是登录用户视角的区块，公开首页不该展示"还没有最近项目"的空态文案。
+  if (!authenticated) return null;
   return (
     <section id="projects" className="mt-16 scroll-mt-28">
       <div className="flex items-center justify-between gap-4">
@@ -16,11 +18,9 @@ export function WorkspaceProjectShelf({ state, projects, onOpenProject, onCreate
       </div>
 
       {state === "loading" ? (
-        <div className="mt-5 grid grid-cols-1 gap-3 md:flex md:gap-4 md:overflow-x-auto md:pb-3 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden" aria-hidden="true">
+        <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
           {Array.from({ length: 4 }, (_, index) => (
-            <div key={index} className="md:w-[260px] md:shrink-0">
-              <LoadingSkeleton className="aspect-video rounded-[18px]" />
-            </div>
+            <LoadingSkeleton key={index} className="h-[124px] rounded-2xl" />
           ))}
         </div>
       ) : state === "error" ? (
@@ -32,9 +32,9 @@ export function WorkspaceProjectShelf({ state, projects, onOpenProject, onCreate
           <EmptyProject onCreateCanvas={onCreateCanvas} />
         </div>
       ) : (
-        <ul role="list" className="mt-5 grid grid-cols-1 gap-3 md:flex md:snap-x md:gap-4 md:overflow-x-auto md:pb-3 md:[scrollbar-width:none] md:[&::-webkit-scrollbar]:hidden">
+        <ul role="list" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {projects.map((project) => (
-            <li key={project.id} className="md:w-[260px] md:shrink-0 md:snap-start">
+            <li key={project.id}>
               <ProjectCard project={project} onOpen={onOpenProject} />
             </li>
           ))}
@@ -60,25 +60,22 @@ function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
   );
 }
 
+// 画布项目没有封面资产，卡片只承载识别信息：名称 + 状态 + 精确到秒的更新时间。
 function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (project: RecentProject) => void }) {
   return (
-    <button type="button" onClick={() => onOpen(project)} className="group block w-full overflow-hidden rounded-[18px] border border-white/[0.08] bg-[#171b17] text-left transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-white/15 hover:bg-[#1c201c] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70">
-      <div className="relative aspect-video overflow-hidden">
-        <MediaPlaceholder assetId={project.coverAssetId} deliveryUrl={project.deliveryUrl} label={project.name} className="transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] group-hover:scale-[1.03]" />
-        <span className="absolute right-2 top-2 rounded-md bg-black/55 px-2 py-1 text-[10px] font-semibold text-white/70">{statusLabel(project.status)}</span>
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-within:opacity-100" />
+    <button type="button" onClick={() => onOpen(project)} className="group flex size-full min-h-[124px] flex-col gap-3 rounded-2xl border border-white/[0.08] bg-[#1b1b1b] p-4 text-left transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-white/15 hover:bg-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70">
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <span className="truncate text-sm font-semibold text-white/90" title={project.name}>{project.name}</span>
+        <Badge variant="secondary" className="shrink-0">{statusLabel(project.status)}</Badge>
       </div>
-      <div className="p-3">
-        <p className="truncate text-sm font-semibold text-white/90">{project.name}</p>
-        <p className="mt-1 flex items-center gap-1 truncate text-xs text-white/45">
-          <Clock3 className="size-3" aria-hidden="true" />
-          {formatDate(project.updatedAt)}
-        </p>
-        <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-white/55 transition-[color] duration-150 group-hover:text-[var(--brand)]">
-          打开项目
-          <ArrowUpRight className="size-3" aria-hidden="true" />
-        </span>
-      </div>
+      <span className="flex items-center gap-1.5 text-xs tabular-nums text-white/45">
+        <Clock3 className="size-3 shrink-0" aria-hidden="true" />
+        {formatDateTime(project.updatedAt)}
+      </span>
+      <span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-white/55 transition-[color] duration-150 group-hover:text-[var(--brand)]">
+        打开项目
+        <ArrowUpRight className="size-3" aria-hidden="true" />
+      </span>
     </button>
   );
 }
@@ -87,7 +84,9 @@ function statusLabel(status: RecentProject["status"]) {
   return ({ draft: "草稿", active: "进行中", archived: "已归档" })[status];
 }
 
-function formatDate(value: string) {
+function formatDateTime(value: string) {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "更新时间未知" : new Intl.DateTimeFormat("zh-CN", { month: "numeric", day: "numeric" }).format(date);
+  return Number.isNaN(date.getTime())
+    ? "更新时间未知"
+    : new Intl.DateTimeFormat("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).format(date);
 }

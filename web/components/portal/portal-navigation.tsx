@@ -36,7 +36,7 @@ export function PortalSidebar({ authReady, user, onOpenLogin, onOpenCreate, onOp
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton tooltip="创建画布" onClick={protect(onOpenCreate)}><Plus /><span>创建画布</span></SidebarMenuButton>
+                <SidebarMenuButton tooltip="创建画布" onClick={protect(onOpenCreate)} className="mb-2 bg-[var(--brand)] font-semibold text-[var(--brand-foreground)] hover:bg-[var(--brand)] hover:brightness-110 active:brightness-95"><Plus /><span>创建画布</span></SidebarMenuButton>
               </SidebarMenuItem>
               {items.map(({ label, icon: Icon, active, onClick }) => (
                 <SidebarMenuItem key={label}>
@@ -68,11 +68,10 @@ export function PortalMobileHeader({ authReady, user, onOpenLogin, onOpenProject
   </header>;
 }
 
-export function PortalTopbar({ authReady, user, onOpenLogin, onOpenCreate, onOpenProjects, onOpenPublish, onLogout }: Omit<PortalNavigationProps, "onOpenSkills">) {
+export function PortalTopbar({ authReady, user, onOpenLogin, onOpenProjects, onOpenPublish, onLogout }: Omit<PortalNavigationProps, "onOpenSkills" | "onOpenCreate">) {
   return <header className="sticky top-0 z-30 hidden h-[50px] shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#171717] px-3 text-white lg:flex">
     <SidebarTrigger className="text-white/70 hover:bg-white/[0.08] hover:text-white" aria-label="切换侧边栏" />
     <div className="ml-auto flex items-center gap-2">
-      <button type="button" onClick={onOpenCreate} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--brand)] px-3 text-xs font-semibold text-[var(--brand-foreground)] transition-[background-color,transform] duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.97]"><Plus className="size-3.5" />创建画布</button>
       {authReady && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-[#171717] transition-[background-color,transform] duration-150 hover:bg-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.97]">登录 / 注册</button>}
     </div>
   </header>;

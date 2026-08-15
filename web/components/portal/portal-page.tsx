@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { ensureSession, logout, type AuthUser } from "@/lib/auth/auth-client";
+import { ensureSession, getStoredUser, logout, type AuthUser } from "@/lib/auth/auth-client";
 import { createCanvasProject } from "@/lib/zhiying/project-workspace-api";
 import { openSession } from "@/lib/zhiying/studio-agent/client";
 import { durationOptions, modelOptions, ratioOptions, buildCanvasHref } from "./portal-data";
@@ -19,7 +19,7 @@ import { ShowcaseWorkFeed } from "./showcase-work-feed";
 import { WorkspaceProjectShelf } from "./workspace-project-shelf";
 import { usePortalData } from "./use-portal-data";
 
-export function PortalPage() {
+export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
   const router = useRouter();
   const { summary, summaryState, summaryError, works, worksState, filter, reload, refreshWorks, appendWorks } = usePortalData();
   const [prompt, setPrompt] = useState("");
@@ -27,8 +27,8 @@ export function PortalPage() {
   const [launching, setLaunching] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [model, setModel] = useState<(typeof modelOptions)[number]["id"]>("auto");
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [user, setUser] = useState<AuthUser | null>(initialUser ?? null);
+  const [authReady, setAuthReady] = useState(Boolean(initialUser));
   const [loginOpen, setLoginOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -36,7 +36,6 @@ export function PortalPage() {
   const [publishError, setPublishError] = useState<string | null>(null);
   // 登录关卡：记录触发登录的待执行动作与回跳路径，登录成功后恢复，避免用户重复点击同一按钮。
   const pendingActionRef = useRef<(() => void) | null>(null);
-  const [pendingReturnTo, setPendingReturnTo] = useState("/");
   const authenticated = Boolean(user);
   const skills = summary?.skills ?? [];
   const selectedSkills = useMemo(() => skills.filter((skill) => selectedSkillIds.includes(skill.id)), [selectedSkillIds, skills]);
@@ -44,27 +43,32 @@ export function PortalPage() {
   const summaryStateForUi = toUiState(summaryState);
   const worksRetry = useCallback(() => { if (summary) void refreshWorks(filter.categoryId, filter.query); else void reload(); }, [filter.categoryId, filter.query, refreshWorks, reload, summary]);
 
+  // 首帧前播种：刷新后 token 内存已清，但用户档案缓存可同步读，避免登录态闪断（Flash of Logged-Out Content）。
+  (typeof window === "undefined" ? useEffect : useLayoutEffect)(() => {
+    const cached = getStoredUser();
+    if (cached) { setUser(cached); setAuthReady(true); }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    ensureSession().then((current) => { if (!cancelled) { setUser(current); setAuthReady(true); } }).catch(() => { if (!cancelled) { setUser(null); setAuthReady(true); } });
+    ensureSession().then((current) => { if (!cancelled) { setUser((previous) => previous?.userId === current?.userId ? previous : current); setAuthReady(true); } }).catch(() => { if (!cancelled) { setUser(null); setAuthReady(true); } });
     return () => { cancelled = true; };
   }, []);
 
   const openLogin = useCallback(() => setLoginOpen(true), []);
   // 未登录时记录待执行动作并打开登录；登录成功后由 onAuthenticated 恢复。已登录返回 false 表示放行。
-  const gate = useCallback((run: () => void, returnTo: string) => {
+  const gate = useCallback((run: () => void) => {
     if (authenticated) return false;
     pendingActionRef.current = run;
-    setPendingReturnTo(returnTo);
     openLogin();
     return true;
   }, [authenticated, openLogin]);
-  const openCreate = useCallback(() => { if (gate(() => router.push("/canvas"), "/canvas")) return; router.push("/canvas"); }, [gate, router]);
-  const openProjects = useCallback(() => { if (gate(() => router.push("/canvas"), "/canvas")) return; router.push("/canvas"); }, [gate, router]);
+  const openCreate = useCallback(() => { if (gate(() => router.push("/canvas"))) return; router.push("/canvas"); }, [gate, router]);
+  const openProjects = useCallback(() => { if (gate(() => document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }))) return; document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [gate]);
   const openSkills = useCallback(() => document.getElementById("skills")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const openPublish = useCallback(() => {
     const open = () => { setPublishOpen(true); setPublishError(null); setPublishResult(null); };
-    if (gate(open, "/")) return;
+    if (gate(open)) return;
     open();
   }, [gate]);
 
@@ -86,7 +90,7 @@ export function PortalPage() {
     }
     if (action.type === "project") {
       const href = `/canvas?projectId=${encodeURIComponent(action.ref)}`;
-      if (gate(() => router.push(href), href)) return;
+      if (gate(() => router.push(href))) return;
       router.push(href);
       return;
     }
@@ -112,10 +116,10 @@ export function PortalPage() {
       setLaunching(false);
     }
   };
-  const handleGenerate = () => { if (gate(() => void runGenerate(), "/canvas")) return; void runGenerate(); };
+  const handleGenerate = () => { if (gate(() => void runGenerate())) return; void runGenerate(); };
 
-  const handleProcess = (work: ShowcaseWorkCard) => { if (work.projectId && gate(() => router.push(`/canvas?projectId=${encodeURIComponent(work.projectId as string)}&readonly=1`), "/")) return; if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}&readonly=1`); };
-  const handleProject = (project: { id: string }) => { const href = `/canvas?projectId=${encodeURIComponent(project.id)}`; if (gate(() => router.push(href), href)) return; router.push(href); };
+  const handleProcess = (work: ShowcaseWorkCard) => { if (work.projectId && gate(() => router.push(`/canvas?projectId=${encodeURIComponent(work.projectId as string)}&readonly=1`))) return; if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}&readonly=1`); };
+  const handleProject = (project: { id: string }) => { const href = `/canvas?projectId=${encodeURIComponent(project.id)}`; if (gate(() => router.push(href))) return; router.push(href); };
   const handlePublish = async (request: PublishWorkRequest) => {
     setPublishing(true); setPublishError(null); setPublishResult(null);
     try {
@@ -140,7 +144,7 @@ export function PortalPage() {
       <PortalSidebar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenProjects={openProjects} onOpenSkills={openSkills} />
       <SidebarInset className="min-w-0 flex-1 bg-transparent">
         <PortalMobileHeader authReady={authReady} user={user} onOpenLogin={openLogin} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
-        <PortalTopbar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenCreate={openCreate} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
+        <PortalTopbar authReady={authReady} user={user} onOpenLogin={openLogin} onOpenProjects={openProjects} onOpenPublish={openPublish} onLogout={handleLogout} />
         <PortalAnnouncement announcement={summary?.announcement} onAction={handleAction} />
         <div id="portal" className="mx-auto flex w-full max-w-[1480px] flex-col gap-[60px] px-5 pb-20 pt-6 sm:px-8 lg:px-10 lg:pt-8">
         <PortalEntrySection state={summaryStateForUi} banners={summary?.banners ?? []} onAction={handleAction} onCreateCanvas={openCreate} />
@@ -152,13 +156,13 @@ export function PortalPage() {
         {launchError ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{launchError}</p> : null}
         {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{errorMessage(summaryError)}</p> : null}
         <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} />
-        <WorkspaceProjectShelf state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
+        <WorkspaceProjectShelf authenticated={authenticated} state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
       </div>
       <footer id="footer" className="border-t border-white/[0.08] px-5 py-8 text-xs text-white/35 sm:px-8 lg:px-10"><div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3"><span>知影 · AI 影视创作工作台</span><nav className="flex gap-4" aria-label="页脚导航"><a href="#portal" className="hover:text-white">回到顶部</a><a href="/legal/privacy" className="hover:text-white">隐私政策</a><a href="/legal/terms" className="hover:text-white">用户协议</a></nav></div></footer>
       </SidebarInset>
     </SidebarProvider>
     <PortalEntryCampaignModal campaign={summary?.entryCampaign} onAction={handleAction} />
-    <LoginGateDialog open={loginOpen} returnTo={pendingReturnTo} onClose={() => setLoginOpen(false)} onAuthenticated={(current) => { setUser(current); setAuthReady(true); setLoginOpen(false); const next = pendingActionRef.current; pendingActionRef.current = null; if (next) next(); }} />
+    <LoginGateDialog open={loginOpen} onClose={() => setLoginOpen(false)} onAuthenticated={(current) => { setUser(current); setAuthReady(true); setLoginOpen(false); const next = pendingActionRef.current; pendingActionRef.current = null; if (next) next(); }} />
     <PublishDialog open={publishOpen} authenticated={authenticated} projects={summary?.recentProjects ?? []} submitting={publishing} result={publishResult} error={publishError} onClose={() => { setPublishOpen(false); setPublishResult(null); setPublishError(null); }} onRequireLogin={openLogin} onSubmit={(request) => void handlePublish(request)} />
   </div>;
 }
