@@ -12,6 +12,7 @@ import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -36,7 +37,16 @@ final class StudioAgentPayloadMapper {
 
     AgentMessageResponseDTO toMessage(AgentMessageEntity entity) {
         return new AgentMessageResponseDTO(entity.getId(), entity.getSessionId(), entity.getRole(),
-                readJson(entity.getContentJson()), entity.getCreatedAt());
+                readJson(entity.getContentJson()), readParts(entity.getPartsJson()), entity.getCreatedAt());
+    }
+
+    private List<Map<String, Object>> readParts(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(raw, new TypeReference<List<Map<String, Object>>>() { });
+        } catch (Exception exception) {
+            return List.of();
+        }
     }
 
     AgentRunResponseDTO toRun(AgentRunEntity entity) {

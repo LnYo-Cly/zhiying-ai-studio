@@ -117,4 +117,7 @@ public interface IModelCatalogDao {
     default Map<String, Object> findById(String id) {
         return findByIdAndOperation(id, "generate");
     }
+
+    @Select("select metadata_json::text from ai_model_catalog where id = #{id}")
+    String findMetadataJson(@Param("id") String id);
 }

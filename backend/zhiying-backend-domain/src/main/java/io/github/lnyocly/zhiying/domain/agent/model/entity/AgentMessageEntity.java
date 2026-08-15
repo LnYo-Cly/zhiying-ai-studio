@@ -8,6 +8,7 @@ public class AgentMessageEntity {
     private String userId;
     private String role;
     private String contentJson;
+    private String partsJson;
     private Integer tokenInput;
     private Integer tokenOutput;
     private Instant createdAt;
@@ -22,6 +23,8 @@ public class AgentMessageEntity {
     public void setRole(String role) { this.role = role; }
     public String getContentJson() { return contentJson; }
     public void setContentJson(String contentJson) { this.contentJson = contentJson; }
+    public String getPartsJson() { return partsJson; }
+    public void setPartsJson(String partsJson) { this.partsJson = partsJson; }
     public Integer getTokenInput() { return tokenInput; }
     public void setTokenInput(Integer tokenInput) { this.tokenInput = tokenInput; }
     public Integer getTokenOutput() { return tokenOutput; }

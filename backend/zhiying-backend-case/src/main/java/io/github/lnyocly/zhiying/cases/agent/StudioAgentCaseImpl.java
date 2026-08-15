@@ -21,29 +21,29 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRep
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentSessionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
-import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentAskUserEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Service
 public class StudioAgentCaseImpl implements IStudioAgentCase {
-    private static final String ASK_USER_TOOL = "ask_user";
-    private static final String GENERATION_INTENT_KIND = "generation_intent";
-
 
     private final CurrentUserPort currentUser;
     private final AgentSessionRepository sessions;
@@ -51,13 +51,22 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final AgentRunRepository runs;
     private final AgentAskUserRepository asks;
     private final ModelCatalogRepository modelCatalog;
-    private final AgentDialTonePort dialTone;
     private final AgentRuntimePort reactGateway;
     private final GenerationTaskCaseImpl generationTaskService;
     private final CreditCaseImpl creditService;
     private final SubscriptionCaseImpl subscriptionService;
     private final StudioAgentSkillSelection skillSelection;
     private final StudioAgentPayloadMapper payloads;
+    private final StudioAgentTurnRunner turnRunner;
+    private final AgentRunEventBus bus;
+    // ponytail: fixed 4 worker threads; size per deployment when chat concurrency demands it
+    private final ExecutorService turnExecutor =
+            Executors.newFixedThreadPool(4, runnable -> {
+                Thread thread = new Thread(runnable, "agent-turn-" + THREAD_SEQ.incrementAndGet());
+                thread.setDaemon(true);
+                return thread;
+            });
+    private static final AtomicInteger THREAD_SEQ = new AtomicInteger();
 
     @Autowired
     public StudioAgentCaseImpl(
@@ -73,6 +82,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             CreditCaseImpl creditService,
             SubscriptionCaseImpl subscriptionService,
             StudioAgentSkillSelection skillSelection,
+            AgentRunEventBus bus,
             ObjectMapper objectMapper
     ) {
         this.currentUser = currentUser;
@@ -81,13 +91,15 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.runs = runs;
         this.asks = asks;
         this.modelCatalog = modelCatalog;
-        this.dialTone = dialTone;
         this.reactGateway = reactGateway;
         this.generationTaskService = generationTaskService;
         this.creditService = creditService;
         this.subscriptionService = subscriptionService;
         this.skillSelection = skillSelection;
         this.payloads = new StudioAgentPayloadMapper(objectMapper);
+        this.bus = bus == null ? new AgentRunEventBus() : bus;
+        this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
+                reactGateway, creditService, payloads, this.bus);
     }
 
     public StudioAgentCaseImpl(
@@ -105,7 +117,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             ObjectMapper objectMapper
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, dialTone, reactGateway,
-                generationTaskService, creditService, subscriptionService, null, objectMapper);
+                generationTaskService, creditService, subscriptionService, null, null, objectMapper);
+    }
+
+    @PreDestroy
+    void shutdown() {
+        turnExecutor.shutdownNow();
     }
 
     public List<ModelCatalogItemResponseDTO> listModels(String modality) {
@@ -185,6 +202,11 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return messages.listBySession(session.getId(), session.getUserId()).stream().map(payloads::toMessage).toList();
     }
 
+    /**
+     * Async sendMessage (contract §10.3): validate, persist the user message and a queued run,
+     * then return immediately with the stream URL. The agent loop runs on {@link #turnExecutor}
+     * and all further results arrive via SSE.
+     */
     @Transactional
     public SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
@@ -211,7 +233,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         run.setId(payloads.id("run"));
         run.setSessionId(session.getId());
         run.setUserId(session.getUserId());
-        run.setStatus("running");
+        run.setStatus("queued");
         run.setTriggerKind(request.clientRequestId() != null && request.clientRequestId().startsWith("ask_user_")
                 ? "resume_ask_user" : "user_message");
         run.setRequestJson(payloads.writeJson(Map.of(
@@ -222,184 +244,28 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         run.setStartedAt(now);
         runs.insert(run);
 
-
-
-        List<Map<String, String>> history = new ArrayList<>();
-        for (AgentMessageEntity prior : messages.listBySession(session.getId(), session.getUserId())) {
-            if (prior.getId().equals(userEntity.getId())) continue;
-            Map<String, Object> content = payloads.readJson(prior.getContentJson());
-            Object text = content.get("text");
-            if (text == null) continue;
-            if ("ask_user".equals(prior.getRole()) || "tool".equals(prior.getRole()) || "system".equals(prior.getRole())) {
-                continue;
-            }
-            String role = "assistant".equals(prior.getRole()) ? "assistant" : "user";
-            history.add(Map.of("role", role, "content", String.valueOf(text)));
-        }
-
-        try {
-            String ai4jSessionId = session.getAi4jSessionId();
-            if (ai4jSessionId == null || ai4jSessionId.isBlank()) {
-                ai4jSessionId = "ai4j_" + session.getId();
-                session.setAi4jSessionId(ai4jSessionId);
-                sessions.updateAi4jSessionId(session.getId(), session.getUserId(), ai4jSessionId, Instant.now());
-            }
-            AgentRuntimePort.AgentResult agentResult;
-            try {
-                AgentTurnContext.set(new AgentTurnContext(
-                        session.getUserId(),
-                        session.getWorkspaceId(),
-                        session.getId(),
-                        request.workspaceSnapshot()
-                ));
-                agentResult = reactGateway.chat(new AgentRuntimePort.ChatRequest(
-                        ai4jSessionId,
-                        session.getUserId(),
-                        session.getWorkspaceId(),
-                        session.getId(),
-                        session.getProviderId(),
-                        session.getModelId(),
-                        session.getProtocol(),
-                        request.text(),
-                        request.workspaceSnapshot(),
-                        skillSelection == null ? List.of() : skillSelection.runtimeNames(selectedSkillIds)
-                ));
-            } catch (AgentRuntimePort.AgentUserInputRequiredException askEx) {
-                Map<String, Object> askReq = new HashMap<>(askEx.getRequestEnvelope());
-                // Normalize choices -> options[{id,label}] for FE protocol
-                List<Map<String, String>> options = new ArrayList<>();
-                if (askEx.getChoices() != null) {
-                    int i = 0;
-                    for (String choice : askEx.getChoices()) {
-                        String id = "opt_" + (i++);
-                        options.add(Map.of("id", id, "label", choice));
-                    }
-                }
-                askReq.put("options", options);
-                askReq.put("allowFreeText", true);
-                if (!options.isEmpty() && askEx.getDefaultChoice() != null) {
-                    askReq.put("defaultChoice", askEx.getDefaultChoice());
-                }
-                AgentAskUserEntity ask = createPendingAskForRun(session, run.getId(), askReq, Instant.now());
-                Map<String, Object> askMsg = new HashMap<>();
-                askMsg.put("text", askEx.getQuestion());
-                askMsg.put("askUserId", ask.getId());
-                askMsg.put("tool", ASK_USER_TOOL);
-                askMsg.put("callId", askEx.getCallId());
-                askMsg.put("request", askReq);
-                insertMessage(session, "ask_user", askMsg, null, null, Instant.now());
-
-                run.setStatus("waiting_user");
-                run.setResultJson(payloads.writeJson(Map.of(
-                        "askUserId", ask.getId(),
-                        "tool", ASK_USER_TOOL,
-                        "callId", askEx.getCallId() == null ? "" : askEx.getCallId()
-                )));
-                run.setFinishedAt(null);
-                runs.finish(run);
-                touchSession(session.getId(), session.getUserId(), Instant.now());
-                return new SendMessageResponseDTO(
-                        payloads.toMessage(userEntity),
-                        payloads.toRun(runs.findById(run.getId())),
-                        "/api/v1/studio/agent/runs/" + run.getId() + "/events"
-                );
-            }
-            String text = normalizeAssistantText(agentResult.outputText());
-            Map<String, Object> assistantContent = new HashMap<>();
-            assistantContent.put("text", text);
-            assistantContent.put("live", true);
-            assistantContent.put("runtime", "react");
-            assistantContent.put("providerId", session.getProviderId());
-            assistantContent.put("modelId", session.getModelId());
-            assistantContent.put("protocol", session.getProtocol());
-            assistantContent.put("ai4jSessionId", ai4jSessionId);
-            assistantContent.put("steps", agentResult.steps());
-            AgentTurnContext turn = AgentTurnContext.get();
-            if (turn != null) {
-                List<Map<String, Object>> canvasBatches = new ArrayList<>();
-                List<Map<String, Object>> generationBatches = new ArrayList<>();
-                for (Map<String, Object> batch : turn.getProposedOpBatches()) {
-                    if (GENERATION_INTENT_KIND.equals(batch.get("kind"))) {
-                        generationBatches.add(batch);
-                    } else {
-                        canvasBatches.add(batch);
-                    }
-                }
-                if (!canvasBatches.isEmpty()) {
-                    assistantContent.put("workspaceOpsPreviews", canvasBatches);
-                }
-                List<Map<String, Object>> generationIntents = StudioAgentIntentSupport.collect(generationBatches);
-                if (!generationIntents.isEmpty()) {
-                    assistantContent.put("generationIntents", generationIntents);
-                }
-            }
-            Integer inTok = agentResult.inputTokens() == null ? null : Math.toIntExact(agentResult.inputTokens());
-            Integer outTok = agentResult.outputTokens() == null ? null : Math.toIntExact(agentResult.outputTokens());
-            insertMessage(session, "assistant", assistantContent, inTok, outTok, Instant.now());
-
-            run.setStatus("succeeded");
-            // Deduct chat credits after a successful turn. The ledger ref makes this idempotent.
-            if (chatCost > 0) {
-                creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId());
-            }
-            run.setResultJson(payloads.writeJson(Map.of(
-                    "text", text,
-                    "live", true,
-                    "runtime", "react",
-                    "ai4jSessionId", ai4jSessionId
-            )));
-            run.setFinishedAt(Instant.now());
-            runs.finish(run);
-        } catch (Exception ex) {
-            // Fallback to single-shot dial-tone if react runtime fails.
-            try {
-                AgentDialTonePort.ChatResult llm = dialTone.chat(session.getModelId(), request.text(), history);
-                Map<String, Object> assistantContent = new HashMap<>();
-                assistantContent.put("text", llm.text());
-                assistantContent.put("live", llm.live());
-                assistantContent.put("runtime", "dialtone-fallback");
-                assistantContent.put("providerId", llm.providerId());
-                assistantContent.put("modelId", llm.modelId());
-                assistantContent.put("protocol", llm.protocol());
-                assistantContent.put("reactError", payloads.safeMessage(ex));
-                insertMessage(session, "assistant", assistantContent, llm.inputTokens(), llm.outputTokens(), Instant.now());
-                run.setStatus("succeeded");
-                run.setResultJson(payloads.writeJson(Map.of("text", llm.text(), "live", true, "runtime", "dialtone-fallback")));
-                run.setFinishedAt(Instant.now());
-                runs.finish(run);
-                touchSession(session.getId(), session.getUserId(), Instant.now());
-                return new SendMessageResponseDTO(
-                        payloads.toMessage(userEntity),
-                        payloads.toRun(runs.findById(run.getId())),
-                        "/api/v1/studio/agent/runs/" + run.getId() + "/events"
-                );
-            } catch (Exception ignored) {
-                // fall through to original failure path
-            }
-            Map<String, Object> errContent = Map.of(
-                    "text", "模型调用失败：" + payloads.safeMessage(ex),
-                    "live", false
-            );
-            insertMessage(session, "assistant", errContent, null, null, Instant.now());
-            run.setStatus("failed");
-            run.setErrorCode("LLM_ERROR");
-            run.setErrorMessage(payloads.safeMessage(ex));
-            run.setResultJson(payloads.writeJson(Map.of("error", payloads.safeMessage(ex))));
-            run.setFinishedAt(Instant.now());
-            runs.finish(run);
-        } finally {
-            // Tomcat reuses threads: a leaked turn context would expose this user's
-            // workspace snapshot to whoever lands on the thread next.
-            AgentTurnContext.clear();
-        }
-
-        touchSession(session.getId(), session.getUserId(), Instant.now());
+        List<String> runtimeSkillNames = skillSelection == null ? List.of() : skillSelection.runtimeNames(selectedSkillIds);
+        submitTurn(() -> turnRunner.run(session, run, request, chatCost, runtimeSkillNames));
 
         return new SendMessageResponseDTO(
                 payloads.toMessage(userEntity),
-                payloads.toRun(runs.findById(run.getId())),
+                payloads.toRun(run),
                 "/api/v1/studio/agent/runs/" + run.getId() + "/events"
         );
+    }
+
+    /** Submit only after the request transaction commits, so the worker never updates an invisible row. */
+    private void submitTurn(Runnable task) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    turnExecutor.execute(task);
+                }
+            });
+        } else {
+            turnExecutor.execute(task);
+        }
     }
 
     public Map<String, Object> getRunEventBundle(String runId) {
@@ -502,25 +368,6 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return result;
     }
 
-    private AgentAskUserEntity createPendingAskForRun(
-            AgentSessionEntity session,
-            String runId,
-            Map<String, Object> request,
-            Instant createdAt
-    ) {
-        AgentAskUserEntity entity = new AgentAskUserEntity();
-        entity.setId(payloads.id("ask"));
-        entity.setRunId(runId);
-        entity.setSessionId(session.getId());
-        entity.setUserId(session.getUserId());
-        entity.setRequestJson(payloads.writeJson(request));
-        entity.setAnswerJson(null);
-        entity.setStatus("pending");
-        entity.setCreatedAt(createdAt);
-        asks.insert(entity);
-        return entity;
-    }
-
     private AgentRunEntity requireOwnedRun(String runId) {
         AgentRunEntity run = runs.findById(runId);
         if (run == null || !currentUser.userId().equals(run.getUserId())) {
@@ -548,11 +395,6 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         entity.setCreatedAt(createdAt);
         messages.insert(entity);
         return entity;
-    }
-
-    private void touchSession(String sessionId, String userId, Instant now) {
-        // reuse status update path for updated_at; keep status active
-        sessions.updateStatus(sessionId, userId, "active", now);
     }
 
     private AgentSessionEntity requireOwnedSession(String sessionId) {
