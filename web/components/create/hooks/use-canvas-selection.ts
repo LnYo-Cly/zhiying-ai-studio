@@ -20,6 +20,7 @@ type Args = {
   suppressNodeClickRef: MutableRefObject<boolean>;
   setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setSelectedEdgeId: Dispatch<SetStateAction<WorkflowEdgeId | null>>;
+  setSelectedNodeIds: Dispatch<SetStateAction<Set<WorkflowNodeId>>>;
   setMenuOpen: (value: boolean) => void;
   setMenuAnchorNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setMenuPosition: Dispatch<SetStateAction<WorkflowPoint | null>>;
@@ -53,6 +54,7 @@ export function useCanvasSelection({
   suppressNodeClickRef,
   setSelectedNodeId,
   setSelectedEdgeId,
+  setSelectedNodeIds,
   setMenuOpen,
   setMenuAnchorNodeId,
   setMenuPosition,
@@ -77,6 +79,7 @@ export function useCanvasSelection({
 }: Args) {
   function clearWorkspaceSelection() {
     setSelectedNodeId(null);
+    setSelectedNodeIds(new Set());
     setSelectedEdgeId(null);
     setConnectionDraft(null);
     setConnectionPreview(null);
@@ -132,6 +135,7 @@ export function useCanvasSelection({
     }
     const node = workflow.nodes.find((item) => item.id === nodeId);
     setSelectedNodeId(nodeId);
+    setSelectedNodeIds(new Set([nodeId]));
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setEditingTextNodeId((current) => current && current !== nodeId ? null : current);
@@ -143,6 +147,7 @@ export function useCanvasSelection({
   function selectEdge(edgeId: WorkflowEdgeId) {
     setSelectedEdgeId(edgeId);
     setSelectedNodeId(null);
+    setSelectedNodeIds(new Set());
     setMenuOpen(false);
   }
 

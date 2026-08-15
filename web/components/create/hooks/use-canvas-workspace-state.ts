@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { WorkflowDocument, WorkflowEdgeId, WorkflowNodeId, WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument, WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
 import type { WorkspaceView } from "@/components/create/workspace-shell";
-import type { DirectorDeskState, DragDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
+import type { MarqueeDraft, MultiDragDraft, DirectorDeskState, DragDraft, PanDraft, ResizeDraft  } from "../canvas/canvas-types";
 
 export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorldbook: WorldbookDocument, initialBanner: string) {
   const [workflow, setWorkflow] = useState(seedWorkflow);
@@ -12,6 +12,9 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [menuAnchorNodeId, setMenuAnchorNodeId] = useState<WorkflowNodeId | null>(null);
   const [menuPosition, setMenuPosition] = useState<WorkflowPoint | null>(null);
   const [dragDraft, setDragDraft] = useState<DragDraft | null>(null);
+  const [multiDragDraft, setMultiDragDraft] = useState<MultiDragDraft | null>(null);
+  const [marqueeDraft, setMarqueeDraft] = useState<MarqueeDraft | null>(null);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<WorkflowNodeId>>(new Set());
   const [resizeDraft, setResizeDraft] = useState<ResizeDraft | null>(null);
   const [panDraft, setPanDraft] = useState<PanDraft | null>(null);
   const [banner, setBanner] = useState(initialBanner);
@@ -51,7 +54,7 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   return {
     workflow, setWorkflow, selectedNodeId, setSelectedNodeId, selectedEdgeId, setSelectedEdgeId,
     menuOpen, setMenuOpen, menuAnchorNodeId, setMenuAnchorNodeId, menuPosition, setMenuPosition,
-    dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, banner, setBanner,
+    dragDraft, setDragDraft, multiDragDraft, setMultiDragDraft, marqueeDraft, setMarqueeDraft, selectedNodeIds, setSelectedNodeIds, resizeDraft, setResizeDraft, panDraft, setPanDraft, banner, setBanner,
     directorDesk, setDirectorDesk, workspaceView, setWorkspaceView, leftOpen, setLeftOpen,
     agentOpen, setAgentOpen, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen,
     worldbook, setWorldbook, worldbookSelectedId, setWorldbookSelectedId, worldbookQuery, setWorldbookQuery,

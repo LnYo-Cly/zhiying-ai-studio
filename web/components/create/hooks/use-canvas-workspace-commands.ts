@@ -13,7 +13,7 @@ import type { CanvasWorkspaceRuntime } from "./use-canvas-workspace-runtime";
 import type { CanvasWorkspaceSetup } from "./use-canvas-workspace-setup";
 
 export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime: CanvasWorkspaceRuntime, agent: AgentWorkspace) {
-  const { workflow, worldbook, selectedNodeId, selectedEdgeId, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setQuickConnect, setContextMenu, setBanner, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setWorldbookSelectedId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, connectionDraft, connectionPreview, menuOpen, zoomMenuOpen, canvasPanel, richTextNodeId, editingTextNodeId, detailNodeId, composerNodeId, worldbookSelectedId } = setup;
+  const { workflow, worldbook, selectedNodeId, selectedEdgeId, selectedNodeIds, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setSelectedNodeIds, setConnectionDraft, setConnectionPreview, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setQuickConnect, setContextMenu, setBanner, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setWorldbookSelectedId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, connectionDraft, connectionPreview, menuOpen, zoomMenuOpen, canvasPanel, richTextNodeId, editingTextNodeId, detailNodeId, composerNodeId, worldbookSelectedId } = setup;
   const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
   const visibleNodes = getWorkflowVisibleNodes(workflow);
   const visibleEdges = getWorkflowVisibleEdges(workflow);
@@ -39,7 +39,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const workspaceActions = useWorkspaceActions({ workflow, visibleNodes, worldbook, assetLibrary: runtime.assetLibrary, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken: agent.setAgentFocusToken, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getCanvasCenterPoint: setup.getCanvasCenterPoint, toCanvasPoint: setup.toCanvasPoint, locateNode });
   const nodeMutations = useCanvasNodeMutations({ workflow, selectedNodeId, selectedNode, menuAnchorNodeId: setup.menuAnchorNodeId, menuPosition: setup.menuPosition, composerNodeId, detailNodeId, richTextNodeId, editingTextNodeId, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, findFallbackSelectedNodeId });
   const { duplicateNode, deleteNodeById } = nodeMutations;
-  const selection = useCanvasSelection({ workflow, selectedNodeId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setConnectionPreview, setQuickConnect, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, setContextMenu, getCanvasPoint: setup.toCanvasPoint, onClearCanvas: workspaceActions.clearCanvas, onDuplicateNode: duplicateNode, onDeleteNode: deleteNodeById, onOrganize: setup.organizeCanvas, onUndo: setup.undoCanvasOp, onRedo: setup.redoCanvasOp, readOnly: setup.launch.readOnly });
+  const selection = useCanvasSelection({ workflow, selectedNodeId, setSelectedNodeIds, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setConnectionPreview, setQuickConnect, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, setContextMenu, getCanvasPoint: setup.toCanvasPoint, onClearCanvas: workspaceActions.clearCanvas, onDuplicateNode: duplicateNode, onDeleteNode: deleteNodeById, onOrganize: setup.organizeCanvas, onUndo: setup.undoCanvasOp, onRedo: setup.redoCanvasOp, readOnly: setup.launch.readOnly });
   const { clearWorkspaceSelection, selectNode } = selection;
   const closeRichTextEdit = () => runtime.closeRichTextEdit(setup.richTextReturnMode);
   useCanvasKeyboard({ richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, setMoveToolActive: setup.setMoveToolActive, spacePressedRef: setup.spacePressedRef });
@@ -55,6 +55,19 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
       setup.pushCanvasSnapshot();
       setWorkflow((current) => removeWorkflowEdge(current, selectedEdge.id));
       setSelectedEdgeId(null); setSelectedNodeId(selectedEdge.source.nodeId); setConnectionDraft(null); setBanner(`已删除连线 ${selectedEdge.label}。`);
+      return true;
+    }
+    if (selectedNodeIds.size > 1) {
+      setup.pushCanvasSnapshot();
+      const ids = new Set(selectedNodeIds);
+      setWorkflow((current) => ({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.filter((node) => !ids.has(node.id)),
+        edges: current.edges.filter((edge) => !ids.has(edge.source.nodeId) && !ids.has(edge.target.nodeId)),
+      }));
+      setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null);
+      setBanner(`已删除 ${ids.size} 个节点。`);
       return true;
     }
     if (selectedNodeId && selectedNode && isRenderableNode(selectedNode)) { deleteNodeById(selectedNode.id); return true; }

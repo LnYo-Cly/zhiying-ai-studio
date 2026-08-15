@@ -81,6 +81,23 @@ export type ResizeDraft = {
   moved: boolean;
 };
 
+export type MarqueeDraft = {
+  startClientX: number;
+  startClientY: number;
+  currentClientX: number;
+  currentClientY: number;
+  base: WorkflowNodeId[];
+  additive: boolean;
+};
+
+export type MultiDragDraft = {
+  nodeIds: WorkflowNodeId[];
+  startClientX: number;
+  startClientY: number;
+  startBoxes: Array<{ id: WorkflowNodeId; x: number; y: number }>;
+  moved: boolean;
+};
+
 export type PanDraft = {
   startClientX: number;
   startClientY: number;
