@@ -192,7 +192,14 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
       if (!viewport || !viewport.contains(event.target as Node)) return;
       event.preventDefault();
       cancelCanvasAnimation();
-      zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY);
+      // Figma 惯例：Ctrl/Cmd+滚轮（含触控板捏合）缩放；裸滚轮平移视口，Shift 把纵向滚转横向
+      if (event.ctrlKey || event.metaKey) {
+        zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY);
+        return;
+      }
+      const dx = event.shiftKey ? -event.deltaY : -event.deltaX;
+      const dy = event.shiftKey ? 0 : -event.deltaY;
+      setCanvasPanPosition({ x: canvasPanRef.current.x + dx, y: canvasPanRef.current.y + dy });
     }
     window.addEventListener("wheel", handleWheel, { passive: false });
     return () => window.removeEventListener("wheel", handleWheel);
