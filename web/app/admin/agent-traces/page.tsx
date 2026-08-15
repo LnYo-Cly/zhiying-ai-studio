@@ -12,6 +12,7 @@ import {
   type AgentTraceSummary,
 } from "@/lib/zhiying/admin/agent-trace";
 import { Badge } from "@/components/ui/badge";
+import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -184,7 +185,7 @@ export default function AdminAgentTracesPage() {
         agent_trace_span 落库视图（ai4j TraceSpan，已脱敏）：筛选 → trace 列表 → 详情抽屉看 span 树与回放。
       </p>
       <div className="mt-3">
-        <SummaryRow summary={summary} />
+        {loading && !summary ? <div className="mb-4"><Shimmer className="h-4 w-72">加载中…</Shimmer></div> : <SummaryRow summary={summary} />}
         <DataTable
           columns={columns}
           data={data?.items ?? []}

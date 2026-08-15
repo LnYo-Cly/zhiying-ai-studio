@@ -50,6 +50,7 @@ export function sendMessage(
   sessionId: string,
   body: {
     text: string;
+    attachments?: import("./types").AgentSendAttachment[];
     clientRequestId?: string;
     selectedSkillIds?: string[];
     workspaceSnapshot?: Record<string, unknown>;

@@ -33,7 +33,7 @@ export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAg
     const content = (message.content ?? {}) as Record<string, unknown>;
     const parts = Array.isArray(content.parts) ? (content.parts as AgentMessage["parts"]) : undefined;
     const text = String(content.text || "") || textFromParts(parts);
-    return { id: message.id, role: message.role === "assistant" ? "assistant" : "user", text, parts: message.role === "assistant" ? parts : undefined } as AgentMessage;
+    return { id: message.id, role: message.role === "assistant" ? "assistant" : "user", text, parts: message.role === "assistant" ? parts : undefined, tokenInput: message.tokenInput ?? null } as AgentMessage;
   });
 }
 
@@ -120,13 +120,13 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setPendingAskUser(state.pendingAskUser);
   }
 
-  async function handleAgentSubmit(text: string) {
+  async function handleAgentSubmit(text: string, attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>) {
     setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now(), role: "user", text }]);
     setAgentBusy(true);
     setPendingAskUser(null);
     try {
       const sessionId = await ensureStudioSession();
-      const sent = await studioAgentApi.sendMessage(sessionId, { text, workspaceSnapshot: { title: workflow.title, prompt: workflow.prompt, nodeCount: workflow.nodes.length, edgeCount: workflow.edges.length, selectedNodeId, nodes: workflow.nodes.slice(0, 30).map((node) => ({ id: node.id, kind: node.kind, title: node.title, status: node.status })) } });
+      const sent = await studioAgentApi.sendMessage(sessionId, { text, attachments, workspaceSnapshot: { title: workflow.title, prompt: workflow.prompt, nodeCount: workflow.nodes.length, edgeCount: workflow.edges.length, selectedNodeId, nodes: workflow.nodes.slice(0, 30).map((node) => ({ id: node.id, kind: node.kind, title: node.title, status: node.status })) } });
       startRunStream(sent.run.id, sent.streamUrl);
     } catch (error) {
       setAgentBusy(false);
@@ -175,5 +175,27 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setAgentBusy(false);
     setBanner("已清空 Agent 对话。");
   }
+
+  // 刷新恢复：按工作区取最近会话，拉历史消息与最后的画布提议（此前刷新即空态，丢失对话上下文）。
+  useEffect(() => {
+    let cancelled = false;
+    const workspaceId = seedWorkflow.projectId || "local-canvas";
+    void studioAgentApi.listSessions(workspaceId).then(async (sessions) => {
+      if (cancelled || !sessions.length) return;
+      const target = initialSessionId && sessions.some((session) => session.id === initialSessionId) ? initialSessionId : sessions[0].id;
+      setStudioSessionId(target);
+      const remote = await studioAgentApi.listMessages(target);
+      if (cancelled) return;
+      setAgentMessages(messagesFromHistory(remote));
+      const last = [...remote].reverse().find((message) => message.role === "assistant");
+      if (last) {
+        const content = (last.content ?? {}) as Record<string, unknown>;
+        setAgentPreview(previewFromAssistantContent(content, String(content.text || "")));
+      }
+    }).catch(() => undefined);
+    return () => { cancelled = true; };
+    // 挂载恢复一次；seedWorkflow/initialSessionId 只作初值
+  }, []);
+
   return { agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser, agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit, handleAskUserAnswer, clearAgentConversation };
 }

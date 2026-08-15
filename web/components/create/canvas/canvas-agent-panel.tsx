@@ -20,6 +20,8 @@ type CanvasAgentPanelProps = {
   agentFocusToken: number;
   agentMentionItems: AgentMentionItem[];
   agentPresetMentions?: AgentMentionItem[];
+  attachableNode?: { id: string; label: string } | null;
+  selectedSessionId?: string | null;
   onExitFollow?: () => void;
   handleAgentSubmit: (text: string) => void;
   applyAgentPreview: () => void;
@@ -37,7 +39,7 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, onExitFollow, handleAgentSubmit, applyAgentPreview,
+  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, onExitFollow, handleAgentSubmit, applyAgentPreview,
   setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
   setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
@@ -47,7 +49,7 @@ export function CanvasAgentPanel({
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}
-        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
+        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
         onClear={clearAgentConversation} onUndo={undoAgentOperation} sessions={agentSessions}
         onSelectSession={async (sid: string) => {

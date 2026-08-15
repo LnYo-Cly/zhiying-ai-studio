@@ -22,6 +22,8 @@ export interface AgentMessage {
   text: string;
   /** 契约 §10.1 parts（assistant 消息）；user 消息只有 text。 */
   parts?: AgentMessagePart[];
+  /** assistant 消息每回合 token 用量（Context 用量环）。 */
+  tokenInput?: number | null;
 }
 
 export interface AgentOperation {

@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { CodeBlock, CodeBlockCopyButton } from "@/components/ai-elements/code-block";
 import { buildSpanRows, type AgentTraceSpan, type SpanTreeRow } from "@/lib/zhiying/admin/agent-trace";
 
 function JsonBlock({ label, value }: { label: string; value: unknown }) {
@@ -13,9 +14,14 @@ function JsonBlock({ label, value }: { label: string; value: unknown }) {
   return (
     <div>
       <div className="mb-0.5 text-[10px] font-bold text-muted-foreground">{label}</div>
-      <pre className="max-h-48 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[11px]">
-        {JSON.stringify(value, null, 2)}
-      </pre>
+      <CodeBlock
+        code={JSON.stringify(value, null, 2)}
+        language="json"
+        className="max-h-48 overflow-auto rounded-md border border-border"
+        showLineNumbers={false}
+      >
+        <CodeBlockCopyButton size="icon-sm" variant="ghost" />
+      </CodeBlock>
     </div>
   );
 }

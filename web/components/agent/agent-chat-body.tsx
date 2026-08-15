@@ -18,8 +18,8 @@ import { AgentMessageParts } from "./agent-message-parts";
 import { AgentPreviewTask } from "./agent-preview-task";
 import { agentSuggestions, type AgentLiveRun, type AgentSessionItem } from "./agent-panel-types";
 
-export function AgentHistory({ sessions, onSelectSession }: { sessions: AgentSessionItem[]; onSelectSession?: (sessionId: string) => void }) {
-  return <div className="min-h-0 flex-1 overflow-y-auto">{sessions.length === 0 ? <Empty className="py-8"><EmptyHeader><EmptyMedia variant="icon"><Sparkles /></EmptyMedia><EmptyTitle>暂无历史会话</EmptyTitle></EmptyHeader></Empty> : sessions.map((session) => <button key={session.id} className="flex w-full flex-col gap-0.5 border-b border-[#2a2c30] px-3 py-2.5 text-left transition hover:bg-[#25272b]" onClick={() => onSelectSession?.(session.id)}><span className="truncate text-xs font-bold text-[#d9dadd]">{session.title}</span><span className="text-[10px] text-[#6b7079]">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span></button>)}</div>;
+export function AgentHistory({ sessions, selectedId, onSelectSession }: { sessions: AgentSessionItem[]; selectedId?: string | null; onSelectSession?: (sessionId: string) => void }) {
+  return <div className="min-h-0 flex-1 overflow-y-auto">{sessions.length === 0 ? <Empty className="py-8"><EmptyHeader><EmptyMedia variant="icon"><Sparkles /></EmptyMedia><EmptyTitle>暂无历史会话</EmptyTitle></EmptyHeader></Empty> : sessions.map((session) => <button key={session.id} aria-current={session.id === selectedId ? "true" : undefined} className={`flex w-full flex-col gap-0.5 border-b border-[#2a2c30] px-3 py-2.5 text-left transition hover:bg-[#25272b] ${session.id === selectedId ? "bg-[#25272b]" : ""}`} onClick={() => onSelectSession?.(session.id)}><span className="truncate text-xs font-bold text-[#d9dadd]">{session.title}</span><span className="text-[10px] text-[#6b7079]">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span></button>)}</div>;
 }
 
 export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onApply, onCancel }: {

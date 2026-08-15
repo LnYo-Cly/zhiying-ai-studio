@@ -93,7 +93,7 @@ class StudioAgentTurnRunner {
                             session.getProviderId(),
                             session.getModelId(),
                             session.getProtocol(),
-                            request.text(),
+                            withAttachmentContext(request),
                             request.workspaceSnapshot(),
                             runtimeSkillNames
                     ),
@@ -146,7 +146,11 @@ class StudioAgentTurnRunner {
                 }
             }
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
-            bus.publish(run.getId(), "assistant.message", Map.of("messageId", assistant.getId(), "text", text));
+            bus.publish(run.getId(), "assistant.message", Map.of(
+                    "messageId", assistant.getId(),
+                    "text", text,
+                    "tokenInput", agentResult.inputTokens() == null ? 0 : agentResult.inputTokens(),
+                    "tokenOutput", agentResult.outputTokens() == null ? 0 : agentResult.outputTokens()));
             bus.publish(run.getId(), "run.succeeded", Map.of());
         } catch (AgentRuntimePort.AgentUserInputRequiredException askEx) {
             handleAskUser(session, run, askEx);
@@ -250,8 +254,35 @@ class StudioAgentTurnRunner {
         bus.publish(run.getId(), "run.failed", Map.of("code", code, "message", message));
     }
 
-    private Map<String, Object> assistantContent(AgentSessionEntity session, String ai4jSessionId,
-                                                 AgentRuntimePort.AgentResult agentResult, String text) {
+    /**
+     * 附件（契约 §2.4 attachments：node/asset）转成 agent 可读的引用前缀：
+     * 节点从 workspaceSnapshot 取标题；资产仅带 id（资产名不在快照内）。
+     */
+    private String withAttachmentContext(SendMessageRequestDTO request) {
+        if (request.attachments() == null || request.attachments().isEmpty()) return request.text();
+        Map<String, String> nodeTitles = new HashMap<>();
+        Object nodes = request.workspaceSnapshot() == null ? null : request.workspaceSnapshot().get("nodes");
+        if (nodes instanceof List<?> list) {
+            for (Object item : list) {
+                if (item instanceof Map<?, ?> node && node.get("id") != null && node.get("title") != null) {
+                    nodeTitles.put(String.valueOf(node.get("id")), String.valueOf(node.get("title")));
+                }
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        for (SendMessageRequestDTO.Attachment attachment : request.attachments()) {
+            if (sb.isEmpty()) sb.append("\n\n[用户引用]\n");
+            if ("node".equals(attachment.kind()) && attachment.nodeId() != null) {
+                sb.append("- 画布节点「").append(nodeTitles.getOrDefault(attachment.nodeId(), attachment.nodeId()))
+                        .append("」(id=").append(attachment.nodeId()).append(")\n");
+            } else if ("asset".equals(attachment.kind()) && attachment.assetId() != null) {
+                sb.append("- 资产 id=").append(attachment.assetId()).append("\n");
+            }
+        }
+        return sb.isEmpty() ? request.text() : request.text() + sb;
+    }
+
+    private Map<String, Object> assistantContent(AgentSessionEntity session, String ai4jSessionId,                                                 AgentRuntimePort.AgentResult agentResult, String text) {
         Map<String, Object> assistantContent = new HashMap<>();
         assistantContent.put("text", text);
         assistantContent.put("live", true);

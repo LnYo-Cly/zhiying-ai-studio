@@ -88,8 +88,14 @@ export type AgentMessage = {
   sessionId: string;
   role: "user" | "assistant" | "tool" | "system" | "ask_user";
   content: Record<string, unknown>;
+  /** v1.1：assistant 消息每回合 token 用量（Context 用量环数据源）。 */
+  tokenInput?: number | null;
+  tokenOutput?: number | null;
   createdAt: string;
 };
+
+/** 契约 §2.4 sendMessage.attachments：结构化上下文引用。 */
+export type AgentSendAttachment = { kind: "asset" | "node"; assetId?: string; nodeId?: string };
 
 /** 契约 §10.1 parts 词表（AI Elements message 渲染词表，零胶水）。 */
 export type AgentMessagePart =

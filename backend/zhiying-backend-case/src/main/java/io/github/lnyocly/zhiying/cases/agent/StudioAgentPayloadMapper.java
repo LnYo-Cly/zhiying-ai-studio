@@ -37,7 +37,8 @@ final class StudioAgentPayloadMapper {
 
     AgentMessageResponseDTO toMessage(AgentMessageEntity entity) {
         return new AgentMessageResponseDTO(entity.getId(), entity.getSessionId(), entity.getRole(),
-                readJson(entity.getContentJson()), readParts(entity.getPartsJson()), entity.getCreatedAt());
+                readJson(entity.getContentJson()), readParts(entity.getPartsJson()),
+                entity.getTokenInput(), entity.getTokenOutput(), entity.getCreatedAt());
     }
 
     private List<Map<String, Object>> readParts(String raw) {
