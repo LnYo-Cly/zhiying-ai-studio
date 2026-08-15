@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
-import type { DragDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
+import type { DragDraft, MarqueeDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
 import { useCanvasGestures } from "./use-canvas-gestures";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -107,12 +107,12 @@ test("marquee draft tracks pointer and reports live hit on release-safe path", (
   const onMarqueeHit = vi.fn();
 
   function Harness() {
-    const [draft, setDraft] = useState({
+    const [draft, setDraft] = useState<MarqueeDraft | null>({
       startClientX: 100,
       startClientY: 100,
       currentClientX: 100,
       currentClientY: 100,
-      base: [] as string[],
+      base: [],
       additive: false,
     });
     useCanvasGestures({
