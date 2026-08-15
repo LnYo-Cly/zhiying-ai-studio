@@ -313,6 +313,10 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
                 .toolExecutor(new HostStudioToolExecutor(objectMapper))
+                // 不设 codeExecutor 时 ai4j 默认建 GraalVM polyglot 执行器，classpath 缺
+                // org.graalvm.polyglot 会 NoClassDefFoundError 杀死 agent 线程；产品也不开
+                // LLM 跑代码，这里显式注入禁用实现。
+                .codeExecutor(request -> { throw new UnsupportedOperationException("code execution disabled"); })
                 .memorySupplier(InMemoryAgentMemory::new)
                 .sessionStore(sessionStore)
                 .maxOutputTokens(1024)

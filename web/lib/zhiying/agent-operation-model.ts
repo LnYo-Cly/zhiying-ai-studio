@@ -90,7 +90,12 @@ export function previewFromBackendWorkspaceOps(
     for (const raw of ops) {
       if (!raw || typeof raw !== "object") continue;
       const op = raw as Record<string, unknown>;
-      const kindRaw = String(op.kind || "");
+      // 模型侧 kind 用词不固定（工具 schema 未枚举；实测出现过 add/delete/update 短形），
+      // 归一到画布 op 词表后再分派。
+      const kindRaw = String(op.kind || "").toLowerCase()
+        .replace(/^add(-node)?$/, "add-node")
+        .replace(/^(delete|remove)(-node)?$/, "delete-node")
+        .replace(/^(update|modify)(-node)?$/, "update-node");
       const id = `be_op_${batch.previewId || Date.now()}_${operations.length}`;
       if (kindRaw === "add-node") {
         const nodeKind = resolveBackendNodeKind(op, batch.summary);

@@ -98,8 +98,19 @@ class StudioAgentTurnRunner {
                             runtimeSkillNames
                     ),
                     event -> {
-                        bus.publish(run.getId(), event.type(), event.payload());
-                        collector.accept(event);
+                        // delta 文本净化兜底（见 AgentDeltaText）：infrastructure 桥已做一层，
+                        // 这里保证任何一层缺位时块 JSON 不泄漏到前端。
+                        AgentRuntimePort.AgentStreamEvent effective = event;
+                        if ("assistant.delta".equals(event.type())
+                                && event.payload().get("text") instanceof String raw) {
+                            String clean = AgentDeltaText.extract(raw);
+                            if (clean != null && !clean.equals(raw)) {
+                                effective = new AgentRuntimePort.AgentStreamEvent("assistant.delta",
+                                        Map.of("text", clean));
+                            }
+                        }
+                        bus.publish(run.getId(), effective.type(), effective.payload());
+                        collector.accept(effective);
                     });
             String text = payloads.normalizeAssistantText(agentResult.outputText());
             Map<String, Object> assistantContent = assistantContent(session, ai4jSessionId, agentResult, text);
@@ -121,6 +132,19 @@ class StudioAgentTurnRunner {
             run.setFinishedAt(Instant.now());
             runs.finish(run);
 
+            // 宿主提议在落库后、终态前作为独立事件补发（契约 §3 workspace.ops.preview）：
+            // 桥只发通用 tool.finished，前端的应用卡由这些事件驱动。
+            if (assistantContent.get("workspaceOpsPreviews") instanceof List<?> previewBatches) {
+                for (Object batch : previewBatches) {
+                    if (batch instanceof Map<?, ?> preview) {
+                        Map<String, Object> payload = new HashMap<>();
+                        payload.put("previewId", preview.get("previewId"));
+                        payload.put("summary", preview.get("summary"));
+                        payload.put("ops", preview.get("ops"));
+                        bus.publish(run.getId(), "workspace.ops.preview", payload);
+                    }
+                }
+            }
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
             bus.publish(run.getId(), "assistant.message", Map.of("messageId", assistant.getId(), "text", text));
             bus.publish(run.getId(), "run.succeeded", Map.of());

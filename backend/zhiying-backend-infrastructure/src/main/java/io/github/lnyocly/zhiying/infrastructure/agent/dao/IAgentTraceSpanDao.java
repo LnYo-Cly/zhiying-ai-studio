@@ -40,8 +40,8 @@ public interface IAgentTraceSpanDao {
             <if test="runId != null and runId != ''">and t.run_id = #{runId}</if>
             <if test="status != null and status != ''">and t.status = #{status}</if>
             <if test="errorOnly">and (t.status = 'ERROR' or t.error is not null)</if>
-            <if test="from != null">and t.start_ms &gt;= #{fromMs}</if>
-            <if test="to != null">and t.start_ms &lt;= #{toMs}</if>
+            <if test="fromMs != null">and t.start_ms &gt;= #{fromMs}</if>
+            <if test="toMs != null">and t.start_ms &lt;= #{toMs}</if>
             order by t.start_ms desc
             limit #{limit} offset #{offset}
             </script>
@@ -61,8 +61,8 @@ public interface IAgentTraceSpanDao {
             <if test="runId != null and runId != ''">and t.run_id = #{runId}</if>
             <if test="status != null and status != ''">and t.status = #{status}</if>
             <if test="errorOnly">and (t.status = 'ERROR' or t.error is not null)</if>
-            <if test="from != null">and t.start_ms &gt;= #{fromMs}</if>
-            <if test="to != null">and t.start_ms &lt;= #{toMs}</if>
+            <if test="fromMs != null">and t.start_ms &gt;= #{fromMs}</if>
+            <if test="toMs != null">and t.start_ms &lt;= #{toMs}</if>
             </script>
             """)
     long countRoots(@Param("userId") String userId, @Param("sessionId") String sessionId,
@@ -92,7 +92,7 @@ public interface IAgentTraceSpanDao {
                    max(metrics ->> 'currency') as "currency"
             from agent_trace_span
             where parent_span_id is null
-              and start_ms &gt;= #{fromMs} and start_ms &lt;= #{toMs}
+              and start_ms >= #{fromMs} and start_ms <= #{toMs}
             """)
     Map<String, Object> summarizeRoots(@Param("fromMs") long fromMs, @Param("toMs") long toMs);
 }

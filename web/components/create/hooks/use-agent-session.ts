@@ -70,7 +70,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setLiveRun({ runId, state: initialRunStreamState });
     setAgentBusy(true);
     streamRef.current = subscribeRunEvents({
-      url: streamUrl,
+      // streamUrl 是后端相对路径（/api/v1/...），须经 Next 的 /api/backend 代理转发（与 REST api() 同源）。
+      url: streamUrl.startsWith("/api/") ? `/api/backend${streamUrl}` : streamUrl,
       getToken: async () => {
         const token = getAccessToken();
         if (token) return token;

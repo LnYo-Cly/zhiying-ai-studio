@@ -9,6 +9,7 @@ import io.github.lnyocly.ai4j.agent.tool.AgentToolResult;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -34,7 +35,13 @@ final class Ai4jAgentEventBridge {
         if (event == null || event.getType() == null) return null;
         return switch (event.getType()) {
             case MODEL_REASONING -> text("reasoning.delta", event.getMessage());
-            case MODEL_RESPONSE -> event.getMessage() == null ? null : text("assistant.delta", event.getMessage());
+            case MODEL_RESPONSE -> {
+                // MODEL_RESPONSE 的 message 可能是纯文本，也可能是内容块 JSON（实测 MiniMax
+                // 工具回合吐 [{"type":"input_text","text":...}]，甚至双层嵌套）——直接透传会把
+                // 工具参数泄漏成正文。这里递归提取 "text" 字段的字符串值；提不到再回退原文。
+                String extracted = extractText(event.getMessage());
+                yield extracted == null ? null : text("assistant.delta", extracted);
+            }
             case TOOL_CALL -> toolStarted(event);
             case TOOL_RESULT -> toolFinished(event);
             case TEAM_TASK_CREATED -> taskUpdated(event, "created");
@@ -48,6 +55,48 @@ final class Ai4jAgentEventBridge {
     private static AgentRuntimePort.AgentStreamEvent text(String type, String message) {
         if (message == null || message.isEmpty()) return null;
         return new AgentRuntimePort.AgentStreamEvent(type, Map.of("text", message));
+    }
+
+    /** 内容块 JSON（可嵌套）→ 依序拼接 "text" 字符串值；非 JSON 原样返回，提取不到返回 null。 */
+    private static String extractText(String message) {
+        if (message == null || message.isBlank()) return null;
+        Object parsed;
+        try {
+            parsed = JSON.readValue(message, Object.class);
+        } catch (Exception trailingJunk) {
+            // 实测 ai4j/模型会在 JSON 后追加内容标记（如 " [blocked]"）导致整串非法；
+            // 只读第一个完整 JSON 值、忽略尾部垃圾。
+            try (com.fasterxml.jackson.core.JsonParser parser = JSON.getFactory().createParser(message)) {
+                parser.nextToken();
+                parsed = JSON.readTree(parser);
+            } catch (Exception notJson) {
+                return message.trim().isEmpty() ? null : message;
+            }
+        }
+        StringBuilder sb = new StringBuilder();
+        collectText(parsed, sb);
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void collectText(Object node, StringBuilder sb) {
+        if (node instanceof String value) {
+            String trimmed = value.trim();
+            if (trimmed.isEmpty()) return;
+            if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+                try {
+                    collectText(JSON.readValue(trimmed, Object.class), sb); // 双层嵌套的块字符串
+                    return;
+                } catch (Exception plain) { /* 普通文本恰以括号开头，按文本处理 */ }
+            }
+            if (!sb.isEmpty()) sb.append("\n");
+            sb.append(value);
+        } else if (node instanceof List<?> list) {
+            for (Object item : list) collectText(item, sb);
+        } else if (node instanceof Map<?, ?> map) {
+            Object text = map.get("text");
+            if (text instanceof String) collectText(text, sb);
+        }
     }
 
     private static AgentRuntimePort.AgentStreamEvent toolStarted(AgentEvent event) {
