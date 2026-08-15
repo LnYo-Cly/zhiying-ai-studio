@@ -56,3 +56,18 @@ export function projectMiniMap({ nodes, pan, zoom, viewportWidth, viewportHeight
     maskPath: `M ${worldLeft} ${worldTop} L ${worldRight} ${worldTop} L ${worldRight} ${worldBottom} L ${worldLeft} ${worldBottom} Z M ${viewportLeft} ${viewportTop} L ${viewportRight} ${viewportTop} L ${viewportRight} ${viewportBottom} L ${viewportLeft} ${viewportBottom} Z`,
   };
 }
+
+// 框选矩形（viewport 局部坐标）；未过拖动阈值或无草稿时为 null。
+export function marqueeRectFor(viewportRef: { current: HTMLDivElement | null }, draft: { startClientX: number; startClientY: number; currentClientX: number; currentClientY: number } | null) {
+  if (!draft) return null;
+  const viewport = viewportRef.current;
+  if (!viewport) return null;
+  if (Math.abs(draft.currentClientX - draft.startClientX) < 3 && Math.abs(draft.currentClientY - draft.startClientY) < 3) return null;
+  const rect = viewport.getBoundingClientRect();
+  return {
+    left: Math.min(draft.startClientX, draft.currentClientX) - rect.left,
+    top: Math.min(draft.startClientY, draft.currentClientY) - rect.top,
+    width: Math.abs(draft.currentClientX - draft.startClientX),
+    height: Math.abs(draft.currentClientY - draft.startClientY),
+  };
+}

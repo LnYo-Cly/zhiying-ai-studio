@@ -12,9 +12,11 @@ import { DirectorDeskHost } from "./director-desk-host";
 import { WorkflowSidebar } from "./workflow-sidebar";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
+import { FollowPill } from "./follow-pill";
 import { StoryboardView } from "./storyboard-view";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
+import { marqueeRectFor } from "./canvas-viewport-utils";
 
 type Props = Record<string, any>;
 
@@ -26,7 +28,8 @@ export function CanvasWorkspaceView(props: Props) {
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind,
     createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
-    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems,
+    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions,
+    followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
     handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, clearAgentConversation,
     undoAgentOperation, agentSessions, setStudioSessionId, setAgentMessages, modelCatalog, currentModel,
     handleSwitchModel, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
@@ -40,7 +43,7 @@ export function CanvasWorkspaceView(props: Props) {
     handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference,
-    insertNode, setQuickConnect, setConnectionDraft,
+    insertNode, duplicateNode, setQuickConnect, setConnectionDraft,
     setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap,
     zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
@@ -85,7 +88,7 @@ export function CanvasWorkspaceView(props: Props) {
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId) => { if (workspaceView === "storyboard") { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); } else { locateNode(nodeId); } }} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-            agentTargetTitle, agentFocusToken, agentMentionItems, handleAgentSubmit, applyAgentPreview,
+            agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, handleAgentSubmit, applyAgentPreview,
             setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
             setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
           }} />}
@@ -123,6 +126,12 @@ export function CanvasWorkspaceView(props: Props) {
                  menuPosition={menuPosition}
                  quickConnect={quickConnect}
                  quickConnectOptions={quickConnectOptions}
+                 groups={workflow.groups ?? []}
+                 multiSelectNodes={visibleNodes.filter((node: { id: string }) => selectedNodeIds?.has(node.id as never))}
+                 onArrangeSelection={() => arrangeSelectedNodes([...selectedNodeIds])}
+                 onDuplicateSelection={() => [...selectedNodeIds].forEach((nodeId: string) => duplicateNode(nodeId))}
+                 onGroupSelection={() => groupSelectedNodes([...selectedNodeIds])}
+                 onAddSelectionToChat={() => sendSelectionToChat([...selectedNodeIds])}
                  onBackgroundClick={handleBackgroundClick}
                  onDoubleClick={handleCanvasDoubleClick}
                  onContextMenu={handleCanvasContextMenu}
@@ -267,6 +276,8 @@ export function CanvasWorkspaceView(props: Props) {
         />
       </section>
 
+      {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
+
       {persistenceState === "conflict" ? (
         <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-amber-300/35 bg-[#25211a]/95 px-3 py-2 text-xs text-amber-100 shadow-[0_10px_28px_rgba(0,0,0,0.32)] backdrop-blur-xl" role="alert">
           <span className="font-semibold">保存冲突</span>
@@ -289,20 +300,4 @@ export function CanvasWorkspaceView(props: Props) {
       ) : null}
     </main>
   );
-}
-
-
-// 框选矩形（viewport 局部坐标）；未过拖动阈值或无草稿时为 null。
-function marqueeRectFor(viewportRef: { current: HTMLDivElement | null }, draft: { startClientX: number; startClientY: number; currentClientX: number; currentClientY: number } | null) {
-  if (!draft) return null;
-  const viewport = viewportRef.current;
-  if (!viewport) return null;
-  if (Math.abs(draft.currentClientX - draft.startClientX) < 3 && Math.abs(draft.currentClientY - draft.startClientY) < 3) return null;
-  const rect = viewport.getBoundingClientRect();
-  return {
-    left: Math.min(draft.startClientX, draft.currentClientX) - rect.left,
-    top: Math.min(draft.startClientY, draft.currentClientY) - rect.top,
-    width: Math.abs(draft.currentClientX - draft.startClientX),
-    height: Math.abs(draft.currentClientY - draft.startClientY),
-  };
 }

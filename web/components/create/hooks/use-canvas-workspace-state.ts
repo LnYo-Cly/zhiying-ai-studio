@@ -42,6 +42,10 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [editingTextNodeId, setEditingTextNodeId] = useState<WorkflowNodeId | null>(null);
   const [richTextReturnMode, setRichTextReturnMode] = useState<"inline" | "preview" | null>(null);
   const [composerNodeId, setComposerNodeId] = useState<WorkflowNodeId | null>(null);
+  // Agent 跟随（LibTV §11.22.4）：双击媒体节点进入；mention 绑定该节点并跟踪单选；ESC 退出。
+  const [followNodeId, setFollowNodeId] = useState<WorkflowNodeId | null>(null);
+  // 「添加到Chat」一次性注入的多选 mention（跟随态为空时生效）。
+  const [agentPresetMentionIds, setAgentPresetMentionIds] = useState<WorkflowNodeId[]>([]);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
   useEffect(() => {
     try {
@@ -62,7 +66,7 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
     gridSnap, setGridSnap, canvasMiniMapOpen, setCanvasMiniMapOpen, zoomMenuOpen, setZoomMenuOpen,
     canvasPanel, setCanvasPanel, detailNodeId, setDetailNodeId, richTextNodeId, setRichTextNodeId,
     editingTextNodeId, setEditingTextNodeId, richTextReturnMode, setRichTextReturnMode,
-    composerNodeId, setComposerNodeId, contextMenu, setContextMenu,
+    composerNodeId, setComposerNodeId, followNodeId, setFollowNodeId, agentPresetMentionIds, setAgentPresetMentionIds, contextMenu, setContextMenu,
   };
 }
 

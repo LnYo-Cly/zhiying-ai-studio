@@ -1,0 +1,87 @@
+"use client";
+
+import { Copy, Link2, MessageSquarePlus, Rows3 } from "lucide-react";
+import type { NodeGroup, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+
+// 多选态三件套（LibTV §11.22.5）：选区包络虚线框 + 选区上方居中操作栏 + 分组底板。
+// 全部渲染在画布世界层；操作栏用 scale(1/zoom) 反缩放保持屏幕可读，
+// translate(-50%,-100%) 的百分比对未缩放盒解析、再以 center bottom 为原点缩放，
+// 任意 zoom 下中心线与底边都精确贴住锚点（与 ComposerAnchor 同族做法）。
+
+export function selectionBounds(nodes: WorkflowNode[], padding: number) {
+  const left = Math.min(...nodes.map((node) => node.box.x)) - padding;
+  const top = Math.min(...nodes.map((node) => node.box.y)) - padding;
+  const right = Math.max(...nodes.map((node) => node.box.x + node.box.width)) + padding;
+  const bottom = Math.max(...nodes.map((node) => node.box.y + node.box.height)) + padding;
+  return { left, top, width: right - left, height: bottom - top, centerX: (left + right) / 2 };
+}
+
+export function MultiSelectLayer({ nodes, zoom, onArrange, onDuplicate, onGroup, onAddToChat }: {
+  nodes: WorkflowNode[];
+  zoom: number;
+  onArrange: () => void;
+  onDuplicate: () => void;
+  onGroup: () => void;
+  onAddToChat: () => void;
+}) {
+  if (nodes.length < 2) return null;
+  const bounds = selectionBounds(nodes, 12);
+  const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+  return (
+    <>
+      <div aria-hidden="true" className="pointer-events-none absolute rounded-lg border border-dashed border-[#a8a8a8] bg-white/[0.06]" style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }} data-multi-select-rect />
+      <div className="absolute" style={{ left: bounds.centerX, top: bounds.top - 12 / zoom, width: 0, height: 0 }} data-multi-select-anchor>
+        <div
+          className="absolute left-0 top-0 flex w-max max-w-none flex-nowrap items-center gap-2 whitespace-nowrap rounded-xl border border-[#363636] bg-[#262626]/95 p-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)] backdrop-blur-md"
+          style={{ transform: `translate(-50%, -100%) scale(${1 / zoom})`, transformOrigin: "center bottom" }}
+          role="toolbar"
+          aria-label="多选操作"
+          data-multi-select-toolbar
+          onPointerDown={stop}
+          onClick={stop}
+          onDoubleClick={stop}
+        >
+          <ToolbarIconButton label="排列选中节点" onClick={onArrange}><Rows3 className="size-3.5" /></ToolbarIconButton>
+          <ToolbarTextButton onClick={onDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<ToolbarTextButton />}>
+              <Link2 className="size-3.5" />打组
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" className="min-w-[148px]">
+              <DropdownMenuItem onClick={onGroup}>打组</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <ToolbarTextButton onClick={onAddToChat}><MessageSquarePlus className="size-3.5" />添加到Chat</ToolbarTextButton>
+        </div>
+      </div>
+    </>
+  );
+}
+
+// 分组底板（§11.8 预设分组样式）：成员包围盒 + 10px 内衬，白 10% 圆角 20px + 组名。
+export function GroupLayer({ groups, nodesById }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode> }) {
+  if (!groups.length) return null;
+  return (
+    <>
+      {groups.map((group) => {
+        const members = group.nodeIds.map((id) => nodesById.get(id)).filter((node): node is WorkflowNode => Boolean(node));
+        if (members.length < 1) return null;
+        const bounds = selectionBounds(members, 10);
+        return <div key={group.id} aria-hidden="true" className="pointer-events-none absolute rounded-[20px] border border-white/10 bg-white/[0.1]" style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }} data-node-group={group.id}>
+          <span className="absolute -top-0.5 left-3 -translate-y-full whitespace-nowrap text-xs text-[#919191]">{group.title}</span>
+        </div>;
+      })}
+    </>
+  );
+}
+
+const toolbarButtonClass = "flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] text-[#f7f7f7] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]";
+
+function ToolbarTextButton({ className = "", children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" className={`${toolbarButtonClass} ${className}`} {...rest}>{children}</button>;
+}
+
+function ToolbarIconButton({ label, children, ...rest }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" aria-label={label} title={label} className={`grid size-8 place-items-center ${toolbarButtonClass.replace("text-[#f7f7f7]", "text-[#919191]")}`} {...rest}>{children}</button>;
+}

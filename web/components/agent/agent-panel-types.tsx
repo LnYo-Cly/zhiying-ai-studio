@@ -64,6 +64,8 @@ export type AgentPanelProps = {
   contextTitle?: string | null;
   focusToken?: number;
   mentionItems?: AgentMentionItem[];
+  /** 外部注入的预置 mention（跟随节点 / 多选添加到Chat）；数组引用变化时合并进当前 chips。 */
+  presetMentions?: AgentMentionItem[];
   sessions?: AgentSessionItem[];
   onSelectSession?: (sessionId: string) => void;
   models?: ModelCatalogItem[];

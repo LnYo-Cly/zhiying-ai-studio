@@ -9,12 +9,20 @@ import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, preview, canUndo, onSubmit, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], sessions, onSelectSession, models = [], currentModel, onSwitchModel,
+  messages, preview, canUndo, onSubmit, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState("");
   const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
+  // 外部注入的预置 mention（跟随节点 / 添加到Chat 的多选）：变化时合并去重。
+  useEffect(() => {
+    if (!presetMentions || !presetMentions.length) return;
+    setMentions((current) => {
+      const ids = new Set(current.map((mention) => mention.id));
+      return [...current, ...presetMentions.filter((mention) => !ids.has(mention.id))];
+    });
+  }, [presetMentions]);
   const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
   const mentionSuggestions = useMemo(() => {
     const query = mentionQuery?.toLowerCase() ?? "";

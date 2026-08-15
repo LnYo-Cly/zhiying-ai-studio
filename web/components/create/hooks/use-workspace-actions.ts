@@ -32,6 +32,8 @@ type Args = {
   setMobileLeftOpen: (value: boolean) => void;
   setMobileAgentOpen: (value: boolean) => void;
   setAgentFocusToken: Dispatch<SetStateAction<number>>;
+  setFollowNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setAgentPresetMentionIds: Dispatch<SetStateAction<WorkflowNodeId[]>>;
   setBanner: (value: string) => void;
   pushCanvasSnapshot: () => void;
   getCanvasCenterPoint: () => WorkflowPoint;
@@ -43,7 +45,8 @@ export function useWorkspaceActions({
   workflow, visibleNodes, worldbook, assetLibrary,
   setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft,
   setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen,
-  setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken, setBanner, pushCanvasSnapshot,
+  setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken, setFollowNodeId, setAgentPresetMentionIds,
+  setBanner, pushCanvasSnapshot,
   getCanvasCenterPoint, toCanvasPoint, locateNode,
 }: Args) {
   function selectWorldbookEntry(id: string) {
@@ -132,11 +135,26 @@ export function useWorkspaceActions({
     const node = workflow.nodes.find((item) => item.id === nodeId);
     if (!node || !isRenderableNode(node)) return;
     if (locate) locateNode(nodeId); else { setSelectedNodeId(nodeId); setSelectedEdgeId(null); }
+    // 跟随模式（§11.22.4）：mention 绑定该节点并跟踪后续单选；pill 常驻直到 ESC/取消。
+    setAgentPresetMentionIds([]);
+    setFollowNodeId(nodeId);
     setAgentOpen(true);
     if (window.matchMedia("(max-width: 1023px)").matches) { setMobileLeftOpen(false); setMobileAgentOpen(true); }
     setAgentFocusToken((current) => current + 1);
-    setBanner(`已将 ${node.title} 设为 Agent 当前对象。`);
+    setBanner(`已跟随 ${node.title}，Agent 输入已引用该节点。`);
   }
 
-  return { selectWorldbookEntry, createWorldbookEntry, updateWorldbookEntry, deleteWorldbookEntry, handleDirectorRouteChange, updateProjectTitle, clearCanvas, exportWorkflow, createNodeFromAsset, handleCanvasDrop, focusAgentOnNode };
+  // 多选操作栏「添加到Chat」（§11.22.5）：把选中节点一次性注入 Agent mention，不进入跟随态。
+  function sendSelectionToChat(nodeIds: WorkflowNodeId[]) {
+    const members = nodeIds.filter((id) => { const node = workflow.nodes.find((item) => item.id === id); return node ? isRenderableNode(node) : false; });
+    if (!members.length) return;
+    setFollowNodeId(null);
+    setAgentPresetMentionIds(members);
+    setAgentOpen(true);
+    if (window.matchMedia("(max-width: 1023px)").matches) { setMobileLeftOpen(false); setMobileAgentOpen(true); }
+    setAgentFocusToken((current) => current + 1);
+    setBanner(`已把 ${members.length} 个节点添加到 Chat。`);
+  }
+
+  return { selectWorldbookEntry, createWorldbookEntry, updateWorldbookEntry, deleteWorldbookEntry, handleDirectorRouteChange, updateProjectTitle, clearCanvas, exportWorkflow, createNodeFromAsset, handleCanvasDrop, focusAgentOnNode, sendSelectionToChat };
 }
