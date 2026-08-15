@@ -73,8 +73,10 @@ export function CanvasHeader({
   };
 
   return (
-    <header className="dark relative z-[80] h-[72px] shrink-0 border-b border-[#292b2f] bg-[#141414]/96 text-[#f2f2f3] shadow-[0_8px_26px_rgba(0,0,0,0.18)] backdrop-blur-xl">
-      <div className="flex h-full items-center justify-between gap-3 px-4">
+    // 浮动岛屿：底座 pointer-events-none 让画布手势穿透，仅实体岛接收点击；
+    // 岛屿定位不吃魔法数（inset 常量即视觉边距），配色沿用画布既有 token 色系。
+    <header className="dark pointer-events-none absolute inset-x-3 top-3 z-[80]">
+      <div className="pointer-events-auto flex h-14 items-center justify-between gap-3 rounded-2xl border border-[#292b2f] bg-[#141414]/90 px-3 text-[#f2f2f3] shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
           <StudioBrand compact />
           <div className="relative flex h-11 min-w-0 items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] shadow-[0_4px_14px_rgba(0,0,0,0.18)]">
@@ -144,7 +146,7 @@ export function CanvasHeader({
           </DropdownMenu>
         </div>
       </div>
-      {notice ? <div className="pointer-events-none absolute left-1/2 top-[calc(100%+10px)] -translate-x-1/2 rounded-lg border border-[#34363b] bg-[#202124]/95 px-3 py-1.5 text-[11px] font-semibold text-[#d6d8dc] shadow-lg" role="status">{notice}</div> : null}
+      {notice ? <div className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 rounded-lg border border-[#34363b] bg-[#202124]/95 px-3 py-1.5 text-[11px] font-semibold text-[#d6d8dc] shadow-lg" role="status">{notice}</div> : null}
     </header>
   );
 }
