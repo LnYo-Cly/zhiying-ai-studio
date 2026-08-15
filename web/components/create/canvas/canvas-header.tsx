@@ -2,7 +2,6 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Bot,
   ChevronDown,
   CircleHelp,
   Clapperboard,
@@ -29,10 +28,6 @@ export function CanvasHeader({
   projectTitle,
   onProjectTitleChange,
   persistenceLabel,
-  leftOpen,
-  agentOpen,
-  onToggleLeft,
-  onToggleAgent,
   onExportWorkflow,
   onClearCanvas,
 }: {
@@ -41,10 +36,6 @@ export function CanvasHeader({
   projectTitle: string;
   onProjectTitleChange: (title: string) => void;
   persistenceLabel: string;
-  leftOpen: boolean;
-  agentOpen: boolean;
-  onToggleLeft: () => void;
-  onToggleAgent: () => void;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
 }) {
@@ -73,78 +64,63 @@ export function CanvasHeader({
   };
 
   return (
-    // 浮动岛屿：底座 pointer-events-none 让画布手势穿透，仅实体岛接收点击；
-    // 岛屿定位不吃魔法数（inset 常量即视觉边距），配色沿用画布既有 token 色系。
-    <header className="dark pointer-events-none absolute inset-x-3 top-3 z-[80]">
-      <div className="pointer-events-auto flex h-14 items-center justify-between gap-3 rounded-2xl border border-[#292b2f] bg-[#141414]/90 px-3 text-[#f2f2f3] shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:px-4">
-        <div className="flex min-w-0 items-center gap-2 sm:gap-3">
-          <StudioBrand compact />
-          <div className="relative flex h-11 min-w-0 items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] shadow-[0_4px_14px_rgba(0,0,0,0.18)]">
-            <div className="min-w-0 max-w-[42vw] px-3 sm:max-w-[220px]">
-              <EditableProjectTitle value={projectTitle} onCommit={onProjectTitleChange} />
-              <div className="flex items-center gap-1 text-[10px] text-[#7f838b]">
-                <span className={`size-1.5 rounded-full ${persistenceIndicatorClass(persistenceLabel)}`} />
-                <span aria-label={persistenceLabel}>{persistenceLabel}</span>
-              </div>
+    // 浮动岛屿（分离式）：透明底座 pointer-events-none 让画布手势穿透，
+    // 左岛承载身份与视图、右岛承载操作与账号，中间透空画布可见。
+    // 面板开合不在此处——由贴面板-画布交界的边缘把手承担（workspace-shell）。
+    <header className="dark pointer-events-none absolute inset-x-3 top-3 z-[80] flex items-start justify-between gap-3">
+      <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-2xl border border-[#292b2f] bg-[#141414]/90 p-1.5 text-[#f2f2f3] shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:gap-2.5 sm:p-2">
+        <StudioBrand compact />
+        <div className="relative flex h-11 min-w-0 items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] shadow-[0_4px_14px_rgba(0,0,0,0.18)]">
+          <div className="min-w-0 max-w-[36vw] px-3 sm:max-w-[200px]">
+            <EditableProjectTitle value={projectTitle} onCommit={onProjectTitleChange} />
+            <div className="flex items-center gap-1 text-[10px] text-[#7f838b]">
+              <span className={`size-1.5 rounded-full ${persistenceIndicatorClass(persistenceLabel)}`} />
+              <span aria-label={persistenceLabel}>{persistenceLabel}</span>
             </div>
-            <div className="h-6 w-px bg-[#34363b]" />
-            <DropdownMenu>
-              <DropdownMenuTrigger render={<button type="button" className="flex h-full items-center gap-1 px-3 text-xs font-semibold text-[#e6e6e7] transition hover:bg-white/[0.05]" aria-label="画布菜单" />}>
-                画布 1
-                <ChevronDown className="size-3.5 text-[#858992]" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="start" className="w-44">
-                <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
-          <div className="flex h-10 items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] p-1" role="tablist" aria-label="工作区视图">
-            <ViewButton active={view === "workflow"} label="工作流" onClick={() => onViewChange("workflow")}><Workflow className="size-4" /></ViewButton>
-            <ViewButton active={view === "storyboard"} label="故事板" onClick={() => onViewChange("storyboard")}><Clapperboard className="size-4" /></ViewButton>
-            <ViewButton active={view === "worldbook"} label="世界书" onClick={() => onViewChange("worldbook")}><Library className="size-4" /></ViewButton>
-          </div>
-          <button type="button" className="hidden size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] text-[#9ca0a8] transition hover:bg-[#282a2e] hover:text-white lg:grid" onClick={onToggleLeft} aria-label={leftOpen ? "收起资产栏" : "展开资产栏"} title={leftOpen ? "收起资产栏" : "展开资产栏"}>
-            <span className="text-[11px] font-black">{leftOpen ? "‹" : "›"}</span>
-          </button>
-          <button type="button" className="grid size-9 place-items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] text-[#9ca0a8] transition hover:bg-[#282a2e] hover:text-white lg:hidden" onClick={onToggleLeft} aria-label="打开资产栏" title="打开资产栏">
-            <Library className="size-4" />
-          </button>
-        </div>
-
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
-          <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
-          <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
-          <button type="button" className="relative hidden h-10 items-center gap-2 rounded-xl border border-[#34363b] bg-[#25221a] px-3 text-xs font-semibold text-[#f2d28a] transition hover:border-[#6a5a36] hover:bg-[#302b1e] sm:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
-            <span className="absolute -top-2 left-3 rounded-md bg-[#ffe4a8] px-1.5 py-0.5 text-[9px] font-black text-[#4b3714]">限时 40 折</span>
-            <Coins className="size-4" />
-            <span>会员特惠40折</span>
-            <span className="text-[#fff2c9]">{balance ?? "--"}</span>
-          </button>
-          <button type="button" className={`hidden h-10 items-center gap-2 rounded-xl border px-3 text-xs font-bold transition lg:inline-flex ${agentOpen ? "border-[#d9d9d9] bg-[#f2f2f3] text-[#161719]" : "border-[#34363b] bg-[#1d1e21] text-[#f1f1f2] hover:bg-[#2a2b2f]"}`} onClick={onToggleAgent} aria-pressed={agentOpen} title={agentOpen ? "收起 Agent" : "打开 Agent"}>
-            <Bot className="size-4" />
-            <span className="hidden sm:inline">Agent</span>
-          </button>
-          <button type="button" className="grid size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1d1e21] text-[#b9bdc6] transition hover:bg-[#2a2b2f] hover:text-white lg:hidden" onClick={onToggleAgent} aria-label="打开 Agent" title="打开 Agent">
-            <Bot className="size-4" />
-          </button>
+          <div className="h-6 w-px bg-[#34363b]" />
           <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" className="grid size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1d1e21] text-[#b9bdc6] transition hover:bg-[#2a2b2f] hover:text-white" aria-label="账户菜单" />}>
-              {user ? <span className="grid size-6 place-items-center rounded-full bg-white/10 text-[11px] font-black text-white">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}
+            <DropdownMenuTrigger render={<button type="button" className="flex h-full items-center gap-1 px-3 text-xs font-semibold text-[#e6e6e7] transition hover:bg-white/[0.05]" aria-label="画布菜单" />}>
+              画布 1
+              <ChevronDown className="size-3.5 text-[#858992]" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-52">
-              {user ? <>
-                <DropdownMenuLabel className="px-3 py-2">
-                  <p className="truncate text-xs font-bold text-white">{user.displayName || "当前账户"}</p>
-                  <p className="mt-1 truncate text-[11px] font-normal text-[#858992]">{user.email}</p>
-                </DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" className="text-xs" onClick={() => void logout().then(() => window.location.assign("/login?returnTo=%2Fcanvas"))}><LogOut />退出登录</DropdownMenuItem>
-              </> : <DropdownMenuLabel className="px-3 py-2 text-xs text-[#858992]">登录态由工作区保护</DropdownMenuLabel>}
+            <DropdownMenuContent align="start" className="w-44">
+              <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
+              <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
+        <div className="hidden flex h-10 items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] p-1 sm:flex" role="tablist" aria-label="工作区视图">
+          <ViewButton active={view === "workflow"} label="工作流" onClick={() => onViewChange("workflow")}><Workflow className="size-4" /></ViewButton>
+          <ViewButton active={view === "storyboard"} label="故事板" onClick={() => onViewChange("storyboard")}><Clapperboard className="size-4" /></ViewButton>
+          <ViewButton active={view === "worldbook"} label="世界书" onClick={() => onViewChange("worldbook")}><Library className="size-4" /></ViewButton>
+        </div>
+      </div>
+
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-2xl border border-[#292b2f] bg-[#141414]/90 p-1.5 text-[#f2f2f3] shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:gap-2 sm:p-2">
+        <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
+        <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
+        <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
+        <button type="button" className="relative hidden h-10 items-center gap-2 rounded-xl border border-[#34363b] bg-[#25221a] px-3 text-xs font-semibold text-[#f2d28a] transition hover:border-[#6a5a36] hover:bg-[#302b1e] lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
+          <span className="absolute -top-2 left-3 rounded-md bg-[#ffe4a8] px-1.5 py-0.5 text-[9px] font-black text-[#4b3714]">限时 40 折</span>
+          <Coins className="size-4" />
+          <span className="text-[#fff2c9]">{balance ?? "--"}</span>
+        </button>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={<button type="button" className="grid size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1d1e21] text-[#b9bdc6] transition hover:bg-[#2a2b2f] hover:text-white" aria-label="账户菜单" />}>
+            {user ? <span className="grid size-6 place-items-center rounded-full bg-white/10 text-[11px] font-black text-white">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-52">
+            {user ? <>
+              <DropdownMenuLabel className="px-3 py-2">
+                <p className="truncate text-xs font-bold text-white">{user.displayName || "当前账户"}</p>
+                <p className="mt-1 truncate text-[11px] font-normal text-[#858992]">{user.email}</p>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive" className="text-xs" onClick={() => void logout().then(() => window.location.assign("/login?returnTo=%2Fcanvas"))}><LogOut />退出登录</DropdownMenuItem>
+            </> : <DropdownMenuLabel className="px-3 py-2 text-xs text-[#858992]">登录态由工作区保护</DropdownMenuLabel>}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
       {notice ? <div className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 rounded-lg border border-[#34363b] bg-[#202124]/95 px-3 py-1.5 text-[11px] font-semibold text-[#d6d8dc] shadow-lg" role="status">{notice}</div> : null}
     </header>
