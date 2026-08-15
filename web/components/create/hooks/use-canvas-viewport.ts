@@ -164,9 +164,18 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   function resetCanvasViewport() { canvasZoomRef.current = 1; setCanvasZoom(1); setCanvasPanPosition(DEFAULT_CANVAS_PAN); }
 
   useEffect(() => {
-    const viewport = canvasViewportRef.current; if (!viewport) return;
-    function handleWheel(event: WheelEvent) { event.preventDefault(); cancelCanvasAnimation(); zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY); }
-    viewport.addEventListener("wheel", handleWheel, { passive: false }); return () => viewport.removeEventListener("wheel", handleWheel);
+    // 挂 window 而非 viewport 元素：CanvasStage 随视图切换/HMR 卸载重挂后元素会换血，
+    // 元素级监听器指向已销毁节点导致滚轮永久失灵；委托 + contains 判定对任意代际元素恒生效。
+    function handleWheel(event: WheelEvent) {
+      if (event.defaultPrevented) return;
+      const viewport = canvasViewportRef.current;
+      if (!viewport || !viewport.contains(event.target as Node)) return;
+      event.preventDefault();
+      cancelCanvasAnimation();
+      zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY);
+    }
+    window.addEventListener("wheel", handleWheel, { passive: false });
+    return () => window.removeEventListener("wheel", handleWheel);
   }, []);
 
   return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, resetCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, setZoomPreset, commitZoomInput };
