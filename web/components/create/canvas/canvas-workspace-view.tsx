@@ -20,7 +20,7 @@ type Props = Record<string, any>;
 
 export function CanvasWorkspaceView(props: Props) {
   const {
-    persistenceState, workspaceView, setWorkspaceView, setMobileLeftOpen, setMobileAgentOpen,
+    persistenceState, workspaceView, setWorkspaceView, setMobileLeftOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee,
     workflow, updateProjectTitle, leftOpen, agentOpen,
     setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
@@ -93,6 +93,8 @@ export function CanvasWorkspaceView(props: Props) {
             <div className="absolute inset-0">
                <CanvasStage
                  viewportRef={canvasViewportRef}
+                 marqueeRect={marqueeRectFor(canvasViewportRef, marqueeDraft)}
+                 selectedNodeIds={selectedNodeIds}
                  rootRef={canvasRootRef}
                  patternRef={canvasPatternRef}
                  dotRef={canvasDotRef}
@@ -124,7 +126,7 @@ export function CanvasWorkspaceView(props: Props) {
                  onBackgroundClick={handleBackgroundClick}
                  onDoubleClick={handleCanvasDoubleClick}
                  onContextMenu={handleCanvasContextMenu}
-                 onPointerDown={startCanvasPan}
+                 onPointerDown={(event) => { startMarquee(event, event.shiftKey); startCanvasPan(event); }}
                  onDrop={handleCanvasDrop}
                  onSelectEdge={selectEdge}
                  onSelectNode={selectNode}
@@ -168,6 +170,7 @@ export function CanvasWorkspaceView(props: Props) {
                <CanvasToolbar
                  visibleNodes={visibleNodes}
                  selectedNodeId={selectedNodeId}
+                 leftOpen={leftOpen}
                  miniMapOpen={canvasMiniMapOpen}
                  zoomMenuOpen={zoomMenuOpen}
                  panel={canvasPanel}
@@ -286,4 +289,20 @@ export function CanvasWorkspaceView(props: Props) {
       ) : null}
     </main>
   );
+}
+
+
+// 框选矩形（viewport 局部坐标）；未过拖动阈值或无草稿时为 null。
+function marqueeRectFor(viewportRef: { current: HTMLDivElement | null }, draft: { startClientX: number; startClientY: number; currentClientX: number; currentClientY: number } | null) {
+  if (!draft) return null;
+  const viewport = viewportRef.current;
+  if (!viewport) return null;
+  if (Math.abs(draft.currentClientX - draft.startClientX) < 3 && Math.abs(draft.currentClientY - draft.startClientY) < 3) return null;
+  const rect = viewport.getBoundingClientRect();
+  return {
+    left: Math.min(draft.startClientX, draft.currentClientX) - rect.left,
+    top: Math.min(draft.startClientY, draft.currentClientY) - rect.top,
+    width: Math.abs(draft.currentClientX - draft.startClientX),
+    height: Math.abs(draft.currentClientY - draft.startClientY),
+  };
 }

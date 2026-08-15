@@ -2,7 +2,8 @@
 
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import type { WorkflowDocument, WorkflowNode, WorkflowNodeId, WorkflowPoint } from "@/lib/zhiying/workflow-model";
-import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
+import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
+import { marqueeHitNodes } from "../canvas/canvas-utils";
 import { buildCurve, getPortPoint, moveWorkflowNode, resizeWorkflowNode } from "../canvas/canvas-utils";
 
 function findNodeCard(nodeId: WorkflowNodeId) {
@@ -28,7 +29,7 @@ function updateDragDom(workflow: WorkflowDocument | undefined, nodeId: WorkflowN
   });
 }
 
-export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, gridSnapRef, panMovedRef, setCanvasPanPosition, pushCanvasSnapshot, suppressCanvasClickRef, suppressNodeClickRef, setBanner }: { workflow?: WorkflowDocument; setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>; dragDraft: DragDraft | null; setDragDraft: Dispatch<SetStateAction<DragDraft | null>>; resizeDraft: ResizeDraft | null; setResizeDraft: Dispatch<SetStateAction<ResizeDraft | null>>; panDraft: PanDraft | null; setPanDraft: Dispatch<SetStateAction<PanDraft | null>>; canvasZoomRef: { current: number }; gridSnapRef: { current: boolean }; panMovedRef: { current: boolean }; setCanvasPanPosition: (next: { x: number; y: number }) => void; pushCanvasSnapshot: () => void; suppressCanvasClickRef: { current: boolean }; suppressNodeClickRef: { current: boolean }; setBanner: (value: string) => void }) {
+export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, multiDragDraft, setMultiDragDraft, marqueeDraft, setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, pushCanvasSnapshot, suppressCanvasClickRef, suppressNodeClickRef, setBanner }: { workflow?: WorkflowDocument; setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>; dragDraft: DragDraft | null; setDragDraft: Dispatch<SetStateAction<DragDraft | null>>; multiDragDraft: MultiDragDraft | null; setMultiDragDraft: Dispatch<SetStateAction<MultiDragDraft | null>>; marqueeDraft: MarqueeDraft | null; setMarqueeDraft: Dispatch<SetStateAction<MarqueeDraft | null>>; onMarqueeHit: (hit: string[], additive: boolean, base: string[]) => void; resizeDraft: ResizeDraft | null; setResizeDraft: Dispatch<SetStateAction<ResizeDraft | null>>; panDraft: PanDraft | null; setPanDraft: Dispatch<SetStateAction<PanDraft | null>>; canvasZoomRef: { current: number }; canvasPanRef: { current: { x: number; y: number } }; canvasViewportRef: { current: HTMLDivElement | null }; gridSnapRef: { current: boolean }; panMovedRef: { current: boolean }; setCanvasPanPosition: (next: { x: number; y: number }) => void; pushCanvasSnapshot: () => void; suppressCanvasClickRef: { current: boolean }; suppressNodeClickRef: { current: boolean }; setBanner: (value: string) => void }) {
   useEffect(() => {
     if (!dragDraft) return;
     const draft = dragDraft;
@@ -129,4 +130,106 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     function up() { if (frame) window.cancelAnimationFrame(frame); flush(); if (panMovedRef.current) { suppressCanvasClickRef.current = true; window.setTimeout(() => { suppressCanvasClickRef.current = false; }, 0); setBanner("已平移画布。"); } setPanDraft(null); }
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { if (frame) window.cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
   }, [panDraft]);
+
+  // 多选拖动：整组按 delta 平移（snap 作用于组），rAF 内 setWorkflow（resize-draft 同款节流）
+  useEffect(() => {
+    if (!multiDragDraft) return;
+    const draft = multiDragDraft;
+    let didMove = draft.moved;
+    let frame = 0;
+    let pending: { x: number; y: number } | null = null;
+    function flush() {
+      frame = 0;
+      if (!pending) return;
+      const delta = pending;
+      pending = null;
+      setWorkflow((current) => ({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => {
+          const box = draft.startBoxes.find((item) => item.id === node.id);
+          return box ? { ...node, box: { ...node.box, x: box.x + delta.x, y: box.y + delta.y } } : node;
+        }),
+      }));
+    }
+    function move(event: PointerEvent) {
+      const zoom = canvasZoomRef.current || 1;
+      const dx = (event.clientX - draft.startClientX) / zoom;
+      const dy = (event.clientY - draft.startClientY) / zoom;
+      if (!didMove && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+        didMove = true;
+        pushCanvasSnapshot();
+      }
+      const step = gridSnapRef.current ? CANVAS_GRID_SIZE : 1;
+      pending = { x: Math.round(dx / step) * step, y: Math.round(dy / step) * step };
+      if (!frame) frame = window.requestAnimationFrame(flush);
+    }
+    function up() {
+      if (frame) window.cancelAnimationFrame(frame);
+      flush();
+      if (didMove) {
+        suppressCanvasClickRef.current = true;
+        suppressNodeClickRef.current = true;
+        window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
+        setBanner(`已移动 ${draft.nodeIds.length} 个节点。`);
+      }
+      setMultiDragDraft(null);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up, { once: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [multiDragDraft, setWorkflow, pushCanvasSnapshot]);
+
+  // 框选：选框几何 + 实时命中（rAF 节流），松手保留结果并抑制误清空
+  useEffect(() => {
+    if (!marqueeDraft) return;
+    const draft = marqueeDraft;
+    let frame = 0;
+    let pending = { x: draft.currentClientX, y: draft.currentClientY };
+    let moved = false;
+    function hitAt(x: number, y: number) {
+      const viewport = canvasViewportRef.current;
+      if (!viewport) return;
+      const rect = viewport.getBoundingClientRect();
+      const zoom = canvasZoomRef.current || 1;
+      const pan = canvasPanRef.current;
+      const worldRect = {
+        x: (Math.min(draft.startClientX, x) - rect.left - pan.x) / zoom,
+        y: (Math.min(draft.startClientY, y) - rect.top - pan.y) / zoom,
+        width: Math.abs(x - draft.startClientX) / zoom,
+        height: Math.abs(y - draft.startClientY) / zoom,
+      };
+      onMarqueeHit(marqueeHitNodes(workflow?.nodes ?? [], worldRect), draft.additive, draft.base);
+    }
+    function flush() {
+      frame = 0;
+      setMarqueeDraft((current) => current ? { ...current, currentClientX: pending.x, currentClientY: pending.y } : current);
+      hitAt(pending.x, pending.y);
+    }
+    function move(event: PointerEvent) {
+      if (!moved && (Math.abs(event.clientX - draft.startClientX) > 3 || Math.abs(event.clientY - draft.startClientY) > 3)) moved = true;
+      pending = { x: event.clientX, y: event.clientY };
+      if (!frame) frame = window.requestAnimationFrame(flush);
+    }
+    function up() {
+      if (frame) window.cancelAnimationFrame(frame);
+      if (moved) {
+        suppressCanvasClickRef.current = true;
+        window.setTimeout(() => { suppressCanvasClickRef.current = false; }, 0);
+        setBanner("框选完成。");
+      }
+      setMarqueeDraft(null);
+    }
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up, { once: true });
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+  }, [marqueeDraft, workflow, onMarqueeHit]);
 }

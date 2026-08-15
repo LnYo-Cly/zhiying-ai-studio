@@ -7,11 +7,11 @@ import {
   FolderArchive,
   GraduationCap,
   Grid3X3,
+  Hand,
   History,
   Keyboard,
   Map as MapIcon,
   Maximize2,
-  Move,
   PanelLeftOpen,
   Plus,
   Users,
@@ -45,6 +45,7 @@ type MiniMapProjection = {
 export function CanvasToolbar({
   visibleNodes,
   selectedNodeId,
+  leftOpen,
   miniMapOpen,
   zoomMenuOpen,
   panel,
@@ -92,6 +93,7 @@ export function CanvasToolbar({
 }: {
   visibleNodes: WorkflowNode[];
   selectedNodeId: string | null;
+  leftOpen: boolean;
   miniMapOpen: boolean;
   zoomMenuOpen: boolean;
   panel: null | "shortcuts" | "history" | "characters";
@@ -140,7 +142,9 @@ export function CanvasToolbar({
   return (
     <>
       <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-[#3a3a3a] bg-[#262626]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl md:bottom-4">
-        <Tip label="资产管理"><button type="button" className="grid h-7 w-[94px] place-items-center rounded-lg text-[12px] text-[#d2d4d8] transition hover:bg-[#3a3a3a]" onClick={onToggleLeft} aria-label="资产管理"><span className="flex items-center gap-1.5"><PanelLeftOpen className="size-3.5" /><span>资产管理</span></span></button></Tip>
+        {leftOpen ? null : (
+          <Tip label="资产管理"><button type="button" className="grid h-7 w-[94px] place-items-center rounded-lg text-[12px] text-[#d2d4d8] transition hover:bg-[#3a3a3a]" onClick={onToggleLeft} aria-label="展开资产管理面板"><span className="flex items-center gap-1.5"><PanelLeftOpen className="size-3.5" /><span>资产管理</span></span></button></Tip>
+        )}
         <Tip label="整理画布 Alt+Shift+F"><button type="button" className="grid size-7 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onOrganize} aria-label="整理画布"><Maximize2 className="size-3.5" /></button></Tip>
         <Tip label="切换小地图"><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${miniMapOpen ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleMiniMap} aria-label="切换小地图" aria-pressed={miniMapOpen}><MapIcon className="size-3.5" /></button></Tip>
         <Tip label={hideEdges ? "显示节点连线" : "隐藏节点连线"}><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${hideEdges ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleHideEdges} aria-label={hideEdges ? "显示节点连线" : "隐藏节点连线"} aria-pressed={hideEdges}><EyeOff className="size-3.5" /></button></Tip>
@@ -173,7 +177,7 @@ export function CanvasToolbar({
 
       <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-[#3a3a3a] bg-[#262626]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl">
         <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-white" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
-        <Tip label="移动 V"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${moveToolActive ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleMoveTool} aria-label="移动"><Move className="size-4" /></button></Tip>
+        <Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${moveToolActive ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
         <Tip label="打开工具箱"><button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onShowToolbox} aria-label="打开工具箱"><Wrench className="size-4" /></button></Tip>
         <Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
         <Tip label="角色库"><button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onShowCharacters} aria-label="角色库"><Users className="size-4" /></button></Tip>
@@ -182,7 +186,7 @@ export function CanvasToolbar({
         <Tip label="教程"><button type="button" className="grid size-8 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onShowTutorial} aria-label="教程"><GraduationCap className="size-4" /></button></Tip>
       </div>
 
-      {panel === "shortcuts" ? <Panel title="快捷键" onClose={onClosePanel}><dl className="space-y-1 text-[12px]"><div className="flex justify-between"><dt>添加节点</dt><dd className="text-[#9ca0a8]">双击画布</dd></div><div className="flex justify-between"><dt>移动画布</dt><dd className="text-[#9ca0a8]">Space + 拖动 / 中键</dd></div><div className="flex justify-between"><dt>缩放画布</dt><dd className="text-[#9ca0a8]">Ctrl + 滚轮</dd></div><div className="flex justify-between"><dt>整理画布</dt><dd className="text-[#9ca0a8]">Alt+Shift+F / 0</dd></div><div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-[#9ca0a8]">1</dd></div><div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-[#9ca0a8]">⌘Z / ⇧⌘Z</dd></div><div className="flex justify-between"><dt>删除选中</dt><dd className="text-[#9ca0a8]">Delete</dd></div><div className="flex justify-between"><dt>关闭面板</dt><dd className="text-[#9ca0a8]">Esc</dd></div></dl></Panel> : null}
+      {panel === "shortcuts" ? <Panel title="快捷键" onClose={onClosePanel}><dl className="space-y-1 text-[12px]"><div className="flex justify-between"><dt>添加节点</dt><dd className="text-[#9ca0a8]">双击画布</dd></div><div className="flex justify-between"><dt>选择 / 抓手工具</dt><dd className="text-[#9ca0a8]">V / H</dd></div><div className="flex justify-between"><dt>移动画布</dt><dd className="text-[#9ca0a8]">Space + 拖动 / 中键 / 抓手下拖动</dd></div><div className="flex justify-between"><dt>缩放画布</dt><dd className="text-[#9ca0a8]">Ctrl + 滚轮</dd></div><div className="flex justify-between"><dt>整理画布</dt><dd className="text-[#9ca0a8]">Alt+Shift+F / 0</dd></div><div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-[#9ca0a8]">1</dd></div><div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-[#9ca0a8]">⌘Z / ⇧⌘Z</dd></div><div className="flex justify-between"><dt>删除选中</dt><dd className="text-[#9ca0a8]">Delete</dd></div><div className="flex justify-between"><dt>关闭面板</dt><dd className="text-[#9ca0a8]">Esc</dd></div></dl></Panel> : null}
       {panel === "history" ? <Panel title="历史记录" width="280px" onClose={onClosePanel}><div className="flex gap-2"><button type="button" className="flex-1 rounded-lg border border-[#363636] bg-[#171717] px-3 py-2 text-[12px] transition hover:bg-[#3a3a3a] disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button><button type="button" className="flex-1 rounded-lg border border-[#363636] bg-[#171717] px-3 py-2 text-[12px] transition hover:bg-[#3a3a3a] disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button></div><p className="mt-2 text-[11px] text-[#9ca0a8]">画布级快照最多保留 20 步。</p></Panel> : null}
       {panel === "characters" ? (
         <Panel title="角色库" width="320px" onClose={onClosePanel}>

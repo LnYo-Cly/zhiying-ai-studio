@@ -24,6 +24,7 @@ type Args = {
   redoCanvasOp: () => void;
   organizeCanvas: () => void;
   resetCanvasZoom: () => void;
+  setMoveToolActive: (value: boolean) => void;
   spacePressedRef: MutableRefObject<boolean>;
 };
 
@@ -32,7 +33,7 @@ export function useCanvasKeyboard({
   setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition,
   setZoomMenuOpen, setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit,
   clearWorkspaceSelection, deleteSelection, undoCanvasOp, redoCanvasOp, organizeCanvas,
-  resetCanvasZoom, spacePressedRef,
+  resetCanvasZoom, setMoveToolActive, spacePressedRef,
 }: Args) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -54,7 +55,10 @@ export function useCanvasKeyboard({
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); undoCanvasOp(); return; }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); redoCanvasOp(); return; }
       if (event.altKey && event.shiftKey && event.key.toLowerCase() === "f" || event.key === "0") { event.preventDefault(); organizeCanvas(); return; }
-      if (event.key === "1") { event.preventDefault(); resetCanvasZoom(); setBanner("已恢复 100% 缩放。"); }
+      if (event.key === "1") { event.preventDefault(); resetCanvasZoom(); setBanner("已恢复 100% 缩放。"); return; }
+      const toolKey = event.key.toLowerCase();
+      if (toolKey === "v") { setMoveToolActive(false); return; }
+      if (toolKey === "h") { setMoveToolActive(true); return; }
     }
     function handleKeyUp(event: KeyboardEvent) { if (event.code === "Space") spacePressedRef.current = false; }
     window.addEventListener("keydown", handleKeyDown);

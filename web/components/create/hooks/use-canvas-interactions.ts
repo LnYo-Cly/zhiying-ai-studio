@@ -1,7 +1,7 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { isBlankCanvasEvent, isInteractiveElement, isRenderableNode } from "../canvas/canvas-utils";
-import type { DragDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
+import type { DragDraft, MarqueeDraft, MultiDragDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -10,10 +10,16 @@ type Args = {
   setMenuOpen: (value: boolean) => void;
   setConnectionDraft: (value: null) => void;
   setDragDraft: Dispatch<SetStateAction<DragDraft | null>>;
+  setMultiDragDraft: Dispatch<SetStateAction<MultiDragDraft | null>>;
+  setMarqueeDraft: Dispatch<SetStateAction<MarqueeDraft | null>>;
   setResizeDraft: Dispatch<SetStateAction<ResizeDraft | null>>;
   setPanDraft: Dispatch<SetStateAction<PanDraft | null>>;
+  selectedNodeIds: Set<WorkflowNodeId>;
   canvasViewportRef: MutableRefObject<HTMLDivElement | null>;
   canvasPanRef: MutableRefObject<{ x: number; y: number }>;
+  moveToolActive: boolean;
+  suppressCanvasClickRef: MutableRefObject<boolean>;
+  suppressNodeClickRef: MutableRefObject<boolean>;
   spacePressedRef: MutableRefObject<boolean>;
   panMovedRef: MutableRefObject<boolean>;
   cancelCanvasAnimation: () => void;
@@ -21,11 +27,24 @@ type Args = {
 
 export function useCanvasInteractions({
   workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft,
-  setDragDraft, setResizeDraft, setPanDraft, canvasViewportRef,
-  canvasPanRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
+  setDragDraft, setMultiDragDraft, setMarqueeDraft, setResizeDraft, setPanDraft, selectedNodeIds, canvasViewportRef,
+  canvasPanRef, moveToolActive, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
 }: Args) {
   function startNodeDrag(nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) {
     if (event.button !== 0 || isInteractiveElement(event.target)) return;
+    // 抓手工具：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
+    if (moveToolActive && event.pointerType === "mouse") return;
+    // 多选拖动：按下的节点属于当前选择集且集合 >1 → 整组一起拖（Figma 惯例）
+    if (selectedNodeIds.size > 1 && selectedNodeIds.has(nodeId)) {
+      const startBoxes = workflow.nodes
+        .filter((item) => selectedNodeIds.has(item.id) && isRenderableNode(item))
+        .map((item) => ({ id: item.id, x: item.box.x, y: item.box.y }));
+      if (startBoxes.length > 1) {
+        setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
+        setMultiDragDraft({ nodeIds: startBoxes.map((box) => box.id), startClientX: event.clientX, startClientY: event.clientY, startBoxes, moved: false });
+        return;
+      }
+    }
     const node = workflow.nodes.find((item) => item.id === nodeId);
     if (!node || !isRenderableNode(node)) return;
     setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
@@ -43,14 +62,38 @@ export function useCanvasInteractions({
   }
 
   function startCanvasPan(event: React.PointerEvent<HTMLElement>) {
-    if (!isBlankCanvasEvent(event)) return;
+    // 抓手工具下放宽命中：非交互元素（含节点卡片本体）皆可起平移
+    if (!isBlankCanvasEvent(event) && !(moveToolActive && event.pointerType === "mouse" && event.button === 0 && !isInteractiveElement(event.target))) return;
     const isMouseMiddlePan = event.pointerType === "mouse" && event.button === 1;
     const isMouseSpacePan = event.pointerType === "mouse" && event.button === 0 && spacePressedRef.current;
+    const isMouseMoveToolPan = event.pointerType === "mouse" && event.button === 0 && moveToolActive;
     const isTouchOrPenPan = event.pointerType !== "mouse" && event.button === 0;
-    if (!isMouseMiddlePan && !isMouseSpacePan && !isTouchOrPenPan || !canvasViewportRef.current) return;
+    if (!isMouseMiddlePan && !isMouseSpacePan && !isMouseMoveToolPan && !isTouchOrPenPan || !canvasViewportRef.current) return;
     cancelCanvasAnimation(); event.preventDefault(); panMovedRef.current = false;
+    // 抓手是纯导航：本次按下后的 click 不改选区（复用既有抑制机制，click 后即时复位）
+    if (isMouseMoveToolPan) {
+      suppressCanvasClickRef.current = true;
+      suppressNodeClickRef.current = true;
+      window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
+    }
     setPanDraft({ startClientX: event.clientX, startClientY: event.clientY, startPanX: canvasPanRef.current.x, startPanY: canvasPanRef.current.y, moved: false });
   }
 
-  return { startNodeDrag, startNodeResize, startCanvasPan };
+  // 框选：选择工具下鼠标左键按空白起选框（触控仍走平移；Shift 加选）
+  function startMarquee(event: React.PointerEvent<HTMLElement>, additive: boolean) {
+    if (!isBlankCanvasEvent(event) || event.pointerType !== "mouse" || event.button !== 0) return;
+    if (moveToolActive || spacePressedRef.current) return;
+    if (!canvasViewportRef.current) return;
+    event.preventDefault();
+    setMarqueeDraft({
+      startClientX: event.clientX,
+      startClientY: event.clientY,
+      currentClientX: event.clientX,
+      currentClientY: event.clientY,
+      base: additive ? [...selectedNodeIds] : [],
+      additive,
+    });
+  }
+
+  return { startNodeDrag, startNodeResize, startCanvasPan, startMarquee };
 }

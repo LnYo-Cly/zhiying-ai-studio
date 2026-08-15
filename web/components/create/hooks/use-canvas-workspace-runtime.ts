@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
@@ -15,7 +15,7 @@ import { CANVAS_DESKTOP_FIT_ZOOM, DEFAULT_CANVAS_PAN } from "../canvas/canvas-ty
 type LocalWorkspaceLoadedHandler = (workflow: CanvasWorkspaceSetup["workflow"], worldbook: CanvasWorkspaceSetup["worldbook"], snapshots: WorkspaceSnapshot[]) => void;
 
 export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { setup: CanvasWorkspaceSetup; onLocalWorkspaceLoaded: LocalWorkspaceLoadedHandler }) {
-  const { workflow, worldbook, seedWorkflow, seedWorldbook, launch, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, canvasZoomRef, gridSnapRef, panMovedRef, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, setCanvasPanPosition, cancelCanvasAnimation, fitCanvas, setCanvasZoom } = setup;
+  const { workflow, worldbook, seedWorkflow, seedWorldbook, launch, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, setCanvasPanPosition, cancelCanvasAnimation, fitCanvas, setCanvasZoom } = setup;
   const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation });
   const projectId = workflow.projectId;
   const [assetLibrary, setAssetLibrary] = useState<AssetLibrary>(() => emptyAssetLibrary(projectId));
@@ -31,7 +31,12 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
 
-  useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, gridSnapRef, panMovedRef, setCanvasPanPosition, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
+  const onMarqueeHit = useCallback((hit: string[], additive: boolean, base: string[]): void => {
+    const ids = additive ? Array.from(new Set([...base, ...hit])) : hit;
+    setup.setSelectedNodeIds(new Set(ids as Parameters<typeof setup.setSelectedNodeIds>[0] extends Set<infer T> ? T[] : never));
+    setup.setSelectedNodeId((ids.length ? ids[ids.length - 1] : null) as Parameters<typeof setup.setSelectedNodeId>[0]);
+  }, [setup.setSelectedNodeIds, setup.setSelectedNodeId]);
+  useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
 
   useEffect(() => {
     const initialZoom = window.matchMedia("(max-width: 767px)").matches ? 1 : CANVAS_DESKTOP_FIT_ZOOM;

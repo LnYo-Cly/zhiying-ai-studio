@@ -18,7 +18,7 @@ export function CanvasWorkspace({ launch }: { launch: CanvasLaunchParams }) {
   const onLocalWorkspaceLoaded = (nextWorkflow: typeof setup.workflow, nextWorldbook: typeof setup.worldbook, snapshots: Parameters<typeof agent.setAgentSnapshots>[0]) => {
     setup.setWorkflow(nextWorkflow);
     setup.setWorldbook(nextWorldbook);
-    setup.setSelectedNodeId(null); setup.setSelectedEdgeId(null); setup.setConnectionDraft(null); setup.setMenuOpen(false); setup.setMenuAnchorNodeId(null); setup.setMenuPosition(null); setup.setDragDraft(null); setup.setPanDraft(null); setup.setConnectionPreview(null); setup.setDirectorDesk(null); setup.setBanner(setup.launchBanner || canvasHelp); setup.setWorkspaceView("workflow"); setup.setWorldbookSelectedId(null); agent.setAgentMessages(setup.launchAgentNote ? [{ id: "launch_params", role: "assistant", text: setup.launchAgentNote }] : []); agent.setAgentPreview(null); agent.setAgentSnapshots(snapshots); setup.resetCanvasViewport();
+    setup.setSelectedNodeId(null); setup.setSelectedEdgeId(null); setup.setConnectionDraft(null); setup.setMenuOpen(false); setup.setMenuAnchorNodeId(null); setup.setMenuPosition(null); setup.setDragDraft(null); setup.setPanDraft(null); setup.setConnectionPreview(null); setup.setDirectorDesk(null); setup.setBanner(setup.launchBanner || canvasHelp); setup.setWorkspaceView("workflow"); setup.setWorldbookSelectedId(null); agent.setAgentMessages(setup.launchAgentNote ? [{ id: "launch_params", role: "assistant", text: setup.launchAgentNote }] : []); agent.setAgentPreview(null); agent.setAgentSnapshots(snapshots); setup.restoreCanvasViewport();
   };
   const runtime = useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded });
   const commands = useCanvasWorkspaceCommands(setup, runtime, agent);

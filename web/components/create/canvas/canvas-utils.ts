@@ -123,3 +123,19 @@ export function buildCurve(source: WorkflowPoint, target: WorkflowPoint) {
   const curve = Math.min(distance, 240);
   return `M ${source.x} ${source.y} C ${source.x + curve * direction} ${source.y}, ${target.x - curve * direction} ${target.y}, ${target.x} ${target.y}`;
 }
+
+
+/** 框选命中：与选框世界矩形相交（含包含）的可见节点 id。 */
+export function marqueeHitNodes(nodes: Array<{ id: string; box: { x: number; y: number; width: number; height: number } }>, rect: { x: number; y: number; width: number; height: number }): string[] {
+  const left = Math.min(rect.x, rect.x + rect.width);
+  const right = Math.max(rect.x, rect.x + rect.width);
+  const top = Math.min(rect.y, rect.y + rect.height);
+  const bottom = Math.max(rect.y, rect.y + rect.height);
+  return nodes.filter((node) => {
+    const nx = node.box.x;
+    const ny = node.box.y;
+    const nr = node.box.x + node.box.width;
+    const nb = node.box.y + node.box.height;
+    return nr >= left && nx <= right && nb >= top && ny <= bottom;
+  }).map((node) => node.id);
+}
