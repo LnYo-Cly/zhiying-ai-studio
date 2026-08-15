@@ -61,7 +61,7 @@ export function ComposerChip({ label, kind, onRemove }: { label: string; kind?: 
   return (
     <span className="inline-flex items-center gap-1 rounded-full border border-[#525252] bg-white/5 py-0.5 pl-2.5 pr-1 text-[11px] font-semibold text-[#cfd3da]" data-composer-chip>
       @{label}{kind ? <span className="text-[#777c85]">· {kind}</span> : null}
-      <button type="button" className="grid size-4 place-items-center rounded-full text-[#858a93] transition-colors hover:bg-white/10 hover:text-white" onClick={onRemove} aria-label={`移除 ${label}`}>×</button>
+      <button type="button" className="-m-1.5 grid size-4 place-items-center rounded-full p-1.5 text-[#858a93] transition-colors hover:bg-white/10 hover:text-white" onClick={onRemove} aria-label={`移除 ${label}`}>×</button>
     </span>
   );
 }

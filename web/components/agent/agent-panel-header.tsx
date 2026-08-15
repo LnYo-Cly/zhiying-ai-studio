@@ -18,7 +18,7 @@ export function AgentPanelHeader({ models, currentModel, onSwitchModel, onClear,
         {models.length > 0 && onSwitchModel ? (
           <ModelSelector>
             <ModelSelectorTrigger render={
-              <button type="button" className="flex items-center gap-1.5 rounded-md border border-[#303237] bg-[#202225] px-2.5 py-1.5 text-[10px] font-bold text-[#9ca0a8] transition-colors hover:bg-[#25272b] hover:text-white" />
+              <button type="button" className="flex items-center gap-1.5 rounded-md border border-[#303237] bg-[#202225] px-2.5 py-1.5 text-[10px] font-bold text-[#9ca0a8] transition-[background-color,color,transform] duration-150 hover:bg-[#25272b] hover:text-white active:scale-[0.96]" />
             }>
               <span className="max-w-[120px] truncate">{current?.displayName || currentModel || "选择模型"}</span>
               <ChevronDown className="size-3" />

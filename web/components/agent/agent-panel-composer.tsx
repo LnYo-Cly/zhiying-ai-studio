@@ -56,7 +56,7 @@ export function AgentPanelComposer({
             {mentionSuggestions.length > 0 ? (
               <div className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
                 {mentionSuggestions.map((item) => (
-                  <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] hover:bg-[#292c31]" onClick={() => onMention(item)}>
+                  <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] transition-[background-color,transform] duration-150 hover:bg-[#292c31] active:scale-[0.96]" onClick={() => onMention(item)}>
                     <span className="truncate">@{item.label}</span>
                     <span className="shrink-0 text-[10px] text-[#777c85]">{item.kind}</span>
                   </button>

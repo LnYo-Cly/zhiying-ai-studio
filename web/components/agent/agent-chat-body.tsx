@@ -43,13 +43,13 @@ function EmptyState({ onSubmit }: { onSubmit: (text: string) => void }) {
 function MessageRow({ message }: { message: AgentMessage }) {
   const isUser = message.role === "user";
   return <Message from={isUser ? "user" : "assistant"}><MessageContent>
-    {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : <div className={isUser ? "whitespace-pre-wrap text-xs leading-5" : "whitespace-pre-wrap text-xs leading-5"}>{message.text}</div>}
+    {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div>}
   </MessageContent></Message>;
 }
 
 function LiveRunRow({ liveRun }: { liveRun: AgentLiveRun }) {
   const { state } = liveRun;
-  if (!state.parts.length && state.phase === "streaming") return <Message from="assistant"><MessageContent><span className="text-xs text-muted-foreground">思考中…</span></MessageContent></Message>;
+  if (!state.parts.length && state.phase === "streaming") return <Message from="assistant"><MessageContent><span className="animate-pulse text-xs text-muted-foreground">思考中…</span></MessageContent></Message>;
   if (!state.parts.length) return null;
   return <Message from="assistant"><MessageContent><AgentMessageParts parts={state.parts} /></MessageContent></Message>;
 }
@@ -60,10 +60,10 @@ function AskUserConfirmation({ askUser, onAnswer }: { askUser: AskUserPending; o
   return <Confirmation state="approval-requested" approval={{ id: askUser.id }} className="rounded-xl">
     <ConfirmationTitle className="text-xs font-semibold">需要确认：{askUser.request?.question || "请选择"}</ConfirmationTitle>
     <ConfirmationActions>
-      {(askUser.request?.options ?? []).map((option) => <ConfirmationAction key={option.id} size="sm" className="h-7 px-2 text-xs font-bold" onClick={() => onAnswer?.(option.id)}>{option.label}</ConfirmationAction>)}
+      {(askUser.request?.options ?? []).map((option) => <ConfirmationAction key={option.id} size="sm" className="h-8 px-2.5 text-xs font-bold" onClick={() => onAnswer?.(option.id)}>{option.label}</ConfirmationAction>)}
       {allowFreeText ? <>
-        <Input value={freeText} onChange={(event) => setFreeText(event.target.value)} placeholder="自由回答…" className="h-7 w-40 text-xs" onKeyDown={(event) => { if (event.key === "Enter" && freeText.trim()) { event.preventDefault(); onAnswer?.(undefined, freeText.trim()); } }} />
-        <Button size="sm" className="h-7 px-2 text-xs font-bold" disabled={!freeText.trim()} onClick={() => onAnswer?.(undefined, freeText.trim())}>发送</Button>
+        <Input value={freeText} onChange={(event) => setFreeText(event.target.value)} placeholder="自由回答…" className="h-8 w-40 text-xs" onKeyDown={(event) => { if (event.key === "Enter" && freeText.trim()) { event.preventDefault(); onAnswer?.(undefined, freeText.trim()); } }} />
+        <Button size="sm" className="h-8 px-2.5 text-xs font-bold" disabled={!freeText.trim()} onClick={() => onAnswer?.(undefined, freeText.trim())}>发送</Button>
       </> : null}
     </ConfirmationActions>
   </Confirmation>;
