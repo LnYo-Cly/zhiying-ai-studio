@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  Bot,
   ChevronDown,
   CircleHelp,
   Clapperboard,
@@ -28,6 +29,8 @@ export function CanvasHeader({
   projectTitle,
   onProjectTitleChange,
   persistenceLabel,
+  agentOpen,
+  onToggleAgent,
   onExportWorkflow,
   onClearCanvas,
 }: {
@@ -36,6 +39,8 @@ export function CanvasHeader({
   projectTitle: string;
   onProjectTitleChange: (title: string) => void;
   persistenceLabel: string;
+  agentOpen: boolean;
+  onToggleAgent: () => void;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
 }) {
@@ -105,6 +110,9 @@ export function CanvasHeader({
           <span className="absolute -top-2 left-3 rounded-md bg-[#ffe4a8] px-1.5 py-0.5 text-[9px] font-black text-[#4b3714]">限时 40 折</span>
           <Coins className="size-4" />
           <span className="text-[#fff2c9]">{balance ?? "--"}</span>
+        </button>
+        <button type="button" onClick={onToggleAgent} aria-pressed={agentOpen} aria-label={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} title={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} className={`grid size-10 place-items-center rounded-xl border transition ${agentOpen ? "border-[#d9d9d9] bg-[#f2f2f3] text-[#161719]" : "border-[#34363b] bg-[#1d1e21] text-[#f1f1f2] hover:bg-[#2a2b2f] hover:text-white"}`}>
+          <Bot className="size-4" />
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<button type="button" className="grid size-10 place-items-center rounded-xl border border-[#34363b] bg-[#1d1e21] text-[#b9bdc6] transition hover:bg-[#2a2b2f] hover:text-white" aria-label="账户菜单" />}>

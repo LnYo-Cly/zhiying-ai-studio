@@ -168,6 +168,7 @@ export function CanvasWorkspaceView(props: Props) {
                <CanvasToolbar
                  visibleNodes={visibleNodes}
                  selectedNodeId={selectedNodeId}
+                 leftOpen={leftOpen}
                  miniMapOpen={canvasMiniMapOpen}
                  zoomMenuOpen={zoomMenuOpen}
                  panel={canvasPanel}

@@ -1,11 +1,21 @@
 "use client";
 
+import { useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
-import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { CanvasHeader } from "./canvas/canvas-header";
 
 export type WorkspaceView = "workflow" | "storyboard" | "worldbook";
+
+// 三栏 dock 手写像素宽度（不用 react-resizable-panels：条件重挂载的面板会回退
+// flexGrow:1 与画布 58 相比只剩一条缝）。拖宽钳制 min/max，宽度持久化 localStorage。
+const LEFT_KEY = "zhiying.canvas.leftPanelWidth";
+const AGENT_KEY = "zhiying.canvas.agentPanelWidth";
+const LEFT_MIN = 248;
+const LEFT_MAX = 380;
+const LEFT_DEFAULT = 280;
+const AGENT_MIN = 300;
+const AGENT_MAX = 460;
+const AGENT_DEFAULT = 352;
 
 export function WorkspaceShell({
   view,
@@ -38,61 +48,93 @@ export function WorkspaceShell({
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
 }) {
+  const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
+  const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
+
+  useEffect(() => {
+    const restore = (key: string, min: number, max: number, fallback: number) => {
+      const raw = window.localStorage.getItem(key);
+      const value = raw === null ? NaN : Number(raw);
+      return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+    };
+    setLeftWidth(restore(LEFT_KEY, LEFT_MIN, LEFT_MAX, LEFT_DEFAULT));
+    setAgentWidth(restore(AGENT_KEY, AGENT_MIN, AGENT_MAX, AGENT_DEFAULT));
+  }, []);
+
+  // 面板外缘拖宽：钳制 min/max，pointerup 时持久化最终宽度。
+  const startResize = (options: { key: string; min: number; max: number; side: "left" | "right"; setWidth: (value: number) => void }) =>
+    (down: ReactPointerEvent<HTMLDivElement>) => {
+      down.preventDefault();
+      const panel = down.currentTarget.parentElement;
+      if (!panel) return;
+      const startX = down.clientX;
+      const startWidth = panel.getBoundingClientRect().width;
+      const clamp = (value: number) => Math.min(options.max, Math.max(options.min, value));
+      const widthAt = (x: number) => clamp(options.side === "left" ? startWidth + (x - startX) : startWidth - (x - startX));
+      const onMove = (move: PointerEvent) => options.setWidth(widthAt(move.clientX));
+      const onUp = (up: PointerEvent) => {
+        window.localStorage.setItem(options.key, String(widthAt(up.clientX)));
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onUp);
+      };
+      window.addEventListener("pointermove", onMove);
+      window.addEventListener("pointerup", onUp);
+    };
+
   return (
-    // 画布全幅布局：面板组铺满整壳，顶栏浮岛与面板把手渲染在画布面板内部。
-    // 面板尺寸全部交给 react-resizable-panels（minSize 百分比），
-    // 不用 CSS min/max-width——那会与 flexGrow 布局打架导致整组溢出。
-    <div className="relative size-full overflow-hidden border border-[#2a2c30] bg-[#111214] text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
-      <ResizablePanelGroup orientation="horizontal" className="size-full">
-        {leftOpen ? (
-          <>
-            <ResizablePanel id="left-assets" defaultSize={18} minSize={14} maxSize={26} className="min-w-0 overflow-hidden border-r border-[#2a2c30] bg-[#18191b]" aria-label="画布和资产">
-              {leftPanel}
-            </ResizablePanel>
-            <ResizableHandle className="bg-[#2a2c30]" />
-          </>
-        ) : null}
-        <ResizablePanel id="canvas" defaultSize={58} minSize={34} className="relative min-w-0 overflow-hidden">
-          {canvas}
-          <PanelEdgeHandle side="left" open={leftOpen} onToggle={onToggleLeft} label="资产面板" />
-          <PanelEdgeHandle side="right" open={agentOpen} onToggle={onToggleAgent} label="Agent 面板" />
-          <CanvasHeader
-            view={view}
-            onViewChange={onViewChange}
-            projectTitle={projectTitle}
-            onProjectTitleChange={onProjectTitleChange}
-            persistenceLabel={persistenceLabel}
-            onExportWorkflow={onExportWorkflow}
-            onClearCanvas={onClearCanvas}
+    // 三栏 dock 骨架：左资产面板 + 中画布 + 右 Agent 面板；
+    // 顶栏为透明浮岛悬浮于画布列；面板收起入口在面板底部、展开入口在底栏资产管理按钮。
+    <div className="flex size-full overflow-hidden border border-[#2a2c30] bg-[#111214] text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
+      {leftOpen ? (
+        <aside className="relative flex shrink-0 flex-col border-r border-[#2a2c30] bg-[#18191b]" style={{ width: `min(88vw, ${leftWidth}px)` }} aria-label="画布和资产">
+          <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
+          <PanelFooter side="left" label="资产面板" onClose={onToggleLeft} />
+          <div
+            onPointerDown={startResize({ key: LEFT_KEY, min: LEFT_MIN, max: LEFT_MAX, side: "left", setWidth: setLeftWidth })}
+            aria-hidden="true"
+            className="absolute inset-y-0 right-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-white/20"
           />
-        </ResizablePanel>
-        {agentOpen ? (
-          <>
-            <ResizableHandle className="bg-[#2a2c30]" />
-            <ResizablePanel id="agent" defaultSize={24} minSize={18} maxSize={30} className="min-w-0 overflow-hidden border-l border-[#2a2c30] bg-[#18191b]" aria-label="工作区 Agent">
-              {agentPanel}
-            </ResizablePanel>
-          </>
-        ) : null}
-      </ResizablePanelGroup>
+        </aside>
+      ) : null}
+
+      <div className="relative min-w-0 flex-1">
+        {canvas}
+        <CanvasHeader
+          view={view}
+          onViewChange={onViewChange}
+          projectTitle={projectTitle}
+          onProjectTitleChange={onProjectTitleChange}
+          persistenceLabel={persistenceLabel}
+          agentOpen={agentOpen}
+          onToggleAgent={onToggleAgent}
+          onExportWorkflow={onExportWorkflow}
+          onClearCanvas={onClearCanvas}
+        />
+      </div>
+
+      {agentOpen ? (
+        <aside className="relative flex shrink-0 flex-col border-l border-[#2a2c30] bg-[#18191b]" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">
+          <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
+          <PanelFooter side="right" label="Agent 面板" onClose={onToggleAgent} />
+          <div
+            onPointerDown={startResize({ key: AGENT_KEY, min: AGENT_MIN, max: AGENT_MAX, side: "right", setWidth: setAgentWidth })}
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-white/20"
+          />
+        </aside>
+      ) : null}
     </div>
   );
 }
 
-// 面板边缘把手：永远贴在面板与画布的交界处（画布面板内 absolute 定位），
-// 面板展开/收起都不漂移；箭头方向指示开合，替代原顶栏里的面板开关。
-function PanelEdgeHandle({ side, open, onToggle, label }: { side: "left" | "right"; open: boolean; onToggle: () => void; label: string }) {
-  const collapseArrow = side === "left" ? <ChevronLeft className="size-4" /> : <ChevronRight className="size-4" />;
-  const expandArrow = side === "left" ? <ChevronRight className="size-4" /> : <ChevronLeft className="size-4" />;
+// 面板底部收起键：面板展开时的收起入口（展开入口在底栏资产管理按钮 / 顶栏 Agent 钮）。
+function PanelFooter({ side, label, onClose }: { side: "left" | "right"; label: string; onClose: () => void }) {
   return (
-    <button
-      type="button"
-      onClick={onToggle}
-      aria-label={open ? `收起${label}` : `展开${label}`}
-      title={open ? `收起${label}` : `展开${label}`}
-      className={`absolute top-1/2 z-[70] grid h-20 w-6 -translate-y-1/2 place-items-center border border-[#2a2c30] bg-[#1b1c1f]/90 text-[#9ca0a8] shadow-[0_6px_20px_rgba(0,0,0,0.3)] backdrop-blur transition-colors hover:bg-[#282a2e] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 ${side === "left" ? "left-0 rounded-r-xl" : "right-0 rounded-l-xl"}`}
-    >
-      {open ? collapseArrow : expandArrow}
-    </button>
+    <div className="flex h-10 shrink-0 items-center border-t border-[#2a2c30] px-3">
+      <button type="button" onClick={onClose} aria-label={`收起${label}`} title={`收起${label}`} className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#9ca0a8] transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+        {side === "left" ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+        收起
+      </button>
+    </div>
   );
 }

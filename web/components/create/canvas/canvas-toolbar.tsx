@@ -45,6 +45,7 @@ type MiniMapProjection = {
 export function CanvasToolbar({
   visibleNodes,
   selectedNodeId,
+  leftOpen,
   miniMapOpen,
   zoomMenuOpen,
   panel,
@@ -92,6 +93,7 @@ export function CanvasToolbar({
 }: {
   visibleNodes: WorkflowNode[];
   selectedNodeId: string | null;
+  leftOpen: boolean;
   miniMapOpen: boolean;
   zoomMenuOpen: boolean;
   panel: null | "shortcuts" | "history" | "characters";
@@ -140,7 +142,9 @@ export function CanvasToolbar({
   return (
     <>
       <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-[#3a3a3a] bg-[#262626]/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl md:bottom-4">
-        <Tip label="资产管理"><button type="button" className="grid h-7 w-[94px] place-items-center rounded-lg text-[12px] text-[#d2d4d8] transition hover:bg-[#3a3a3a]" onClick={onToggleLeft} aria-label="资产管理"><span className="flex items-center gap-1.5"><PanelLeftOpen className="size-3.5" /><span>资产管理</span></span></button></Tip>
+        {leftOpen ? null : (
+          <Tip label="资产管理"><button type="button" className="grid h-7 w-[94px] place-items-center rounded-lg text-[12px] text-[#d2d4d8] transition hover:bg-[#3a3a3a]" onClick={onToggleLeft} aria-label="展开资产管理面板"><span className="flex items-center gap-1.5"><PanelLeftOpen className="size-3.5" /><span>资产管理</span></span></button></Tip>
+        )}
         <Tip label="整理画布 Alt+Shift+F"><button type="button" className="grid size-7 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#3a3a3a]" onClick={onOrganize} aria-label="整理画布"><Maximize2 className="size-3.5" /></button></Tip>
         <Tip label="切换小地图"><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${miniMapOpen ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleMiniMap} aria-label="切换小地图" aria-pressed={miniMapOpen}><MapIcon className="size-3.5" /></button></Tip>
         <Tip label={hideEdges ? "显示节点连线" : "隐藏节点连线"}><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-[#3a3a3a] ${hideEdges ? "bg-[#3a3a3a] text-[#f2f2f3]" : "text-[#9ca0a8]"}`} onClick={onToggleHideEdges} aria-label={hideEdges ? "显示节点连线" : "隐藏节点连线"} aria-pressed={hideEdges}><EyeOff className="size-3.5" /></button></Tip>
