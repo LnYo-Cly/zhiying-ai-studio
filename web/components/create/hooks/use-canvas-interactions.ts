@@ -15,6 +15,8 @@ type Args = {
   canvasViewportRef: MutableRefObject<HTMLDivElement | null>;
   canvasPanRef: MutableRefObject<{ x: number; y: number }>;
   moveToolActive: boolean;
+  suppressCanvasClickRef: MutableRefObject<boolean>;
+  suppressNodeClickRef: MutableRefObject<boolean>;
   spacePressedRef: MutableRefObject<boolean>;
   panMovedRef: MutableRefObject<boolean>;
   cancelCanvasAnimation: () => void;
@@ -23,7 +25,7 @@ type Args = {
 export function useCanvasInteractions({
   workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft,
   setDragDraft, setResizeDraft, setPanDraft, canvasViewportRef,
-  canvasPanRef, moveToolActive, spacePressedRef, panMovedRef, cancelCanvasAnimation,
+  canvasPanRef, moveToolActive, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
 }: Args) {
   function startNodeDrag(nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) {
     if (event.button !== 0 || isInteractiveElement(event.target)) return;
@@ -54,6 +56,12 @@ export function useCanvasInteractions({
     const isTouchOrPenPan = event.pointerType !== "mouse" && event.button === 0;
     if (!isMouseMiddlePan && !isMouseSpacePan && !isMouseMoveToolPan && !isTouchOrPenPan || !canvasViewportRef.current) return;
     cancelCanvasAnimation(); event.preventDefault(); panMovedRef.current = false;
+    // 抓手是纯导航：本次按下后的 click 不改选区（复用既有抑制机制，click 后即时复位）
+    if (isMouseMoveToolPan) {
+      suppressCanvasClickRef.current = true;
+      suppressNodeClickRef.current = true;
+      window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
+    }
     setPanDraft({ startClientX: event.clientX, startClientY: event.clientY, startPanX: canvasPanRef.current.x, startPanY: canvasPanRef.current.y, moved: false });
   }
 

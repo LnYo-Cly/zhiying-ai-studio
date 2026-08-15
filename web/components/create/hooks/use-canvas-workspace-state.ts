@@ -27,7 +27,8 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [worldbookSelectedId, setWorldbookSelectedId] = useState<string | null>(null);
   const [worldbookQuery, setWorldbookQuery] = useState("");
   const [worldbookKind, setWorldbookKind] = useState<WorldbookEntryKind | "all">("all");
-  const [moveToolActive, setMoveToolActive] = useState(uiPrefs.moveToolActive);
+  // 工具选择是会话态：默认选择工具（Figma 惯例），不持久化——避免用户永久困在抓手
+  const [moveToolActive, setMoveToolActive] = useState(false);
   const [hideEdges, setHideEdges] = useState(uiPrefs.hideEdges);
   const [gridSnap, setGridSnap] = useState(uiPrefs.gridSnap);
   const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(false);
@@ -41,11 +42,11 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
   useEffect(() => {
     try {
-      window.localStorage.setItem("zhiying.canvas.ui", JSON.stringify({ leftOpen, agentOpen, moveToolActive, hideEdges, gridSnap }));
+      window.localStorage.setItem("zhiying.canvas.ui", JSON.stringify({ leftOpen, agentOpen, hideEdges, gridSnap }));
     } catch {
       // 隐私模式等写入失败：偏好仅本次会话生效
     }
-  }, [leftOpen, agentOpen, moveToolActive, hideEdges, gridSnap]);
+  }, [leftOpen, agentOpen, hideEdges, gridSnap]);
 
   return {
     workflow, setWorkflow, selectedNodeId, setSelectedNodeId, selectedEdgeId, setSelectedEdgeId,
@@ -63,8 +64,8 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
 }
 
 
-function readCanvasUiPrefs(): { leftOpen: boolean; agentOpen: boolean; moveToolActive: boolean; hideEdges: boolean; gridSnap: boolean } {
-  const fallback = { leftOpen: true, agentOpen: true, moveToolActive: true, hideEdges: false, gridSnap: false };
+function readCanvasUiPrefs(): { leftOpen: boolean; agentOpen: boolean; hideEdges: boolean; gridSnap: boolean } {
+  const fallback = { leftOpen: true, agentOpen: true, hideEdges: false, gridSnap: false };
   try {
     const raw = window.localStorage.getItem("zhiying.canvas.ui");
     if (!raw) return fallback;
