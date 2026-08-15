@@ -1,0 +1,85 @@
+/** @vitest-environment jsdom */
+
+import assert from "node:assert/strict";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { addWorkflowNode, createEmptyWorkflow, type NodeGroup, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
+
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+function makeNodes(): WorkflowNode[] {
+  let workflow = createEmptyWorkflow();
+  workflow = addWorkflowNode(workflow, "text", { x: 100, y: 100 }).workflow;
+  workflow = addWorkflowNode(workflow, "video", { x: 400, y: 320 }).workflow;
+  return workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end") as WorkflowNode[];
+}
+
+function render(node: React.ReactNode): HTMLDivElement {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(node));
+  hosts.push({ host, root });
+  return host;
+}
+
+const hosts: Array<{ host: HTMLDivElement; root: Root }> = [];
+
+afterEach(() => {
+  while (hosts.length) {
+    const { host, root } = hosts.pop()!;
+    act(() => root.unmount());
+    host.remove();
+  }
+});
+
+const CALLBACKS = { onArrange: vi.fn(), onDuplicate: vi.fn(), onGroup: vi.fn(), onAddToChat: vi.fn() };
+
+test("multi-select layer renders dashed rect and toolbar for 2+ nodes", () => {
+  const host = render(<MultiSelectLayer nodes={makeNodes()} zoom={1} {...CALLBACKS} />);
+  expect(host.querySelector("[data-multi-select-rect]")).not.toBeNull();
+  const toolbar = host.querySelector("[data-multi-select-toolbar]");
+  expect(toolbar).not.toBeNull();
+  expect(toolbar?.textContent).toContain("创建副本");
+  expect(toolbar?.textContent).toContain("添加到Chat");
+});
+
+test("multi-select layer hides for fewer than 2 nodes", () => {
+  const [solo] = makeNodes();
+  const host = render(<MultiSelectLayer nodes={[solo]} zoom={1} {...CALLBACKS} />);
+  expect(host.querySelector("[data-multi-select-rect]")).toBeNull();
+  expect(host.querySelector("[data-multi-select-toolbar]")).toBeNull();
+});
+
+test("toolbar buttons dispatch arrange/duplicate/add-to-chat; 打组 menu item dispatches group", async () => {
+  render(<MultiSelectLayer nodes={makeNodes()} zoom={1} {...CALLBACKS} />);
+  const byLabel = (label: string) => {
+    const button = [...document.querySelectorAll("button")].find((item) => item.textContent.includes(label) || item.getAttribute("aria-label")?.includes(label));
+    assert(button, `button ${label} missing`);
+    return button;
+  };
+  act(() => byLabel("排列选中节点").click());
+  expect(CALLBACKS.onArrange).toHaveBeenCalledTimes(1);
+  act(() => byLabel("创建副本").click());
+  expect(CALLBACKS.onDuplicate).toHaveBeenCalledTimes(1);
+  act(() => byLabel("添加到Chat").click());
+  expect(CALLBACKS.onAddToChat).toHaveBeenCalledTimes(1);
+  act(() => byLabel("打组").click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const menuItem = [...document.querySelectorAll('[role="menuitem"]')].find((item) => item.textContent === "打组");
+  assert(menuItem, "打组 menu item missing");
+  act(() => (menuItem as HTMLElement).click());
+  expect(CALLBACKS.onGroup).toHaveBeenCalledTimes(1);
+});
+
+test("group layer renders one backdrop per group around member bounds", () => {
+  const nodes = makeNodes();
+  const groups: NodeGroup[] = [{ id: "grp_1", title: "分组 1", nodeIds: nodes.map((node) => node.id), collapsed: false }];
+  const host = render(<GroupLayer groups={groups} nodesById={new Map(nodes.map((node) => [node.id, node]))} />);
+  const backdrop = host.querySelector("[data-node-group=grp_1]");
+  expect(backdrop).not.toBeNull();
+  expect(backdrop?.textContent).toContain("分组 1");
+});

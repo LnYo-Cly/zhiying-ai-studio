@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronDown, CornerDownLeft, Plus, RefreshCw, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, Plus, RefreshCw, RotateCcw, Sparkles, Trash2, X } from "lucide-react";
 import { type DragEvent, type RefObject } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
@@ -11,6 +11,7 @@ import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/comp
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Message, MessageContent } from "@/components/ui/message";
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
+import { ComposerChip, ComposerControls, ComposerIconButton, ComposerInputArea, ComposerSendButton, ComposerSurface } from "@/components/canvas/composer-shell";
 import { agentSuggestions, capabilityCards, renderRichText, toolPresets, type AgentMentionItem, type AgentSessionItem } from "./agent-panel-types";
 
 export function AgentPanelHeader({ models, currentModel, onSwitchModel, onClear, onUndo, canUndo }: {
@@ -35,8 +36,26 @@ function AgentPreviewCard({ preview, onApply, onCancel }: { preview: AgentOperat
   return <div className="rounded-xl border border-[#34373d] bg-[#202124] p-3 shadow-[0_18px_60px_rgba(0,0,0,0.22)]" data-agent-preview><div className="flex items-start justify-between gap-3"><div><div className="text-xs font-black text-[#f1f1f2]">操作预览</div><div className="mt-1 text-[11px] leading-4 text-[#858a93]">确认后再同步到画布。</div></div><Badge variant="secondary">待确认</Badge></div><div className="mt-3 flex flex-col gap-2">{preview.operations.map((operation) => <div key={operation.id} className="rounded-lg border border-[#303237] bg-[#18191b] p-2.5"><div className="flex gap-2.5"><span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-white/40 shadow-[0_0_0_3px_rgba(255,255,255,0.08)]" /><div className="min-w-0 flex-1"><div className="flex items-center justify-between gap-2"><span className="truncate text-xs font-bold text-[#e0e1e4]">{operation.title}</span>{operation.confirmRequired ? <Badge variant="outline" className="shrink-0 text-[10px]">需确认</Badge> : null}</div><div className="mt-1 text-[11px] leading-5 text-[#9ca0a8]">{operation.summary}</div></div></div></div>)}</div><div className="mt-3 flex gap-2"><Button size="sm" className="h-8 flex-1 justify-center text-xs font-bold" onClick={onApply}><Check data-icon="inline-start" />{preview.operations.some((operation) => operation.confirmRequired) ? "确认并应用" : "应用"}</Button><Button size="sm" variant="outline" className="h-8 text-xs font-bold" onClick={onCancel}><X data-icon="inline-start" />取消</Button></div></div>;
 }
 
-export function AgentPanelComposer({ draft, mentions, mentionSuggestions, lastUserMessage, contextTitle, inputRef, onDraftChange, onDraftKeyDown, onMention, onRemoveMention, onSubmit, onQuickSubmit, onRetry, onDrop }: {
-  draft: string; mentions: AgentMentionItem[]; mentionSuggestions: AgentMentionItem[]; lastUserMessage: AgentMessage | null; contextTitle?: string | null; inputRef: RefObject<HTMLInputElement | null>; onDraftChange: (value: string) => void; onDraftKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void; onMention: (item: AgentMentionItem) => void; onRemoveMention: (id: string) => void; onSubmit: () => void; onQuickSubmit: (text: string) => void; onRetry: () => void; onDrop: (event: DragEvent<HTMLFormElement>) => void;
+export function AgentPanelComposer({ draft, mentions, mentionSuggestions, lastUserMessage, contextTitle, inputRef, onDraftChange, onDraftKeyDown, onMention, onRemoveMention, onSubmit, onQuickSubmit, onRetry, onDrop, onInputEscape }: {
+  draft: string; mentions: AgentMentionItem[]; mentionSuggestions: AgentMentionItem[]; lastUserMessage: AgentMessage | null; contextTitle?: string | null; inputRef: RefObject<HTMLInputElement | null>; onDraftChange: (value: string) => void; onDraftKeyDown: (event: React.KeyboardEvent<HTMLInputElement>) => void; onMention: (item: AgentMentionItem) => void; onRemoveMention: (id: string) => void; onSubmit: () => void; onQuickSubmit: (text: string) => void; onRetry: () => void; onDrop: (event: DragEvent<HTMLFormElement>) => void; onInputEscape?: () => void;
 }) {
-  return <form className="shrink-0 border-t border-[#2a2c30] p-4" onDragOver={(event) => event.preventDefault()} onDrop={onDrop} onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>{mentions.length > 0 ? <div className="mb-2 flex flex-wrap gap-1.5">{mentions.map((mention) => <Badge key={mention.id} variant="outline" className="gap-1 py-1 text-[11px] font-bold text-[#cfd3da]">@{mention.label} · {mention.kind}<button type="button" className="text-[#858a93] transition-colors hover:text-white" onClick={() => onRemoveMention(mention.id)} aria-label={`移除 ${mention.label}`}>×</button></Badge>)}</div> : null}<div className="flex items-center gap-2 rounded-lg border border-[#3b3e44] bg-[#202225] px-2.5 py-2 focus-within:border-[#858a93]"><Button type="button" variant="ghost" size="icon-sm" className="text-[#858a93] hover:text-white" onClick={() => onQuickSubmit("帮我分析当前画布状态")} aria-label="分析画布" title="分析画布"><Plus /></Button><Button type="button" variant="ghost" size="icon-sm" className="text-[#858a93] hover:text-white disabled:opacity-40" onClick={onRetry} disabled={!lastUserMessage} aria-label="重新发送上一条" title="重新发送上一条"><RefreshCw /></Button><div className="relative min-w-0 flex-1"><input ref={inputRef} name="agent-prompt" autoComplete="off" value={draft} onChange={(event) => onDraftChange(event.target.value)} onKeyDown={onDraftKeyDown} placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "告诉 Agent 下一步…"} className="w-full bg-transparent text-xs text-[#e0e1e4] outline-none placeholder:text-[#777c85]" />{mentionSuggestions.length > 0 ? <div className="absolute bottom-8 left-0 z-20 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">{mentionSuggestions.map((item) => <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] hover:bg-[#292c31]" onClick={() => onMention(item)}><span className="truncate">@{item.label}</span><span className="shrink-0 text-[10px] text-[#777c85]">{item.kind}</span></button>)}</div> : null}</div><Button type="submit" size="icon-sm" aria-label="发送给 Agent" title="发送"><CornerDownLeft /></Button></div></form>;
+  // 与节点下方 Composer 共用壳（LibTV §11.22.3）：panel 变体 surface + 覆盖式 placeholder
+  // + 32px 控件钮 + 白底发送钮；Enter 有建议时选词、无建议时走原生 form 提交。
+  return <form className="shrink-0 p-2" onDragOver={(event) => event.preventDefault()} onDrop={onDrop} onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+    <ComposerSurface variant="panel" data-agent-composer>
+      {mentions.length > 0 ? <div className="flex flex-wrap gap-1.5 px-2 pt-2">{mentions.map((mention) => <ComposerChip key={mention.id} label={mention.label} kind={mention.kind} onRemove={() => onRemoveMention(mention.id)} />)}</div> : null}
+      <div className="relative px-2 pt-2">
+        <ComposerInputArea className="min-h-16 rounded-xl p-2" placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"} showPlaceholder={!draft}>
+          <input ref={inputRef} name="agent-prompt" autoComplete="off" value={draft} onChange={(event) => onDraftChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape" && onInputEscape) { event.preventDefault(); onInputEscape(); return; } onDraftKeyDown(event); }} className="w-full bg-transparent text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none" aria-label="Agent 输入" />
+        </ComposerInputArea>
+        {mentionSuggestions.length > 0 ? <div className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">{mentionSuggestions.map((item) => <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] hover:bg-[#292c31]" onClick={() => onMention(item)}><span className="truncate">@{item.label}</span><span className="shrink-0 text-[10px] text-[#777c85]">{item.kind}</span></button>)}</div> : null}
+      </div>
+      <ComposerControls className="px-2 pb-2">
+        <ComposerIconButton label="分析画布" onClick={() => onQuickSubmit("帮我分析当前画布状态")}><Plus /></ComposerIconButton>
+        <ComposerIconButton label="重新发送上一条" onClick={onRetry} disabled={!lastUserMessage}><RefreshCw /></ComposerIconButton>
+        <div className="min-w-0 flex-1" />
+        <ComposerSendButton label="发送给 Agent" disabled={!draft.trim() && mentions.length === 0} />
+      </ComposerControls>
+    </ComposerSurface>
+  </form>;
 }

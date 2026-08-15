@@ -3,6 +3,7 @@ import {
   addWorkflowNode,
   getWorkflowNode,
   removeWorkflowNode,
+  type NodeGroup,
   type WorkflowDocument,
   type WorkflowNodeId,
   type WorkflowNodeKind,
@@ -113,5 +114,31 @@ export function useCanvasNodeMutations({
     setBanner(`已删除节点 ${node.title}。`);
   }
 
-  return { insertNode, duplicateNode, deleteNodeById };
+  // 多选操作栏（§11.22.5）：选中节点整理为左对齐一列。
+  function arrangeSelectedNodes(nodeIds: WorkflowNodeId[]) {
+    const members = workflow.nodes.filter((node) => nodeIds.includes(node.id) && isRenderableNode(node));
+    if (members.length < 2) return;
+    pushCanvasSnapshot();
+    const left = Math.min(...members.map((node) => node.box.x));
+    const top = Math.min(...members.map((node) => node.box.y));
+    const ordered = [...members].sort((a, b) => a.box.y - b.box.y || a.box.x - b.box.x);
+    const moves = new Map<WorkflowNodeId, { x: number; y: number }>();
+    let y = top;
+    for (const node of ordered) { moves.set(node.id, { x: left, y }); y += node.box.height + 48; }
+    setWorkflow({ ...workflow, updatedAt: new Date().toISOString(), nodes: workflow.nodes.map((node) => { const move = moves.get(node.id); return move ? { ...node, box: { ...node.box, x: move.x, y: move.y } } : node; }) });
+    setBanner(`已排列 ${ordered.length} 个节点。`);
+  }
+
+  // 多选操作栏：把选中节点收进一个 NodeGroup（类型早已存在于 workflow 模型）。
+  function groupSelectedNodes(nodeIds: WorkflowNodeId[]) {
+    const members = nodeIds.filter((id) => { const node = getWorkflowNode(workflow, id); return node ? isRenderableNode(node) : false; });
+    if (members.length < 2) return;
+    const groups = workflow.groups ?? [];
+    const group: NodeGroup = { id: `grp_${Date.now().toString(36)}`, title: `分组 ${groups.length + 1}`, nodeIds: [...members], collapsed: false };
+    pushCanvasSnapshot();
+    setWorkflow({ ...workflow, groups: [...groups, group], updatedAt: new Date().toISOString() });
+    setBanner(`已创建 ${group.title}（${members.length} 个节点）。`);
+  }
+
+  return { insertNode, duplicateNode, deleteNodeById, arrangeSelectedNodes, groupSelectedNodes };
 }

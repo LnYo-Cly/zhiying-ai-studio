@@ -28,6 +28,8 @@ type Args = {
   setConnectionPreview: (value: null) => void;
   setQuickConnect: (value: null) => void;
   setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  followNodeId: WorkflowNodeId | null;
+  setFollowNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setEditingTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setDetailNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setRichTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
@@ -62,6 +64,8 @@ export function useCanvasSelection({
   setConnectionPreview,
   setQuickConnect,
   setComposerNodeId,
+  followNodeId,
+  setFollowNodeId,
   setEditingTextNodeId,
   setDetailNodeId,
   setRichTextNodeId,
@@ -92,7 +96,6 @@ export function useCanvasSelection({
     setEditingTextNodeId(null);
     setRichTextReturnMode(null);
     setComposerNodeId(null);
-    setBanner("已清空选中状态。");
   }
 
   function openMenu(anchorNodeId?: WorkflowNodeId | null, position?: WorkflowPoint | null) {
@@ -136,12 +139,13 @@ export function useCanvasSelection({
     const node = workflow.nodes.find((item) => item.id === nodeId);
     setSelectedNodeId(nodeId);
     setSelectedNodeIds(new Set([nodeId]));
+    // 跟随态下单选切换即换绑 mention（LibTV §11.22.4 live：mention 跟踪当前单选）。
+    if (followNodeId && followNodeId !== nodeId) setFollowNodeId(nodeId);
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setEditingTextNodeId((current) => current && current !== nodeId ? null : current);
     const shouldShowComposer = Boolean(node && node.status !== "generating" && isLocalComposerNode(node) && (node.kind !== "text" || !getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim()));
     setComposerNodeId(shouldShowComposer ? nodeId : null);
-    setBanner(node ? `已选中 ${node.title}。` : "先选择一个画布节点。");
   }
 
   function selectEdge(edgeId: WorkflowEdgeId) {

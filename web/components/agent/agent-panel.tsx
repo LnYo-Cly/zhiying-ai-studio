@@ -9,12 +9,20 @@ import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, preview, canUndo, onSubmit, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], sessions, onSelectSession, models = [], currentModel, onSwitchModel,
+  messages, preview, canUndo, onSubmit, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [draft, setDraft] = useState("");
   const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
+  // 外部注入的预置 mention（跟随节点 / 添加到Chat 的多选）：变化时合并去重。
+  useEffect(() => {
+    if (!presetMentions || !presetMentions.length) return;
+    setMentions((current) => {
+      const ids = new Set(current.map((mention) => mention.id));
+      return [...current, ...presetMentions.filter((mention) => !ids.has(mention.id))];
+    });
+  }, [presetMentions]);
   const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
   const mentionSuggestions = useMemo(() => {
     const query = mentionQuery?.toLowerCase() ?? "";
@@ -52,5 +60,5 @@ export function AgentPanel({
     if (event.key === "Enter" && mentionSuggestions[0]) { event.preventDefault(); addMention(mentionSuggestions[0]); }
   }
 
-  return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]"><AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} /><Tabs value={tab} onValueChange={(value) => setTab(value as "chat" | "history")} className="flex min-h-0 flex-1 flex-col gap-0"><TabsList variant="line" className="h-auto w-full justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0"><TabsTrigger value="chat" className="flex-1 py-2 text-xs font-bold">对话</TabsTrigger><TabsTrigger value="history" className="flex-1 py-2 text-xs font-bold">历史</TabsTrigger></TabsList><TabsContent value="chat" className="flex min-h-0 flex-1 flex-col"><AgentChatBody messages={messages} preview={preview} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} /></TabsContent><TabsContent value="history" className="flex min-h-0 flex-1 flex-col"><AgentHistory sessions={sessions ?? []} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /></TabsContent></Tabs><AgentPanelComposer draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage} contextTitle={contextTitle} inputRef={inputRef} onDraftChange={setDraft} onDraftKeyDown={handleDraftKeyDown} onMention={addMention} onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))} onSubmit={submitPrompt} onQuickSubmit={onSubmit} onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }} onDrop={handleDrop} /></div>;
+  return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]"><AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} /><Tabs value={tab} onValueChange={(value) => setTab(value as "chat" | "history")} className="flex min-h-0 flex-1 flex-col gap-0"><TabsList variant="line" className="h-auto w-full justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0"><TabsTrigger value="chat" className="flex-1 py-2 text-xs font-bold">对话</TabsTrigger><TabsTrigger value="history" className="flex-1 py-2 text-xs font-bold">历史</TabsTrigger></TabsList><TabsContent value="chat" className="flex min-h-0 flex-1 flex-col"><AgentChatBody messages={messages} preview={preview} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} /></TabsContent><TabsContent value="history" className="flex min-h-0 flex-1 flex-col"><AgentHistory sessions={sessions ?? []} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /></TabsContent></Tabs><AgentPanelComposer draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage} contextTitle={contextTitle} inputRef={inputRef} onDraftChange={setDraft} onDraftKeyDown={handleDraftKeyDown} onMention={addMention} onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))} onSubmit={submitPrompt} onQuickSubmit={onSubmit} onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }} onDrop={handleDrop} onInputEscape={onInputEscape} /></div>;
 }

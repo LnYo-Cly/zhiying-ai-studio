@@ -25,6 +25,8 @@ type Args = {
   organizeCanvas: () => void;
   resetCanvasZoom: () => void;
   setMoveToolActive: (value: boolean) => void;
+  followNodeId: WorkflowNodeId | null;
+  setFollowNodeId: (value: null) => void;
   spacePressedRef: MutableRefObject<boolean>;
 };
 
@@ -33,7 +35,7 @@ export function useCanvasKeyboard({
   setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition,
   setZoomMenuOpen, setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit,
   clearWorkspaceSelection, deleteSelection, undoCanvasOp, redoCanvasOp, organizeCanvas,
-  resetCanvasZoom, setMoveToolActive, spacePressedRef,
+  resetCanvasZoom, setMoveToolActive, followNodeId, setFollowNodeId, spacePressedRef,
 }: Args) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -48,6 +50,7 @@ export function useCanvasKeyboard({
         else if (menuOpen) { setMenuOpen(false); setMenuAnchorNodeId(null); setMenuPosition(null); setBanner("已关闭节点菜单。"); }
         else if (zoomMenuOpen) setZoomMenuOpen(false);
         else if (canvasPanel) setCanvasPanel(null);
+        else if (followNodeId) { setFollowNodeId(null); setBanner("已退出跟随。"); }
         else clearWorkspaceSelection();
         return;
       }
