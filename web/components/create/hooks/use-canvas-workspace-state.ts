@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { WorkflowDocument, WorkflowEdgeId, WorkflowNodeId, WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument, WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
 import type { WorkspaceView } from "@/components/create/workspace-shell";
@@ -17,17 +17,19 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [banner, setBanner] = useState(initialBanner);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [agentOpen, setAgentOpen] = useState(true);
+  // UI 偏好（面板开合/工具/吸附/隐边）：全局 localStorage 恢复，刷新不丢（视图状态分层）。
+  const uiPrefs = readCanvasUiPrefs();
+  const [leftOpen, setLeftOpen] = useState(uiPrefs.leftOpen);
+  const [agentOpen, setAgentOpen] = useState(uiPrefs.agentOpen);
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileAgentOpen, setMobileAgentOpen] = useState(false);
   const [worldbook, setWorldbook] = useState(seedWorldbook);
   const [worldbookSelectedId, setWorldbookSelectedId] = useState<string | null>(null);
   const [worldbookQuery, setWorldbookQuery] = useState("");
   const [worldbookKind, setWorldbookKind] = useState<WorldbookEntryKind | "all">("all");
-  const [moveToolActive, setMoveToolActive] = useState(true);
-  const [hideEdges, setHideEdges] = useState(false);
-  const [gridSnap, setGridSnap] = useState(false);
+  const [moveToolActive, setMoveToolActive] = useState(uiPrefs.moveToolActive);
+  const [hideEdges, setHideEdges] = useState(uiPrefs.hideEdges);
+  const [gridSnap, setGridSnap] = useState(uiPrefs.gridSnap);
   const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(false);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [canvasPanel, setCanvasPanel] = useState<null | "shortcuts" | "history" | "characters">(null);
@@ -37,6 +39,14 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [richTextReturnMode, setRichTextReturnMode] = useState<"inline" | "preview" | null>(null);
   const [composerNodeId, setComposerNodeId] = useState<WorkflowNodeId | null>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("zhiying.canvas.ui", JSON.stringify({ leftOpen, agentOpen, moveToolActive, hideEdges, gridSnap }));
+    } catch {
+      // 隐私模式等写入失败：偏好仅本次会话生效
+    }
+  }, [leftOpen, agentOpen, moveToolActive, hideEdges, gridSnap]);
+
   return {
     workflow, setWorkflow, selectedNodeId, setSelectedNodeId, selectedEdgeId, setSelectedEdgeId,
     menuOpen, setMenuOpen, menuAnchorNodeId, setMenuAnchorNodeId, menuPosition, setMenuPosition,
@@ -50,4 +60,17 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
     editingTextNodeId, setEditingTextNodeId, richTextReturnMode, setRichTextReturnMode,
     composerNodeId, setComposerNodeId, contextMenu, setContextMenu,
   };
+}
+
+
+function readCanvasUiPrefs(): { leftOpen: boolean; agentOpen: boolean; moveToolActive: boolean; hideEdges: boolean; gridSnap: boolean } {
+  const fallback = { leftOpen: true, agentOpen: true, moveToolActive: true, hideEdges: false, gridSnap: false };
+  try {
+    const raw = window.localStorage.getItem("zhiying.canvas.ui");
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw) as Partial<typeof fallback>;
+    return { ...fallback, ...parsed };
+  } catch {
+    return fallback;
+  }
 }

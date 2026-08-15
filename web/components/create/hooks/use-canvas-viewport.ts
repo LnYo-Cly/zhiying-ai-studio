@@ -15,16 +15,18 @@ type Args = {
 };
 
 export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, onPushSnapshot }: Args) {
-  const [canvasZoom, setCanvasZoom] = useState(1);
-  const [canvasPan, setCanvasPan] = useState(DEFAULT_CANVAS_PAN);
+  // 视口按项目持久化（localStorage，契约：视图状态分层；文档加载完成后还会 restoreCanvasViewport 兜底）
+  const savedViewport = readSavedViewport(workflow.projectId);
+  const [canvasZoom, setCanvasZoom] = useState(savedViewport?.zoom ?? 1);
+  const [canvasPan, setCanvasPan] = useState(savedViewport ? { x: savedViewport.panX, y: savedViewport.panY } : DEFAULT_CANVAS_PAN);
   const [zoomInputValue, setZoomInputValue] = useState("");
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasPatternRef = useRef<SVGPatternElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const miniMapSvgRef = useRef<SVGSVGElement | null>(null);
   const miniMapMaskRef = useRef<SVGPathElement | null>(null);
-  const canvasZoomRef = useRef(1);
-  const canvasPanRef = useRef(DEFAULT_CANVAS_PAN);
+  const canvasZoomRef = useRef(savedViewport?.zoom ?? 1);
+  const canvasPanRef = useRef(savedViewport ? { x: savedViewport.panX, y: savedViewport.panY } : DEFAULT_CANVAS_PAN);
   const canvasAnimationRef = useRef<{ cancel: () => void } | null>(null);
   const canvasDotRef = useRef<SVGCircleElement | null>(null);
   const gridSnapRef = useRef(false);
@@ -34,6 +36,17 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   const miniMapDragRef = useRef<{ rect: DOMRect; frame: number; pendingClientX: number; pendingClientY: number } | null>(null);
 
   useEffect(() => { canvasZoomRef.current = canvasZoom; setZoomInputValue(`${Math.round(canvasZoom * 100)}%`); }, [canvasZoom]);
+  useEffect(() => {
+    if (!workflow.projectId) return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(viewportKey(workflow.projectId), JSON.stringify({ zoom: canvasZoomRef.current, panX: canvasPanRef.current.x, panY: canvasPanRef.current.y }));
+      } catch {
+        // 写入失败：视口仅本次会话生效
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [canvasZoom, canvasPan, workflow.projectId]);
   useEffect(() => { gridSnapRef.current = gridSnap; }, [gridSnap]);
 
   function getMiniMapProjection(pan = canvasPan, zoom = canvasZoom): MiniMapProjection {
@@ -162,6 +175,13 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   function setZoomPreset(zoom: number) { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(zoom, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 300); }
   function commitZoomInput() { const raw = zoomInputValue.trim().replace("%", ""); const parsed = Number(raw); if (!Number.isFinite(parsed) || parsed <= 0) { setZoomInputValue(`${Math.round(canvasZoom * 100)}%`); return; } setZoomPreset(Number(clamp(parsed / 100, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM).toFixed(2))); }
   function resetCanvasViewport() { canvasZoomRef.current = 1; setCanvasZoom(1); setCanvasPanPosition(DEFAULT_CANVAS_PAN); }
+  function restoreCanvasViewport() {
+    const saved = readSavedViewport(workflow.projectId);
+    if (!saved) { resetCanvasViewport(); return; }
+    canvasZoomRef.current = saved.zoom;
+    setCanvasZoom(saved.zoom);
+    setCanvasPanPosition({ x: saved.panX, y: saved.panY });
+  }
 
   useEffect(() => {
     // 挂 window 而非 viewport 元素：CanvasStage 随视图切换/HMR 卸载重挂后元素会换血，
@@ -178,5 +198,23 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     return () => window.removeEventListener("wheel", handleWheel);
   }, []);
 
-  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, resetCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, setZoomPreset, commitZoomInput };
+  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, resetCanvasViewport, restoreCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, setZoomPreset, commitZoomInput };
+}
+
+
+function viewportKey(projectId: string) {
+  return `zhiying.canvas.viewport.${projectId}`;
+}
+
+function readSavedViewport(projectId: string | undefined): { zoom: number; panX: number; panY: number } | null {
+  if (!projectId) return null;
+  try {
+    const raw = window.localStorage.getItem(viewportKey(projectId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { zoom?: unknown; panX?: unknown; panY?: unknown };
+    if (typeof parsed.zoom !== "number" || typeof parsed.panX !== "number" || typeof parsed.panY !== "number") return null;
+    return { zoom: parsed.zoom, panX: parsed.panX, panY: parsed.panY };
+  } catch {
+    return null;
+  }
 }
