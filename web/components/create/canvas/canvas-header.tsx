@@ -64,11 +64,11 @@ export function CanvasHeader({
   };
 
   return (
-    // 浮动岛屿（分离式）：透明底座 pointer-events-none 让画布手势穿透，
-    // 左岛承载身份与视图、右岛承载操作与账号，中间透空画布可见。
-    // 面板开合不在此处——由贴面板-画布交界的边缘把手承担（workspace-shell）。
+    // 浮动岛屿（透明分离式）：底座与簇均无背景，控件直接浮在画布上；
+    // pointer-events-none 让画布手势穿透，仅控件实体接收点击。
+    // 面板开合不在此处——由面板岛边缘把手承担（workspace-shell）。
     <header className="dark pointer-events-none absolute inset-x-3 top-3 z-[80] flex items-start justify-between gap-3">
-      <div className="pointer-events-auto flex min-w-0 items-center gap-2 rounded-2xl border border-[#292b2f] bg-[#141414]/90 p-1.5 text-[#f2f2f3] shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:gap-2.5 sm:p-2">
+      <div className="pointer-events-auto flex min-w-0 items-center gap-2 text-[#f2f2f3] sm:gap-2.5">
         <StudioBrand compact />
         <div className="relative flex h-11 min-w-0 items-center rounded-xl border border-[#34363b] bg-[#1b1c1f] shadow-[0_4px_14px_rgba(0,0,0,0.18)]">
           <div className="min-w-0 max-w-[36vw] px-3 sm:max-w-[200px]">
@@ -97,7 +97,7 @@ export function CanvasHeader({
         </div>
       </div>
 
-      <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-2xl border border-[#292b2f] bg-[#141414]/90 p-1.5 text-[#f2f2f3] shadow-[0_12px_40px_rgba(0,0,0,0.35)] backdrop-blur-xl sm:gap-2 sm:p-2">
+      <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 text-[#f2f2f3] sm:gap-2">
         <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
