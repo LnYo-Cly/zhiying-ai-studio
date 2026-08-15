@@ -21,6 +21,7 @@ type CanvasAgentPanelProps = {
   agentFocusToken: number;
   agentMentionItems: AgentMentionItem[];
   agentPresetMentions?: AgentMentionItem[];
+  onExitFollow?: () => void;
   handleAgentSubmit: (text: string) => void;
   applyAgentPreview: () => void;
   setAgentPreview: (preview: AgentOperationPreview | null) => void;
@@ -37,7 +38,7 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, handleAgentSubmit, applyAgentPreview,
+  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, onExitFollow, handleAgentSubmit, applyAgentPreview,
   setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
   setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
@@ -53,7 +54,7 @@ export function CanvasAgentPanel({
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}
-        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
+        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
         onClear={clearAgentConversation} onUndo={undoAgentOperation} sessions={agentSessions}
         onSelectSession={async (sid: string) => { setStudioSessionId(sid); const remote = await studioAgentApi.listMessages(sid); setAgentMessages(remote.map((message) => ({ id: message.id, role: message.role === "assistant" ? "assistant" : "user", text: String((message.content as { text?: string })?.text || "") }))); }}

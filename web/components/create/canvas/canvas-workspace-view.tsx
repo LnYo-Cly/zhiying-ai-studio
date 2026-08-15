@@ -88,7 +88,7 @@ export function CanvasWorkspaceView(props: Props) {
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId) => { if (workspaceView === "storyboard") { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); } else { locateNode(nodeId); } }} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-            agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, handleAgentSubmit, applyAgentPreview,
+            agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
             setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
             setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
           }} />}
