@@ -91,6 +91,23 @@ export type AgentMessage = {
   createdAt: string;
 };
 
+/** 契约 §10.1 parts 词表（AI Elements message 渲染词表，零胶水）。 */
+export type AgentMessagePart =
+  | { type: "text"; text: string; state?: "streaming" | "done" }
+  | { type: "reasoning"; text: string; state?: "streaming" | "done" }
+  | {
+      type: "tool";
+      toolName: string;
+      callId: string;
+      args?: Record<string, unknown>;
+      result?: Record<string, unknown>;
+      ok?: boolean;
+      state: "running" | "finished";
+    }
+  | { type: "task"; taskId: string; title: string; status: string; detail?: Record<string, unknown> }
+  | { type: "source"; sourceId: string; label: string; uri?: string }
+  | { type: "file"; fileId: string; kind: "asset" | "node"; label?: string };
+
 /** A canvas op batch recorded by the backend `workspace_propose_ops` tool. Host previews, then applies. */
 export type WorkspaceOpsPreview = {
   previewId?: string;

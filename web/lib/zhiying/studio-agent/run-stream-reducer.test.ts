@@ -1,0 +1,105 @@
+import { describe, expect, test } from "vitest";
+import { applyRunStreamEvent, initialRunStreamState, type RunStreamState } from "./run-stream-reducer";
+import type { AgentSseEvent } from "./types";
+
+function event(type: string, payload: Record<string, unknown> = {}): AgentSseEvent {
+  return { schemaVersion: 1, runId: "run_1", sessionId: "ses_1", type, ts: "2026-08-15T00:00:00Z", payload };
+}
+
+function run(events: AgentSseEvent[], from: RunStreamState = initialRunStreamState): RunStreamState {
+  return events.reduce((state, item) => applyRunStreamEvent(state, item), from);
+}
+
+describe("SSE → parts 归并", () => {
+  test("逐字 delta 拼进同一段 text，assistant.message 定稿", () => {
+    const state = run([
+      event("run.started"),
+      event("assistant.delta", { text: "你" }),
+      event("assistant.delta", { text: "好" }),
+      event("assistant.message", { messageId: "m1", text: "你好" }),
+      event("run.succeeded"),
+    ]);
+    expect(state.parts).toEqual([{ type: "text", text: "你好", state: "done" }]);
+    expect(state.phase).toBe("done");
+    expect(state.runStatus).toBe("succeeded");
+  });
+
+  test("reasoning.delta 先于正文，形成独立 part", () => {
+    const state = run([
+      event("run.started"),
+      event("reasoning.delta", { text: "先想" }),
+      event("reasoning.delta", { text: "一想" }),
+      event("assistant.delta", { text: "回答" }),
+    ]);
+    expect(state.parts).toEqual([
+      { type: "reasoning", text: "先想一想", state: "streaming" },
+      { type: "text", text: "回答", state: "streaming" },
+    ]);
+    expect(state.phase).toBe("streaming");
+  });
+
+  test("不同 partId 的 delta 分段", () => {
+    const state = run([
+      event("assistant.delta", { text: "段一", partId: "p1" }),
+      event("assistant.delta", { text: "接上", partId: "p1" }),
+      event("assistant.delta", { text: "段二", partId: "p2" }),
+    ]);
+    expect(state.parts.filter((part) => part.type === "text").map((part) => (part as { text: string }).text)).toEqual(["段一接上", "段二"]);
+    // 归并用的 __key 不应泄进渲染词表
+    expect(JSON.stringify(state.parts)).not.toContain("__key");
+  });
+
+  test("tool.started → tool.finished 按 callId upsert", () => {
+    const state = run([
+      event("tool.started", { toolName: "workspace_get_summary", callId: "c1", args: { deep: false } }),
+      event("tool.finished", { toolName: "workspace_get_summary", callId: "c1", result: { nodes: 3 }, ok: true }),
+      event("tool.started", { toolName: "list_models", callId: "c2" }),
+    ]);
+    const tools = state.parts.filter((part) => part.type === "tool");
+    expect(tools).toEqual([
+      { type: "tool", toolName: "workspace_get_summary", callId: "c1", args: { deep: false }, result: { nodes: 3 }, ok: true, state: "finished" },
+      { type: "tool", toolName: "list_models", callId: "c2", state: "running" },
+    ]);
+  });
+
+  test("task.updated 按 taskId upsert 并更新状态", () => {
+    const state = run([
+      event("task.updated", { taskId: "t1", title: "生成分镜", status: "created" }),
+      event("task.updated", { taskId: "t1", title: "生成分镜", status: "done" }),
+    ]);
+    expect(state.parts).toEqual([{ type: "task", taskId: "t1", title: "生成分镜", status: "done" }]);
+  });
+
+  test("ask_user.requested 暂停为 waiting_user 并携带问卷", () => {
+    const askUser = { id: "ask_1", runId: "run_1", sessionId: "ses_1", status: "pending", request: { question: "选哪个？", options: [{ id: "a", label: "A" }] } };
+    const state = run([event("run.started"), event("ask_user.requested", { askUser }), event("run.waiting_user")]);
+    expect(state.phase).toBe("waiting_user");
+    expect(state.pendingAskUser?.request?.question).toBe("选哪个？");
+  });
+
+  test("workspace.ops.preview 落 opsPreviews 而非 parts", () => {
+    const state = run([event("workspace.ops.preview", { previewId: "prev_1", ops: [{ kind: "add-node", nodeKind: "shot" }], summary: "加一个分镜" })]);
+    expect(state.parts).toEqual([]);
+    expect(state.opsPreviews).toEqual([{ previewId: "prev_1", ops: [{ kind: "add-node", nodeKind: "shot" }], summary: "加一个分镜" }]);
+  });
+
+  test("sources.message 追加 source parts", () => {
+    const state = run([event("sources.message", { sources: [{ sourceId: "s1", label: "角色卡", uri: "asset://a1" }] })]);
+    expect(state.parts).toEqual([{ type: "source", sourceId: "s1", label: "角色卡", uri: "asset://a1" }]);
+  });
+
+  test("run.failed 记录错误并定稿 streaming parts", () => {
+    const state = run([event("assistant.delta", { text: "写到一半" }), event("run.failed", { code: "PROVIDER_ERROR", message: "上游超时" })]);
+    expect(state.error).toEqual({ code: "PROVIDER_ERROR", message: "上游超时" });
+    expect(state.parts[0]).toMatchObject({ state: "done" });
+  });
+
+  test("ping 与未知类型不改变状态", () => {
+    expect(run([event("ping")])).toEqual(initialRunStreamState);
+  });
+
+  test("整段返回时 assistant.message 补一个 text part（协议容错）", () => {
+    const state = run([event("assistant.message", { messageId: "m1", text: "整段回复" })]);
+    expect(state.parts).toEqual([{ type: "text", text: "整段回复", state: "done" }]);
+  });
+});
