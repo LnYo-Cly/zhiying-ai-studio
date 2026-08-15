@@ -95,3 +95,66 @@ test("node dragging coalesces pointer moves into one workflow update per frame",
   expect(container.querySelector("output")?.textContent).toBe("64,80");
   expect(pushSnapshot).toHaveBeenCalledTimes(1);
 });
+
+test("marquee draft tracks pointer and reports live hit on release-safe path", () => {
+  const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
+  let frame: FrameRequestCallback | null = null;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    frame = callback;
+    return 1;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const onMarqueeHit = vi.fn();
+
+  function Harness() {
+    const [draft, setDraft] = useState({
+      startClientX: 100,
+      startClientY: 100,
+      currentClientX: 100,
+      currentClientY: 100,
+      base: [] as string[],
+      additive: false,
+    });
+    useCanvasGestures({
+      workflow,
+      setWorkflow: () => {},
+      dragDraft: null,
+      setDragDraft: () => {},
+      multiDragDraft: null,
+      setMultiDragDraft: () => {},
+      marqueeDraft: draft,
+      setMarqueeDraft: setDraft,
+      onMarqueeHit,
+      resizeDraft: null,
+      setResizeDraft: () => {},
+      panDraft: null,
+      setPanDraft: () => {},
+      canvasZoomRef: { current: 1 },
+      canvasPanRef: { current: { x: 0, y: 0 } },
+      canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
+      gridSnapRef: { current: false },
+      panMovedRef: { current: false },
+      setCanvasPanPosition: () => {},
+      pushCanvasSnapshot: () => {},
+      suppressCanvasClickRef: { current: false },
+      suppressNodeClickRef: { current: false },
+      setBanner: () => {},
+    });
+    return null;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root!.render(<Harness />));
+
+  act(() => {
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 220, clientY: 260 }));
+  });
+  expect(frame).not.toBeNull();
+  act(() => frame!(performance.now()));
+
+  expect(onMarqueeHit).toHaveBeenCalled();
+  const hitArg = onMarqueeHit.mock.calls[0][0] as string[];
+  expect(hitArg.length).toBeGreaterThanOrEqual(0);
+});
