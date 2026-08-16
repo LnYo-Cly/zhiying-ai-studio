@@ -117,7 +117,7 @@ public class StudioAgentController {
 
     @PostMapping("/agent/ask-user/{askUserId}/answer")
     public SendMessageResponseDTO answerAskUser(@PathVariable String askUserId, @RequestBody AskUserAnswerRequestDTO request) {
-        return studioAgentService.answerAskUser(askUserId, request == null ? new AskUserAnswerRequestDTO(null, null) : request);
+        return studioAgentService.answerAskUser(askUserId, request == null ? new AskUserAnswerRequestDTO(null, null, null) : request);
     }
 
     /**

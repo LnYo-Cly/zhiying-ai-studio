@@ -102,7 +102,6 @@ export function CanvasHeader({
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
         <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#f2d28a] transition-colors hover:bg-white/[0.06] lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
-          <span className="absolute -top-1 left-1.5 rounded-md bg-[#ffe4a8] px-1 py-0.5 text-[9px] font-black text-[#4b3714]">限时 40 折</span>
           <Coins className="size-4" />
           <span className="text-[#fff2c9]">{balance ?? "--"}</span>
         </button>

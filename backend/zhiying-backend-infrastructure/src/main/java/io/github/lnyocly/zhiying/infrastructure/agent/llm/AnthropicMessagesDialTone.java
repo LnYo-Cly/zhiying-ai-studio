@@ -7,6 +7,8 @@ import io.github.lnyocly.ai4j.platform.anthropic.chat.entity.AnthropicChatComple
 import io.github.lnyocly.ai4j.platform.anthropic.chat.entity.AnthropicContentBlock;
 import io.github.lnyocly.ai4j.platform.anthropic.chat.entity.AnthropicMessage;
 import io.github.lnyocly.ai4j.service.Configuration;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -23,9 +25,16 @@ public class AnthropicMessagesDialTone {
 
     private final StudioLlmProperties properties;
     private final AnthropicMessagesService messagesService;
+    private final ProviderResolver providerResolver;
 
     public AnthropicMessagesDialTone(StudioLlmProperties properties) {
+        this(properties, null);
+    }
+
+    @Autowired
+    public AnthropicMessagesDialTone(StudioLlmProperties properties, ProviderResolver providerResolver) {
         this.properties = properties;
+        this.providerResolver = providerResolver;
         Configuration configuration = new Configuration();
         AnthropicConfig anthropicConfig = new AnthropicConfig();
         // Defaults only; real host/key passed per call.
@@ -68,16 +77,18 @@ public class AnthropicMessagesDialTone {
 
     private ProviderEndpoint resolve(String modelId) {
         String id = modelId == null ? "" : modelId.toLowerCase(Locale.ROOT);
-        StudioLlmProperties.Provider minimax = properties.getMinimax();
-        StudioLlmProperties.Provider glm = properties.getGlm();
-
-        if (id.startsWith("glm") || id.contains("glm")) {
-            requireKey(glm.getApiKey(), "glm");
-            return new ProviderEndpoint("glm", normalizeHost(glm.getBaseUrl()), glm.getApiKey());
+        boolean glmFamily = id.startsWith("glm") || id.contains("glm");
+        String providerId = glmFamily ? "glm" : "minimax";
+        // DB 配置的提供商（含密钥）优先——与网关同源；dialtone 只读 yml 会在纯 DB 配置下缺密钥。
+        if (providerResolver != null) {
+            ProviderResolver.ResolvedProvider db = providerResolver.lookup(providerId).usableOrNull();
+            if (db != null) {
+                return new ProviderEndpoint(providerId, normalizeHost(db.baseUrl()), db.apiKey());
+            }
         }
-        // default minimax family
-        requireKey(minimax.getApiKey(), "minimax");
-        return new ProviderEndpoint("minimax", normalizeHost(minimax.getBaseUrl()), minimax.getApiKey());
+        StudioLlmProperties.Provider yml = glmFamily ? properties.getGlm() : properties.getMinimax();
+        requireKey(yml.getApiKey(), providerId);
+        return new ProviderEndpoint(providerId, normalizeHost(yml.getBaseUrl()), yml.getApiKey());
     }
 
     private static void requireKey(String key, String name) {

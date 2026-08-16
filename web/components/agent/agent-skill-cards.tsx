@@ -75,7 +75,8 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
               </span>
               <span className="truncate text-xs font-bold text-[#f1f1f2]">{skill.name}</span>
             </span>
-            <span className="line-clamp-2 text-[11px] leading-4 text-[#777c85]">{skill.description ?? "点击直接使用该 Skill"}</span>
+            {/* ponytail: LibTV 174×63 卡只放得下单行描述；更长文案由数据侧收敛 */}
+            <span className="line-clamp-1 text-[11px] leading-4 text-[#777c85]">{skill.description ?? "点击直接使用该 Skill"}</span>
           </button>
         ))}
       </div>

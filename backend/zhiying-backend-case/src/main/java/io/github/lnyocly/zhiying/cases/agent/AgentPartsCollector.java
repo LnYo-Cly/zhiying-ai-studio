@@ -19,7 +19,8 @@ final class AgentPartsCollector {
     void accept(AgentRuntimePort.AgentStreamEvent event) {
         if (event == null || event.type() == null) return;
         switch (event.type()) {
-            case "assistant.delta" -> appendText("text", text(event));
+            // assistant.delta 为段快照（契约 §12.1）：同 partId 替换，非追加。
+            case "assistant.delta" -> upsertSnapshot("text", partId(event), text(event));
             case "reasoning.delta" -> appendText("reasoning", text(event));
             case "tool.started" -> upsertTool(event.payload(), true);
             case "tool.finished" -> upsertTool(event.payload(), false);
@@ -37,6 +38,25 @@ final class AgentPartsCollector {
     private static String text(AgentRuntimePort.AgentStreamEvent event) {
         Object text = event.payload() == null ? null : event.payload().get("text");
         return text == null ? null : String.valueOf(text);
+    }
+
+    private static String partId(AgentRuntimePort.AgentStreamEvent event) {
+        Object partId = event.payload() == null ? null : event.payload().get("partId");
+        return partId == null ? "text_0" : String.valueOf(partId);
+    }
+
+    /** 段快照替换：同 partId 已存在则覆盖 text，否则按到达顺序新建。 */
+    private void upsertSnapshot(String type, String partId, String text) {
+        if (text == null || text.isEmpty()) return;
+        Map<String, Object> part = findBy(type, "partId", partId);
+        if (part == null) {
+            part = new LinkedHashMap<>();
+            part.put("type", type);
+            part.put("partId", partId);
+            part.put("state", "done");
+            parts.add(part);
+        }
+        part.put("text", text);
     }
 
     private void appendText(String type, String text) {

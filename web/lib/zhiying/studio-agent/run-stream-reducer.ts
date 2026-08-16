@@ -35,7 +35,8 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
     case "run.started":
       return { ...state, phase: "streaming", runStatus: "running" };
     case "assistant.delta":
-      return { ...state, phase: "streaming", ...appendDelta(state, "text", str(payload.text), strOrUndefined(payload.partId)) };
+      // 契约 §12.1：assistant.delta 是段快照，按 partId 替换（非拼接）；reasoning 仍为增量。
+      return { ...state, phase: "streaming", ...applyTextSnapshot(state, "text", str(payload.text), strOrUndefined(payload.partId)) };
     case "reasoning.delta":
       return { ...state, phase: "streaming", ...appendDelta(state, "reasoning", str(payload.text), strOrUndefined(payload.partId)) };
     case "tool.started":
@@ -97,6 +98,18 @@ export function isStreamEndEvent(event: AgentSseEvent) {
 }
 
 // —— 内部：parts 归并 ——
+
+/** 段快照替换（契约 §12.1）：同 partId 覆盖 text；不存在则按到达顺序新建。无 partId 兼容为 text_0。 */
+function applyTextSnapshot(state: RunStreamState, kind: "text" | "reasoning", text: string, partId: string | undefined): Pick<RunStreamState, "parts" | "openTextKey"> {
+  const key = partId ?? "text_0";
+  const index = state.parts.findIndex((part) => part.type === kind && (part.partId ?? "text_0") === key);
+  if (index >= 0) {
+    const parts = [...state.parts];
+    parts[index] = { ...parts[index], text, state: "streaming" } as AgentMessagePart;
+    return { parts, openTextKey: key };
+  }
+  return { parts: [...state.parts, { type: kind, text, partId: key, state: "streaming" as const }], openTextKey: key };
+}
 
 function appendDelta(state: RunStreamState, kind: "text" | "reasoning", text: string, partId: string | undefined): Pick<RunStreamState, "parts" | "openTextKey"> {
   const last = state.parts[state.parts.length - 1];

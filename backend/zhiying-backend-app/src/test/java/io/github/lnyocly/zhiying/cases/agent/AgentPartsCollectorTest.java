@@ -33,7 +33,7 @@ class AgentPartsCollectorTest {
         assertEquals(4, parts.size());
 
         assertEquals(Map.of("type", "reasoning", "text", "think hard", "state", "done"), parts.get(0));
-        assertEquals(Map.of("type", "text", "text", "hello", "state", "done"), parts.get(1));
+        assertEquals(Map.of("type", "text", "text", "hello", "state", "done", "partId", "text_0"), parts.get(1));
 
         Map<String, Object> tool = parts.get(2);
         assertEquals("tool", tool.get("type"));
@@ -46,18 +46,19 @@ class AgentPartsCollectorTest {
         assertEquals("done", task.get("status"));
     }
 
+    /** 契约 §12.1：assistant.delta 是段快照，同 partId 替换、新 partId 开新段。 */
     @Test
-    void sameTypeTextDeltasAppendInsteadOfNewParts() {
+    void textDeltasAreSnapshotsReplacedByPartId() {
         AgentPartsCollector collector = new AgentPartsCollector();
-        collector.accept(event("assistant.delta", Map.of("text", "a")));
-        collector.accept(event("assistant.delta", Map.of("text", "b")));
-        collector.accept(event("reasoning.delta", Map.of("text", "r")));
-        collector.accept(event("assistant.delta", Map.of("text", "c")));
+        collector.accept(event("assistant.delta", Map.of("text", "a", "partId", "text_0")));
+        collector.accept(event("assistant.delta", Map.of("text", "a b", "partId", "text_0")));
+        collector.accept(event("assistant.delta", Map.of("text", "工具后的段落", "partId", "text_1")));
+        collector.accept(event("reasoning.delta", Map.of("text", "think")));
 
         List<Map<String, Object>> parts = collector.parts();
         assertEquals(3, parts.size());
-        assertEquals("ab", parts.get(0).get("text"));
-        assertEquals("r", parts.get(1).get("text"));
-        assertEquals("c", parts.get(2).get("text"));
+        assertEquals("a b", parts.get(0).get("text"));
+        assertEquals("工具后的段落", parts.get(1).get("text"));
+        assertEquals("think", parts.get(2).get("text"));
     }
 }

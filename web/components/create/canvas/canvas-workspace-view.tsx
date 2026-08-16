@@ -31,7 +31,7 @@ export function CanvasWorkspaceView(props: Props) {
     agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, liveRun,
     studioSessionId,
     followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
-    handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, clearAgentConversation,
+    handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, handleNewSession,
     undoAgentOperation, agentSessions, setStudioSessionId, setAgentMessages, modelCatalog, currentModel,
     handleSwitchModel, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
     moveToolActive, canvasZoom, canvasPan, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
@@ -94,7 +94,7 @@ export function CanvasWorkspaceView(props: Props) {
             selectedSessionId: studioSessionId,
             onClose: () => setAgentOpen(false),
             onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
-            setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
+            setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
             setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
           }} />}
           canvas={workspaceView === "workflow" ? (

@@ -31,7 +31,6 @@ function render(props: { presetMentions?: AgentMentionItem[] }) {
       onSubmit={() => {}}
       onApply={() => {}}
       onCancel={() => {}}
-      onClear={() => {}}
       onUndo={() => {}}
       mentionItems={[{ id: "n1", label: "视频节点 1", kind: "视频" }, { id: "n2", label: "图片节点 2", kind: "图片" }]}
       {...props}
@@ -55,7 +54,6 @@ test("updated preset mentions merge without duplicating chips", () => {
       onSubmit={() => {}}
       onApply={() => {}}
       onCancel={() => {}}
-      onClear={() => {}}
       onUndo={() => {}}
       mentionItems={[{ id: "n1", label: "视频节点 1", kind: "视频" }, { id: "n2", label: "图片节点 2", kind: "图片" }]}
       presetMentions={[{ id: "n1", label: "视频节点 1", kind: "视频" }, { id: "n2", label: "图片节点 2", kind: "图片" }]}

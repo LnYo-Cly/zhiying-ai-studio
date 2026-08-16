@@ -28,7 +28,7 @@ type CanvasAgentPanelProps = {
   applyAgentPreview: () => void;
   setAgentPreview: (preview: AgentOperationPreview | null) => void;
   setBanner: (value: string) => void;
-  clearAgentConversation: () => void;
+  newAgentSession: () => void;
   undoAgentOperation: () => void;
   agentSessions: AgentSessionItem[];
   setStudioSessionId: (sessionId: string) => void;
@@ -41,18 +41,21 @@ type CanvasAgentPanelProps = {
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, onClose, onExitFollow, handleAgentSubmit, applyAgentPreview,
-  setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
+  setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
   setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
   return (
     <div className="dark flex size-full min-h-0 flex-col">
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
-        pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer}
+        pendingAskUser={pendingAskUser} onAskUserAnswer={(answers) => {
+          const first = answers[0];
+          handleAskUserAnswer(first?.optionIds?.[0], first?.freeText);
+        }}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
-        onClear={clearAgentConversation} onUndo={undoAgentOperation} sessions={agentSessions}
+        onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}
         onSelectSession={async (sid: string) => {
           setStudioSessionId(sid);
           const remote = await studioAgentApi.listMessages(sid);

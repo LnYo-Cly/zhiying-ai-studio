@@ -7,6 +7,7 @@ import io.github.lnyocly.ai4j.agent.tool.AgentToolResult;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +37,15 @@ class Ai4jAgentEventBridgeTest {
     }
 
     @Test
+    void modelResponsePassesThroughRawTextForSnapshotSanitizing() {
+        // 契约 §12.2：桥层对 MODEL_RESPONSE 原文透传，净化由 case 层快照累积统一处理。
+        String raw = "{type=input_text,text=[{\"type\":\"input_text\",\"text\":\"需要确认关键信息。\"}]} [blocked]";
+        AgentRuntimePort.AgentStreamEvent delta = Ai4jAgentEventBridge.map(event(AgentEventType.MODEL_RESPONSE, raw, null));
+        assertEquals("assistant.delta", delta.type());
+        assertEquals(raw, delta.payload().get("text"));
+    }
+
+    @Test
     void mapsToolCallAndResultWithArgsAndResultFields() {
         AgentToolCall call = new AgentToolCall("list_models", "{\"modality\":\"video\"}", "c1", "function");
         AgentRuntimePort.AgentStreamEvent started = Ai4jAgentEventBridge.map(event(AgentEventType.TOOL_CALL, "list_models", call));
@@ -62,6 +72,37 @@ class Ai4jAgentEventBridgeTest {
         Map<String, Object> done = Map.of("taskId", "t1", "title", "Team task", "status", "completed");
         assertEquals("done", Ai4jAgentEventBridge.map(event(AgentEventType.TEAM_TASK_UPDATED, "done", done))
                 .payload().get("status"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void unwrapsContentBlockEnvelopesInToolArgsAndResults() {
+        // 整个 args 就是信封数组（图 2 泄漏形态）
+        AgentToolCall envelope = new AgentToolCall("ask_user",
+                "[{\"type\":\"input_text\",\"text\":\"横屏还是竖屏？\"}]", "c2", "function");
+        assertEquals(Map.of("text", "横屏还是竖屏？"),
+                Ai4jAgentEventBridge.map(event(AgentEventType.TOOL_CALL, "ask_user", envelope)).payload().get("args"));
+
+        // args 对象里的字符串字段是嵌套信封字符串
+        AgentToolCall nested = new AgentToolCall("ask_user",
+                "{\"question\":\"[{\\\"type\\\":\\\"input_text\\\",\\\"text\\\":\\\"要 9:16 吗？\\\"}]\"}", "c3", "function");
+        Map<String, Object> nestedArgs = (Map<String, Object>) Ai4jAgentEventBridge
+                .map(event(AgentEventType.TOOL_CALL, "ask_user", nested)).payload().get("args");
+        assertEquals("要 9:16 吗？", nestedArgs.get("question"));
+
+        // 普通数组/普通 JSON 字符串参数不被误伤
+        AgentToolCall plain = new AgentToolCall("workspace_propose_ops",
+                "{\"tags\":[\"a\",\"b\"],\"patch\":\"{\\\"a\\\":1}\"}", "c4", "function");
+        Map<String, Object> plainArgs = (Map<String, Object>) Ai4jAgentEventBridge
+                .map(event(AgentEventType.TOOL_CALL, "workspace_propose_ops", plain)).payload().get("args");
+        assertEquals(List.of("a", "b"), plainArgs.get("tags"));
+        assertEquals("{\"a\":1}", plainArgs.get("patch"));
+
+        // result 侧同样净化
+        AgentToolResult result = new AgentToolResult("ask_user", "c2",
+                "[{\"type\":\"input_text\",\"text\":\"好的\"}]", null);
+        assertEquals(Map.of("text", "好的"), Ai4jAgentEventBridge
+                .map(event(AgentEventType.TOOL_RESULT, "ask_user", result)).payload().get("result"));
     }
 
     @Test

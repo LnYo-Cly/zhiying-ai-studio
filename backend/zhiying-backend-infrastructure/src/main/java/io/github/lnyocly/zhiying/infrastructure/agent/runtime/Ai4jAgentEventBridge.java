@@ -36,11 +36,9 @@ final class Ai4jAgentEventBridge {
         return switch (event.getType()) {
             case MODEL_REASONING -> text("reasoning.delta", event.getMessage());
             case MODEL_RESPONSE -> {
-                // MODEL_RESPONSE 的 message 可能是纯文本，也可能是内容块 JSON（实测 MiniMax
-                // 工具回合吐 [{"type":"input_text","text":...}]，甚至双层嵌套）——直接透传会把
-                // 工具参数泄漏成正文。这里递归提取 "text" 字段的字符串值；提不到再回退原文。
-                String extracted = extractText(event.getMessage());
-                yield extracted == null ? null : text("assistant.delta", extracted);
+                // 契约 §12.2：文本净化唯一权威点在 case 层（TurnRunner 快照累积），
+                // 桥层原文透传——逐事件净化对跨事件信封必然失效。
+                yield text("assistant.delta", event.getMessage());
             }
             case TOOL_CALL -> toolStarted(event);
             case TOOL_RESULT -> toolFinished(event);
@@ -55,27 +53,6 @@ final class Ai4jAgentEventBridge {
     private static AgentRuntimePort.AgentStreamEvent text(String type, String message) {
         if (message == null || message.isEmpty()) return null;
         return new AgentRuntimePort.AgentStreamEvent(type, Map.of("text", message));
-    }
-
-    /** 内容块 JSON（可嵌套）→ 依序拼接 "text" 字符串值；非 JSON 原样返回，提取不到返回 null。 */
-    private static String extractText(String message) {
-        if (message == null || message.isBlank()) return null;
-        Object parsed;
-        try {
-            parsed = JSON.readValue(message, Object.class);
-        } catch (Exception trailingJunk) {
-            // 实测 ai4j/模型会在 JSON 后追加内容标记（如 " [blocked]"）导致整串非法；
-            // 只读第一个完整 JSON 值、忽略尾部垃圾。
-            try (com.fasterxml.jackson.core.JsonParser parser = JSON.getFactory().createParser(message)) {
-                parser.nextToken();
-                parsed = JSON.readTree(parser);
-            } catch (Exception notJson) {
-                return message.trim().isEmpty() ? null : message;
-            }
-        }
-        StringBuilder sb = new StringBuilder();
-        collectText(parsed, sb);
-        return sb.isEmpty() ? null : sb.toString();
     }
 
     @SuppressWarnings("unchecked")
@@ -150,10 +127,59 @@ final class Ai4jAgentEventBridge {
     private static Object parseJson(String raw) {
         if (raw == null || raw.isBlank()) return null;
         try {
-            return JSON.readValue(raw, MAP);
+            return sanitizeEnvelopes(JSON.readValue(raw, MAP));
         } catch (Exception exception) {
-            // Tool args/results are model-generated JSON strings; non-JSON output is kept verbatim.
-            return Map.of("text", raw);
+            // Tool args/results are model-generated JSON strings; non-object output (plain text or a
+            // content-block envelope array) is wrapped as {"text": …} with envelopes collapsed.
+            String unwrapped = unwrapEnvelope(raw);
+            return unwrapped == null ? null : Map.of("text", unwrapped);
         }
+    }
+
+    /**
+     * 深度遍历工具 args/result，把字符串叶子上的内容块信封
+     * [{"type":"input_text","text":…}] 替换为提取出的文本；其余值原样保留。
+     * 与 MODEL_RESPONSE 的 extractText 同一族缺陷（MiniMax 工具回合），统一在桥层净化。
+     */
+    private static Object sanitizeEnvelopes(Object value) {
+        if (value instanceof String text) {
+            String unwrapped = unwrapEnvelope(text);
+            return unwrapped == null ? text : unwrapped;
+        }
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) out.put(String.valueOf(entry.getKey()), sanitizeEnvelopes(entry.getValue()));
+            return out;
+        }
+        if (value instanceof List<?> list) {
+            return list.stream().map(Ai4jAgentEventBridge::sanitizeEnvelopes).toList();
+        }
+        return value;
+    }
+
+    /** 内容块信封（可嵌套）→ 依序拼接 text 值；非该形态原样返回；信封提取不到文本返回 null。 */
+    private static String unwrapEnvelope(String raw) {
+        if (raw == null || raw.isBlank()) return raw;
+        Object parsed;
+        try {
+            parsed = JSON.readValue(raw, Object.class);
+        } catch (Exception trailingJunk) {
+            try (com.fasterxml.jackson.core.JsonParser parser = JSON.getFactory().createParser(raw)) {
+                parser.nextToken();
+                parsed = JSON.readValue(parser, Object.class);
+            } catch (Exception notJson) {
+                return raw;
+            }
+        }
+        if (!isTextEnvelope(parsed)) return raw;
+        StringBuilder sb = new StringBuilder();
+        collectText(parsed, sb);
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    /** 信封判定：非空数组，且每个元素都是含 "text" 的对象（或同类数组的嵌套）。 */
+    private static boolean isTextEnvelope(Object node) {
+        if (node instanceof List<?> list) return !list.isEmpty() && list.stream().allMatch(Ai4jAgentEventBridge::isTextEnvelope);
+        return node instanceof Map<?, ?> map && map.get("text") != null;
     }
 }

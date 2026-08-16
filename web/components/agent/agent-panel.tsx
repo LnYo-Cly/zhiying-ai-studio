@@ -11,7 +11,7 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, onClose, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
@@ -74,14 +74,14 @@ export function AgentPanel({
   const composerStatus = liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming") ? "streaming" : undefined;
 
   return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
-    <AgentPanelHeader models={models} currentModel={currentModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} usedTokens={lastAssistantTokens} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onClose={onClose} />
+    <AgentPanelHeader onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onClose={onClose} />
     <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} />
     <AgentPanelComposer
       draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage}
       contextTitle={contextTitle || (composerStatus ? "思考中…" : null)} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
-      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel}
+      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
       onRemoveAttachment={(nodeId) => setAttachments((current) => current.filter((item) => item.nodeId !== nodeId))}
       onSubmit={submitPrompt}
       onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }}

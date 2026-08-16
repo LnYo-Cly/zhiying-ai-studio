@@ -15,7 +15,8 @@ function Invoke-Json($Method, $Url, $Body, $Token) {
   return Invoke-RestMethod -Method $Method -Uri $Url -Headers $headers
 }
 Write-Host "== health =="
-Invoke-RestMethod "$Base/actuator/health" | ConvertTo-Json -Compress
+# 邮件等环境性指示器会让整体 health 返回 503；agent 冒烟只要求进程可用。
+try { Invoke-RestMethod "$Base/actuator/health/readiness" | ConvertTo-Json -Compress } catch { Write-Host "health degraded (non-fatal): $_" }
 try { Invoke-Json POST "$Base/api/v1/auth/register" @{ email=$Email; password=$Password; displayName="SmokeA" } $null | Out-Null } catch {}
 try { Invoke-Json POST "$Base/api/v1/auth/register" @{ email=$EmailB; password=$Password; displayName="SmokeB" } $null | Out-Null } catch {}
 python "G:\My_Project\python\gitlab\产品\zhiying\.harness\logs\act.py"

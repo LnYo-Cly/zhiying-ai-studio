@@ -9,6 +9,7 @@
 import { Check, ChevronDown, Magnet, RefreshCw } from "lucide-react";
 import type { DragEvent, KeyboardEvent, RefObject } from "react";
 import type { ChatStatus } from "ai";
+import { Context, ContextContent, ContextContentBody, ContextContentFooter, ContextContentHeader, ContextTrigger } from "@/components/ai-elements/context";
 import { ModelSelector, ModelSelectorContent, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "@/components/ai-elements/model-selector";
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { ComposerChip } from "@/components/canvas/composer-shell";
@@ -39,17 +40,22 @@ export type AgentComposerProps = {
   models?: ModelCatalogItem[];
   currentModel?: string;
   onSwitchModel?: (modelId: string) => void;
+  /** 当前会话上下文用量（token）；Context 用量环随模型选择器放底栏（组件库设计位置）。 */
+  usedTokens?: number | null;
 };
 
 export function AgentPanelComposer({
   draft, mentions, mentionSuggestions, lastUserMessage, contextTitle, status, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
-  attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, models, currentModel, onSwitchModel,
+  attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, models, currentModel, onSwitchModel, usedTokens,
 }: AgentComposerProps) {
+  const currentModelItem = models?.find((model) => model.id === currentModel);
+  const maxTokens = currentModelItem?.contextWindowTokens ?? null;
+  const showContext = usedTokens != null && maxTokens != null && maxTokens > 0;
   return (
     <div className="relative shrink-0 p-2" onDragOver={(event) => event.preventDefault()}>
       <PromptInput
-        className="rounded-[16px] border-[#525252] bg-[#212121] dark:bg-[#212121]"
+        className="rounded-[16px] border-[#525252] bg-[#212121] dark:border-[#525252] dark:bg-[#212121] has-disabled:bg-[#212121] dark:has-disabled:bg-[#212121]"
         onSubmit={() => onSubmit()}
         onDrop={onDrop}
       >
@@ -91,6 +97,16 @@ export function AgentPanelComposer({
           ) : null}
         </PromptInputBody>
         <PromptInputFooter className="px-2 pb-1.5 pt-1">
+          {showContext ? (
+            <Context usedTokens={usedTokens!} maxTokens={maxTokens!} modelId={currentModel}>
+              <ContextTrigger size="icon-sm" variant="ghost" className="size-6" aria-label="上下文用量" title="上下文用量" />
+              <ContextContent>
+                <ContextContentHeader />
+                <ContextContentBody />
+                <ContextContentFooter />
+              </ContextContent>
+            </Context>
+          ) : null}
           {models && models.length > 0 && onSwitchModel ? (
             <ModelSelector>
               <ModelSelectorTrigger render={<PromptInputButton type="button" tooltip="选择模型" aria-label="选择模型" />}>
@@ -115,7 +131,7 @@ export function AgentPanelComposer({
           {attachableNode ? <PromptInputButton type="button" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment}><Magnet className="size-4" /></PromptInputButton> : null}
           <PromptInputButton type="button" tooltip="重新发送上一条" onClick={onRetry} disabled={!lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
           <div className="min-w-0 flex-1" />
-          <PromptInputSubmit status={status} disabled={!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0} aria-label="发送给 Agent" title="发送给 Agent" />
+          <PromptInputSubmit status={status} disabled={!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0} className="size-7 rounded-full bg-[#e5484d] text-white hover:bg-[#e5484d]/90 disabled:opacity-40" aria-label="发送给 Agent" title="发送给 Agent" />
         </PromptInputFooter>
       </PromptInput>
     </div>

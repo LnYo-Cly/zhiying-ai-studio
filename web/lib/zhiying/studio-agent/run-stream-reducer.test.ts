@@ -11,42 +11,41 @@ function run(events: AgentSseEvent[], from: RunStreamState = initialRunStreamSta
 }
 
 describe("SSE → parts 归并", () => {
-  test("逐字 delta 拼进同一段 text，assistant.message 定稿", () => {
+  test("assistant.delta 是段快照：同 partId 替换而非拼接（契约 §12.1）", () => {
     const state = run([
       event("run.started"),
-      event("assistant.delta", { text: "你" }),
-      event("assistant.delta", { text: "好" }),
+      event("assistant.delta", { text: "你", partId: "text_0" }),
+      event("assistant.delta", { text: "你好", partId: "text_0" }),
       event("assistant.message", { messageId: "m1", text: "你好" }),
       event("run.succeeded"),
     ]);
-    expect(state.parts).toEqual([{ type: "text", text: "你好", state: "done" }]);
+    expect(state.parts).toEqual([{ type: "text", text: "你好", state: "done", partId: "text_0" }]);
     expect(state.phase).toBe("done");
     expect(state.runStatus).toBe("succeeded");
   });
 
-  test("reasoning.delta 先于正文，形成独立 part", () => {
+  test("reasoning.delta 仍为增量追加，先于正文形成独立 part", () => {
     const state = run([
       event("run.started"),
       event("reasoning.delta", { text: "先想" }),
       event("reasoning.delta", { text: "一想" }),
-      event("assistant.delta", { text: "回答" }),
+      event("assistant.delta", { text: "回答", partId: "text_0" }),
     ]);
     expect(state.parts).toEqual([
       { type: "reasoning", text: "先想一想", state: "streaming" },
-      { type: "text", text: "回答", state: "streaming" },
+      { type: "text", text: "回答", state: "streaming", partId: "text_0" },
     ]);
     expect(state.phase).toBe("streaming");
   });
 
-  test("不同 partId 的 delta 分段", () => {
+  test("工具事件后的新 partId 开新段，顺序保持", () => {
     const state = run([
-      event("assistant.delta", { text: "段一", partId: "p1" }),
-      event("assistant.delta", { text: "接上", partId: "p1" }),
-      event("assistant.delta", { text: "段二", partId: "p2" }),
+      event("assistant.delta", { text: "前置说明", partId: "text_0" }),
+      event("tool.started", { toolName: "read_file", callId: "c1" }),
+      event("assistant.delta", { text: "后置总结", partId: "text_1" }),
     ]);
-    expect(state.parts.filter((part) => part.type === "text").map((part) => (part as { text: string }).text)).toEqual(["段一接上", "段二"]);
-    // 归并用的 __key 不应泄进渲染词表
-    expect(JSON.stringify(state.parts)).not.toContain("__key");
+    expect(state.parts.map((part) => part.type)).toEqual(["text", "tool", "text"]);
+    expect(state.parts.filter((part) => part.type === "text").map((part) => (part as { text: string }).text)).toEqual(["前置说明", "后置总结"]);
   });
 
   test("tool.started → tool.finished 按 callId upsert", () => {

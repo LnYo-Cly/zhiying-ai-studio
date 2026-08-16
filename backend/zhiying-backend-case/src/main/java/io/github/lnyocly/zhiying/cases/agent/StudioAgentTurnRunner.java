@@ -19,8 +19,10 @@ import org.slf4j.LoggerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Executes one agent turn on a worker thread (contract §10.3): streams events to the run
@@ -84,6 +86,9 @@ class StudioAgentTurnRunner {
         try {
             AgentTurnContext.set(new AgentTurnContext(
                     session.getUserId(), session.getWorkspaceId(), session.getId(), request.workspaceSnapshot()));
+            // 快照段状态（lambda 持有，数组作可变容器）。
+            StringBuilder[] textSegment = { new StringBuilder() };
+            int[] segmentIndex = { 0 };
             AgentRuntimePort.AgentResult agentResult = reactGateway.chat(
                     new AgentRuntimePort.ChatRequest(
                             ai4jSessionId,
@@ -98,19 +103,28 @@ class StudioAgentTurnRunner {
                             runtimeSkillNames
                     ),
                     event -> {
-                        // delta 文本净化兜底（见 AgentDeltaText）：infrastructure 桥已做一层，
-                        // 这里保证任何一层缺位时块 JSON 不泄漏到前端。
-                        AgentRuntimePort.AgentStreamEvent effective = event;
-                        if ("assistant.delta".equals(event.type())
-                                && event.payload().get("text") instanceof String raw) {
-                            String clean = AgentDeltaText.extract(raw);
-                            if (clean != null && !clean.equals(raw)) {
-                                effective = new AgentRuntimePort.AgentStreamEvent("assistant.delta",
-                                        Map.of("text", clean));
+                        // 文本段累积 + 快照净化（契约 §12.1/§12.2）：tool/task 事件切段；
+                        // 快照按 partId 下发，FE 与 collector 以替换语义归并（不再逐事件净化——
+                        // 跨事件信封逐片段处理必然失效）。
+                        String type = event.type();
+                        if (type.startsWith("tool.") || type.startsWith("task.")) {
+                            if (textSegment[0].length() > 0) {
+                                textSegment[0] = new StringBuilder();
+                                segmentIndex[0]++;
                             }
+                        } else if ("assistant.delta".equals(type) && event.payload().get("text") instanceof String raw) {
+                            textSegment[0].append(raw);
+                            String snapshot = payloads.normalizeAssistantText(textSegment[0].toString());
+                            if (!snapshot.isBlank()) {
+                                AgentRuntimePort.AgentStreamEvent snapshotEvent = new AgentRuntimePort.AgentStreamEvent(
+                                        "assistant.delta", Map.of("text", snapshot, "partId", "text_" + segmentIndex[0]));
+                                bus.publish(run.getId(), snapshotEvent.type(), snapshotEvent.payload());
+                                collector.accept(snapshotEvent);
+                            }
+                            return;
                         }
-                        bus.publish(run.getId(), effective.type(), effective.payload());
-                        collector.accept(effective);
+                        bus.publish(run.getId(), type, event.payload());
+                        collector.accept(event);
                     });
             String text = payloads.normalizeAssistantText(agentResult.outputText());
             Map<String, Object> assistantContent = assistantContent(session, ai4jSessionId, agentResult, text);
@@ -155,6 +169,7 @@ class StudioAgentTurnRunner {
         } catch (AgentRuntimePort.AgentUserInputRequiredException askEx) {
             handleAskUser(session, run, askEx);
         } catch (Exception ex) {
+            log.error("agent turn failed runId={} session={}", run.getId(), session.getId(), ex);
             dialToneFallback(session, run, request, history, ex);
         }
     }
@@ -162,17 +177,11 @@ class StudioAgentTurnRunner {
     private void handleAskUser(AgentSessionEntity session, AgentRunEntity run,
                                AgentRuntimePort.AgentUserInputRequiredException askEx) {
         Map<String, Object> askReq = new HashMap<>(askEx.getRequestEnvelope());
-        List<Map<String, String>> options = new ArrayList<>();
-        if (askEx.getChoices() != null) {
-            int i = 0;
-            for (String choice : askEx.getChoices()) {
-                options.add(Map.of("id", "opt_" + (i++), "label", choice));
-            }
-        }
-        askReq.put("options", options);
-        askReq.put("allowFreeText", true);
-        if (!options.isEmpty() && askEx.getDefaultChoice() != null) {
-            askReq.put("defaultChoice", askEx.getDefaultChoice());
+        List<Map<String, Object>> questions = normalizeQuestions(askReq);
+        askReq.put("questions", questions);
+        // 顶层单题快照只活在运行链路里；问卷渲染与答题解析都读 questions[]。
+        for (String legacy : List.of("question", "reason", "choices", "defaultChoice", "options", "allowFreeText")) {
+            askReq.remove(legacy);
         }
         AgentAskUserEntity ask = new AgentAskUserEntity();
         ask.setId(payloads.id("ask"));
@@ -186,7 +195,9 @@ class StudioAgentTurnRunner {
         asks.insert(ask);
 
         Map<String, Object> askMsg = new HashMap<>();
-        askMsg.put("text", askEx.getQuestion());
+        askMsg.put("text", questions.stream()
+                .map((question) -> String.valueOf(question.get("question")))
+                .collect(Collectors.joining("；")));
         askMsg.put("askUserId", ask.getId());
         askMsg.put("tool", ASK_USER_TOOL);
         askMsg.put("callId", askEx.getCallId());
@@ -203,6 +214,53 @@ class StudioAgentTurnRunner {
         Map<String, Object> askUser = payloads.toAskUser(ask);
         bus.publish(run.getId(), "ask_user.requested", Map.of("askUser", askUser));
         bus.publish(run.getId(), "run.waiting_user", Map.of("askUserId", ask.getId()));
+    }
+
+    /** 信封 questions[]（无则由单题快照合成）→ 问卷结构 {id, question, reason?, options[{id,label}], allowFreeText, defaultChoice?}。 */
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> normalizeQuestions(Map<String, Object> askReq) {
+        List<Map<String, Object>> raw = askReq.get("questions") instanceof List<?> list
+                ? (List<Map<String, Object>>) list : List.of();
+        if (raw.isEmpty()) {
+            Map<String, Object> single = new LinkedHashMap<>();
+            single.put("question", askReq.get("question") == null ? "请补充必要信息后继续。" : askReq.get("question"));
+            if (askReq.get("reason") != null) single.put("reason", askReq.get("reason"));
+            if (askReq.get("choices") != null) single.put("choices", askReq.get("choices"));
+            if (askReq.get("defaultChoice") != null) single.put("defaultChoice", askReq.get("defaultChoice"));
+            raw = List.of(single);
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        int index = 0;
+        for (Map<String, Object> question : raw) {
+            Object text = question.get("question");
+            if (text == null || String.valueOf(text).isBlank()) continue;
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("id", "q_" + index++);
+            entry.put("question", String.valueOf(text));
+            if (question.get("reason") != null) entry.put("reason", String.valueOf(question.get("reason")));
+            List<Map<String, String>> options = new ArrayList<>();
+            if (question.get("choices") instanceof List<?> choiceList) {
+                int optionIndex = 0;
+                for (Object choice : choiceList) {
+                    if (choice == null || String.valueOf(choice).isBlank()) continue;
+                    options.add(Map.of("id", "opt_" + (optionIndex++), "label", String.valueOf(choice)));
+                }
+            }
+            entry.put("options", options);
+            entry.put("allowFreeText", true);
+            if (question.get("defaultChoice") != null) entry.put("defaultChoice", String.valueOf(question.get("defaultChoice")));
+            if (Boolean.TRUE.equals(question.get("multiple"))) entry.put("multiple", true);
+            out.add(entry);
+        }
+        if (out.isEmpty()) {
+            Map<String, Object> fallback = new LinkedHashMap<>();
+            fallback.put("id", "q_0");
+            fallback.put("question", "请补充必要信息后继续。");
+            fallback.put("options", List.of());
+            fallback.put("allowFreeText", true);
+            out.add(fallback);
+        }
+        return out;
     }
 
     /** Single-shot dial-tone fallback when the react runtime fails; keeps the turn usable. */
@@ -231,7 +289,9 @@ class StudioAgentTurnRunner {
             bus.publish(run.getId(), "assistant.message",
                     Map.of("messageId", assistant.getId(), "text", llm.text()));
             bus.publish(run.getId(), "run.succeeded", Map.of());
-        } catch (Exception ignored) {
+        } catch (Exception dialToneError) {
+            // 双路都失败也要留下完整堆栈——run.error_message 只存摘要，排查靠这里。
+            log.error("dialtone fallback also failed runId={}", run.getId(), dialToneError);
             failRun(run, "LLM_ERROR", payloads.safeMessage(reactError));
         }
     }

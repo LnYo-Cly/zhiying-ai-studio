@@ -59,6 +59,8 @@ function AgentMessagePartView({ part, streaming }: { part: AgentMessagePart; str
         </Reasoning>
       );
     case "tool":
+      // ask_user 的题面与交互由 Questionnaire 权威渲染，工具卡不再出现。
+      if (part.toolName === "ask_user") return null;
       return (
         <Tool className="mb-2">
           <ToolHeader className="p-2" type="dynamic-tool" state={toolState(part)} toolName={part.toolName} title={part.toolName} />

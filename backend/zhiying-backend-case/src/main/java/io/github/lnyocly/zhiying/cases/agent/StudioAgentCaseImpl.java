@@ -35,7 +35,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -306,8 +308,32 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         Instant now = Instant.now();
 
         Map<String, Object> answer = new HashMap<>();
-        if (request.optionId() != null) answer.put("optionId", request.optionId());
-        if (request.freeText() != null) answer.put("freeText", request.freeText());
+        List<AskUserAnswerRequestDTO.AnswerItem> answers = request.answers() == null || request.answers().isEmpty()
+                ? List.of(new AskUserAnswerRequestDTO.AnswerItem(
+                        null,
+                        request.optionId() == null ? null : List.of(request.optionId()),
+                        request.freeText()))
+                : request.answers();
+        List<Map<String, Object>> questions = askQuestions(ask.getRequestJson());
+        List<String> lines = new ArrayList<>();
+        boolean legacySingle = answers.size() == 1 && answers.get(0).questionId() == null;
+        if (legacySingle) {
+            if (request.optionId() != null) answer.put("optionId", request.optionId());
+            if (request.freeText() != null) answer.put("freeText", request.freeText());
+        } else {
+            List<Map<String, Object>> answerItems = new ArrayList<>();
+            for (AskUserAnswerRequestDTO.AnswerItem item : answers) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                if (item.questionId() != null) entry.put("questionId", item.questionId());
+                if (item.optionIds() != null) entry.put("optionIds", item.optionIds());
+                if (item.freeText() != null) entry.put("freeText", item.freeText());
+                answerItems.add(entry);
+            }
+            answer.put("answers", answerItems);
+        }
+        for (AskUserAnswerRequestDTO.AnswerItem item : answers) {
+            lines.add(answerText(questions, item, !legacySingle));
+        }
         ask.setAnswerJson(payloads.writeJson(answer));
         ask.setStatus("answered");
         ask.setAnsweredAt(now);
@@ -316,10 +342,48 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             throw new ApiProblem(HttpStatus.CONFLICT, "ASK_USER_NOT_PENDING", "ask-user already answered", false);
         }
 
-        String text = request.freeText() != null && !request.freeText().isBlank()
-                ? request.freeText()
-                : ("option:" + (request.optionId() == null ? "" : request.optionId()));
+        String text = String.join("\n", lines);
+        if (text.isBlank()) text = "已回答";
         return sendMessage(session.getId(), new SendMessageRequestDTO(text, null, "ask_user_" + askUserId));
+    }
+
+    /** 兼容旧单题 requestJson（question/options 快照）与新 questions[] 结构。 */
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> askQuestions(String requestJson) {
+        Map<String, Object> request = payloads.readJson(requestJson);
+        if (request.get("questions") instanceof List<?> list) {
+            return (List<Map<String, Object>>) list;
+        }
+        Map<String, Object> single = new LinkedHashMap<>();
+        single.put("question", request.get("question"));
+        if (request.get("options") instanceof List<?> options) single.put("options", options);
+        return List.of(single);
+    }
+
+    /** resume 文本：optionIds 解析回题面 label（多选用「、」连接），freeText 追加；多题时带题面前缀。 */
+    private static String answerText(List<Map<String, Object>> questions, AskUserAnswerRequestDTO.AnswerItem item, boolean withQuestion) {
+        Map<String, Object> question = questions.stream()
+                .filter((candidate) -> item.questionId() == null || item.questionId().equals(candidate.get("id")))
+                .findFirst().orElse(null);
+        List<String> parts = new ArrayList<>();
+        if (item.optionIds() != null) {
+            for (String optionId : item.optionIds()) {
+                parts.add(optionLabel(question, optionId));
+            }
+        }
+        if (item.freeText() != null && !item.freeText().isBlank()) parts.add(item.freeText());
+        String value = String.join("、", parts);
+        return withQuestion && question != null ? question.get("question") + "：" + value : value;
+    }
+
+    private static String optionLabel(Map<String, Object> question, String optionId) {
+        if (question != null && question.get("options") instanceof List<?> options) {
+            return options.stream()
+                    .filter((option) -> option instanceof Map<?, ?> map && optionId.equals(map.get("id")))
+                    .map((option) -> String.valueOf(((Map<?, ?>) option).get("label")))
+                    .findFirst().orElse(optionId);
+        }
+        return optionId;
     }
 
     /**

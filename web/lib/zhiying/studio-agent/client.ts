@@ -7,6 +7,19 @@ import type {
 } from "./types";
 import { api } from "@/lib/auth/auth-client";
 
+export type AskUserQuestionData = {
+  id?: string;
+  question: string;
+  reason?: string | null;
+  options?: Array<{ id: string; label: string }>;
+  allowFreeText?: boolean;
+  defaultChoice?: string | null;
+  /** 多选题（复选框）；缺省单选。 */
+  multiple?: boolean;
+};
+
+export type AskUserAnswerInput = { questionId?: string; optionIds?: string[]; freeText?: string };
+
 export type AskUserPending = {
   id: string;
   runId: string;
@@ -17,6 +30,8 @@ export type AskUserPending = {
     question?: string;
     allowFreeText?: boolean;
     options?: Array<{ id: string; label: string }>;
+    /** 多题问卷结构（新）；旧 pending 行只有顶层单题快照，前端兜底合成。 */
+    questions?: AskUserQuestionData[];
   };
   createdAt?: string;
 };
@@ -34,6 +49,11 @@ export function openSession(body: {
   selectedSkillIds?: string[];
 }) {
   return api<AgentSession>("/api/v1/studio/agent/sessions", { method: "POST", body });
+}
+
+/** 归档会话（「新建对话」把当前会话收进历史；新会话由下一条消息懒建，避免空会话堆积）。 */
+export function archiveSession(sessionId: string) {
+  return api<AgentSession>(`/api/v1/studio/agent/sessions/${sessionId}/archive`, { method: "POST" });
 }
 
 export function listSessions(workspaceId: string) {
@@ -72,7 +92,7 @@ export function confirmGenerationIntent(sessionId: string, previewId: string) {
 
 export function answerAskUser(
   askUserId: string,
-  body: { optionId?: string; freeText?: string },
+  body: { optionId?: string; freeText?: string; answers?: AskUserAnswerInput[] },
 ) {
   return api<SendMessageResponse>(`/api/v1/studio/agent/ask-user/${askUserId}/answer`, {
     method: "POST",

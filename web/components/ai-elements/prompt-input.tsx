@@ -917,12 +917,13 @@ export const PromptInput = ({
         type="file"
       />
       <form
-        className={cn("w-full", className)}
+        className="w-full"
         onSubmit={handleSubmit}
         ref={formRef}
         {...props}
       >
-        <InputGroup className="overflow-hidden">{children}</InputGroup>
+        {/* className 落在视觉面（InputGroup）上——挂在 form 上会被基础皮肤完全盖掉。 */}
+        <InputGroup className={cn("overflow-hidden", className)}>{children}</InputGroup>
       </form>
     </>
   );
@@ -1156,7 +1157,8 @@ export const PromptInputButton = ({
 
   return (
     <Tooltip>
-      <TooltipTrigger>{button}</TooltipTrigger>
+      {/* render= 避免 button 嵌 button（非法 HTML，浏览器会把内层顶出破坏布局）。 */}
+      <TooltipTrigger render={button} />
       <TooltipContent side={side}>
         {tooltipContent}
         {shortcut && (

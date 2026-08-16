@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { getAccessToken, ensureSession } from "@/lib/auth/auth-client";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
-import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { applyRunStreamEvent, initialRunStreamState, isTerminalRunEvent, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import { subscribeRunEvents, type SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
@@ -27,9 +27,20 @@ type Args = {
   setBanner: (value: string) => void;
 };
 
-/** 历史 assistant 消息 → 面板消息（含 parts 派生与画布/生成提议映射）。 */
+/** 问卷 optionId → 题面 label（兜底返回 optionId 本身）。 */
+function optionLabel(request: AskUserPending["request"], optionId?: string): string {
+  if (!optionId) return "";
+  const pools = request.questions?.length ? request.questions : [{ options: request.options }];
+  for (const question of pools) {
+    const hit = question.options?.find((option) => option.id === optionId);
+    if (hit) return hit.label;
+  }
+  return optionId;
+}
+
+/** 历史 assistant 消息 → 面板消息（含 parts 派生与画布/生成提议映射）。ask_user 题面由问卷权威渲染，不作气泡复读。 */
 export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAgentApi.listMessages>>): AgentMessage[] {
-  return messages.map((message) => {
+  return messages.filter((message) => message.role !== "ask_user").map((message) => {
     const content = (message.content ?? {}) as Record<string, unknown>;
     const parts = Array.isArray(content.parts) ? (content.parts as AgentMessage["parts"]) : undefined;
     const text = String(content.text || "") || textFromParts(parts);
@@ -142,12 +153,19 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     void handleAgentSubmit(initialPrompt);
   }, [handleAgentSubmit, initialPrompt, initialSessionId]);
 
-  async function handleAskUserAnswer(optionId?: string, freeText?: string) {
+  async function handleAskUserAnswer(answers: AskUserAnswerInput[]) {
     if (!pendingAskUser) return;
-    setAgentMessages((current) => [...current, { id: "ask_ans_" + Date.now(), role: "user", text: freeText || optionId || "已确认" }]);
+    const display = answers
+      .map((answer) => [
+        ...(answer.optionIds ?? []).map((optionId) => optionLabel(pendingAskUser.request, optionId)),
+        answer.freeText ?? "",
+      ].filter(Boolean).join("、"))
+      .filter(Boolean)
+      .join("；") || "已回答";
+    setAgentMessages((current) => [...current, { id: "ask_ans_" + Date.now(), role: "user", text: display }]);
     setAgentBusy(true);
     try {
-      const answered = await studioAgentApi.answerAskUser(pendingAskUser.id, { optionId, freeText });
+      const answered = await studioAgentApi.answerAskUser(pendingAskUser.id, { answers });
       setPendingAskUser(null);
       startRunStream(answered.run.id, answered.streamUrl);
     } catch (error) {
@@ -165,15 +183,23 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     }
   }
 
-  function clearAgentConversation() {
+  /** 「新建对话」：只重置面板 + 归档当前会话进历史；新会话延迟到下一条消息懒建（避免空会话堆积）。 */
+  async function handleNewSession() {
     streamRef.current?.close();
     streamRef.current = null;
-    setLiveRun(null);
+    const previousSessionId = studioSessionId;
+    setStudioSessionId(null);
     setAgentMessages([]);
     setAgentPreview(null);
     setPendingAskUser(null);
-    setAgentBusy(false);
-    setBanner("已清空 Agent 对话。");
+    setLiveRun(null);
+    if (!previousSessionId) return; // 空面板上重复点击：零副作用
+    try {
+      await studioAgentApi.archiveSession(previousSessionId);
+      void refreshSessions(seedWorkflow.projectId || "local-canvas");
+    } catch (error) {
+      setBanner("归档旧对话失败：" + (error instanceof Error ? error.message : "历史可能不完整"));
+    }
   }
 
   // 刷新恢复：按工作区取最近会话，拉历史消息与最后的画布提议（此前刷新即空态，丢失对话上下文）。
@@ -197,5 +223,5 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     // 挂载恢复一次；seedWorkflow/initialSessionId 只作初值
   }, []);
 
-  return { agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser, agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit, handleAskUserAnswer, clearAgentConversation };
+  return { agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser, agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit, handleAskUserAnswer, handleNewSession };
 }

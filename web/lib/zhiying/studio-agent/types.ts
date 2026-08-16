@@ -99,8 +99,8 @@ export type AgentSendAttachment = { kind: "asset" | "node"; assetId?: string; no
 
 /** 契约 §10.1 parts 词表（AI Elements message 渲染词表，零胶水）。 */
 export type AgentMessagePart =
-  | { type: "text"; text: string; state?: "streaming" | "done" }
-  | { type: "reasoning"; text: string; state?: "streaming" | "done" }
+  | { type: "text"; text: string; state?: "streaming" | "done"; partId?: string }
+  | { type: "reasoning"; text: string; state?: "streaming" | "done"; partId?: string }
   | {
       type: "tool";
       toolName: string;

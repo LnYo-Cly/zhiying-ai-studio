@@ -1,6 +1,6 @@
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
-import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
@@ -15,7 +15,7 @@ export type AgentPanelProps = {
   liveRun?: AgentLiveRun | null;
   preview: AgentOperationPreview | null;
   pendingAskUser?: AskUserPending | null;
-  onAskUserAnswer?: (optionId?: string, freeText?: string) => void;
+  onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void;
   canUndo: boolean;
   onSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
   /** 当前画布选中节点（作为「引用选中节点」附件入口）；null 时隐藏入口。 */
@@ -26,7 +26,8 @@ export type AgentPanelProps = {
   onClose?: () => void;
   onApply: () => void;
   onCancel: () => void;
-  onClear: () => void;
+  /** 新建对话：归档当前会话并开新会话。 */
+  onNewSession?: () => void;
   onUndo: () => void;
   contextTitle?: string | null;
   focusToken?: number;

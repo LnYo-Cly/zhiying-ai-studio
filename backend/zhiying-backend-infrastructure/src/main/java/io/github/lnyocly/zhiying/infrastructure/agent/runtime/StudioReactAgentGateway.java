@@ -253,6 +253,17 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
                     result.getInputTokens(),
                     result.getOutputTokens()
             );
+        } catch (io.github.lnyocly.ai4j.agent.control.AgentHostInputException hostInput) {
+            // ai4j 控制流通道（#262）：还原宿主工具的原生暂停异常，交 TurnRunner 转 waiting_user。
+            try {
+                session.save();
+            } catch (Exception ignored) {
+                // still surface ask-user to host
+            }
+            if (hostInput.getCause() instanceof AgentRuntimePort.AgentUserInputRequiredException ask) {
+                throw ask;
+            }
+            throw new IllegalStateException("host input request without zhiying envelope", hostInput);
         } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
             // Persist partial memory so resume keeps context.
             try {
@@ -301,7 +312,9 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
                                 + "\n1. 用户明确要求生成（包含「生成」「视频」「图片」「调用 request_generation」等关键词）时"
                                 + "→ 立即调用 request_generation，不要先给建议或规划。用户已经给了参数就直接执行。"
                                 + "\n2. 用户要求添加/修改/删除画布元素时 → 调用 workspace_propose_ops 提议操作。"
-                                + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user 给出选项让用户选择。"
+                                + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user：用 questions 数组拆成 1-4 个独立小问题，"
+                                + "每题一句话、带 2-4 个简短 choices（需要多选加 multiple:true，可给 defaultChoice）；"
+                                + "禁止把问题清单或编号列表塞进 question 文本。"
                                 + "\n4. 只有在用户要求创意建议、剧本规划等纯文本场景 → 才用文字回复。"
                                 + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）。"
                                 + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
@@ -312,7 +325,18 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
                                 + "Keep final answers concise."
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
-                .toolExecutor(new HostStudioToolExecutor(objectMapper))
+                .toolExecutor(new HostStudioToolExecutor(objectMapper) {
+                    @Override
+                    public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
+                        try {
+                            return super.execute(call);
+                        } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
+                            // #262: 走 ai4j 控制流通道（executeTool 白名单），携带信封原样抛给宿主。
+                            throw new io.github.lnyocly.ai4j.agent.control.AgentHostInputException(
+                                    ask.getMessage(), ask.getRequestEnvelope(), ask);
+                        }
+                    }
+                })
                 // 不设 codeExecutor 时 ai4j 默认建 GraalVM polyglot 执行器，classpath 缺
                 // org.graalvm.polyglot 会 NoClassDefFoundError 杀死 agent 线程；产品也不开
                 // LLM 跑代码，这里显式注入禁用实现。
