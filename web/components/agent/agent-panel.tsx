@@ -2,8 +2,7 @@
 
 import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AgentChatBody, AgentHistory } from "./agent-chat-body";
+import { AgentChatBody } from "./agent-chat-body";
 import { AgentPanelComposer } from "./agent-panel-composer";
 import { AgentPanelHeader } from "./agent-panel-header";
 import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
@@ -12,11 +11,10 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, onClose, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
-  const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
   // 结构化附件（契约 §2.4）：随消息提交，后端注入 agent 引用上下文。
   const [attachments, setAttachments] = useState<AgentSendAttachment[]>([]);
@@ -76,20 +74,16 @@ export function AgentPanel({
   const composerStatus = liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming") ? "streaming" : undefined;
 
   return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
-    <AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} usedTokens={lastAssistantTokens} />
-    <Tabs value={tab} onValueChange={(value) => setTab(value as "chat" | "history")} className="flex min-h-0 flex-1 flex-col gap-0">
-      <TabsList variant="line" className="h-auto w-full justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0"><TabsTrigger value="chat" className="flex-1 py-2 text-xs font-bold">对话</TabsTrigger><TabsTrigger value="history" className="flex-1 py-2 text-xs font-bold">历史</TabsTrigger></TabsList>
-      <TabsContent value="chat" className="flex min-h-0 flex-1 flex-col"><AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} /></TabsContent>
-      <TabsContent value="history" className="flex min-h-0 flex-1 flex-col"><AgentHistory sessions={sessions ?? []} selectedId={selectedSessionId ?? null} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /></TabsContent>
-    </Tabs>
+    <AgentPanelHeader models={models} currentModel={currentModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} usedTokens={lastAssistantTokens} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onClose={onClose} />
+    <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} />
     <AgentPanelComposer
       draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage}
       contextTitle={contextTitle || (composerStatus ? "思考中…" : null)} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
-      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment}
+      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel}
       onRemoveAttachment={(nodeId) => setAttachments((current) => current.filter((item) => item.nodeId !== nodeId))}
-      onSubmit={submitPrompt} onQuickSubmit={(text) => onSubmit(text)}
+      onSubmit={submitPrompt}
       onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}
     />

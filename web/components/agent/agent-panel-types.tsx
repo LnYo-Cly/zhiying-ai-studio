@@ -7,15 +7,6 @@ import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 export type AgentMentionItem = { id: string; label: string; kind: string };
 export type AgentSessionItem = { id: string; title: string; updatedAt: string; lastMessageAt?: string | null };
 
-/** 快捷提示词（空态 Suggestions 数据源）。 */
-export const agentSuggestions = [
-  { label: "🎬 导演台", prompt: "帮我规划这个场景的镜头和运镜" },
-  { label: "📝 分镜", prompt: "请帮我把剧情拆成分镜脚本" },
-  { label: "🖼️ 图片反推", prompt: "请描述当前选中图片的提示词，帮助我理解它的构成" },
-  { label: "🎵 配音", prompt: "帮我给当前场景的台词生成配音" },
-  { label: "➕ 角色节点", prompt: "添加一个角色节点" },
-] as const;
-
 /** 流式中的 assistant 消息（挂在消息栈末尾，run 终态后并入 messages）。 */
 export type AgentLiveRun = { runId: string; state: RunStreamState };
 
@@ -31,6 +22,8 @@ export type AgentPanelProps = {
   attachableNode?: { id: string; label: string } | null;
   /** 当前会话 id（历史列表选中态）。 */
   selectedSessionId?: string | null;
+  /** 关闭面板（画布侧收起 Agent 面板）。 */
+  onClose?: () => void;
   onApply: () => void;
   onCancel: () => void;
   onClear: () => void;

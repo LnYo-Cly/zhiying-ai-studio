@@ -1,17 +1,20 @@
 "use client";
 
-// Agent 面板输入区：AI Elements prompt-input 换装（PR #17 的 composer-shell
-// 几何壳退役于面板场景，节点 Composer 继续用壳）。保留：mention chips /
-// 预置注入 / 拖拽节点添加 mention / ESC 退出跟随 / 快捷与重发。
+// Agent 面板输入区（对齐 LibTV §11.22.3 copilotKitInput 实测）：
+// 表面 #212121 / 0.8px #525252 / r16；chips(Header) + 全宽输入面(Body) +
+// 工具行(Footer：模型 | 引用选中节点 | 重发 | Send)。mention 建议下拉、
+// 跟随 ESC、结构化附件 chips、拖拽添加 mention 保留。
+// AI Elements PromptInput 标准三段组合（Header/Body/Footer），token 走 className。
 
-import { Magnet, Plus, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Magnet, RefreshCw } from "lucide-react";
 import type { DragEvent, KeyboardEvent, RefObject } from "react";
 import type { ChatStatus } from "ai";
-import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
+import { ModelSelector, ModelSelectorContent, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "@/components/ai-elements/model-selector";
+import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { ComposerChip } from "@/components/canvas/composer-shell";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import type { AgentMentionItem } from "./agent-panel-types";
-import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
+import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 export type AgentComposerProps = {
   draft: string;
@@ -26,7 +29,6 @@ export type AgentComposerProps = {
   onMention: (item: AgentMentionItem) => void;
   onRemoveMention: (id: string) => void;
   onSubmit: () => void;
-  onQuickSubmit: (text: string) => void;
   onRetry: () => void;
   onDrop: (event: DragEvent<HTMLFormElement>) => void;
   onInputEscape?: () => void;
@@ -34,49 +36,86 @@ export type AgentComposerProps = {
   attachableNode?: { id: string; label: string } | null;
   onAddNodeAttachment?: () => void;
   onRemoveAttachment?: (nodeId: string) => void;
+  models?: ModelCatalogItem[];
+  currentModel?: string;
+  onSwitchModel?: (modelId: string) => void;
 };
 
 export function AgentPanelComposer({
   draft, mentions, mentionSuggestions, lastUserMessage, contextTitle, status, inputRef,
-  onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onQuickSubmit, onRetry, onDrop, onInputEscape, attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment,
+  onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
+  attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, models, currentModel, onSwitchModel,
 }: AgentComposerProps) {
   return (
     <div className="relative shrink-0 p-2" onDragOver={(event) => event.preventDefault()}>
-      <PromptInput className="relative" onSubmit={() => onSubmit()} onDrop={onDrop}>
-        <PromptInputBody className="relative block">
-          {mentions.length > 0 ? <div className="flex flex-wrap gap-1.5 px-2 pt-2">{mentions.map((mention) => <ComposerChip key={mention.id} label={mention.label} kind={mention.kind} onRemove={() => onRemoveMention(mention.id)} />)}</div> : null}
-          {attachments && attachments.length > 0 ? <div className="flex flex-wrap gap-1.5 px-2 pt-2">{attachments.map((attachment) => <ComposerChip key={attachment.nodeId} label={attachableNode && attachableNode.id === attachment.nodeId ? attachableNode.label : (attachment.nodeId ?? "")} kind="节点引用" onRemove={() => onRemoveAttachment?.(attachment.nodeId ?? "")} />)}</div> : null}
-          <div className="relative px-2 pt-2">
-            <PromptInputTextarea
-              ref={inputRef}
-              value={draft}
-              placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
-              className="min-h-16 rounded-xl border-none bg-transparent px-2 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none dark:bg-transparent"
-              aria-label="Agent 输入"
-              onChange={(event) => onDraftChange(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === "Escape" && onInputEscape) { event.preventDefault(); onInputEscape(); return; }
-                onTextareaKeyDown(event);
-              }}
-            />
-            {mentionSuggestions.length > 0 ? (
-              <div className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
-                {mentionSuggestions.map((item) => (
-                  <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] transition-[background-color,transform] duration-150 hover:bg-[#292c31] active:scale-[0.96]" onClick={() => onMention(item)}>
-                    <span className="truncate">@{item.label}</span>
-                    <span className="shrink-0 text-[10px] text-[#777c85]">{item.kind}</span>
-                  </button>
-                ))}
-              </div>
-            ) : null}
-          </div>
+      <PromptInput
+        className="rounded-[16px] border-[#525252] bg-[#212121] dark:bg-[#212121]"
+        onSubmit={() => onSubmit()}
+        onDrop={onDrop}
+      >
+        {mentions.length > 0 || (attachments?.length ?? 0) > 0 ? (
+          <PromptInputHeader className="px-2 pt-2">
+            {mentions.map((mention) => <ComposerChip key={mention.id} label={mention.label} kind={mention.kind} onRemove={() => onRemoveMention(mention.id)} />)}
+            {(attachments ?? []).map((attachment) => (
+              <ComposerChip
+                key={attachment.nodeId}
+                label={attachableNode && attachableNode.id === attachment.nodeId ? attachableNode.label : (attachment.nodeId ?? "")}
+                kind="节点引用"
+                onRemove={() => onRemoveAttachment?.(attachment.nodeId ?? "")}
+              />
+            ))}
+          </PromptInputHeader>
+        ) : null}
+        <PromptInputBody>
+          <PromptInputTextarea
+            ref={inputRef}
+            value={draft}
+            placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
+            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none placeholder:text-[#525252] dark:bg-transparent"
+            aria-label="Agent 输入"
+            onChange={(event) => onDraftChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape" && onInputEscape) { event.preventDefault(); onInputEscape(); return; }
+              onTextareaKeyDown(event);
+            }}
+          />
+          {mentionSuggestions.length > 0 ? (
+            <div className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+              {mentionSuggestions.map((item) => (
+                <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] transition-[background-color,transform] duration-150 hover:bg-[#292c31] active:scale-[0.96]" onClick={() => onMention(item)}>
+                  <span className="truncate">@{item.label}</span>
+                  <span className="shrink-0 text-[10px] text-[#777c85]">{item.kind}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
         </PromptInputBody>
-        <PromptInputFooter className="px-2 pb-2">
-          <PromptInputButton type="button" tooltip="分析画布" onClick={() => onQuickSubmit("帮我分析当前画布状态")}><Plus className="size-4" /></PromptInputButton>
+        <PromptInputFooter className="px-2 pb-1.5 pt-1">
+          {models && models.length > 0 && onSwitchModel ? (
+            <ModelSelector>
+              <ModelSelectorTrigger render={<PromptInputButton type="button" tooltip="选择模型" aria-label="选择模型" />}>
+                <ChevronDown className="size-4" />
+              </ModelSelectorTrigger>
+              <ModelSelectorContent title="切换模型">
+                <ModelSelectorInput placeholder="搜索模型…" />
+                <ModelSelectorList>
+                  <ModelSelectorEmpty>无匹配模型</ModelSelectorEmpty>
+                  <ModelSelectorGroup>
+                    {models.map((model) => (
+                      <ModelSelectorItem key={model.id} value={model.id} onSelect={() => onSwitchModel(model.id)}>
+                        <span className="truncate">{model.displayName}</span>
+                        {model.id === currentModel ? <Check className="ml-auto size-3.5" /> : null}
+                      </ModelSelectorItem>
+                    ))}
+                  </ModelSelectorGroup>
+                </ModelSelectorList>
+              </ModelSelectorContent>
+            </ModelSelector>
+          ) : null}
           {attachableNode ? <PromptInputButton type="button" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment}><Magnet className="size-4" /></PromptInputButton> : null}
           <PromptInputButton type="button" tooltip="重新发送上一条" onClick={onRetry} disabled={!lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
           <div className="min-w-0 flex-1" />
-          <PromptInputSubmit status={status} disabled={!draft.trim() && mentions.length === 0} aria-label="发送给 Agent" title="发送给 Agent" />
+          <PromptInputSubmit status={status} disabled={!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0} aria-label="发送给 Agent" title="发送给 Agent" />
         </PromptInputFooter>
       </PromptInput>
     </div>

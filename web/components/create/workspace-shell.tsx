@@ -115,7 +115,6 @@ export function WorkspaceShell({
       {agentOpen ? (
         <aside className="relative flex shrink-0 flex-col border-l border-[#2a2c30] bg-[#18191b]" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">
           <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
-          <PanelFooter side="right" label="Agent 面板" onClose={onToggleAgent} />
           <div
             onPointerDown={startResize({ key: AGENT_KEY, min: AGENT_MIN, max: AGENT_MAX, side: "right", setWidth: setAgentWidth })}
             aria-hidden="true"
