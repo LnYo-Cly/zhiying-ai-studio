@@ -136,8 +136,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   async function handleAgentSubmit(text: string, attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>) {
-    if (agentBusy || liveRun) {
-      setBanner("上一轮仍在进行，请等待完成或停止生成后再发送。");
+    if (agentBusy || liveRun || pendingAskUser) {
+      setBanner(pendingAskUser ? "请先完成问卷再发送。" : "上一轮仍在进行，请等待完成或停止生成后再发送。");
       return;
     }
     setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now(), role: "user", text }]);

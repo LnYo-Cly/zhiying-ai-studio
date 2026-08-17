@@ -11,7 +11,7 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, sessionTitle, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, attachableNode, selectedSessionId, sessionTitle, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
@@ -46,6 +46,7 @@ export function AgentPanel({
   }
 
   function submitPrompt() {
+    if (busy || pendingAskUser || liveRun) return;
     const text = draft.trim();
     const prefix = mentions.map((mention) => `@${mention.label}`).join(" ");
     const payload = [prefix, text].filter(Boolean).join(" ").trim();
@@ -82,20 +83,22 @@ export function AgentPanel({
     }
   }
 
-  const composerStatus = liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming") ? "streaming" : undefined;
+  const streaming = Boolean(liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming"));
+  const composerStatus = streaming ? "streaming" : busy || pendingAskUser ? "submitted" : undefined;
+  const lockedHint = pendingAskUser ? "请先完成问卷" : composerStatus ? "思考中…" : null;
 
   return <div className="dark flex size-full min-h-0 flex-col bg-surface-panel text-[#f1f1f2]">
-    <AgentPanelHeader title={sessionTitle} onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onArchiveSession={onArchiveSession} onClose={onClose} />
+    <AgentPanelHeader title={sessionTitle} onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo && !busy && !liveRun} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onArchiveSession={onArchiveSession} onClose={onClose} />
     <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
     <AgentPanelComposer
       draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
-      contextTitle={contextTitle || (composerStatus ? "思考中…" : null)} status={composerStatus} inputRef={inputRef}
+      contextTitle={contextTitle || lockedHint} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
       attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
       onRemoveAttachment={(nodeId) => setAttachments((current) => current.filter((item) => item.nodeId !== nodeId))}
       onSubmit={submitPrompt}
-      onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }}
+      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}
     />
   </div>;

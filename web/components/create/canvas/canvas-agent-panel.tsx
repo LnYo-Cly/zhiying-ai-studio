@@ -49,7 +49,7 @@ export function CanvasAgentPanel({
     <div className="dark flex size-full min-h-0 flex-col">
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
-        pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer}
+        pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}

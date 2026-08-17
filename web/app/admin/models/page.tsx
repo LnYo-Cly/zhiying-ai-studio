@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { listModels, saveModel, type ModelRow, type ModelSaveBody } from "@/lib/zhiying/admin/model-catalog";
 import { DataTable } from "../_components/data-table";
 import { ModelDetailSheet } from "./model-detail-sheet";
+import { ModelEditDialog } from "./model-edit-dialog";
 
 const MODALITY_LABEL: Record<string, string> = {
   text: "文本",
@@ -44,6 +45,7 @@ export default function AdminModelsPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [detail, setDetail] = useState<ModelRow | null>(null);
+  const [edit, setEdit] = useState<ModelRow | null>(null);
 
   const load = useCallback(() => {
     setState({ status: "loading" });
@@ -131,6 +133,9 @@ export default function AdminModelsPage() {
         const m = row.original;
         return (
           <div className="flex justify-end gap-1.5">
+            <Button type="button" variant="ghost" size="xs" onClick={() => setEdit(m)}>
+              编辑
+            </Button>
             <Button type="button" variant="ghost" size="xs" onClick={() => setDetail(m)}>
               路由/能力
             </Button>
@@ -182,6 +187,7 @@ export default function AdminModelsPage() {
       </div>
 
       <ModelDetailSheet model={detail} open={detail != null} onOpenChange={(open) => { if (!open) setDetail(null); }} />
+      <ModelEditDialog model={edit} open={edit != null} onOpenChange={(open) => { if (!open) setEdit(null); }} onSaved={load} />
     </div>
   );
 }

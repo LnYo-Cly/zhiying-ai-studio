@@ -27,6 +27,8 @@ export type AgentPanelProps = {
   preview: AgentOperationPreview | null;
   pendingAskUser?: AskUserPending | null;
   onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void;
+  /** 发送/切会话/水合中：禁用输入与发送。 */
+  busy?: boolean;
   canUndo: boolean;
   onSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
   /** 当前画布选中节点（作为「引用选中节点」附件入口）；null 时隐藏入口。 */
