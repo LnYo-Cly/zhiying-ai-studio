@@ -44,7 +44,7 @@ export function AgentPanelHeader({ onNewSession, onUndo, canUndo, sessions, sele
                     {session.id === selectedSessionId ? <Check className="size-3 shrink-0" /> : null}
                     <span className="truncate">{session.title}</span>
                   </span>
-                  <span className="text-[10px] text-[#6b7079]">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span>
+                  <span className="text-[10px] text-[#9298a1]">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span>
                 </button>
               ))}
             </DropdownMenuContent>

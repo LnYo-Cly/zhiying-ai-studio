@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useEffect } from "react";
+import { Sparkles } from "lucide-react";
 import type { WorkflowNode, NodeContent, ScriptShot } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
@@ -253,7 +254,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
           onClick={handleAiGenerate}
           disabled={aiLoading || !contextInput.trim()}
         >
-          {aiLoading ? "生成中…" : "🤖 AI 生成分镜"}
+          {aiLoading ? "生成中…" : (<span className="inline-flex items-center gap-1.5"><Sparkles className="size-3.5" aria-hidden="true" />AI 生成分镜</span>)}
         </button>
         {!contextInput.trim() ? (
           <div className="text-center text-[10px] text-[#6b7079]">请先输入剧情方向</div>

@@ -52,10 +52,40 @@ const ROLE_VARIANT: Record<string, "secondary" | "outline"> = {
   user: "outline",
 };
 
+const ROLE_LABEL: Record<string, string> = {
+  admin: "管理员",
+  staff: "员工",
+  user: "用户",
+};
+
+const STATUS_LABEL: Record<string, string> = {
+  active: "正常",
+  pending_email: "待验证邮箱",
+  disabled: "已停用",
+  banned: "已封禁",
+  locked: "已锁定",
+};
+
+function roleLabel(role: string) {
+  return ROLE_LABEL[role] ?? role;
+}
+
+function statusLabel(status: string) {
+  return STATUS_LABEL[status] ?? STATUS_LABEL[status.toLowerCase()] ?? status;
+}
+
+function planLabel(plan: string | null | undefined, plans: PlanRow[]) {
+  if (!plan) return "—";
+  const hit = plans.find((p) => p.id === plan);
+  if (hit?.name) return hit.name;
+  if (plan === "free") return "免费版";
+  return plan;
+}
+
 // ponytail: status is a free-form server string; map known shapes to monochrome badge variants.
 function statusVariant(status: string): "secondary" | "outline" | "destructive" {
   const s = status.toLowerCase();
-  if (/(fail|error|banned|suspend|locked)/.test(s)) return "destructive";
+  if (/(fail|error|banned|suspend|locked|disabled)/.test(s)) return "destructive";
   if (/(active|enabled|ok|paid|on|正常|启用)/.test(s)) return "secondary";
   return "outline";
 }
@@ -198,12 +228,12 @@ export default function AdminUsersPage() {
     {
       accessorKey: "role",
       header: "角色",
-      cell: ({ row }) => <Badge variant={ROLE_VARIANT[row.original.role] ?? "outline"}>{row.original.role}</Badge>,
+      cell: ({ row }) => <Badge variant={ROLE_VARIANT[row.original.role] ?? "outline"}>{roleLabel(row.original.role)}</Badge>,
     },
     {
       accessorKey: "status",
       header: "状态",
-      cell: ({ row }) => <Badge variant={statusVariant(row.original.status)}>{row.original.status}</Badge>,
+      cell: ({ row }) => <Badge variant={statusVariant(row.original.status)}>{statusLabel(row.original.status)}</Badge>,
     },
     {
       accessorKey: "createdAt",
@@ -292,9 +322,9 @@ export default function AdminUsersPage() {
               {selectedUser ? (
                 <>
                   <Badge variant={ROLE_VARIANT[selectedUser.role] ?? "outline"}>
-                    {selectedUser.role}
+                    {roleLabel(selectedUser.role)}
                   </Badge>
-                  <Badge variant={statusVariant(selectedUser.status)}>{selectedUser.status}</Badge>
+                  <Badge variant={statusVariant(selectedUser.status)}>{statusLabel(selectedUser.status)}</Badge>
                 </>
               ) : null}
             </SheetDescription>
@@ -330,7 +360,7 @@ export default function AdminUsersPage() {
                   <div className="rounded-lg border border-border bg-card p-3">
                     <div className="text-[11px] text-muted-foreground">当前套餐</div>
                     <div className="mt-1 text-lg font-black text-foreground">
-                      {loadState.data.plan || "—"}
+                      {planLabel(loadState.data.plan, plans)}
                     </div>
                   </div>
                 </div>

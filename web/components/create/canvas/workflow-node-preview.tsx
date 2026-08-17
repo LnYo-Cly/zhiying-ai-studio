@@ -166,7 +166,7 @@ export function renderMiniPreview(
               return (
                 <button key={action.label} type="button" className={`flex items-center gap-2 text-left transition-colors duration-150 ${isTextEmpty ? `min-h-9 w-full rounded-lg px-3 ${hoverBg}` : `w-full gap-1.5 rounded px-0.5 py-0.5 ${hoverBg}`}`} onClick={(e) => { e.stopPropagation(); onTryAction(action.action); }}>
                   {ActionIcon && <ActionIcon className={isTextEmpty ? "size-4 shrink-0 text-white" : "size-3 shrink-0 text-white/40"} />}
-                  <span className={isTextEmpty ? "text-[14px] font-medium text-[#f7f7f7]" : `bg-gradient-to-r ${action.gradient} bg-clip-text text-[11px] font-medium text-transparent`}>{action.label}</span>
+                  <span className={isTextEmpty ? "text-[14px] font-medium text-[#f7f7f7]" : "text-[11px] font-medium text-[#9ca0a8]"}>{action.label}</span>
                 </button>
               );
             })}

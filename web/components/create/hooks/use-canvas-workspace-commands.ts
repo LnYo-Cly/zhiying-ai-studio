@@ -27,7 +27,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const displayedEdges = setup.hideEdges ? [] : visibleEdges;
   const displayedConnectionPreview = setup.hideEdges ? null : connectionPreview;
   const statusLine = connectionDraft ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}` : setup.banner;
-  const showStatusLine = statusLine !== canvasHelp;
+  const showStatusLine = Boolean(statusLine) && statusLine !== canvasHelp;
   const { modelCatalog } = agent;
   const agentMentionItems = useMemo<AgentMentionItem[]>(() => [
     ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind as Exclude<typeof node.kind, "start" | "end">].label })),

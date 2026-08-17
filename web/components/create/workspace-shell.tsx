@@ -86,7 +86,7 @@ export function WorkspaceShell({
     // 顶栏为透明浮岛悬浮于画布列；面板收起入口在面板底部、展开入口在底栏资产管理按钮。
     <div className="flex size-full overflow-hidden border border-[#2a2c30] bg-[#111214] text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
       {leftOpen ? (
-        <aside className="relative flex shrink-0 flex-col border-r border-[#2a2c30] bg-[#18191b]" style={{ width: `min(88vw, ${leftWidth}px)` }} aria-label="画布和资产">
+        <aside className="relative hidden shrink-0 flex-col border-r border-[#2a2c30] bg-[#18191b] lg:flex" style={{ width: `min(88vw, ${leftWidth}px)` }} aria-label="画布和资产">
           <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
           <PanelFooter side="left" label="资产面板" onClose={onToggleLeft} />
           <div
@@ -113,7 +113,7 @@ export function WorkspaceShell({
       </div>
 
       {agentOpen ? (
-        <aside className="relative flex shrink-0 flex-col border-l border-[#2a2c30] bg-[#18191b]" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">
+        <aside className="relative hidden shrink-0 flex-col border-l border-[#2a2c30] bg-[#18191b] lg:flex" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">
           <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
           <div
             onPointerDown={startResize({ key: AGENT_KEY, min: AGENT_MIN, max: AGENT_MAX, side: "right", setWidth: setAgentWidth })}

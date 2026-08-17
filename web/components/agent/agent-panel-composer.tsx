@@ -21,6 +21,9 @@ export type AgentComposerProps = {
   draft: string;
   mentions: AgentMentionItem[];
   mentionSuggestions: AgentMentionItem[];
+  /** combobox 高亮索引（↑↓/Enter 由 onTextareaKeyDown 处理）。 */
+  mentionIndex?: number;
+  onMentionIndexChange?: (index: number) => void;
   lastUserMessage: AgentMessage | null;
   contextTitle?: string | null;
   status?: ChatStatus;
@@ -45,7 +48,7 @@ export type AgentComposerProps = {
 };
 
 export function AgentPanelComposer({
-  draft, mentions, mentionSuggestions, lastUserMessage, contextTitle, status, inputRef,
+  draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, lastUserMessage, contextTitle, status, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
   attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, models, currentModel, onSwitchModel, usedTokens,
 }: AgentComposerProps) {
@@ -77,20 +80,34 @@ export function AgentPanelComposer({
             ref={inputRef}
             value={draft}
             placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
-            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none placeholder:text-[#525252] dark:bg-transparent"
+            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none placeholder:text-[#8a8a8a] dark:bg-transparent"
             aria-label="Agent 输入"
+            role="combobox"
+            aria-expanded={mentionSuggestions.length > 0}
+            aria-controls="mention-listbox"
+            aria-activedescendant={mentionSuggestions.length > 0 ? `mention-option-${mentionIndex}` : undefined}
             onChange={(event) => onDraftChange(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Escape" && onInputEscape) { event.preventDefault(); onInputEscape(); return; }
+              // Esc：有建议时先关 combobox（onTextareaKeyDown 清 @query），无建议才交给外部（画布跟随退出）。
+              if (event.key === "Escape" && onInputEscape && mentionSuggestions.length === 0) { event.preventDefault(); onInputEscape(); return; }
               onTextareaKeyDown(event);
             }}
           />
           {mentionSuggestions.length > 0 ? (
-            <div className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
-              {mentionSuggestions.map((item) => (
-                <button key={item.id} type="button" className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs text-[#d9dadd] transition-[background-color,transform] duration-150 hover:bg-[#292c31] active:scale-[0.96]" onClick={() => onMention(item)}>
+            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+              {mentionSuggestions.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={index === mentionIndex}
+                  id={`mention-option-${index}`}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-[#292c31] text-[#f7f7f7]" : "text-[#d9dadd] hover:bg-[#292c31]"}`}
+                  onMouseEnter={() => onMentionIndexChange?.(index)}
+                  onClick={() => onMention(item)}
+                >
                   <span className="truncate">@{item.label}</span>
-                  <span className="shrink-0 text-[10px] text-[#777c85]">{item.kind}</span>
+                  <span className="shrink-0 text-[10px] text-[#8f95a0]">{item.kind}</span>
                 </button>
               ))}
             </div>
@@ -131,7 +148,7 @@ export function AgentPanelComposer({
           {attachableNode ? <PromptInputButton type="button" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment}><Magnet className="size-4" /></PromptInputButton> : null}
           <PromptInputButton type="button" tooltip="重新发送上一条" onClick={onRetry} disabled={!lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
           <div className="min-w-0 flex-1" />
-          <PromptInputSubmit status={status} disabled={!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0} className="size-7 rounded-full bg-[#e5484d] text-white hover:bg-[#e5484d]/90 disabled:opacity-40" aria-label="发送给 Agent" title="发送给 Agent" />
+          <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-7 rounded-full bg-[#f2f2f3] text-[#17181a] hover:bg-white disabled:opacity-40" aria-label={status === "streaming" ? "生成中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : "发送给 Agent"} />
         </PromptInputFooter>
       </PromptInput>
     </div>

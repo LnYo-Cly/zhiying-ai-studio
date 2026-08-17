@@ -1,0 +1,105 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-08-17T04:30:00+08:00",
+  "title": "Design System: 知影 Zhiying",
+  "extensions": {
+    "colorMeta": {
+      "ink-light": { "role": "primary", "displayName": "Ink Light（反转墨）", "canonical": "#f2f2f3", "tonalRamp": ["#17181a", "#2c2c2e", "#4a4a4d", "#78787c", "#a9a9ad", "#d4d4d6", "#f2f2f3", "#ffffff"] },
+      "surface-app": { "role": "neutral", "displayName": "Surface App", "canonical": "#171717", "tonalRamp": ["#0d0d0d", "#111214", "#141414", "#171717", "#18191b", "#1b1b1b", "#212121", "#262626"] },
+      "text-aa-floor": { "role": "neutral", "displayName": "AA Floor（次要字下限）", "canonical": "#8f95a0", "tonalRamp": ["#3d4046", "#565b64", "#6e747e", "#8f95a0", "#9ca0a8", "#b6bbc3", "#d2d4d8", "#f7f7f7"] },
+      "amber-credits": { "role": "secondary", "displayName": "Amber Credits（积分琥珀）", "canonical": "#ffd76f", "tonalRamp": ["#3d2f10", "#6d5220", "#9c7a39", "#c9a752", "#ffd76f", "#ffe29b", "#ffedc1", "#fff6e0"] },
+      "paper-light": { "role": "neutral", "displayName": "Paper（亮面底）", "canonical": "#f3f0eb", "tonalRamp": ["#202328", "#4a4c50", "#75767b", "#a5a29b", "#cfcac1", "#e4dfd6", "#f3f0eb", "#fbfaf8"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "认证页/门户大标题，900 字重品牌重量。" },
+      "body": { "displayName": "Body", "purpose": "正文与聊天内容，13-14px。" },
+      "label": { "displayName": "Label", "purpose": "eyebrow/表头，可 uppercase + 宽 tracking。" },
+      "mono": { "displayName": "Mono", "purpose": "UUID/耗时/代码等机器数据。" }
+    },
+    "shadows": [
+      { "name": "float-toolbar", "value": "0 8px 20px rgba(0,0,0,0.28)", "purpose": "画布悬浮工具栏/浮岛。" },
+      { "name": "dialog-lift", "value": "0 24px 60px rgba(0,0,0,0.55)", "purpose": "弹层抬升，墨色染色。" },
+      { "name": "card-breath", "value": "0 18px 50px rgba(32,35,40,0.06)", "purpose": "亮面卡片极浅呼吸（染墨不纯黑）。" }
+    ],
+    "motion": [
+      { "name": "ease-out-quint", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "默认状态过渡。" },
+      { "name": "ease-portal", "value": "cubic-bezier(0, 0, 0.2, 1)", "purpose": "门户区块动效。" }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button (dark)",
+      "kind": "button",
+      "refersTo": "button-primary-dark",
+      "description": "暗底主 CTA：白底黑字的反转墨，全屏至多一处。",
+      "html": "<button class=\"ds-btn-primary-dark\">新建画布创作</button>",
+      "css": ".ds-btn-primary-dark { background: #f2f2f3; color: #17181a; font-weight: 700; font-size: 14px; padding: 10px 22px; border: none; border-radius: 12px; cursor: pointer; transition: opacity .15s cubic-bezier(.22,1,.36,1), transform .15s cubic-bezier(.22,1,.36,1); } .ds-btn-primary-dark:hover { opacity: .9; } .ds-btn-primary-dark:active { transform: scale(.96); } .ds-btn-primary-dark:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(255,255,255,.6); }"
+    },
+    {
+      "name": "Filter Chip",
+      "kind": "chip",
+      "refersTo": "chip-filter",
+      "description": "胶囊筛选：低透明底，激活才提亮。",
+      "html": "<button class=\"ds-chip ds-chip-active\">全部</button> <button class=\"ds-chip\">影视短片</button>",
+      "css": ".ds-chip { background: rgba(255,255,255,.06); color: rgba(255,255,255,.55); font-size: 14px; font-weight: 500; padding: 8px 16px; border: none; border-radius: 9999px; cursor: pointer; transition: background .15s, color .15s; } .ds-chip:hover { background: rgba(255,255,255,.1); color: #fff; } .ds-chip-active { background: rgba(255,255,255,.14); color: #f7f7f7; } .ds-chip:focus-visible { outline: none; box-shadow: 0 0 0 2px rgba(255,255,255,.6); }"
+    },
+    {
+      "name": "Work Card",
+      "kind": "card",
+      "refersTo": "card-work",
+      "description": "作品卡：12px 卡 + 媒体 16px，hover 只提边框 + 微抬。",
+      "html": "<div class=\"ds-card\"><div class=\"ds-card-media\"></div><div class=\"ds-card-body\"><div class=\"ds-card-title\">末日幻想 · 概念片段</div><div class=\"ds-card-meta\">川野 · 474 次观看</div></div></div>",
+      "css": ".ds-card { background: #1b1b1b; border: 1px solid rgba(255,255,255,.08); border-radius: 12px; overflow: hidden; transition: border-color .2s, transform .2s cubic-bezier(.22,1,.36,1); } .ds-card:hover { border-color: rgba(255,255,255,.15); transform: translateY(-2px); } .ds-card-media { aspect-ratio: 1.34; background: linear-gradient(180deg, #181818, #242424); border-radius: 16px; margin: 4px; } .ds-card-body { padding: 12px; } .ds-card-title { color: rgba(255,255,255,.85); font-size: 14px; font-weight: 600; } .ds-card-meta { margin-top: 4px; color: rgba(255,255,255,.6); font-size: 12px; }"
+    },
+    {
+      "name": "Dark Input",
+      "kind": "input",
+      "refersTo": "input-dark",
+      "description": "画布/面板输入：无描边深面，focus 才亮边。",
+      "html": "<input class=\"ds-input\" placeholder=\"开始你的创作，或者 @ 引用节点\" />",
+      "css": ".ds-input { background: #212121; color: #f7f7f7; font-size: 14px; line-height: 25px; padding: 10px 12px; border: 1px solid #363636; border-radius: 8px; outline: none; transition: border-color .15s; } .ds-input::placeholder { color: #8a8a8a; } .ds-input:focus { border-color: rgba(255,255,255,.4); }"
+    },
+    {
+      "name": "Amber Credit Pill",
+      "kind": "chip",
+      "refersTo": "amber-credits",
+      "description": "唯一例外色：积分/活动胶囊，15% 琥珀底。",
+      "html": "<span class=\"ds-amber\">96 积分</span>",
+      "css": ".ds-amber { display: inline-flex; align-items: center; background: rgba(255,215,111,.15); color: #ffd76f; font-size: 11px; font-weight: 800; font-variant-numeric: tabular-nums; padding: 3px 10px; border-radius: 9999px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Darkroom（暗房）",
+    "overview": "灯光全给内容，界面退成黑色机架。深色工作台不是主题而是产品身份：用户在这里显影影片，工具必须安静。整套系统只有一个色相、一种强调方式（极色反转）、一处琥珀例外。密度哲学是仪表盘式紧凑（画布/后台）与影院式留白（门户/认证）的双速制。",
+    "keyCharacteristics": [
+      "单色系零饱和，强调 = 极色反转而非加色",
+      "8 档表面阶梯表达深度，静止表面零阴影",
+      "圆角三档制 8/12/16px + 胶囊",
+      "lucide 线性图标族，禁 emoji",
+      "次要文字停在 AA floor #8f95a0 或更亮"
+    ],
+    "rules": [
+      { "name": "The One Ink Rule", "body": "全屏至多一处极色反转 CTA；琥珀 ≤10% 屏面占比。出现第二个饱和色时系统即失效。", "section": "colors" },
+      { "name": "The AA Floor Rule", "body": "次要文字不得比 #8f95a0 更暗。灰阶可以更亮，不能更暗。", "section": "colors" },
+      { "name": "The Flat-By-Default Rule", "body": "静止表面零阴影；阴影是悬浮状态的证据，不是装饰。", "section": "elevation" },
+      { "name": "The No-Fake-Control Rule", "body": "没接通行为的控件不渲染——隐藏或禁用。", "section": "components" }
+    ],
+    "dos": [
+      "Do 新表面从 8 档 surface 阶梯取值，不新造 hex",
+      "Do 动效用 --ease-out-quint / --ease-portal 并带 motion-reduce 降级",
+      "Do 加载/空/错三态齐全，文案诚实"
+    ],
+    "donts": [
+      "Don't 引入第二个饱和强调色或紫/蓝渐变",
+      "Don't 渐变文字、玻璃拟态面板、bounce 缓动",
+      "Don't emoji 当图标；红只属于错误态",
+      "Don't 10px 以下字号承载阅读内容"
+    ]
+  }
+}

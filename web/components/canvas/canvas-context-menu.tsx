@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import type { LucideIcon } from "lucide-react";
 
 export interface ContextMenuItem {
   id: string;
   label: string;
-  icon?: string;
+  icon?: LucideIcon;
   hint?: string;
   destructive?: boolean;
   separator?: boolean;
@@ -64,7 +65,7 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
             }`}
             onClick={() => { onSelect(item.id); onClose(); }}
           >
-            {item.icon ? <span className="w-4 text-center">{item.icon}</span> : <span className="w-4" />}
+            {item.icon ? <item.icon className="size-3.5 shrink-0" /> : <span className="w-4" />}
             <span className="flex-1 truncate font-medium">{item.label}</span>
             {item.hint ? <span className="text-[10px] text-[#6b7079]">{item.hint}</span> : null}
           </button>

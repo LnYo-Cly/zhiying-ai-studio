@@ -44,18 +44,18 @@ const recentColumns: ColumnDef<LlmUsageRow>[] = [
     accessorKey: "modelId",
     header: "模型",
     cell: ({ row }) => (
-      <span className="font-mono text-[11px]">{row.original.modelId ?? "—"}</span>
+      <span className="font-mono text-[11px]" title={row.original.modelId ?? undefined}>{row.original.modelId ?? "—"}</span>
     ),
   },
   {
     accessorKey: "inputTokens",
     header: "入 token",
-    cell: ({ row }) => row.original.inputTokens ?? "—",
+    cell: ({ row }) => <span className="tabular-nums">{row.original.inputTokens ?? "—"}</span>,
   },
   {
     accessorKey: "outputTokens",
     header: "出 token",
-    cell: ({ row }) => row.original.outputTokens ?? "—",
+    cell: ({ row }) => <span className="tabular-nums">{row.original.outputTokens ?? "—"}</span>,
   },
   {
     accessorKey: "totalMs",
@@ -90,28 +90,28 @@ const aggregateColumns: ColumnDef<LlmUsageAggregate>[] = [
     accessorKey: "userId",
     header: "用户",
     cell: ({ row }) => (
-      <span className="block max-w-[140px] truncate font-mono text-[11px]">{row.original.userId}</span>
+      <span className="block max-w-[140px] truncate font-mono text-[11px]" title={row.original.userId || undefined}>{row.original.userId}</span>
     ),
   },
   {
     accessorKey: "modelId",
     header: "模型",
-    cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.modelId}</span>,
+    cell: ({ row }) => <span className="font-mono text-[11px]" title={row.original.modelId || undefined}>{row.original.modelId}</span>,
   },
   {
     accessorKey: "requestCount",
     header: "请求数",
-    cell: ({ row }) => row.original.requestCount,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.requestCount}</span>,
   },
   {
     accessorKey: "inputTokens",
     header: "入 token",
-    cell: ({ row }) => row.original.inputTokens,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.inputTokens}</span>,
   },
   {
     accessorKey: "outputTokens",
     header: "出 token",
-    cell: ({ row }) => row.original.outputTokens,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.outputTokens}</span>,
   },
   {
     id: "avgLatency",
@@ -188,9 +188,10 @@ export default function AdminUsagePage() {
     }
   }, [model, status]);
 
+  // 文本筛选只在提交时生效（按钮/回车）；这里不随输入逐键触发请求。
   useEffect(() => {
     void load();
-  }, [load]);
+  }, []);
 
   return (
     <div className="p-6">
@@ -209,13 +210,13 @@ export default function AdminUsagePage() {
         <Input
           value={model}
           onChange={(e) => setModel(e.target.value)}
-          placeholder="模型 modelId"
+          aria-label="按模型筛选" placeholder="模型 modelId"
           className="h-8 w-40"
         />
         <Input
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          placeholder="状态 ok / error"
+          aria-label="按状态筛选" placeholder="状态 ok / error"
           className="h-8 w-40"
         />
         <Button type="submit" size="sm" disabled={loading}>

@@ -11,7 +11,7 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel, onRetryLast,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
@@ -31,6 +31,9 @@ export function AgentPanel({
     const query = mentionQuery?.toLowerCase() ?? "";
     return mentionQuery === null ? [] : mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
   }, [mentionItems, mentionQuery]);
+  // combobox 高亮索引：建议列表变化时复位到第一项。
+  const [mentionIndex, setMentionIndex] = useState(0);
+  useEffect(() => { setMentionIndex(0); }, [mentionQuery, mentionItems]);
   const lastUserMessage = useMemo<AgentMessage | null>(() => [...messages].reverse().find((message) => message.role === "user") ?? null, [messages]);
   const lastAssistantTokens = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant")?.tokenInput ?? null, [messages]);
 
@@ -68,16 +71,24 @@ export function AgentPanel({
 
   function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Backspace" && !draft && mentions.length) { event.preventDefault(); setMentions((current) => current.slice(0, -1)); }
-    if (event.key === "Enter" && mentionSuggestions[0]) { event.preventDefault(); addMention(mentionSuggestions[0]); }
+    // combobox 键盘（WAI-ARIA）：↑↓ 循环高亮、Enter 选中、Esc 清除 @query 关闭。
+    if (mentionSuggestions.length) {
+      if (event.key === "ArrowDown") { event.preventDefault(); setMentionIndex((i) => (i + 1) % mentionSuggestions.length); return; }
+      if (event.key === "ArrowUp") { event.preventDefault(); setMentionIndex((i) => (i - 1 + mentionSuggestions.length) % mentionSuggestions.length); return; }
+      if (event.key === "Enter") { event.preventDefault(); addMention(mentionSuggestions[Math.min(mentionIndex, mentionSuggestions.length - 1)]); return; }
+      if (event.key === "Escape") { event.preventDefault(); setDraft((current) => current.replace(/@([^\s@]*)$/u, "")); return; }
+    } else if (event.key === "Escape" && onInputEscape) {
+      event.preventDefault(); onInputEscape(); return;
+    }
   }
 
   const composerStatus = liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming") ? "streaming" : undefined;
 
   return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
     <AgentPanelHeader onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onClose={onClose} />
-    <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} />
+    <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} onRetryLast={onRetryLast} />
     <AgentPanelComposer
-      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage}
+      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
       contextTitle={contextTitle || (composerStatus ? "思考中…" : null)} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}

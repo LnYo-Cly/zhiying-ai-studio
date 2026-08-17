@@ -44,7 +44,17 @@ function TaskStatusBadge({ status }: { status: string }) {
 }
 
 export function AgentMessageParts({ parts }: { parts: AgentMessagePart[] }) {
-  return <>{parts.map((part, index) => <AgentMessagePartView key={index} part={part} streaming={part.type === "text" || part.type === "reasoning" ? part.state === "streaming" : false} />)}</>;
+  // 稳定 key：流式归并时数组下标会漂移，优先用协议内 id（partId/callId/taskId/sourceId/fileId）。
+  return <>{parts.map((part) => <AgentMessagePartView key={partKey(part)} part={part} streaming={part.type === "text" || part.type === "reasoning" ? part.state === "streaming" : false} />)}</>;
+}
+
+function partKey(part: AgentMessagePart): string {
+  if ("partId" in part && part.partId) return `${part.type}:${part.partId}`;
+  if ("callId" in part && part.callId) return `${part.type}:${part.callId}`;
+  if ("taskId" in part && part.taskId) return `${part.type}:${part.taskId}`;
+  if ("sourceId" in part && part.sourceId) return `${part.type}:${part.sourceId}`;
+  if ("fileId" in part && part.fileId) return `${part.type}:${part.fileId}`;
+  return part.type;
 }
 
 function AgentMessagePartView({ part, streaming }: { part: AgentMessagePart; streaming: boolean }) {

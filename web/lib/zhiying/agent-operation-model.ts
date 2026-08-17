@@ -24,6 +24,8 @@ export interface AgentMessage {
   parts?: AgentMessagePart[];
   /** assistant 消息每回合 token 用量（Context 用量环）。 */
   tokenInput?: number | null;
+  /** run 失败/调用失败时的结构化错误（UI 错误卡 + 重试）。 */
+  error?: { code: string; message: string } | null;
 }
 
 export interface AgentOperation {

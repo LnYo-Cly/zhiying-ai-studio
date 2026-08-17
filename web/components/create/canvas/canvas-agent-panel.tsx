@@ -4,7 +4,7 @@ import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import { previewFromAssistantContent, messagesFromHistory } from "../hooks/use-agent-session";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentLiveRun, AgentSessionItem } from "@/components/agent/agent-panel-types";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
@@ -12,7 +12,7 @@ type CanvasAgentPanelProps = {
   pendingAskUser: AskUserPending | null;
   agentBusy: boolean;
   liveRun: AgentLiveRun | null;
-  handleAskUserAnswer: (optionId?: string, text?: string) => void;
+  handleAskUserAnswer: (answers: AskUserAnswerInput[]) => void;
   agentMessages: AgentMessage[];
   agentPreview: AgentOperationPreview | null;
   agentSnapshots: unknown[];
@@ -25,6 +25,7 @@ type CanvasAgentPanelProps = {
   onClose?: () => void;
   onExitFollow?: () => void;
   handleAgentSubmit: (text: string) => void;
+  handleRetryLast?: () => void;
   applyAgentPreview: () => void;
   setAgentPreview: (preview: AgentOperationPreview | null) => void;
   setBanner: (value: string) => void;
@@ -40,7 +41,7 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, onClose, onExitFollow, handleAgentSubmit, applyAgentPreview,
+  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, onClose, onExitFollow, handleAgentSubmit, handleRetryLast, applyAgentPreview,
   setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
   setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
@@ -48,10 +49,7 @@ export function CanvasAgentPanel({
     <div className="dark flex size-full min-h-0 flex-col">
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
-        pendingAskUser={pendingAskUser} onAskUserAnswer={(answers) => {
-          const first = answers[0];
-          handleAskUserAnswer(first?.optionIds?.[0], first?.freeText);
-        }}
+        pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
@@ -64,7 +62,7 @@ export function CanvasAgentPanel({
           const content = (last?.content ?? {}) as Record<string, unknown>;
           setAgentPreview(previewFromAssistantContent(content, String(content.text || "")));
         }}
-        models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel}
+        models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast}
       /></div>
     </div>
   );

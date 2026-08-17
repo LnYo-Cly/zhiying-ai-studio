@@ -1,8 +1,9 @@
+import { Gift } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
  * 积分余额徽章 —— 可嵌入导航栏或设置页。
- * 暗色主题紧凑风格，例如 "🎁 85 积分 · 标准版"。
+ * 暗色主题紧凑风格，例如 "85 积分 · 标准版"。
  */
 export function BalanceBadge({
   balance,
@@ -23,7 +24,7 @@ export function BalanceBadge({
       )}
       title={`积分余额：${balance}${plan ? ` · ${plan}` : ""}`}
     >
-      <span aria-hidden>🎁</span>
+      <Gift aria-hidden="true" className="size-3" />
       <span className="tabular-nums">{balance}</span>
       <span className="text-foreground/50 dark:text-white/40">积分</span>
       {plan && (

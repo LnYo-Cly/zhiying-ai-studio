@@ -103,19 +103,28 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
         if (event.type === "ask_user.requested") { handleWaitingUser(runId, next); return; }
         if (isTerminalRunEvent(event)) finishRun(runId, next);
       },
+      onReconnecting: (attempt) => {
+        setBanner(attempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${attempt} 次重连…`);
+      },
     });
   }
 
   function finishRun(runId: string, state: RunStreamState) {
     streamRef.current?.close();
     streamRef.current = null;
-    const text = textFromParts(state.parts) || (state.error ? "Agent 执行失败：" + state.error.message : "");
-    if (text || state.parts.length) {
-      setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts }]);
+    const text = textFromParts(state.parts);
+    if (text || state.parts.length || state.error) {
+      setAgentMessages((current) => [...current, {
+        id: "run_" + runId,
+        role: "assistant",
+        text: text || (state.error ? "" : ""),
+        parts: state.parts,
+        error: state.error,
+      }]);
     }
     setLiveRun(null);
     setAgentBusy(false);
-    setBanner(state.error ? "Agent run 失败：" + state.error.message : state.runStatus === "cancelled" ? "Agent run 已取消。" : "创作 Agent 已回复。");
+    setBanner(state.error ? "Agent 执行失败，可展开详情或重试。" : state.runStatus === "cancelled" ? "Agent run 已取消。" : "创作 Agent 已回复。");
   }
 
   /** ask_user 暂停（契约 §10.3）：流收线，已有 parts 定稿为消息，问卷 UI 接管。 */
@@ -142,9 +151,28 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     } catch (error) {
       setAgentBusy(false);
       const message = error instanceof Error ? error.message : "创作 Agent 调用失败";
-      setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now() + "_err", role: "assistant", text: "后端 Agent 暂不可用：" + message }]);
-      setBanner("后端 Agent 调用失败。");
+      setAgentMessages((current) => [...current, {
+        id: "agent_message_" + Date.now() + "_err",
+        role: "assistant",
+        text: "",
+        error: { code: "agent_unavailable", message },
+      }]);
+      setBanner("后端 Agent 调用失败，可重试。");
     }
+  }
+
+  /** 重试最后一次失败：去掉错误 assistant + 原 user 气泡后，重新发送。 */
+  function handleRetryLast() {
+    let payload = "";
+    setAgentMessages((current) => {
+      const next = [...current];
+      while (next.length && next[next.length - 1].role === "assistant" && next[next.length - 1].error) next.pop();
+      if (next.length && next[next.length - 1].role === "user") {
+        payload = next.pop()?.text ?? "";
+      }
+      return next;
+    });
+    if (payload) queueMicrotask(() => { void handleAgentSubmit(payload); });
   }
 
   useEffect(() => {
@@ -223,5 +251,5 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     // 挂载恢复一次；seedWorkflow/initialSessionId 只作初值
   }, []);
 
-  return { agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser, agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit, handleAskUserAnswer, handleNewSession };
+  return { agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser, agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit, handleAskUserAnswer, handleNewSession, handleRetryLast };
 }

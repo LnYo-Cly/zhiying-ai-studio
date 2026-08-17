@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useRef, useEffect } from "react";
+import { X } from "lucide-react";
 
 export interface MentionItem {
   id: string;
@@ -103,7 +104,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
                 className="text-[8px] opacity-60 hover:opacity-100"
                 onClick={() => removeRef(ref.nodeId)}
               >
-                ✕
+                <X className="size-3" aria-hidden="true" />
               </button>
             </span>
           ))}

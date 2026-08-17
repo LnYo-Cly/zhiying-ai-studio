@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect } from "react";
+import { X } from "lucide-react";
 import type {
   WorkflowDocument,
   WorkflowNode,
@@ -131,7 +132,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
           onClick={handleClose}
           aria-label="关闭面板"
         >
-          ✕
+          <X className="size-4" aria-hidden="true" />
         </button>
       </div>
 

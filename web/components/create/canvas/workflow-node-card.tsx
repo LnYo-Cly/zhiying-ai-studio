@@ -1,5 +1,7 @@
 "use client";
 
+import { TriangleAlert } from "lucide-react";
+
 import { Box } from "lucide-react";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
 import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
@@ -114,7 +116,7 @@ export function WorkflowNodeCard({
           {isGenerating && (
             <span className="size-2.5 shrink-0 animate-spin rounded-full border border-white/15 border-t-white/70" />
           )}
-          {isError && <span className="shrink-0 text-[10px] text-[#f87171]">⚠</span>}
+          {isError && <TriangleAlert className="size-3.5 shrink-0 text-[#f87171]" aria-label="生成失败" />}
         </div>
       </div>
 
@@ -171,7 +173,7 @@ export function WorkflowNodeCard({
         {/* Error overlay */}
         {isError && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#111214]/70 p-3">
-            <span className="text-base text-[#f87171]">⚠</span>
+            <TriangleAlert className="size-5 text-[#f87171]" aria-hidden="true" />
             <span className="text-[11px] text-[#f87171]">生成失败</span>
             <button type="button" className="rounded-md border border-[#7f1d1d] px-2.5 py-1 text-[11px] text-[#fca5a5] hover:bg-[#3d1d1d]" onClick={(e) => e.stopPropagation()}>重试</button>
           </div>

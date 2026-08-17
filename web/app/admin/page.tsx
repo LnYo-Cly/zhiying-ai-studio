@@ -209,11 +209,11 @@ export default function AdminOverviewPage() {
   );
 }
 
-function StatGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function StatGroup({ title, children, cols = 4 }: { title: string; children: React.ReactNode; cols?: 3 | 4 }) {
   return (
     <div className="mt-6">
       <h2 className="mb-3 text-sm font-bold text-muted-foreground">{title}</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
+      <div className={`grid gap-3 sm:grid-cols-2 ${cols === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>{children}</div>
     </div>
   );
 }

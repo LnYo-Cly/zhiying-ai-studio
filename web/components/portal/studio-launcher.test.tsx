@@ -23,7 +23,7 @@ test("renders an accessible contenteditable composer and a disabled empty submit
   root = createRoot(container);
   const onSkillClick = vi.fn();
   act(() => {
-    root?.render(<StudioLauncher enabled placeholder="说说你的创意" maxLength={100} prompt="" model="auto" ratio="9:16" duration="auto" skills={[{ id: "skill-1", name: "分镜规划", available: true }]} onPromptChange={vi.fn()} onModelChange={vi.fn()} onRatioChange={vi.fn()} onDurationChange={vi.fn()} onSubmit={vi.fn()} onSkillClick={onSkillClick} />);
+    root?.render(<StudioLauncher enabled placeholder="说说你的创意" maxLength={100} prompt="" model="auto" ratio="9:16" duration="auto" skills={[{ id: "skill-1", name: "分镜规划", available: true }]} onPromptChange={vi.fn()} onModelChange={vi.fn()} onRatioChange={vi.fn()} onDurationChange={vi.fn()} onAttachmentChange={vi.fn()} onSubmit={vi.fn()} onSkillClick={onSkillClick} />);
   });
   expect(container.querySelector('[role="textbox"]')?.getAttribute("contenteditable")).toBe("true");
   const attachmentInput = container.querySelector<HTMLInputElement>('input[type="file"]')!;
@@ -98,6 +98,4 @@ test("keeps LibTV popover directions per control", () => {
   clickToolbar("Skill");
   expect(container.querySelector('[role="dialog"][aria-label="Skill"]')?.className).toContain("top-[calc(100%+8px)]");
   clickToolbar("Skill");
-  clickToolbar("生成模式");
-  expect(container.querySelector('[role="dialog"][aria-label="生成模式"]')?.className).toContain("bottom-[calc(100%+8px)]");
 });

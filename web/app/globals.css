@@ -87,6 +87,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* 知影高级黑：深邃黑底 / 字 #F7F7F7 / 卡 #1c1c1c / 主按钮白底黑字（单色系） */
   --brand: oklch(1 0 0);
   --brand-foreground: oklch(0.18 0 0);

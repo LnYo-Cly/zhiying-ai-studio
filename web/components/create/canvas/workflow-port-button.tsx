@@ -104,13 +104,13 @@ export function PortButton({
         setPointerInside(false);
         setOffset({ x: 0, y: 0 });
         setTransitionMs(400);
-        setTransitionEasing("cubic-bezier(0.34,1.56,0.64,1)");
+        setTransitionEasing("cubic-bezier(0.16,1,0.3,1)");
       }}
       onLostPointerCapture={() => {
         setPointerInside(false);
         setOffset({ x: 0, y: 0 });
         setTransitionMs(400);
-        setTransitionEasing("cubic-bezier(0.34,1.56,0.64,1)");
+        setTransitionEasing("cubic-bezier(0.16,1,0.3,1)");
       }}
       aria-label={isInput ? "连接输入口" : "连接输出口"}
       title={isInput ? "输入口（可拖拽连线）" : "输出口（可拖拽连线）"}

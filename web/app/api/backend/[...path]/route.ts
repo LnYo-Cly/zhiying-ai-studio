@@ -1,5 +1,9 @@
 const BACKEND_BASE_URL = process.env.ZHIYING_BACKEND_URL ?? "http://127.0.0.1:8080";
 
+// SSE 长连接：禁止静态化；与后端 SseEmitter 5min 对齐，避免代理先断流触发 ERR_INCOMPLETE_CHUNKED_ENCODING。
+export const dynamic = "force-dynamic";
+export const maxDuration = 300;
+
 export async function GET(request: Request, context: { params: Promise<{ path: string[] }> }) {
   return proxy(request, context);
 }
@@ -47,12 +51,25 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   // Set-Cookie 必须显式转发：undici fetch 的 set-cookie 不进 Headers 常规序列化，
   // 直接返回 upstream Response 会把后端下发的 zhiying_rt 会话 cookie 静默丢掉
   // （曾导致：登录成功但 /canvas 服务端门控读不到 cookie，被误踢回 /login）。
+  const contentType = upstream.headers.get("content-type") ?? "";
+  const isEventStream = contentType.includes("text/event-stream");
   const setCookies = upstream.headers.getSetCookie();
-  if (!setCookies.length) return upstream;
+  // 普通响应且无 Set-Cookie：直接透传 body 流。
+  if (!setCookies.length && !isEventStream) return upstream;
+
+  const responseHeaders = new Headers(upstream.headers);
+  if (isEventStream) {
+    // 禁缓冲：nginx/Next 中间层否则可能攒包后半截断，浏览器报 ERR_INCOMPLETE_CHUNKED_ENCODING。
+    responseHeaders.set("cache-control", "no-cache, no-transform");
+    responseHeaders.set("connection", "keep-alive");
+    responseHeaders.set("x-accel-buffering", "no");
+    responseHeaders.delete("content-length");
+    responseHeaders.delete("content-encoding");
+  }
   const response = new Response(upstream.body, {
     status: upstream.status,
     statusText: upstream.statusText,
-    headers: new Headers(upstream.headers),
+    headers: responseHeaders,
   });
   for (const cookie of setCookies) response.headers.append("set-cookie", cookie);
   return response;

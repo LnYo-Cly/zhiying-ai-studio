@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "../_components/data-table";
+import { formatDurationMs } from "@/lib/zhiying/admin/format-duration";
 
 const METHODS = [
   { value: "", label: "全部" },
@@ -64,7 +65,7 @@ const columns: ColumnDef<RequestLogRow>[] = [
     header: "Path",
     accessorKey: "path",
     cell: ({ row }) => (
-      <span className="block max-w-[280px] truncate font-mono text-[11px]">
+      <span className="block max-w-[280px] truncate font-mono text-[11px]" title={row.original.path || undefined}>
         {row.original.path || "—"}
       </span>
     ),
@@ -87,7 +88,7 @@ const columns: ColumnDef<RequestLogRow>[] = [
     accessorKey: "durationMs",
     cell: ({ row }) => (
       <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-        {row.original.durationMs} ms
+        {formatDurationMs(row.original.durationMs)}
       </span>
     ),
   },
@@ -158,7 +159,7 @@ export default function AdminRequestsPage() {
     if (!auto) return;
     const t = setInterval(() => void load(page, q, method, statusNum, pageSize), AUTO_REFRESH_MS);
     return () => clearInterval(t);
-  }, [auto, page]);
+  }, [auto, page, q, method, statusNum, pageSize, load]);
 
   function onSearch(e: FormEvent) {
     e.preventDefault();

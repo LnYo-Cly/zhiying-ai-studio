@@ -4,10 +4,11 @@
 // ask_user 问卷走 shadcn Questionnaire（多题、单选 + 自由回答），空态走 suggestion。
 
 import { useEffect, useRef, type FormEvent } from "react";
-import { Sparkles } from "lucide-react";
+import { AlertCircle, RotateCw, Sparkles } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Button } from "@/components/ui/button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { Questionnaire, QuestionnaireActions, QuestionnaireChoice, QuestionnaireChoices, QuestionnaireDescription, QuestionnaireError, QuestionnaireInput, QuestionnaireItem, QuestionnaireNext, QuestionnairePrevious, QuestionnaireProgress, QuestionnaireSubmit, QuestionnaireTitle } from "@/components/ui/questionnaire";
@@ -16,12 +17,15 @@ import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
 
-export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onApply, onCancel }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onApply: () => void; onCancel: () => void;
+export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onApply, onCancel, onRetryLast }: {
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onApply: () => void; onCancel: () => void; onRetryLast?: () => void;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
     {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} /> : null}
-    {messages.map((message) => <MessageRow key={message.id} message={message} />)}
+    {messages.map((message, index) => {
+      const isLast = index === messages.length - 1;
+      return <MessageRow key={message.id} message={message} onRetry={isLast && message.error ? onRetryLast : undefined} />;
+    })}
     {liveRun ? <LiveRunRow liveRun={liveRun} /> : null}
     {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} /> : null}
     {pendingAskUser ? <AskUserQuestionnaire askUser={pendingAskUser} onAnswer={onAskUserAnswer} /> : null}
@@ -34,11 +38,50 @@ function EmptyState({ onSubmit }: { onSubmit: (text: string) => void }) {
   </EmptyContent></Empty>;
 }
 
-function MessageRow({ message }: { message: AgentMessage }) {
+function MessageRow({ message, onRetry }: { message: AgentMessage; onRetry?: () => void }) {
   const isUser = message.role === "user";
   return <Message from={isUser ? "user" : "assistant"}><MessageContent>
-    {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div>}
+    {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : message.text ? <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div> : null}
+    {message.error ? <AgentErrorCard error={message.error} onRetry={onRetry} /> : null}
   </MessageContent></Message>;
+}
+
+function AgentErrorCard({ error, onRetry }: { error: { code: string; message: string }; onRetry?: () => void }) {
+  const title = humanizeAgentError(error);
+  return (
+    <div role="alert" className="mt-2 rounded-lg border border-destructive/30 bg-destructive/10 p-2.5">
+      <div className="flex items-start gap-2">
+        <AlertCircle className="mt-0.5 size-3.5 shrink-0 text-destructive" />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold text-destructive">{title}</p>
+          {error.message && error.message !== title ? (
+            <details className="mt-1">
+              <summary className="cursor-pointer text-[11px] text-muted-foreground">技术详情</summary>
+              <pre className="mt-1 max-h-28 overflow-auto whitespace-pre-wrap break-all font-mono text-[10px] text-muted-foreground">{error.code ? `[${error.code}] ` : ""}{error.message}</pre>
+            </details>
+          ) : error.code ? (
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{error.code}</p>
+          ) : null}
+          {onRetry ? (
+            <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" onClick={onRetry}>
+              <RotateCw className="size-3" />
+              重试
+            </Button>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function humanizeAgentError(error: { code: string; message: string }): string {
+  const code = (error.code || "").toLowerCase();
+  if (code.includes("timeout") || /timeout|超时/i.test(error.message)) return "响应超时，请重试。";
+  if (code.includes("unavailable") || code.includes("network") || /network|fetch|econn|不可用/i.test(error.message)) return "创作 Agent 暂时不可用，请稍后重试。";
+  if (code.includes("unauthorized") || code.includes("auth") || /登录|鉴权|401/i.test(error.message)) return "登录态失效，请重新登录后再试。";
+  if (code.includes("credit") || /积分|余额不足/i.test(error.message)) return "积分不足，请充值后再试。";
+  if (error.message && !/^agent/i.test(error.message) && error.message.length <= 80) return error.message;
+  return "Agent 执行失败，请重试。";
 }
 
 function LiveRunRow({ liveRun }: { liveRun: AgentLiveRun }) {
