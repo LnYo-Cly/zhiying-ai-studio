@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.cases.identity;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.identity.dto.UserSummaryResponseDTO;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.SessionTokenPort;
 import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
 import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
 import org.springframework.http.HttpStatus;
@@ -21,10 +22,12 @@ public class IdentityAdminCaseImpl implements IIdentityAdminCase {
 
     private final UserRepository users;
     private final CurrentUserPort currentUser;
+    private final SessionTokenPort tokens;
 
-    public IdentityAdminCaseImpl(UserRepository users, CurrentUserPort currentUser) {
+    public IdentityAdminCaseImpl(UserRepository users, CurrentUserPort currentUser, SessionTokenPort tokens) {
         this.users = users;
         this.currentUser = currentUser;
+        this.tokens = tokens;
     }
 
     @Override
@@ -54,6 +57,10 @@ public class IdentityAdminCaseImpl implements IIdentityAdminCase {
         users.updateStatus(target.getId(), normalized, now);
         target.setStatus(normalized);
         target.setUpdatedAt(now);
+        // 停用/封禁同时踢下线，避免旧 token 继续访问。
+        if (!"active".equals(normalized) && tokens != null) {
+            tokens.kickout(target.getId());
+        }
         return toSummary(target);
     }
 
@@ -71,6 +78,17 @@ public class IdentityAdminCaseImpl implements IIdentityAdminCase {
         target.setRole(normalized);
         target.setUpdatedAt(now);
         return toSummary(target);
+    }
+
+    @Override
+    public void kickout(String userId) {
+        UserEntity target = requireTarget(userId);
+        refuseSelf(target.getId());
+        if (tokens == null) {
+            throw new ApiProblem(HttpStatus.SERVICE_UNAVAILABLE, "KICKOUT_UNAVAILABLE",
+                    "session kickout is unavailable", false);
+        }
+        tokens.kickout(target.getId());
     }
 
     private UserEntity requireTarget(String userId) {

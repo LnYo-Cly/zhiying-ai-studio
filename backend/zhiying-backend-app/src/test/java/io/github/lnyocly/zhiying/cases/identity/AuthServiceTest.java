@@ -430,6 +430,11 @@ class AuthServiceTest {
             loggedOut = true;
             deletedRefreshToken = refreshToken;
         }
+
+        @Override
+        public void kickout(String userId) {
+            // unused in auth unit tests
+        }
     }
 
     private static class FakeCurrentUser implements CurrentUserPort {

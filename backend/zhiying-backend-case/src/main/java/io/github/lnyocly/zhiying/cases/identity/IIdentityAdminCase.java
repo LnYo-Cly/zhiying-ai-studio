@@ -18,4 +18,7 @@ public interface IIdentityAdminCase {
 
     /** Set role to user / staff / admin. Refuses self-change. */
     UserSummaryResponseDTO updateRole(String userId, String role);
+
+    /** Force-logout all sessions for the user. Refuses self-kick. */
+    void kickout(String userId);
 }

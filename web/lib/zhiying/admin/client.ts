@@ -184,6 +184,13 @@ export function updateUserRole(userId: string, role: "user" | "staff" | "admin")
   );
 }
 
+export function kickoutUser(userId: string) {
+  return api<{ ok: boolean }>(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/kickout`,
+    { method: "POST", body: {} },
+  );
+}
+
 /* ── 公告管理（Admin）── portal_announcement */
 
 /** GET /api/v1/admin/announcements 行 —— AnnouncementResponseDTO */

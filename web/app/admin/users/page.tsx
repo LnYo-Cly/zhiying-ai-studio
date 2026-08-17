@@ -11,6 +11,7 @@ import {
   assignSubscription,
   getUserCredits,
   grantCredits,
+  kickoutUser,
   listPlans,
   listUsers,
   updateUserRole,
@@ -54,6 +55,7 @@ export default function AdminUsersPage() {
   const [assigning, setAssigning] = useState(false);
   const [roleBusy, setRoleBusy] = useState(false);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [kickoutBusy, setKickoutBusy] = useState(false);
   const [grantOpen, setGrantOpen] = useState(false);
   const [assignOpen, setAssignOpen] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -173,6 +175,21 @@ export default function AdminUsersPage() {
     }
   }
 
+  async function handleKickout() {
+    if (!selectedUser) return;
+    setKickoutBusy(true);
+    setActionError("");
+    setActionSuccess("");
+    try {
+      await kickoutUser(selectedUser.id);
+      setActionSuccess("已强制下线该用户的全部会话。");
+    } catch (err: unknown) {
+      setActionError(err instanceof Error ? err.message : "强制下线失败。");
+    } finally {
+      setKickoutBusy(false);
+    }
+  }
+
   const firstLoad = users == null && searching;
   const columns: ColumnDef<UserSummaryRow>[] = [
     { accessorKey: "email", header: "邮箱", cell: ({ row }) => <span className="text-foreground">{row.original.email}</span> },
@@ -255,6 +272,8 @@ export default function AdminUsersPage() {
         onAssign={(e) => void handleAssign(e)}
         onOpenGrant={() => { setActionError(""); setGrantOpen(true); }}
         onOpenAssign={() => { setActionError(""); setAssignOpen(true); }}
+        onKickout={() => void handleKickout()}
+        kickoutBusy={kickoutBusy}
       />
     </div>
   );

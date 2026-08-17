@@ -113,6 +113,14 @@ public class AdminController {
         return updated;
     }
 
+    @PostMapping("/users/{userId}/kickout")
+    public Map<String, Object> kickoutUser(@PathVariable String userId) {
+        requireIdentityAdminService();
+        identityAdminService.kickout(userId);
+        audit("admin.user.kickout", userId, "ok", Map.of());
+        return Map.of("ok", true);
+    }
+
     @GetMapping("/providers")
     public List<ProviderResponseDTO> listProviders() {
         return providerService.listAllResponses();

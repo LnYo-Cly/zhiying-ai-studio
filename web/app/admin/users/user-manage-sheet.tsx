@@ -72,6 +72,8 @@ type Props = {
   onAssign: (e: FormEvent) => void;
   onOpenGrant: () => void;
   onOpenAssign: () => void;
+  onKickout?: () => void;
+  kickoutBusy?: boolean;
 };
 
 const LEDGER_TYPE_LABEL: Record<string, string> = {
@@ -89,8 +91,9 @@ export function UserManageSheet({
   grantAmount, grantNote, selectedPlanId,
   onClose, onRetryLoad, onGrantOpen, onAssignOpen, onGrantAmount, onGrantNote,
   onSelectedPlanId, onRoleChange, onStatusChange, onGrant, onAssign, onOpenGrant, onOpenAssign,
+  onKickout, kickoutBusy = false,
 }: Props) {
-  const busy = granting || assigning || roleBusy || statusBusy;
+  const busy = granting || assigning || roleBusy || statusBusy || kickoutBusy;
   const statusValue = STATUS_OPTIONS.includes((selectedUser?.status ?? "active") as (typeof STATUS_OPTIONS)[number])
     ? (selectedUser?.status as (typeof STATUS_OPTIONS)[number])
     : "active";
@@ -161,6 +164,18 @@ export function UserManageSheet({
                   <Button className="flex-1" variant="outline" onClick={onOpenGrant}>充值积分</Button>
                   <Button className="flex-1" variant="outline" onClick={onOpenAssign}>分配套餐</Button>
                 </div>
+                {onKickout ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full"
+                    disabled={kickoutBusy}
+                    onClick={onKickout}
+                  >
+                    {kickoutBusy ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+                    强制下线
+                  </Button>
+                ) : null}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block">
                     <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">角色</span>

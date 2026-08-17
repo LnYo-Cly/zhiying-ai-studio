@@ -22,4 +22,9 @@ public class SessionTokenPortAdapter implements SessionTokenPort {
         StpUtil.logout();
         if (refreshToken != null && !refreshToken.isBlank()) SaTempUtil.deleteToken(refreshToken);
     }
+
+    public void kickout(String userId) {
+        if (userId == null || userId.isBlank()) return;
+        StpUtil.kickout(userId);
+    }
 }

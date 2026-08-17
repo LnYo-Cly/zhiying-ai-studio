@@ -5,7 +5,13 @@ import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reduc
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 export type AgentMentionItem = { id: string; label: string; kind: string };
-export type AgentSessionItem = { id: string; title: string; updatedAt: string; lastMessageAt?: string | null };
+export type AgentSessionItem = {
+  id: string;
+  title: string;
+  updatedAt: string;
+  lastMessageAt?: string | null;
+  status?: "active" | "archived" | "closed" | string;
+};
 
 /** 流式中的 assistant 消息（挂在消息栈末尾，run 终态后并入 messages）。 */
 export type AgentLiveRun = {
@@ -45,6 +51,8 @@ export type AgentPanelProps = {
   onInputEscape?: () => void;
   sessions?: AgentSessionItem[];
   onSelectSession?: (sessionId: string) => void;
+  /** 从历史归档会话（非当前会话也可）。 */
+  onArchiveSession?: (sessionId: string) => void;
   models?: ModelCatalogItem[];
   currentModel?: string;
   onSwitchModel?: (modelId: string) => void;

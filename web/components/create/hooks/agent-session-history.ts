@@ -49,3 +49,58 @@ export async function loadSessionSnapshot(sessionId: string) {
   const ask = pending.find((item) => item.status === "pending") ?? pending[0] ?? null;
   return { messages, preview, pendingAskUser: ask, openRun };
 }
+
+export type SessionListItem = {
+  id: string;
+  title: string;
+  updatedAt: string;
+  lastMessageAt?: string | null;
+  status?: string;
+};
+
+export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAgentApi.listSessions>>): SessionListItem[] {
+  return sessions.map((session) => ({
+    id: session.id,
+    title: session.title,
+    updatedAt: session.updatedAt,
+    lastMessageAt: session.lastMessageAt,
+    status: session.status,
+  }));
+}
+
+export function pickActiveSessionId(
+  sessions: Awaited<ReturnType<typeof studioAgentApi.listSessions>>,
+  preferredId: string | null,
+): string | null {
+  const active = sessions.filter((session) => session.status === "active");
+  if (!active.length) return null;
+  if (preferredId && active.some((session) => session.id === preferredId)) return preferredId;
+  return active[0].id;
+}
+
+export function workspaceSnapshotPayload(
+  workflow: { title: string; prompt?: string; nodes: Array<{ id: string; kind: string; title: string; status: string }>; edges: unknown[] },
+  selectedNodeId: string | null,
+) {
+  return {
+    title: workflow.title,
+    prompt: workflow.prompt,
+    nodeCount: workflow.nodes.length,
+    edgeCount: workflow.edges.length,
+    selectedNodeId,
+    nodes: workflow.nodes.slice(0, 30).map((node) => ({ id: node.id, kind: node.kind, title: node.title, status: node.status })),
+  };
+}
+
+export function askUserDisplayText(
+  request: AskUserPending["request"],
+  answers: Array<{ optionIds?: string[]; freeText?: string }>,
+) {
+  return answers
+    .map((answer) => [
+      ...(answer.optionIds ?? []).map((optionId) => optionLabel(request, optionId)),
+      answer.freeText ?? "",
+    ].filter(Boolean).join("、"))
+    .filter(Boolean)
+    .join("；") || "已回答";
+}

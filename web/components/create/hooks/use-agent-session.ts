@@ -14,7 +14,7 @@ import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { textFromParts, type AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { loadSessionSnapshot, optionLabel } from "./agent-session-history";
+import { askUserDisplayText, loadSessionSnapshot, pickActiveSessionId, toSessionListItems, workspaceSnapshotPayload, type SessionListItem } from "./agent-session-history";
 
 export { messagesFromHistory, previewFromAssistantContent, loadSessionSnapshot } from "./agent-session-history";
 
@@ -37,7 +37,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   const [agentBusy, setAgentBusy] = useState(false);
   const [liveRun, setLiveRun] = useState<AgentLiveRun | null>(null);
   const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
-  const [agentSessions, setAgentSessions] = useState<Array<{ id: string; title: string; updatedAt: string; lastMessageAt?: string | null }>>([]);
+  const [agentSessions, setAgentSessions] = useState<SessionListItem[]>([]);
   const launchSubmittedRef = useRef(false);
   const streamRef = useRef<SseSubscription | null>(null);
   const liveStateRef = useRef<RunStreamState>(initialRunStreamState);
@@ -46,7 +46,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   useEffect(() => { let cancelled = false; studioAgentApi.listModels().then((models) => { if (!cancelled) setModelCatalog(models); }).catch(() => {}); return () => { cancelled = true; }; }, []);
 
   async function refreshSessions(workspaceId: string) {
-    try { setAgentSessions(await studioAgentApi.listSessions(workspaceId)); } catch { /* offline */ }
+    try { setAgentSessions(toSessionListItems(await studioAgentApi.listSessions(workspaceId))); } catch { /* offline */ }
   }
 
   async function ensureStudioSession() {
@@ -136,6 +136,10 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   async function handleAgentSubmit(text: string, attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>) {
+    if (agentBusy || liveRun) {
+      setBanner("上一轮仍在进行，请等待完成或停止生成后再发送。");
+      return;
+    }
     setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now(), role: "user", text }]);
     setAgentBusy(true);
     setPendingAskUser(null);
@@ -144,26 +148,14 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       const sent = await studioAgentApi.sendMessage(sessionId, {
         text,
         attachments,
-        workspaceSnapshot: {
-          title: workflow.title,
-          prompt: workflow.prompt,
-          nodeCount: workflow.nodes.length,
-          edgeCount: workflow.edges.length,
-          selectedNodeId,
-          nodes: workflow.nodes.slice(0, 30).map((node) => ({ id: node.id, kind: node.kind, title: node.title, status: node.status })),
-        },
+        workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId),
       });
       startRunStream(sent.run.id, sent.streamUrl);
       void refreshSessions(seedWorkflow.projectId || "local-canvas");
     } catch (error) {
       setAgentBusy(false);
       const message = error instanceof Error ? error.message : "创作 Agent 调用失败";
-      setAgentMessages((current) => [...current, {
-        id: "agent_message_" + Date.now() + "_err",
-        role: "assistant",
-        text: "",
-        error: { code: "agent_unavailable", message },
-      }]);
+      setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now() + "_err", role: "assistant", text: "", error: { code: "agent_unavailable", message } }]);
       setBanner("后端 Agent 调用失败，可重试。");
     }
   }
@@ -202,14 +194,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   async function handleAskUserAnswer(answers: AskUserAnswerInput[]) {
     if (!pendingAskUser) return;
-    const display = answers
-      .map((answer) => [
-        ...(answer.optionIds ?? []).map((optionId) => optionLabel(pendingAskUser.request, optionId)),
-        answer.freeText ?? "",
-      ].filter(Boolean).join("、"))
-      .filter(Boolean)
-      .join("；") || "已回答";
-    setAgentMessages((current) => [...current, { id: "ask_ans_" + Date.now(), role: "user", text: display }]);
+    setAgentMessages((current) => [...current, { id: "ask_ans_" + Date.now(), role: "user", text: askUserDisplayText(pendingAskUser.request, answers) }]);
     setAgentBusy(true);
     try {
       const answered = await studioAgentApi.answerAskUser(pendingAskUser.id, { answers });
@@ -252,10 +237,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   function handleSwitchModel(modelId: string) {
     setCurrentModel(modelId);
-    if (studioSessionId) {
-      setStudioSessionId(null);
-      resetPanel();
-    }
+    if (studioSessionId) { setStudioSessionId(null); resetPanel(); }
   }
 
   async function handleNewSession() {
@@ -273,16 +255,26 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   async function handleSelectSession(sessionId: string) {
     if (!sessionId || sessionId === studioSessionId) return;
+    if (agentBusy || liveRun) { setBanner("生成中无法切换会话，请先停止或等待完成。"); return; }
     streamRef.current?.close();
     streamRef.current = null;
     setStudioSessionId(sessionId);
     setLiveRun(null);
     setAgentBusy(true);
+    try { await applySessionSnapshot(sessionId); }
+    catch (error) { setAgentBusy(false); setBanner("切换会话失败：" + (error instanceof Error ? error.message : "请重试")); }
+  }
+
+  async function handleArchiveSession(sessionId: string) {
+    if (!sessionId) return;
+    if (sessionId === studioSessionId && (agentBusy || liveRun)) { setBanner("当前会话生成中，请先停止再归档。"); return; }
     try {
-      await applySessionSnapshot(sessionId);
+      await studioAgentApi.archiveSession(sessionId);
+      if (sessionId === studioSessionId) { setStudioSessionId(null); resetPanel(); }
+      void refreshSessions(seedWorkflow.projectId || "local-canvas");
+      setBanner("已归档对话。");
     } catch (error) {
-      setAgentBusy(false);
-      setBanner("切换会话失败：" + (error instanceof Error ? error.message : "请重试"));
+      setBanner("归档失败：" + (error instanceof Error ? error.message : "请重试"));
     }
   }
 
@@ -293,9 +285,9 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       try {
         const sessions = await studioAgentApi.listSessions(workspaceId);
         if (cancelled) return;
-        setAgentSessions(sessions);
-        if (!sessions.length) return;
-        const target = initialSessionId && sessions.some((s) => s.id === initialSessionId) ? initialSessionId : sessions[0].id;
+        setAgentSessions(toSessionListItems(sessions));
+        const target = pickActiveSessionId(sessions, initialSessionId);
+        if (!target) return;
         setStudioSessionId(target);
         await applySessionSnapshot(target);
       } catch { /* offline */ }
@@ -306,6 +298,6 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   return {
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit,
-    handleAskUserAnswer, handleNewSession, handleSelectSession, handleRetryLast, handleCancelRun,
+    handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRetryLast, handleCancelRun,
   };
 }
