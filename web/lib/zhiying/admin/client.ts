@@ -241,6 +241,51 @@ export function deleteAnnouncement(id: string) {
   );
 }
 
+/* ── Skill 目录（Admin）── AgentSkillResponseDTO / SaveAgentSkillRequestDTO */
+
+export type SkillRow = {
+  id: string;
+  runtimeName: string;
+  displayName: string;
+  description: string | null;
+  iconAssetId: string | null;
+  category: string | null;
+  priceCredits: number;
+  enabled: boolean;
+  disableModelInvocation: boolean;
+  sortOrder: number;
+  content: string | null;
+};
+
+export type SkillSaveBody = {
+  id: string;
+  runtimeName: string;
+  displayName: string;
+  description?: string | null;
+  iconAssetId?: string | null;
+  category?: string | null;
+  priceCredits?: number | null;
+  enabled?: boolean | null;
+  disableModelInvocation?: boolean | null;
+  sortOrder?: number | null;
+  content?: string | null;
+};
+
+export function listSkills() {
+  return api<SkillRow[]>("/api/v1/admin/skills");
+}
+
+export function saveSkill(body: SkillSaveBody) {
+  return api<SkillRow>("/api/v1/admin/skills", { method: "POST", body });
+}
+
+export function deleteSkill(id: string) {
+  return api<{ ok: boolean }>("/api/v1/admin/skills/delete", {
+    method: "POST",
+    body: { id },
+  });
+}
+
 /* ── 支付订单（Admin）── */
 export type OrderRow = {
   id: string;

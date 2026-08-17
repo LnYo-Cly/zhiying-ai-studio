@@ -8,7 +8,12 @@ export type AgentMentionItem = { id: string; label: string; kind: string };
 export type AgentSessionItem = { id: string; title: string; updatedAt: string; lastMessageAt?: string | null };
 
 /** 流式中的 assistant 消息（挂在消息栈末尾，run 终态后并入 messages）。 */
-export type AgentLiveRun = { runId: string; state: RunStreamState };
+export type AgentLiveRun = {
+  runId: string;
+  state: RunStreamState;
+  /** >0 表示 SSE 断线重连中（attempt 次数）。 */
+  reconnectingAttempt?: number;
+};
 
 export type AgentPanelProps = {
   messages: AgentMessage[];

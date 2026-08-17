@@ -89,10 +89,11 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
         try { await ensureSession(); } catch { /* 离线交给重连 */ }
         return getAccessToken();
       },
+      refreshAuth: async () => { await ensureSession(); },
       onEvent: (event) => {
         const next = applyRunStreamEvent(liveStateRef.current, event);
         liveStateRef.current = next;
-        setLiveRun({ runId, state: next });
+        setLiveRun({ runId, state: next, reconnectingAttempt: 0 });
         if (event.type === "workspace.ops.preview") {
           const preview = previewFromBackendWorkspaceOps([{ previewId: String(event.payload.previewId ?? ""), summary: String(event.payload.summary ?? ""), ops: Array.isArray(event.payload.ops) ? event.payload.ops : [] }], textFromParts(next.parts));
           if (preview) {
@@ -104,7 +105,20 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
         if (isTerminalRunEvent(event)) finishRun(runId, next);
       },
       onReconnecting: (attempt) => {
+        setLiveRun((current) => current && current.runId === runId
+          ? { ...current, reconnectingAttempt: attempt }
+          : current);
         setBanner(attempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${attempt} 次重连…`);
+      },
+      onFailed: (error) => {
+        const failed = {
+          ...liveStateRef.current,
+          phase: "done" as const,
+          runStatus: "failed" as const,
+          error: { code: error.code, message: error.message },
+        };
+        liveStateRef.current = failed;
+        finishRun(runId, failed);
       },
     });
   }

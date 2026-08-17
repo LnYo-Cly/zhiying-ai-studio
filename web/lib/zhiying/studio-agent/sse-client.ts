@@ -8,9 +8,13 @@
  *
  * 断线重连：流非正常结束（网络错误/服务端断开且未收到终态事件）时按指数退避
  * 重连（1s 起、×2、上限 30s），并带 Last-Event-ID 请求头让服务端重放。
+ * 达到 maxAttempts 后 onFailed 永久失败，不再死循环。
+ * 401 时先 refreshAuth 一次再重试（处理 access token 过期）。
  */
 import type { AgentSseEvent } from "./types";
 import { isStreamEndEvent } from "./run-stream-reducer";
+
+export type SsePermanentError = { code: string; message: string };
 
 export type SseSubscribeOptions = {
   url: string;
@@ -19,15 +23,22 @@ export type SseSubscribeOptions = {
   onEvent: (event: AgentSseEvent) => void;
   /** 网络层异常（fetch 失败/流中断）时通知，用于 UI 提示重连中。 */
   onReconnecting?: (attempt: number) => void;
+  /** 重连耗尽 / 不可恢复 HTTP（404 等）时回调一次，订阅结束。 */
+  onFailed?: (error: SsePermanentError) => void;
+  /** 401 时调用一次以刷新登录态（ensureSession）；缺省则直接按网络错误重连。 */
+  refreshAuth?: () => Promise<void>;
   signal?: AbortSignal;
   /** 退避基数，单测注入用。 */
   baseDelayMs?: number;
+  /** 最大重连次数（默认 8）；含首次失败后的重试。 */
+  maxAttempts?: number;
 };
 
 export type SseSubscription = { close: () => void };
 
 export function subscribeRunEvents(options: SseSubscribeOptions): SseSubscription {
   const baseDelay = options.baseDelayMs ?? 1000;
+  const maxAttempts = options.maxAttempts ?? 8;
   const controller = new AbortController();
   const externalSignal = options.signal;
   const onExternalAbort = () => controller.abort();
@@ -37,6 +48,13 @@ export function subscribeRunEvents(options: SseSubscribeOptions): SseSubscriptio
   let attempt = 0;
   let closed = false;
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let authRetried = false;
+
+  function fail(error: SsePermanentError) {
+    if (closed) return;
+    closed = true;
+    options.onFailed?.(error);
+  }
 
   async function connect() {
     while (!closed && !controller.signal.aborted) {
@@ -52,8 +70,28 @@ export function subscribeRunEvents(options: SseSubscribeOptions): SseSubscriptio
           signal: controller.signal,
           cache: "no-store",
         });
-        if (!response.ok || !response.body) throw new Error(`SSE HTTP ${response.status}`);
+        if (response.status === 401 && !authRetried && options.refreshAuth) {
+          authRetried = true;
+          try {
+            await options.refreshAuth();
+          } catch {
+            /* 刷新失败则继续走重连/失败路径 */
+          }
+          continue;
+        }
+        if (response.status === 404) {
+          fail({ code: "run_not_found", message: "Agent run 不存在或已过期。" });
+          return;
+        }
+        if (response.status === 401 || response.status === 403) {
+          fail({ code: "auth_token_invalid", message: "登录态失效，请重新登录后再试。" });
+          return;
+        }
+        if (!response.ok || !response.body) {
+          throw new Error(`SSE HTTP ${response.status}`);
+        }
         attempt = 0;
+        authRetried = false;
         await readStream(response.body, (frame) => {
           if (frame.id) lastEventId = frame.id;
           const event = parseEnvelope(frame.data);
@@ -71,9 +109,18 @@ export function subscribeRunEvents(options: SseSubscribeOptions): SseSubscriptio
       if (closed || controller.signal.aborted) return;
       if (!streamEndedWithoutTerminal) return;
       attempt += 1;
+      if (attempt > maxAttempts) {
+        fail({
+          code: "sse_reconnect_exhausted",
+          message: `连接中断且重连 ${maxAttempts} 次仍失败，请重试本轮对话。`,
+        });
+        return;
+      }
       options.onReconnecting?.(attempt);
       const delay = Math.min(baseDelay * 2 ** (attempt - 1), 30_000);
-      await new Promise<void>((resolve) => { timer = setTimeout(resolve, delay); });
+      await new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, delay);
+      });
     }
   }
 

@@ -24,6 +24,7 @@ import {
   Server,
   Settings2,
   Shield,
+  Sparkles,
   Users,
   Wallet,
 } from "lucide-react";
@@ -73,6 +74,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/admin/providers", label: "Provider", icon: Server },
       { href: "/admin/models", label: "可用模型", icon: Boxes },
+      { href: "/admin/skills", label: "Skills", icon: Sparkles },
       { href: "/admin/permissions", label: "权限", icon: Shield },
       { href: "/admin/config", label: "功能开关", icon: Settings2 },
     ],

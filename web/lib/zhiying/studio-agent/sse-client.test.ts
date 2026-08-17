@@ -99,4 +99,59 @@ describe("subscribeRunEvents", () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(fetchMock.mock.calls.length).toBe(calls);
   });
+
+  test("重连耗尽后 onFailed，不再继续 fetch", async () => {
+    fetchMock.mockRejectedValue(new TypeError("network down"));
+    vi.stubGlobal("fetch", fetchMock);
+    const failures: Array<{ code: string; message: string }> = [];
+    subscribeRunEvents({
+      url: "/events",
+      getToken: () => "tok",
+      onEvent: () => {},
+      onFailed: (error) => failures.push(error),
+      baseDelayMs: 1,
+      maxAttempts: 2,
+    });
+    await vi.waitFor(() => expect(failures.length).toBe(1), { timeout: 3000 });
+    expect(failures[0].code).toBe("sse_reconnect_exhausted");
+    const calls = fetchMock.mock.calls.length;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(fetchMock.mock.calls.length).toBe(calls);
+    expect(calls).toBe(3); // 首次 + 2 次重试
+  });
+
+  test("401 先 refreshAuth 再重试；仍 401 则永久失败", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(new Response(null, { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const refresh = vi.fn().mockResolvedValue(undefined);
+    const failures: string[] = [];
+    subscribeRunEvents({
+      url: "/events",
+      getToken: () => "tok",
+      onEvent: () => {},
+      refreshAuth: refresh,
+      onFailed: (error) => failures.push(error.code),
+      baseDelayMs: 1,
+    });
+    await vi.waitFor(() => expect(failures).toEqual(["auth_token_invalid"]), { timeout: 3000 });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  test("404 不重连，直接 onFailed", async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const failures: string[] = [];
+    subscribeRunEvents({
+      url: "/events",
+      getToken: () => "tok",
+      onEvent: () => {},
+      onFailed: (error) => failures.push(error.code),
+      baseDelayMs: 1,
+    });
+    await vi.waitFor(() => expect(failures).toEqual(["run_not_found"]));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });

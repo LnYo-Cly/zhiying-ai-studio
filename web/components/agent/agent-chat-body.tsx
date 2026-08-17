@@ -85,12 +85,26 @@ function humanizeAgentError(error: { code: string; message: string }): string {
 }
 
 function LiveRunRow({ liveRun }: { liveRun: AgentLiveRun }) {
-  const { state } = liveRun;
-  if (!state.parts.length && state.phase === "streaming") return <Message from="assistant"><MessageContent><span className="animate-pulse text-xs text-muted-foreground">思考中…</span></MessageContent></Message>;
+  const { state, reconnectingAttempt = 0 } = liveRun;
+  const reconnecting = reconnectingAttempt > 0;
+  if (!state.parts.length && (state.phase === "streaming" || reconnecting)) {
+    return <Message from="assistant"><MessageContent>
+      <span className="animate-pulse text-xs text-muted-foreground">
+        {reconnecting ? (reconnectingAttempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${reconnectingAttempt} 次重连…`) : "思考中…"}
+      </span>
+    </MessageContent></Message>;
+  }
   if (!state.parts.length) return null;
   return <Message from="assistant"><MessageContent className="w-full">
     <AgentMessageParts parts={state.parts} />
-    {state.phase === "streaming" ? <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-1.5 animate-pulse rounded-full bg-current" />生成中…</span> : null}
+    {reconnecting ? (
+      <span className="mt-1 flex items-center gap-1.5 text-xs text-amber-200/90">
+        <span className="size-1.5 animate-pulse rounded-full bg-current" />
+        {reconnectingAttempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${reconnectingAttempt} 次重连…`}
+      </span>
+    ) : state.phase === "streaming" ? (
+      <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-1.5 animate-pulse rounded-full bg-current" />生成中…</span>
+    ) : null}
   </MessageContent></Message>;
 }
 
