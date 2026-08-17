@@ -189,6 +189,25 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     if (payload) queueMicrotask(() => { void handleAgentSubmit(payload); });
   }
 
+  async function handleCancelRun() {
+    const runId = liveRun?.runId;
+    if (!runId) return;
+    try {
+      await studioAgentApi.cancelRun(runId);
+      streamRef.current?.close();
+      streamRef.current = null;
+      const cancelled = {
+        ...liveStateRef.current,
+        phase: "done" as const,
+        runStatus: "cancelled" as const,
+      };
+      liveStateRef.current = cancelled;
+      finishRun(runId, cancelled);
+    } catch (error) {
+      setBanner("取消失败：" + (error instanceof Error ? error.message : "请稍后重试"));
+    }
+  }
+
   useEffect(() => {
     if (!initialSessionId || !initialPrompt || launchSubmittedRef.current) return;
     launchSubmittedRef.current = true;
@@ -265,5 +284,5 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     // 挂载恢复一次；seedWorkflow/initialSessionId 只作初值
   }, []);
 
-  return { agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser, agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit, handleAskUserAnswer, handleNewSession, handleRetryLast };
+  return { agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser, agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit, handleAskUserAnswer, handleNewSession, handleRetryLast, handleCancelRun };
 }

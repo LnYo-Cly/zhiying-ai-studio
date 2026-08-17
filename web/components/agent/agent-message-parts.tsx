@@ -38,6 +38,15 @@ function toolState(part: Extract<AgentMessagePart, { type: "tool" }>): ToolUIPar
   return part.ok === false ? "output-error" : "output-available";
 }
 
+function toolErrorText(part: Extract<AgentMessagePart, { type: "tool" }>): string {
+  const result = part.result ?? {};
+  const candidates = [result.error, result.message, result.detail, result.reason]
+    .map((value) => (typeof value === "string" ? value.trim() : ""))
+    .filter(Boolean);
+  if (candidates[0]) return candidates[0].slice(0, 240);
+  return `工具「${part.toolName}」执行失败`;
+}
+
 function TaskStatusBadge({ status }: { status: string }) {
   const variant = status === "failed" ? "destructive" : status === "done" ? "secondary" : "outline";
   return <Badge variant={variant} className="text-[10px]">{TASK_STATUS_LABEL[status] ?? status}</Badge>;
@@ -76,7 +85,12 @@ function AgentMessagePartView({ part, streaming }: { part: AgentMessagePart; str
           <ToolHeader className="p-2" type="dynamic-tool" state={toolState(part)} toolName={part.toolName} title={part.toolName} />
           <ToolContent className="p-3 text-[11px]">
             {part.args ? <ToolInput input={part.args} /> : null}
-            {part.result || part.ok === false ? <ToolOutput output={part.result ?? { ok: part.ok }} errorText={part.ok === false ? "工具执行失败" : undefined} /> : null}
+            {part.result || part.ok === false ? (
+              <ToolOutput
+                output={part.result ?? { ok: part.ok }}
+                errorText={part.ok === false ? toolErrorText(part) : undefined}
+              />
+            ) : null}
           </ToolContent>
         </Tool>
       );

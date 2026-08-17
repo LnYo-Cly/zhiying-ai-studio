@@ -17,8 +17,8 @@ import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
 
-export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onApply, onCancel, onRetryLast }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onApply: () => void; onCancel: () => void; onRetryLast?: () => void;
+export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onApply, onCancel, onRetryLast, onCancelRun }: {
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onApply: () => void; onCancel: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
     {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} /> : null}
@@ -26,7 +26,7 @@ export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAs
       const isLast = index === messages.length - 1;
       return <MessageRow key={message.id} message={message} onRetry={isLast && message.error ? onRetryLast : undefined} />;
     })}
-    {liveRun ? <LiveRunRow liveRun={liveRun} /> : null}
+    {liveRun ? <LiveRunRow liveRun={liveRun} onCancelRun={onCancelRun} /> : null}
     {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} /> : null}
     {pendingAskUser ? <AskUserQuestionnaire askUser={pendingAskUser} onAnswer={onAskUserAnswer} /> : null}
   </ConversationContent><ConversationScrollButton /></Conversation>;
@@ -84,14 +84,20 @@ function humanizeAgentError(error: { code: string; message: string }): string {
   return "Agent 执行失败，请重试。";
 }
 
-function LiveRunRow({ liveRun }: { liveRun: AgentLiveRun }) {
+function LiveRunRow({ liveRun, onCancelRun }: { liveRun: AgentLiveRun; onCancelRun?: () => void }) {
   const { state, reconnectingAttempt = 0 } = liveRun;
   const reconnecting = reconnectingAttempt > 0;
+  const cancelBtn = onCancelRun && (state.phase === "streaming" || reconnecting) ? (
+    <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" onClick={onCancelRun}>
+      停止生成
+    </Button>
+  ) : null;
   if (!state.parts.length && (state.phase === "streaming" || reconnecting)) {
     return <Message from="assistant"><MessageContent>
       <span className="animate-pulse text-xs text-muted-foreground">
         {reconnecting ? (reconnectingAttempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${reconnectingAttempt} 次重连…`) : "思考中…"}
       </span>
+      {cancelBtn}
     </MessageContent></Message>;
   }
   if (!state.parts.length) return null;
@@ -105,6 +111,7 @@ function LiveRunRow({ liveRun }: { liveRun: AgentLiveRun }) {
     ) : state.phase === "streaming" ? (
       <span className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="size-1.5 animate-pulse rounded-full bg-current" />生成中…</span>
     ) : null}
+    {cancelBtn}
   </MessageContent></Message>;
 }
 

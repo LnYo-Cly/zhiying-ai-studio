@@ -31,8 +31,24 @@ public interface IAgentRunDao {
                 error_message = #{errorMessage},
                 finished_at = #{finishedAt}
             where id = #{id} and user_id = #{userId}
+              and status not in ('succeeded', 'failed', 'cancelled')
             """)
     int finish(AgentRunEntity entity);
+
+    /** Soft-cancel an in-flight run; no-op if already terminal/waiting_user. */
+    @Update("""
+            update agent_run
+            set status = 'cancelled',
+                finished_at = #{finishedAt},
+                error_code = 'USER_CANCELLED',
+                error_message = #{errorMessage}
+            where id = #{id} and user_id = #{userId}
+              and status in ('running', 'queued')
+            """)
+    int cancelIfActive(@Param("id") String id,
+                       @Param("userId") String userId,
+                       @Param("finishedAt") java.time.Instant finishedAt,
+                       @Param("errorMessage") String errorMessage);
 
     @Select("""
             select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,

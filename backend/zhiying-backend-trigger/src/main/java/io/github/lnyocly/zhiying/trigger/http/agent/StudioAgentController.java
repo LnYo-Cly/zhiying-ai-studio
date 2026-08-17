@@ -106,6 +106,11 @@ public class StudioAgentController {
         return studioAgentService.getRun(runId);
     }
 
+    @PostMapping("/agent/runs/{runId}/cancel")
+    public AgentRunResponseDTO cancelRun(@PathVariable String runId) {
+        return studioAgentService.cancelRun(runId);
+    }
+
     /** Generation costs money, so the agent only proposes it; this is the user's explicit go-ahead. */
     @PostMapping("/agent/sessions/{sessionId}/generation-intents/{previewId}/confirm")
     public Map<String, Object> confirmGenerationIntent(

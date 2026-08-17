@@ -138,6 +138,7 @@ class StudioAgentTurnRunner {
                     agentResult.outputTokens() == null ? null : Math.toIntExact(agentResult.outputTokens()),
                     Instant.now());
 
+            if (isCancelled(run.getId())) return;
             run.setStatus("succeeded");
             if (chatCost > 0) {
                 creditService.deduct(session.getUserId(), chatCost, "agent_turn", run.getId());
@@ -145,7 +146,7 @@ class StudioAgentTurnRunner {
             run.setResultJson(payloads.writeJson(Map.of(
                     "text", text, "live", true, "runtime", "react", "ai4jSessionId", ai4jSessionId)));
             run.setFinishedAt(Instant.now());
-            runs.finish(run);
+            if (runs.finish(run) == 0) return;
 
             // 宿主提议在落库后、终态前作为独立事件补发（契约 §3 workspace.ops.preview）：
             // 桥只发通用 tool.finished，前端的应用卡由这些事件驱动。
@@ -210,7 +211,7 @@ class StudioAgentTurnRunner {
                 "askUserId", ask.getId(), "tool", ASK_USER_TOOL,
                 "callId", askEx.getCallId() == null ? "" : askEx.getCallId())));
         run.setFinishedAt(null);
-        runs.finish(run);
+        if (runs.finish(run) == 0) return;
 
         Map<String, Object> askUser = payloads.toAskUser(ask);
         bus.publish(run.getId(), "ask_user.requested", Map.of("askUser", askUser));
@@ -281,11 +282,12 @@ class StudioAgentTurnRunner {
             AgentMessageEntity assistant = insertMessage(session, "assistant", assistantContent,
                     null, llm.inputTokens(), llm.outputTokens(), Instant.now());
 
+            if (isCancelled(run.getId())) return;
             run.setStatus("succeeded");
             run.setResultJson(payloads.writeJson(Map.of("text", llm.text(), "live", true,
                     "runtime", "dialtone-fallback")));
             run.setFinishedAt(Instant.now());
-            runs.finish(run);
+            if (runs.finish(run) == 0) return;
 
             bus.publish(run.getId(), "assistant.message",
                     Map.of("messageId", assistant.getId(), "text", llm.text()));
@@ -298,6 +300,7 @@ class StudioAgentTurnRunner {
     }
 
     private void failRun(AgentRunEntity run, String code, String message) {
+        if (isCancelled(run.getId())) return;
         Map<String, Object> errContent = Map.of("text", "模型调用失败：" + message, "live", false);
         // Fail with a best-effort assistant note; message insert needs a session we may not have.
         if (run.getSessionId() != null && !run.getSessionId().isBlank()) {
@@ -311,8 +314,13 @@ class StudioAgentTurnRunner {
         run.setErrorMessage(message);
         run.setResultJson(payloads.writeJson(Map.of("error", message)));
         run.setFinishedAt(Instant.now());
-        runs.finish(run);
+        if (runs.finish(run) == 0) return;
         bus.publish(run.getId(), "run.failed", Map.of("code", code, "message", message));
+    }
+
+    private boolean isCancelled(String runId) {
+        AgentRunEntity current = runs.findById(runId);
+        return current != null && "cancelled".equals(current.getStatus());
     }
 
     /**

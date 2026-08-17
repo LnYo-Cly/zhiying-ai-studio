@@ -29,6 +29,9 @@ public interface IStudioAgentCase {
 
     AgentRunResponseDTO getRun(String runId);
 
+    /** Soft-cancel an in-flight run (running/queued). Emits run.cancelled on the SSE bus. */
+    AgentRunResponseDTO cancelRun(String runId);
+
     Map<String, Object> getRunEventBundle(String runId);
 
     List<Map<String, Object>> listPendingAskUser(String sessionId);

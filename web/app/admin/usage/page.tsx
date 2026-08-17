@@ -17,6 +17,18 @@ import {
 } from "@/lib/zhiying/admin/client";
 
 const PAGE_SIZE = 30;
+const LATENCY_SAMPLE_SIZE = 200;
+
+function percentile(sorted: number[], p: number): number | null {
+  if (!sorted.length) return null;
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[index];
+}
+
+function formatMs(value: number | null): string {
+  if (value == null) return "—";
+  return `${value} ms`;
+}
 
 const recentColumns: ColumnDef<LlmUsageRow>[] = [
   {
@@ -170,17 +182,34 @@ export default function AdminUsagePage() {
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<LlmUsagePage | null>(null);
   const [aggregates, setAggregates] = useState<LlmUsageAggregate[] | null>(null);
+  const [latencyStats, setLatencyStats] = useState<{ count: number; p50: number | null; p99: number | null; max: number | null }>({
+    count: 0,
+    p50: null,
+    p99: null,
+    max: null,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [r, a] = await Promise.all([
+      const [r, a, latencySample] = await Promise.all([
         listLlmUsageRecent({ page: 1, size: PAGE_SIZE, modelId: model || undefined, status: status || undefined }),
         getLlmUsageAggregates({}),
+        listLlmUsageRecent({ page: 1, size: LATENCY_SAMPLE_SIZE, modelId: model || undefined, status: status || undefined }),
       ]);
       setRecent(r);
       setAggregates(a);
+      const latencies = latencySample.items
+        .map((item) => item.totalMs)
+        .filter((value): value is number => typeof value === "number" && Number.isFinite(value))
+        .sort((left, right) => left - right);
+      setLatencyStats({
+        count: latencies.length,
+        p50: percentile(latencies, 50),
+        p99: percentile(latencies, 99),
+        max: latencies.length ? latencies[latencies.length - 1] : null,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载用量数据失败。");
     } finally {
@@ -240,6 +269,25 @@ export default function AdminUsagePage() {
       ) : null}
 
       {/* Recent raw requests */}
+      <div className="mt-6 grid gap-2 sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">样本数（最近）</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{latencyStats.count}</div>
+        </div>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">p50 耗时</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{formatMs(latencyStats.p50)}</div>
+        </div>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">p99 耗时</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{formatMs(latencyStats.p99)}</div>
+        </div>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">最大耗时</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{formatMs(latencyStats.max)}</div>
+        </div>
+      </div>
+
       <h2 className="mb-3 mt-6 text-sm font-bold text-muted-foreground">最近请求</h2>
       <DataTable<LlmUsageRow>
         columns={recentColumns}

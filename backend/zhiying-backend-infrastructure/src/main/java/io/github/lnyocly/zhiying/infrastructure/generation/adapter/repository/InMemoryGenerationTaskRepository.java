@@ -49,6 +49,14 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
                 .toList();
     }
 
+    @Override
+    public List<GenerationTask> listRecent(int limit) {
+        return tasks.values().stream()
+                .sorted((a, b) -> b.createdAt().compareTo(a.createdAt()))
+                .limit(limit)
+                .toList();
+    }
+
     private record IdempotencyKey(String projectId, String idempotencyKey) {
     }
 

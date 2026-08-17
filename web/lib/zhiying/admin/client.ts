@@ -553,3 +553,31 @@ export function getLlmUsageAggregates(params: {
   const qs = query.toString();
   return api<LlmUsageAggregate[]>(`/api/v1/admin/llm-usage/aggregates${qs ? `?${qs}` : ""}`);
 }
+
+/* ── 生成任务（Admin）── GenerationTaskResponseDTO */
+
+export type GenerationTaskRow = {
+  schemaVersion: string;
+  taskId: string;
+  projectId: string;
+  shotId?: string | null;
+  model: string;
+  status: string;
+  candidateCount: number;
+  providerTaskId?: string | null;
+  candidates?: unknown[];
+  error?: { code?: string; message?: string } | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt?: string | null;
+};
+
+export function listGenerationTasks(limit = 50) {
+  return api<GenerationTaskRow[]>(`/api/v1/admin/generation-tasks?limit=${encodeURIComponent(limit)}`);
+}
+
+export function cancelGenerationTask(taskId: string) {
+  return api<{ ok: boolean }>(`/api/v1/admin/generation-tasks/${encodeURIComponent(taskId)}/cancel`, {
+    method: "POST",
+  });
+}

@@ -48,6 +48,8 @@ export type AgentPanelProps = {
   onSwitchModel?: (modelId: string) => void;
   /** 重试最后一次失败的用户消息。 */
   onRetryLast?: () => void;
+  /** 取消进行中的 run（SSE 收线 + 后端 soft-cancel）。 */
+  onCancelRun?: () => void;
 };
 
 /** parts 中 text 片段拼接（消息文本派生，同契约 content.text 派生规则）。 */

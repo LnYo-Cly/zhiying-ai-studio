@@ -294,6 +294,18 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return payloads.toRun(requireOwnedRun(runId));
     }
 
+    @Override
+    public AgentRunResponseDTO cancelRun(String runId) {
+        AgentRunEntity run = requireOwnedRun(runId);
+        Instant now = Instant.now();
+        int updated = runs.cancelIfActive(run.getId(), run.getUserId(), now, "用户取消");
+        if (updated == 1) {
+            bus.publish(run.getId(), "run.cancelled", Map.of("reason", "user"));
+        }
+        AgentRunEntity latest = runs.findById(run.getId());
+        return payloads.toRun(latest == null ? run : latest);
+    }
+
     /**
      * Host-mediated ask-user answer (ai4j-plugin-ask-user). Creates a resume run with user answer in history.
      */

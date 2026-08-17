@@ -99,3 +99,10 @@ export function answerAskUser(
     body,
   });
 }
+
+/** Soft-cancel an in-flight run (running/queued). SSE will receive run.cancelled. */
+export function cancelRun(runId: string) {
+  return api<{ id: string; status: string }>(`/api/v1/studio/agent/runs/${encodeURIComponent(runId)}/cancel`, {
+    method: "POST",
+  });
+}

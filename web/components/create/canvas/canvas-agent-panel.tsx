@@ -26,6 +26,7 @@ type CanvasAgentPanelProps = {
   onExitFollow?: () => void;
   handleAgentSubmit: (text: string) => void;
   handleRetryLast?: () => void;
+  handleCancelRun?: () => void;
   applyAgentPreview: () => void;
   setAgentPreview: (preview: AgentOperationPreview | null) => void;
   setBanner: (value: string) => void;
@@ -41,7 +42,7 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, onClose, onExitFollow, handleAgentSubmit, handleRetryLast, applyAgentPreview,
+  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, onClose, onExitFollow, handleAgentSubmit, handleRetryLast, handleCancelRun, applyAgentPreview,
   setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
   setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
@@ -62,7 +63,7 @@ export function CanvasAgentPanel({
           const content = (last?.content ?? {}) as Record<string, unknown>;
           setAgentPreview(previewFromAssistantContent(content, String(content.text || "")));
         }}
-        models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast}
+        models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun}
       /></div>
     </div>
   );

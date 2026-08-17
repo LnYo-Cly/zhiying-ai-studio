@@ -15,5 +15,7 @@ public interface GenerationTaskRepository {
 
     List<GenerationTask> findPending(int limit);
 
+    List<GenerationTask> listRecent(int limit);
+
     void cancel(String taskId);
 }
