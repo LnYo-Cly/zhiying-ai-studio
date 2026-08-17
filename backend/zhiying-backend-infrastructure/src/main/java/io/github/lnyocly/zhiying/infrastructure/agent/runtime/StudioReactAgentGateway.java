@@ -241,9 +241,18 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
 
         AgentListener ai4jListener = listener == null ? null : event -> forward(event, listener);
         try {
+            Map<String, Object> requestMeta = new LinkedHashMap<>();
+            // 宿主 run/session id 注入 ai4j 事件关联键（#264 消费方对齐 agent_run）
+            if (request.runId() != null && !request.runId().isBlank()) {
+                requestMeta.put(AgentRequest.METADATA_KEY_RUN_ID, request.runId());
+            }
+            if (request.sessionId() != null && !request.sessionId().isBlank()) {
+                requestMeta.put(AgentRequest.METADATA_KEY_SESSION_ID, request.sessionId());
+            }
             AgentRequest agentRequest = AgentRequest.builder()
                     .input(request.userText())
                     .selectedSkills(selectedSkillNames)
+                    .metadata(requestMeta.isEmpty() ? null : requestMeta)
                     .build();
             io.github.lnyocly.ai4j.agent.AgentResult result = session.runStreamResult(agentRequest, ai4jListener);
             session.save();

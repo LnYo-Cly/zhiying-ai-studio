@@ -29,20 +29,76 @@ public interface IAgentTraceSpanDao {
 
     @Select("""
             <script>
-            select t.trace_id as "traceId", t.run_id as "runId", t.session_id as "sessionId",
-                   t.user_id as "userId", t.name, t.status, t.error, t.start_ms as "startMs",
-                   (t.end_ms - t.start_ms) as "durationMs",
-                   (select count(*) from agent_trace_span c where c.trace_id = t.trace_id) as "spanCount"
+            select t.trace_id as "traceId",
+                   coalesce(t.run_id, r.id) as "runId",
+                   coalesce(t.session_id, r.session_id) as "sessionId",
+                   coalesce(t.user_id, r.user_id) as "userId",
+                   coalesce(t.name, 'agent.run') as "name",
+                   case
+                     when r.status = 'failed' then 'ERROR'
+                     when r.status = 'cancelled' then 'CANCELED'
+                     when t.status = 'ERROR' or (t.error is not null and t.error &lt;&gt; '') then 'ERROR'
+                     when r.status = 'waiting_user' then 'WAITING_USER'
+                     else coalesce(t.status, 'OK')
+                   end as "status",
+                   coalesce(nullif(t.error, ''), r.error_message) as "error",
+                   coalesce(t.start_ms, (extract(epoch from r.started_at) * 1000)::bigint) as "startMs",
+                   case
+                     when t.end_ms is not null and t.start_ms is not null then (t.end_ms - t.start_ms)
+                     when r.finished_at is not null and r.started_at is not null
+                       then (extract(epoch from (r.finished_at - r.started_at)) * 1000)::bigint
+                     else null
+                   end as "durationMs",
+                   coalesce((select count(*) from agent_trace_span c where c.trace_id = t.trace_id), 0) as "spanCount"
             from agent_trace_span t
+            left join agent_run r on r.id = t.run_id
             where t.parent_span_id is null
-            <if test="userId != null and userId != ''">and t.user_id = #{userId}</if>
-            <if test="sessionId != null and sessionId != ''">and t.session_id = #{sessionId}</if>
-            <if test="runId != null and runId != ''">and t.run_id = #{runId}</if>
-            <if test="status != null and status != ''">and t.status = #{status}</if>
-            <if test="errorOnly">and (t.status = 'ERROR' or t.error is not null)</if>
-            <if test="fromMs != null">and t.start_ms &gt;= #{fromMs}</if>
-            <if test="toMs != null">and t.start_ms &lt;= #{toMs}</if>
-            order by t.start_ms desc
+            <if test="userId != null and userId != ''">and coalesce(t.user_id, r.user_id) = #{userId}</if>
+            <if test="sessionId != null and sessionId != ''">and coalesce(t.session_id, r.session_id) = #{sessionId}</if>
+            <if test="runId != null and runId != ''">and coalesce(t.run_id, r.id) = #{runId}</if>
+            <if test="status != null and status != ''">
+              and (
+                case
+                  when r.status = 'failed' then 'ERROR'
+                  when r.status = 'cancelled' then 'CANCELED'
+                  when t.status = 'ERROR' or (t.error is not null and t.error &lt;&gt; '') then 'ERROR'
+                  when r.status = 'waiting_user' then 'WAITING_USER'
+                  else coalesce(t.status, 'OK')
+                end
+              ) = #{status}
+            </if>
+            <if test="errorOnly">
+              and (
+                r.status = 'failed'
+                or t.status = 'ERROR'
+                or (t.error is not null and t.error &lt;&gt; '')
+              )
+            </if>
+            <if test="fromMs != null">and coalesce(t.start_ms, (extract(epoch from r.started_at) * 1000)::bigint) &gt;= #{fromMs}</if>
+            <if test="toMs != null">and coalesce(t.start_ms, (extract(epoch from r.started_at) * 1000)::bigint) &lt;= #{toMs}</if>
+            union all
+            select r.id as "traceId",
+                   r.id as "runId",
+                   r.session_id as "sessionId",
+                   r.user_id as "userId",
+                   'agent.run' as "name",
+                   'ERROR' as "status",
+                   r.error_message as "error",
+                   (extract(epoch from r.started_at) * 1000)::bigint as "startMs",
+                   case when r.finished_at is not null
+                     then (extract(epoch from (r.finished_at - r.started_at)) * 1000)::bigint
+                     else null end as "durationMs",
+                   0 as "spanCount"
+            from agent_run r
+            where r.status = 'failed'
+              and not exists (select 1 from agent_trace_span s where s.run_id = r.id)
+            <if test="userId != null and userId != ''">and r.user_id = #{userId}</if>
+            <if test="sessionId != null and sessionId != ''">and r.session_id = #{sessionId}</if>
+            <if test="runId != null and runId != ''">and r.id = #{runId}</if>
+            <if test="status != null and status != '' and status != 'ERROR'">and false</if>
+            <if test="fromMs != null">and (extract(epoch from r.started_at) * 1000)::bigint &gt;= #{fromMs}</if>
+            <if test="toMs != null">and (extract(epoch from r.started_at) * 1000)::bigint &lt;= #{toMs}</if>
+            order by "startMs" desc nulls last
             limit #{limit} offset #{offset}
             </script>
             """)
@@ -54,15 +110,44 @@ public interface IAgentTraceSpanDao {
 
     @Select("""
             <script>
-            select count(*) from agent_trace_span t
-            where t.parent_span_id is null
-            <if test="userId != null and userId != ''">and t.user_id = #{userId}</if>
-            <if test="sessionId != null and sessionId != ''">and t.session_id = #{sessionId}</if>
-            <if test="runId != null and runId != ''">and t.run_id = #{runId}</if>
-            <if test="status != null and status != ''">and t.status = #{status}</if>
-            <if test="errorOnly">and (t.status = 'ERROR' or t.error is not null)</if>
-            <if test="fromMs != null">and t.start_ms &gt;= #{fromMs}</if>
-            <if test="toMs != null">and t.start_ms &lt;= #{toMs}</if>
+            select (
+              select count(*) from agent_trace_span t
+              left join agent_run r on r.id = t.run_id
+              where t.parent_span_id is null
+              <if test="userId != null and userId != ''">and coalesce(t.user_id, r.user_id) = #{userId}</if>
+              <if test="sessionId != null and sessionId != ''">and coalesce(t.session_id, r.session_id) = #{sessionId}</if>
+              <if test="runId != null and runId != ''">and coalesce(t.run_id, r.id) = #{runId}</if>
+              <if test="status != null and status != ''">
+                and (
+                  case
+                    when r.status = 'failed' then 'ERROR'
+                    when r.status = 'cancelled' then 'CANCELED'
+                    when t.status = 'ERROR' or (t.error is not null and t.error &lt;&gt; '') then 'ERROR'
+                    when r.status = 'waiting_user' then 'WAITING_USER'
+                    else coalesce(t.status, 'OK')
+                  end
+                ) = #{status}
+              </if>
+              <if test="errorOnly">
+                and (
+                  r.status = 'failed'
+                  or t.status = 'ERROR'
+                  or (t.error is not null and t.error &lt;&gt; '')
+                )
+              </if>
+              <if test="fromMs != null">and coalesce(t.start_ms, (extract(epoch from r.started_at) * 1000)::bigint) &gt;= #{fromMs}</if>
+              <if test="toMs != null">and coalesce(t.start_ms, (extract(epoch from r.started_at) * 1000)::bigint) &lt;= #{toMs}</if>
+            ) + (
+              select count(*) from agent_run r
+              where r.status = 'failed'
+                and not exists (select 1 from agent_trace_span s where s.run_id = r.id)
+              <if test="userId != null and userId != ''">and r.user_id = #{userId}</if>
+              <if test="sessionId != null and sessionId != ''">and r.session_id = #{sessionId}</if>
+              <if test="runId != null and runId != ''">and r.id = #{runId}</if>
+              <if test="status != null and status != '' and status != 'ERROR'">and false</if>
+              <if test="fromMs != null">and (extract(epoch from r.started_at) * 1000)::bigint &gt;= #{fromMs}</if>
+              <if test="toMs != null">and (extract(epoch from r.started_at) * 1000)::bigint &lt;= #{toMs}</if>
+            )
             </script>
             """)
     long countRoots(@Param("userId") String userId, @Param("sessionId") String sessionId,
@@ -83,16 +168,66 @@ public interface IAgentTraceSpanDao {
     List<Map<String, Object>> findByTraceId(@Param("traceId") String traceId);
 
     @Select("""
-            select count(*) as "traces",
-                   count(*) filter (where status = 'ERROR' or error is not null) as "errorTraces",
-                   coalesce(percentile_cont(0.95) within group (order by (end_ms - start_ms)), 0) as "p95DurationMs",
-                   coalesce(sum((metrics ->> 'promptTokens')::bigint), 0) as "totalPromptTokens",
-                   coalesce(sum((metrics ->> 'completionTokens')::bigint), 0) as "totalCompletionTokens",
-                   coalesce(sum((metrics ->> 'totalCost')::double precision), 0) as "totalCost",
-                   max(metrics ->> 'currency') as "currency"
-            from agent_trace_span
-            where parent_span_id is null
-              and start_ms >= #{fromMs} and start_ms <= #{toMs}
+            select
+              (
+                select count(*) from agent_trace_span t
+                where t.parent_span_id is null
+                  and t.start_ms >= #{fromMs} and t.start_ms <= #{toMs}
+              ) + (
+                select count(*) from agent_run r
+                where r.status = 'failed'
+                  and not exists (select 1 from agent_trace_span s where s.run_id = r.id)
+                  and (extract(epoch from r.started_at) * 1000)::bigint >= #{fromMs}
+                  and (extract(epoch from r.started_at) * 1000)::bigint <= #{toMs}
+              ) as "traces",
+              (
+                select count(*) from agent_trace_span t
+                left join agent_run r on r.id = t.run_id
+                where t.parent_span_id is null
+                  and t.start_ms >= #{fromMs} and t.start_ms <= #{toMs}
+                  and (
+                    r.status = 'failed'
+                    or t.status = 'ERROR'
+                    or (t.error is not null and t.error <> '')
+                  )
+              ) + (
+                select count(*) from agent_run r
+                where r.status = 'failed'
+                  and not exists (select 1 from agent_trace_span s where s.run_id = r.id)
+                  and (extract(epoch from r.started_at) * 1000)::bigint >= #{fromMs}
+                  and (extract(epoch from r.started_at) * 1000)::bigint <= #{toMs}
+              ) as "errorTraces",
+              coalesce((
+                select percentile_cont(0.95) within group (order by (t.end_ms - t.start_ms))
+                from agent_trace_span t
+                where t.parent_span_id is null
+                  and t.start_ms >= #{fromMs} and t.start_ms <= #{toMs}
+                  and t.end_ms is not null
+              ), 0) as "p95DurationMs",
+              coalesce((
+                select sum((t.metrics ->> 'promptTokens')::bigint)
+                from agent_trace_span t
+                where t.parent_span_id is null
+                  and t.start_ms >= #{fromMs} and t.start_ms <= #{toMs}
+              ), 0) as "totalPromptTokens",
+              coalesce((
+                select sum((t.metrics ->> 'completionTokens')::bigint)
+                from agent_trace_span t
+                where t.parent_span_id is null
+                  and t.start_ms >= #{fromMs} and t.start_ms <= #{toMs}
+              ), 0) as "totalCompletionTokens",
+              coalesce((
+                select sum((t.metrics ->> 'totalCost')::double precision)
+                from agent_trace_span t
+                where t.parent_span_id is null
+                  and t.start_ms >= #{fromMs} and t.start_ms <= #{toMs}
+              ), 0) as "totalCost",
+              (
+                select max(t.metrics ->> 'currency')
+                from agent_trace_span t
+                where t.parent_span_id is null
+                  and t.start_ms >= #{fromMs} and t.start_ms <= #{toMs}
+              ) as "currency"
             """)
     Map<String, Object> summarizeRoots(@Param("fromMs") long fromMs, @Param("toMs") long toMs);
 }

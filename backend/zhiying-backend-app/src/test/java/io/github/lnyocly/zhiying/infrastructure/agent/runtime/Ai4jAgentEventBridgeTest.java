@@ -53,7 +53,8 @@ class Ai4jAgentEventBridgeTest {
         assertEquals("c1", started.payload().get("callId"));
         assertEquals(Map.of("modality", "video"), started.payload().get("args"));
 
-        AgentToolResult result = new AgentToolResult("list_models", "c1", "{\"count\":2}", null);
+        AgentToolResult result = AgentToolResult.builder()
+                .name("list_models").callId("c1").output("{\"count\":2}").build();
         AgentRuntimePort.AgentStreamEvent finished =
                 Ai4jAgentEventBridge.map(event(AgentEventType.TOOL_RESULT, "{\"count\":2}", result));
         assertEquals("tool.finished", finished.type());
@@ -99,8 +100,9 @@ class Ai4jAgentEventBridgeTest {
         assertEquals("{\"a\":1}", plainArgs.get("patch"));
 
         // result 侧同样净化
-        AgentToolResult result = new AgentToolResult("ask_user", "c2",
-                "[{\"type\":\"input_text\",\"text\":\"好的\"}]", null);
+        AgentToolResult result = AgentToolResult.builder()
+                .name("ask_user").callId("c2")
+                .output("[{\"type\":\"input_text\",\"text\":\"好的\"}]").build();
         assertEquals(Map.of("text", "好的"), Ai4jAgentEventBridge
                 .map(event(AgentEventType.TOOL_RESULT, "ask_user", result)).payload().get("result"));
     }

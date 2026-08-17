@@ -94,8 +94,11 @@ final class Ai4jAgentEventBridge {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("toolName", result.getName() == null ? event.getMessage() : result.getName());
         payload.put("callId", result.getCallId());
-        payload.put("ok", result.getOutput() != null);
+        payload.put("ok", !result.isFailed());
         payload.put("result", parseJson(result.getOutput()));
+        if (result.isFailed() && result.getError() != null) {
+            payload.put("error", result.getError());
+        }
         return new AgentRuntimePort.AgentStreamEvent("tool.finished", payload);
     }
 

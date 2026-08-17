@@ -16,13 +16,14 @@ import { Shimmer } from "@/components/ai-elements/shimmer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { formatDurationMs } from "@/lib/zhiying/admin/format-duration";
 import { DataTable } from "../_components/data-table";
 import { TraceDetailSheet } from "./trace-detail";
 
 // 时间窗快捷段；"all" 不带 from（后端查全部）。
 const RANGES = [
-  { value: "1h", label: "近 1 时", ms: 3600_000 },
-  { value: "24h", label: "近 24 时", ms: 86_400_000 },
+  { value: "1h", label: "近 1 小时", ms: 3600_000 },
+  { value: "24h", label: "近 24 小时", ms: 86_400_000 },
   { value: "7d", label: "近 7 天", ms: 604_800_000 },
   { value: "all", label: "全部", ms: 0 },
 ] as const;
@@ -31,6 +32,8 @@ const STATUSES = [
   { value: "", label: "全部" },
   { value: "OK", label: "OK" },
   { value: "ERROR", label: "ERROR" },
+  { value: "WAITING_USER", label: "等待用户" },
+  { value: "CANCELED", label: "已取消" },
 ] as const;
 
 function statusVariant(status: string): "secondary" | "destructive" | "outline" {
@@ -39,12 +42,18 @@ function statusVariant(status: string): "secondary" | "destructive" | "outline" 
   return "outline";
 }
 
+function statusLabel(status: string): string {
+  if (status === "WAITING_USER") return "等待用户";
+  if (status === "CANCELED") return "已取消";
+  return status || "—";
+}
+
 function SummaryRow({ summary }: { summary: AgentTraceSummary | null }) {
   if (!summary || !summary.traces) return null;
   const items = [
     { label: "traces", value: String(summary.traces) },
     { label: "错误率", value: `${(summary.errorRate * 100).toFixed(1)}%` },
-    { label: "p95 时延", value: summary.p95DurationMs === null ? "—" : `${summary.p95DurationMs} ms` },
+    { label: "p95 时延", value: formatDurationMs(summary.p95DurationMs) },
     {
       label: "tokens",
       value: `${summary.totalPromptTokens ?? 0} / ${summary.totalCompletionTokens ?? 0}`,
@@ -110,10 +119,10 @@ export default function AdminAgentTracesPage() {
     [range, status, errorOnly, userId, sessionId],
   );
 
-  // 时间窗 / 状态 tab 变化即重查第一页；文本筛选走搜索按钮。
+  // 时间窗 / 状态 tab 变化即重查第一页；文本筛选走搜索按钮（不随输入逐键请求）。
   useEffect(() => {
     void load(1, pageSize);
-  }, [load]);
+  }, [range, status, errorOnly, pageSize]);
 
   const columns: ColumnDef<AgentTraceListItem>[] = [
     {
@@ -141,7 +150,7 @@ export default function AdminAgentTracesPage() {
       accessorKey: "status",
       header: "状态",
       cell: ({ row }) => (
-        <Badge variant={statusVariant(row.original.status)}>{row.original.status || "—"}</Badge>
+        <Badge variant={statusVariant(row.original.status)}>{statusLabel(row.original.status)}</Badge>
       ),
     },
     {
@@ -149,7 +158,7 @@ export default function AdminAgentTracesPage() {
       header: "耗时",
       cell: ({ row }) => (
         <span className="whitespace-nowrap tabular-nums text-muted-foreground">
-          {row.original.durationMs === null ? "—" : `${row.original.durationMs} ms`}
+          {formatDurationMs(row.original.durationMs)}
         </span>
       ),
     },
@@ -235,13 +244,13 @@ export default function AdminAgentTracesPage() {
                 <Input
                   value={userId}
                   onChange={(e) => setUserId(e.target.value)}
-                  placeholder="userId"
+                  aria-label="按 userId 筛选" placeholder="userId"
                   className="h-8 w-36 font-mono text-xs"
                 />
                 <Input
                   value={sessionId}
                   onChange={(e) => setSessionId(e.target.value)}
-                  placeholder="sessionId"
+                  aria-label="按 sessionId 筛选" placeholder="sessionId"
                   className="h-8 w-36 font-mono text-xs"
                 />
                 <Button type="submit" size="sm" disabled={loading}>

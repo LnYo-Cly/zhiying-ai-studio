@@ -8,6 +8,7 @@ import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { CodeBlock, CodeBlockCopyButton } from "@/components/ai-elements/code-block";
 import { buildSpanRows, type AgentTraceSpan, type SpanTreeRow } from "@/lib/zhiying/admin/agent-trace";
+import { formatDurationMs } from "@/lib/zhiying/admin/format-duration";
 
 function JsonBlock({ label, value }: { label: string; value: unknown }) {
   if (value === null || value === undefined) return null;
@@ -55,7 +56,7 @@ function SpanRow({ row, window }: { row: SpanTreeRow; window: { start: number; e
           </div>
         </div>
         <span className="shrink-0 tabular-nums text-[10px] text-muted-foreground">
-          {span.durationMs === null ? "—" : `${span.durationMs} ms`}
+          {formatDurationMs(span.durationMs)}
         </span>
       </button>
       {open ? (

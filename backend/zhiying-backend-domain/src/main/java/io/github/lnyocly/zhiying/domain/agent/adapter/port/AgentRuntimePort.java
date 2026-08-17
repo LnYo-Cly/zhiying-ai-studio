@@ -22,6 +22,8 @@ public interface AgentRuntimePort {
             String userId,
             String workspaceId,
             String sessionId,
+            /** 宿主 agent_run.id；写入 ai4j 事件 runId，便于 trace span 与业务 run 对齐。 */
+            String runId,
             String providerId,
             String modelId,
             String protocol,

@@ -95,6 +95,7 @@ class StudioAgentTurnRunner {
                             session.getUserId(),
                             session.getWorkspaceId(),
                             session.getId(),
+                            run.getId(),
                             session.getProviderId(),
                             session.getModelId(),
                             session.getProtocol(),
