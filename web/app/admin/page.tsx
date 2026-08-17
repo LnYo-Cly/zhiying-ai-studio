@@ -6,18 +6,17 @@ import { Activity, AlertCircle } from "lucide-react";
 
 import {
   listAuditLogs,
-  listModels,
   listOrders,
   listPlans,
   listProviders,
   listUsers,
   type AuditLogRow,
-  type ModelRow,
   type OrderRow,
   type PlanRow,
   type ProviderRow,
   type UserSummaryRow,
 } from "@/lib/zhiying/admin/client";
+import { listModels, type ModelRow } from "@/lib/zhiying/admin/model-catalog";
 import { Button } from "@/components/ui/button";
 import {
   Card,

@@ -27,6 +27,8 @@ export type AgentPanelProps = {
   attachableNode?: { id: string; label: string } | null;
   /** 当前会话 id（历史列表选中态）。 */
   selectedSessionId?: string | null;
+  /** 头部标题；缺省「新对话」。 */
+  sessionTitle?: string | null;
   /** 关闭面板（画布侧收起 Agent 面板）。 */
   onClose?: () => void;
   onApply: () => void;

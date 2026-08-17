@@ -8,7 +8,7 @@ import {
   listRequestLogs,
   type RequestLogPage,
   type RequestLogRow,
-} from "@/lib/zhiying/admin/client";
+} from "@/lib/zhiying/admin/ops-monitor";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";

@@ -11,6 +11,7 @@ import io.github.lnyocly.zhiying.api.agent.dto.SaveModelCatalogRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SaveModelRouteRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.AssignSubscriptionRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.GrantCreditsRequestDTO;
+import io.github.lnyocly.zhiying.api.billing.dto.LedgerEntryResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.PaymentOrderResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.PlanResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.ProviderResponseDTO;
@@ -200,6 +201,13 @@ public class AdminController {
     public UserCreditsResponseDTO userCredits(@PathVariable String userId) {
         PlanResponseDTO plan = subscriptionService.userPlanResponse(userId);
         return new UserCreditsResponseDTO(userId, creditService.balance(userId), plan == null ? null : plan.name());
+    }
+
+    @GetMapping("/users/{userId}/credits/ledger")
+    public List<LedgerEntryResponseDTO> userCreditLedger(@PathVariable String userId,
+                                                         @RequestParam(defaultValue = "30") int limit) {
+        int size = Math.max(1, Math.min(limit, 100));
+        return creditService.historyResponses(userId, size);
     }
 
     @PostMapping("/users/{userId}/credits/grant")

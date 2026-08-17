@@ -9,7 +9,17 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { AgentSessionItem } from "./agent-panel-types";
 
-export function AgentPanelHeader({ onNewSession, onUndo, canUndo, sessions, selectedSessionId, onSelectSession, onClose }: {
+export function AgentPanelHeader({
+  title,
+  onNewSession,
+  onUndo,
+  canUndo,
+  sessions,
+  selectedSessionId,
+  onSelectSession,
+  onClose,
+}: {
+  title?: string | null;
   onNewSession?: () => void;
   onUndo: () => void;
   canUndo: boolean;
@@ -19,11 +29,12 @@ export function AgentPanelHeader({ onNewSession, onUndo, canUndo, sessions, sele
   onClose?: () => void;
 }) {
   const iconBtn = "grid size-11 place-items-center rounded-md text-[#858a93] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 sm:size-7";
+  const heading = (title && title.trim()) || "新对话";
   return (
     <div className="flex min-h-[52px] shrink-0 items-center justify-between border-b border-line-soft bg-surface-input px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
         <span className="grid size-7 shrink-0 place-items-center rounded-md bg-[#e9e9ea] text-[#18191b]"><Sparkles className="size-3.5" /></span>
-        <span className="truncate text-xs font-black text-[#f1f1f2]">新对话</span>
+        <span className="truncate text-xs font-black text-[#f1f1f2]" title={heading}>{heading}</span>
       </div>
       <div className="flex shrink-0 items-center gap-0.5">
         {(sessions?.length ?? 0) > 0 && onSelectSession ? (
@@ -42,7 +53,7 @@ export function AgentPanelHeader({ onNewSession, onUndo, canUndo, sessions, sele
                 >
                   <span className="flex items-center gap-1.5 truncate text-xs font-bold text-[#d9dadd]">
                     {session.id === selectedSessionId ? <Check className="size-3 shrink-0" /> : null}
-                    <span className="truncate">{session.title}</span>
+                    <span className="truncate">{session.title || "未命名对话"}</span>
                   </span>
                   <span className="text-[10px] text-[#9298a1]">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span>
                 </button>

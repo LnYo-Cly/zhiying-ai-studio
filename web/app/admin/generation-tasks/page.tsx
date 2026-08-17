@@ -10,7 +10,7 @@ import {
   cancelGenerationTask,
   listGenerationTasks,
   type GenerationTaskRow,
-} from "@/lib/zhiying/admin/client";
+} from "@/lib/zhiying/admin/ops-monitor";
 import { DataTable } from "../_components/data-table";
 
 const STATUS_VARIANT: Record<string, "outline" | "secondary" | "destructive" | "default"> = {

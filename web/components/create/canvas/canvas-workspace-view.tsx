@@ -91,6 +91,7 @@ export function CanvasWorkspaceView(props: Props) {
             agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions,
             attachableNode: selectedNodeId && agentTargetTitle ? { id: selectedNodeId, label: agentTargetTitle } : null,
             selectedSessionId: studioSessionId,
+            sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
             onClose: () => setAgentOpen(false),
             onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
             setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,

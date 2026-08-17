@@ -11,7 +11,7 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, canUndo, onSubmit, attachableNode, selectedSessionId, sessionTitle, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
@@ -85,7 +85,7 @@ export function AgentPanel({
   const composerStatus = liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming") ? "streaming" : undefined;
 
   return <div className="dark flex size-full min-h-0 flex-col bg-surface-panel text-[#f1f1f2]">
-    <AgentPanelHeader onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onClose={onClose} />
+    <AgentPanelHeader title={sessionTitle} onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onClose={onClose} />
     <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
     <AgentPanelComposer
       draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}

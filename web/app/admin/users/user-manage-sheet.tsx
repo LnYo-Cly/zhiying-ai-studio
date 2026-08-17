@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, LoaderCircle } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +20,12 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import type { UserCreditsResponse, UserSummaryRow } from "@/lib/zhiying/admin/client";
+import {
+  listUserCreditLedger,
+  type CreditLedgerRow,
+  type UserCreditsResponse,
+  type UserSummaryRow,
+} from "@/lib/zhiying/admin/client";
 import type { PlanRow } from "@/lib/zhiying/billing/types";
 import {
   planLabel,
@@ -69,6 +74,15 @@ type Props = {
   onOpenAssign: () => void;
 };
 
+const LEDGER_TYPE_LABEL: Record<string, string> = {
+  grant: "赠送",
+  grant_monthly: "月度发放",
+  freeze: "冻结",
+  settle: "结算",
+  refund: "退还",
+  deduct: "扣减",
+};
+
 export function UserManageSheet({
   loadState, selectedUser, lastUserId, plans, plansLoading, actionError,
   roleBusy, statusBusy, granting, assigning, grantOpen, assignOpen,
@@ -80,6 +94,28 @@ export function UserManageSheet({
   const statusValue = STATUS_OPTIONS.includes((selectedUser?.status ?? "active") as (typeof STATUS_OPTIONS)[number])
     ? (selectedUser?.status as (typeof STATUS_OPTIONS)[number])
     : "active";
+
+  const [ledger, setLedger] = useState<CreditLedgerRow[] | null>(null);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const userId = loadState.status === "ok" ? loadState.data.userId : "";
+  const balanceKey = loadState.status === "ok" ? loadState.data.balance : null;
+
+  useEffect(() => {
+    if (!userId) {
+      setLedger(null);
+      setLedgerError(null);
+      return;
+    }
+    let cancelled = false;
+    setLedger(null);
+    setLedgerError(null);
+    listUserCreditLedger(userId, 20)
+      .then((rows) => { if (!cancelled) setLedger(rows); })
+      .catch((err: unknown) => {
+        if (!cancelled) setLedgerError(err instanceof Error ? err.message : "加载流水失败");
+      });
+    return () => { cancelled = true; };
+  }, [userId, balanceKey]);
 
   return (
     <>
@@ -156,6 +192,39 @@ export function UserManageSheet({
                   </div>
                 ) : null}
                 <p className="text-[11px] text-muted-foreground">不能修改自己的角色/状态；停用与封禁会阻止登录。</p>
+
+                <div>
+                  <div className="mb-2 text-[11px] font-bold text-muted-foreground">积分流水（最近 20 条）</div>
+                  {ledgerError ? (
+                    <p className="text-xs text-destructive">{ledgerError}</p>
+                  ) : ledger == null ? (
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                      <LoaderCircle className="size-3.5 animate-spin" /> 加载流水…
+                    </div>
+                  ) : ledger.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">暂无流水。</p>
+                  ) : (
+                    <ul className="max-h-56 space-y-1.5 overflow-auto">
+                      {ledger.map((row) => (
+                        <li key={row.id} className="rounded-md border border-border bg-card px-2.5 py-1.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-muted-foreground">
+                              {row.createdAt ? new Date(row.createdAt).toLocaleString("zh-CN") : "—"}
+                            </span>
+                            <span className={`font-bold tabular-nums ${row.amount >= 0 ? "text-foreground" : "text-destructive"}`}>
+                              {row.amount > 0 ? `+${row.amount}` : row.amount}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground">
+                            <Badge variant="outline" className="text-[10px]">{LEDGER_TYPE_LABEL[row.type] ?? row.type}</Badge>
+                            <span>余额 {row.balanceAfter}</span>
+                            {row.note ? <span className="truncate">· {row.note}</span> : null}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
               </>
             ) : null}
           </div>

@@ -14,7 +14,7 @@ import {
   type LlmUsageAggregate,
   type LlmUsagePage,
   type LlmUsageRow,
-} from "@/lib/zhiying/admin/client";
+} from "@/lib/zhiying/admin/ops-monitor";
 
 const PAGE_SIZE = 30;
 const LATENCY_SAMPLE_SIZE = 200;

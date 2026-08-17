@@ -230,6 +230,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             userContent.put("attachments", request.attachments());
         }
         AgentMessageEntity userEntity = insertMessage(session, "user", userContent, null, null, now);
+        maybeAutoTitle(session, request.text(), now);
 
         AgentRunEntity run = new AgentRunEntity();
         run.setId(payloads.id("run"));
@@ -510,6 +511,26 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         String metadataJson = skillSelection.writeMetadata(session, skillIds);
         session.setMetadataJson(metadataJson);
         sessions.updateMetadataJson(session.getId(), session.getUserId(), metadataJson, Instant.now());
+    }
+
+    /**
+     * First real user turn renames placeholder session titles so history is scannable.
+     * Known placeholders: 创作会话 / 画布会话 / 新对话 (and blank).
+     */
+    private void maybeAutoTitle(AgentSessionEntity session, String text, Instant now) {
+        String current = session.getTitle() == null ? "" : session.getTitle().trim();
+        if (!(current.isEmpty()
+                || "创作会话".equals(current)
+                || "画布会话".equals(current)
+                || "新对话".equals(current))) {
+            return;
+        }
+        String raw = text == null ? "" : text.trim().replaceAll("\\s+", " ");
+        if (raw.isEmpty()) return;
+        String title = raw.length() > 32 ? raw.substring(0, 32) : raw;
+        sessions.updateTitle(session.getId(), session.getUserId(), title, now);
+        session.setTitle(title);
+        session.setUpdatedAt(now);
     }
 
 }

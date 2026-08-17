@@ -102,7 +102,8 @@ export default function AdminUsersPage() {
     setActionError("");
     setActionSuccess("");
     try {
-      const data = await grantCredits(loadState.data.userId, { amount, note: grantNote.trim() || undefined });
+      await grantCredits(loadState.data.userId, { amount, note: grantNote.trim() || undefined });
+      const data = await getUserCredits(loadState.data.userId);
       setLoadState({ status: "ok", data });
       setGrantAmount("");
       setGrantNote("");
@@ -122,7 +123,8 @@ export default function AdminUsersPage() {
     setActionError("");
     setActionSuccess("");
     try {
-      const data = await assignSubscription(loadState.data.userId, { planId: selectedPlanId });
+      await assignSubscription(loadState.data.userId, { planId: selectedPlanId });
+      const data = await getUserCredits(loadState.data.userId);
       setLoadState({ status: "ok", data });
       setActionSuccess(`已分配套餐「${selectedPlanId}」。`);
       setSelectedPlanId("");

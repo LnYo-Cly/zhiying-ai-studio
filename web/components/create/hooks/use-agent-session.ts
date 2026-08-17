@@ -154,6 +154,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
         },
       });
       startRunStream(sent.run.id, sent.streamUrl);
+      void refreshSessions(seedWorkflow.projectId || "local-canvas");
     } catch (error) {
       setAgentBusy(false);
       const message = error instanceof Error ? error.message : "创作 Agent 调用失败";
