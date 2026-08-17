@@ -58,4 +58,17 @@ public interface IAgentRunDao {
             where id = #{id}
             """)
     AgentRunEntity findById(@Param("id") String id);
+
+    @Select("""
+            select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,
+                   request_json as requestJson, result_json as resultJson, error_code as errorCode,
+                   error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
+            from agent_run
+            where session_id = #{sessionId} and user_id = #{userId}
+              and status in ('running', 'queued', 'waiting_user')
+            order by started_at desc
+            limit 1
+            """)
+    AgentRunEntity findLatestOpenBySession(@Param("sessionId") String sessionId,
+                                           @Param("userId") String userId);
 }

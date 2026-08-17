@@ -66,6 +66,26 @@ export function listMessages(sessionId: string) {
   return api<AgentMessage[]>(`/api/v1/studio/agent/sessions/${sessionId}/messages`);
 }
 
+export function listPendingAskUser(sessionId: string) {
+  return api<AskUserPending[]>(
+    `/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/ask-user/pending`,
+  );
+}
+
+/** Latest open run for reattach after refresh; 204 → null. */
+export async function getOpenRun(sessionId: string) {
+  const run = await api<import("./types").AgentRun | undefined>(
+    `/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/open-run`,
+  );
+  return run ?? null;
+}
+
+export function getRun(runId: string) {
+  return api<import("./types").AgentRun>(
+    `/api/v1/studio/agent/runs/${encodeURIComponent(runId)}`,
+  );
+}
+
 export function sendMessage(
   sessionId: string,
   body: {

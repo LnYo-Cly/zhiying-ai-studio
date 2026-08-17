@@ -17,6 +17,8 @@ import io.github.lnyocly.zhiying.api.billing.dto.ProviderResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SavePlanRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SaveProviderRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.UserCreditsResponseDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.UpdateUserRoleRequestDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.UpdateUserStatusRequestDTO;
 import io.github.lnyocly.zhiying.api.identity.dto.UserSummaryResponseDTO;
 import io.github.lnyocly.zhiying.cases.agent.IAgentSkillCatalogCase;
 import io.github.lnyocly.zhiying.cases.agent.IModelCatalogAdminCase;
@@ -90,6 +92,24 @@ public class AdminController {
     public List<UserSummaryResponseDTO> listUsers(@RequestParam(required = false) String q) {
         requireIdentityAdminService();
         return identityAdminService.listUsers(q);
+    }
+
+    @PostMapping("/users/{userId}/status")
+    public UserSummaryResponseDTO updateUserStatus(@PathVariable String userId,
+                                                   @RequestBody UpdateUserStatusRequestDTO request) {
+        requireIdentityAdminService();
+        UserSummaryResponseDTO updated = identityAdminService.updateStatus(userId, request == null ? null : request.status());
+        audit("admin.user.status", userId, "ok", Map.of("status", updated.status() == null ? "" : updated.status()));
+        return updated;
+    }
+
+    @PostMapping("/users/{userId}/role")
+    public UserSummaryResponseDTO updateUserRole(@PathVariable String userId,
+                                                 @RequestBody UpdateUserRoleRequestDTO request) {
+        requireIdentityAdminService();
+        UserSummaryResponseDTO updated = identityAdminService.updateRole(userId, request == null ? null : request.role());
+        audit("admin.user.role", userId, "ok", Map.of("role", updated.role() == null ? "" : updated.role()));
+        return updated;
     }
 
     @GetMapping("/providers")

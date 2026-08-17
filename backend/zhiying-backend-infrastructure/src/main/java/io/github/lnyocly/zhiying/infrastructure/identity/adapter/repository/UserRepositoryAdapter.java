@@ -18,4 +18,5 @@ public class UserRepositoryAdapter implements UserRepository {
     public List<UserEntity> findAll() { return dao.findAll(); }
     public int insert(UserEntity user) { return dao.insert(user); }
     public int updateStatus(String id, String status, Instant updatedAt) { return dao.updateStatus(id, status, updatedAt); }
+    public int updateRole(String id, String role, Instant updatedAt) { return dao.updateRole(id, role, updatedAt); }
 }

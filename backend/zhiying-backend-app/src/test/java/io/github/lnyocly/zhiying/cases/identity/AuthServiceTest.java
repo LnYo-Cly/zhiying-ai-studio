@@ -316,6 +316,14 @@ class AuthServiceTest {
             user.setUpdatedAt(updatedAt);
             return 1;
         }
+
+        @Override
+        public int updateRole(String id, String role, Instant updatedAt) {
+            UserEntity user = byId.get(id);
+            user.setRole(role);
+            user.setUpdatedAt(updatedAt);
+            return 1;
+        }
     }
 
     private static class InMemoryCredentials implements UserCredentialRepository {

@@ -295,6 +295,13 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     }
 
     @Override
+    public AgentRunResponseDTO findLatestOpenRun(String sessionId) {
+        AgentSessionEntity session = requireOwnedSession(sessionId);
+        AgentRunEntity run = runs.findLatestOpenBySession(session.getId(), session.getUserId());
+        return run == null ? null : payloads.toRun(run);
+    }
+
+    @Override
     public AgentRunResponseDTO cancelRun(String runId) {
         AgentRunEntity run = requireOwnedRun(runId);
         Instant now = Instant.now();

@@ -193,6 +193,20 @@ export function listUsers(q?: string) {
   return api<UserSummaryRow[]>(`/api/v1/admin/users${query}`);
 }
 
+export function updateUserStatus(userId: string, status: "active" | "disabled" | "banned") {
+  return api<UserSummaryRow>(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/status`,
+    { method: "POST", body: { status } },
+  );
+}
+
+export function updateUserRole(userId: string, role: "user" | "staff" | "admin") {
+  return api<UserSummaryRow>(
+    `/api/v1/admin/users/${encodeURIComponent(userId)}/role`,
+    { method: "POST", body: { role } },
+  );
+}
+
 /* ── 公告管理（Admin）── portal_announcement */
 
 /** GET /api/v1/admin/announcements 行 —— AnnouncementResponseDTO */

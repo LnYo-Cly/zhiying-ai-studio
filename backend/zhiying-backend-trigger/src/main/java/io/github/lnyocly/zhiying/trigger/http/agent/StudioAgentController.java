@@ -6,6 +6,7 @@ import io.github.lnyocly.zhiying.cases.composer.IComposerGenerationCase;
 import io.github.lnyocly.zhiying.api.agent.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -104,6 +105,13 @@ public class StudioAgentController {
     @GetMapping("/agent/runs/{runId}")
     public AgentRunResponseDTO getRun(@PathVariable String runId) {
         return studioAgentService.getRun(runId);
+    }
+
+    /** Reattach after refresh: latest open run (running/queued/waiting_user) for a session. */
+    @GetMapping("/agent/sessions/{sessionId}/open-run")
+    public ResponseEntity<AgentRunResponseDTO> openRun(@PathVariable String sessionId) {
+        AgentRunResponseDTO run = studioAgentService.findLatestOpenRun(sessionId);
+        return run == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(run);
     }
 
     @PostMapping("/agent/runs/{runId}/cancel")

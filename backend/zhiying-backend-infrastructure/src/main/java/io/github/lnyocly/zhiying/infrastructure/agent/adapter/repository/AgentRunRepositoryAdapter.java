@@ -17,4 +17,7 @@ public class AgentRunRepositoryAdapter implements AgentRunRepository {
         return dao.cancelIfActive(id, userId, finishedAt, errorMessage);
     }
     public AgentRunEntity findById(String id) { return dao.findById(id); }
+    public AgentRunEntity findLatestOpenBySession(String sessionId, String userId) {
+        return dao.findLatestOpenBySession(sessionId, userId);
+    }
 }

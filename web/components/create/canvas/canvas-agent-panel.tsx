@@ -1,7 +1,5 @@
 "use client";
 
-import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
-import { previewFromAssistantContent, messagesFromHistory } from "../hooks/use-agent-session";
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
@@ -33,8 +31,7 @@ type CanvasAgentPanelProps = {
   newAgentSession: () => void;
   undoAgentOperation: () => void;
   agentSessions: AgentSessionItem[];
-  setStudioSessionId: (sessionId: string) => void;
-  setAgentMessages: (messages: AgentMessage[]) => void;
+  handleSelectSession: (sessionId: string) => void;
   modelCatalog: ModelCatalogItem[];
   currentModel: string;
   handleSwitchModel: (modelId: string) => void;
@@ -44,7 +41,7 @@ export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, onClose, onExitFollow, handleAgentSubmit, handleRetryLast, handleCancelRun, applyAgentPreview,
   setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
-  setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
+  handleSelectSession, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
   return (
     <div className="dark flex size-full min-h-0 flex-col">
@@ -55,14 +52,7 @@ export function CanvasAgentPanel({
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}
-        onSelectSession={async (sid: string) => {
-          setStudioSessionId(sid);
-          const remote = await studioAgentApi.listMessages(sid);
-          setAgentMessages(messagesFromHistory(remote));
-          const last = [...remote].reverse().find((message) => message.role === "assistant");
-          const content = (last?.content ?? {}) as Record<string, unknown>;
-          setAgentPreview(previewFromAssistantContent(content, String(content.text || "")));
-        }}
+        onSelectSession={handleSelectSession}
         models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun}
       /></div>
     </div>

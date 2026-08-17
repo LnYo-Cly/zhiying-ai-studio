@@ -35,7 +35,7 @@ export function CanvasWorkspaceView(props: Props) {
     studioSessionId,
     followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
     handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, handleNewSession,
-    undoAgentOperation, agentSessions, setStudioSessionId, setAgentMessages, modelCatalog, currentModel,
+    undoAgentOperation, agentSessions, handleSelectSession, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
     moveToolActive, canvasZoom, canvasPan, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft,
@@ -94,7 +94,7 @@ export function CanvasWorkspaceView(props: Props) {
             onClose: () => setAgentOpen(false),
             onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
             setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
-            setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
+            handleSelectSession, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
           }} />}
           canvas={workspaceView === "workflow" ? (
             <div className="absolute inset-0">

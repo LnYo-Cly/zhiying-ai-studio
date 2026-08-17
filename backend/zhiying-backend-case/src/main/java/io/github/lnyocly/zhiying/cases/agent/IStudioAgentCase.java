@@ -29,6 +29,12 @@ public interface IStudioAgentCase {
 
     AgentRunResponseDTO getRun(String runId);
 
+    /**
+     * Latest open run for the session (running/queued/waiting_user), or null.
+     * Used by clients to reattach SSE / questionnaire after refresh.
+     */
+    AgentRunResponseDTO findLatestOpenRun(String sessionId);
+
     /** Soft-cancel an in-flight run (running/queued). Emits run.cancelled on the SSE bus. */
     AgentRunResponseDTO cancelRun(String runId);
 
