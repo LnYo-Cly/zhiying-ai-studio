@@ -46,8 +46,8 @@ export function RoutePanel({ node, onRouteChange, onOpenDirectorDesk }: RoutePan
             </p>
           </div>
           <span
-            className={`flex shrink-0 items-center gap-1 text-[10px] font-semibold ${
-              route ? (isValid ? "text-[#4ac994]" : "text-[#ef9a9a]") : "text-[#9ca0a8]"
+            className={`flex shrink-0 items-center gap-1 text-[11px] font-semibold ${
+              route ? (isValid ? "text-[#4ac994]" : "text-[#ef9a9a]") : "text-ink-muted"
             }`}
             role="status"
             aria-live="polite"

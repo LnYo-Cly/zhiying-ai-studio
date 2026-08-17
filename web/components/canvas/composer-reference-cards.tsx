@@ -31,7 +31,7 @@ export function ComposerReferenceCards({
           >
             {!reference.previewUrl ? <span aria-hidden="true">{reference.sourceKindLabel.slice(0, 2)}</span> : null}
           </div>
-          <span className="pointer-events-none absolute left-1 top-1 grid size-[14px] place-items-center rounded-full bg-black/65 text-[9px] tabular-nums text-white/90">
+          <span className="pointer-events-none absolute left-1 top-1 grid size-[14px] place-items-center rounded-full bg-black/65 text-[10px] tabular-nums text-white/90">
             {reference.ordinal}
           </span>
           <button

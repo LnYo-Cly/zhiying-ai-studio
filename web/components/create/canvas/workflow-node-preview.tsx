@@ -119,7 +119,7 @@ export function renderMiniPreview(
     && !hasContent;
   if (isTextSoftEmpty) {
     return (
-      <div className="flex size-full flex-col items-center justify-center gap-3 bg-[#171717] px-6 py-5 text-center">
+      <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-6 py-5 text-center">
         <FileText className="size-10 text-white/10" aria-hidden="true" />
         <p className="text-[14px] leading-[1.8] text-[#525252]">请编写内容，开始你的创作。</p>
       </div>
@@ -128,7 +128,7 @@ export function renderMiniPreview(
 
   if (node.kind === "text" && hasContent) {
     return (
-      <div className="size-full overflow-hidden bg-[#171717] px-6 py-5 text-left" data-rich-text-preview>
+      <div className="size-full overflow-hidden bg-surface-app px-6 py-5 text-left" data-rich-text-preview>
         {node.content?.kind === "text" && node.content.document ? (
           <RichTextPreview document={node.content.document} />
         ) : (
@@ -154,7 +154,7 @@ export function renderMiniPreview(
     // LibTV §11.8: hover bg ≈ rgba(255,255,255,0.047), ~150ms transition.
     const hoverBg = isTextEmpty ? "hover:bg-white/[0.047]" : "hover:bg-white/5";
     return (
-      <div className={`flex size-full flex-col ${isTextEmpty ? "bg-[#262626] p-6 pb-5" : "bg-[#191b1e] p-2.5 pb-2"}`}>
+      <div className={`flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : "bg-[#191b1e] p-2.5 pb-2"}`}>
         <div className="flex flex-1 items-center justify-center">
           {TypeIcon && <TypeIcon className={isTextEmpty ? "size-12 text-white/10" : "size-8 text-white/10"} />}
         </div>
@@ -166,7 +166,7 @@ export function renderMiniPreview(
               return (
                 <button key={action.label} type="button" className={`flex items-center gap-2 text-left transition-colors duration-150 ${isTextEmpty ? `min-h-9 w-full rounded-lg px-3 ${hoverBg}` : `w-full gap-1.5 rounded px-0.5 py-0.5 ${hoverBg}`}`} onClick={(e) => { e.stopPropagation(); onTryAction(action.action); }}>
                   {ActionIcon && <ActionIcon className={isTextEmpty ? "size-4 shrink-0 text-white" : "size-3 shrink-0 text-white/40"} />}
-                  <span className={isTextEmpty ? "text-[14px] font-medium text-[#f7f7f7]" : "text-[11px] font-medium text-[#9ca0a8]"}>{action.label}</span>
+                  <span className={isTextEmpty ? "text-[14px] font-medium text-ink" : "text-[11px] font-medium text-ink-muted"}>{action.label}</span>
                 </button>
               );
             })}
@@ -190,7 +190,7 @@ export function renderMiniPreview(
     if (primaryAsset) {
       return <div className="relative size-full overflow-hidden bg-[#191b1e]"><img src={primaryAsset} alt="" className="size-full object-cover" /></div>;
     }
-    return <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br ${previewTone} text-[10px] font-semibold text-white/45`}><div className="absolute inset-0 bg-[radial-gradient(circle_at_68%_24%,rgba(255,255,255,0.22),transparent_18%)]" /><span className="relative">上传参考</span></div>;
+    return <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br ${previewTone} text-[11px] font-semibold text-white/45`}><div className="absolute inset-0 bg-[radial-gradient(circle_at_68%_24%,rgba(255,255,255,0.22),transparent_18%)]" /><span className="relative">上传参考</span></div>;
   }
 
   if (node.preview.kind === "video") {
@@ -205,7 +205,7 @@ export function renderMiniPreview(
   return (
     <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2.5`}>
       <p className="line-clamp-3 text-[11px] leading-[17px] text-white/72">{previewText ?? node.summary}</p>
-      <span className="text-[9px] font-black uppercase tracking-[0.12em] text-white/36">{node.preview.caption}</span>
+      <span className="text-[11px] font-black uppercase tracking-[0.12em] text-white/36">{node.preview.caption}</span>
     </div>
   );
 }

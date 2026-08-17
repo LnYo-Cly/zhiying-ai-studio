@@ -48,7 +48,7 @@ export function NodeQuickConnectPanel({
 
   return (
     <div
-      className="absolute z-50 w-[220px] overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+      className="absolute z-50 w-[220px] overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
       style={{
         left: position.x,
         top: position.y,
@@ -59,13 +59,13 @@ export function NodeQuickConnectPanel({
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
     >
-      <div className="flex items-center justify-between gap-2 border-b border-[#363636] px-3 py-2">
+      <div className="flex items-center justify-between gap-2 border-b border-line-strong px-3 py-2">
         <span className="truncate text-[12px] font-semibold text-[#d9dadd]">
-          引用 <span className="text-[#f7f7f7]">{anchorTitle}</span> 生成
+          引用 <span className="text-ink">{anchorTitle}</span> 生成
         </span>
         <button
           type="button"
-          className="grid size-6 shrink-0 place-items-center rounded-md text-[#9ca0a8] transition hover:bg-[#2a2c30] hover:text-white"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-[#2a2c30] hover:text-white"
           onClick={onClose}
           aria-label="关闭快速连接面板"
           title="关闭"
@@ -73,8 +73,8 @@ export function NodeQuickConnectPanel({
           <X className="size-3.5" />
         </button>
       </div>
-      <div className="border-b border-[#363636] p-2">
-        <label className="flex h-8 items-center gap-1.5 rounded-lg border border-[#363636] bg-[#171717] px-2 text-[#9ca0a8] focus-within:border-[#565b64]">
+      <div className="border-b border-line-strong p-2">
+        <label className="flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-app px-2 text-ink-muted focus-within:border-[#565b64]">
           <Search className="size-3.5 shrink-0" />
           <input
             value={query}
@@ -87,7 +87,7 @@ export function NodeQuickConnectPanel({
           {query ? (
             <button
               type="button"
-              className="grid size-4 place-items-center rounded text-[#9ca0a8] hover:bg-[#2a2c30] hover:text-white"
+              className="grid size-4 place-items-center rounded text-ink-muted hover:bg-[#2a2c30] hover:text-white"
               onClick={() => setQuery("")}
               aria-label="清空搜索"
             >

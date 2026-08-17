@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.time.Instant;
 import java.util.List;
@@ -123,6 +124,65 @@ public interface IPortalDao {
             on conflict (owner_user_id, client_request_id) do nothing
             """)
     int insertPublication(PortalPublication publication);
+
+    @Select("""
+            <script>
+            select id, owner_user_id as "ownerUserId", project_id as "projectId",
+                   category_id as "categoryId", work_type as "workType", title, description,
+                   video_asset_id as "videoAssetId", cover_asset_id as "coverAssetId",
+                   process_visibility as "processVisibility", tip_minimum_credits as "tipMinimumCredits",
+                   client_request_id as "clientRequestId", request_fingerprint as "requestFingerprint",
+                   status, work_id as "workId", rejection_code as "rejectionCode",
+                   rejection_message as "rejectionMessage", author_display_name as "authorDisplayName",
+                   author_avatar_asset_id as "authorAvatarAssetId", views, likes,
+                   process_count as "processCount", published_at as "publishedAt",
+                   created_at as "createdAt", updated_at as "updatedAt"
+            from portal_publication
+            <where>
+              <if test="status != null and status != ''">and status = #{status}</if>
+            </where>
+            order by created_at desc, id desc
+            limit #{limit}
+            </script>
+            """)
+    List<Map<String, Object>> listForAdmin(@Param("status") String status, @Param("limit") int limit);
+
+    @Select("""
+            select id, owner_user_id as "ownerUserId", project_id as "projectId",
+                   category_id as "categoryId", work_type as "workType", title, description,
+                   video_asset_id as "videoAssetId", cover_asset_id as "coverAssetId",
+                   process_visibility as "processVisibility", tip_minimum_credits as "tipMinimumCredits",
+                   client_request_id as "clientRequestId", request_fingerprint as "requestFingerprint",
+                   status, work_id as "workId", rejection_code as "rejectionCode",
+                   rejection_message as "rejectionMessage", author_display_name as "authorDisplayName",
+                   author_avatar_asset_id as "authorAvatarAssetId", views, likes,
+                   process_count as "processCount", published_at as "publishedAt",
+                   created_at as "createdAt", updated_at as "updatedAt"
+            from portal_publication
+            where id = #{id}
+            """)
+    Map<String, Object> findPublicationById(@Param("id") String id);
+
+    @Update("""
+            update portal_publication
+            set status = #{nextStatus},
+                work_id = #{workId},
+                rejection_code = #{rejectionCode},
+                rejection_message = #{rejectionMessage},
+                published_at = #{publishedAt},
+                updated_at = #{updatedAt}
+            where id = #{id} and status = #{expectedStatus}
+            """)
+    int updatePublicationReview(
+            @Param("id") String id,
+            @Param("expectedStatus") String expectedStatus,
+            @Param("nextStatus") String nextStatus,
+            @Param("workId") String workId,
+            @Param("rejectionCode") String rejectionCode,
+            @Param("rejectionMessage") String rejectionMessage,
+            @Param("publishedAt") Instant publishedAt,
+            @Param("updatedAt") Instant updatedAt
+    );
 
     @Select("""
             select exists (

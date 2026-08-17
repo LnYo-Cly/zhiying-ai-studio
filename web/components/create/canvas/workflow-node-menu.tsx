@@ -32,7 +32,7 @@ export function WorkflowNodeMenu({
 
   return (
     <div
-      className="absolute z-50 w-[236px] overflow-hidden rounded-lg border border-[#3b3e44] bg-[#1b1d20]/98 text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl"
+      className="absolute z-50 w-[236px] overflow-hidden rounded-lg border border-[#3b3e44] bg-surface-popover/98 text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl"
       data-menu
       style={{ ...menuStyle, transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}
     >
@@ -43,7 +43,7 @@ export function WorkflowNodeMenu({
         </button>
       </div>
       <div className="border-b border-[#2d3035] p-2">
-        <label className="flex h-8 items-center gap-1.5 rounded-md border border-[#303237] bg-[#202225] px-2 text-[#777c85] focus-within:border-[#565b64]">
+        <label className="flex h-8 items-center gap-1.5 rounded-md border border-[#303237] bg-surface-node px-2 text-[#777c85] focus-within:border-[#565b64]">
           <Search className="size-3.5 shrink-0" />
           <input value={query} autoFocus onChange={(event) => setQuery(event.target.value)} placeholder="搜索角色 / 分镜 / 视频" className="min-w-0 flex-1 bg-transparent text-[11px] text-[#e0e1e4] outline-none placeholder:text-[#777c85]" aria-label="搜索节点模板" />
           {query ? <button type="button" className="grid size-4 place-items-center rounded text-[#777c85] hover:bg-[#303237] hover:text-white" onClick={() => setQuery("")} aria-label="清空节点搜索"><X className="size-3" /></button> : null}

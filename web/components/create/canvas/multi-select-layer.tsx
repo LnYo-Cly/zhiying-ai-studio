@@ -33,7 +33,7 @@ export function MultiSelectLayer({ nodes, zoom, onArrange, onDuplicate, onGroup,
       <div aria-hidden="true" className="pointer-events-none absolute rounded-lg border border-dashed border-[#a8a8a8] bg-white/[0.06]" style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }} data-multi-select-rect />
       <div className="absolute" style={{ left: bounds.centerX, top: bounds.top - 12 / zoom, width: 0, height: 0 }} data-multi-select-anchor>
         <div
-          className="absolute left-0 top-0 flex w-max max-w-none flex-nowrap items-center gap-2 whitespace-nowrap rounded-xl border border-[#363636] bg-[#262626]/95 p-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)] backdrop-blur-md"
+          className="absolute left-0 top-0 flex w-max max-w-none flex-nowrap items-center gap-2 whitespace-nowrap rounded-xl border border-line-strong bg-surface-toolbar/95 p-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)] backdrop-blur-md"
           style={{ transform: `translate(-50%, -100%) scale(${1 / zoom})`, transformOrigin: "center bottom" }}
           role="toolbar"
           aria-label="多选操作"
@@ -76,12 +76,12 @@ export function GroupLayer({ groups, nodesById }: { groups: NodeGroup[]; nodesBy
   );
 }
 
-const toolbarButtonClass = "flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] text-[#f7f7f7] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]";
+const toolbarButtonClass = "flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] text-ink transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]";
 
 function ToolbarTextButton({ className = "", children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={`${toolbarButtonClass} ${className}`} {...rest}>{children}</button>;
 }
 
 function ToolbarIconButton({ label, children, ...rest }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" aria-label={label} title={label} className={`grid size-8 place-items-center ${toolbarButtonClass.replace("text-[#f7f7f7]", "text-[#919191]")}`} {...rest}>{children}</button>;
+  return <button type="button" aria-label={label} title={label} className={`grid size-8 place-items-center ${toolbarButtonClass.replace("text-ink", "text-[#919191]")}`} {...rest}>{children}</button>;
 }

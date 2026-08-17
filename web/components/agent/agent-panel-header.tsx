@@ -18,9 +18,9 @@ export function AgentPanelHeader({ onNewSession, onUndo, canUndo, sessions, sele
   onSelectSession?: (sessionId: string) => void;
   onClose?: () => void;
 }) {
-  const iconBtn = "grid size-7 place-items-center rounded-md text-[#858a93] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40";
+  const iconBtn = "grid size-11 place-items-center rounded-md text-[#858a93] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 sm:size-7";
   return (
-    <div className="flex h-[52px] shrink-0 items-center justify-between border-b border-[#2a2c30] bg-[#212121] px-4 py-2.5">
+    <div className="flex min-h-[52px] shrink-0 items-center justify-between border-b border-line-soft bg-surface-input px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
         <span className="grid size-7 shrink-0 place-items-center rounded-md bg-[#e9e9ea] text-[#18191b]"><Sparkles className="size-3.5" /></span>
         <span className="truncate text-xs font-black text-[#f1f1f2]">新对话</span>
@@ -37,7 +37,7 @@ export function AgentPanelHeader({ onNewSession, onUndo, canUndo, sessions, sele
                   key={session.id}
                   type="button"
                   aria-current={session.id === selectedSessionId ? "true" : undefined}
-                  className={`flex w-full flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-[#292c31] ${session.id === selectedSessionId ? "bg-[#292c31]" : ""}`}
+                  className={`flex w-full min-h-11 flex-col gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-[#292c31] sm:min-h-0 ${session.id === selectedSessionId ? "bg-[#292c31]" : ""}`}
                   onClick={() => onSelectSession(session.id)}
                 >
                   <span className="flex items-center gap-1.5 truncate text-xs font-bold text-[#d9dadd]">
@@ -51,10 +51,10 @@ export function AgentPanelHeader({ onNewSession, onUndo, canUndo, sessions, sele
           </DropdownMenu>
         ) : null}
         {onNewSession ? (
-          <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-[#858a93] hover:text-white" onClick={onNewSession} aria-label="新建对话" title="新建对话"><SquarePen /></Button>
+          <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-[#858a93] hover:text-white sm:size-7" onClick={onNewSession} aria-label="新建对话" title="新建对话"><SquarePen /></Button>
         ) : null}
-        <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-[#858a93] hover:text-white disabled:opacity-40" onClick={onUndo} disabled={!canUndo} aria-label="撤销" title="撤销"><RotateCcw /></Button>
-        {onClose ? <Button type="button" variant="ghost" size="icon-sm" className="size-7 text-[#858a93] hover:text-white" onClick={onClose} aria-label="关闭 Agent 面板" title="关闭 Agent 面板"><X /></Button> : null}
+        <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-[#858a93] hover:text-white disabled:opacity-40 sm:size-7" onClick={onUndo} disabled={!canUndo} aria-label="撤销" title="撤销"><RotateCcw /></Button>
+        {onClose ? <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-[#858a93] hover:text-white sm:size-7" onClick={onClose} aria-label="关闭 Agent 面板" title="关闭 Agent 面板"><X /></Button> : null}
       </div>
     </div>
   );

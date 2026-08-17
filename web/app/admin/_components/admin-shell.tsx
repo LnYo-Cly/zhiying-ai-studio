@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  FileCheck2,
   Gauge,
   LayoutDashboard,
   LoaderCircle,
@@ -64,6 +65,7 @@ const NAV_GROUPS = [
       { href: "/admin/plans", label: "订阅套餐", icon: CreditCard },
       { href: "/admin/recharge", label: "充值/订单", icon: Wallet },
       { href: "/admin/announcements", label: "公告", icon: Megaphone },
+      { href: "/admin/publications", label: "发布审核", icon: FileCheck2 },
     ],
   },
   {
@@ -149,7 +151,7 @@ function NavList({
       {NAV_GROUPS.map((group) => (
         <div key={group.label} className="space-y-1">
           {!collapsed ? (
-            <div className="px-3 pb-0.5 pt-1 text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/70">
+            <div className="px-3 pb-0.5 pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground/70">
               {group.label}
             </div>
           ) : null}

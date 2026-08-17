@@ -84,7 +84,7 @@ export function AgentPanel({
 
   const composerStatus = liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming") ? "streaming" : undefined;
 
-  return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]">
+  return <div className="dark flex size-full min-h-0 flex-col bg-surface-panel text-[#f1f1f2]">
     <AgentPanelHeader onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onClose={onClose} />
     <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} onRetryLast={onRetryLast} />
     <AgentPanelComposer

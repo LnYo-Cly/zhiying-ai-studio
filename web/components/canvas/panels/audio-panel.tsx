@@ -12,7 +12,7 @@ export interface AudioPanelProps {
 const VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"] as const;
 
 const inputClass =
-  "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 
 export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
   const audioContent =
@@ -76,7 +76,7 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
 
       {/* text input */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold text-[#9ca0a8]">合成文本</label>
+        <label className="text-[11px] font-semibold text-ink-muted">合成文本</label>
         <textarea
           className={`${inputClass} min-h-[96px] resize-y px-2.5 py-2`}
           placeholder="输入需要合成语音的文本…"
@@ -88,7 +88,7 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
       {/* voice + speed */}
       <div className="flex gap-2">
         <div className="flex flex-1 flex-col gap-1.5">
-          <label className="text-[11px] font-semibold text-[#9ca0a8]">音色</label>
+          <label className="text-[11px] font-semibold text-ink-muted">音色</label>
           <select
             className={`${inputClass} px-2.5 py-1.5`}
             value={voice}
@@ -102,7 +102,7 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
           </select>
         </div>
         <div className="flex flex-1 flex-col gap-1.5">
-          <label className="text-[11px] font-semibold text-[#9ca0a8]">
+          <label className="text-[11px] font-semibold text-ink-muted">
             语速 · {speed.toFixed(1)}x
           </label>
           <input

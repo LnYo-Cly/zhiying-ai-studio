@@ -65,7 +65,7 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
           <button
             key={skill.id}
             type="button"
-            className="flex h-[63px] flex-col justify-center gap-1 rounded-2xl border border-[#363636] bg-[#212121] px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-[#25272b] active:scale-[0.96]"
+            className="flex h-[63px] flex-col justify-center gap-1 rounded-2xl border border-line-strong bg-surface-input px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-[#25272b] active:scale-[0.96]"
             onClick={() => onUse(skill)}
             aria-label={`使用 Skill ${skill.name}`}
           >
@@ -76,7 +76,7 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
               <span className="truncate text-xs font-bold text-[#f1f1f2]">{skill.name}</span>
             </span>
             {/* ponytail: LibTV 174×63 卡只放得下单行描述；更长文案由数据侧收敛 */}
-            <span className="line-clamp-2 text-[11px] leading-4 text-[#8f95a0]">{skill.description ?? "点击直接使用该 Skill"}</span>
+            <span className="line-clamp-2 text-[11px] leading-4 text-ink-floor">{skill.description ?? "点击直接使用该 Skill"}</span>
           </button>
         ))}
       </div>

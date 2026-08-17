@@ -47,7 +47,7 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
   return (
     <div
       ref={ref}
-      className="fixed z-50 min-w-[160px] rounded-lg border border-[#2a2c30] bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-xl"
+      className="fixed z-50 min-w-[160px] rounded-lg border border-line-soft bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-xl"
       style={{ left, top }}
     >
       {items.map((item) =>

@@ -52,7 +52,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
 
   if (!projectId) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#101112] px-5 text-[#f2f2f3]">
+      <main className="grid min-h-screen place-items-center bg-[#101112] px-5 text-ink-bright">
         <div className="flex max-w-sm flex-col items-center gap-3 text-center">
           {projectCreationError ? (
             <>

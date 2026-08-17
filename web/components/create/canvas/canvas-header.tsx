@@ -72,7 +72,7 @@ export function CanvasHeader({
     // Chromeless 浮顶（无边框幽灵控件）：底座 pointer-events-none 手势穿透，
     // 控件本体无框无底、hover 才给反馈，直接浮在画布上（Figma / infinite-canvas 一派）。
     <header className="dark pointer-events-none absolute inset-x-3 top-3 z-[80] flex items-center justify-between gap-3">
-      <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 text-[#f2f2f3] sm:gap-2">
+      <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 text-ink-bright sm:gap-2">
         <StudioBrand compact />
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-white/[0.06]">
           <EditableProjectTitle value={projectTitle} onCommit={onProjectTitleChange} />
@@ -97,7 +97,7 @@ export function CanvasHeader({
         </div>
       </div>
 
-      <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-[#f2f2f3] sm:gap-1">
+      <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
         <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>

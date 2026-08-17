@@ -13,7 +13,7 @@ function StepValue({ label, value }: { label: string; value: unknown }) {
   if (value === null || value === undefined || value === "") return null;
   return (
     <div className="mt-1">
-      <span className="text-[10px] font-bold text-muted-foreground">{label}</span>
+      <span className="text-[11px] font-bold text-muted-foreground">{label}</span>
       <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 font-mono text-[11px]">
         {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
       </pre>
@@ -30,8 +30,8 @@ function StepCard({ step }: { step: AgentTraceReplayStep }) {
           {step.seq ?? "·"}
         </span>
         <span className="truncate text-xs font-medium">{step.name ?? step.nodeType ?? "步骤"}</span>
-        {step.nodeType ? <Badge variant="outline" className="h-4 px-1 text-[9px]">{step.nodeType}</Badge> : null}
-        {failed ? <Badge variant="destructive" className="h-4 px-1 text-[9px]">失败</Badge> : null}
+        {step.nodeType ? <Badge variant="outline" className="h-4 px-1 text-[10px]">{step.nodeType}</Badge> : null}
+        {failed ? <Badge variant="destructive" className="h-4 px-1 text-[10px]">失败</Badge> : null}
       </div>
       <StepValue label="model input" value={step.modelInput} />
       <StepValue label="model output" value={step.modelOutput} />

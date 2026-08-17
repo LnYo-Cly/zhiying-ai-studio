@@ -122,7 +122,7 @@ export function WorkflowNodeCard({
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-[0_6px_20px_rgba(0,0,0,0.28)] hover:border-[#4a4d54]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-[#171717]" : ""}`}
+        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-[0_6px_20px_rgba(0,0,0,0.28)] hover:border-[#4a4d54]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
         role="button"
         tabIndex={0}
@@ -172,7 +172,7 @@ export function WorkflowNodeCard({
 
         {/* Error overlay */}
         {isError && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#111214]/70 p-3">
+          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-deep/70 p-3">
             <TriangleAlert className="size-5 text-[#f87171]" aria-hidden="true" />
             <span className="text-[11px] text-[#f87171]">生成失败</span>
             <button type="button" className="rounded-md border border-[#7f1d1d] px-2.5 py-1 text-[11px] text-[#fca5a5] hover:bg-[#3d1d1d]" onClick={(e) => e.stopPropagation()}>重试</button>
@@ -181,7 +181,7 @@ export function WorkflowNodeCard({
 
         {/* Director button */}
         {onOpenDirector && (
-          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-[#2a2c30]/80 text-[#9ca0a8] hover:bg-[#3a3d44] hover:text-white" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
+          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-[#2a2c30]/80 text-ink-muted hover:bg-[#3a3d44] hover:text-white" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
             <Box className="size-3.5" />
           </button>
         )}

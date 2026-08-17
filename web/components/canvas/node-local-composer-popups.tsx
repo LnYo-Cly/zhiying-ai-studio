@@ -16,7 +16,7 @@ export const optionButtonClass = (active: boolean) =>
   `rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition ${
     active
       ? "border-[#f1f1f2] bg-[#f1f1f2] text-[#17181a]"
-      : "border-[#2a2c30] bg-[#2a2c30] text-[#d9dadd] hover:bg-[#35383e]"
+      : "border-line-soft bg-[#2a2c30] text-[#d9dadd] hover:bg-[#35383e]"
   }`;
 
 export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: {
@@ -43,9 +43,9 @@ export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: 
   }, [onClose]);
 
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 min-w-[200px] overflow-hidden rounded-xl border border-[#2a2c30] bg-[#18191b] shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
+    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
       {models.filter((model) => model.enabled).map((model) => (
-        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[12px] transition hover:bg-[#2a2c30] ${currentModel === model.id ? "text-white" : "text-[#9ca0a8]"}`} onClick={() => { onSelect(model.id); onClose(); }}>
+        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[12px] transition hover:bg-[#2a2c30] ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => { onSelect(model.id); onClose(); }}>
           <Sparkles className="size-3.5 shrink-0 text-[#6b7079]" />
           <span className="flex-1 truncate">{model.displayName}</span>
           {typeof model.metadata?.estimatedSeconds === "number" ? <span className="shrink-0 text-[10px] text-[#5f646d]">{model.metadata.estimatedSeconds}s</span> : null}
@@ -69,12 +69,12 @@ export function ImageSettingsPopup({ settings, onChange, onClose }: {
     return () => window.removeEventListener("mousedown", handleMouseDown);
   }, [onClose]);
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border border-[#2a2c30] bg-[#18191b] p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">分辨率</p>
+    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">分辨率</p>
       <div className="mb-3 flex gap-1.5">{(["1k", "2k", "4k"] as const).map((resolution) => <button key={resolution} type="button" className={optionButtonClass(settings.resolution === resolution)} onClick={() => onChange({ ...settings, resolution })}>{resolution.toUpperCase()}</button>)}</div>
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">比例</p>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">比例</p>
       <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <button key={ratio} type="button" className={optionButtonClass(settings.ratio === ratio)} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">生成数量</p>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">生成数量</p>
       <div className="flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
     </div>
   );
@@ -94,16 +94,16 @@ export function VideoSettingsPopup({ settings, onChange, onClose }: {
     return () => window.removeEventListener("mousedown", handleMouseDown);
   }, [onClose]);
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-xl border border-[#2a2c30] bg-[#18191b] p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">比例</p>
+    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">比例</p>
       <div className="mb-3 flex flex-wrap gap-1.5">{VIDEO_RATIOS.map((ratio) => <button key={ratio} type="button" className={optionButtonClass(settings.ratio === ratio)} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">清晰度</p>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">清晰度</p>
       <div className="mb-3 flex gap-1.5">{VIDEO_QUALITIES.map((quality) => <button key={quality} type="button" className={optionButtonClass(settings.quality === quality)} onClick={() => onChange({ ...settings, quality })}>{quality.toUpperCase()}</button>)}</div>
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">视频时长</p>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">视频时长</p>
       <div className="mb-3 flex items-center gap-3"><input type="range" min={1} max={10} step={1} value={settings.durationSeconds} onChange={(event) => onChange({ ...settings, durationSeconds: Number(event.target.value) })} className="flex-1 accent-sky-400" /><span className="w-7 text-right text-[11px] text-[#d9dadd]">{settings.durationSeconds}s</span></div>
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">生成音频</p>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">生成音频</p>
       <div className="mb-3 flex gap-1.5"><button type="button" className={optionButtonClass(settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: true })}>开启</button><button type="button" className={optionButtonClass(!settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: false })}>关闭</button></div>
-      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-[#5f646d]">生成数量</p>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">生成数量</p>
       <div className="flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}个</button>)}</div>
     </div>
   );

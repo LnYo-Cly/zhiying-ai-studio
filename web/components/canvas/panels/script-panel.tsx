@@ -18,8 +18,8 @@ const SHOT_TYPES = ["特写", "近景", "中景", "全景", "远景"] as const;
 const CAMERA_MOVES = ["推", "拉", "摇", "移", "跟", "固定"] as const;
 
 const fieldCls =
-  "bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none px-2 py-1 w-full";
-const labelCls = "text-[10px] font-semibold text-[#9ca0a8]";
+  "bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none px-2 py-1 w-full";
+const labelCls = "text-[11px] font-semibold text-ink-muted";
 
 /**
  * Script node panel: structured shot editor + AI generation button.
@@ -132,7 +132,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
         <span className={labelCls}>分镜列表（{shots.length}）</span>
         <button
           type="button"
-          className="border border-[#35383e] text-[#858a93] rounded-md px-3 py-1.5 text-xs hover:bg-[#2a2c30]"
+          className="border border-line text-[#858a93] rounded-md px-3 py-1.5 text-xs hover:bg-[#2a2c30]"
           onClick={addShot}
         >
           + 添加镜头
@@ -149,7 +149,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
           {shots.map((shot, i) => (
             <div
               key={i}
-              className="rounded-md border border-[#2a2c30] border-b bg-[#1d2024] p-2"
+              className="rounded-md border border-line-soft border-b bg-[#1d2024] p-2"
             >
               {/* row 1: number + delete */}
               <div className="mb-2 flex items-center justify-between">

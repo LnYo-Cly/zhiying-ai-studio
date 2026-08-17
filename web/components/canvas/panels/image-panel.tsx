@@ -29,7 +29,7 @@ const TOOLBAR_ACTIONS: ReadonlyArray<{ key: ToolbarKey; label: string; busyLabel
 ];
 
 const inputClass =
-  "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 
 export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelProps) {
   const imageContent =
@@ -201,7 +201,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
               <button
                 key={action.key}
                 type="button"
-                className="rounded-md border border-[#35383e] px-2.5 py-1 text-[11px] text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() => handleToolbarAction(action.key)}
                 disabled={busy || anyBusy || loading}
               >
@@ -214,7 +214,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
 
       {/* prompt */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[11px] font-semibold text-[#9ca0a8]">提示词</label>
+        <label className="text-[11px] font-semibold text-ink-muted">提示词</label>
         <MentionInput
           value={prompt}
           onChange={(text, newRefs) => { setPrompt(text); setRefs(newRefs); }}
@@ -227,7 +227,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
       {/* model + size */}
       <div className="flex gap-2">
         <div className="flex flex-1 flex-col gap-1.5">
-          <label className="text-[11px] font-semibold text-[#9ca0a8]">模型</label>
+          <label className="text-[11px] font-semibold text-ink-muted">模型</label>
           <select
             className={`${inputClass} px-2.5 py-1.5`}
             value={model}
@@ -241,7 +241,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
           </select>
         </div>
         <div className="flex flex-1 flex-col gap-1.5">
-          <label className="text-[11px] font-semibold text-[#9ca0a8]">尺寸</label>
+          <label className="text-[11px] font-semibold text-ink-muted">尺寸</label>
           <select
             className={`${inputClass} px-2.5 py-1.5`}
             value={size}
@@ -274,7 +274,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
         </button>
         <button
           type="button"
-          className="rounded-md border border-[#35383e] px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+          className="rounded-md border border-line px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
           onClick={handleUploadClick}
           disabled={loading}
         >

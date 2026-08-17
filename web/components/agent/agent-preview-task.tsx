@@ -19,12 +19,12 @@ export function AgentPreviewTask({ preview, onApply, onCancel }: { preview: Agen
       </div>
       <TaskContent className="mt-2">
         {preview.operations.map((operation) => (
-          <TaskItem key={operation.id} className="rounded-md border border-[#303237] bg-[#18191b] p-2.5">
+          <TaskItem key={operation.id} className="rounded-md border border-[#303237] bg-surface-panel p-2.5">
             <div className="flex items-center justify-between gap-2">
               <span className="truncate text-xs font-bold text-[#e0e1e4]">{operation.title}</span>
               {operation.confirmRequired ? <Badge variant="outline" className="shrink-0 text-[10px]">需确认</Badge> : null}
             </div>
-            <div className="mt-1 text-[11px] leading-5 text-[#9ca0a8]">{operation.summary}</div>
+            <div className="mt-1 text-[11px] leading-5 text-ink-muted">{operation.summary}</div>
           </TaskItem>
         ))}
         <div className="mt-3 flex gap-2">

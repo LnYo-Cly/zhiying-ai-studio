@@ -307,7 +307,7 @@ function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNod
 }
 
 function StoryFrame({ label, tone, wide = false }: { label: string; tone: string; wide?: boolean }) {
-  return <div className={`${wide ? "col-span-2" : ""} relative h-20 overflow-hidden rounded-[12px] border border-white/10 ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[10px] font-black uppercase tracking-[0.16em] text-white/80"><span>{label}</span><span>01</span></div></div>;
+  return <div className={`${wide ? "col-span-2" : ""} relative h-20 overflow-hidden rounded-[12px] border border-white/10 ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[11px] font-black uppercase tracking-[0.16em] text-white/80"><span>{label}</span><span>01</span></div></div>;
 }
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {

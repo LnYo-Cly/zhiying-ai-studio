@@ -125,7 +125,7 @@ function AskUserQuestionnaire({ askUser, onAnswer }: { askUser: AskUserPending; 
   };
   return (
     <div ref={cardRef} className="w-full"><Message from="assistant"><MessageContent className="w-full">
-      <Questionnaire items={items} onSubmit={handleSubmit} className="gap-3 rounded-xl border border-[#363636] bg-[#212121] p-3">
+      <Questionnaire items={items} onSubmit={handleSubmit} className="gap-3 rounded-xl border border-line-strong bg-surface-input p-3">
         {questions.length > 1 ? <QuestionnaireProgress className="text-[11px]" /> : null}
         {questions.map((question, index) => {
           const name = items[index].name;

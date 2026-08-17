@@ -79,7 +79,7 @@ export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: bool
   };
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) onClose(); }}>
-      <DialogContent showCloseButton={false} className="gap-0 overflow-hidden rounded-3xl border border-white/10 bg-[#171717] p-0 text-white shadow-[0_24px_80px_rgba(0,0,0,.6)] sm:max-w-md">
+      <DialogContent showCloseButton={false} className="gap-0 overflow-hidden rounded-3xl border border-white/10 bg-surface-app p-0 text-white shadow-[0_24px_80px_rgba(0,0,0,.6)] sm:max-w-md">
         <div className="p-5 sm:p-8">
           <div className="flex items-start justify-between gap-4">
             <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-white/40">账户</p><h2 className="mt-2 text-xl font-semibold">登录或注册以继续</h2></div>

@@ -107,7 +107,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
       @keyframes drawer-slide-down { from { transform: translateY(0); opacity: 1; } to { transform: translateY(100%); opacity: 0.6; } }
     `}</style>
     <div
-      className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-[#2a2c30] bg-[#1a1b1e] shadow-[0_-8px_30px_rgba(0,0,0,0.35)] max-md:inset-0 max-md:rounded-none"
+      className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-line-soft bg-[#1a1b1e] shadow-[0_-8px_30px_rgba(0,0,0,0.35)] max-md:inset-0 max-md:rounded-none"
       style={{ height, animation: closing ? "drawer-slide-down 0.25s ease-in forwards" : "drawer-slide-up 0.25s ease-out" }}
     >
       {/* resize handle */}
@@ -121,7 +121,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
       {/* header: node title + close */}
       <div className="flex shrink-0 items-center justify-between px-4 py-2">
         <div className="flex items-center gap-2">
-          <span className="rounded bg-[#25262a] px-1.5 py-0.5 text-[10px] font-bold text-[#9ca0a8]">
+          <span className="rounded bg-[#25262a] px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
             {NODE_KIND_LABELS[node.kind] || node.kind}
           </span>
           <h3 className="truncate text-sm font-bold text-[#e4e5e7]">{node.title}</h3>
@@ -138,7 +138,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 
       {/* input REF bar */}
       {upstream.length > 0 ? (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[#2a2c30] bg-[#1d2024] px-4 py-1.5">
+        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line-soft bg-[#1d2024] px-4 py-1.5">
           <span className="shrink-0 text-[10px] font-bold text-[#6b7079]">
             输入节点{upstreamReadyCount > 0 ? ` · ${upstreamReadyCount}/${upstreamContent.length} 已就绪` : ""}
           </span>
@@ -146,7 +146,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
             <button
               key={up.id}
               type="button"
-              className="flex shrink-0 items-center gap-1 rounded bg-[#25262a] px-2 py-0.5 text-[10px] font-semibold text-[#9ca0a8] transition hover:bg-[#303237] hover:text-white"
+              className="flex shrink-0 items-center gap-1 rounded bg-[#25262a] px-2 py-0.5 text-[11px] font-semibold text-ink-muted transition hover:bg-[#303237] hover:text-white"
               onClick={() => onLocateNode(up.id)}
             >
               {NODE_KIND_LABELS[up.kind] || up.kind} · {up.title}
@@ -211,7 +211,7 @@ function renderPanel(
     default:
       return (
         <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center">
-          <div className="text-sm font-bold text-[#9ca0a8]">此节点类型暂不支持</div>
+          <div className="text-sm font-bold text-ink-muted">此节点类型暂不支持</div>
         </div>
       );
   }

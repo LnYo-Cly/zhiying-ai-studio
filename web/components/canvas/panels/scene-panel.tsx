@@ -16,7 +16,7 @@ const LIGHTING_OPTIONS = ["冷色", "暖色", "自然光", "霓虹"] as const;
 const TIME_OF_DAY_OPTIONS = ["清晨", "白天", "黄昏", "夜晚"] as const;
 
 const inputClass =
-  "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 
 const EMPTY_PROFILE: SceneProfile = {
   location: "",
@@ -99,7 +99,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
     <div className="flex flex-col gap-3 p-4">
       {/* location */}
       <div className="flex flex-col gap-1">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">地点</label>
+        <label className="text-[11px] font-semibold text-ink-muted">地点</label>
         <input
           type="text"
           className={`${inputClass} px-2.5 py-2`}
@@ -112,7 +112,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
       {/* lighting + time of day */}
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1">
-          <label className="text-[10px] font-semibold text-[#9ca0a8]">光照</label>
+          <label className="text-[11px] font-semibold text-ink-muted">光照</label>
           <select
             className={`${inputClass} px-2.5 py-1.5`}
             value={profile.lighting}
@@ -129,7 +129,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
         </div>
 
         <div className="flex flex-col gap-1">
-          <label className="text-[10px] font-semibold text-[#9ca0a8]">时段</label>
+          <label className="text-[11px] font-semibold text-ink-muted">时段</label>
           <select
             className={`${inputClass} px-2.5 py-1.5`}
             value={profile.timeOfDay}
@@ -151,7 +151,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
 
       {/* mood */}
       <div className="flex flex-col gap-1">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">氛围描述</label>
+        <label className="text-[11px] font-semibold text-ink-muted">氛围描述</label>
         <textarea
           className={`${inputClass} min-h-[64px] resize-y px-2.5 py-2`}
           placeholder="描述场景的氛围与情绪…"
@@ -162,7 +162,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
 
       {/* reference images */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">参考图</label>
+        <label className="text-[11px] font-semibold text-ink-muted">参考图</label>
         {profile.referenceImages.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {profile.referenceImages.map((img, i) => (
@@ -189,7 +189,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
         ) : null}
         <button
           type="button"
-          className="self-start rounded-md border border-[#35383e] px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+          className="self-start rounded-md border border-line px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
           onClick={handleUploadClick}
         >
           上传参考图
@@ -205,7 +205,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
 
       {/* footer */}
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold text-[#6b7079]">
+        <span className="text-[11px] font-semibold text-[#6b7079]">
           {saved ? "已自动保存" : "编辑中…"}
         </span>
         <button

@@ -58,7 +58,7 @@ export function AgentPanelComposer({
   return (
     <div className="relative shrink-0 p-2" onDragOver={(event) => event.preventDefault()}>
       <PromptInput
-        className="rounded-[16px] border-[#525252] bg-[#212121] dark:border-[#525252] dark:bg-[#212121] has-disabled:bg-[#212121] dark:has-disabled:bg-[#212121]"
+        className="rounded-[16px] border-[#525252] bg-surface-input dark:border-[#525252] dark:bg-surface-input has-disabled:bg-surface-input dark:has-disabled:bg-surface-input"
         onSubmit={() => onSubmit()}
         onDrop={onDrop}
       >
@@ -80,7 +80,7 @@ export function AgentPanelComposer({
             ref={inputRef}
             value={draft}
             placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
-            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none placeholder:text-[#8a8a8a] dark:bg-transparent"
+            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a] dark:bg-transparent"
             aria-label="Agent 输入"
             role="combobox"
             aria-expanded={mentionSuggestions.length > 0}
@@ -94,7 +94,7 @@ export function AgentPanelComposer({
             }}
           />
           {mentionSuggestions.length > 0 ? (
-            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-[#1b1d20] shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-surface-popover shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
               {mentionSuggestions.map((item, index) => (
                 <button
                   key={item.id}
@@ -102,12 +102,12 @@ export function AgentPanelComposer({
                   role="option"
                   aria-selected={index === mentionIndex}
                   id={`mention-option-${index}`}
-                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-[#292c31] text-[#f7f7f7]" : "text-[#d9dadd] hover:bg-[#292c31]"}`}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-[#292c31] text-ink" : "text-[#d9dadd] hover:bg-[#292c31]"}`}
                   onMouseEnter={() => onMentionIndexChange?.(index)}
                   onClick={() => onMention(item)}
                 >
                   <span className="truncate">@{item.label}</span>
-                  <span className="shrink-0 text-[10px] text-[#8f95a0]">{item.kind}</span>
+                  <span className="shrink-0 text-[10px] text-ink-floor">{item.kind}</span>
                 </button>
               ))}
             </div>
@@ -116,7 +116,7 @@ export function AgentPanelComposer({
         <PromptInputFooter className="px-2 pb-1.5 pt-1">
           {showContext ? (
             <Context usedTokens={usedTokens!} maxTokens={maxTokens!} modelId={currentModel}>
-              <ContextTrigger size="icon-sm" variant="ghost" className="size-6" aria-label="上下文用量" title="上下文用量" />
+              <ContextTrigger size="icon-sm" variant="ghost" className="size-11 sm:size-6" aria-label="上下文用量" title="上下文用量" />
               <ContextContent>
                 <ContextContentHeader />
                 <ContextContentBody />
@@ -126,7 +126,7 @@ export function AgentPanelComposer({
           ) : null}
           {models && models.length > 0 && onSwitchModel ? (
             <ModelSelector>
-              <ModelSelectorTrigger render={<PromptInputButton type="button" tooltip="选择模型" aria-label="选择模型" />}>
+              <ModelSelectorTrigger render={<PromptInputButton type="button" className="size-11 sm:size-8" tooltip="选择模型" aria-label="选择模型" />}>
                 <ChevronDown className="size-4" />
               </ModelSelectorTrigger>
               <ModelSelectorContent title="切换模型">
@@ -145,10 +145,10 @@ export function AgentPanelComposer({
               </ModelSelectorContent>
             </ModelSelector>
           ) : null}
-          {attachableNode ? <PromptInputButton type="button" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment}><Magnet className="size-4" /></PromptInputButton> : null}
-          <PromptInputButton type="button" tooltip="重新发送上一条" onClick={onRetry} disabled={!lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
+          {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment}><Magnet className="size-4" /></PromptInputButton> : null}
+          <PromptInputButton type="button" className="size-11 sm:size-8" tooltip="重新发送上一条" onClick={onRetry} disabled={!lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
           <div className="min-w-0 flex-1" />
-          <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-7 rounded-full bg-[#f2f2f3] text-[#17181a] hover:bg-white disabled:opacity-40" aria-label={status === "streaming" ? "生成中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : "发送给 Agent"} />
+          <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-11 rounded-full bg-[#f2f2f3] text-[#17181a] hover:bg-white disabled:opacity-40 sm:size-7" aria-label={status === "streaming" ? "生成中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : "发送给 Agent"} />
         </PromptInputFooter>
       </PromptInput>
     </div>

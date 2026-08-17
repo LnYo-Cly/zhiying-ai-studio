@@ -51,6 +51,26 @@ public class PortalRepositoryAdapter implements PortalRepository {
     }
 
     @Override
+    public List<PortalPublication> listForAdmin(String status, int limit) {
+        return dao.listForAdmin(status, limit).stream()
+                .map(PortalRepositoryAdapter::mapPublication).toList();
+    }
+
+    @Override
+    public PortalPublication findPublicationById(String id) {
+        return Optional.ofNullable(dao.findPublicationById(id))
+                .map(PortalRepositoryAdapter::mapPublication).orElse(null);
+    }
+
+    @Override
+    public int updatePublicationReview(String id, String expectedStatus, String nextStatus, String workId,
+                                       String rejectionCode, String rejectionMessage,
+                                       Instant publishedAt, Instant updatedAt) {
+        return dao.updatePublicationReview(id, expectedStatus, nextStatus, workId,
+                rejectionCode, rejectionMessage, publishedAt, updatedAt);
+    }
+
+    @Override
     public boolean isPublicAsset(String assetId) {
         return assetId != null && !assetId.isBlank() && dao.isPublicAsset(assetId);
     }
