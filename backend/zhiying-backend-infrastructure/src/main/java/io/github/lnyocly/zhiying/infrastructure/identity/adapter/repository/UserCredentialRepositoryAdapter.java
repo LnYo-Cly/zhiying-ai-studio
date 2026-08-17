@@ -11,4 +11,5 @@ public class UserCredentialRepositoryAdapter implements UserCredentialRepository
     public UserCredentialRepositoryAdapter(IUserCredentialDao dao) { this.dao = dao; }
     public UserCredentialEntity findByUserId(String userId) { return dao.findByUserId(userId); }
     public int insert(UserCredentialEntity entity) { return dao.insert(entity); }
+    public int updatePasswordHash(String userId, String passwordHash, java.time.Instant updatedAt) { return dao.updatePasswordHash(userId, passwordHash, updatedAt); }
 }

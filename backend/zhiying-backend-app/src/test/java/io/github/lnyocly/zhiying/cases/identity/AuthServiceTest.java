@@ -45,9 +45,11 @@ class AuthServiceTest {
     private final InMemoryUsers users = new InMemoryUsers();
     private final InMemoryCredentials credentials = new InMemoryCredentials();
     private final InMemoryVerifications verifications = new InMemoryVerifications();
+    private final InMemoryPasswordResets resets = new InMemoryPasswordResets();
     private final FakeTokens tokens = new FakeTokens();
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
     private final FakeMailer mailer = new FakeMailer();
+    private final FakeResetMailer resetMailer = new FakeResetMailer();
     private final Map<String, Boolean> flags = new HashMap<>();
     private final List<AuditLogEntity> audits = new ArrayList<>();
     private AuthCaseImpl service;
@@ -66,6 +68,9 @@ class AuthServiceTest {
                 audit(),
                 null,
                 null,
+                1800,
+                resets,
+                resetMailer,
                 1800
         );
     }
@@ -188,6 +193,37 @@ class AuthServiceTest {
         assertEquals(verified.user().userId(), service.me().userId());
     }
 
+    @Test
+    void forgotPasswordSendsOnlyWhenEmailExistsAndNeverLeaksExistence() {
+        var unknown = service.forgotPassword("ghost@example.com");
+        assertEquals("ghost@example.com", unknown.email());
+        assertEquals(1800, unknown.expiresInSeconds());
+        assertEquals(null, resetMailer.lastToken);
+
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        var known = service.forgotPassword("CREATOR@example.com");
+        assertEquals("CREATOR@example.com", known.email());
+        assertNotNull(resetMailer.lastToken);
+        assertEquals("creator@example.com", resetMailer.lastTo.toLowerCase());
+    }
+
+    @Test
+    void resetPasswordUpdatesHashAndRejectsReuse() {
+        service.register(register("creator@example.com", "A"));
+        service.verifyEmail(mailer.lastToken);
+        service.forgotPassword("creator@example.com");
+        String token = resetMailer.lastToken;
+
+        assertTrue(service.resetPassword(token, "brand-new-password-ok").ok());
+        service.login(new LoginRequestDTO("creator@example.com", "brand-new-password-ok"));
+
+        ApiProblem reuse = assertThrows(ApiProblem.class,
+                () -> service.resetPassword(token, "another-password-xx"));
+        assertEquals(HttpStatus.UNAUTHORIZED, reuse.status());
+        assertEquals("auth_password_reset_invalid", reuse.code());
+    }
+
     private PasswordHasher passwordHasher() {
         BCryptPasswordEncoder delegate = new BCryptPasswordEncoder();
         return new PasswordHasher() {
@@ -295,6 +331,44 @@ class AuthServiceTest {
             byUserId.put(credential.getUserId(), credential);
             return 1;
         }
+
+        @Override
+        public int updatePasswordHash(String userId, String passwordHash, Instant updatedAt) {
+            UserCredentialEntity existing = byUserId.get(userId);
+            if (existing == null) {
+                return 0;
+            }
+            byUserId.put(userId, new UserCredentialEntity(userId, passwordHash, updatedAt));
+            return 1;
+        }
+    }
+
+    private static class InMemoryPasswordResets implements io.github.lnyocly.zhiying.domain.identity.adapter.repository.PasswordResetTokenRepository {
+        private final Map<String, io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity> byHash = new HashMap<>();
+
+        @Override
+        public io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity findValid(String tokenHash, Instant now) {
+            var token = byHash.get(tokenHash);
+            if (token == null || token.getUsedAt() != null || !token.getExpiresAt().isAfter(now)) {
+                return null;
+            }
+            return token;
+        }
+
+        @Override
+        public int insert(io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity token) {
+            byHash.put(token.getTokenHash(), token);
+            return 1;
+        }
+
+        @Override
+        public int markUsed(String id, Instant usedAt) {
+            byHash.values().stream()
+                    .filter(token -> token.getId().equals(id))
+                    .findFirst()
+                    .ifPresent(token -> token.setUsedAt(usedAt));
+            return 1;
+        }
     }
 
     private static class InMemoryVerifications implements EmailVerificationRepository {
@@ -368,6 +442,17 @@ class AuthServiceTest {
         public void send(String to, String displayName, String token, long expiresInSeconds) {
             lastTo = to;
             lastDisplayName = displayName;
+            lastToken = token;
+        }
+    }
+
+    private static class FakeResetMailer implements io.github.lnyocly.zhiying.domain.identity.adapter.port.PasswordResetMailPort {
+        private String lastTo;
+        private String lastToken;
+
+        @Override
+        public void send(String to, String displayName, String token, long expiresInSeconds) {
+            lastTo = to;
             lastToken = token;
         }
     }

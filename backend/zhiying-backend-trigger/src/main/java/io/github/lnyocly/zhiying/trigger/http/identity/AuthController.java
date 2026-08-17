@@ -55,6 +55,19 @@ public class AuthController {
         return authService.register(request);
     }
 
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO forgotPassword(
+            @Valid @RequestBody io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordRequestDTO request) {
+        return authService.forgotPassword(request.email());
+    }
+
+    @PostMapping("/reset-password")
+    public io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO resetPassword(
+            @Valid @RequestBody io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordRequestDTO request) {
+        return authService.resetPassword(request.token(), request.newPassword());
+    }
+
     @PostMapping("/verify-email")
     public AuthSessionResponseDTO verifyEmail(@Valid @RequestBody VerifyEmailRequestDTO request, HttpServletResponse response) {
         AuthSessionResponseDTO session = authService.verifyEmail(request.token());

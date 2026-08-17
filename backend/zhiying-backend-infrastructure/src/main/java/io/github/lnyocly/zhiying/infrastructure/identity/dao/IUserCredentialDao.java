@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface IUserCredentialDao {
@@ -22,4 +23,11 @@ public interface IUserCredentialDao {
             values (#{userId}, #{passwordHash}, #{passwordUpdatedAt})
             """)
     int insert(UserCredentialEntity credential);
+
+    @Update("""
+            update identity_user_credential
+            set password_hash = #{passwordHash}, password_updated_at = #{updatedAt}
+            where user_id = #{userId}
+            """)
+    int updatePasswordHash(@Param("userId") String userId, @Param("passwordHash") String passwordHash, @Param("updatedAt") java.time.Instant updatedAt);
 }
