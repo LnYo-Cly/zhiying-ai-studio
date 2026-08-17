@@ -199,6 +199,22 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return payloads.toSession(entity);
     }
 
+    @Override
+    @Transactional
+    public AgentSessionResponseDTO renameSession(String sessionId, String title) {
+        AgentSessionEntity entity = requireOwnedSession(sessionId);
+        String next = title == null ? "" : title.trim().replaceAll("\\s+", " ");
+        if (next.isEmpty()) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_TITLE", "title required", false);
+        }
+        if (next.length() > 64) next = next.substring(0, 64);
+        Instant now = Instant.now();
+        sessions.updateTitle(entity.getId(), entity.getUserId(), next, now);
+        entity.setTitle(next);
+        entity.setUpdatedAt(now);
+        return payloads.toSession(entity);
+    }
+
     public List<AgentMessageResponseDTO> listMessages(String sessionId) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
         return messages.listBySession(session.getId(), session.getUserId()).stream().map(payloads::toMessage).toList();

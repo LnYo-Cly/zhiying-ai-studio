@@ -49,13 +49,14 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     try { setAgentSessions(toSessionListItems(await studioAgentApi.listSessions(workspaceId))); } catch { /* offline */ }
   }
 
-  async function ensureStudioSession() {
+  async function ensureStudioSession(skillIds?: string[]) {
     if (studioSessionId) return studioSessionId;
     const session = await studioAgentApi.openSession({
       workspaceId: seedWorkflow.projectId || "local-canvas",
       projectId: seedWorkflow.projectId,
       modelId: currentModel,
       title: seedWorkflow.title || "画布会话",
+      selectedSkillIds: skillIds,
     });
     setStudioSessionId(session.id);
     void refreshSessions(seedWorkflow.projectId);
@@ -135,7 +136,11 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setPendingAskUser(state.pendingAskUser);
   }
 
-  async function handleAgentSubmit(text: string, attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>) {
+  async function handleAgentSubmit(
+    text: string,
+    attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>,
+    skillIds?: string[],
+  ) {
     if (agentBusy || liveRun || pendingAskUser) {
       setBanner(pendingAskUser ? "请先完成问卷再发送。" : "上一轮仍在进行，请等待完成或停止生成后再发送。");
       return;
@@ -144,10 +149,11 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setAgentBusy(true);
     setPendingAskUser(null);
     try {
-      const sessionId = await ensureStudioSession();
+      const sessionId = await ensureStudioSession(skillIds);
       const sent = await studioAgentApi.sendMessage(sessionId, {
         text,
         attachments,
+        selectedSkillIds: skillIds,
         workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId),
       });
       startRunStream(sent.run.id, sent.streamUrl);
@@ -158,6 +164,10 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now() + "_err", role: "assistant", text: "", error: { code: "agent_unavailable", message } }]);
       setBanner("后端 Agent 调用失败，可重试。");
     }
+  }
+
+  function handleUseSkill(skillId: string, name: string) {
+    void handleAgentSubmit(`使用技能「${name}」帮我开始创作`, undefined, skillId ? [skillId] : undefined);
   }
 
   function handleRetryLast() {
@@ -278,6 +288,20 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     }
   }
 
+  async function handleRenameSession(title: string) {
+    if (!studioSessionId) return;
+    const next = title.trim();
+    if (!next) return;
+    try {
+      const session = await studioAgentApi.renameSession(studioSessionId, next);
+      setAgentSessions((current) =>
+        current.map((item) => (item.id === session.id ? { ...item, title: session.title, updatedAt: session.updatedAt } : item)),
+      );
+    } catch (error) {
+      setBanner("重命名失败：" + (error instanceof Error ? error.message : "请重试"));
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
     const workspaceId = seedWorkflow.projectId || "local-canvas";
@@ -298,6 +322,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   return {
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit,
-    handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRetryLast, handleCancelRun,
+    handleUseSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession,
+    handleRenameSession, handleRetryLast, handleCancelRun,
   };
 }

@@ -23,6 +23,9 @@ public interface IStudioAgentCase {
 
     AgentSessionResponseDTO archiveSession(String sessionId);
 
+    /** Rename session title (owned session only). */
+    AgentSessionResponseDTO renameSession(String sessionId, String title);
+
     List<AgentMessageResponseDTO> listMessages(String sessionId);
 
     SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request);

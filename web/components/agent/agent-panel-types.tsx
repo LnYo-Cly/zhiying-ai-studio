@@ -31,12 +31,16 @@ export type AgentPanelProps = {
   busy?: boolean;
   canUndo: boolean;
   onSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
+  /** 空态 Skill 卡：带 selectedSkillIds 提交。 */
+  onUseSkill?: (skillId: string, name: string) => void;
   /** 当前画布选中节点（作为「引用选中节点」附件入口）；null 时隐藏入口。 */
   attachableNode?: { id: string; label: string } | null;
   /** 当前会话 id（历史列表选中态）。 */
   selectedSessionId?: string | null;
   /** 头部标题；缺省「新对话」。 */
   sessionTitle?: string | null;
+  /** 重命名当前会话标题。 */
+  onRenameSession?: (title: string) => void;
   /** 关闭面板（画布侧收起 Agent 面板）。 */
   onClose?: () => void;
   onApply: () => void;

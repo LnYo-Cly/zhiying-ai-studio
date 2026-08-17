@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
 import { AlertCircle, LoaderCircle, RefreshCw } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   cancelGenerationTask,
   listGenerationTasks,
@@ -22,11 +23,22 @@ const STATUS_VARIANT: Record<string, "outline" | "secondary" | "destructive" | "
   cancelled: "outline",
 };
 
+const STATUS_TABS = [
+  { value: "all", label: "全部" },
+  { value: "active", label: "进行中" },
+  { value: "succeeded", label: "成功" },
+  { value: "failed", label: "失败" },
+  { value: "cancelled", label: "已取消" },
+] as const;
+
+const ACTIVE = new Set(["queued", "submitted", "running"]);
+
 export default function AdminGenerationTasksPage() {
   const [rows, setRows] = useState<GenerationTaskRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [statusTab, setStatusTab] = useState<(typeof STATUS_TABS)[number]["value"]>("all");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -56,6 +68,12 @@ export default function AdminGenerationTasksPage() {
       setBusyId(null);
     }
   }
+
+  const filtered = useMemo(() => {
+    if (statusTab === "all") return rows;
+    if (statusTab === "active") return rows.filter((row) => ACTIVE.has(row.status));
+    return rows.filter((row) => row.status === statusTab);
+  }, [rows, statusTab]);
 
   const columns: ColumnDef<GenerationTaskRow>[] = [
     {
@@ -106,7 +124,7 @@ export default function AdminGenerationTasksPage() {
       id: "actions",
       header: "操作",
       cell: ({ row }) => {
-        const active = ["queued", "submitted", "running"].includes(row.original.status);
+        const active = ACTIVE.has(row.original.status);
         if (!active) return <span className="text-xs text-muted-foreground">—</span>;
         return (
           <Button
@@ -136,13 +154,30 @@ export default function AdminGenerationTasksPage() {
           刷新
         </Button>
       </div>
+      <Tabs value={statusTab} onValueChange={(value) => setStatusTab(value as typeof statusTab)}>
+        <TabsList className="h-8">
+          {STATUS_TABS.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value} className="text-xs">
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       {error ? (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
           <span>{error}</span>
         </div>
       ) : null}
-      <DataTable columns={columns} data={rows} loading={loading} emptyMessage="暂无生成任务。" pageSize={20} />
+      <DataTable
+        columns={columns}
+        data={filtered}
+        loading={loading}
+        showSearch
+        searchPlaceholder="按任务 ID / 项目 / 模型筛选…"
+        emptyMessage="暂无生成任务。"
+        pageSize={20}
+      />
     </div>
   );
 }

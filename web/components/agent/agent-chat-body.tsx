@@ -17,11 +17,11 @@ import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
 
-export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onApply, onCancel, onRetryLast, onCancelRun }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onApply: () => void; onCancel: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
+export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onRetryLast, onCancelRun }: {
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
-    {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} /> : null}
+    {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} onUseSkill={onUseSkill} /> : null}
     {messages.map((message, index) => {
       const isLast = index === messages.length - 1;
       return <MessageRow key={message.id} message={message} onRetry={isLast && message.error ? onRetryLast : undefined} />;
@@ -32,9 +32,12 @@ export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAs
   </ConversationContent><ConversationScrollButton /></Conversation>;
 }
 
-function EmptyState({ onSubmit }: { onSubmit: (text: string) => void }) {
+function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void }) {
   return <Empty className="py-6"><EmptyHeader><EmptyMedia variant="icon"><Sparkles /></EmptyMedia><EmptyTitle>我能帮你做什么？</EmptyTitle></EmptyHeader><EmptyContent className="max-w-md items-center">
-    <AgentSkillCards onUse={(skill) => onSubmit(`使用技能「${skill.name}」帮我开始创作`)} />
+    <AgentSkillCards onUse={(skill) => {
+      if (onUseSkill && skill.id) onUseSkill(skill.id, skill.name);
+      else onSubmit(`使用技能「${skill.name}」帮我开始创作`);
+    }} />
   </EmptyContent></Empty>;
 }
 
