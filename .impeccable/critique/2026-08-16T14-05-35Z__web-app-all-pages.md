@@ -2,7 +2,7 @@
 target: 全部前端页面(web/app)
 total_score: 27
 max_score: 40
-na_heuristics: 
+na_heuristics:
 p0_count: 1
 p1_count: 4
 timestamp: 2026-08-16T14-05-35Z
