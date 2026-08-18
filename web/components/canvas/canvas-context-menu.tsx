@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { LucideIcon } from "lucide-react";
 
 export interface ContextMenuItem {
@@ -21,9 +22,12 @@ export interface CanvasContextMenuProps {
   onClose: () => void;
 }
 
-/** Lightweight right-click context menu. Closes on outside click or Esc. */
+/** 右键菜单：portal 到 body，避免父级 transform 让 fixed 错位。 */
 export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasContextMenuProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
 
   useEffect(() => {
     const onDown = (e: MouseEvent) => {
@@ -38,17 +42,20 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
     };
   }, [onClose]);
 
-  // Clamp position so the menu doesn't overflow the viewport.
-  const maxX = typeof window !== "undefined" ? window.innerWidth - 200 : x;
-  const maxY = typeof window !== "undefined" ? window.innerHeight - items.length * 32 - 16 : y;
+  if (!mounted) return null;
+
+  const maxX = window.innerWidth - 200;
+  const maxY = window.innerHeight - items.length * 32 - 16;
   const left = Math.min(x, maxX);
   const top = Math.min(y, maxY);
 
-  return (
+  return createPortal(
     <div
       ref={ref}
-      className="fixed z-50 min-w-[160px] rounded-lg border border-line-soft bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-xl"
+      className="fixed z-[700] min-w-[160px] rounded-lg border border-line-soft bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-xl"
       style={{ left, top }}
+      data-canvas-context-menu
+      role="menu"
     >
       {items.map((item) =>
         item.separator ? (
@@ -57,6 +64,7 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
           <button
             key={item.id}
             type="button"
+            role="menuitem"
             disabled={item.disabled}
             className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition ${
               item.destructive
@@ -71,6 +79,7 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
           </button>
         ),
       )}
-    </div>
+    </div>,
+    document.body,
   );
 }
