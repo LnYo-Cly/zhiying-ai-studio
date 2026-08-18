@@ -1,6 +1,6 @@
 "use client";
 
-import { Pause, Play } from "lucide-react";
+import { Film, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 
@@ -41,19 +41,29 @@ export function GeneratingOverlay({ progress }: { progress: number | null }) {
 }
 
 export function ImageContentPreview({ srcs, generating, progress }: { srcs: string[]; generating: boolean; progress: number | null }) {
-  if (srcs.length === 1) {
+  const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const live = srcs.filter((src) => !failed[src]);
+  if (!live.length) {
+    return (
+      <div className="relative grid size-full place-items-center bg-[#191b1e] px-3 text-center" data-image-content-preview data-media-broken>
+        <p className="text-[12px] leading-5 text-[#777c85]">预览失效，请重新上传图片</p>
+        {generating ? <GeneratingOverlay progress={progress} /> : null}
+      </div>
+    );
+  }
+  if (live.length === 1) {
     return (
       <div className="relative size-full overflow-hidden bg-[#191b1e]" data-image-content-preview>
-        <img src={srcs[0]} alt="" className="size-full object-cover" draggable={false} />
+        <img src={live[0]} alt="" className="size-full object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [live[0]]: true }))} />
         {generating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
     );
   }
   return (
     <div className="relative grid size-full grid-cols-2 gap-0.5 overflow-hidden bg-[#191b1e] p-0.5" data-image-grid-preview>
-      {srcs.slice(0, 4).map((src, index) => (
+      {live.slice(0, 4).map((src, index) => (
         <div key={`${index}_${src.slice(0, 24)}`} className="relative min-h-0 min-w-0 overflow-hidden rounded-[4px] bg-[#111]">
-          <img src={src} alt="" className="size-full object-cover" draggable={false} />
+          <img src={src} alt="" className="size-full object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [src]: true }))} />
         </div>
       ))}
       {generating ? <GeneratingOverlay progress={progress} /> : null}
@@ -62,9 +72,32 @@ export function ImageContentPreview({ srcs, generating, progress }: { srcs: stri
 }
 
 export function VideoContentPreview({ src, poster, generating, progress }: { src: string; poster?: string; generating: boolean; progress: number | null }) {
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { setBroken(false); }, [src]);
+  if (broken) {
+    return (
+      <div className="relative grid size-full place-items-center bg-[#191b1e] px-3 text-center" data-video-content-preview data-media-broken>
+        <div className="space-y-1">
+          <Film className="mx-auto size-8 text-white/15" aria-hidden="true" />
+          <p className="text-[12px] leading-5 text-[#777c85]">预览失效，请重新上传视频</p>
+        </div>
+        {generating ? <GeneratingOverlay progress={progress} /> : null}
+      </div>
+    );
+  }
   return (
     <div className="relative size-full overflow-hidden bg-black" data-video-content-preview>
-      <video src={src} poster={poster} controls playsInline preload="metadata" className="size-full object-contain" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} />
+      <video
+        src={src}
+        poster={poster}
+        controls
+        playsInline
+        preload="metadata"
+        className="size-full object-contain"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => e.stopPropagation()}
+        onError={() => setBroken(true)}
+      />
       {generating ? <GeneratingOverlay progress={progress} /> : null}
     </div>
   );
@@ -84,6 +117,14 @@ function AudioPlayerPreview({ src }: { src: string }) {
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+    setPlaying(false);
+    setCurrent(0);
+    setDuration(0);
+  }, [src]);
 
   useEffect(() => {
     const el = audioRef.current;
@@ -91,15 +132,26 @@ function AudioPlayerPreview({ src }: { src: string }) {
     const onTime = () => setCurrent(el.currentTime || 0);
     const onMeta = () => setDuration(el.duration || 0);
     const onEnd = () => setPlaying(false);
+    const onErr = () => setBroken(true);
     el.addEventListener("timeupdate", onTime);
     el.addEventListener("loadedmetadata", onMeta);
     el.addEventListener("ended", onEnd);
+    el.addEventListener("error", onErr);
     return () => {
       el.removeEventListener("timeupdate", onTime);
       el.removeEventListener("loadedmetadata", onMeta);
       el.removeEventListener("ended", onEnd);
+      el.removeEventListener("error", onErr);
     };
   }, [src]);
+
+  if (broken) {
+    return (
+      <div className="grid size-full place-items-center bg-[#191b1e] px-3 text-center" data-media-broken>
+        <p className="text-[12px] leading-5 text-[#777c85]">预览失效，请重新上传音频</p>
+      </div>
+    );
+  }
 
   function toggle() {
     const el = audioRef.current;
