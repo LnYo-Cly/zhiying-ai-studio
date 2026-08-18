@@ -20,6 +20,7 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { applyLocalMediaFileImpl, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -92,6 +93,7 @@ export function useCanvasNodeActions({
     const submitted = submission.status === "queued" || submission.status === "running" || submission.status === "succeeded";
     const hasTextResult = submission.status === "succeeded"
       && (Boolean(submission.result?.markdown?.trim()) || Boolean(submission.result?.richText));
+    const assetIds = submission.result?.assetIds?.filter(Boolean) ?? [];
     setWorkflow((current) => {
       const target = current.nodes.find((node) => node.id === nodeId);
       if (!target) return current;
@@ -112,25 +114,29 @@ export function useCanvasNodeActions({
       } else if (target.kind === "text" && submission.status === "failed") {
         const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
         content = { ...existing, status: submission.status, progress: submission.progress ?? 0 };
-      } else if (target.kind === "image") {
-        const existing = target.content?.kind === "image" ? target.content : { kind: "image" as const };
-        content = { ...existing, prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
-      } else if (target.kind === "video") {
-        const existing = target.content?.kind === "video" ? target.content : { kind: "video" as const };
-        content = { ...existing, prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
-      } else if (target.kind === "audio") {
-        const existing = target.content?.kind === "audio" ? target.content : { kind: "audio" as const };
-        content = { ...existing, text: prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
+      } else if (target.kind === "image" || target.kind === "video" || target.kind === "audio") {
+        const existing = (target.content?.kind === target.kind ? target.content : { kind: target.kind }) as NodeContent;
+        content = {
+          ...existing,
+          ...(target.kind === "audio" ? { text: prompt } : { prompt }),
+          taskId: submission.taskId,
+          status: submission.status,
+          progress: submission.progress,
+          assetIds: assetIds.length ? assetIds : (existing as { assetIds?: string[] }).assetIds,
+        } as NodeContent;
       }
-      return { ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: nextStatus, content } : node) };
+      return {
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: nextStatus, content } : node),
+      };
     });
-    if (submitted) {
-      setComposerNodeId((current) => current === nodeId ? null : current);
+    if (submitted) setComposerNodeId((current) => current === nodeId ? null : current);
+    if (hasTextResult) setBanner("文本已生成并写回当前节点。");
+    if (submission.status === "succeeded" && assetIds.length) {
+      hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, nodeId, assetIds, prompt);
     }
-    if (hasTextResult) {
-      setBanner("文本已生成并写回当前节点。");
-    }
-  }, [setBanner, setComposerNodeId, setWorkflow]);
+  }, [setBanner, setComposerNodeId, setWorkflow, workflow]);
 
   const removeComposerReference = useCallback((edgeId: string) => {
     if (!workflow.edges.some((edge) => String(edge.id) === edgeId)) return;
@@ -143,10 +149,7 @@ export function useCanvasNodeActions({
     if (sourceNodeId === targetNodeId) return;
     if (!getNode(workflow, sourceNodeId) || !getNode(workflow, targetNodeId)) return;
     pushCanvasSnapshot();
-    setWorkflow((current) => {
-      const result = connectWorkflowNodes(current, sourceNodeId, targetNodeId, "reference");
-      return result.workflow;
-    });
+    setWorkflow((current) => connectWorkflowNodes(current, sourceNodeId, targetNodeId, "reference").workflow);
     setBanner("已添加参考引用。");
   }, [getNode, pushCanvasSnapshot, setBanner, setWorkflow, workflow]);
 
@@ -167,6 +170,15 @@ export function useCanvasNodeActions({
     scrollNodesIntoView(next, [sourceNode.id, inserted.nodeId]);
   }, [getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
+  const beginInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
+    setWorkflow((current) => markTextEditOpened(current, nodeId));
+    setComposerNodeId(null);
+    setEditingTextNodeId(nodeId);
+    setRichTextNodeId(null);
+    setSelectedNodeId(nodeId);
+    setBanner("已进入富文本编辑。按 Esc 退出，点展开进入全屏。");
+  }, [setBanner, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setSelectedNodeId, setWorkflow]);
+
   const handleTryAction = useCallback((action: TryActionKind, nodeId: WorkflowNodeId) => {
     const node = getNode(workflow, nodeId);
     if (!node) return;
@@ -177,7 +189,6 @@ export function useCanvasNodeActions({
       setComposerNodeId(isLocalComposerNode(node) ? nodeId : null);
       setBanner("已打开生成面板。");
     } else if (action === "upload-media") {
-      // 由 workspace 层隐藏 file input 承接；这里只选中节点并抛事件。
       setSelectedNodeId(nodeId);
       setSelectedEdgeId(null);
       setComposerNodeId(null);
@@ -185,79 +196,34 @@ export function useCanvasNodeActions({
     } else if (action === "create-video" || action === "audio-to-video") createComposerOutput(nodeId, "video", "");
     else if (action === "create-image") createComposerOutput(nodeId, "image", "");
     else if (action === "create-audio") createComposerOutput(nodeId, "audio", "");
-  }, [createComposerOutput, getNode, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, workflow]);
+  }, [beginInlineTextEdit, createComposerOutput, getNode, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, workflow]);
 
-  /** 把本地文件写回节点 content + preview.assets（object URL，会话内可见）。 */
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => {
-    const node = getNode(workflow, nodeId);
-    if (!node) return;
-    const url = URL.createObjectURL(file);
-    pushCanvasSnapshot();
-    setWorkflow((current) => ({
-      ...current,
-      updatedAt: new Date().toISOString(),
-      nodes: current.nodes.map((item) => {
-        if (item.id !== nodeId) return item;
-        if (item.kind === "image") {
-          return {
-            ...item,
-            status: "success",
-            content: { kind: "image", url, prompt: item.content?.kind === "image" ? item.content.prompt : undefined },
-            preview: { ...item.preview, kind: item.preview.kind === "stack" ? "stack" : "image", assets: [url] },
-          };
-        }
-        if (item.kind === "video") {
-          return {
-            ...item,
-            status: "success",
-            content: { kind: "video", videoUrl: url, prompt: item.content?.kind === "video" ? item.content.prompt : undefined },
-            preview: { ...item.preview, kind: "video", assets: [url] },
-          };
-        }
-        if (item.kind === "audio") {
-          return {
-            ...item,
-            status: "success",
-            content: { kind: "audio", audioUrl: url, text: item.content?.kind === "audio" ? item.content.text : undefined },
-            preview: { ...item.preview, kind: item.preview.kind, assets: [url], caption: file.name },
-          };
-        }
-        return item;
-      }),
-    }));
-    setSelectedNodeId(nodeId);
-    setBanner(`已加载本地${node.kind === "image" ? "图片" : node.kind === "video" ? "视频" : "音频"}：${file.name}`);
-  }, [getNode, pushCanvasSnapshot, setBanner, setSelectedNodeId, setWorkflow, workflow]);
+    applyLocalMediaFileImpl({
+      workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode,
+    }, nodeId, file);
+  }, [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
-  const beginInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
-    setWorkflow((current) => markTextEditOpened(current, nodeId));
-    setComposerNodeId(null);
-    setEditingTextNodeId(nodeId);
-    setRichTextNodeId(null);
-    setSelectedNodeId(nodeId);
-    setBanner("已进入富文本编辑。按 Esc 退出，点展开进入全屏。");
-  }, [setBanner, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setSelectedNodeId, setWorkflow]);
+  const createNodeFromFile = useCallback((file: File) => createNodeFromFileImpl({
+    workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode,
+  }, file), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
   const endInlineTextEdit = useCallback(() => setEditingTextNodeId(null), [setEditingTextNodeId]);
-
   const expandInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
     setRichTextReturnMode("preview");
     setRichTextNodeId(nodeId);
   }, [setRichTextNodeId, setRichTextReturnMode]);
-
   const closeRichTextEdit = useCallback((returnMode: "inline" | "preview" | null) => {
     setRichTextNodeId(null);
     setRichTextReturnMode(null);
     if (returnMode === "preview") setEditingTextNodeId(null);
   }, [setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode]);
-
   const handleTitleRename = useCallback((nodeId: WorkflowNodeId, title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
     setWorkflow((current) => ({ ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, title: trimmed } : node) }));
     setBanner(`已将节点重命名为 ${trimmed}。`);
   }, [setBanner, setWorkflow]);
-
   const downloadTextNode = useCallback((node: WorkflowNode) => {
     if (node.kind !== "text") return;
     const markdown = serializeRichTextMarkdown(getRichTextDocument(node.content?.kind === "text" ? node.content : undefined));
@@ -271,5 +237,9 @@ export function useCanvasNodeActions({
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
 
-  return { handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, createComposerOutput, handleTryAction, applyLocalMediaFile, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
+  return {
+    handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
+    createComposerOutput, handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
+    expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,
+  };
 }

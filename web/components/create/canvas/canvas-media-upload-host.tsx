@@ -3,19 +3,41 @@
 import { useEffect, useRef } from "react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
-/** 隐藏 file input：响应 zhiying:canvas-upload-media 事件，把文件交给 applyLocalMediaFile。 */
-export function CanvasMediaUploadHost({ applyLocalMediaFile }: { applyLocalMediaFile?: (nodeId: WorkflowNodeId, file: File) => void }) {
+type UploadDetail = {
+  nodeId?: string;
+  kind?: string;
+  /** 无 nodeId 时：在空白处上传并新建节点 */
+  createIfMissing?: boolean;
+};
+
+/** 隐藏 file input：响应 zhiying:canvas-upload-media。 */
+export function CanvasMediaUploadHost({
+  applyLocalMediaFile,
+  createNodeFromFile,
+}: {
+  applyLocalMediaFile?: (nodeId: WorkflowNodeId, file: File) => void;
+  /** 右键空白上传：按 MIME 建 image/video/audio/text 节点并返回 id */
+  createNodeFromFile?: (file: File) => WorkflowNodeId | null | Promise<WorkflowNodeId | null>;
+}) {
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
-  const pendingUploadNodeIdRef = useRef<WorkflowNodeId | null>(null);
+  const pendingRef = useRef<UploadDetail | null>(null);
 
   useEffect(() => {
     const onUpload = (event: Event) => {
-      const detail = (event as CustomEvent<{ nodeId?: string; kind?: string }>).detail;
-      const nodeId = detail?.nodeId as WorkflowNodeId | undefined;
-      if (!nodeId || !mediaInputRef.current) return;
-      pendingUploadNodeIdRef.current = nodeId;
-      const kind = detail?.kind;
-      mediaInputRef.current.accept = kind === "video" ? "video/*" : kind === "audio" ? "audio/*" : "image/*";
+      const detail = (event as CustomEvent<UploadDetail>).detail ?? {};
+      if (!mediaInputRef.current) return;
+      if (!detail.nodeId && !detail.createIfMissing) return;
+      pendingRef.current = detail;
+      const kind = detail.kind;
+      mediaInputRef.current.accept = detail.createIfMissing && !kind
+        ? "image/*,video/*,audio/*,text/plain,.txt,.md"
+        : kind === "video"
+          ? "video/*"
+          : kind === "audio"
+            ? "audio/*"
+            : kind === "text"
+              ? "text/plain,.txt,.md"
+              : "image/*";
       mediaInputRef.current.value = "";
       mediaInputRef.current.click();
     };
@@ -29,12 +51,19 @@ export function CanvasMediaUploadHost({ applyLocalMediaFile }: { applyLocalMedia
       type="file"
       className="hidden"
       data-canvas-media-upload
-      onChange={(event) => {
+      onChange={async (event) => {
         const file = event.target.files?.[0];
-        const nodeId = pendingUploadNodeIdRef.current;
-        pendingUploadNodeIdRef.current = null;
+        const pending = pendingRef.current;
+        pendingRef.current = null;
         event.target.value = "";
-        if (file && nodeId && applyLocalMediaFile) applyLocalMediaFile(nodeId, file);
+        if (!file || !pending) return;
+        let nodeId = pending.nodeId as WorkflowNodeId | undefined;
+        if (!nodeId && pending.createIfMissing && createNodeFromFile) {
+          nodeId = (await createNodeFromFile(file)) ?? undefined;
+        }
+        if (nodeId && applyLocalMediaFile && (file.type.startsWith("image/") || file.type.startsWith("video/") || file.type.startsWith("audio/"))) {
+          applyLocalMediaFile(nodeId, file);
+        }
       }}
     />
   );

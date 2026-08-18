@@ -1,7 +1,4 @@
 "use client";
-import { Copy, Pencil, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
-
-const MENU_SEP = { label: "", separator: true } as const;
 import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { CanvasAgentPanel } from "./canvas-agent-panel";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
@@ -21,6 +18,7 @@ import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { marqueeRectFor } from "./canvas-viewport-utils";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
+import { canvasContextMenuItems } from "./canvas-context-menu-items";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
   const {
@@ -64,7 +62,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, groupSelectedNodes, sendSelectionToChat });
   return (
     <main className="relative h-screen overflow-hidden bg-[#101112] text-ink-bright">
-      <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} />
+      <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
 
       {persistenceState === "loading" ? (
@@ -251,23 +249,12 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                 <CanvasContextMenu
                   x={contextMenu.x}
                   y={contextMenu.y}
-                  items={contextMenu.nodeId ? [
-                    { id: "expand", label: "打开详细编辑", icon: Pencil },
-                    { id: "duplicate", label: "复制节点", icon: Copy },
-                    { ...MENU_SEP, id: "sep1" },
-                    { id: "delete", label: "删除节点", icon: Trash2, destructive: true },
-                  ] : [
-                    { id: "add", label: "添加节点", icon: Plus },
-                    { ...MENU_SEP, id: "sep0" },
-                    { id: "undo", label: "撤销", icon: Undo2, hint: "⌘Z", disabled: canvasUndoStack.length === 0 },
-                    { id: "redo", label: "重做", icon: Redo2, hint: "⇧⌘Z", disabled: canvasRedoStack.length === 0 },
-                    { ...MENU_SEP, id: "sep1" },
-                    { id: "clear", label: "清空画布", icon: Trash2, destructive: true },
-                  ]}
+                  items={canvasContextMenuItems({ nodeId: contextMenu.nodeId, canUndo: canvasUndoStack.length > 0, canRedo: canvasRedoStack.length > 0 })}
                   onSelect={(action) => {
                     if (action === "undo") { undoCanvasOp(); }
                     else if (action === "redo") { redoCanvasOp(); }
                     else if (action === "add") { openMenu(null, toCanvasPoint(contextMenu.x, contextMenu.y)); }
+                    else if (action === "upload") { window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { createIfMissing: true } })); }
                     else handleContextAction(action, contextMenu.nodeId);
                   }}
                   onClose={() => setContextMenu(null)}
