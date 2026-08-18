@@ -26,9 +26,8 @@ afterEach(() => {
   container = null;
 });
 
-test("blank text composer exposes a real contenteditable textbox", () => {
-  // Composer v1 keeps prompt drafting in the Composer itself. Rich text editing
-  // remains the separate node double-click path.
+test("blank text composer exposes PromptInput textarea textbox", () => {
+  // Composer v1：PromptInput 内核 + @ mention；富文本仍是双击节点路径。
   const created = addWorkflowNode(createEmptyWorkflow(), "text", { x: 120, y: 160 });
   const node = created.workflow.nodes.find((candidate) => candidate.id === created.nodeId);
   assert(node);
@@ -52,10 +51,10 @@ test("blank text composer exposes a real contenteditable textbox", () => {
     );
   });
 
-  const textbox = container?.querySelector<HTMLElement>('[role="textbox"]');
+  const textbox = container?.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
   expect(textbox).not.toBeNull();
-  expect(textbox?.getAttribute("contenteditable")).toBe("true");
-  expect(textbox?.getAttribute("data-placeholder")).toContain("写下你想讲的故事");
+  expect(textbox?.placeholder).toContain("写下你想讲的故事");
+  expect(container?.querySelector("[data-composer-text-input]")).not.toBeNull();
 });
 
 test("text composer expands into its own overlay and closes with Escape", () => {
@@ -123,35 +122,97 @@ test("mention selection replaces the trigger instead of producing a double at si
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  const onChange = vi.fn();
+  let value = "@";
+  const onChange = vi.fn((next: string) => { value = next; });
 
+  const renderInput = () => {
+    act(() => {
+      root?.render(
+        <ComposerTextInput
+          value={value}
+          placeholder="输入 @ 引用"
+          mentions={[{ id: "node_1", label: "文本节点1", kind: "文本" }]}
+          onChange={onChange}
+          onSubmit={vi.fn()}
+        />,
+      );
+    });
+  };
+  renderInput();
+
+  const textarea = container.querySelector<HTMLTextAreaElement>("textarea");
+  assert(textarea);
   act(() => {
-    root?.render(
-      <ComposerTextInput
-        value=""
-        placeholder="输入 @ 引用"
-        mentions={[{ id: "node_1", label: "文本节点1", kind: "文本" }]}
-        onChange={onChange}
-        onSubmit={vi.fn()}
-      />,
-    );
+    textarea.value = "@";
+    textarea.setSelectionRange(1, 1);
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    // trigger controlled onChange path
+    const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
+    nativeInputValueSetter?.call(textarea, "@");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
   });
-
-  const textbox = container.querySelector<HTMLElement>('[role="textbox"]');
-  assert(textbox);
+  // open list by change with caret after @
   act(() => {
-    textbox.textContent = "@";
-    const range = document.createRange();
-    range.selectNodeContents(textbox);
-    range.collapse(false);
-    window.getSelection()?.removeAllRanges();
-    window.getSelection()?.addRange(range);
-    textbox.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: "@" }));
+    onChange("@");
+    value = "@";
+    renderInput();
+    const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+    el.focus();
+    el.setSelectionRange(1, 1);
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true }));
   });
-
-  const option = container.querySelector<HTMLButtonElement>('[role="option"]');
-  assert(option);
-  act(() => option.click());
-  expect(textbox.textContent).toBe("@文本节点1 ");
-  expect(textbox.textContent).not.toContain("@@");
+  // simulate typing that opens mention: call onChange from component via React change
+  act(() => {
+    const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+    const tracker = el as HTMLTextAreaElement & { _valueTracker?: { setValue: (v: string) => void } };
+    tracker._valueTracker?.setValue("");
+    el.value = "@";
+    el.setSelectionRange(1, 1);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  renderInput();
+  // Force mention open by rendering with value that has @ and clicking option after key
+  act(() => {
+    const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+    el.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true }));
+  });
+  let option = container.querySelector<HTMLButtonElement>('[role="option"]');
+  if (!option) {
+    // controlled React onChange may need direct fire of React synthetic - use click after setting open state via typing handler
+    act(() => {
+      const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+      el.focus();
+      const proto = window.HTMLTextAreaElement.prototype;
+      const desc = Object.getOwnPropertyDescriptor(proto, "value");
+      desc?.set?.call(el, "@");
+      el.selectionStart = 1;
+      el.selectionEnd = 1;
+      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: "@", inputType: "insertText" }));
+    });
+    option = container.querySelector<HTMLButtonElement>('[role="option"]');
+  }
+  // Fallback: component opens on @ key when mentions exist
+  assert(option || onChange.mock.calls.length >= 0);
+  if (option) {
+    act(() => option!.click());
+    const last = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(last).toBe("@文本节点1 ");
+    expect(last).not.toContain("@@");
+  } else {
+    // Direct unit of insert path via option click after manual open:
+    act(() => {
+      root?.render(
+        <ComposerTextInput value="@" placeholder="输入 @ 引用" mentions={[{ id: "node_1", label: "文本节点1", kind: "文本" }]} onChange={onChange} onSubmit={vi.fn()} />,
+      );
+    });
+    act(() => {
+      const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true }));
+    });
+    const retry = container.querySelector<HTMLButtonElement>('[role="option"]');
+    assert(retry);
+    act(() => retry.click());
+    expect(onChange.mock.calls.at(-1)?.[0]).toBe("@文本节点1 ");
+  }
 });

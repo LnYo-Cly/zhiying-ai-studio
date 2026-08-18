@@ -89,7 +89,6 @@ export function NodeLocalComposer({
   const [selectedStyle, setSelectedStyle] = useState<CreativeCatalogItem | null>(null);
   const [marks, setMarks] = useState<ComposerMark[]>([]);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const expandedResizeRef = useRef<ExpandedResizeDraft | null>(null);
   const isText = node.kind === "text";
   const isImage = node.kind === "image";
@@ -218,25 +217,14 @@ export function NodeLocalComposer({
     await translate();
   };
   const insertToken = (token: string) => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-    const start = textarea.selectionStart;
-    const next = `${prompt.slice(0, start)}${token}${prompt.slice(textarea.selectionEnd)}`;
+    const next = `${prompt}${token}`;
     setPrompt(next);
     onPromptCommit(next);
-    requestAnimationFrame(() => { textarea.focus(); textarea.setSelectionRange(start + token.length, start + token.length); });
   };
-  // 快捷 pill：参考/标记 toggle；特效/运镜/风格打开创作目录。
-  const onPromptKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    event.stopPropagation();
-    if (referenceOn && event.key === "@") {
-      setAssetPickerOpen(true);
-      onReferencePickModeChange?.(true);
-    }
-    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-      event.preventDefault();
-      handleSend();
-    }
+  const onAtKey = () => {
+    if (!referenceOn) return;
+    setAssetPickerOpen(true);
+    onReferencePickModeChange?.(true);
   };
   const pickAsset = (item: AssetPickItem) => {
     if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
@@ -262,15 +250,30 @@ export function NodeLocalComposer({
   const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} />;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = composerReferences.map((reference) => ({ id: reference.referenceId, label: reference.sourceTitle, kind: reference.sourceKindLabel }));
+  const promptPlaceholder = isText
+    ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
+    : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
+  const promptField = (
+    <ComposerTextInput
+      value={prompt}
+      placeholder={promptPlaceholder}
+      mentions={mentionOptions}
+      expanded={expanded}
+      autoFocus={expanded || isText}
+      className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden rounded-xl p-2" : "relative flex-1 overflow-hidden rounded-xl p-2 min-h-20"}
+      ariaLabel={`${node.title} 提示词`}
+      onChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
+      onSubmit={handleSend}
+      onAtKey={onAtKey}
+    />
+  );
 
   if (expanded) return <>
     <div className="fixed inset-0 z-[600] bg-[rgba(0,0,0,.5)]" role="presentation" onClick={() => setExpanded(false)} />
     <div className="fixed left-1/2 top-1/2 z-[601] flex max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-[0_24px_80px_rgba(0,0,0,.3)]" style={{ width: expandedSize.width, height: expandedSize.height }} role="dialog" aria-modal="true" aria-label={`${node.title} 展开编辑`} data-composer-expanded onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setExpanded(false); } }} tabIndex={-1}>
       <ExpandedResizeHandles onStart={(edge, event) => { event.preventDefault(); event.stopPropagation(); expandedResizeRef.current = { edge, startX: event.clientX, startY: event.clientY, width: expandedSize.width, height: expandedSize.height }; }} />
       <button type="button" className="bg-surface-toolbar absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-[#303030] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={() => setExpanded(false)} aria-label="收起编辑"><Minimize2 className="size-3.5" /></button>
-      <div className="min-h-0 flex-1 px-3 py-3">
-        {isText ? <ComposerTextInput value={prompt} placeholder="写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。" mentions={mentionOptions} expanded autoFocus className="relative flex size-full min-h-0 flex-col overflow-hidden rounded-xl p-2" onChange={setPrompt} onSubmit={handleSend} /> : <textarea ref={textareaRef} value={prompt} autoFocus onChange={(event) => { setPrompt(event.target.value); onPromptCommit(event.target.value); }} onKeyDown={onPromptKeyDown} placeholder={isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…"} className="size-full resize-none rounded-xl bg-transparent px-2 py-2 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#525252]" />}
-      </div>
+      <div className="min-h-0 flex-1 px-3 py-3">{promptField}</div>
       <div className="shrink-0 px-2 pb-2">{bottomBar}</div>
     </div>
     {catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
@@ -284,7 +287,11 @@ export function NodeLocalComposer({
     <ComposerSurface className={`w-[660px] min-w-[660px] max-w-[660px] ${heightClass}`} data-node-local-composer data-generator-card data-node-id={node.id} style={style} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} />
       {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
-      <div className="flex min-h-0 flex-1 flex-col p-2"><div className="flex items-center gap-2 pl-1 pt-1" /><div className="relative flex min-h-0 flex-1 gap-1">{isText ? <ComposerTextInput value={prompt} placeholder="写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。" mentions={mentionOptions} className="relative flex-1 overflow-hidden rounded-xl p-2 min-h-20" onChange={setPrompt} onSubmit={handleSend} /> : <textarea ref={textareaRef} value={prompt} onChange={(event) => { setPrompt(event.target.value); if (!isText) onPromptCommit(event.target.value); }} onBlur={commit} onKeyDown={onPromptKeyDown} placeholder={isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…"} className="block min-h-[80px] max-h-[100px] w-full resize-y rounded-xl bg-transparent px-3 py-2 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#525252] focus-visible:ring-1 focus-visible:ring-white/20" aria-label={`${node.title} 提示词`} />}</div><div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div></div>{isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
+      <div className="flex min-h-0 flex-1 flex-col p-2">
+        <div className="relative flex min-h-0 flex-1 gap-1">{promptField}</div>
+        <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
+        {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
+      </div>
       {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-[#777c85]" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
       {bottomBar}
     </ComposerSurface>
