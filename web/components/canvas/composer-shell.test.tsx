@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test } from "vitest";
 
-import { ComposerChip, ComposerInputArea, ComposerPill, ComposerSendButton, ComposerSurface } from "./composer-shell";
+import { ComposerChip, ComposerControls, ComposerInputArea, ComposerPill, ComposerSendButton, ComposerSurface } from "./composer-shell";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -49,4 +49,13 @@ test("pill renders label; send button honours disabled; chip exposes removal", (
   const remove = document.querySelector("[data-composer-chip] button") as HTMLButtonElement;
   act(() => remove.click());
   expect(removed).toBe(true);
+});
+
+test("controls merges className without dropping flex layout", () => {
+  // rest.className 覆盖会把底栏打成 block 竖排（实测 660×365）
+  render(<ComposerControls className="relative" data-composer-bottom-bar><span>a</span><span>b</span></ComposerControls>);
+  const bar = document.querySelector("[data-composer-controls]") as HTMLElement;
+  expect(bar.className).toContain("flex");
+  expect(bar.className).toContain("relative");
+  expect(bar.getAttribute("data-composer-bottom-bar")).not.toBeNull();
 });

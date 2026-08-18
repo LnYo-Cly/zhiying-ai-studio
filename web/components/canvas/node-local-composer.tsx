@@ -260,7 +260,7 @@ export function NodeLocalComposer({
       mentions={mentionOptions}
       expanded={expanded}
       autoFocus={expanded || isText}
-      className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden rounded-xl p-2" : "relative flex-1 overflow-hidden rounded-xl p-2 min-h-20"}
+      className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative min-h-20 flex-1 overflow-hidden"}
       ariaLabel={`${node.title} 提示词`}
       onChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}

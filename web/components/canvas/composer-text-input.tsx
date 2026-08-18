@@ -1,13 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { PromptInput, PromptInputBody, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
+import { cn } from "@/lib/utils";
 
 type MentionOption = { id: string; label: string; kind: string };
 
 /**
- * 画布 Composer 输入内核：AI Elements PromptInput + textarea，
- * 保留 @ mention 下拉与插入（与 Agent 面板同族，非 contenteditable）。
+ * 画布 Composer 输入内核：原生 textarea + @ mention。
+ * 不套 AI Elements PromptInput/InputGroup——其 h-8 边框壳会把 LibTV 660×192
+ * 紧凑面板撑成细输入条 + 竖排底栏空壳（见 composer-shell cn 修复注释）。
  */
 export function ComposerTextInput({
   value,
@@ -116,17 +117,7 @@ export function ComposerTextInput({
       onSubmit();
       return;
     }
-    // 阻止 PromptInput 默认 Enter 提交；Shift+Enter / 普通 Enter 换行。
-    if (event.key === "Enter" && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
-      event.preventDefault();
-      const input = event.currentTarget;
-      const start = input.selectionStart ?? value.length;
-      const end = input.selectionEnd ?? start;
-      const next = `${value.slice(0, start)}\n${value.slice(end)}`;
-      onChange(next);
-      requestAnimationFrame(() => input.setSelectionRange(start + 1, start + 1));
-      return;
-    }
+    // 普通 Enter 换行（画布 Composer 与 LibTV 一致；提交走发送钮 / Ctrl+Enter）。
     if (event.key === "@") {
       onAtKey?.();
       if (mentions.length) {
@@ -138,34 +129,30 @@ export function ComposerTextInput({
   }
 
   return (
-    <div className={`relative ${className ?? ""}`} data-composer-text-input>
-      <PromptInput
-        className="border-0 bg-transparent shadow-none dark:bg-transparent [:where(&)]:rounded-none [:where(&)]:p-0"
-        onSubmit={() => onSubmit()}
-      >
-        <PromptInputBody>
-          <PromptInputTextarea
-            ref={inputRef}
-            value={value}
-            placeholder={placeholder}
-            aria-label={ariaLabel}
-            role="textbox"
-            aria-multiline="true"
-            aria-expanded={mentionOpen}
-            aria-controls={mentionOpen ? "composer-mention-listbox" : undefined}
-            className={expanded
-              ? "min-h-0 max-h-none flex-1 resize-none border-none bg-transparent px-2 py-2 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#525252] dark:bg-transparent"
-              : "min-h-[80px] max-h-[100px] resize-y border-none bg-transparent px-3 py-2 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#525252] focus-visible:ring-1 focus-visible:ring-white/20 dark:bg-transparent"}
-            onChange={(event) => {
-              const next = event.target.value;
-              onChange(next);
-              syncMentionState(next, event.target.selectionStart ?? next.length);
-            }}
-            onKeyDown={onKeyDown}
-            onBlur={() => window.setTimeout(() => { setMentionOpen(false); setMentionQuery(""); }, 120)}
-          />
-        </PromptInputBody>
-      </PromptInput>
+    <div className={cn("relative", className)} data-composer-text-input>
+      <textarea
+        ref={inputRef}
+        value={value}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        role="textbox"
+        aria-multiline="true"
+        aria-expanded={mentionOpen}
+        aria-controls={mentionOpen ? "composer-mention-listbox" : undefined}
+        className={cn(
+          "w-full resize-none border-none bg-transparent text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a]",
+          expanded
+            ? "min-h-0 flex-1 px-2 py-2"
+            : "min-h-[80px] max-h-[100px] px-1 py-0.5",
+        )}
+        onChange={(event) => {
+          const next = event.target.value;
+          onChange(next);
+          syncMentionState(next, event.target.selectionStart ?? next.length);
+        }}
+        onKeyDown={onKeyDown}
+        onBlur={() => window.setTimeout(() => { setMentionOpen(false); setMentionQuery(""); }, 120)}
+      />
       {mentionOpen && filteredMentions.length ? (
         <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-[#202020] p-1.5 shadow-[0_12px_28px_rgba(0,0,0,.32)]" role="listbox" aria-label="插入引用">
           {filteredMentions.map((mention, index) => (
@@ -174,7 +161,10 @@ export function ComposerTextInput({
               type="button"
               role="option"
               aria-selected={index === activeMentionIndex}
-              className={`flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-white focus-visible:outline-none active:scale-[0.96] ${index === activeMentionIndex ? "bg-white/[0.08] text-white" : "text-[#c7cad1] hover:bg-white/[0.06]"}`}
+              className={cn(
+                "flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-white focus-visible:outline-none active:scale-[0.96]",
+                index === activeMentionIndex ? "bg-white/[0.08] text-white" : "text-[#c7cad1] hover:bg-white/[0.06]",
+              )}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveMentionIndex(index)}
               onClick={() => insertMention(mention)}

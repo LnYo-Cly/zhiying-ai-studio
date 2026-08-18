@@ -16,7 +16,7 @@ afterEach(() => {
   }
 });
 
-test("PromptInput kernel keeps mention insert", () => {
+test("plain textarea keeps mention insert without InputGroup shell", () => {
   const onChange = vi.fn();
   const host = document.createElement("div");
   document.body.append(host);
@@ -35,19 +35,7 @@ test("PromptInput kernel keeps mention insert", () => {
   });
   const textarea = host.querySelector("textarea");
   expect(textarea).not.toBeNull();
-  act(() => {
-    textarea!.dispatchEvent(new InputEvent("input", { bubbles: true, data: "n" }));
-    textarea!.value = "hello @";
-    textarea!.setSelectionRange(7, 7);
-    textarea!.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  // open mention by typing @ path via change handler
-  act(() => {
-    const event = new Event("input", { bubbles: true });
-    Object.defineProperty(event, "target", { value: { value: "hello @", selectionStart: 7 } });
-    textarea!.dispatchEvent(event);
-  });
-  // force open via key
+  expect(host.querySelector("[data-slot='input-group']")).toBeNull();
   act(() => {
     textarea!.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true }));
   });
@@ -57,4 +45,5 @@ test("PromptInput kernel keeps mention insert", () => {
   expect(onChange).toHaveBeenCalled();
   const last = onChange.mock.calls.at(-1)?.[0] as string;
   expect(last).toContain("@女主");
+  expect(last).not.toContain("@@");
 });
