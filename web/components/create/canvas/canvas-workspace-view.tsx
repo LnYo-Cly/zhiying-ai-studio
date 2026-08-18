@@ -52,7 +52,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown,
     handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
-    detailNode, scrollNodesIntoView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
+    detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel,
     selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
     handleContextAction, resolveWorkspaceConflict, directorDesk, buildDirectorDeskContext,
@@ -173,6 +173,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onCloseQuickConnect={() => { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); setBanner("已取消快速连接。"); }}
                  onPickQuickConnect={handleQuickConnectPick}
                  isLegalConnectionTarget={isLegalConnectionTarget}
+                 onEnsureComposerInView={ensureComposerInView}
                />{isCanvasEmpty && !menuOpen ? (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden="true">
                   <span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span>

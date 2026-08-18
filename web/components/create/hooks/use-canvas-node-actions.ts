@@ -99,27 +99,30 @@ export function useCanvasNodeActions({
       if (!target) return current;
       const nextStatus = submission.status === "queued" || submission.status === "running"
         ? "generating"
-        : submission.status === "succeeded" ? "success" : submission.status === "failed" ? "error" : "default";
+        : submission.status === "succeeded" ? "success"
+          : submission.status === "failed" ? "error"
+            : submission.status === "cancelled" ? "default" : "default";
       let content = target.content;
       if (target.kind === "text" && (submission.status === "queued" || submission.status === "running")) {
         const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
-        content = { ...existing, status: submission.status, progress: submission.progress ?? 0 };
+        content = { ...existing, status: submission.status, progress: submission.progress ?? 0, submissionId: submission.submissionId };
       } else if (target.kind === "text" && submission.status === "succeeded") {
         const result = submission.result;
         if (result?.richText && typeof result.richText === "object") {
-          content = { ...createTextNodeContent(result.richText as ReturnType<typeof getRichTextDocument>), status: submission.status, progress: submission.progress ?? 100 };
+          content = { ...createTextNodeContent(result.richText as ReturnType<typeof getRichTextDocument>), status: submission.status, progress: submission.progress ?? 100, submissionId: submission.submissionId };
         } else if (result?.markdown?.trim()) {
-          content = { ...createTextNodeContent(parseMarkdownToRichText(result.markdown)), status: submission.status, progress: submission.progress ?? 100 };
+          content = { ...createTextNodeContent(parseMarkdownToRichText(result.markdown)), status: submission.status, progress: submission.progress ?? 100, submissionId: submission.submissionId };
         }
-      } else if (target.kind === "text" && submission.status === "failed") {
+      } else if (target.kind === "text" && (submission.status === "failed" || submission.status === "cancelled")) {
         const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
-        content = { ...existing, status: submission.status, progress: submission.progress ?? 0 };
+        content = { ...existing, status: submission.status, progress: submission.progress ?? 0, submissionId: submission.submissionId };
       } else if (target.kind === "image" || target.kind === "video" || target.kind === "audio") {
         const existing = (target.content?.kind === target.kind ? target.content : { kind: target.kind }) as NodeContent;
         content = {
           ...existing,
           ...(target.kind === "audio" ? { text: prompt } : { prompt }),
           taskId: submission.taskId,
+          submissionId: submission.submissionId,
           status: submission.status,
           progress: submission.progress,
           assetIds: assetIds.length ? assetIds : (existing as { assetIds?: string[] }).assetIds,
@@ -131,7 +134,8 @@ export function useCanvasNodeActions({
         nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: nextStatus, content } : node),
       };
     });
-    if (submitted) setComposerNodeId((current) => current === nodeId ? null : current);
+    // Close Composer once generation is handed to the workspace poller (or finished).
+    if (submitted || submission.status === "cancelled") setComposerNodeId((current) => current === nodeId ? null : current);
     if (hasTextResult) setBanner("文本已生成并写回当前节点。");
     if (submission.status === "succeeded" && assetIds.length) {
       hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, nodeId, assetIds, prompt);

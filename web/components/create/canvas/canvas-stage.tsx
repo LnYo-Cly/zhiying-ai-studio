@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type RefObject } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
 import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import {
@@ -101,6 +101,7 @@ export function CanvasStage({
   onCloseQuickConnect,
   onPickQuickConnect,
   isLegalConnectionTarget,
+  onEnsureComposerInView,
 }: {
   viewportRef: RefObject<HTMLDivElement | null>;
   rootRef: RefObject<HTMLDivElement | null>;
@@ -177,9 +178,14 @@ export function CanvasStage({
   onCloseQuickConnect: () => void;
   onPickQuickConnect: (kind: QuickConnectOption["kind"]) => void;
   isLegalConnectionTarget: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => boolean;
+  onEnsureComposerInView?: (node: WorkflowNode) => void;
 }) {
   const [referencePickActive, setReferencePickActive] = useState(false);
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
+  useEffect(() => {
+    if (!composerTargetId || !selectedNode || !onEnsureComposerInView) return;
+    onEnsureComposerInView(selectedNode);
+  }, [composerTargetId, selectedNode?.id, selectedNode?.box.x, selectedNode?.box.y, selectedNode?.box.height, onEnsureComposerInView]);
   return (
     <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
         {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 border border-[var(--brand)]/70 bg-[var(--brand)]/10" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}

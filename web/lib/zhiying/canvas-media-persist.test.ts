@@ -1,0 +1,55 @@
+import { describe, expect, test, vi } from "vitest";
+import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
+import { rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist } from "@/lib/zhiying/canvas-media-persist";
+import { patchNodeMedia } from "@/components/create/hooks/canvas-node-media-actions";
+
+vi.mock("@/lib/auth/auth-client", () => ({
+  api: vi.fn(async (path: string) => {
+    if (path.includes("/assets/ast_1")) return { deliveryUrl: "https://cdn.example/fresh.png" };
+    throw new Error("missing");
+  }),
+}));
+
+describe("sanitizeWorkflowMediaForPersist", () => {
+  test("strips blob urls but keeps assetIds", () => {
+    const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+    const node = created.workflow.nodes.find((n) => n.id === created.nodeId)!;
+    const dirty = {
+      ...created.workflow,
+      nodes: created.workflow.nodes.map((item) =>
+        item.id === node.id
+          ? patchNodeMedia(item, "image", "blob:http://localhost/abc", { assetIds: ["ast_1"], status: "success" })
+          : item,
+      ),
+    };
+    const next = sanitizeWorkflowMediaForPersist(dirty);
+    const out = next.nodes.find((n) => n.id === node.id)!;
+    expect(out.content?.kind).toBe("image");
+    if (out.content?.kind === "image") {
+      expect(out.content.url).toBeUndefined();
+      expect(out.content.assetIds).toEqual(["ast_1"]);
+    }
+    expect(out.preview.assets).toEqual([]);
+  });
+});
+
+describe("rehydrateWorkflowMedia", () => {
+  test("resolves deliveryUrl from assetIds", async () => {
+    const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+    const node = created.workflow.nodes.find((n) => n.id === created.nodeId)!;
+    const stale = {
+      ...created.workflow,
+      projectId: "prj_1",
+      nodes: created.workflow.nodes.map((item) =>
+        item.id === node.id
+          ? patchNodeMedia(item, "image", "https://cdn.example/expired.png", { assetIds: ["ast_1"], status: "success" })
+          : item,
+      ),
+    };
+    const next = await rehydrateWorkflowMedia(stale);
+    const out = next.nodes.find((n) => n.id === node.id)!;
+    if (out.content?.kind === "image") {
+      expect(out.content.url).toBe("https://cdn.example/fresh.png");
+    }
+  });
+});

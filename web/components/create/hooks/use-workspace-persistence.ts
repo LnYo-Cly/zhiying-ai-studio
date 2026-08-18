@@ -7,6 +7,7 @@ import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDoc
 import { isWorkspaceConflict, isWorkspaceMissing, loadProjectWorkspace, saveProjectWorkspace } from "@/lib/zhiying/project-workspace-api";
 import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { CanvasLaunchParams } from "@/lib/zhiying/launch-params";
+import { rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist } from "@/lib/zhiying/canvas-media-persist";
 import { isWorkspaceTransportError, workspaceFingerprintOf, type PersistenceState } from "../canvas/canvas-types";
 
 type Args = {
@@ -76,18 +77,27 @@ export function useWorkspacePersistence({
     if (!storedWorkflow && !loadError) {
       try { saveWorkflow(window.localStorage, nextWorkflow); saveWorldbook(window.localStorage, nextWorldbook); } catch { setPersistenceState("error"); }
     }
-    onLocalWorkspaceLoaded(nextWorkflow, nextWorldbook, snapshots);
+    const localSanitized = sanitizeWorkflowMediaForPersist(nextWorkflow);
+    onLocalWorkspaceLoaded(localSanitized, nextWorldbook, snapshots);
     workflowLoadedRef.current = true;
+    // MED-01: local first paint may still have stale signed URLs; rehydrate in background.
+    void rehydrateWorkflowMedia(localSanitized).then((hydrated) => {
+      if (cancelled || hydrated === localSanitized) return;
+      if (workflowRef.current.projectId !== hydrated.projectId) return;
+      setWorkflow(hydrated);
+    });
 
     void (async () => {
       try {
         const remote = await loadProjectWorkspace(nextWorkflow.projectId);
         if (cancelled) return;
         const remoteWorkflow = migrateWorkflowCanvasLayout(remote.workflow);
+        const hydratedRemote = await rehydrateWorkflowMedia(remoteWorkflow);
+        if (cancelled) return;
         remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision };
-        remoteSavedFingerprintRef.current = remoteWorkflow === remote.workflow ? workspaceFingerprintOf(remoteWorkflow, remote.worldbook) : null;
-        setRemoteWorkspaceRevision(remote.revision); updateConflict(false); setWorkflow(remoteWorkflow); setWorldbook(remote.worldbook); setPersistenceState("saved");
-        try { saveWorkflow(window.localStorage, remoteWorkflow); saveWorldbook(window.localStorage, remote.worldbook); } catch { setBanner("远端工作区已加载，但本地恢复副本保存失败。"); }
+        remoteSavedFingerprintRef.current = workspaceFingerprintOf(hydratedRemote, remote.worldbook);
+        setRemoteWorkspaceRevision(remote.revision); updateConflict(false); setWorkflow(hydratedRemote); setWorldbook(remote.worldbook); setPersistenceState("saved");
+        try { saveWorkflow(window.localStorage, sanitizeWorkflowMediaForPersist(hydratedRemote)); saveWorldbook(window.localStorage, remote.worldbook); } catch { setBanner("远端工作区已加载，但本地恢复副本保存失败。"); }
       } catch (error) {
         if (cancelled) return;
         if (isWorkspaceMissing(error)) { remoteWorkspaceRef.current = { projectId: nextWorkflow.projectId, revision: 0 }; setRemoteWorkspaceRevision(0); updateConflict(false); setPersistenceState("saving"); return; }
@@ -101,7 +111,10 @@ export function useWorkspacePersistence({
   useEffect(() => {
     if (!workflowLoadedRef.current) return;
     const timer = window.setTimeout(() => {
-      try { saveWorkflow(window.localStorage, workflowRef.current); saveWorldbook(window.localStorage, worldbookRef.current); } catch { setPersistenceState("error"); setBanner("本地恢复副本保存失败，当前内容仍保留在页面中。"); }
+      try {
+        saveWorkflow(window.localStorage, sanitizeWorkflowMediaForPersist(workflowRef.current));
+        saveWorldbook(window.localStorage, worldbookRef.current);
+      } catch { setPersistenceState("error"); setBanner("本地恢复副本保存失败，当前内容仍保留在页面中。"); }
     }, 180);
     return () => window.clearTimeout(timer);
   }, [workflow, worldbook]);
@@ -115,7 +128,7 @@ export function useWorkspacePersistence({
       remoteSaveTimerRef.current = null;
       remoteSaveQueueRef.current = remoteSaveQueueRef.current.catch(() => undefined).then(async () => {
         if (workspaceConflictRef.current) return;
-        const activeWorkflow = workflowRef.current;
+        const activeWorkflow = sanitizeWorkflowMediaForPersist(workflowRef.current);
         const activeWorldbook = worldbookRef.current;
         const fingerprint = workspaceFingerprintOf(activeWorkflow, activeWorldbook);
         const activeRemote = remoteWorkspaceRef.current;
@@ -143,11 +156,11 @@ export function useWorkspacePersistence({
       if (workflowRef.current.projectId !== projectId) return;
       if (mode === "reload") {
         if (!remote) { remoteWorkspaceRef.current = { projectId, revision: 0 }; remoteSavedFingerprintRef.current = null; setRemoteWorkspaceRevision(0); updateConflict(false); setPersistenceState("saving"); return; }
-        const remoteWorkflow = migrateWorkflowCanvasLayout(remote.workflow);
-        remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision }; remoteSavedFingerprintRef.current = remoteWorkflow === remote.workflow ? workspaceFingerprintOf(remoteWorkflow, remote.worldbook) : null;
+        const remoteWorkflow = await rehydrateWorkflowMedia(migrateWorkflowCanvasLayout(remote.workflow));
+        remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision }; remoteSavedFingerprintRef.current = workspaceFingerprintOf(remoteWorkflow, remote.worldbook);
         setRemoteWorkspaceRevision(remote.revision); setWorkflow(remoteWorkflow); setWorldbook(remote.worldbook); updateConflict(false); setPersistenceState("saved"); setBanner("已加载远端工作区版本。"); return;
       }
-      const saved = await saveProjectWorkspace(projectId, remote?.revision ?? 0, draftWorkflow, draftWorldbook);
+      const saved = await saveProjectWorkspace(projectId, remote?.revision ?? 0, sanitizeWorkflowMediaForPersist(draftWorkflow), draftWorldbook);
       if (workflowRef.current.projectId !== projectId) return;
       const savedFingerprint = workspaceFingerprintOf(draftWorkflow, draftWorldbook);
       remoteWorkspaceRef.current = { projectId: saved.projectId, revision: saved.revision }; remoteSavedFingerprintRef.current = savedFingerprint; setRemoteWorkspaceRevision(saved.revision); updateConflict(false); setPersistenceState(workspaceFingerprintOf(workflowRef.current, worldbookRef.current) === savedFingerprint ? "saved" : "saving"); setBanner("已用当前编辑覆盖远端工作区版本。");

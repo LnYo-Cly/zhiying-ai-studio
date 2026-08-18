@@ -24,3 +24,9 @@ export function submitComposer(quoteId: string, draft: ComposerDraft) {
 export function getComposerSubmission(submissionId: string) {
   return api<ComposerSubmission>(`/api/v1/composer/submissions/${encodeURIComponent(submissionId)}`);
 }
+
+export function cancelComposerSubmission(submissionId: string) {
+  return api<ComposerSubmission>(`/api/v1/composer/submissions/${encodeURIComponent(submissionId)}/cancel`, {
+    method: "POST",
+  });
+}

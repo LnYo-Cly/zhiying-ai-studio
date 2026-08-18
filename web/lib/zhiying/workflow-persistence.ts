@@ -2,9 +2,10 @@ import { WORKFLOW_SCHEMA_VERSION, WORKFLOW_STORAGE_KEY, type WorkflowDocument, t
 import { getTextNodeHighWaterMark } from "./workflow-graph";
 import { migrateWorkflowCanvasLayout } from "./workflow-layout";
 import { isRecord, isWorkflowEdge, isWorkflowNode, normalizeDirectorRoute } from "./workflow-director";
+import { sanitizeWorkflowMediaForPersist } from "./canvas-media-persist";
 
 export function serializeWorkflow(workflow: WorkflowDocument) {
-  return JSON.stringify(workflow, (key, value) => key === "availableInSession" ? false : value, 2);
+  return JSON.stringify(sanitizeWorkflowMediaForPersist(workflow), (key, value) => key === "availableInSession" ? false : value, 2);
 }
 
 export type WorkflowStorage = Pick<Storage, "getItem" | "setItem">;

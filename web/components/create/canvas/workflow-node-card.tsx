@@ -176,7 +176,16 @@ export function WorkflowNodeCard({
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="pointer-events-auto flex min-h-8 items-center justify-center gap-2.5 rounded-lg border-[0.5px] border-[rgba(196,196,196,0.6)] bg-[rgba(0,0,0,0.45)] px-4 py-2 backdrop-blur-[16px]" role="status" aria-live="polite">
                 <span className="whitespace-nowrap text-[14px] font-medium text-white">{generationProgress && generationProgress > 0 ? `生成中 ${generationProgress}%...` : "生成中…"}</span>
-                <button type="button" className="whitespace-nowrap text-[14px] text-white/50 transition-colors hover:text-white/80" onClick={(e) => e.stopPropagation()}>取消</button>
+                <button
+                  type="button"
+                  className="whitespace-nowrap text-[14px] text-white/50 transition-colors hover:text-white/80"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    window.dispatchEvent(new CustomEvent("zhiying:canvas-cancel-generation", { detail: { nodeId: node.id } }));
+                  }}
+                >
+                  取消
+                </button>
               </div>
             </div>
           </div>
@@ -187,7 +196,16 @@ export function WorkflowNodeCard({
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-deep/70 p-3">
             <TriangleAlert className="size-5 text-[#f87171]" aria-hidden="true" />
             <span className="text-[11px] text-[#f87171]">生成失败</span>
-            <button type="button" className="rounded-md border border-[#7f1d1d] px-2.5 py-1 text-[11px] text-[#fca5a5] hover:bg-[#3d1d1d]" onClick={(e) => e.stopPropagation()}>重试</button>
+            <button
+              type="button"
+              className="rounded-md border border-[#7f1d1d] px-2.5 py-1 text-[11px] text-[#fca5a5] hover:bg-[#3d1d1d]"
+              onClick={(e) => {
+                e.stopPropagation();
+                window.dispatchEvent(new CustomEvent("zhiying:canvas-retry-generation", { detail: { nodeId: node.id } }));
+              }}
+            >
+              重试
+            </button>
           </div>
         )}
 
