@@ -7,9 +7,10 @@ import { RichTextEditor } from "@/components/canvas/rich-text-editor";
 import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
 import { PortButton } from "./workflow-port-button";
-import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "./workflow-node-card-header";
+import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle, MediaNodeContentToolbar } from "./workflow-node-card-header";
 import { renderMiniPreview } from "./workflow-node-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
+import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
 
 export function WorkflowNodeCard({
   node,
@@ -73,6 +74,17 @@ export function WorkflowNodeCard({
   const isError = node.status === "error";
   const isTextNode = node.kind === "text";
   const hasTextContent = isTextNode && Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim());
+  const hasMediaContent = (() => {
+    if (node.kind === "image") {
+      const c = node.content?.kind === "image" ? node.content : null;
+      return Boolean(c?.url || c?.base64 || c?.urls?.length || node.preview.assets?.length);
+    }
+    if (node.kind === "video") {
+      const c = node.content?.kind === "video" ? node.content : null;
+      return Boolean(c?.videoUrl || node.preview.assets?.length);
+    }
+    return false;
+  })();
   const rawGenerationProgress = node.content && "progress" in node.content ? node.content.progress : null;
   const generationProgress = typeof rawGenerationProgress === "number"
     ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress)))
@@ -196,6 +208,26 @@ export function WorkflowNodeCard({
         <TextNodeContentToolbar
           canvasZoom={canvasZoom}
           onDownload={() => onDownloadText?.(node)}
+        />
+      ) : null}
+
+      {selected && hasMediaContent && (node.kind === "image" || node.kind === "video") && !isGenerating ? (
+        <MediaNodeContentToolbar
+          kind={node.kind}
+          canvasZoom={canvasZoom}
+          onAction={(action) => {
+            if (action === "download") {
+              void downloadMediaItems(collectNodeMedia(node));
+              return;
+            }
+            if (action === "expand") {
+              const media = document.querySelector(`[data-node-id="${node.id}"] video, [data-node-id="${node.id}"] img`) as HTMLVideoElement | HTMLImageElement | null;
+              if (media && "requestFullscreen" in media) void (media as HTMLElement).requestFullscreen?.().catch(() => undefined);
+              return;
+            }
+            // ponytail: 高级剪辑能力待产品后端；先给可发现入口
+            window.dispatchEvent(new CustomEvent("zhiying:canvas-banner", { detail: { message: "该能力即将接入，当前可下载预览媒体。" } }));
+          }}
         />
       ) : null}
 

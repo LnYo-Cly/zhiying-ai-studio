@@ -62,7 +62,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, groupSelectedNodes, sendSelectionToChat });
   return (
     <main className="relative h-screen overflow-hidden bg-[#101112] text-ink-bright">
-      <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} />
+      <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
 
       {persistenceState === "loading" ? (

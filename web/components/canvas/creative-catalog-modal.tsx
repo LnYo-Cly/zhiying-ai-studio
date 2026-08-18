@@ -14,6 +14,15 @@ import {
 
 type Tab = "square" | "favorite" | "recent";
 
+const TABS: Record<CreativeCatalogKind, Array<[Tab, string]>> = {
+  effect: [["square", "特效广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
+  camera_move: [["square", "运镜广场"], ["favorite", "我的收藏"], ["recent", "我的运镜"]],
+  style_preset: [["square", "风格广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
+};
+
+/**
+ * 风格/特效/运镜广场 — LibTV §11.22 / 截图 19：居中模态、遮罩、4 列方卡、名在图下。
+ */
 export function CreativeCatalogModal({
   open,
   kind,
@@ -65,6 +74,9 @@ export function CreativeCatalogModal({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose, open]);
+  useEffect(() => {
+    if (open) { setTab("square"); setQ(""); setTag(null); }
+  }, [kind, open]);
 
   const tags = useMemo(() => {
     const set = new Set<string>();
@@ -84,59 +96,97 @@ export function CreativeCatalogModal({
     }
   }
 
+  const tabDefs = TABS[kind] ?? TABS.style_preset;
+  const searchPh = kind === "camera_move" ? "搜索运镜名称" : kind === "effect" ? "搜索特效名称" : "搜索名称/作者";
+
   return (
-    <div className="fixed inset-0 z-[602] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={`${kindLabel(kind)}目录`} data-creative-catalog-modal>
-      <div className="flex h-[min(820px,92dvh)] w-[min(1100px,96vw)] flex-col overflow-hidden rounded-2xl border border-line-strong bg-surface-toolbar shadow-[0_24px_80px_rgba(0,0,0,.45)]">
-        <header className="flex items-center gap-3 border-b border-line-soft px-4 py-3">
-          <h2 className="text-[15px] font-semibold text-ink">{kindLabel(kind)}广场</h2>
-          <div className="flex rounded-lg bg-white/5 p-0.5 text-[12px]">
-            {([["square", "广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]] as const).map(([id, label]) => (
-              <button key={id} type="button" className={`rounded-md px-2.5 py-1 ${tab === id ? "bg-white/15 text-white" : "text-[#919191]"}`} onClick={() => setTab(id)}>{label}</button>
+    <div
+      className="fixed inset-0 z-[602] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      role="presentation"
+      data-creative-catalog-modal
+      onClick={onClose}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${kindLabel(kind)}广场`}
+        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_24px_80px_rgba(0,0,0,.5)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {tabDefs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-white/12 font-medium text-white" : "text-[#919191] hover:bg-white/6 hover:text-[#d0d0d0]"}`}
+                onClick={() => setTab(id)}
+              >
+                {label}
+              </button>
             ))}
           </div>
-          <div className="relative ml-auto w-56">
-            <Search className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-[#777c85]" />
-            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder="搜索名称/作者" className="h-8 w-full rounded-lg border border-line-soft bg-black/20 pl-7 pr-2 text-[12px] text-ink outline-none placeholder:text-[#525252]" />
-          </div>
-          <button type="button" className="grid size-8 place-items-center rounded-lg text-[#919191] hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="关闭"><X className="size-4" /></button>
+          <label className="relative hidden w-52 shrink-0 sm:block">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777c85]" />
+            <input
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder={searchPh}
+              className="h-9 w-full rounded-full border border-[#363636] bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-[#f1f1f2] outline-none placeholder:text-[#525252] focus:border-[#525252]"
+            />
+          </label>
+          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-[#919191] transition hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="关闭">
+            <X className="size-4" />
+          </button>
         </header>
+
+        <div className="border-b border-[#303030] px-3 py-2 sm:hidden">
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777c85]" />
+            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-[#363636] bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-[#f1f1f2] outline-none placeholder:text-[#525252]" />
+          </label>
+        </div>
+
         {tags.length ? (
-          <div className="flex flex-wrap gap-1.5 border-b border-line-soft px-4 py-2">
-            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-white/15 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(null)}>全部</button>
+          <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#303030] px-4 py-2">
+            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-white/12 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(null)}>全部</button>
             {tags.map((value) => (
-              <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-white/15 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(value)}>{value}</button>
+              <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-white/12 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(value)}>{value}</button>
             ))}
           </div>
         ) : null}
+
         <div className="min-h-0 flex-1 overflow-auto p-4">
-          {loading ? <div className="grid h-40 place-items-center text-[#919191]"><LoaderCircle className="size-5 animate-spin" /></div> : null}
+          {loading ? <div className="grid h-48 place-items-center text-[#919191]"><LoaderCircle className="size-5 animate-spin" /></div> : null}
           {error ? <p className="mb-3 text-[12px] text-[#fca5a5]">{error}</p> : null}
-          {!loading && !items.length ? <p className="grid h-40 place-items-center text-[13px] text-[#777c85]">暂无内容</p> : null}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+          {!loading && !items.length ? <p className="grid h-48 place-items-center text-[13px] text-[#777c85]">暂无内容</p> : null}
+          {/* LibTV：4 列方卡，名在图下居中 */}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
             {items.map((item) => (
-              <article key={item.id} className="group overflow-hidden rounded-xl border border-line-soft bg-black/20">
+              <article key={item.id} className="group relative">
                 <button type="button" className="block w-full text-left" onClick={() => onSelect(item)}>
-                  <div className="relative aspect-[4/3] w-full" style={{ background: item.previewUri?.startsWith("#") ? `linear-gradient(135deg, ${item.previewUri}, #111)` : undefined }}>
+                  <div
+                    className="relative aspect-square w-full overflow-hidden rounded-[12px] border border-[#363636] bg-[#1c1c1c] transition group-hover:border-[#525252]"
+                    style={item.previewUri?.startsWith("#") ? { background: `linear-gradient(145deg, ${item.previewUri}, #151515)` } : undefined}
+                  >
                     {item.previewUri && !item.previewUri.startsWith("#") ? (
-                      <img src={item.previewUri} alt="" className="size-full object-cover" />
+                      <img src={item.previewUri} alt="" className="size-full object-cover" draggable={false} />
                     ) : (
-                      <div className="absolute inset-0 grid place-items-center text-[13px] font-medium text-white/80">{item.name}</div>
+                      <div className="absolute inset-0 grid place-items-center px-2 text-center text-[12px] font-medium text-white/55">{item.name}</div>
                     )}
-                    {item.commercial ? <span className="absolute left-2 top-2 rounded bg-black/50 px-1.5 py-0.5 text-[10px] text-white/90">商用</span> : null}
+                    {item.commercial ? <span className="absolute left-2 top-2 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white/90">商用</span> : null}
                   </div>
-                  <div className="space-y-1 p-2.5">
-                    <div className="truncate text-[13px] font-medium text-ink">{item.name}</div>
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-[#777c85]">
-                      <span className="truncate">{item.authorName}</span>
-                      <span className="shrink-0 tabular-nums">{formatUsage(item.usageCount)}</span>
-                    </div>
-                  </div>
+                  <div className="mt-2 truncate text-center text-[13px] text-[#d4d4d4]">{item.name}</div>
                 </button>
-                <div className="flex justify-end px-2 pb-2">
-                  <button type="button" className="grid size-7 place-items-center rounded-md text-[#919191] hover:bg-white/10 hover:text-white" aria-label={item.favorited ? "取消收藏" : "收藏"} onClick={() => { void toggleFavorite(item); }}>
-                    <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-rose-400" : ""}`} />
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/45 text-[#c0c0c0] opacity-0 transition hover:bg-black/65 hover:text-white group-hover:opacity-100"
+                  aria-label={item.favorited ? "取消收藏" : "收藏"}
+                  onClick={(event) => { event.stopPropagation(); void toggleFavorite(item); }}
+                >
+                  <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-rose-400" : ""}`} />
+                </button>
               </article>
             ))}
           </div>
@@ -144,10 +194,4 @@ export function CreativeCatalogModal({
       </div>
     </div>
   );
-}
-
-function formatUsage(count: number) {
-  if (count >= 10000) return `${(count / 10000).toFixed(1)}w`;
-  if (count >= 1000) return `${(count / 1000).toFixed(1)}k`;
-  return String(count);
 }

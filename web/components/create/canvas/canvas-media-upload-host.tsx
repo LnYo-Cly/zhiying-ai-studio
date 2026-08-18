@@ -6,18 +6,18 @@ import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 type UploadDetail = {
   nodeId?: string;
   kind?: string;
-  /** 无 nodeId 时：在空白处上传并新建节点 */
   createIfMissing?: boolean;
 };
 
-/** 隐藏 file input：响应 zhiying:canvas-upload-media。 */
+/** 隐藏 file input + 画布轻量 banner 事件桥。 */
 export function CanvasMediaUploadHost({
   applyLocalMediaFile,
   createNodeFromFile,
+  setBanner,
 }: {
   applyLocalMediaFile?: (nodeId: WorkflowNodeId, file: File) => void;
-  /** 右键空白上传：按 MIME 建 image/video/audio/text 节点并返回 id */
   createNodeFromFile?: (file: File) => WorkflowNodeId | null | Promise<WorkflowNodeId | null>;
+  setBanner?: (message: string) => void;
 }) {
   const mediaInputRef = useRef<HTMLInputElement | null>(null);
   const pendingRef = useRef<UploadDetail | null>(null);
@@ -41,9 +41,17 @@ export function CanvasMediaUploadHost({
       mediaInputRef.current.value = "";
       mediaInputRef.current.click();
     };
+    const onBanner = (event: Event) => {
+      const message = (event as CustomEvent<{ message?: string }>).detail?.message;
+      if (message && setBanner) setBanner(message);
+    };
     window.addEventListener("zhiying:canvas-upload-media", onUpload as EventListener);
-    return () => window.removeEventListener("zhiying:canvas-upload-media", onUpload as EventListener);
-  }, []);
+    window.addEventListener("zhiying:canvas-banner", onBanner as EventListener);
+    return () => {
+      window.removeEventListener("zhiying:canvas-upload-media", onUpload as EventListener);
+      window.removeEventListener("zhiying:canvas-banner", onBanner as EventListener);
+    };
+  }, [setBanner]);
 
   return (
     <input

@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import {
+  Crop,
+  Download,
+  Expand,
+  Film,
+  Highlighter,
+  Maximize2,
+  Scissors,
+  Sparkles,
+  Subtitles,
+  Volume2,
+} from "lucide-react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export function NodeTitleDisplay({
@@ -9,11 +20,14 @@ export function NodeTitleDisplay({
   title,
   onRename,
   canvasZoom,
+  meta,
 }: {
   nodeId: WorkflowNodeId;
   title: string;
   onRename: (id: WorkflowNodeId, title: string) => void;
   canvasZoom: number;
+  /** 可选副标（如 1620×1080） */
+  meta?: string;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -47,12 +61,15 @@ export function NodeTitleDisplay({
   }
 
   return (
-    <span
-      className="min-w-0 flex-1 cursor-text truncate text-[13px] leading-[20.15px] text-[#919191] hover:text-[#c5c5c5]"
-      onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
-      title={`${title}（缩放 ${Math.round(canvasZoom * 100)}%）`}
-    >
-      {title}
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span
+        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-[#919191] hover:text-[#c5c5c5]"
+        onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
+        title={`${title}（缩放 ${Math.round(canvasZoom * 100)}%）`}
+      >
+        {title}
+      </span>
+      {meta ? <span className="shrink-0 text-[11px] tabular-nums text-[#5f646d]">{meta}</span> : null}
     </span>
   );
 }
@@ -87,6 +104,70 @@ export function TextNodeContentToolbar({
         >
           <Download className="size-4" />
         </button>
+      </div>
+    </div>
+  );
+}
+
+/** LibTV §11.21 / 截图 20：有内容视频/图片选中时，宽于节点、居中的浮动顶栏。 */
+export function MediaNodeContentToolbar({
+  kind,
+  canvasZoom,
+  onAction,
+}: {
+  kind: "image" | "video";
+  canvasZoom: number;
+  onAction: (action: string) => void;
+}) {
+  const safeZoom = canvasZoom > 0 ? canvasZoom : 1;
+  const items = kind === "video"
+    ? [
+        { id: "cut", label: "剪辑", icon: Scissors },
+        { id: "crop", label: "裁剪", icon: Crop },
+        { id: "hd", label: "高清", icon: Highlighter },
+        { id: "parse", label: "解析", icon: Film },
+        { id: "subtitle", label: "智能去字幕", icon: Subtitles },
+        { id: "audio-split", label: "音频分离", icon: Volume2 },
+        { id: "edit", label: "画面编辑", icon: Sparkles },
+        { id: "download", label: "下载", icon: Download, iconOnly: true },
+        { id: "expand", label: "全屏", icon: Maximize2, iconOnly: true },
+      ]
+    : [
+        { id: "crop", label: "裁剪", icon: Crop },
+        { id: "hd", label: "高清", icon: Highlighter },
+        { id: "vary", label: "变体", icon: Sparkles },
+        { id: "download", label: "下载", icon: Download, iconOnly: true },
+        { id: "expand", label: "展开", icon: Expand, iconOnly: true },
+      ];
+
+  return (
+    <div className="pointer-events-none absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui data-media-content-toolbar>
+      <div
+        className="pointer-events-auto absolute left-1/2 top-[-58px] flex items-center gap-0.5 rounded-[12px] border border-[#363636] bg-[#262626] px-1.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,0.12),0_2px_4px_rgba(0,0,0,0.2)]"
+        style={{ transform: `translateX(-50%) scale(${1 / safeZoom})`, transformOrigin: "center bottom" }}
+        role="toolbar"
+        aria-label={kind === "video" ? "视频内容工具条" : "图片内容工具条"}
+        onPointerDown={(event) => event.stopPropagation()}
+      >
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-[#f7f7f7]/90 transition hover:bg-white/10 ${item.iconOnly ? "w-8 justify-center px-0" : ""}`}
+              aria-label={item.label}
+              title={item.label}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAction(item.id);
+              }}
+            >
+              <Icon className="size-3.5 shrink-0 opacity-90" />
+              {item.iconOnly ? null : <span className="whitespace-nowrap">{item.label}</span>}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
