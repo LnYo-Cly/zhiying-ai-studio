@@ -1,0 +1,10 @@
+package io.github.lnyocly.zhiying.api.catalog.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
+
+public record CreativeCatalogUsageRequestDTO(
+        @NotBlank @Size(max = 128) String submissionId,
+        @Size(max = 128) String nodeId
+) {
+}

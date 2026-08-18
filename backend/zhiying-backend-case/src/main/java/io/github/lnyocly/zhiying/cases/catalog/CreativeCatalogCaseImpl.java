@@ -1,0 +1,180 @@
+package io.github.lnyocly.zhiying.cases.catalog;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.api.catalog.dto.CreativeCatalogItemDTO;
+import io.github.lnyocly.zhiying.api.catalog.dto.CreativeCatalogPageDTO;
+import io.github.lnyocly.zhiying.api.catalog.dto.CreativeCatalogUsageRequestDTO;
+import io.github.lnyocly.zhiying.api.catalog.dto.SaveCreativeCatalogItemRequestDTO;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.catalog.adapter.repository.CreativeCatalogRepository;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+@Service
+public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
+    private static final Set<String> KINDS = Set.of("effect", "camera_move", "style_preset");
+    private final CreativeCatalogRepository catalog;
+    private final CurrentUserPort currentUser;
+    private final ObjectMapper objectMapper;
+
+    public CreativeCatalogCaseImpl(CreativeCatalogRepository catalog, CurrentUserPort currentUser, ObjectMapper objectMapper) {
+        this.catalog = catalog;
+        this.currentUser = currentUser;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    public CreativeCatalogPageDTO list(String kind, String q, String tag, boolean mine, int page, int pageSize) {
+        String userId = currentUser.userId();
+        int safePage = Math.max(page, 1);
+        int size = Math.min(Math.max(pageSize, 1), 48);
+        int offset = (safePage - 1) * size;
+        String kindFilter = normalizeKind(kind, false);
+        List<CreativeCatalogItemDTO> items = catalog.list(kindFilter, blankToNull(q), blankToNull(tag), mine, userId, size, offset)
+                .stream().map(this::toDto).toList();
+        long total = catalog.count(kindFilter, blankToNull(q), blankToNull(tag), mine, userId);
+        return new CreativeCatalogPageDTO(items, safePage, size, total);
+    }
+
+    @Override
+    public CreativeCatalogItemDTO get(String id) {
+        CreativeCatalogRepository.Item item = catalog.find(id, currentUser.userId());
+        if (item == null) throw new ApiProblem(HttpStatus.NOT_FOUND, "CATALOG_ITEM_NOT_FOUND", "catalog item not found", false);
+        return toDto(item);
+    }
+
+    @Override
+    public List<CreativeCatalogItemDTO> recent(String kind, int limit) {
+        return catalog.recent(normalizeKind(kind, false), currentUser.userId(), Math.min(Math.max(limit, 1), 24))
+                .stream().map(this::toDto).toList();
+    }
+
+    @Override
+    public void favorite(String id) {
+        requireActive(id);
+        catalog.addFavorite(currentUser.userId(), id, Instant.now());
+    }
+
+    @Override
+    public void unfavorite(String id) {
+        catalog.removeFavorite(currentUser.userId(), id);
+    }
+
+    @Override
+    public void reportUsage(String id, CreativeCatalogUsageRequestDTO request) {
+        requireActive(id);
+        catalog.recordUsage(
+                "cus_" + UUID.randomUUID(),
+                currentUser.userId(),
+                id,
+                request.submissionId(),
+                request.nodeId(),
+                Instant.now()
+        );
+    }
+
+    @Override
+    public CreativeCatalogItemDTO adminSave(SaveCreativeCatalogItemRequestDTO request) {
+        String kind = normalizeKind(request.kind(), true);
+        String id = blankToNull(request.id()) == null ? "cat_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) : request.id().trim();
+        Instant now = Instant.now();
+        CreativeCatalogRepository.Item existing = catalog.find(id, currentUser.userId());
+        CreativeCatalogRepository.Item next = new CreativeCatalogRepository.Item(
+                id,
+                kind,
+                request.name().trim(),
+                blankToNull(request.previewUri()),
+                writeJson(request.promptPayload() == null ? Map.of() : request.promptPayload()),
+                existing == null ? "official" : existing.authorId(),
+                blankToNull(request.authorName()) == null ? "知影官方" : request.authorName().trim(),
+                request.commercial() == null || request.commercial(),
+                writeJson(request.tags() == null ? List.of() : request.tags()),
+                request.sortRank() == null ? 100 : Math.max(0, request.sortRank()),
+                existing == null ? 0L : existing.usageCount(),
+                blankToNull(request.status()) == null ? "active" : request.status().trim(),
+                request.modelConstraints() == null || request.modelConstraints().isEmpty()
+                        ? null : writeJson(request.modelConstraints()),
+                false
+        );
+        if (!"active".equals(next.status()) && !"hidden".equals(next.status())) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_STATUS", "status must be active|hidden", false);
+        }
+        catalog.upsert(next, now);
+        return toDto(catalog.find(id, currentUser.userId()));
+    }
+
+    private CreativeCatalogRepository.Item requireActive(String id) {
+        CreativeCatalogRepository.Item item = catalog.find(id, currentUser.userId());
+        if (item == null || !"active".equals(item.status())) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "CATALOG_ITEM_NOT_FOUND", "catalog item not found", false);
+        }
+        return item;
+    }
+
+    private CreativeCatalogItemDTO toDto(CreativeCatalogRepository.Item item) {
+        return new CreativeCatalogItemDTO(
+                item.id(), item.kind(), item.name(), item.previewUri(),
+                readMap(item.promptPayloadJson()),
+                item.authorId(), item.authorName(), item.commercial(),
+                readStringList(item.tagsJson()),
+                item.sortRank(), item.usageCount(), item.status(),
+                readStringList(item.modelConstraintsJson()),
+                item.favorited()
+        );
+    }
+
+    private String normalizeKind(String kind, boolean required) {
+        if (kind == null || kind.isBlank()) {
+            if (required) throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_KIND", "kind required", false);
+            return null;
+        }
+        String value = kind.trim();
+        if (!KINDS.contains(value)) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_KIND", "kind must be effect|camera_move|style_preset", false);
+        }
+        return value;
+    }
+
+    private Map<String, Object> readMap(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return objectMapper.readValue(json, new TypeReference<LinkedHashMap<String, Object>>() {});
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    private List<String> readStringList(String json) {
+        if (json == null || json.isBlank() || "null".equals(json)) return List.of();
+        try {
+            List<String> list = objectMapper.readValue(json, new TypeReference<ArrayList<String>>() {});
+            return list == null ? List.of() : list;
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private String writeJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (Exception e) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_JSON", "invalid json payload", false);
+        }
+    }
+
+    private static String blankToNull(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+}

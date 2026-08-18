@@ -15,6 +15,9 @@ import {
   DEFAULT_IMAGE_SETTINGS, DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
   getComposerPrompt, type ImageSettings, type PromptTarget, type VideoSettings,
 } from "./node-local-composer-types";
+import { CreativeCatalogModal } from "./creative-catalog-modal";
+import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
+import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 
 export type { PromptTarget } from "./node-local-composer-types";
 export { isLocalComposerNode } from "./node-local-composer-types";
@@ -72,7 +75,10 @@ export function NodeLocalComposer({
   const [referenceOn, setReferenceOn] = useState(false);
   const [markOn, setMarkOn] = useState(false);
   const [advanced, setAdvanced] = useState({ autoValidateAssets: true, autoLinkReferences: true });
-  const [catalogHint, setCatalogHint] = useState<string | null>(null);
+  const [catalogOpen, setCatalogOpen] = useState<CreativeCatalogKind | null>(null);
+  const [selectedEffect, setSelectedEffect] = useState<CreativeCatalogItem | null>(null);
+  const [selectedCamera, setSelectedCamera] = useState<CreativeCatalogItem | null>(null);
+  const [selectedStyle, setSelectedStyle] = useState<CreativeCatalogItem | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const expandedResizeRef = useRef<ExpandedResizeDraft | null>(null);
   const isText = node.kind === "text";
@@ -103,9 +109,25 @@ export function NodeLocalComposer({
       autoValidateAssets: advanced.autoValidateAssets,
       autoLinkReferences: advanced.autoLinkReferences,
       marks: markOn ? [] : undefined,
+      effectId: selectedEffect?.id,
+      cameraMoveId: selectedCamera?.id,
+      styleId: selectedStyle?.id,
+      effectPrompt: selectedEffect?.promptPayload?.promptFragment,
+      cameraPrompt: selectedCamera?.promptPayload?.promptFragment,
+      stylePrompt: selectedStyle?.promptPayload?.promptFragment,
     },
-  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, modality, node.id, projectId, prompt, videoSettings]);
-  const handleSubmissionChange = (submission: ComposerSubmission) => onSubmissionChange?.(submission, prompt);
+  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, modality, node.id, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
+  const lockedModel = Boolean(selectedStyle?.modelConstraints?.length);
+  const handleSubmissionChange = (submission: ComposerSubmission) => {
+    onSubmissionChange?.(submission, prompt);
+    if (submission.status === "succeeded") {
+      const submissionId = submission.submissionId || `local_${Date.now()}`;
+      for (const item of [selectedEffect, selectedCamera, selectedStyle]) {
+        if (!item) continue;
+        void reportCreativeCatalogUsage(item.id, submissionId, node.id).catch(() => undefined);
+      }
+    }
+  };
   const applyTranslatedResult = (submission: ComposerSubmission) => {
     if (submission.status !== "succeeded") return;
     const translated = submission.result?.markdown
@@ -130,7 +152,10 @@ export function NodeLocalComposer({
     setShowGenType(false);
     setReferenceOn(false);
     setMarkOn(false);
-    setCatalogHint(null);
+    setCatalogOpen(null);
+    setSelectedEffect(null);
+    setSelectedCamera(null);
+    setSelectedStyle(null);
   }, [node.id]);
 
   useEffect(() => {
@@ -192,32 +217,34 @@ export function NodeLocalComposer({
     onPromptCommit(next);
     requestAnimationFrame(() => { textarea.focus(); textarea.setSelectionRange(start + token.length, start + token.length); });
   };
-  // 快捷 pill：参考/标记 toggle；特效/运镜/风格目录下一刀接 creative-catalog。
-  const openCatalog = (kind: "effect" | "camera" | "style" | "character") => {
-    const labels = { effect: "特效", camera: "运镜", style: "风格", character: "角色库" } as const;
-    setCatalogHint(`${labels[kind]}目录接入中（协议 creative-catalog-v1）`);
+  // 快捷 pill：参考/标记 toggle；特效/运镜/风格打开创作目录。
+  const pickCatalog = (item: CreativeCatalogItem) => {
+    if (item.kind === "effect") setSelectedEffect(item);
+    else if (item.kind === "camera_move") setSelectedCamera(item);
+    else setSelectedStyle(item);
+    setCatalogOpen(null);
   };
   const quickRow = <div className="flex flex-wrap items-center gap-1">
     {isImage ? <>
       <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => setReferenceOn((v) => !v)} />
       <ComposerPill icon={<Tag className="size-3" />} label="标记" active={markOn} onClick={() => setMarkOn((v) => !v)} />
-      <ComposerPill icon={<Sparkles className="size-3" />} label="风格" onClick={() => openCatalog("style")} />
+      <ComposerPill icon={<Sparkles className="size-3" />} label={selectedStyle?.name ?? "风格"} active={Boolean(selectedStyle)} onClick={() => setCatalogOpen("style_preset")} />
+      {selectedStyle ? <button type="button" className="text-[10px] text-[#777c85] hover:text-white" onClick={() => setSelectedStyle(null)}>清除风格</button> : null}
     </> : null}
     {isVideo ? <>
       <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => setReferenceOn((v) => !v)} />
       <ComposerPill icon={<Tag className="size-3" />} label="标记" active={markOn} onClick={() => setMarkOn((v) => !v)} />
-      <ComposerPill icon={<Wand2 className="size-3" />} label="特效" onClick={() => openCatalog("effect")} />
-      <ComposerPill icon={<Bot className="size-3" />} label="角色库" onClick={() => openCatalog("character")} />
-      <ComposerPill icon={<Sparkles className="size-3" />} label="运镜" onClick={() => openCatalog("camera")} />
+      <ComposerPill icon={<Wand2 className="size-3" />} label={selectedEffect?.name ?? "特效"} active={Boolean(selectedEffect)} onClick={() => setCatalogOpen("effect")} />
+      <ComposerPill icon={<Bot className="size-3" />} label="角色库" onClick={() => setCatalogOpen(null)} title="角色库沿用左侧资产面板" />
+      <ComposerPill icon={<Sparkles className="size-3" />} label={selectedCamera?.name ?? "运镜"} active={Boolean(selectedCamera)} onClick={() => setCatalogOpen("camera_move")} />
     </> : null}
     {isAudio ? <>
       <ComposerPill icon={<span className="font-mono text-[10px] leading-none">&lt;#&gt;</span>} label="停顿" onClick={() => insertToken("<#>")} />
       <ComposerPill icon={<Parentheses className="size-3" />} label="语气词" onClick={() => insertToken("()")} />
     </> : null}
     {referenceOn ? <span className="text-[10px] text-[#777c85]">参考 ON：输入 @ 拾取画布节点</span> : null}
-    {catalogHint ? <span className="text-[10px] text-[#777c85]">{catalogHint}</span> : null}
   </div>;
-  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} showModel={showModel} setShowModel={setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} />;
+  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} />;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = composerReferences.map((reference) => ({ id: reference.referenceId, label: reference.sourceTitle, kind: reference.sourceKindLabel }));
 
@@ -231,19 +258,23 @@ export function NodeLocalComposer({
       </div>
       <div className="shrink-0 px-2 pb-2">{bottomBar}</div>
     </div>
+    {catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
   </>;
 
   // 高度对齐 §11.22.2 live：文本 149.6px；媒体（带快捷行）192px；引用区出现时改用 min-h 自然增高。
   const heightClass = isText
     ? (composerReferences.length ? "min-h-[201.6px]" : "h-[149.6px]")
     : (composerReferences.length ? "min-h-[244px]" : "h-[192px]");
-  return <ComposerSurface className={`w-[660px] min-w-[660px] max-w-[660px] ${heightClass}`} data-node-local-composer data-generator-card data-node-id={node.id} style={style} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-    <ComposerReferenceCards references={composerReferences} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
-    {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
-    <div className="flex min-h-0 flex-1 flex-col p-2"><div className="flex items-center gap-2 pl-1 pt-1" /><div className="relative flex min-h-0 flex-1 gap-1">{isText ? <ComposerTextInput value={prompt} placeholder="写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。" mentions={mentionOptions} className="relative flex-1 overflow-hidden rounded-xl p-2 min-h-20" onChange={setPrompt} onSubmit={handleSend} /> : <textarea ref={textareaRef} value={prompt} onChange={(event) => { setPrompt(event.target.value); if (!isText) onPromptCommit(event.target.value); }} onBlur={commit} onKeyDown={(event) => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); handleSend(); } }} placeholder={isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…"} className="block min-h-[80px] max-h-[100px] w-full resize-y rounded-xl bg-transparent px-3 py-2 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#525252] focus-visible:ring-1 focus-visible:ring-white/20" aria-label={`${node.title} 提示词`} />}</div><div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div></div>{isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
-    {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-[#777c85]" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
-    {bottomBar}
-  </ComposerSurface>;
+  return <>
+    <ComposerSurface className={`w-[660px] min-w-[660px] max-w-[660px] ${heightClass}`} data-node-local-composer data-generator-card data-node-id={node.id} style={style} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+      <ComposerReferenceCards references={composerReferences} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
+      {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
+      <div className="flex min-h-0 flex-1 flex-col p-2"><div className="flex items-center gap-2 pl-1 pt-1" /><div className="relative flex min-h-0 flex-1 gap-1">{isText ? <ComposerTextInput value={prompt} placeholder="写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。" mentions={mentionOptions} className="relative flex-1 overflow-hidden rounded-xl p-2 min-h-20" onChange={setPrompt} onSubmit={handleSend} /> : <textarea ref={textareaRef} value={prompt} onChange={(event) => { setPrompt(event.target.value); if (!isText) onPromptCommit(event.target.value); }} onBlur={commit} onKeyDown={(event) => { event.stopPropagation(); if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); handleSend(); } }} placeholder={isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…"} className="block min-h-[80px] max-h-[100px] w-full resize-y rounded-xl bg-transparent px-3 py-2 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#525252] focus-visible:ring-1 focus-visible:ring-white/20" aria-label={`${node.title} 提示词`} />}</div><div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div></div>{isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
+      {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-[#777c85]" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
+      {bottomBar}
+    </ComposerSurface>
+    {catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
+  </>;
 }
 
 function ExpandedResizeHandles({ onStart }: { onStart: (edge: ExpandedResizeEdge, event: ReactPointerEvent<HTMLButtonElement>) => void }) {
