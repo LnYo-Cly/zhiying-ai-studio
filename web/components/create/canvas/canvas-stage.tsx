@@ -93,6 +93,7 @@ export function CanvasStage({
   onSwitchModel,
   onRemoveComposerReference,
   onAddComposerReference,
+  onAddComposerReferenceFromAsset,
   assetLibrary,
   onComposerSubmission,
   onCloseMenu,
@@ -169,6 +170,7 @@ export function CanvasStage({
   onSwitchModel: (modelId: string) => void | Promise<void>;
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
+  onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
   assetLibrary?: import("@/lib/zhiying/asset-model").AssetLibrary | null;
   onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
   onCloseMenu: () => void;
@@ -203,7 +205,7 @@ export function CanvasStage({
           }
           onSelectNode(node.id);
         }} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
-        {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
+        {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
         <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} />
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} /> : null}
         {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
@@ -219,13 +221,15 @@ function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, Wo
   return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-sky-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="rgba(56,189,248,0.95)" /></svg>;
 }
 
-function ComposerAnchor({ node, projectId, references, pickableNodes, assetLibrary, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onPromptCommit, onSwitchModel, onRemoveReference, onAddReferenceFromNode, onReferencePickModeChange, onSubmissionChange }: {
+function ComposerAnchor({ node, projectId, references, pickableNodes, assetLibrary, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onPromptCommit, onSwitchModel, onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onSubmissionChange }: {
   node: WorkflowNode; projectId?: string; references: ComposerReferenceCard[]; pickableNodes: WorkflowNode[];
   assetLibrary?: import("@/lib/zhiying/asset-model").AssetLibrary | null; canvasZoom: number; models: ModelCatalogItem[]; currentModel: string;
   onClose: () => void; onOpenTextEditor: () => void; onExpandTextEditor: () => void; onPromptCommit: (prompt: string) => void;
   onSwitchModel: (modelId: string) => void | Promise<void>; onRemoveReference: (edgeId: string) => void;
-  onAddReferenceFromNode: (sourceNodeId: WorkflowNodeId) => void; onReferencePickModeChange: (active: boolean) => void;
+  onAddReferenceFromNode: (sourceNodeId: WorkflowNodeId) => void;
+  onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
+  onReferencePickModeChange: (active: boolean) => void;
   onSubmissionChange: (submission: ComposerSubmission, prompt: string) => void;
 }) {
-  return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} projectId={projectId} references={references} pickableNodes={pickableNodes} assetLibrary={assetLibrary} onRemoveReference={onRemoveReference} onAddReferenceFromNode={onAddReferenceFromNode} onReferencePickModeChange={onReferencePickModeChange} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onPromptCommit={onPromptCommit} onSwitchModel={onSwitchModel} onSubmissionChange={onSubmissionChange} /></div>;
+  return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} projectId={projectId} references={references} pickableNodes={pickableNodes} assetLibrary={assetLibrary} onRemoveReference={onRemoveReference} onAddReferenceFromNode={onAddReferenceFromNode} onAddReferenceFromAsset={onAddReferenceFromAsset} onReferencePickModeChange={onReferencePickModeChange} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onPromptCommit={onPromptCommit} onSwitchModel={onSwitchModel} onSubmissionChange={onSubmissionChange} /></div>;
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { type CSSProperties, type PointerEvent as ReactPointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import type { ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import { extractRichTextPlainText, type RichTextDocument, type WorkflowNode, type VideoGenerationType, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
@@ -21,6 +21,7 @@ import { CreativeCatalogModal } from "./creative-catalog-modal";
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
+import { ExpandedResizeHandles, EXPANDED_DEFAULT_SIZE, resizeDelta, type ExpandedResizeDraft } from "./composer-expanded-resize";
 
 export type { PromptTarget } from "./node-local-composer-types";
 export { isLocalComposerNode } from "./node-local-composer-types";
@@ -29,25 +30,9 @@ function modalityFor(node: WorkflowNode) {
   return node.kind === "image" || node.kind === "video" || node.kind === "audio" ? node.kind : "text" as const;
 }
 
-type ExpandedResizeEdge = "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left";
-type ExpandedResizeDraft = { edge: ExpandedResizeEdge; startX: number; startY: number; width: number; height: number };
-
-const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
-
-function resizeDelta(edge: ExpandedResizeEdge, dx: number, dy: number) {
-  const left = edge.includes("left");
-  const right = edge.includes("right");
-  const top = edge.includes("top");
-  const bottom = edge.includes("bottom");
-  return {
-    width: right ? dx : left ? -dx : 0,
-    height: bottom ? dy : top ? -dy : 0,
-  };
-}
-
 export function NodeLocalComposer({
   node, projectId, models, currentModel, references = [], pickableNodes = [], assetLibrary,
-  onRemoveReference, onAddReferenceFromNode, onReferencePickModeChange, onClose,
+  onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onClose,
   onPromptCommit, onSwitchModel, onSubmissionChange, style,
 }: {
   node: WorkflowNode;
@@ -59,6 +44,8 @@ export function NodeLocalComposer({
   assetLibrary?: AssetLibrary | null;
   onRemoveReference?: (edgeId: string) => void;
   onAddReferenceFromNode?: (sourceNodeId: WorkflowNodeId) => void;
+  /** CMP-01: asset library / character pick → spawn image node + reference edge. */
+  onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
   onReferencePickModeChange?: (active: boolean) => void;
   onClose: () => void;
   onOpenTextEditor: () => void;
@@ -227,15 +214,40 @@ export function NodeLocalComposer({
     onReferencePickModeChange?.(true);
   };
   const pickAsset = (item: AssetPickItem) => {
-    if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
+    if (item.nodeId) {
+      onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
+    } else if (item.assetId) {
+      onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
+    } else if (item.source === "character") {
+      // character without front image: still inject name token for prompt context
+      insertToken(`@${item.label} `);
+      setAssetPickerOpen(false);
+      return;
+    }
+    insertToken(`@${item.label} `);
     setAssetPickerOpen(false);
+  };
+  const applyStyleModelLock = (item: CreativeCatalogItem | null) => {
+    const constraints = item?.modelConstraints?.filter(Boolean) ?? [];
+    if (!constraints.length) return;
+    const current = effectiveModel ?? currentModel;
+    if (constraints.includes(current)) return;
+    const hit = constraints.find((id) => composerModels.some((model) => model.id === id));
+    if (hit) onSwitchModel(hit);
   };
   const pickCatalog = (item: CreativeCatalogItem) => {
     if (item.kind === "effect") setSelectedEffect(item);
     else if (item.kind === "camera_move") setSelectedCamera(item);
-    else setSelectedStyle(item);
+    else {
+      setSelectedStyle(item);
+      applyStyleModelLock(item);
+    }
     setCatalogOpen(null);
   };
+  useEffect(() => {
+    applyStyleModelLock(selectedStyle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only re-apply when style or model catalog changes
+  }, [selectedStyle?.id, composerModels]);
   const quickRow = (
     <ComposerQuickPills
       isImage={isImage} isVideo={isVideo} isAudio={isAudio}
@@ -299,16 +311,3 @@ export function NodeLocalComposer({
   </>;
 }
 
-function ExpandedResizeHandles({ onStart }: { onStart: (edge: ExpandedResizeEdge, event: ReactPointerEvent<HTMLButtonElement>) => void }) {
-  const handles: Array<{ edge: ExpandedResizeEdge; className: string; label: string }> = [
-    { edge: "top", className: "inset-x-3 top-0 h-2 cursor-ns-resize", label: "调整展开面板高度" },
-    { edge: "right", className: "inset-y-3 right-0 w-2 cursor-ew-resize", label: "调整展开面板宽度" },
-    { edge: "bottom", className: "inset-x-3 bottom-0 h-2 cursor-ns-resize", label: "调整展开面板高度" },
-    { edge: "left", className: "inset-y-3 left-0 w-2 cursor-ew-resize", label: "调整展开面板宽度" },
-    { edge: "top-left", className: "left-0 top-0 size-3 cursor-nwse-resize", label: "调整展开面板大小" },
-    { edge: "top-right", className: "right-0 top-0 size-3 cursor-nesw-resize", label: "调整展开面板大小" },
-    { edge: "bottom-left", className: "bottom-0 left-0 size-3 cursor-nesw-resize", label: "调整展开面板大小" },
-    { edge: "bottom-right", className: "bottom-0 right-0 size-3 cursor-nwse-resize", label: "调整展开面板大小" },
-  ];
-  return <>{handles.map((handle) => <button key={handle.edge} type="button" aria-label={handle.label} data-composer-resize-handle className={`absolute z-20 bg-transparent ${handle.className}`} onPointerDown={(event) => onStart(handle.edge, event)} />)}</>;
-}

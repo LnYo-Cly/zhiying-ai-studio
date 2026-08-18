@@ -43,7 +43,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     handlePortPointerDown, startNodeDrag, startNodeResize, handleTryAction, handleTitleRename,
     handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId,
-    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
+    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
     insertNode, duplicateNode, setQuickConnect, setConnectionDraft,
     setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap,
@@ -165,6 +165,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onSwitchModel={handleSwitchModel}
                  onRemoveComposerReference={removeComposerReference}
                  onAddComposerReference={addComposerReference}
+                 onAddComposerReferenceFromAsset={addComposerReferenceFromAsset}
                  assetLibrary={assetLibrary}
                  onComposerSubmission={applyComposerSubmission}
                  onCloseMenu={() => setMenuOpen(false)}

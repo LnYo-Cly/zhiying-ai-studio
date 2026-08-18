@@ -169,6 +169,7 @@ export function addWorkflowNode(
     preview: options.preview,
     config: options.config,
     status: options.status,
+    content: options.content,
   }, nodeId);
 
   const nextWorkflow: WorkflowDocument = {
@@ -385,6 +386,7 @@ export function createNodeFromTemplate(
     },
     status: overrides.status ?? "default",
     config: overrides.config ?? {},
+    ...(overrides.content ? { content: structuredClone(overrides.content) } : {}),
   };
 }
 
