@@ -84,20 +84,63 @@ export function useCanvasNodeMutations({
   }
 
   function duplicateNode(nodeId: WorkflowNodeId) {
-    const node = getWorkflowNode(workflow, nodeId);
-    if (!node || !isRenderableNode(node)) return;
-    const duplicated = addWorkflowNode(workflow, node.kind as Exclude<WorkflowNodeKind, "start" | "end">, { x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) }, {
-      title: `${node.title} 副本`, subtitle: node.subtitle, summary: node.summary, detail: node.detail,
-      tags: [...node.tags], metrics: node.metrics.map((metric) => ({ ...metric })),
-      preview: { kind: node.preview.kind, assets: node.preview.assets ? [...node.preview.assets] : undefined, text: node.preview.text, caption: node.preview.caption, scores: node.preview.scores ? node.preview.scores.map((score) => ({ ...score })) : undefined },
-      config: { ...node.config }, status: "default",
-    });
+    duplicateNodes([nodeId]);
+  }
+
+  /** SEL-01: functional multi-duplicate so forEach doesn't drop siblings; copy content. */
+  function duplicateNodes(nodeIds: WorkflowNodeId[]) {
+    const unique = [...new Set(nodeIds)];
+    if (!unique.length) return;
     pushCanvasSnapshot();
-    setWorkflow(duplicated.workflow);
-    setSelectedNodeId(duplicated.nodeId ?? nodeId);
-    setSelectedEdgeId(null);
-    setConnectionDraft(null);
-    setBanner(`已复制 ${node.title}。`);
+    let lastId: WorkflowNodeId | null = null;
+    setWorkflow((current) => {
+      let next = current;
+      for (const nodeId of unique) {
+        const node = getWorkflowNode(next, nodeId);
+        if (!node || !isRenderableNode(node)) continue;
+        const duplicated = addWorkflowNode(
+          next,
+          node.kind as Exclude<WorkflowNodeKind, "start" | "end">,
+          { x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) },
+          {
+            title: `${node.title} 副本`,
+            subtitle: node.subtitle,
+            summary: node.summary,
+            detail: node.detail,
+            tags: [...node.tags],
+            metrics: node.metrics.map((metric) => ({ ...metric })),
+            preview: {
+              kind: node.preview.kind,
+              assets: node.preview.assets ? [...node.preview.assets] : undefined,
+              text: node.preview.text,
+              caption: node.preview.caption,
+              scores: node.preview.scores ? node.preview.scores.map((score) => ({ ...score })) : undefined,
+            },
+            config: { ...node.config },
+            status: "default",
+            content: node.content,
+          },
+        );
+        if (!duplicated.nodeId) continue;
+        // keep duplicated card size matching source (media/text)
+        next = {
+          ...duplicated.workflow,
+          nodes: duplicated.workflow.nodes.map((item) =>
+            item.id === duplicated.nodeId
+              ? { ...item, box: { ...item.box, width: node.box.width, height: node.box.height } }
+              : item,
+          ),
+        };
+        lastId = duplicated.nodeId;
+      }
+      return next;
+    });
+    if (lastId) {
+      setSelectedNodeId(lastId);
+      setSelectedEdgeId(null);
+      setConnectionDraft(null);
+      setBanner(unique.length > 1 ? `已复制 ${unique.length} 个节点。` : "已复制节点。");
+    }
   }
 
   function deleteNodeById(nodeId: WorkflowNodeId) {
@@ -140,5 +183,5 @@ export function useCanvasNodeMutations({
     setBanner(`已创建 ${group.title}（${members.length} 个节点）。`);
   }
 
-  return { insertNode, duplicateNode, deleteNodeById, arrangeSelectedNodes, groupSelectedNodes };
+  return { insertNode, duplicateNode, duplicateNodes, deleteNodeById, arrangeSelectedNodes, groupSelectedNodes };
 }

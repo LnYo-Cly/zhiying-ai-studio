@@ -12,6 +12,7 @@ export function useSelectionMediaActions(args: {
   setBanner: (message: string) => void;
   arrangeSelectedNodes: (ids: string[]) => void;
   duplicateNode: (id: string) => void;
+  duplicateNodes?: (ids: string[]) => void;
   groupSelectedNodes: (ids: string[]) => void;
   sendSelectionToChat: (ids: string[]) => void;
 }) {
@@ -59,7 +60,10 @@ export function useSelectionMediaActions(args: {
     multiSelectProps: {
       multiSelectNodes,
       onArrangeSelection: () => args.arrangeSelectedNodes(ids),
-      onDuplicateSelection: () => ids.forEach((id) => args.duplicateNode(id)),
+      onDuplicateSelection: () => {
+        if (args.duplicateNodes) args.duplicateNodes(ids);
+        else ids.forEach((id) => args.duplicateNode(id));
+      },
       onGroupSelection: () => args.groupSelectedNodes(ids),
       onAddSelectionToChat: () => args.sendSelectionToChat(ids),
       multiSelectBusy: busy,

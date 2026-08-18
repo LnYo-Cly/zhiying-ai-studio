@@ -44,7 +44,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
-    insertNode, duplicateNode, setQuickConnect, setConnectionDraft,
+    insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft,
     setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap,
     zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
@@ -59,7 +59,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
-  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, groupSelectedNodes, sendSelectionToChat });
+  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat });
   return (
     <main className="relative h-screen overflow-hidden bg-[#101112] text-ink-bright">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />

@@ -99,11 +99,12 @@ export const workflowNodeTemplates = [
       assets: [],
       caption: "拖入参考图或上传",
     },
-    box: { width: 176, height: 200 },
+    box: { width: 350, height: 350 },
     menuHint: "图生图与参考图",
     tryActions: [
       { label: "上传参考图", gradient: "from-[#7dd3fc] to-[#a78bfa]", action: "upload-media" as const },
       { label: "文生图", gradient: "from-[#fbbf24] to-[#f472b6]", action: "open-composer" as const },
+      { label: "图生图", gradient: "from-[#4ade80] to-[#22d3ee]", action: "open-composer" as const },
     ],
     composerPlaceholder: "描述要生成的图片内容…",
     composerMode: "image" as const,
@@ -159,7 +160,7 @@ export const workflowNodeTemplates = [
       ],
       caption: "Seedance / Kling · 3 候选",
     },
-    box: { width: 210, height: 200 },
+    box: { width: 350, height: 350 },
     menuHint: "视频候选与快选",
     tryActions: [
       { label: "首尾帧生成视频", gradient: "from-[#f472b6] to-[#a78bfa]", action: "open-composer" as const },
@@ -242,7 +243,7 @@ export const workflowNodeTemplates = [
       text: "点击合成语音或上传音频文件",
       caption: "音频节点",
     },
-    box: { width: 176, height: 190 },
+    box: { width: 350, height: 200 },
     menuHint: "语音合成与配音",
     tryActions: [
       { label: "合成语音", gradient: "from-[#a78bfa] to-[#60a5fa]", action: "open-composer" as const },

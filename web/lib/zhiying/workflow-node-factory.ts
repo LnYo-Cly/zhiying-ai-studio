@@ -169,6 +169,7 @@ export function addWorkflowNode(
     preview: options.preview,
     config: options.config,
     status: options.status,
+    content: options.content,
   }, nodeId);
 
   const nextWorkflow: WorkflowDocument = {
@@ -385,6 +386,7 @@ export function createNodeFromTemplate(
     },
     status: overrides.status ?? "default",
     config: overrides.config ?? {},
+    ...(overrides.content ? { content: cloneNodeContent(overrides.content) } : {}),
   };
 }
 
@@ -426,4 +428,8 @@ function clonePreview(preview: WorkflowPreview): WorkflowPreview {
     caption: preview.caption,
     scores: preview.scores ? preview.scores.map((score) => ({ ...score })) : undefined,
   };
+}
+
+function cloneNodeContent<T extends NonNullable<WorkflowNode["content"]>>(content: T): T {
+  return structuredClone(content);
 }

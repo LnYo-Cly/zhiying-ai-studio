@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
-import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { DirectorDeskExportReceipt } from "../canvas/canvas-types";
 import { buildDirectorDeskContext } from "../canvas/director-desk-utils";
@@ -30,6 +30,19 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
+
+  // NC-01/02: media card size follows empty / composer / content states.
+  useEffect(() => {
+    setWorkflow((current) => syncMediaNodeBoxes(current, setup.composerNodeId));
+  }, [setup.composerNodeId, setWorkflow, workflow.nodes.map((node) => {
+    if (node.kind !== "image" && node.kind !== "video" && node.kind !== "audio") return "";
+    const c = node.content;
+    if (!c) return `${node.id}:empty`;
+    if (c.kind === "image") return `${node.id}:${c.url || ""}:${c.urls?.join(",") || ""}:${c.ratio || ""}`;
+    if (c.kind === "video") return `${node.id}:${c.videoUrl || ""}:${c.settings?.ratio || ""}`;
+    if (c.kind === "audio") return `${node.id}:${c.audioUrl || ""}`;
+    return node.id;
+  }).join("|")]);
 
   const onMarqueeHit = useCallback((hit: string[], additive: boolean, base: string[]): void => {
     const ids = additive ? Array.from(new Set([...base, ...hit])) : hit;
