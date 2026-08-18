@@ -11,7 +11,7 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
@@ -95,7 +95,7 @@ export function AgentPanel({
       contextTitle={contextTitle || lockedHint} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
-      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
       onRemoveAttachment={(nodeId) => setAttachments((current) => current.filter((item) => item.nodeId !== nodeId))}
       onSubmit={submitPrompt}
       onRetry={() => { if (!busy && !pendingAskUser && !liveRun && lastUserMessage) onSubmit(lastUserMessage.text); }}

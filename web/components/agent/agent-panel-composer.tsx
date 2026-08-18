@@ -40,6 +40,9 @@ export type AgentComposerProps = {
   attachableNode?: { id: string; label: string } | null;
   onAddNodeAttachment?: () => void;
   onRemoveAttachment?: (nodeId: string) => void;
+  /** 会话绑定 Skill。 */
+  sessionSkills?: Array<{ id: string; name: string }>;
+  onRemoveSkill?: (skillId: string) => void;
   models?: ModelCatalogItem[];
   currentModel?: string;
   onSwitchModel?: (modelId: string) => void;
@@ -50,27 +53,31 @@ export type AgentComposerProps = {
 export function AgentPanelComposer({
   draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, lastUserMessage, contextTitle, status, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
-  attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, models, currentModel, onSwitchModel, usedTokens,
+  attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens,
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
   const maxTokens = currentModelItem?.contextWindowTokens ?? null;
   const showContext = usedTokens != null && maxTokens != null && maxTokens > 0;
+  const locked = status === "submitted" || status === "streaming";
   return (
     <div className="relative shrink-0 p-2" onDragOver={(event) => event.preventDefault()}>
       <PromptInput
         className="rounded-[16px] border-[#525252] bg-surface-input dark:border-[#525252] dark:bg-surface-input has-disabled:bg-surface-input dark:has-disabled:bg-surface-input"
-        onSubmit={() => onSubmit()}
+        onSubmit={() => { if (!locked) onSubmit(); }}
         onDrop={onDrop}
       >
-        {mentions.length > 0 || (attachments?.length ?? 0) > 0 ? (
+        {mentions.length > 0 || (attachments?.length ?? 0) > 0 || (sessionSkills?.length ?? 0) > 0 ? (
           <PromptInputHeader className="px-2 pt-2">
-            {mentions.map((mention) => <ComposerChip key={mention.id} label={mention.label} kind={mention.kind} onRemove={() => onRemoveMention(mention.id)} />)}
+            {(sessionSkills ?? []).map((skill) => (
+              <ComposerChip key={skill.id} label={skill.name || skill.id} kind="Skill" onRemove={locked ? undefined : () => onRemoveSkill?.(skill.id)} />
+            ))}
+            {mentions.map((mention) => <ComposerChip key={mention.id} label={mention.label} kind={mention.kind} onRemove={locked ? undefined : () => onRemoveMention(mention.id)} />)}
             {(attachments ?? []).map((attachment) => (
               <ComposerChip
                 key={attachment.nodeId}
                 label={attachableNode && attachableNode.id === attachment.nodeId ? attachableNode.label : (attachment.nodeId ?? "")}
                 kind="节点引用"
-                onRemove={() => onRemoveAttachment?.(attachment.nodeId ?? "")}
+                onRemove={locked ? undefined : () => onRemoveAttachment?.(attachment.nodeId ?? "")}
               />
             ))}
           </PromptInputHeader>
@@ -79,8 +86,9 @@ export function AgentPanelComposer({
           <PromptInputTextarea
             ref={inputRef}
             value={draft}
-            placeholder={contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
-            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a] dark:bg-transparent"
+            disabled={locked}
+            placeholder={locked ? (status === "streaming" ? "生成中…" : "处理中…") : contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
+            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-transparent"
             aria-label="Agent 输入"
             role="combobox"
             aria-expanded={mentionSuggestions.length > 0}
@@ -88,7 +96,7 @@ export function AgentPanelComposer({
             aria-activedescendant={mentionSuggestions.length > 0 ? `mention-option-${mentionIndex}` : undefined}
             onChange={(event) => onDraftChange(event.target.value)}
             onKeyDown={(event) => {
-              // Esc：有建议时先关 combobox（onTextareaKeyDown 清 @query），无建议才交给外部（画布跟随退出）。
+              if (locked) return;
               if (event.key === "Escape" && onInputEscape && mentionSuggestions.length === 0) { event.preventDefault(); onInputEscape(); return; }
               onTextareaKeyDown(event);
             }}
@@ -145,8 +153,8 @@ export function AgentPanelComposer({
               </ModelSelectorContent>
             </ModelSelector>
           ) : null}
-          {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment}><Magnet className="size-4" /></PromptInputButton> : null}
-          <PromptInputButton type="button" className="size-11 sm:size-8" tooltip="重新发送上一条" onClick={onRetry} disabled={!lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
+          {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment} disabled={locked}><Magnet className="size-4" /></PromptInputButton> : null}
+          <PromptInputButton type="button" className="size-11 sm:size-8" tooltip="重新发送上一条" onClick={onRetry} disabled={locked || !lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
           <div className="min-w-0 flex-1" />
           <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-11 rounded-full bg-[#f2f2f3] text-[#17181a] hover:bg-white disabled:opacity-40 sm:size-7" aria-label={status === "streaming" ? "生成中" : status === "submitted" ? "处理中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : status === "submitted" ? "处理中，请稍候" : "发送给 Agent"} />
         </PromptInputFooter>

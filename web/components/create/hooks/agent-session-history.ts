@@ -56,6 +56,7 @@ export type SessionListItem = {
   updatedAt: string;
   lastMessageAt?: string | null;
   status?: string;
+  selectedSkillIds?: string[];
 };
 
 export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAgentApi.listSessions>>): SessionListItem[] {
@@ -65,6 +66,7 @@ export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAge
     updatedAt: session.updatedAt,
     lastMessageAt: session.lastMessageAt,
     status: session.status,
+    selectedSkillIds: session.selectedSkillIds ?? [],
   }));
 }
 
@@ -76,6 +78,21 @@ export function pickActiveSessionId(
   if (!active.length) return null;
   if (preferredId && active.some((session) => session.id === preferredId)) return preferredId;
   return active[0].id;
+}
+
+export type SessionSkill = { id: string; name: string };
+
+export function mergeSessionSkill(current: SessionSkill[], skillId: string, name: string): SessionSkill[] {
+  return current.some((skill) => skill.id === skillId) ? current : [...current, { id: skillId, name }];
+}
+
+export function skillsFromSessionList(sessionId: string | null, sessions: SessionListItem[]): SessionSkill[] {
+  const hit = sessionId ? sessions.find((session) => session.id === sessionId) : null;
+  return (hit?.selectedSkillIds ?? []).map((id) => ({ id, name: id }));
+}
+
+export function skillIdsOf(skills: SessionSkill[]): string[] {
+  return skills.map((skill) => skill.id);
 }
 
 export function workspaceSnapshotPayload(

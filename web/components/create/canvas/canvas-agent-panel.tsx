@@ -25,6 +25,8 @@ type CanvasAgentPanelProps = {
   onExitFollow?: () => void;
   handleAgentSubmit: (text: string) => void;
   handleUseSkill?: (skillId: string, name: string) => void;
+  handleRemoveSkill?: (skillId: string) => void;
+  sessionSkills?: Array<{ id: string; name: string }>;
   handleRetryLast?: () => void;
   handleCancelRun?: () => void;
   applyAgentPreview: () => void;
@@ -43,7 +45,7 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRetryLast, handleCancelRun, applyAgentPreview,
+  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview,
   setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
   handleSelectSession, handleArchiveSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
@@ -53,7 +55,7 @@ export function CanvasAgentPanel({
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}
-        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} onApply={applyAgentPreview}
+        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}
         onSelectSession={handleSelectSession}

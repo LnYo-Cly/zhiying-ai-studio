@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { AlertCircle, LoaderCircle, Plus, Wallet } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
@@ -22,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "../_components/data-table";
 
 type ListState =
@@ -32,8 +33,23 @@ type ListState =
 // 订单状态 -> Badge 变体；未命中按 outline 兜底
 const STATUS: Record<string, "secondary" | "destructive" | "outline"> = {
   paid: "secondary",
+  completed: "secondary",
   failed: "destructive",
+  cancelled: "outline",
+  pending: "outline",
+  created: "outline",
 };
+
+const ORDER_TABS = [
+  { value: "all", label: "全部" },
+  { value: "paid", label: "已支付" },
+  { value: "pending", label: "待支付" },
+  { value: "failed", label: "失败" },
+] as const;
+
+const PAID = new Set(["paid", "completed"]);
+const PENDING = new Set(["pending", "created", "unpaid"]);
+const FAILED = new Set(["failed", "cancelled", "closed"]);
 
 const ORDER_COLUMNS: ColumnDef<OrderRow>[] = [
   {
@@ -87,6 +103,7 @@ const ORDER_COLUMNS: ColumnDef<OrderRow>[] = [
 
 export default function AdminRechargePage() {
   const [ordersState, setOrdersState] = useState<ListState>({ status: "loading" });
+  const [statusTab, setStatusTab] = useState<(typeof ORDER_TABS)[number]["value"]>("all");
   const [showDialog, setShowDialog] = useState(false);
   const [selectedUser, setSelectedUser] = useState<UserSummaryRow | null>(null);
   const [amount, setAmount] = useState("");
@@ -146,6 +163,15 @@ export default function AdminRechargePage() {
       setSubmitting(false);
     }
   }
+
+  const allOrders = ordersState.status === "loading" ? [] : ordersState.orders;
+  const filteredOrders = useMemo(() => {
+    if (statusTab === "all") return allOrders;
+    if (statusTab === "paid") return allOrders.filter((row) => PAID.has(row.status));
+    if (statusTab === "pending") return allOrders.filter((row) => PENDING.has(row.status));
+    if (statusTab === "failed") return allOrders.filter((row) => FAILED.has(row.status));
+    return allOrders;
+  }, [allOrders, statusTab]);
 
   return (
     <div className="p-6">
@@ -207,9 +233,19 @@ export default function AdminRechargePage() {
         </DialogContent>
       </Dialog>
 
+      <Tabs value={statusTab} onValueChange={(value) => setStatusTab(value as typeof statusTab)} className="mt-2">
+        <TabsList className="h-8">
+          {ORDER_TABS.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value} className="text-xs">
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+
       <DataTable
         columns={ORDER_COLUMNS}
-        data={ordersState.status === "loading" ? [] : ordersState.orders}
+        data={filteredOrders}
         searchPlaceholder="搜索订单 ID / 用户…"
         loading={ordersState.status === "loading"}
         emptyMessage="暂无订单。"

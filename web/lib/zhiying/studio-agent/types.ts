@@ -81,6 +81,8 @@ export type AgentSession = {
   createdAt: string;
   updatedAt: string;
   lastMessageAt?: string | null;
+  /** Bound skill public ids (from session metadata). */
+  selectedSkillIds?: string[] | null;
 };
 
 export type AgentMessage = {

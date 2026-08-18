@@ -195,11 +195,20 @@ export default function AdminUsagePage() {
     try {
       const [r, a, latencySample] = await Promise.all([
         listLlmUsageRecent({ page: 1, size: PAGE_SIZE, modelId: model || undefined, status: status || undefined }),
-        getLlmUsageAggregates({}),
+        getLlmUsageAggregates({ modelId: model || undefined }),
         listLlmUsageRecent({ page: 1, size: LATENCY_SAMPLE_SIZE, modelId: model || undefined, status: status || undefined }),
       ]);
       setRecent(r);
-      setAggregates(a);
+      // status 只作用于 recent；聚合按 model 过滤，若带 status 再在前端收窄有 error 的天。
+      const aggregates = status.trim()
+        ? a.filter((row) => {
+            const s = status.trim().toLowerCase();
+            if (s === "error") return row.errorCount > 0;
+            if (s === "ok") return row.errorCount === 0;
+            return true;
+          })
+        : a;
+      setAggregates(aggregates);
       const latencies = latencySample.items
         .map((item) => item.totalMs)
         .filter((value): value is number => typeof value === "number" && Number.isFinite(value))

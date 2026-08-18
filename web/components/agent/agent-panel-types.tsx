@@ -33,6 +33,9 @@ export type AgentPanelProps = {
   onSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
   /** 空态 Skill 卡：带 selectedSkillIds 提交。 */
   onUseSkill?: (skillId: string, name: string) => void;
+  /** 当前会话绑定的 Skill 芯片。 */
+  sessionSkills?: Array<{ id: string; name: string }>;
+  onRemoveSkill?: (skillId: string) => void;
   /** 当前画布选中节点（作为「引用选中节点」附件入口）；null 时隐藏入口。 */
   attachableNode?: { id: string; label: string } | null;
   /** 当前会话 id（历史列表选中态）。 */

@@ -37,9 +37,20 @@ final class StudioAgentPayloadMapper {
     }
 
     AgentSessionResponseDTO toSession(AgentSessionEntity entity) {
+        Map<String, Object> metadata = readJson(entity.getMetadataJson());
+        List<String> skillIds = List.of();
+        Object rawSkills = metadata.get("selectedSkillIds");
+        if (rawSkills instanceof List<?> values) {
+            skillIds = values.stream()
+                    .map(value -> value == null ? null : String.valueOf(value).trim())
+                    .filter(text -> text != null && !text.isBlank() && !"null".equals(text))
+                    .distinct()
+                    .toList();
+        }
         return new AgentSessionResponseDTO(entity.getId(), entity.getWorkspaceId(), entity.getProjectId(),
                 entity.getTitle(), entity.getStatus(), entity.getProviderId(), entity.getModelId(),
-                entity.getProtocol(), entity.getCreatedAt(), entity.getUpdatedAt(), entity.getLastMessageAt());
+                entity.getProtocol(), entity.getCreatedAt(), entity.getUpdatedAt(), entity.getLastMessageAt(),
+                skillIds);
     }
 
     AgentMessageResponseDTO toMessage(AgentMessageEntity entity) {

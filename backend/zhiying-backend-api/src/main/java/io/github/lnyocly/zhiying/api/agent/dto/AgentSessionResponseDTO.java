@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.api.agent.dto;
 
 import java.time.Instant;
+import java.util.List;
 
 public record AgentSessionResponseDTO(
         String id,
@@ -13,6 +14,8 @@ public record AgentSessionResponseDTO(
         String protocol,
         Instant createdAt,
         Instant updatedAt,
-        Instant lastMessageAt
+        Instant lastMessageAt,
+        /** Skill public ids bound on this session (from metadata). */
+        List<String> selectedSkillIds
 ) {
 }

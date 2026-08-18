@@ -1,20 +1,19 @@
 "use client";
 
-// 会话 + 流式 run：sendMessage 即返 run+streamUrl（契约 §10.3），随后订阅 SSE
-// 事件流（sse-client），经 run-stream-reducer 归并成 liveRun（parts 状态机），
-// 终态时定稿为一条 assistant 消息。ask_user 轮询已删除，事件化驱动问卷。
-
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { getAccessToken, ensureSession } from "@/lib/auth/auth-client";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import { applyRunStreamEvent, initialRunStreamState, isTerminalRunEvent, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
-import { subscribeRunEvents, type SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
+import { initialRunStreamState, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
+import type { SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
-import { previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import { textFromParts, type AgentLiveRun } from "@/components/agent/agent-panel-types";
+import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { askUserDisplayText, loadSessionSnapshot, pickActiveSessionId, toSessionListItems, workspaceSnapshotPayload, type SessionListItem } from "./agent-session-history";
+import {
+  askUserDisplayText, loadSessionSnapshot, mergeSessionSkill, pickActiveSessionId, skillIdsOf,
+  skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, type SessionListItem, type SessionSkill,
+} from "./agent-session-history";
+import { createRunStreamController } from "./agent-run-stream";
 
 export { messagesFromHistory, previewFromAssistantContent, loadSessionSnapshot } from "./agent-session-history";
 
@@ -38,9 +37,13 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   const [liveRun, setLiveRun] = useState<AgentLiveRun | null>(null);
   const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
   const [agentSessions, setAgentSessions] = useState<SessionListItem[]>([]);
+  const [sessionSkills, setSessionSkills] = useState<SessionSkill[]>([]);
   const launchSubmittedRef = useRef(false);
   const streamRef = useRef<SseSubscription | null>(null);
   const liveStateRef = useRef<RunStreamState>(initialRunStreamState);
+  const { startRunStream, finishRun } = createRunStreamController({
+    streamRef, liveStateRef, setLiveRun, setAgentBusy, setAgentMessages, setAgentPreview, setPendingAskUser, setBanner,
+  });
 
   useEffect(() => () => streamRef.current?.close(), []);
   useEffect(() => { let cancelled = false; studioAgentApi.listModels().then((models) => { if (!cancelled) setModelCatalog(models); }).catch(() => {}); return () => { cancelled = true; }; }, []);
@@ -63,79 +66,6 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     return session.id;
   }
 
-  function startRunStream(runId: string, streamUrl: string) {
-    streamRef.current?.close();
-    liveStateRef.current = initialRunStreamState;
-    setLiveRun({ runId, state: initialRunStreamState });
-    setAgentBusy(true);
-    streamRef.current = subscribeRunEvents({
-      url: streamUrl.startsWith("/api/") ? `/api/backend${streamUrl}` : streamUrl,
-      getToken: async () => {
-        const token = getAccessToken();
-        if (token) return token;
-        try { await ensureSession(); } catch { /* 离线交给重连 */ }
-        return getAccessToken();
-      },
-      refreshAuth: async () => { await ensureSession(); },
-      onEvent: (event) => {
-        const next = applyRunStreamEvent(liveStateRef.current, event);
-        liveStateRef.current = next;
-        setLiveRun({ runId, state: next, reconnectingAttempt: 0 });
-        if (event.type === "workspace.ops.preview") {
-          const preview = previewFromBackendWorkspaceOps(
-            [{ previewId: String(event.payload.previewId ?? ""), summary: String(event.payload.summary ?? ""), ops: Array.isArray(event.payload.ops) ? event.payload.ops : [] }],
-            textFromParts(next.parts),
-          );
-          if (preview) {
-            setAgentPreview(preview);
-            setBanner("创作 Agent 提议了 " + preview.operations.length + " 项变更，确认后生效。");
-          }
-        }
-        if (event.type === "ask_user.requested") { handleWaitingUser(runId, next); return; }
-        if (isTerminalRunEvent(event)) finishRun(runId, next);
-      },
-      onReconnecting: (attempt) => {
-        setLiveRun((current) => current && current.runId === runId ? { ...current, reconnectingAttempt: attempt } : current);
-        setBanner(attempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${attempt} 次重连…`);
-      },
-      onFailed: (error) => {
-        const failed = { ...liveStateRef.current, phase: "done" as const, runStatus: "failed" as const, error: { code: error.code, message: error.message } };
-        liveStateRef.current = failed;
-        finishRun(runId, failed);
-      },
-    });
-  }
-
-  function finishRun(runId: string, state: RunStreamState) {
-    streamRef.current?.close();
-    streamRef.current = null;
-    const text = textFromParts(state.parts);
-    if (text || state.parts.length || state.error) {
-      setAgentMessages((current) => [...current, {
-        id: "run_" + runId,
-        role: "assistant",
-        text: text || "",
-        parts: state.parts,
-        error: state.error,
-      }]);
-    }
-    setLiveRun(null);
-    setAgentBusy(false);
-    setBanner(state.error ? "Agent 执行失败，可展开详情或重试。" : state.runStatus === "cancelled" ? "Agent run 已取消。" : "创作 Agent 已回复。");
-  }
-
-  function handleWaitingUser(runId: string, state: RunStreamState) {
-    streamRef.current?.close();
-    streamRef.current = null;
-    const text = textFromParts(state.parts);
-    if (text || state.parts.length) {
-      setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts }]);
-    }
-    setLiveRun(null);
-    setAgentBusy(false);
-    setPendingAskUser(state.pendingAskUser);
-  }
-
   async function handleAgentSubmit(
     text: string,
     attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>,
@@ -145,15 +75,15 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       setBanner(pendingAskUser ? "请先完成问卷再发送。" : "上一轮仍在进行，请等待完成或停止生成后再发送。");
       return;
     }
+    const boundSkillIds = skillIds ?? skillIdsOf(sessionSkills);
     setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now(), role: "user", text }]);
     setAgentBusy(true);
     setPendingAskUser(null);
     try {
-      const sessionId = await ensureStudioSession(skillIds);
+      const sessionId = await ensureStudioSession(boundSkillIds.length ? boundSkillIds : undefined);
       const sent = await studioAgentApi.sendMessage(sessionId, {
-        text,
-        attachments,
-        selectedSkillIds: skillIds,
+        text, attachments,
+        selectedSkillIds: boundSkillIds.length ? boundSkillIds : undefined,
         workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId),
       });
       startRunStream(sent.run.id, sent.streamUrl);
@@ -167,7 +97,12 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   function handleUseSkill(skillId: string, name: string) {
-    void handleAgentSubmit(`使用技能「${name}」帮我开始创作`, undefined, skillId ? [skillId] : undefined);
+    const next = mergeSessionSkill(sessionSkills, skillId, name);
+    setSessionSkills(next);
+    void handleAgentSubmit(`使用技能「${name}」帮我开始创作`, undefined, skillIdsOf(next));
+  }
+  function handleRemoveSkill(skillId: string) {
+    setSessionSkills((current) => current.filter((skill) => skill.id !== skillId));
   }
 
   function handleRetryLast() {
@@ -247,13 +182,14 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   function handleSwitchModel(modelId: string) {
     setCurrentModel(modelId);
-    if (studioSessionId) { setStudioSessionId(null); resetPanel(); }
+    if (studioSessionId) { setStudioSessionId(null); resetPanel(); setSessionSkills([]); }
   }
 
   async function handleNewSession() {
     const previousSessionId = studioSessionId;
     setStudioSessionId(null);
     resetPanel();
+    setSessionSkills([]);
     if (!previousSessionId) return;
     try {
       await studioAgentApi.archiveSession(previousSessionId);
@@ -271,6 +207,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setStudioSessionId(sessionId);
     setLiveRun(null);
     setAgentBusy(true);
+    setSessionSkills(skillsFromSessionList(sessionId, agentSessions));
     try { await applySessionSnapshot(sessionId); }
     catch (error) { setAgentBusy(false); setBanner("切换会话失败：" + (error instanceof Error ? error.message : "请重试")); }
   }
@@ -280,7 +217,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     if (sessionId === studioSessionId && (agentBusy || liveRun)) { setBanner("当前会话生成中，请先停止再归档。"); return; }
     try {
       await studioAgentApi.archiveSession(sessionId);
-      if (sessionId === studioSessionId) { setStudioSessionId(null); resetPanel(); }
+      if (sessionId === studioSessionId) { setStudioSessionId(null); resetPanel(); setSessionSkills([]); }
       void refreshSessions(seedWorkflow.projectId || "local-canvas");
       setBanner("已归档对话。");
     } catch (error) {
@@ -307,12 +244,14 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     const workspaceId = seedWorkflow.projectId || "local-canvas";
     void (async () => {
       try {
-        const sessions = await studioAgentApi.listSessions(workspaceId);
+        const raw = await studioAgentApi.listSessions(workspaceId);
         if (cancelled) return;
-        setAgentSessions(toSessionListItems(sessions));
-        const target = pickActiveSessionId(sessions, initialSessionId);
+        const sessions = toSessionListItems(raw);
+        setAgentSessions(sessions);
+        const target = pickActiveSessionId(raw, initialSessionId);
         if (!target) return;
         setStudioSessionId(target);
+        setSessionSkills(skillsFromSessionList(target, sessions));
         await applySessionSnapshot(target);
       } catch { /* offline */ }
     })();
@@ -321,8 +260,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   return {
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
-    agentBusy, liveRun, modelCatalog, currentModel, agentSessions, handleSwitchModel, handleAgentSubmit,
-    handleUseSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession,
+    agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
+    handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession,
     handleRenameSession, handleRetryLast, handleCancelRun,
   };
 }
