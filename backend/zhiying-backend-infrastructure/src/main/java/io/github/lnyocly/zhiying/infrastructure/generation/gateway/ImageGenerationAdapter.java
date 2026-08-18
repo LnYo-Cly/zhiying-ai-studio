@@ -1,9 +1,11 @@
 package io.github.lnyocly.zhiying.infrastructure.generation.gateway;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lnyocly.ai4j.config.OpenAiConfig;
+import io.github.lnyocly.ai4j.platform.openai.image.OpenAiImageService;
+import io.github.lnyocly.ai4j.platform.openai.image.entity.ImageData;
+import io.github.lnyocly.ai4j.platform.openai.image.entity.ImageGeneration;
+import io.github.lnyocly.ai4j.platform.openai.image.entity.ImageGenerationResponse;
+import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
@@ -13,35 +15,31 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Image generation over the happyapi relay, which exposes an OpenAI-compatible
- * {@code POST /v1/images/generations} contract for models such as gpt-image-2-pro,
- * grok-4.2-image, and gemini-3-pro-image.
+ * Image generation and editing through ai4j's {@code OpenAiImageService}
+ * ({@code POST {base}v1/images/generations}).
  *
- * <pre>
- *   POST {base}v1/images/generations
- *   Authorization: Bearer {apiKey}
- *   { "model": "...", "prompt": "...", "n": 1, "size": "1024x1024" }
- *   -> { "data": [{ "url": "..." 或 "b64_json": "..." }] }
- * </pre>
+ * <p>Provider selection is route-first: {@code ai_model_route} decides which provider
+ * instance and credential serve this model, so adding an upstream is a data change rather
+ * than a code change. Legacy instance ids stay as a fallback until their routes exist.
  *
- * The adapter is synchronous (unlike {@link VideoGenerationAdapter}); image providers
- * return the asset in the same response. Vendor details stay inside this adapter.
+ * <p>Editing uses the same generations endpoint with an extra {@code image} field —
+ * verified against the Grok gateway on 2026-08-19, where {@code v1/images/edits} rejects
+ * both JSON (400) and multipart (415).
  */
 @Component
 public class ImageGenerationAdapter implements ImageGenerationPort {
 
     private static final Logger log = LoggerFactory.getLogger(ImageGenerationAdapter.class);
 
-    private final ObjectMapper objectMapper;
-    private final HttpClient httpClient;
+    /** Legacy instance ids used when a model has no route row yet. */
+    private static final String LEGACY_GENERATE_INSTANCE = "happyapi-image";
+    private static final String LEGACY_EDIT_INSTANCE = "chatfire";
+
+    private final OpenAiImageService imageService;
     private final StorageService storageService;
     private final ProviderResolver providerResolver;
 
@@ -57,103 +55,125 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     @Value("${zhiying.generation.providers.chatfire-image.base-url:https://api.chatfire.cn/}")
     private String chatfireBaseUrl;
 
-    public ImageGenerationAdapter(ObjectMapper objectMapper, StorageService storageService,
-                                  ProviderResolver providerResolver) {
-        this.objectMapper = objectMapper;
+    public ImageGenerationAdapter(StorageService storageService, ProviderResolver providerResolver) {
         this.storageService = storageService;
         this.providerResolver = providerResolver;
-        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
+        Configuration configuration = new Configuration();
+        configuration.setOpenAiConfig(new OpenAiConfig());
+        this.imageService = new OpenAiImageService(configuration);
     }
 
     @Override
     public boolean isConfigured() {
-        return resolve("happyapi-image", baseUrl, apiKey) != null;
+        return resolveGenerate(null) != null;
     }
 
     @Override
     public boolean isEditConfigured() {
-        return resolve("chatfire", chatfireBaseUrl, chatfireApiKey) != null;
+        return resolveEdit(null) != null;
     }
 
-    /**
-     * Generate one or more images for the given prompt and return their URLs.
-     *
-     * <p>If the provider returns {@code b64_json} instead of a URL, the base64 payload is
-     * re-wrapped as a data URI so callers always receive a single uniform "url" string.
-     */
     @Override
     public List<String> generate(String model, String prompt, String size, int n) throws Exception {
-        Credentials credentials = resolve("happyapi-image", baseUrl, apiKey);
+        Credentials credentials = resolveGenerate(model);
         if (credentials == null) {
             throw new IllegalStateException("image generation provider is not configured");
         }
-
-        ObjectNode body = objectMapper.createObjectNode();
-        body.put("model", model);
-        body.put("prompt", prompt);
-        body.put("n", n);
-        if (size != null && !size.isBlank()) {
-            body.put("size", size);
-        }
-
-        HttpRequest request = HttpRequest.newBuilder(URI.create(imagesUrl(credentials.baseUrl())))
-                .timeout(Duration.ofSeconds(120))
-                .header("Authorization", "Bearer " + credentials.apiKey())
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
+        ImageGeneration request = ImageGeneration.builder()
+                .model(model)
+                .prompt(prompt)
+                .n(Math.max(1, n))
+                .size(blankToNull(size))
+                .responseFormat("url")
                 .build();
-
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        JsonNode json = objectMapper.readTree(
-                response.body() == null || response.body().isBlank() ? "{}" : response.body());
-
-        if (response.statusCode() >= 400) {
-            throw new IllegalStateException("image provider HTTP " + response.statusCode() + ": " + brief(json));
+        ImageGenerationResponse response =
+                imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
+        List<String> results = new ArrayList<>();
+        for (String url : extractImageUrls(response, credentials.baseUrl())) {
+            results.add(persistImage(url));
         }
+        return results;
+    }
 
-        return parseImageUrls(json).stream().map(this::persistImage).toList();
+    @Override
+    public String edit(String model, String prompt, String sourceImage, String size) throws Exception {
+        Credentials credentials = resolveEdit(model);
+        if (credentials == null) {
+            throw new IllegalStateException("image edit provider is not configured");
+        }
+        ImageGeneration request = ImageGeneration.builder()
+                .model(model)
+                .prompt(prompt)
+                .n(1)
+                .size(blankToNull(size))
+                .responseFormat("url")
+                .extraBody("image", sourceImage)
+                .build();
+        ImageGenerationResponse response =
+                imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
+        List<String> urls = extractImageUrls(response, credentials.baseUrl());
+        return persistImage(urls.get(0));
     }
 
     /**
-     * Edit / transform an existing image using the chatfire provider, which accepts an
-     * additional {@code image} field (base64 data URI or URL) on the same
-     * {@code POST /v1/images/generations} contract.
+     * Normalize provider results to absolute, reachable URLs (or data URIs).
      *
-     * @return the first result URL (or base64 data URI) from the provider
+     * <p>The Grok gateway returns media links whose host is its own loopback address
+     * ({@code http://127.0.0.1:8000/v1/media/images/...}), which is unreachable from this
+     * process. Such links are rewritten onto the provider base URL, which serves the same
+     * path (verified 2026-08-19).
      */
-    @Override
-    public String edit(String model, String prompt, String sourceImage, String size) throws Exception {
-        Credentials credentials = resolve("chatfire", chatfireBaseUrl, chatfireApiKey);
-        if (credentials == null) {
-            throw new IllegalStateException("chatfire image provider is not configured");
+    private List<String> extractImageUrls(ImageGenerationResponse response, String providerBaseUrl) {
+        List<ImageData> data = response == null ? null : response.getData();
+        if (data == null || data.isEmpty()) {
+            throw new IllegalStateException("image provider returned no data");
         }
-
-        ObjectNode body = objectMapper.createObjectNode();
-        body.put("model", model);
-        body.put("prompt", prompt);
-        body.put("image", sourceImage);
-        if (size != null && !size.isBlank()) {
-            body.put("size", size);
+        List<String> urls = new ArrayList<>(data.size());
+        for (ImageData item : data) {
+            String url = item.getUrl();
+            if (url == null || url.isBlank()) {
+                String b64 = item.getB64Json();
+                if (b64 != null && !b64.isBlank()) {
+                    urls.add("data:image/png;base64," + b64);
+                }
+                continue;
+            }
+            urls.add(rewriteLoopbackHost(url, providerBaseUrl));
         }
-
-        HttpRequest request = HttpRequest.newBuilder(URI.create(imagesUrl(credentials.baseUrl())))
-                .timeout(Duration.ofSeconds(120))
-                .header("Authorization", "Bearer " + credentials.apiKey())
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body.toString()))
-                .build();
-
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-        JsonNode json = objectMapper.readTree(
-                response.body() == null || response.body().isBlank() ? "{}" : response.body());
-
-        if (response.statusCode() >= 400) {
-            throw new IllegalStateException(
-                    "chatfire image provider HTTP " + response.statusCode() + ": " + brief(json));
+        if (urls.isEmpty()) {
+            throw new IllegalStateException("image provider returned no usable images");
         }
+        return urls;
+    }
 
-        List<String> urls = parseImageUrls(json);
-        return persistImage(urls.get(0));
+    static String rewriteLoopbackHost(String url, String providerBaseUrl) {
+        if (url == null || url.isBlank() || providerBaseUrl == null || providerBaseUrl.isBlank()) {
+            return url;
+        }
+        try {
+            URI mediaUri = URI.create(url);
+            String host = mediaUri.getHost();
+            if (host == null || !(host.equals("127.0.0.1") || host.equals("localhost") || host.equals("::1"))) {
+                return url;
+            }
+            URI base = URI.create(providerBaseUrl.endsWith("/") ? providerBaseUrl : providerBaseUrl + "/");
+            if (base.getHost() == null) {
+                return url;
+            }
+            StringBuilder rewritten = new StringBuilder();
+            rewritten.append(base.getScheme() == null ? "http" : base.getScheme()).append("://").append(base.getHost());
+            if (base.getPort() > 0) {
+                rewritten.append(':').append(base.getPort());
+            }
+            rewritten.append(mediaUri.getRawPath() == null ? "" : mediaUri.getRawPath());
+            if (mediaUri.getRawQuery() != null) {
+                rewritten.append('?').append(mediaUri.getRawQuery());
+            }
+            return rewritten.toString();
+        } catch (RuntimeException e) {
+            log.warn("image url rewrite skipped: {}", e.toString());
+            return url;
+        }
     }
 
     /**
@@ -163,7 +183,6 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     private String persistImage(String url) {
         try {
             if (url.startsWith("data:")) {
-                // data:image/png;base64,XXXX
                 int comma = url.indexOf(',');
                 if (comma > 0) {
                     String header = url.substring(0, comma);
@@ -172,10 +191,10 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                     int semi = header.indexOf(';');
                     int slash = header.indexOf('/');
                     if (slash > 0 && semi > slash) {
-                        contentType = header.substring(slash + 1, semi);
-                        contentType = "image/" + contentType;
+                        contentType = "image/" + header.substring(slash + 1, semi);
                     }
-                    StorageService.StoredFile stored = storageService.storeFromBase64("generated", "image", b64, contentType);
+                    StorageService.StoredFile stored =
+                            storageService.storeFromBase64("generated", "image", b64, contentType);
                     return stored.storageUri();
                 }
             } else {
@@ -188,50 +207,29 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         return url;
     }
 
-    /**
-     * Parse the common {@code { "data": [{ "url" | "b64_json" }] }} response envelope shared
-     * by both providers. {@code b64_json} payloads are re-wrapped as data URIs.
-     */
-    private List<String> parseImageUrls(JsonNode json) {
-        JsonNode dataArray = json.path("data");
-        if (!dataArray.isArray() || dataArray.isEmpty()) {
-            throw new IllegalStateException("image provider returned no data: " + brief(json));
-        }
-
-        List<String> urls = new ArrayList<>(dataArray.size());
-        for (JsonNode item : dataArray) {
-            String url = item.path("url").asText(null);
-            if (url == null || url.isBlank()) {
-                String b64 = item.path("b64_json").asText(null);
-                if (b64 != null && !b64.isBlank()) {
-                    url = "data:image/png;base64," + b64;
-                }
-            }
-            if (url == null || url.isBlank()) {
-                log.warn("image generation: data item without url or b64_json: {}", brief(item));
-                continue;
-            }
-            urls.add(url);
-        }
-
-        if (urls.isEmpty()) {
-            throw new IllegalStateException("image provider returned no usable images: " + brief(json));
-        }
-        return urls;
+    private Credentials resolveGenerate(String model) {
+        return resolveRouted(model, "generate", LEGACY_GENERATE_INSTANCE, baseUrl, apiKey);
     }
 
-    private String imagesUrl(String base) {
-        String normalized = base.endsWith("/") ? base : base + "/";
-        return normalized + "v1/images/generations";
+    private Credentials resolveEdit(String model) {
+        return resolveRouted(model, "generate", LEGACY_EDIT_INSTANCE, chatfireBaseUrl, chatfireApiKey);
     }
 
     /**
-     * Resolve image credentials DB-first. Env fallback only when admin has no row for
-     * {@code providerId}; disabled/unusable rows hard-stop.
+     * Route-first resolution: {@code ai_model_route} wins, then the legacy instance row,
+     * then env bootstrap — and only when admin has no row for that instance at all.
      */
-    private Credentials resolve(String providerId, String envBaseUrl, String envApiKey) {
+    private Credentials resolveRouted(String model, String operation, String legacyInstanceId,
+                                      String envBaseUrl, String envApiKey) {
+        if (providerResolver != null && model != null && !model.isBlank()) {
+            ProviderResolver.ResolvedProvider routed =
+                    providerResolver.resolveFor(model, "image", operation, "image");
+            if (routed != null) {
+                return new Credentials(routed.baseUrl(), routed.apiKey());
+            }
+        }
         if (providerResolver != null) {
-            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId);
+            ProviderResolver.Lookup lookup = providerResolver.lookup(legacyInstanceId);
             ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
             if (provider != null) {
                 return new Credentials(provider.baseUrl(), provider.apiKey());
@@ -246,11 +244,10 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         return null;
     }
 
-    private record Credentials(String baseUrl, String apiKey) {
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value;
     }
 
-    private static String brief(JsonNode node) {
-        String text = String.valueOf(node);
-        return text.length() > 300 ? text.substring(0, 300) : text;
+    private record Credentials(String baseUrl, String apiKey) {
     }
 }

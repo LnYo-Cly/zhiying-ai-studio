@@ -38,11 +38,18 @@ public class ProviderSeeder implements CommandLineRunner {
     @Override
     public void run(String... args) {
         List<ProviderEntity> existing = providers.listAll();
-        if (!existing.isEmpty()) {
+        if (existing.isEmpty()) {
+            seedAllFromEnv();
+        } else {
             log.info("provider seeder: {} provider(s) already in DB, skipping env seed", existing.size());
-            return;
         }
+        // Grok is seeded independently of the empty-table bootstrap: V32 registers the
+        // instance and models, but the credential is operator config and must arrive from
+        // env (or Admin) and be stored encrypted before any Grok call can resolve.
+        ensureCredential("grok", "Grok 官方网关", "ZY_LLM_GROK_BASE_URL", "ZY_LLM_GROK_API_KEY", 10);
+    }
 
+    private void seedAllFromEnv() {
         Map<String, String[]> seeds = new LinkedHashMap<>();
         // [displayName, baseUrlEnv, apiKeyEnv]
         seeds.put("minimax", new String[]{"MiniMax", "ZY_LLM_MINIMAX_BASE_URL", "ZY_LLM_MINIMAX_API_KEY"});
@@ -79,13 +86,40 @@ public class ProviderSeeder implements CommandLineRunner {
         }
     }
 
+    /**
+     * Store the credential for one instance when env supplies a key. The key is encrypted
+     * by {@code ProviderCaseImpl.save}; nothing plaintext is logged or persisted.
+     */
+    private void ensureCredential(String id, String displayName, String baseUrlEnv, String apiKeyEnv, int order) {
+        String apiKey = env.getProperty(apiKeyEnv, "");
+        if (apiKey.isBlank()) {
+            log.info("provider seeder: {} credential not set ({} missing); configure it in Admin", id, apiKeyEnv);
+            return;
+        }
+        String baseUrl = env.getProperty(baseUrlEnv, "");
+        if (baseUrl.isBlank()) {
+            ProviderEntity current = providers.listAll().stream()
+                    .filter(provider -> id.equals(provider.getId()))
+                    .findFirst()
+                    .orElse(null);
+            baseUrl = current == null ? "" : current.getBaseUrl();
+        }
+        if (baseUrl.isBlank()) {
+            log.warn("provider seeder: {} has no base url ({} missing and no DB row)", id, baseUrlEnv);
+            return;
+        }
+        providerService.save(id, platformCode(id), displayName, baseUrl, apiKey, "default", "general", true, order);
+        providerService.invalidateCache();
+        log.info("provider seeder: {} credential stored from {}", id, apiKeyEnv);
+    }
+
     private static String firstNonBlank(String primary, String fallback) {
         return primary != null && !primary.isBlank() ? primary : fallback;
     }
 
     private static String platformCode(String providerId) {
         return switch (providerId) {
-            case "openai", "chatfire", "happyapi", "happyapi-image" -> "openai";
+            case "openai", "chatfire", "happyapi", "happyapi-image", "grok" -> "openai";
             default -> providerId;
         };
     }
