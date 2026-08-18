@@ -1,10 +1,12 @@
 import type { WorkflowBox, WorkflowDocument, WorkflowNodeId, WorkflowNode } from "./workflow-types";
 import { getTextContentPlainText } from "./workflow-rich-text";
 import { getWorkflowNode, getWorkflowVisibleNodes } from "./workflow-graph";
+import { migrateLegacyMediaBoxes } from "./workflow-media-box";
 
 export function migrateWorkflowCanvasLayout(workflow: WorkflowDocument) {
+  let next = workflow;
   let changed = false;
-  const nodes = workflow.nodes.map((node) => {
+  const nodes = next.nodes.map((node) => {
     if (node.kind !== "text") return node;
     // LibTV §11.8: legacy 176x190 text nodes migrate to the 350px-wide layout.
     if (node.box.width === 176 && node.box.height === 190) {
@@ -40,7 +42,9 @@ export function migrateWorkflowCanvasLayout(workflow: WorkflowDocument) {
     }
     return node;
   });
-  return changed ? { ...workflow, nodes } : workflow;
+  if (changed) next = { ...next, nodes };
+  const mediaMigrated = migrateLegacyMediaBoxes(next);
+  return mediaMigrated;
 }
 
 /**
