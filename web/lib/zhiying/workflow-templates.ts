@@ -102,8 +102,8 @@ export const workflowNodeTemplates = [
     box: { width: 176, height: 200 },
     menuHint: "图生图与参考图",
     tryActions: [
-      { label: "上传参考图", gradient: "from-[#7dd3fc] to-[#a78bfa]", action: "create-image" as const },
-      { label: "文生图", gradient: "from-[#fbbf24] to-[#f472b6]", action: "create-image" as const },
+      { label: "上传参考图", gradient: "from-[#7dd3fc] to-[#a78bfa]", action: "upload-media" as const },
+      { label: "文生图", gradient: "from-[#fbbf24] to-[#f472b6]", action: "open-composer" as const },
     ],
     composerPlaceholder: "描述要生成的图片内容…",
     composerMode: "image" as const,
@@ -162,8 +162,9 @@ export const workflowNodeTemplates = [
     box: { width: 210, height: 200 },
     menuHint: "视频候选与快选",
     tryActions: [
-      { label: "首尾帧生成视频", gradient: "from-[#f472b6] to-[#a78bfa]", action: "create-video" as const },
-      { label: "首帧生成视频", gradient: "from-[#22d3ee] to-[#4ade80]", action: "create-video" as const },
+      { label: "首尾帧生成视频", gradient: "from-[#f472b6] to-[#a78bfa]", action: "open-composer" as const },
+      { label: "首帧生成视频", gradient: "from-[#22d3ee] to-[#4ade80]", action: "open-composer" as const },
+      { label: "上传视频", gradient: "from-[#94a3b8] to-[#64748b]", action: "upload-media" as const },
     ],
     composerPlaceholder: "描述你想要生成的画面内容，@引用素材",
     composerMode: "video" as const,
@@ -244,6 +245,8 @@ export const workflowNodeTemplates = [
     box: { width: 176, height: 190 },
     menuHint: "语音合成与配音",
     tryActions: [
+      { label: "合成语音", gradient: "from-[#a78bfa] to-[#60a5fa]", action: "open-composer" as const },
+      { label: "上传音频", gradient: "from-[#94a3b8] to-[#64748b]", action: "upload-media" as const },
       { label: "音频生视频", gradient: "from-[#fb923c] to-[#f472b6]", action: "audio-to-video" as const },
     ],
     composerPlaceholder: "输入要合成的文本",

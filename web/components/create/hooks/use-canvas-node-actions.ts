@@ -168,12 +168,66 @@ export function useCanvasNodeActions({
   }, [getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
   const handleTryAction = useCallback((action: TryActionKind, nodeId: WorkflowNodeId) => {
-    if (!getNode(workflow, nodeId)) return;
+    const node = getNode(workflow, nodeId);
+    if (!node) return;
     if (action === "open-text-editor") beginInlineTextEdit(nodeId);
-    else if (action === "create-video" || action === "audio-to-video") createComposerOutput(nodeId, "video", "");
+    else if (action === "open-composer") {
+      setSelectedNodeId(nodeId);
+      setSelectedEdgeId(null);
+      setComposerNodeId(isLocalComposerNode(node) ? nodeId : null);
+      setBanner("已打开生成面板。");
+    } else if (action === "upload-media") {
+      // 由 workspace 层隐藏 file input 承接；这里只选中节点并抛事件。
+      setSelectedNodeId(nodeId);
+      setSelectedEdgeId(null);
+      setComposerNodeId(null);
+      window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { nodeId, kind: node.kind } }));
+    } else if (action === "create-video" || action === "audio-to-video") createComposerOutput(nodeId, "video", "");
     else if (action === "create-image") createComposerOutput(nodeId, "image", "");
     else if (action === "create-audio") createComposerOutput(nodeId, "audio", "");
-  }, [createComposerOutput, getNode, workflow]);
+  }, [createComposerOutput, getNode, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, workflow]);
+
+  /** 把本地文件写回节点 content + preview.assets（object URL，会话内可见）。 */
+  const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => {
+    const node = getNode(workflow, nodeId);
+    if (!node) return;
+    const url = URL.createObjectURL(file);
+    pushCanvasSnapshot();
+    setWorkflow((current) => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.map((item) => {
+        if (item.id !== nodeId) return item;
+        if (item.kind === "image") {
+          return {
+            ...item,
+            status: "success",
+            content: { kind: "image", url, prompt: item.content?.kind === "image" ? item.content.prompt : undefined },
+            preview: { ...item.preview, kind: item.preview.kind === "stack" ? "stack" : "image", assets: [url] },
+          };
+        }
+        if (item.kind === "video") {
+          return {
+            ...item,
+            status: "success",
+            content: { kind: "video", videoUrl: url, prompt: item.content?.kind === "video" ? item.content.prompt : undefined },
+            preview: { ...item.preview, kind: "video", assets: [url] },
+          };
+        }
+        if (item.kind === "audio") {
+          return {
+            ...item,
+            status: "success",
+            content: { kind: "audio", audioUrl: url, text: item.content?.kind === "audio" ? item.content.text : undefined },
+            preview: { ...item.preview, kind: item.preview.kind, assets: [url], caption: file.name },
+          };
+        }
+        return item;
+      }),
+    }));
+    setSelectedNodeId(nodeId);
+    setBanner(`已加载本地${node.kind === "image" ? "图片" : node.kind === "video" ? "视频" : "音频"}：${file.name}`);
+  }, [getNode, pushCanvasSnapshot, setBanner, setSelectedNodeId, setWorkflow, workflow]);
 
   const beginInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
     setWorkflow((current) => markTextEditOpened(current, nodeId));
@@ -217,5 +271,5 @@ export function useCanvasNodeActions({
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
 
-  return { handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, createComposerOutput, handleTryAction, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
+  return { handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, createComposerOutput, handleTryAction, applyLocalMediaFile, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
 }

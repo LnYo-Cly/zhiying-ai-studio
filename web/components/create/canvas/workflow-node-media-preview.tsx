@@ -1,0 +1,137 @@
+"use client";
+
+import { Pause, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+
+export function resolveImageSrcs(node: WorkflowNode): string[] {
+  const fromPreview = (node.preview.assets ?? []).filter(Boolean);
+  const c = node.content?.kind === "image" ? node.content : null;
+  const fromContent = c
+    ? Array.from(new Set([...(c.urls ?? []), c.url, c.base64].filter((u): u is string => Boolean(u))))
+    : [];
+  return Array.from(new Set([...fromContent, ...fromPreview]));
+}
+
+export function resolveVideoSrc(node: WorkflowNode): string | null {
+  if (node.content?.kind === "video" && node.content.videoUrl) return node.content.videoUrl;
+  return node.preview.assets?.[0] ?? null;
+}
+
+export function resolveAudioSrc(node: WorkflowNode): string | null {
+  if (node.content?.kind === "audio") {
+    if (node.content.audioUrl) return node.content.audioUrl;
+    if (node.content.base64) {
+      const mime = node.content.format?.includes("/") ? node.content.format : `audio/${node.content.format || "mpeg"}`;
+      return node.content.base64.startsWith("data:") ? node.content.base64 : `data:${mime};base64,${node.content.base64}`;
+    }
+  }
+  return node.preview.assets?.[0] ?? null;
+}
+
+export function GeneratingOverlay({ progress }: { progress: number | null }) {
+  return (
+    <div className="absolute inset-0 z-10 grid place-items-center bg-black/45 backdrop-blur-[2px]" data-node-generating>
+      <div className="flex flex-col items-center gap-2 px-3 text-center">
+        <span className="size-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" aria-hidden="true" />
+        <span className="text-[12px] font-medium text-white/90">生成中{progress != null ? ` ${progress}%` : "…"}</span>
+      </div>
+    </div>
+  );
+}
+
+export function ImageContentPreview({ srcs, generating, progress }: { srcs: string[]; generating: boolean; progress: number | null }) {
+  if (srcs.length === 1) {
+    return (
+      <div className="relative size-full overflow-hidden bg-[#191b1e]" data-image-content-preview>
+        <img src={srcs[0]} alt="" className="size-full object-cover" draggable={false} />
+        {generating ? <GeneratingOverlay progress={progress} /> : null}
+      </div>
+    );
+  }
+  return (
+    <div className="relative grid size-full grid-cols-2 gap-0.5 overflow-hidden bg-[#191b1e] p-0.5" data-image-grid-preview>
+      {srcs.slice(0, 4).map((src, index) => (
+        <div key={`${index}_${src.slice(0, 24)}`} className="relative min-h-0 min-w-0 overflow-hidden rounded-[4px] bg-[#111]">
+          <img src={src} alt="" className="size-full object-cover" draggable={false} />
+        </div>
+      ))}
+      {generating ? <GeneratingOverlay progress={progress} /> : null}
+    </div>
+  );
+}
+
+export function VideoContentPreview({ src, poster, generating, progress }: { src: string; poster?: string; generating: boolean; progress: number | null }) {
+  return (
+    <div className="relative size-full overflow-hidden bg-black" data-video-content-preview>
+      <video src={src} poster={poster} controls playsInline preload="metadata" className="size-full object-contain" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()} />
+      {generating ? <GeneratingOverlay progress={progress} /> : null}
+    </div>
+  );
+}
+
+export function AudioContentPreview({ src, generating, progress }: { src: string; generating: boolean; progress: number | null }) {
+  return (
+    <div className="relative size-full overflow-hidden" data-audio-content-preview>
+      <AudioPlayerPreview src={src} />
+      {generating ? <GeneratingOverlay progress={progress} /> : null}
+    </div>
+  );
+}
+
+function AudioPlayerPreview({ src }: { src: string }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [current, setCurrent] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+    const onTime = () => setCurrent(el.currentTime || 0);
+    const onMeta = () => setDuration(el.duration || 0);
+    const onEnd = () => setPlaying(false);
+    el.addEventListener("timeupdate", onTime);
+    el.addEventListener("loadedmetadata", onMeta);
+    el.addEventListener("ended", onEnd);
+    return () => {
+      el.removeEventListener("timeupdate", onTime);
+      el.removeEventListener("loadedmetadata", onMeta);
+      el.removeEventListener("ended", onEnd);
+    };
+  }, [src]);
+
+  function toggle() {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    else { el.pause(); setPlaying(false); }
+  }
+
+  const fmt = (s: number) => {
+    if (!Number.isFinite(s) || s < 0) return "00:00";
+    const m = Math.floor(s / 60);
+    const sec = Math.floor(s % 60);
+    return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
+  };
+
+  // ponytail: decorative bars until real peak decode is needed
+  const bars = [0.35, 0.55, 0.8, 0.45, 0.95, 0.6, 0.75, 0.4, 0.9, 0.5, 0.7, 0.38, 0.85, 0.55, 0.65, 0.42, 0.78, 0.5, 0.88, 0.36];
+
+  return (
+    <div className="relative flex size-full flex-col justify-end bg-[#191b1e] p-3" data-audio-player-preview>
+      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
+      <div className="mb-3 flex h-14 items-end gap-[3px] px-1" aria-hidden="true">
+        {bars.map((h, i) => (
+          <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-white/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: duration > 0 && current / duration >= i / bars.length ? 0.95 : 0.35 }} />
+        ))}
+      </div>
+      <div className="flex items-center gap-2">
+        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/15" aria-label={playing ? "暂停" : "播放"} onClick={(e) => { e.stopPropagation(); toggle(); }} onPointerDown={(e) => e.stopPropagation()}>
+          {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5 translate-x-px" />}
+        </button>
+        <span className="text-[11px] tabular-nums text-white/70">{fmt(current)} / {fmt(duration)}</span>
+      </div>
+    </div>
+  );
+}
