@@ -18,7 +18,9 @@ import { DataTable } from "../_components/data-table";
 const PREFIXES = [
   { value: "", label: "全部" },
   { value: "admin.", label: "Admin" },
+  { value: "admin.user.", label: "用户管理" },
   { value: "auth.", label: "Auth" },
+  { value: "billing.", label: "Billing" },
   { value: "asset.", label: "Asset" },
   { value: "generation.", label: "Generation" },
 ] as const;

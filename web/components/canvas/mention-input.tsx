@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useRef, useEffect } from "react";
+import { X } from "lucide-react";
 
 export interface MentionItem {
   id: string;
@@ -95,15 +96,16 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
           {refs.map((ref) => (
             <span
               key={ref.nodeId}
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${KIND_COLORS[ref.kind] ?? "border-[#303237] bg-[#25262a] text-[#9ca0a8]"}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${KIND_COLORS[ref.kind] ?? "border-[#303237] bg-[#25262a] text-ink-muted"}`}
             >
               {ref.label}
               <button
                 type="button"
-                className="text-[8px] opacity-60 hover:opacity-100"
+                className="grid size-11 place-items-center opacity-60 hover:opacity-100 sm:size-5"
                 onClick={() => removeRef(ref.nodeId)}
+                aria-label={`移除 ${ref.label}`}
               >
-                ✕
+                <X className="size-3" aria-hidden="true" />
               </button>
             </span>
           ))}
@@ -117,12 +119,12 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
         onKeyDown={onKeyDown}
         placeholder={placeholder ?? "输入提示词… 输入 @ 引用画布节点"}
         rows={rows}
-        className="w-full resize-none rounded-md border border-[#303237] bg-[#202225] p-2.5 text-xs text-[#e0e1e4] outline-none focus:border-[#565b64] placeholder:text-[#777c85]"
+        className="w-full resize-none rounded-md border border-[#303237] bg-surface-node p-2.5 text-xs text-[#e0e1e4] outline-none focus:border-[#565b64] placeholder:text-[#777c85]"
       />
 
       {/* @ dropdown */}
       {showDropdown ? (
-        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-[#2a2c30] bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-line-soft bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
           {suggestions.map((item, idx) => (
             <button
               key={item.id}
@@ -136,7 +138,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
               {item.thumbnail ? (
                 <img src={item.thumbnail} alt="" className="size-7 shrink-0 rounded object-cover" />
               ) : (
-                <span className={`grid size-7 shrink-0 place-items-center rounded text-[9px] font-black ${KIND_COLORS[item.kind] ?? "bg-[#25262a] text-[#9ca0a8]"}`}>
+                <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${KIND_COLORS[item.kind] ?? "bg-[#25262a] text-ink-muted"}`}>
                   {item.kind.slice(0, 2)}
                 </span>
               )}

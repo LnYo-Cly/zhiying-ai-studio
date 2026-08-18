@@ -1,14 +1,17 @@
 package io.github.lnyocly.zhiying.trigger.http.agent;
 
+import io.github.lnyocly.zhiying.cases.agent.AgentRunEventBus;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.composer.IComposerGenerationCase;
 import io.github.lnyocly.zhiying.api.agent.dto.*;
 import jakarta.validation.Valid;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -19,18 +22,41 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @RestController
 @RequestMapping("/api/v1/studio")
 public class StudioAgentController {
 
+    /** Terminal SSE types close the stream after delivery. */
+    private static final Set<String> TERMINAL_TYPES =
+            Set.of("run.succeeded", "run.failed", "run.cancelled", "run.waiting_user");
+    private static final long EMITTER_TIMEOUT_MILLIS = 300_000L;
+    private static final long PING_INTERVAL_SECONDS = 15;
+
     private final IStudioAgentCase studioAgentService;
     private final IComposerGenerationCase composerService;
+    private final AgentRunEventBus runEventBus;
+    // one delivery thread per open SSE stream; daemon so it never blocks shutdown
+    private final ExecutorService streamWorkers = Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "agent-sse-" + SEQ.incrementAndGet());
+        thread.setDaemon(true);
+        return thread;
+    });
+    private static final java.util.concurrent.atomic.AtomicInteger SEQ =
+            new java.util.concurrent.atomic.AtomicInteger();
 
-    public StudioAgentController(IStudioAgentCase studioAgentService, IComposerGenerationCase composerService) {
+    public StudioAgentController(IStudioAgentCase studioAgentService,
+                                 IComposerGenerationCase composerService,
+                                 AgentRunEventBus runEventBus) {
         this.studioAgentService = studioAgentService;
         this.composerService = composerService;
+        this.runEventBus = runEventBus;
     }
 
     @GetMapping("/models")
@@ -61,6 +87,12 @@ public class StudioAgentController {
         return studioAgentService.archiveSession(sessionId);
     }
 
+    @PostMapping("/agent/sessions/{sessionId}/title")
+    public AgentSessionResponseDTO rename(@PathVariable String sessionId,
+                                          @RequestBody(required = false) RenameSessionRequestDTO request) {
+        return studioAgentService.renameSession(sessionId, request == null ? null : request.title());
+    }
+
     @GetMapping("/agent/sessions/{sessionId}/messages")
     public List<AgentMessageResponseDTO> messages(@PathVariable String sessionId) {
         return studioAgentService.listMessages(sessionId);
@@ -81,6 +113,18 @@ public class StudioAgentController {
         return studioAgentService.getRun(runId);
     }
 
+    /** Reattach after refresh: latest open run (running/queued/waiting_user) for a session. */
+    @GetMapping("/agent/sessions/{sessionId}/open-run")
+    public ResponseEntity<AgentRunResponseDTO> openRun(@PathVariable String sessionId) {
+        AgentRunResponseDTO run = studioAgentService.findLatestOpenRun(sessionId);
+        return run == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(run);
+    }
+
+    @PostMapping("/agent/runs/{runId}/cancel")
+    public AgentRunResponseDTO cancelRun(@PathVariable String runId) {
+        return studioAgentService.cancelRun(runId);
+    }
+
     /** Generation costs money, so the agent only proposes it; this is the user's explicit go-ahead. */
     @PostMapping("/agent/sessions/{sessionId}/generation-intents/{previewId}/confirm")
     public Map<String, Object> confirmGenerationIntent(
@@ -92,32 +136,96 @@ public class StudioAgentController {
 
     @PostMapping("/agent/ask-user/{askUserId}/answer")
     public SendMessageResponseDTO answerAskUser(@PathVariable String askUserId, @RequestBody AskUserAnswerRequestDTO request) {
-        return studioAgentService.answerAskUser(askUserId, request == null ? new AskUserAnswerRequestDTO(null, null) : request);
+        return studioAgentService.answerAskUser(askUserId, request == null ? new AskUserAnswerRequestDTO(null, null, null) : request);
     }
 
+    /**
+     * SSE stream of one run (contract §3/§10.2). Events carry incremental ids so a reconnect
+     * with {@code Last-Event-ID} resumes exactly after the last delivered event. A run that
+     * already finished before this process knew it (e.g. after a restart) falls back to a
+     * synthetic summary stream from the persisted run row.
+     */
     @GetMapping(path = "/agent/runs/{runId}/events", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public SseEmitter events(@PathVariable String runId) {
+    public SseEmitter events(@PathVariable String runId,
+                             @RequestHeader(name = "Last-Event-ID", required = false) String lastEventId) {
         Map<String, Object> bundle = studioAgentService.getRunEventBundle(runId);
         AgentRunResponseDTO run = (AgentRunResponseDTO) bundle.get("run");
-        SseEmitter emitter = new SseEmitter(30_000L);
-        Executors.newSingleThreadExecutor().execute(() -> {
+        long afterId = parseEventId(lastEventId);
+        SseEmitter emitter = new SseEmitter(EMITTER_TIMEOUT_MILLIS);
+
+        if (!runEventBus.isKnown(runId)) {
+            boolean terminal = TERMINAL_RUN_STATUSES.contains(run.status());
+            if (terminal) {
+                streamSyntheticHistory(emitter, run, bundle);
+                return emitter;
+            }
+            // queued/running but this process never saw an event (restart race): the fallback
+            // bundle has nothing to say; subscribe and wait for whatever comes.
+        }
+
+        AtomicBoolean unsubscribed = new AtomicBoolean(false);
+        LinkedBlockingQueue<AgentRunEventBus.Entry> queue = new LinkedBlockingQueue<>();
+        Runnable unsubscribe = runEventBus.subscribe(runId, afterId, queue::offer);
+        emitter.onCompletion(() -> { if (unsubscribed.compareAndSet(false, true)) unsubscribe.run(); });
+        emitter.onTimeout(() -> { if (unsubscribed.compareAndSet(false, true)) unsubscribe.run(); emitter.complete(); });
+
+        streamWorkers.execute(() -> {
             try {
-                send(emitter, run, "run.started", Map.of());
-                if (bundle.get("askUser") != null) {
-                    send(emitter, run, "ask_user.requested", Map.of("askUser", bundle.get("askUser")));
-                    send(emitter, run, "run.waiting_user", Map.of("askUserId", ((Map<?, ?>) bundle.get("askUser")).get("id")));
+                while (true) {
+                    AgentRunEventBus.Entry entry = queue.poll(PING_INTERVAL_SECONDS, TimeUnit.SECONDS);
+                    if (entry == null) {
+                        send(emitter, run, "ping", Map.of(), null);
+                        continue;
+                    }
+                    send(emitter, run, entry.type(), entry.payload() == null ? Map.of() : entry.payload(), entry.id());
+                    if (TERMINAL_TYPES.contains(entry.type())) {
+                        emitter.complete();
+                        return;
+                    }
+                }
+            } catch (Exception ex) {
+                emitter.completeWithError(ex);
+            } finally {
+                if (unsubscribed.compareAndSet(false, true)) unsubscribe.run();
+            }
+        });
+        return emitter;
+    }
+
+    private static final Set<String> TERMINAL_RUN_STATUSES =
+            Set.of("succeeded", "failed", "cancelled", "waiting_user");
+
+    /** Pre-bus terminal run (restart / old run): replay a minimal synthetic history, then close. */
+    private void streamSyntheticHistory(SseEmitter emitter, AgentRunResponseDTO run, Map<String, Object> bundle) {
+        streamWorkers.execute(() -> {
+            try {
+                send(emitter, run, "run.started", Map.of(), null);
+                Object askUser = bundle.get("askUser");
+                if (askUser != null) {
+                    send(emitter, run, "ask_user.requested", Map.of("askUser", askUser), null);
+                    send(emitter, run, "run.waiting_user",
+                            Map.of("askUserId", ((Map<?, ?>) askUser).get("id")), null);
                 } else {
-                    send(emitter, run, "run." + run.status(), Map.of());
+                    send(emitter, run, "run." + run.status(), Map.of(), null);
                 }
                 emitter.complete();
             } catch (Exception ex) {
                 emitter.completeWithError(ex);
             }
         });
-        return emitter;
     }
 
-    private static void send(SseEmitter emitter, AgentRunResponseDTO run, String type, Map<String, Object> payload) throws IOException {
+    private static long parseEventId(String lastEventId) {
+        if (lastEventId == null || lastEventId.isBlank()) return 0;
+        try {
+            return Long.parseLong(lastEventId.trim());
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
+    }
+
+    private static void send(SseEmitter emitter, AgentRunResponseDTO run, String type,
+                             Map<String, Object> payload, Long eventId) throws IOException {
         Map<String, Object> event = new HashMap<>();
         event.put("schemaVersion", 1);
         event.put("runId", run.id());
@@ -125,6 +233,10 @@ public class StudioAgentController {
         event.put("type", type);
         event.put("ts", Instant.now().toString());
         event.put("payload", payload);
-        emitter.send(SseEmitter.event().name("message").data(event));
+        SseEmitter.SseEventBuilder builder = SseEmitter.event().name("message").data(event);
+        if (eventId != null) {
+            builder.id(String.valueOf(eventId));
+        }
+        emitter.send(builder);
     }
 }

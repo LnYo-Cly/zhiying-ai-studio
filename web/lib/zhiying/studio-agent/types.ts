@@ -81,6 +81,8 @@ export type AgentSession = {
   createdAt: string;
   updatedAt: string;
   lastMessageAt?: string | null;
+  /** Bound skill public ids (from session metadata). */
+  selectedSkillIds?: string[] | null;
 };
 
 export type AgentMessage = {
@@ -88,8 +90,31 @@ export type AgentMessage = {
   sessionId: string;
   role: "user" | "assistant" | "tool" | "system" | "ask_user";
   content: Record<string, unknown>;
+  /** v1.1：assistant 消息每回合 token 用量（Context 用量环数据源）。 */
+  tokenInput?: number | null;
+  tokenOutput?: number | null;
   createdAt: string;
 };
+
+/** 契约 §2.4 sendMessage.attachments：结构化上下文引用。 */
+export type AgentSendAttachment = { kind: "asset" | "node"; assetId?: string; nodeId?: string };
+
+/** 契约 §10.1 parts 词表（AI Elements message 渲染词表，零胶水）。 */
+export type AgentMessagePart =
+  | { type: "text"; text: string; state?: "streaming" | "done"; partId?: string }
+  | { type: "reasoning"; text: string; state?: "streaming" | "done"; partId?: string }
+  | {
+      type: "tool";
+      toolName: string;
+      callId: string;
+      args?: Record<string, unknown>;
+      result?: Record<string, unknown>;
+      ok?: boolean;
+      state: "running" | "finished";
+    }
+  | { type: "task"; taskId: string; title: string; status: string; detail?: Record<string, unknown> }
+  | { type: "source"; sourceId: string; label: string; uri?: string }
+  | { type: "file"; fileId: string; kind: "asset" | "node"; label?: string };
 
 /** A canvas op batch recorded by the backend `workspace_propose_ops` tool. Host previews, then applies. */
 export type WorkspaceOpsPreview = {

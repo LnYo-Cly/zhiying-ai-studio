@@ -53,6 +53,11 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
     }
 
     @Override
+    public List<GenerationTask> listRecent(int limit) {
+        return mapper.listRecent(limit).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public void cancel(String taskId) {
         mapper.cancel(taskId, java.time.Instant.now());
     }

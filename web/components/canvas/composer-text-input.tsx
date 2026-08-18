@@ -116,8 +116,8 @@ export function ComposerTextInput({
         data-placeholder={placeholder}
         aria-expanded={mentionOpen}
         className={expanded
-          ? "relative z-10 size-full min-h-0 max-h-none overflow-y-auto whitespace-pre-wrap break-words pr-1.5 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none"
-          : "relative z-10 -mr-2 min-h-[80px] max-h-[100px] overflow-y-auto whitespace-pre-wrap break-words pr-1.5 text-[14px] leading-[25.2px] text-[#f7f7f7] outline-none"}
+          ? "relative z-10 size-full min-h-0 max-h-none overflow-y-auto whitespace-pre-wrap break-words pr-1.5 text-[14px] leading-[25.2px] text-ink outline-none"
+          : "relative z-10 -mr-2 min-h-[80px] max-h-[100px] overflow-y-auto whitespace-pre-wrap break-words pr-1.5 text-[14px] leading-[25.2px] text-ink outline-none"}
         onInput={() => {
           emitChange();
           const end = caretOffset(inputRef.current!);
@@ -165,7 +165,7 @@ export function ComposerTextInput({
         onBlur={() => window.setTimeout(() => { setMentionOpen(false); setMentionQuery(""); mentionRangeRef.current = null; }, 120)}
       />
       {mentionOpen && filteredMentions.length ? (
-        <div className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-[#363636] bg-[#202020] p-1.5 shadow-[0_12px_28px_rgba(0,0,0,.32)]" role="listbox" aria-label="插入引用">
+        <div className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-[#202020] p-1.5 shadow-[0_12px_28px_rgba(0,0,0,.32)]" role="listbox" aria-label="插入引用">
           {filteredMentions.map((mention, index) => (
             <button
               key={mention.id}

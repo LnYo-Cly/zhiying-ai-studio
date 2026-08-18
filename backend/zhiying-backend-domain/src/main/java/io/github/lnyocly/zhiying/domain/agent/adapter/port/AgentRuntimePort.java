@@ -2,17 +2,28 @@ package io.github.lnyocly.zhiying.domain.agent.adapter.port;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 public interface AgentRuntimePort {
     String unsupportedReason(String providerId, String protocol);
 
-    AgentResult chat(ChatRequest request) throws AgentUserInputRequiredException;
+    /**
+     * Streams normalized agent events (already in studio-agent-api v1.1 SSE vocabulary) while
+     * the turn runs; {@code listener} may be null for callers that only want the final result.
+     */
+    AgentResult chat(ChatRequest request, Consumer<AgentStreamEvent> listener) throws AgentUserInputRequiredException;
+
+    /** SSE-protocol event: type + payload exactly as defined in studio-agent-api-v1 §3/§10.2. */
+    record AgentStreamEvent(String type, Map<String, Object> payload) {
+    }
 
     record ChatRequest(
             String ai4jSessionId,
             String userId,
             String workspaceId,
             String sessionId,
+            /** 宿主 agent_run.id；写入 ai4j 事件 runId，便于 trace span 与业务 run 对齐。 */
+            String runId,
             String providerId,
             String modelId,
             String protocol,

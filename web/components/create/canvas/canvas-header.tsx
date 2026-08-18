@@ -20,7 +20,7 @@ import { useOptionalAuthUser } from "@/components/auth/require-auth";
 import { logout } from "@/lib/auth/auth-client";
 import { getBalance } from "@/lib/zhiying/billing/client";
 import { StudioBrand } from "@/components/studio/studio-brand";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { WorkspaceView } from "../workspace-shell";
 
 export function CanvasHeader({
@@ -72,7 +72,7 @@ export function CanvasHeader({
     // Chromeless 浮顶（无边框幽灵控件）：底座 pointer-events-none 手势穿透，
     // 控件本体无框无底、hover 才给反馈，直接浮在画布上（Figma / infinite-canvas 一派）。
     <header className="dark pointer-events-none absolute inset-x-3 top-3 z-[80] flex items-center justify-between gap-3">
-      <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 text-[#f2f2f3] sm:gap-2">
+      <div className="pointer-events-auto flex min-w-0 items-center gap-1.5 text-ink-bright sm:gap-2">
         <StudioBrand compact />
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-white/[0.06]">
           <EditableProjectTitle value={projectTitle} onCommit={onProjectTitleChange} />
@@ -84,7 +84,7 @@ export function CanvasHeader({
             <DropdownMenuTrigger render={<button type="button" className="grid size-6 place-items-center rounded-md text-[#858992] transition-colors hover:bg-white/10 hover:text-white" aria-label="画布菜单" />}>
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-44">
+            <DropdownMenuContent align="start" className="dark w-44">
               <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
             </DropdownMenuContent>
@@ -97,12 +97,11 @@ export function CanvasHeader({
         </div>
       </div>
 
-      <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-[#f2f2f3] sm:gap-1">
+      <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
         <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
         <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#f2d28a] transition-colors hover:bg-white/[0.06] lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
-          <span className="absolute -top-1 left-1.5 rounded-md bg-[#ffe4a8] px-1 py-0.5 text-[9px] font-black text-[#4b3714]">限时 40 折</span>
           <Coins className="size-4" />
           <span className="text-[#fff2c9]">{balance ?? "--"}</span>
         </button>
@@ -113,15 +112,15 @@ export function CanvasHeader({
           <DropdownMenuTrigger render={<button type="button" className="grid size-9 place-items-center rounded-lg text-[#b9bdc6] transition-colors hover:bg-white/10 hover:text-white" aria-label="账户菜单" />}>
             {user ? <span className="grid size-7 place-items-center rounded-full bg-white/10 text-[11px] font-black text-white">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-52">
-            {user ? <>
+          <DropdownMenuContent align="end" className="dark w-52">
+            {user ? <DropdownMenuGroup>
               <DropdownMenuLabel className="px-3 py-2">
                 <p className="truncate text-xs font-bold text-white">{user.displayName || "当前账户"}</p>
                 <p className="mt-1 truncate text-[11px] font-normal text-[#858992]">{user.email}</p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" className="text-xs" onClick={() => void logout().then(() => window.location.assign("/login?returnTo=%2Fcanvas"))}><LogOut />退出登录</DropdownMenuItem>
-            </> : <DropdownMenuLabel className="px-3 py-2 text-xs text-[#858992]">登录态由工作区保护</DropdownMenuLabel>}
+            </DropdownMenuGroup> : <DropdownMenuGroup><DropdownMenuLabel className="px-3 py-2 text-xs text-[#858992]">登录态由工作区保护</DropdownMenuLabel></DropdownMenuGroup>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

@@ -12,4 +12,5 @@ public interface UserRepository {
     List<UserEntity> findAll();
     int insert(UserEntity user);
     int updateStatus(String id, String status, Instant updatedAt);
+    int updateRole(String id, String role, Instant updatedAt);
 }

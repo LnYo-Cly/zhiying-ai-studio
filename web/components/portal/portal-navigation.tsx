@@ -4,7 +4,7 @@ import { Blocks, CircleHelp, FolderKanban, LayoutGrid, LogIn, Plus } from "lucid
 import type { AuthUser } from "@/lib/auth/auth-client";
 import { StudioBrand } from "@/components/studio/studio-brand";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, SidebarTrigger } from "@/components/ui/sidebar";
 
 type PortalNavigationProps = {
@@ -61,15 +61,16 @@ export function PortalSidebar({ authReady, user, onOpenLogin, onOpenCreate, onOp
 
 export function PortalMobileHeader({ authReady, user, onOpenLogin, onOpenProjects, onOpenPublish, onLogout }: Omit<PortalNavigationProps, "onOpenCreate" | "onOpenSkills">) {
   const authenticated = Boolean(authReady && user);
-  return <header className="sticky top-0 z-30 flex h-[50px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-[#171717] px-3 text-white md:hidden">
-    <SidebarTrigger className="text-white/70 hover:bg-white/[0.08] hover:text-white" aria-label="打开导航" />
+  return <header className="sticky top-0 z-30 flex h-[50px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-surface-app px-3 text-white md:hidden">
+    <SidebarTrigger className="size-11 text-white/70 hover:bg-white/[0.08] hover:text-white" aria-label="打开导航" />
     <StudioBrand compact />
-    {authenticated && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} aria-label="登录" className="grid size-9 place-items-center rounded-lg bg-white text-[#171717]"><LogIn className="size-4" /></button>}
+    {authenticated && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} aria-label="登录" className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold text-[#171717]"><LogIn className="size-3.5" /><span>登录</span></button>}
   </header>;
 }
 
+// md 起（侧栏出现档）即渲染顶栏：<768 移动头、≥768 侧栏+顶栏——768-1023 不再失去登录/账号入口。
 export function PortalTopbar({ authReady, user, onOpenLogin, onOpenProjects, onOpenPublish, onLogout }: Omit<PortalNavigationProps, "onOpenSkills" | "onOpenCreate">) {
-  return <header className="sticky top-0 z-30 hidden h-[50px] shrink-0 items-center gap-2 border-b border-white/[0.08] bg-[#171717] px-3 text-white lg:flex">
+  return <header className="sticky top-0 z-30 hidden h-[50px] shrink-0 items-center gap-2 border-b border-white/[0.08] bg-surface-app px-3 text-white md:flex">
     <SidebarTrigger className="text-white/70 hover:bg-white/[0.08] hover:text-white" aria-label="切换侧边栏" />
     <div className="ml-auto flex items-center gap-2">
       {authReady && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-[#171717] transition-[background-color,transform] duration-150 hover:bg-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.97]">登录 / 注册</button>}
@@ -82,17 +83,19 @@ function AccountMenu({ user, onOpenProjects, onOpenPublish, onLogout }: { user: 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<button type="button" aria-label="账号菜单" className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/70" />}>
-        <Avatar className="size-8 bg-white/10">
+        <Avatar className="size-11 bg-white/10 md:size-8">
           <AvatarFallback className="bg-white/10 text-xs font-semibold text-white">{initial}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
-        {user.email ? <DropdownMenuLabel className="truncate font-normal text-white/50">{user.email}</DropdownMenuLabel> : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onClick={onOpenProjects}>项目</DropdownMenuItem>
-        <DropdownMenuItem onClick={onOpenPublish}>发布作品</DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onLogout}>退出登录</DropdownMenuItem>
+        <DropdownMenuGroup>
+          {user.email ? <DropdownMenuLabel className="truncate font-normal text-white/50">{user.email}</DropdownMenuLabel> : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={onOpenProjects}>项目</DropdownMenuItem>
+          <DropdownMenuItem onClick={onOpenPublish}>发布作品</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={onLogout}>退出登录</DropdownMenuItem>
+        </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -53,6 +53,9 @@ public class AuthCaseImpl implements IAuthCase {
     private final CreditCaseImpl creditService;
     private final SubscriptionCaseImpl subscriptionService;
     private final long emailVerificationTimeoutSeconds;
+    private final io.github.lnyocly.zhiying.domain.identity.adapter.repository.PasswordResetTokenRepository resets;
+    private final io.github.lnyocly.zhiying.domain.identity.adapter.port.PasswordResetMailPort resetMailer;
+    private final long passwordResetTimeoutSeconds;
 
     public AuthCaseImpl(
             UserRepository users,
@@ -66,7 +69,10 @@ public class AuthCaseImpl implements IAuthCase {
             AuditLogCaseImpl audit,
             CreditCaseImpl creditService,
             SubscriptionCaseImpl subscriptionService,
-            @Value("${zhiying.auth.email-verification-timeout-seconds:1800}") long emailVerificationTimeoutSeconds
+            @Value("${zhiying.auth.email-verification-timeout-seconds:1800}") long emailVerificationTimeoutSeconds,
+            io.github.lnyocly.zhiying.domain.identity.adapter.repository.PasswordResetTokenRepository resets,
+            io.github.lnyocly.zhiying.domain.identity.adapter.port.PasswordResetMailPort resetMailer,
+            @Value("${zhiying.auth.password-reset-timeout-seconds:1800}") long passwordResetTimeoutSeconds
     ) {
         this.users = users;
         this.credentials = credentials;
@@ -80,6 +86,49 @@ public class AuthCaseImpl implements IAuthCase {
         this.creditService = creditService;
         this.subscriptionService = subscriptionService;
         this.emailVerificationTimeoutSeconds = emailVerificationTimeoutSeconds;
+        this.resets = resets;
+        this.resetMailer = resetMailer;
+        this.passwordResetTimeoutSeconds = passwordResetTimeoutSeconds;
+    }
+
+    /** 密码找回：无论邮箱是否注册都返回同一形状（防账号枚举）；命中才发信。 */
+    @Transactional
+    public io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO forgotPassword(String email) {
+        String normalized = normalizeEmail(email);
+        io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity user = users.findByEmailNormalized(normalized);
+        if (user != null) {
+            Instant now = Instant.now();
+            String token = randomToken();
+            resets.insert(new io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity(
+                    "rst_" + UUID.randomUUID(), user.getId(), hash(token),
+                    now.plusSeconds(passwordResetTimeoutSeconds), null, now));
+            try {
+                resetMailer.send(user.getEmail(), user.getDisplayName(), token, passwordResetTimeoutSeconds);
+                audit.record(user.getId(), "auth.forgot_password", user.getId(), "success");
+            } catch (RuntimeException mailFailure) {
+                // 发信失败不向外区分（防枚举）；token 已落库，用户可重试
+                audit.record(user.getId(), "auth.forgot_password", user.getId(), "mail_failed");
+            }
+        }
+        return new io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO(email, passwordResetTimeoutSeconds);
+    }
+
+    /** 重置密码：token 一次性、30 分钟有效；成功后更新凭证并吊销全部重置 token。 */
+    @Transactional
+    public io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO resetPassword(String token, String newPassword) {
+        Instant now = Instant.now();
+        io.github.lnyocly.zhiying.domain.identity.model.entity.PasswordResetTokenEntity reset = resets.findValid(hash(token), now);
+        if (reset == null) {
+            audit.record(null, "auth.reset_password", "password-reset", "denied");
+            throw problem(HttpStatus.UNAUTHORIZED, "auth_password_reset_invalid", "重置链接无效或已过期");
+        }
+        int updated = credentials.updatePasswordHash(reset.getUserId(), passwordHasher.encode(newPassword), now);
+        if (updated != 1) {
+            throw problem(HttpStatus.NOT_FOUND, "auth_password_reset_user_missing", "账号不存在");
+        }
+        resets.markUsed(reset.getId(), now);
+        audit.record(reset.getUserId(), "auth.reset_password", reset.getUserId(), "success");
+        return new io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO(true);
     }
 
     @Transactional

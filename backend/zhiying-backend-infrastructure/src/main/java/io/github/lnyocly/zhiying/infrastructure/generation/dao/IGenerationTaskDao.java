@@ -72,6 +72,15 @@ public interface IGenerationTaskDao {
             """)
     List<GenerationTaskPO> findPending(@Param("limit") int limit);
 
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            order by created_at desc, task_id desc
+            limit #{limit}
+            """)
+    List<GenerationTaskPO> listRecent(@Param("limit") int limit);
+
     @org.apache.ibatis.annotations.Update("""
             update generation_task set status = 'cancelled', updated_at = #{now}, completed_at = #{now}
             where task_id = #{taskId} and status in ('queued', 'submitted', 'running')

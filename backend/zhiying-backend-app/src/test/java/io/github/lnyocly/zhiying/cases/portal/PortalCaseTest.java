@@ -244,6 +244,39 @@ class PortalCaseTest {
             values.add(publication);
             return 1;
         }
+
+        @Override
+        public List<PortalPublication> listForAdmin(String status, int limit) {
+            return values.stream()
+                    .filter(value -> status == null || status.isBlank() || status.equals(value.status()))
+                    .limit(limit)
+                    .toList();
+        }
+
+        @Override
+        public PortalPublication findPublicationById(String id) {
+            return values.stream().filter(value -> id.equals(value.id())).findFirst().orElse(null);
+        }
+
+        @Override
+        public int updatePublicationReview(String id, String expectedStatus, String nextStatus, String workId,
+                                           String rejectionCode, String rejectionMessage,
+                                           Instant publishedAt, Instant updatedAt) {
+            for (int i = 0; i < values.size(); i++) {
+                PortalPublication current = values.get(i);
+                if (!id.equals(current.id()) || !expectedStatus.equals(current.status())) continue;
+                values.set(i, new PortalPublication(
+                        current.id(), current.ownerUserId(), current.projectId(), current.categoryId(),
+                        current.workType(), current.title(), current.description(), current.videoAssetId(),
+                        current.coverAssetId(), current.processVisibility(), current.tipMinimumCredits(),
+                        current.clientRequestId(), current.requestFingerprint(), nextStatus, workId,
+                        rejectionCode, rejectionMessage, current.authorDisplayName(), current.authorAvatarAssetId(),
+                        current.views(), current.likes(), current.processCount(), publishedAt,
+                        current.createdAt(), updatedAt));
+                return 1;
+            }
+            return 0;
+        }
     }
 
     private static class PublicSkills implements SkillCatalogPort {

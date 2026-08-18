@@ -6,18 +6,25 @@ import { Activity, AlertCircle } from "lucide-react";
 
 import {
   listAuditLogs,
-  listModels,
   listOrders,
   listPlans,
   listProviders,
   listUsers,
   type AuditLogRow,
-  type ModelRow,
   type OrderRow,
   type PlanRow,
   type ProviderRow,
   type UserSummaryRow,
 } from "@/lib/zhiying/admin/client";
+import { listModels, type ModelRow } from "@/lib/zhiying/admin/model-catalog";
+import {
+  listGenerationTasks,
+  listLlmUsageRecent,
+  listRequestLogs,
+  type GenerationTaskRow,
+  type LlmUsagePage,
+  type RequestLogPage,
+} from "@/lib/zhiying/admin/ops-monitor";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -41,6 +48,9 @@ type OverviewState =
       orders: OrderRow[];
       auditEvents: AuditLogRow[];
       auditTotal14d: number;
+      genTasks: GenerationTaskRow[];
+      llmRecent: LlmUsagePage;
+      requestLogs: RequestLogPage;
     };
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -52,14 +62,18 @@ export default function AdminOverviewPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [providers, plans, users, models, orders, auditPage] = await Promise.all([
-          listProviders(),
-          listPlans(),
-          listUsers(""),
-          listModels(),
-          listOrders(1, 20),
-          listAuditLogs({ days: 14, size: 100, page: 1 }),
-        ]);
+        const [providers, plans, users, models, orders, auditPage, genTasks, llmRecent, requestLogs] =
+          await Promise.all([
+            listProviders(),
+            listPlans(),
+            listUsers(""),
+            listModels(),
+            listOrders(1, 20),
+            listAuditLogs({ days: 14, size: 100, page: 1 }),
+            listGenerationTasks(50).catch(() => [] as GenerationTaskRow[]),
+            listLlmUsageRecent({ page: 1, size: 50 }).catch(() => ({ items: [], total: 0, page: 1, size: 50 })),
+            listRequestLogs({ page: 1, size: 50 }).catch(() => ({ items: [], total: 0, page: 1, size: 50 })),
+          ]);
         // Pull a 2nd page so the daily chart isn't silently truncated (cap 200).
         let auditEvents = auditPage.items;
         if (auditPage.items.length === 100 && auditPage.total > 100) {
@@ -80,6 +94,9 @@ export default function AdminOverviewPage() {
           orders,
           auditEvents,
           auditTotal14d: auditPage.total,
+          genTasks,
+          llmRecent,
+          requestLogs,
         });
       } catch (err: unknown) {
         if (cancelled) return;
@@ -164,6 +181,14 @@ export default function AdminOverviewPage() {
     { label: "近 7 天新增用户", value: newUsers7d, sub: "人", href: "/admin/users" },
     { label: "近 20 笔订单", value: state.orders.length, sub: `其中 ${paidOrders} 笔已支付`, href: "/admin/recharge" },
   ];
+  const activeGen = state.genTasks.filter((t) => ["queued", "submitted", "running"].includes(t.status)).length;
+  const llmErrors = state.llmRecent.items.filter((i) => i.status && i.status !== "ok").length;
+  const reqErrors = state.requestLogs.items.filter((i) => i.status >= 400).length;
+  const observability = [
+    { label: "生成任务", value: state.genTasks.length, sub: `${activeGen} 个进行中`, href: "/admin/generation-tasks" },
+    { label: "LLM 最近调用", value: state.llmRecent.items.length, sub: `${llmErrors} 条异常`, href: "/admin/usage" },
+    { label: "请求日志样本", value: state.requestLogs.items.length, sub: `${reqErrors} 条 ≥400`, href: "/admin/requests" },
+  ];
 
   return (
     <div className="p-6">
@@ -177,6 +202,12 @@ export default function AdminOverviewPage() {
 
       <StatGroup title="活动">
         {activity.map((c) => (
+          <StatCard key={c.href + c.label} {...c} />
+        ))}
+      </StatGroup>
+
+      <StatGroup title="可观测" cols={3}>
+        {observability.map((c) => (
           <StatCard key={c.href + c.label} {...c} />
         ))}
       </StatGroup>
@@ -209,11 +240,11 @@ export default function AdminOverviewPage() {
   );
 }
 
-function StatGroup({ title, children }: { title: string; children: React.ReactNode }) {
+function StatGroup({ title, children, cols = 4 }: { title: string; children: React.ReactNode; cols?: 3 | 4 }) {
   return (
     <div className="mt-6">
       <h2 className="mb-3 text-sm font-bold text-muted-foreground">{title}</h2>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{children}</div>
+      <div className={`grid gap-3 sm:grid-cols-2 ${cols === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>{children}</div>
     </div>
   );
 }

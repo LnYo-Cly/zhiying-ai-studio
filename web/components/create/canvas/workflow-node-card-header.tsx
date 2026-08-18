@@ -40,7 +40,7 @@ export function NodeTitleDisplay({
           if (e.key === "Escape") { setDraft(title); setEditing(false); }
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="min-w-0 flex-1 truncate rounded bg-[#202225] px-1 text-[11px] text-[#f1f1f2] outline-none ring-1 ring-[#565b64]"
+        className="min-w-0 flex-1 truncate rounded bg-surface-node px-1 text-[11px] text-[#f1f1f2] outline-none ring-1 ring-[#565b64]"
         aria-label="节点名称"
       />
     );
@@ -69,7 +69,7 @@ export function TextNodeContentToolbar({
     <div className="absolute left-1/2 top-[-56px] z-40 h-0 w-0" data-node-floating-ui>
       <div
         data-text-content-toolbar
-        className="absolute left-[-20px] top-0 grid size-10 place-items-center rounded-[10px] border border-[#363636] bg-[#262626] shadow-[0_4px_10px_rgba(0,0,0,0.12)]"
+        className="absolute left-[-20px] top-0 grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface-toolbar shadow-[0_4px_10px_rgba(0,0,0,0.12)]"
         style={{ transform: `scale(${1 / safeZoom})`, transformOrigin: "center top" }}
         role="toolbar"
         aria-label="文本内容工具条"

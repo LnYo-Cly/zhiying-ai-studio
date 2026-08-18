@@ -29,10 +29,10 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onEditN
   const total = lanes.reduce((sum, lane) => sum + lane.nodes.length, 0);
 
   return (
-    <div className="absolute inset-0 flex flex-col bg-[#141414] text-[#f2f2f3]">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#2a2c30] px-4 py-2.5">
+    <div className="absolute inset-0 flex flex-col bg-surface-canvas text-ink-bright">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line-soft px-4 py-2.5">
         <div className="flex items-center gap-2">
-          <Clapperboard className="size-4 text-[#9ca0a8]" />
+          <Clapperboard className="size-4 text-ink-muted" />
           <span className="text-sm font-bold">故事板</span>
           <span className="text-[11px] text-[#7f838b]">按节点类型分泳道 · 共 {total} 个节点</span>
         </div>
@@ -67,8 +67,8 @@ function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onEditNode 
   const meta = nodeKindMeta[kind];
   const Icon = meta.icon as ComponentType<{ className?: string }>;
   return (
-    <section className="rounded-xl border border-[#2a2c30] bg-[#18191b]">
-      <header className="flex items-center gap-2 border-b border-[#2a2c30] px-3 py-2">
+    <section className="rounded-xl border border-line-soft bg-surface-panel">
+      <header className="flex items-center gap-2 border-b border-line-soft px-3 py-2">
         <span className={`grid size-5 place-items-center rounded ${meta.port}`}><Icon className="size-3 text-white" /></span>
         <span className="text-xs font-bold text-[#e6e6e7]">{meta.label}</span>
         <span className="text-[11px] text-[#7f838b]">{nodes.length}</span>
@@ -85,8 +85,8 @@ function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onEditNode 
 function StoryboardCard({ node, meta, selected, onSelect, onEdit }: { node: WorkflowNode; meta: { port: string; preview: string; label: string }; selected: boolean; onSelect: () => void; onEdit: () => void }) {
   const thumb = getPreviewUrl(node);
   return (
-    <button type="button" onClick={onSelect} onDoubleClick={onEdit} title="单击选中，双击到工作流编辑" className={`group flex w-52 shrink-0 flex-col overflow-hidden rounded-lg border bg-[#1b1d20] text-left transition hover:border-[#45484f] hover:bg-[#202225] ${selected ? "border-[#f0c65f] ring-1 ring-[#f0c65f]/40" : "border-[#2a2c30]"}`} aria-pressed={selected}>
-      <div className="relative aspect-video w-full overflow-hidden bg-[#111214]">
+    <button type="button" onClick={onSelect} onDoubleClick={onEdit} title="单击选中，双击到工作流编辑" className={`group flex w-52 shrink-0 flex-col overflow-hidden rounded-lg border bg-surface-popover text-left transition hover:border-[#45484f] hover:bg-surface-node ${selected ? "border-[#f0c65f] ring-1 ring-[#f0c65f]/40" : "border-line-soft"}`} aria-pressed={selected}>
+      <div className="relative aspect-video w-full overflow-hidden bg-surface-deep">
         {thumb ? (
           <img src={thumb} alt={node.title} className="size-full object-cover" loading="lazy" />
         ) : (

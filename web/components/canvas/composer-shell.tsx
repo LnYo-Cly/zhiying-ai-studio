@@ -11,8 +11,8 @@ import { ArrowUp } from "lucide-react";
 
 export function ComposerSurface({ variant = "node", className = "", children, ...rest }: { variant?: "node" | "panel" } & HTMLAttributes<HTMLDivElement>) {
   const surface = variant === "node"
-    ? "border-[#363636] bg-[#262626] shadow-[0_4px_10px_rgba(0,0,0,0.12)]"
-    : "border-[#525252] bg-[#212121]";
+    ? "border-line-strong bg-surface-toolbar shadow-[0_4px_10px_rgba(0,0,0,0.12)]"
+    : "border-[#525252] bg-surface-input";
   return <div className={`relative flex flex-col overflow-hidden rounded-[16px] border ${surface} ${className}`} data-composer-surface={variant} {...rest}>{children}</div>;
 }
 
@@ -27,41 +27,44 @@ export function ComposerInputArea({ placeholder, showPlaceholder, children, clas
 }
 
 export function ComposerControls({ children, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className="flex h-8 items-center gap-1 px-2" data-composer-controls {...rest}>{children}</div>;
+  return <div className="flex min-h-11 items-center gap-1 px-2 sm:min-h-8 sm:h-8" data-composer-controls {...rest}>{children}</div>;
 }
 
-const iconButtonClass = "grid size-8 shrink-0 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent";
+// 主路径触控 ≥44px；桌面保持 32px 密度（LibTV 对齐）。
+const iconButtonClass = "grid size-11 shrink-0 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent sm:size-8";
 
 export function ComposerIconButton({ label, children, ...rest }: { label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" aria-label={label} title={label} className={iconButtonClass} {...rest}>{children}</button>;
 }
 
 // 底栏文字选择钮（模型/生成类型/设置摘要）。
-const selectorClass = "flex h-8 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] text-[#9ca0a8] transition-[background-color,color,transform] duration-150 hover:bg-[#2a2c30] hover:text-[#d9dadd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]";
+const selectorClass = "flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-2 text-[13px] text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-[#2a2c30] hover:text-[#d9dadd] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] sm:h-8 sm:min-h-0";
 
 export function ComposerSelectorButton({ className = "", children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) {
   return <button type="button" className={`${selectorClass} ${className}`} {...rest}>{children}</button>;
 }
 
 export function ComposerSendButton({ label = "发送", disabled, children, ...rest }: { label?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" aria-label={label} title={label} disabled={disabled} className="grid size-8 shrink-0 place-items-center rounded-[12px] bg-white text-[#18181b] shadow-sm transition-[background-color,opacity,transform] duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white" {...rest}>{children ?? <ArrowUp className="size-3" />}</button>;
+  return <button type="button" aria-label={label} title={label} disabled={disabled} className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-white text-[#18181b] shadow-sm transition-[background-color,opacity,transform] duration-150 hover:bg-zinc-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white sm:size-8" {...rest}>{children ?? <ArrowUp className="size-3" />}</button>;
 }
 
 // 快捷操作 pill（媒体 Composer 顶部一行：参考/标记/特效/角色库/运镜…）。
 export function ComposerPill({ icon, label, ...rest }: { icon?: ReactNode; label: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
   return (
-    <button type="button" className="flex h-[26px] shrink-0 items-center justify-center gap-1 rounded-full bg-white/5 px-3 text-xs font-normal leading-normal text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-[#f7f7f7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" {...rest}>
+    <button type="button" className="flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-full bg-white/5 px-3 text-xs font-normal leading-normal text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] sm:h-[26px] sm:min-h-0" {...rest}>
       {icon}<span className="whitespace-nowrap">{label}</span>
     </button>
   );
 }
 
 // 引用/mention chip：节点 Composer 引用卡与 Agent mention 共用的删除交互。
-export function ComposerChip({ label, kind, onRemove }: { label: string; kind?: string; onRemove: () => void }) {
+export function ComposerChip({ label, kind, onRemove }: { label: string; kind?: string; onRemove?: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#525252] bg-white/5 py-0.5 pl-2.5 pr-1 text-[11px] font-semibold text-[#cfd3da]" data-composer-chip>
+    <span className="inline-flex items-center gap-0.5 rounded-full border border-[#525252] bg-white/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-[#cfd3da]" data-composer-chip>
       @{label}{kind ? <span className="text-[#777c85]">· {kind}</span> : null}
-      <button type="button" className="grid size-4 place-items-center rounded-full text-[#858a93] transition-colors hover:bg-white/10 hover:text-white" onClick={onRemove} aria-label={`移除 ${label}`}>×</button>
+      {onRemove ? (
+        <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-[#858a93] transition-colors hover:bg-white/10 hover:text-white sm:size-7" onClick={onRemove} aria-label={`移除 ${label}`}>×</button>
+      ) : null}
     </span>
   );
 }

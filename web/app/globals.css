@@ -5,6 +5,25 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* —— 暗房阶梯（DESIGN.md 权威）：表面/线/墨 三组，颜色一律取此处 —— */
+  --color-surface-app: #171717;
+  --color-surface-canvas: #141414;
+  --color-surface-deep: #111214;
+  --color-surface-panel: #18191b;
+  --color-surface-card: #1b1b1b;
+  --color-surface-popover: #1b1d20;
+  --color-surface-input: #212121;
+  --color-surface-node: #202225;
+  --color-surface-toolbar: #262626;
+  --color-surface-hover: #3a3a3a;
+  --color-line-soft: #2a2c30;
+  --color-line: #35383e;
+  --color-line-strong: #363636;
+  --color-ink: #f7f7f7;
+  --color-ink-bright: #f2f2f3;
+  --color-ink-soft: #d2d4d8;
+  --color-ink-muted: #9ca0a8;
+  --color-ink-floor: #8f95a0;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-brand: var(--brand);
@@ -87,6 +106,7 @@
 }
 
 .dark {
+  color-scheme: dark;
   /* 知影高级黑：深邃黑底 / 字 #F7F7F7 / 卡 #1c1c1c / 主按钮白底黑字（单色系） */
   --brand: oklch(1 0 0);
   --brand-foreground: oklch(0.18 0 0);

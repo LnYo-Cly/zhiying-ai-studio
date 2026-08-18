@@ -1,0 +1,166 @@
+/**
+ * SSE 事件 → assistant 消息 parts 的归并状态机（契约 §10.1/§10.2）。
+ * 纯函数：不碰网络、不碰 React，供 use-agent-session 与单测共用。
+ */
+import type { AskUserPending } from "./client";
+import type { AgentMessagePart, AgentSseEvent } from "./types";
+
+export type RunStreamPhase = "idle" | "streaming" | "waiting_user" | "done";
+
+export type RunStreamState = {
+  phase: RunStreamPhase;
+  runStatus: "queued" | "running" | "waiting_user" | "succeeded" | "failed" | "cancelled" | "idle";
+  parts: AgentMessagePart[];
+  /** 当前流式文本/思考段的 partId（契约允许无 partId；变化即开新段）。 */
+  openTextKey: string | undefined;
+  /** workspace.ops.preview 事件原文（宿主侧画布预览用，不是 part）。 */
+  opsPreviews: Array<{ previewId: string; ops: unknown[]; summary: string }>;
+  pendingAskUser: AskUserPending | null;
+  error: { code: string; message: string } | null;
+};
+
+export const initialRunStreamState: RunStreamState = {
+  phase: "idle",
+  runStatus: "idle",
+  parts: [],
+  openTextKey: undefined,
+  opsPreviews: [],
+  pendingAskUser: null,
+  error: null,
+};
+
+export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent): RunStreamState {
+  const payload = event.payload ?? {};
+  switch (event.type) {
+    case "run.started":
+      return { ...state, phase: "streaming", runStatus: "running" };
+    case "assistant.delta":
+      // 契约 §12.1：assistant.delta 是段快照，按 partId 替换（非拼接）；reasoning 仍为增量。
+      return { ...state, phase: "streaming", ...applyTextSnapshot(state, "text", str(payload.text), strOrUndefined(payload.partId)) };
+    case "reasoning.delta":
+      return { ...state, phase: "streaming", ...appendDelta(state, "reasoning", str(payload.text), strOrUndefined(payload.partId)) };
+    case "tool.started":
+      return { ...state, phase: "streaming", parts: upsertToolPart(state.parts, { toolName: str(payload.toolName), callId: str(payload.callId), state: "running", args: recordOrUndefined(payload.args) }) };
+    case "tool.finished":
+      return { ...state, phase: "streaming", parts: upsertToolPart(state.parts, { toolName: str(payload.toolName), callId: str(payload.callId), state: "finished", result: recordOrUndefined(payload.result), ok: typeof payload.ok === "boolean" ? payload.ok : undefined }) };
+    case "task.updated":
+      return {
+        ...state,
+        phase: "streaming",
+        parts: upsertTaskPart(state.parts, { taskId: str(payload.taskId), title: str(payload.title), status: str(payload.status), detail: recordOrUndefined(payload.detail) }),
+      };
+    case "sources.message": {
+      const sources = Array.isArray(payload.sources) ? payload.sources : [];
+      const sourceParts: AgentMessagePart[] = sources.flatMap((raw) => {
+        if (!raw || typeof raw !== "object") return [];
+        const item = raw as Record<string, unknown>;
+        return [{ type: "source" as const, sourceId: str(item.sourceId), label: str(item.label), uri: strOrUndefined(item.uri) }];
+      });
+      return { ...state, phase: "streaming", parts: [...state.parts, ...sourceParts] };
+    }
+    case "workspace.ops.preview":
+      return {
+        ...state,
+        phase: "streaming",
+        opsPreviews: [...state.opsPreviews, { previewId: str(payload.previewId), ops: Array.isArray(payload.ops) ? payload.ops : [], summary: str(payload.summary) }],
+      };
+    case "ask_user.requested": {
+      const askUser = payload.askUser as AskUserPending | undefined;
+      return { ...state, phase: "waiting_user", runStatus: "waiting_user", pendingAskUser: askUser ?? null };
+    }
+    case "run.waiting_user":
+      return { ...state, phase: "waiting_user", runStatus: "waiting_user" };
+    case "assistant.message": {
+      const text = str(payload.text);
+      let parts = state.parts.map(finalizePart);
+      if (text && !parts.some((part) => part.type === "text")) parts = [...parts, { type: "text", text, state: "done" as const }];
+      return { ...state, parts };
+    }
+    case "run.succeeded":
+      return { ...state, phase: "done", runStatus: "succeeded", parts: state.parts.map(finalizePart) };
+    case "run.failed":
+      return { ...state, phase: "done", runStatus: "failed", parts: state.parts.map(finalizePart), error: { code: str(payload.code), message: str(payload.message) } };
+    case "run.cancelled":
+      return { ...state, phase: "done", runStatus: "cancelled", parts: state.parts.map(finalizePart) };
+    default:
+      return state; // ping 及未知类型
+  }
+}
+
+/** run 终态事件：收到后 SSE 订阅应自然结束，不再重连。 */
+export function isTerminalRunEvent(event: AgentSseEvent) {
+  return event.type === "run.succeeded" || event.type === "run.failed" || event.type === "run.cancelled";
+}
+
+/** SSE 收线条件：终态，或 run 暂停等用户输入（契约 §10.3，该流不会再有事件）。 */
+export function isStreamEndEvent(event: AgentSseEvent) {
+  return isTerminalRunEvent(event) || event.type === "run.waiting_user";
+}
+
+// —— 内部：parts 归并 ——
+
+/** 段快照替换（契约 §12.1）：同 partId 覆盖 text；不存在则按到达顺序新建。无 partId 兼容为 text_0。 */
+function applyTextSnapshot(state: RunStreamState, kind: "text" | "reasoning", text: string, partId: string | undefined): Pick<RunStreamState, "parts" | "openTextKey"> {
+  const key = partId ?? "text_0";
+  const index = state.parts.findIndex((part) => part.type === kind && (part.partId ?? "text_0") === key);
+  if (index >= 0) {
+    const parts = [...state.parts];
+    parts[index] = { ...parts[index], text, state: "streaming" } as AgentMessagePart;
+    return { parts, openTextKey: key };
+  }
+  return { parts: [...state.parts, { type: kind, text, partId: key, state: "streaming" as const }], openTextKey: key };
+}
+
+function appendDelta(state: RunStreamState, kind: "text" | "reasoning", text: string, partId: string | undefined): Pick<RunStreamState, "parts" | "openTextKey"> {
+  const last = state.parts[state.parts.length - 1];
+  if (last && last.type === kind && state.openTextKey === partId) {
+    const parts = [...state.parts];
+    parts[parts.length - 1] = { ...last, text: last.text + text, state: "streaming" };
+    return { parts, openTextKey: partId };
+  }
+  return { parts: [...state.parts, { type: kind, text, state: "streaming" as const }], openTextKey: partId };
+}
+
+function finalizePart(part: AgentMessagePart): AgentMessagePart {
+  if (part.type === "text" || part.type === "reasoning") return { ...part, state: "done" };
+  return part;
+}
+
+type ToolPart = Extract<AgentMessagePart, { type: "tool" }>;
+type TaskPart = Extract<AgentMessagePart, { type: "task" }>;
+
+function upsertToolPart(parts: AgentMessagePart[], incoming: Partial<ToolPart> & Pick<ToolPart, "toolName" | "callId" | "state">): AgentMessagePart[] {
+  const index = parts.findIndex((part) => part.type === "tool" && part.callId === incoming.callId);
+  if (index < 0) return [...parts, { type: "tool" as const, ...stripUndefined(incoming) } as ToolPart];
+  const next = [...parts];
+  const existing = parts[index] as ToolPart;
+  next[index] = { ...existing, ...stripUndefined(incoming), toolName: incoming.toolName || existing.toolName };
+  return next;
+}
+
+function upsertTaskPart(parts: AgentMessagePart[], incoming: Omit<TaskPart, "type">): AgentMessagePart[] {
+  const index = parts.findIndex((part) => part.type === "task" && part.taskId === incoming.taskId);
+  if (index < 0) return [...parts, { type: "task" as const, ...incoming }];
+  const next = [...parts];
+  const existing = parts[index] as TaskPart;
+  next[index] = { ...existing, title: incoming.title, status: incoming.status, detail: incoming.detail ?? existing.detail };
+  return next;
+}
+
+function stripUndefined<T extends Record<string, unknown>>(value: T): Partial<T> {
+  const result: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) if (item !== undefined) result[key] = item;
+  return result as Partial<T>;
+}
+
+function str(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function strOrUndefined(value: unknown): string | undefined {
+  return typeof value === "string" && value ? value : undefined;
+}
+
+function recordOrUndefined(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}

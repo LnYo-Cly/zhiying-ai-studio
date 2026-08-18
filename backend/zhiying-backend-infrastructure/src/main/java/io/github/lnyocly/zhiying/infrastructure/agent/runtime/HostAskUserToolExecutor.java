@@ -29,7 +29,7 @@ public class HostAskUserToolExecutor implements ToolExecutor {
     public static Tool toolSpec() {
         Tool.Function.Property question = new Tool.Function.Property();
         question.setType("string");
-        question.setDescription("The exact question to show the user");
+        question.setDescription("The exact question to show the user (legacy single-question form; prefer questions[])");
 
         Tool.Function.Property reason = new Tool.Function.Property();
         reason.setType("string");
@@ -52,7 +52,19 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         blocking.setType("boolean");
         blocking.setDescription("Whether the host should pause the agent until the user answers");
 
+        Tool.Function.Property questionItem = new Tool.Function.Property();
+        questionItem.setType("object");
+        questionItem.setDescription("One structured question: {question: string (required), reason?: string, "
+                + "choices?: string[], defaultChoice?: string, multiple?: boolean (allow choosing several choices)}");
+
+        Tool.Function.Property questions = new Tool.Function.Property();
+        questions.setType("array");
+        questions.setDescription("1-4 structured questions to ask the user in one batch. Prefer this over the "
+                + "top-level single-question fields whenever several clarifications are needed at once");
+        questions.setItems(questionItem);
+
         Map<String, Tool.Function.Property> properties = new LinkedHashMap<>();
+        properties.put("questions", questions);
         properties.put("question", question);
         properties.put("reason", reason);
         properties.put("choices", choices);
@@ -62,13 +74,15 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         Tool.Function.Parameter parameters = new Tool.Function.Parameter();
         parameters.setType("object");
         parameters.setProperties(properties);
-        parameters.setRequired(List.of("question"));
+        parameters.setRequired(List.of());
 
         Tool.Function function = new Tool.Function();
         function.setName(TOOL_NAME);
         function.setDescription(
-                "Ask the application user a structured clarification question when missing information "
-                        + "blocks a safe next action. Prefer concise choices. The host will pause and resume "
+                "Ask the application user structured clarification questions when missing information "
+                        + "blocks a safe next action. Split multiple clarifications into questions[] items: "
+                        + "one short question per item with 2-4 concise choices; never enumerate sub-questions "
+                        + "or numbered lists inside a single question string. The host will pause and resume "
                         + "after the user answers (like Claude Code AskUserQuestion)."
         );
         function.setParameters(parameters);
@@ -93,13 +107,12 @@ public class HostAskUserToolExecutor implements ToolExecutor {
             args = Map.of("question", raw);
         }
 
-        String question = stringVal(args.get("question"));
-        if (question == null || question.isBlank()) {
-            question = "请补充必要信息后继续。";
-        }
-        String reason = stringVal(args.get("reason"));
-        String defaultChoice = stringVal(args.get("defaultChoice"));
-        List<String> choices = toStringList(args.get("choices"));
+        List<Map<String, Object>> questions = parseQuestions(args);
+        Map<String, Object> first = questions.get(0);
+        String question = stringVal(first.get("question"));
+        String reason = stringVal(first.get("reason"));
+        String defaultChoice = stringVal(first.get("defaultChoice"));
+        List<String> choices = toStringList(first.get("choices"));
 
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("type", "ai4j.ask_user.request");
@@ -109,6 +122,8 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         envelope.put("hostAction", "render_question_to_user");
         envelope.put("blocking", true);
         envelope.put("callId", call.getCallId());
+        envelope.put("questions", questions);
+        // 顶层单题字段保留为首题快照（老消费者兼容；权威结构是 questions）。
         envelope.put("question", question);
         if (reason != null) envelope.put("reason", reason);
         if (defaultChoice != null) envelope.put("defaultChoice", defaultChoice);
@@ -127,6 +142,36 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         );
     }
 
+    /** questions[] 优先（裁到 4 题）；否则由顶层单题字段合成一题；始终至少一题。 */
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> parseQuestions(Map<String, Object> args) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (args.get("questions") instanceof List<?> list) {
+            for (Object item : list) {
+                if (!(item instanceof Map<?, ?> map)) continue;
+                String question = stringVal(map.get("question"));
+                if (question == null || question.isBlank()) continue;
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("question", question);
+                if (stringVal(map.get("reason")) != null) entry.put("reason", stringVal(map.get("reason")));
+                if (!toStringList(map.get("choices")).isEmpty()) entry.put("choices", toStringList(map.get("choices")));
+                if (stringVal(map.get("defaultChoice")) != null) entry.put("defaultChoice", stringVal(map.get("defaultChoice")));
+                if (Boolean.TRUE.equals(map.get("multiple"))) entry.put("multiple", true);
+                out.add(entry);
+            }
+        }
+        if (out.isEmpty()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("question", stringVal(args.get("question")) == null || stringVal(args.get("question")).isBlank()
+                    ? "请补充必要信息后继续。" : stringVal(args.get("question")));
+            if (stringVal(args.get("reason")) != null) entry.put("reason", stringVal(args.get("reason")));
+            if (!toStringList(args.get("choices")).isEmpty()) entry.put("choices", toStringList(args.get("choices")));
+            if (stringVal(args.get("defaultChoice")) != null) entry.put("defaultChoice", stringVal(args.get("defaultChoice")));
+            out.add(entry);
+        }
+        return out.size() > 4 ? new ArrayList<>(out.subList(0, 4)) : out;
+    }
+
     private static String stringVal(Object value) {
         return value == null ? null : String.valueOf(value);
     }
@@ -136,6 +181,11 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         if (value instanceof List<?> list) {
             for (Object item : list) {
                 if (item != null) out.add(String.valueOf(item));
+            }
+        } else if (value instanceof Map<?, ?> map && map.size() == 1) {
+            // 模型偶发把 schema 形态写进参数（choices: {"item": [...]}）：解包唯一列表值。
+            for (Object inner : map.values()) {
+                if (inner instanceof List<?>) return toStringList(inner);
             }
         }
         return out;

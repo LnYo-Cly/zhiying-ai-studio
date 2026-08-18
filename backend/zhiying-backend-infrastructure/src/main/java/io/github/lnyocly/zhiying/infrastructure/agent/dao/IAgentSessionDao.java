@@ -66,6 +66,14 @@ public interface IAgentSessionDao {
 
     @Update("""
             update agent_session
+            set title = #{title}, updated_at = #{updatedAt}
+            where id = #{id} and user_id = #{userId}
+            """)
+    int updateTitle(@Param("id") String id, @Param("userId") String userId,
+                    @Param("title") String title, @Param("updatedAt") java.time.Instant updatedAt);
+
+    @Update("""
+            update agent_session
             set ai4j_session_id = #{ai4jSessionId}, updated_at = #{updatedAt}
             where id = #{id} and user_id = #{userId}
             """)

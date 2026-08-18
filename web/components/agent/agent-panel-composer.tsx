@@ -1,0 +1,164 @@
+"use client";
+
+// Agent 面板输入区（对齐 LibTV §11.22.3 copilotKitInput 实测）：
+// 表面 #212121 / 0.8px #525252 / r16；chips(Header) + 全宽输入面(Body) +
+// 工具行(Footer：模型 | 引用选中节点 | 重发 | Send)。mention 建议下拉、
+// 跟随 ESC、结构化附件 chips、拖拽添加 mention 保留。
+// AI Elements PromptInput 标准三段组合（Header/Body/Footer），token 走 className。
+
+import { Check, ChevronDown, Magnet, RefreshCw } from "lucide-react";
+import type { DragEvent, KeyboardEvent, RefObject } from "react";
+import type { ChatStatus } from "ai";
+import { Context, ContextContent, ContextContentBody, ContextContentFooter, ContextContentHeader, ContextTrigger } from "@/components/ai-elements/context";
+import { ModelSelector, ModelSelectorContent, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "@/components/ai-elements/model-selector";
+import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
+import { ComposerChip } from "@/components/canvas/composer-shell";
+import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
+import type { AgentMentionItem } from "./agent-panel-types";
+import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+
+export type AgentComposerProps = {
+  draft: string;
+  mentions: AgentMentionItem[];
+  mentionSuggestions: AgentMentionItem[];
+  /** combobox 高亮索引（↑↓/Enter 由 onTextareaKeyDown 处理）。 */
+  mentionIndex?: number;
+  onMentionIndexChange?: (index: number) => void;
+  lastUserMessage: AgentMessage | null;
+  contextTitle?: string | null;
+  status?: ChatStatus;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
+  onDraftChange: (value: string) => void;
+  onTextareaKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => void;
+  onMention: (item: AgentMentionItem) => void;
+  onRemoveMention: (id: string) => void;
+  onSubmit: () => void;
+  onRetry: () => void;
+  onDrop: (event: DragEvent<HTMLFormElement>) => void;
+  onInputEscape?: () => void;
+  attachments?: AgentSendAttachment[];
+  attachableNode?: { id: string; label: string } | null;
+  onAddNodeAttachment?: () => void;
+  onRemoveAttachment?: (nodeId: string) => void;
+  /** 会话绑定 Skill。 */
+  sessionSkills?: Array<{ id: string; name: string }>;
+  onRemoveSkill?: (skillId: string) => void;
+  models?: ModelCatalogItem[];
+  currentModel?: string;
+  onSwitchModel?: (modelId: string) => void;
+  /** 当前会话上下文用量（token）；Context 用量环随模型选择器放底栏（组件库设计位置）。 */
+  usedTokens?: number | null;
+};
+
+export function AgentPanelComposer({
+  draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, lastUserMessage, contextTitle, status, inputRef,
+  onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
+  attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens,
+}: AgentComposerProps) {
+  const currentModelItem = models?.find((model) => model.id === currentModel);
+  const maxTokens = currentModelItem?.contextWindowTokens ?? null;
+  const showContext = usedTokens != null && maxTokens != null && maxTokens > 0;
+  const locked = status === "submitted" || status === "streaming";
+  return (
+    <div className="relative shrink-0 p-2" onDragOver={(event) => event.preventDefault()}>
+      <PromptInput
+        className="rounded-[16px] border-[#525252] bg-surface-input dark:border-[#525252] dark:bg-surface-input has-disabled:bg-surface-input dark:has-disabled:bg-surface-input"
+        onSubmit={() => { if (!locked) onSubmit(); }}
+        onDrop={onDrop}
+      >
+        {mentions.length > 0 || (attachments?.length ?? 0) > 0 || (sessionSkills?.length ?? 0) > 0 ? (
+          <PromptInputHeader className="px-2 pt-2">
+            {(sessionSkills ?? []).map((skill) => (
+              <ComposerChip key={skill.id} label={skill.name || skill.id} kind="Skill" onRemove={locked ? undefined : () => onRemoveSkill?.(skill.id)} />
+            ))}
+            {mentions.map((mention) => <ComposerChip key={mention.id} label={mention.label} kind={mention.kind} onRemove={locked ? undefined : () => onRemoveMention(mention.id)} />)}
+            {(attachments ?? []).map((attachment) => (
+              <ComposerChip
+                key={attachment.nodeId}
+                label={attachableNode && attachableNode.id === attachment.nodeId ? attachableNode.label : (attachment.nodeId ?? "")}
+                kind="节点引用"
+                onRemove={locked ? undefined : () => onRemoveAttachment?.(attachment.nodeId ?? "")}
+              />
+            ))}
+          </PromptInputHeader>
+        ) : null}
+        <PromptInputBody>
+          <PromptInputTextarea
+            ref={inputRef}
+            value={draft}
+            disabled={locked}
+            placeholder={locked ? (status === "streaming" ? "生成中…" : "处理中…") : contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
+            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-transparent"
+            aria-label="Agent 输入"
+            role="combobox"
+            aria-expanded={mentionSuggestions.length > 0}
+            aria-controls="mention-listbox"
+            aria-activedescendant={mentionSuggestions.length > 0 ? `mention-option-${mentionIndex}` : undefined}
+            onChange={(event) => onDraftChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (locked) return;
+              if (event.key === "Escape" && onInputEscape && mentionSuggestions.length === 0) { event.preventDefault(); onInputEscape(); return; }
+              onTextareaKeyDown(event);
+            }}
+          />
+          {mentionSuggestions.length > 0 ? (
+            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-surface-popover shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+              {mentionSuggestions.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="option"
+                  aria-selected={index === mentionIndex}
+                  id={`mention-option-${index}`}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-[#292c31] text-ink" : "text-[#d9dadd] hover:bg-[#292c31]"}`}
+                  onMouseEnter={() => onMentionIndexChange?.(index)}
+                  onClick={() => onMention(item)}
+                >
+                  <span className="truncate">@{item.label}</span>
+                  <span className="shrink-0 text-[10px] text-ink-floor">{item.kind}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+        </PromptInputBody>
+        <PromptInputFooter className="px-2 pb-1.5 pt-1">
+          {showContext ? (
+            <Context usedTokens={usedTokens!} maxTokens={maxTokens!} modelId={currentModel}>
+              <ContextTrigger size="icon-sm" variant="ghost" className="size-11 sm:size-6" aria-label="上下文用量" title="上下文用量" />
+              <ContextContent>
+                <ContextContentHeader />
+                <ContextContentBody />
+                <ContextContentFooter />
+              </ContextContent>
+            </Context>
+          ) : null}
+          {models && models.length > 0 && onSwitchModel ? (
+            <ModelSelector>
+              <ModelSelectorTrigger render={<PromptInputButton type="button" className="size-11 sm:size-8" tooltip="选择模型" aria-label="选择模型" />}>
+                <ChevronDown className="size-4" />
+              </ModelSelectorTrigger>
+              <ModelSelectorContent title="切换模型">
+                <ModelSelectorInput placeholder="搜索模型…" />
+                <ModelSelectorList>
+                  <ModelSelectorEmpty>无匹配模型</ModelSelectorEmpty>
+                  <ModelSelectorGroup>
+                    {models.map((model) => (
+                      <ModelSelectorItem key={model.id} value={model.id} onSelect={() => onSwitchModel(model.id)}>
+                        <span className="truncate">{model.displayName}</span>
+                        {model.id === currentModel ? <Check className="ml-auto size-3.5" /> : null}
+                      </ModelSelectorItem>
+                    ))}
+                  </ModelSelectorGroup>
+                </ModelSelectorList>
+              </ModelSelectorContent>
+            </ModelSelector>
+          ) : null}
+          {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment} disabled={locked}><Magnet className="size-4" /></PromptInputButton> : null}
+          <PromptInputButton type="button" className="size-11 sm:size-8" tooltip="重新发送上一条" onClick={onRetry} disabled={locked || !lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
+          <div className="min-w-0 flex-1" />
+          <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-11 rounded-full bg-[#f2f2f3] text-[#17181a] hover:bg-white disabled:opacity-40 sm:size-7" aria-label={status === "streaming" ? "生成中" : status === "submitted" ? "处理中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : status === "submitted" ? "处理中，请稍候" : "发送给 Agent"} />
+        </PromptInputFooter>
+      </PromptInput>
+    </div>
+  );
+}

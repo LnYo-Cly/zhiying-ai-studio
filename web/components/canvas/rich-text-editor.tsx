@@ -113,7 +113,7 @@ export function RichTextEditor({
     if (document.activeElement !== dom) dom.focus();
   }, [editor]);
 
-  if (!editor) return <div className="min-h-36 animate-pulse rounded-md bg-[#202225]" />;
+  if (!editor) return <div className="min-h-36 animate-pulse rounded-md bg-surface-node" />;
   const ed = editor;
 
   // LibTV §11.9 inline variant: the editor replaces the node body while a
@@ -135,7 +135,7 @@ export function RichTextEditor({
           <div
             data-rich-text-toolbar
             data-node-floating-ui
-            className="absolute z-40 flex flex-nowrap items-center gap-2 rounded-[12px] border border-[#363636] bg-[#262626] p-2 backdrop-blur-[16px] shadow-[0_4px_10px_rgba(0,0,0,0.12),0_8px_24px_rgba(0,0,0,0.18)]"
+            className="absolute z-40 flex flex-nowrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface-toolbar p-2 backdrop-blur-[16px] shadow-[0_4px_10px_rgba(0,0,0,0.12),0_8px_24px_rgba(0,0,0,0.18)]"
             style={{
               width: toolbarWidth,
               left: -toolbarWidth / 2,
@@ -152,12 +152,12 @@ export function RichTextEditor({
         <div
           // LibTV §11.12 + create-flow card layering: the inline editor surface
           // must sit ABOVE the selected node article. The article carries
-          // z-30 (selected shellClass) and its own `!bg-[#171717]`; a sibling
+          // z-30 (selected shellClass) and its own `!bg-surface-app`; a sibling
           // editor at z-10 was rendered *behind* that empty article and was
           // therefore invisible. z-40 places the editor above the article
           // while staying below the floating toolbar (also z-40, anchored in a
           // separate zero-size wrapper so the two never overlap).
-          className="absolute inset-0 z-40 min-h-0 min-w-0 max-w-full cursor-text overflow-hidden px-4 py-3 text-[14px] leading-[24px] text-[#f7f7f7]"
+          className="absolute inset-0 z-40 min-h-0 min-w-0 max-w-full cursor-text overflow-hidden px-4 py-3 text-[14px] leading-[24px] text-ink"
           style={{ pointerEvents: "auto", overflowWrap: "anywhere", wordBreak: "break-word" }}
           data-rich-text-inline-editor
           onPointerDown={(event) => event.stopPropagation()}
@@ -239,14 +239,14 @@ export function RichTextEditorDialog({
     >
       <div
         data-rich-text-dialog-panel
-        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#ffffff14] px-6">
           <h2 className="truncate text-[16px] leading-[24px] text-white/90">{title}</h2>
           <button
             type="button"
-            className="grid size-7 shrink-0 place-items-center rounded-lg text-[#9ca0a8] transition hover:bg-[#2a2c30] hover:text-white"
+            className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-[#2a2c30] hover:text-white"
             onClick={onClose}
             aria-label="关闭 (ESC)"
             title="关闭 (ESC)"

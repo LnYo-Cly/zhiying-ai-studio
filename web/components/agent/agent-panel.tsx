@@ -1,20 +1,23 @@
 "use client";
 
-import { type DragEvent, useEffect, useMemo, useRef, useState } from "react";
+import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { AgentChatBody, AgentHistory, AgentPanelComposer, AgentPanelHeader } from "./agent-panel-sections";
+import { AgentChatBody } from "./agent-chat-body";
+import { AgentPanelComposer } from "./agent-panel-composer";
+import { AgentPanelHeader } from "./agent-panel-header";
 import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
+import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, preview, canUndo, onSubmit, onApply, onCancel, onClear, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, models = [], currentModel, onSwitchModel,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
 }: AgentPanelProps) {
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
-  const [tab, setTab] = useState<"chat" | "history">("chat");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
+  // 结构化附件（契约 §2.4）：随消息提交，后端注入 agent 引用上下文。
+  const [attachments, setAttachments] = useState<AgentSendAttachment[]>([]);
   // 外部注入的预置 mention（跟随节点 / 添加到Chat 的多选）：变化时合并去重。
   useEffect(() => {
     if (!presetMentions || !presetMentions.length) return;
@@ -28,7 +31,11 @@ export function AgentPanel({
     const query = mentionQuery?.toLowerCase() ?? "";
     return mentionQuery === null ? [] : mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
   }, [mentionItems, mentionQuery]);
+  // combobox 高亮索引：建议列表变化时复位到第一项。
+  const [mentionIndex, setMentionIndex] = useState(0);
+  useEffect(() => { setMentionIndex(0); }, [mentionQuery, mentionItems]);
   const lastUserMessage = useMemo<AgentMessage | null>(() => [...messages].reverse().find((message) => message.role === "user") ?? null, [messages]);
+  const lastAssistantTokens = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant")?.tokenInput ?? null, [messages]);
 
   useEffect(() => { if (focusToken) inputRef.current?.focus(); }, [focusToken]);
 
@@ -39,13 +46,21 @@ export function AgentPanel({
   }
 
   function submitPrompt() {
+    if (busy || pendingAskUser || liveRun) return;
     const text = draft.trim();
     const prefix = mentions.map((mention) => `@${mention.label}`).join(" ");
     const payload = [prefix, text].filter(Boolean).join(" ").trim();
-    if (!payload) return;
-    onSubmit(payload);
+    if (!payload && !attachments.length) return;
+    onSubmit(payload, attachments.length ? attachments : undefined);
     setDraft("");
     setMentions([]);
+    setAttachments([]);
+  }
+
+  function addNodeAttachment() {
+    if (!attachableNode) return;
+    setAttachments((current) => current.some((item) => item.nodeId === attachableNode.id) ? current : [...current, { kind: "node", nodeId: attachableNode.id }]);
+    inputRef.current?.focus();
   }
 
   function handleDrop(event: DragEvent<HTMLFormElement>) {
@@ -55,10 +70,36 @@ export function AgentPanel({
     if (item) addMention(item);
   }
 
-  function handleDraftKeyDown(event: React.KeyboardEvent<HTMLInputElement>) {
+  function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Backspace" && !draft && mentions.length) { event.preventDefault(); setMentions((current) => current.slice(0, -1)); }
-    if (event.key === "Enter" && mentionSuggestions[0]) { event.preventDefault(); addMention(mentionSuggestions[0]); }
+    // combobox 键盘（WAI-ARIA）：↑↓ 循环高亮、Enter 选中、Esc 清除 @query 关闭。
+    if (mentionSuggestions.length) {
+      if (event.key === "ArrowDown") { event.preventDefault(); setMentionIndex((i) => (i + 1) % mentionSuggestions.length); return; }
+      if (event.key === "ArrowUp") { event.preventDefault(); setMentionIndex((i) => (i - 1 + mentionSuggestions.length) % mentionSuggestions.length); return; }
+      if (event.key === "Enter") { event.preventDefault(); addMention(mentionSuggestions[Math.min(mentionIndex, mentionSuggestions.length - 1)]); return; }
+      if (event.key === "Escape") { event.preventDefault(); setDraft((current) => current.replace(/@([^\s@]*)$/u, "")); return; }
+    } else if (event.key === "Escape" && onInputEscape) {
+      event.preventDefault(); onInputEscape(); return;
+    }
   }
 
-  return <div className="dark flex size-full min-h-0 flex-col bg-[#18191b] text-[#f1f1f2]"><AgentPanelHeader models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} onClear={onClear} onUndo={onUndo} canUndo={canUndo} /><Tabs value={tab} onValueChange={(value) => setTab(value as "chat" | "history")} className="flex min-h-0 flex-1 flex-col gap-0"><TabsList variant="line" className="h-auto w-full justify-center gap-0 rounded-none border-b border-[#2a2c30] p-0"><TabsTrigger value="chat" className="flex-1 py-2 text-xs font-bold">对话</TabsTrigger><TabsTrigger value="history" className="flex-1 py-2 text-xs font-bold">历史</TabsTrigger></TabsList><TabsContent value="chat" className="flex min-h-0 flex-1 flex-col"><AgentChatBody messages={messages} preview={preview} onSubmit={onSubmit} onApply={onApply} onCancel={onCancel} /></TabsContent><TabsContent value="history" className="flex min-h-0 flex-1 flex-col"><AgentHistory sessions={sessions ?? []} onSelectSession={(id) => { onSelectSession?.(id); setTab("chat"); }} /></TabsContent></Tabs><AgentPanelComposer draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} lastUserMessage={lastUserMessage} contextTitle={contextTitle} inputRef={inputRef} onDraftChange={setDraft} onDraftKeyDown={handleDraftKeyDown} onMention={addMention} onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))} onSubmit={submitPrompt} onQuickSubmit={onSubmit} onRetry={() => { if (lastUserMessage) onSubmit(lastUserMessage.text); }} onDrop={handleDrop} onInputEscape={onInputEscape} /></div>;
+  const streaming = Boolean(liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming"));
+  const composerStatus = streaming ? "streaming" : busy || pendingAskUser ? "submitted" : undefined;
+  const lockedHint = pendingAskUser ? "请先完成问卷" : composerStatus ? "思考中…" : null;
+
+  return <div className="dark flex size-full min-h-0 flex-col bg-surface-panel text-[#f1f1f2]">
+    <AgentPanelHeader title={sessionTitle} onRenameSession={onRenameSession} onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo && !busy && !liveRun} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onArchiveSession={onArchiveSession} onClose={onClose} />
+    <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
+    <AgentPanelComposer
+      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
+      contextTitle={contextTitle || lockedHint} status={composerStatus} inputRef={inputRef}
+      onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
+      onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
+      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      onRemoveAttachment={(nodeId) => setAttachments((current) => current.filter((item) => item.nodeId !== nodeId))}
+      onSubmit={submitPrompt}
+      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && lastUserMessage) onSubmit(lastUserMessage.text); }}
+      onDrop={handleDrop} onInputEscape={onInputEscape}
+    />
+  </div>;
 }

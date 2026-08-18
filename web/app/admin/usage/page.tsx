@@ -14,9 +14,21 @@ import {
   type LlmUsageAggregate,
   type LlmUsagePage,
   type LlmUsageRow,
-} from "@/lib/zhiying/admin/client";
+} from "@/lib/zhiying/admin/ops-monitor";
 
 const PAGE_SIZE = 30;
+const LATENCY_SAMPLE_SIZE = 200;
+
+function percentile(sorted: number[], p: number): number | null {
+  if (!sorted.length) return null;
+  const index = Math.min(sorted.length - 1, Math.max(0, Math.ceil((p / 100) * sorted.length) - 1));
+  return sorted[index];
+}
+
+function formatMs(value: number | null): string {
+  if (value == null) return "—";
+  return `${value} ms`;
+}
 
 const recentColumns: ColumnDef<LlmUsageRow>[] = [
   {
@@ -44,18 +56,18 @@ const recentColumns: ColumnDef<LlmUsageRow>[] = [
     accessorKey: "modelId",
     header: "模型",
     cell: ({ row }) => (
-      <span className="font-mono text-[11px]">{row.original.modelId ?? "—"}</span>
+      <span className="font-mono text-[11px]" title={row.original.modelId ?? undefined}>{row.original.modelId ?? "—"}</span>
     ),
   },
   {
     accessorKey: "inputTokens",
     header: "入 token",
-    cell: ({ row }) => row.original.inputTokens ?? "—",
+    cell: ({ row }) => <span className="tabular-nums">{row.original.inputTokens ?? "—"}</span>,
   },
   {
     accessorKey: "outputTokens",
     header: "出 token",
-    cell: ({ row }) => row.original.outputTokens ?? "—",
+    cell: ({ row }) => <span className="tabular-nums">{row.original.outputTokens ?? "—"}</span>,
   },
   {
     accessorKey: "totalMs",
@@ -90,28 +102,28 @@ const aggregateColumns: ColumnDef<LlmUsageAggregate>[] = [
     accessorKey: "userId",
     header: "用户",
     cell: ({ row }) => (
-      <span className="block max-w-[140px] truncate font-mono text-[11px]">{row.original.userId}</span>
+      <span className="block max-w-[140px] truncate font-mono text-[11px]" title={row.original.userId || undefined}>{row.original.userId}</span>
     ),
   },
   {
     accessorKey: "modelId",
     header: "模型",
-    cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.modelId}</span>,
+    cell: ({ row }) => <span className="font-mono text-[11px]" title={row.original.modelId || undefined}>{row.original.modelId}</span>,
   },
   {
     accessorKey: "requestCount",
     header: "请求数",
-    cell: ({ row }) => row.original.requestCount,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.requestCount}</span>,
   },
   {
     accessorKey: "inputTokens",
     header: "入 token",
-    cell: ({ row }) => row.original.inputTokens,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.inputTokens}</span>,
   },
   {
     accessorKey: "outputTokens",
     header: "出 token",
-    cell: ({ row }) => row.original.outputTokens,
+    cell: ({ row }) => <span className="tabular-nums">{row.original.outputTokens}</span>,
   },
   {
     id: "avgLatency",
@@ -170,17 +182,43 @@ export default function AdminUsagePage() {
   const [error, setError] = useState<string | null>(null);
   const [recent, setRecent] = useState<LlmUsagePage | null>(null);
   const [aggregates, setAggregates] = useState<LlmUsageAggregate[] | null>(null);
+  const [latencyStats, setLatencyStats] = useState<{ count: number; p50: number | null; p99: number | null; max: number | null }>({
+    count: 0,
+    p50: null,
+    p99: null,
+    max: null,
+  });
 
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const [r, a] = await Promise.all([
+      const [r, a, latencySample] = await Promise.all([
         listLlmUsageRecent({ page: 1, size: PAGE_SIZE, modelId: model || undefined, status: status || undefined }),
-        getLlmUsageAggregates({}),
+        getLlmUsageAggregates({ modelId: model || undefined }),
+        listLlmUsageRecent({ page: 1, size: LATENCY_SAMPLE_SIZE, modelId: model || undefined, status: status || undefined }),
       ]);
       setRecent(r);
-      setAggregates(a);
+      // status 只作用于 recent；聚合按 model 过滤，若带 status 再在前端收窄有 error 的天。
+      const aggregates = status.trim()
+        ? a.filter((row) => {
+            const s = status.trim().toLowerCase();
+            if (s === "error") return row.errorCount > 0;
+            if (s === "ok") return row.errorCount === 0;
+            return true;
+          })
+        : a;
+      setAggregates(aggregates);
+      const latencies = latencySample.items
+        .map((item) => item.totalMs)
+        .filter((value): value is number => typeof value === "number" && Number.isFinite(value))
+        .sort((left, right) => left - right);
+      setLatencyStats({
+        count: latencies.length,
+        p50: percentile(latencies, 50),
+        p99: percentile(latencies, 99),
+        max: latencies.length ? latencies[latencies.length - 1] : null,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : "加载用量数据失败。");
     } finally {
@@ -188,9 +226,10 @@ export default function AdminUsagePage() {
     }
   }, [model, status]);
 
+  // 文本筛选只在提交时生效（按钮/回车）；这里不随输入逐键触发请求。
   useEffect(() => {
     void load();
-  }, [load]);
+  }, []);
 
   return (
     <div className="p-6">
@@ -209,13 +248,13 @@ export default function AdminUsagePage() {
         <Input
           value={model}
           onChange={(e) => setModel(e.target.value)}
-          placeholder="模型 modelId"
+          aria-label="按模型筛选" placeholder="模型 modelId"
           className="h-8 w-40"
         />
         <Input
           value={status}
           onChange={(e) => setStatus(e.target.value)}
-          placeholder="状态 ok / error"
+          aria-label="按状态筛选" placeholder="状态 ok / error"
           className="h-8 w-40"
         />
         <Button type="submit" size="sm" disabled={loading}>
@@ -239,6 +278,25 @@ export default function AdminUsagePage() {
       ) : null}
 
       {/* Recent raw requests */}
+      <div className="mt-6 grid gap-2 sm:grid-cols-4">
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">样本数（最近）</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{latencyStats.count}</div>
+        </div>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">p50 耗时</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{formatMs(latencyStats.p50)}</div>
+        </div>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">p99 耗时</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{formatMs(latencyStats.p99)}</div>
+        </div>
+        <div className="rounded-lg border border-border bg-card px-3 py-2">
+          <div className="text-[11px] text-muted-foreground">最大耗时</div>
+          <div className="mt-1 text-lg font-semibold tabular-nums">{formatMs(latencyStats.max)}</div>
+        </div>
+      </div>
+
       <h2 className="mb-3 mt-6 text-sm font-bold text-muted-foreground">最近请求</h2>
       <DataTable<LlmUsageRow>
         columns={recentColumns}

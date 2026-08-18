@@ -71,6 +71,16 @@ export async function loginWithEmail(input: { email: string; password: string })
   return session;
 }
 
+/** 密码找回：无论邮箱是否注册都返回同一形状（防枚举）。 */
+export async function forgotPassword(input: { email: string }) {
+  return api<{ email: string; expiresInSeconds: number }>("/api/v1/auth/forgot-password", { method: "POST", body: input, auth: false });
+}
+
+/** 重置密码：token 一次性、30 分钟有效。 */
+export async function resetPassword(input: { token: string; newPassword: string }) {
+  return api<{ ok: boolean }>("/api/v1/auth/reset-password", { method: "POST", body: input, auth: false });
+}
+
 export async function verifyEmailToken(token: string) {
   const session = await api<AuthSession>("/api/v1/auth/verify-email", { method: "POST", body: { token }, auth: false });
   saveSession(session);

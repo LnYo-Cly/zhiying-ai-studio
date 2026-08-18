@@ -1,5 +1,8 @@
 "use client";
 
+import { Copy, Pencil, Plus, Redo2, Trash2, Undo2 } from "lucide-react";
+
+const MENU_SEP = { label: "", separator: true } as const;
 import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { CanvasAgentPanel } from "./canvas-agent-panel";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
@@ -28,11 +31,12 @@ export function CanvasWorkspaceView(props: Props) {
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind,
     createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
-    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions,
+    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, liveRun,
+    studioSessionId,
     followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
-    handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, clearAgentConversation,
-    undoAgentOperation, agentSessions, setStudioSessionId, setAgentMessages, modelCatalog, currentModel,
-    handleSwitchModel, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
+    handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, handleNewSession,
+    undoAgentOperation, agentSessions, handleSelectSession, handleArchiveSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
+    handleSwitchModel, handleRetryLast, handleCancelRun, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
     moveToolActive, canvasZoom, canvasPan, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft,
     displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
@@ -59,16 +63,12 @@ export function CanvasWorkspaceView(props: Props) {
     receiveDirectorDeskReferenceVideo,
   } = props;
   return (
-    <main className="relative h-screen overflow-hidden bg-[#101112] text-[#f2f2f3]">
+    <main className="relative h-screen overflow-hidden bg-[#101112] text-ink-bright">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
 
       {persistenceState === "loading" ? (
         <div className="absolute inset-0 z-[90] grid place-items-center bg-[#101112]/92 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-3 text-[#f1f1f2]">
-            <div className="size-10 animate-spin rounded-full border-2 border-white/15 border-t-white/70" />
-            <div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div>
-            <div className="text-[11px] text-[#777c85]">正在读取项目工作区和本地恢复副本</div>
-          </div>
+          <div className="flex flex-col items-center gap-3 text-[#f1f1f2]"><div className="size-10 animate-spin rounded-full border-2 border-white/15 border-t-white/70" /><div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div><div className="text-[11px] text-ink-floor">正在读取项目工作区和本地恢复副本</div></div>
         </div>
       ) : null}
 
@@ -87,10 +87,15 @@ export function CanvasWorkspaceView(props: Props) {
           onClearCanvas={clearCanvas}
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId) => { if (workspaceView === "storyboard") { setWorkspaceView("workflow"); requestAnimationFrame(() => requestAnimationFrame(() => locateNode(nodeId))); } else { locateNode(nodeId); } }} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
-            pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-            agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
-            setAgentPreview, setBanner, clearAgentConversation, undoAgentOperation, agentSessions,
-            setStudioSessionId, setAgentMessages, modelCatalog, currentModel, handleSwitchModel,
+            pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
+            agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions,
+            attachableNode: selectedNodeId && agentTargetTitle ? { id: selectedNodeId, label: agentTargetTitle } : null,
+            selectedSessionId: studioSessionId,
+            sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
+            onClose: () => setAgentOpen(false),
+            onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
+            setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
+            handleSelectSession, handleArchiveSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
           }} />}
           canvas={workspaceView === "workflow" ? (
             <div className="absolute inset-0">
@@ -101,7 +106,7 @@ export function CanvasWorkspaceView(props: Props) {
                  rootRef={canvasRootRef}
                  patternRef={canvasPatternRef}
                  dotRef={canvasDotRef}
-                 viewportClassName={"absolute inset-0 overflow-hidden overscroll-contain bg-[#141414] touch-none " + (moveToolActive ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
+                 viewportClassName={"absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none " + (moveToolActive ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
                  canvasZoom={canvasZoom}
                  canvasPan={canvasPan}
                  canvasGridSize={canvasGridSize}
@@ -173,7 +178,7 @@ export function CanvasWorkspaceView(props: Props) {
                  isLegalConnectionTarget={isLegalConnectionTarget}
                />{isCanvasEmpty && !menuOpen ? (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden="true">
-                  <span className="rounded-md bg-[#1b1d20]/70 px-3 py-1.5 text-[11px] font-semibold text-[#777c85] shadow-sm backdrop-blur-sm">双击画布添加节点</span>
+                  <span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span>
                 </div>
               ) : null}
                <CanvasToolbar
@@ -248,17 +253,17 @@ export function CanvasWorkspaceView(props: Props) {
                   x={contextMenu.x}
                   y={contextMenu.y}
                   items={contextMenu.nodeId ? [
-                    { id: "expand", label: "打开详细编辑", icon: "✏" },
-                    { id: "duplicate", label: "复制节点", icon: "📋" },
-                    { id: "sep1", label: "", separator: true },
-                    { id: "delete", label: "删除节点", icon: "🗑", destructive: true },
+                    { id: "expand", label: "打开详细编辑", icon: Pencil },
+                    { id: "duplicate", label: "复制节点", icon: Copy },
+                    { ...MENU_SEP, id: "sep1" },
+                    { id: "delete", label: "删除节点", icon: Trash2, destructive: true },
                   ] : [
-                    { id: "add", label: "添加节点", icon: "+" },
-                    { id: "sep0", label: "", separator: true },
-                    { id: "undo", label: "撤销", icon: "↩", hint: "⌘Z", disabled: canvasUndoStack.length === 0 },
-                    { id: "redo", label: "重做", icon: "↪", hint: "⇧⌘Z", disabled: canvasRedoStack.length === 0 },
-                    { id: "sep1", label: "", separator: true },
-                    { id: "clear", label: "清空画布", icon: "🗑", destructive: true },
+                    { id: "add", label: "添加节点", icon: Plus },
+                    { ...MENU_SEP, id: "sep0" },
+                    { id: "undo", label: "撤销", icon: Undo2, hint: "⌘Z", disabled: canvasUndoStack.length === 0 },
+                    { id: "redo", label: "重做", icon: Redo2, hint: "⇧⌘Z", disabled: canvasRedoStack.length === 0 },
+                    { ...MENU_SEP, id: "sep1" },
+                    { id: "clear", label: "清空画布", icon: Trash2, destructive: true },
                   ]}
                   onSelect={(action) => {
                     if (action === "undo") { undoCanvasOp(); }

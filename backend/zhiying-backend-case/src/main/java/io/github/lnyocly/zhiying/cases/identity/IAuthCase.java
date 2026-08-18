@@ -8,6 +8,8 @@ import io.github.lnyocly.zhiying.api.identity.dto.UserResponseDTO;
 
 public interface IAuthCase {
     EmailVerificationSentResponseDTO register(RegisterRequestDTO request);
+    io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO forgotPassword(String email);
+    io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO resetPassword(String token, String newPassword);
 
     AuthSessionResponseDTO verifyEmail(String token);
 

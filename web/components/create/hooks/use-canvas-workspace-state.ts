@@ -20,10 +20,9 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [banner, setBanner] = useState(initialBanner);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
-  // UI 偏好（面板开合/工具/吸附/隐边）：全局 localStorage 恢复，刷新不丢（视图状态分层）。
-  const uiPrefs = readCanvasUiPrefs();
-  const [leftOpen, setLeftOpen] = useState(uiPrefs.leftOpen);
-  const [agentOpen, setAgentOpen] = useState(uiPrefs.agentOpen);
+  // SSR/CSR 同构默认值；localStorage 只在 mount 后恢复，避免水合不匹配。
+  const [leftOpen, setLeftOpen] = useState(true);
+  const [agentOpen, setAgentOpen] = useState(true);
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileAgentOpen, setMobileAgentOpen] = useState(false);
   const [worldbook, setWorldbook] = useState(seedWorldbook);
@@ -32,8 +31,9 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [worldbookKind, setWorldbookKind] = useState<WorldbookEntryKind | "all">("all");
   // 工具选择是会话态：默认选择工具（Figma 惯例），不持久化——避免用户永久困在抓手
   const [moveToolActive, setMoveToolActive] = useState(false);
-  const [hideEdges, setHideEdges] = useState(uiPrefs.hideEdges);
-  const [gridSnap, setGridSnap] = useState(uiPrefs.gridSnap);
+  const [hideEdges, setHideEdges] = useState(false);
+  const [gridSnap, setGridSnap] = useState(false);
+  const [uiPrefsReady, setUiPrefsReady] = useState(false);
   const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(false);
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [canvasPanel, setCanvasPanel] = useState<null | "shortcuts" | "history" | "characters">(null);
@@ -47,13 +47,31 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   // 「添加到Chat」一次性注入的多选 mention（跟随态为空时生效）。
   const [agentPresetMentionIds, setAgentPresetMentionIds] = useState<WorkflowNodeId[]>([]);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>(null);
+
   useEffect(() => {
+    const prefs = readCanvasUiPrefs();
+    setLeftOpen(prefs.leftOpen);
+    setAgentOpen(prefs.agentOpen);
+    setHideEdges(prefs.hideEdges);
+    setGridSnap(prefs.gridSnap);
+    setUiPrefsReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!uiPrefsReady) return;
     try {
       window.localStorage.setItem("zhiying.canvas.ui", JSON.stringify({ leftOpen, agentOpen, hideEdges, gridSnap }));
     } catch {
       // 隐私模式等写入失败：偏好仅本次会话生效
     }
-  }, [leftOpen, agentOpen, hideEdges, gridSnap]);
+  }, [uiPrefsReady, leftOpen, agentOpen, hideEdges, gridSnap]);
+
+  // 操作反馈类 banner 定时消退（连接中提示由 connectionDraft 持续覆盖，不受影响）。
+  useEffect(() => {
+    if (!banner || banner === initialBanner) return;
+    const timer = window.setTimeout(() => setBanner(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [banner]);
 
   return {
     workflow, setWorkflow, selectedNodeId, setSelectedNodeId, selectedEdgeId, setSelectedEdgeId,
@@ -73,11 +91,17 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
 
 function readCanvasUiPrefs(): { leftOpen: boolean; agentOpen: boolean; hideEdges: boolean; gridSnap: boolean } {
   const fallback = { leftOpen: true, agentOpen: true, hideEdges: false, gridSnap: false };
+  if (typeof window === "undefined") return fallback;
   try {
     const raw = window.localStorage.getItem("zhiying.canvas.ui");
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<typeof fallback>;
-    return { ...fallback, ...parsed };
+    return {
+      leftOpen: typeof parsed.leftOpen === "boolean" ? parsed.leftOpen : fallback.leftOpen,
+      agentOpen: typeof parsed.agentOpen === "boolean" ? parsed.agentOpen : fallback.agentOpen,
+      hideEdges: typeof parsed.hideEdges === "boolean" ? parsed.hideEdges : fallback.hideEdges,
+      gridSnap: typeof parsed.gridSnap === "boolean" ? parsed.gridSnap : fallback.gridSnap,
+    };
   } catch {
     return fallback;
   }

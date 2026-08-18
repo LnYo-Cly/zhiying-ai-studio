@@ -47,20 +47,20 @@ export function PortalAnnouncement({
   const ended = remaining !== null && remaining <= 0;
 
   return (
-    <aside className="relative z-50 border-b border-[#8f641a]/20 bg-[#f6d994] text-[#241a08]" aria-label="首页公告">
+    <aside className="relative z-50 border-b border-white/[0.08] bg-[#1d1d1d] text-white/85" aria-label="首页公告">
       <div className="mx-auto flex min-h-[44px] max-w-[1440px] items-center justify-center gap-x-2 px-12 py-2 text-center text-[12px] font-semibold leading-5 sm:min-h-[52px] sm:text-[14px]">
-        <span className="hidden rounded-full bg-[#2a1d09] px-2.5 py-0.5 text-[11px] font-black tracking-wide text-[#ffd76f] sm:inline-flex">{announcement.label}</span>
+        <span className="hidden rounded-full bg-[#ffd76f]/15 px-2.5 py-0.5 text-[11px] font-black tracking-wide text-[#ffd76f] sm:inline-flex">{announcement.label}</span>
         <span className="text-balance">{announcement.body}</span>
         {Number.isFinite(endsAt) && ended ? (
-          <span className="inline-flex items-center rounded-full bg-[#2a1d09] px-2.5 py-0.5 text-[11px] font-black text-[#ffd76f]">活动已结束</span>
+          <span className="inline-flex items-center rounded-full bg-[#ffd76f]/15 px-2.5 py-0.5 text-[11px] font-black text-[#ffd76f]">活动已结束</span>
         ) : parts ? (
-          <span className="inline-flex items-center rounded-full bg-[#2a1d09]/85 px-2.5 py-0.5 text-[11px] font-black tabular-nums tracking-wide text-[#ffd76f]">
+          <span className="inline-flex items-center rounded-full bg-[#ffd76f]/15 px-2.5 py-0.5 text-[11px] font-black tabular-nums tracking-wide text-[#ffd76f]">
             {parts.days > 0 ? `${parts.days}天 ` : ""}{parts.hours}时 {parts.minutes}分 {parts.seconds}秒
           </span>
         ) : null}
-        {announcement.action ? <button type="button" onClick={() => onAction(announcement.action!)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f05a24] px-3 py-1 text-[11px] font-black text-white transition-[background-color,transform] duration-150 hover:bg-[#d94817] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#241a08]/60 active:scale-[0.96]">立即开始<ArrowRight className="size-3" aria-hidden="true" /></button> : null}
+        {announcement.action ? <button type="button" onClick={() => onAction(announcement.action!)} className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-black text-[#171717] transition-[background-color,transform] duration-150 hover:bg-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.96]">立即开始<ArrowRight className="size-3" aria-hidden="true" /></button> : null}
       </div>
-      {announcement.dismissible ? <button type="button" onClick={() => setVisible(false)} aria-label="关闭公告" className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-[#5c471d]/70 transition-[background-color,color,transform] duration-150 hover:bg-black/[0.06] hover:text-[#241a08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#241a08]/60 active:scale-[0.96] sm:right-4"><X className="size-4" aria-hidden="true" /></button> : null}
+      {announcement.dismissible ? <button type="button" onClick={() => setVisible(false)} aria-label="关闭公告" className="absolute right-2 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-white/50 transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60 active:scale-[0.96] sm:right-4"><X className="size-4" aria-hidden="true" /></button> : null}
     </aside>
   );
 }

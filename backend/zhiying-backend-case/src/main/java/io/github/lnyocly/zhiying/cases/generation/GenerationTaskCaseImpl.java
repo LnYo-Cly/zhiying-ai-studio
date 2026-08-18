@@ -161,6 +161,12 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 .orElseThrow(() -> problem(HttpStatus.NOT_FOUND, "generation_task_not_found", "生成任务不存在", false));
     }
 
+    @Override
+    public java.util.List<GenerationTaskResponseDTO> listRecent(int limit) {
+        int pageSize = Math.min(Math.max(limit <= 0 ? 50 : limit, 1), 200);
+        return repository.listRecent(pageSize).stream().map(this::toResponse).toList();
+    }
+
     public void cancel(String taskId) {
         repository.cancel(taskId);
     }

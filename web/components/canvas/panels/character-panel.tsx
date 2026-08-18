@@ -13,7 +13,7 @@ export interface CharacterPanelProps {
 }
 
 const inputClass =
-  "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 
 const EMPTY_PROFILE: CharacterProfile = {
   name: "",
@@ -98,7 +98,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
     <div className="flex flex-col gap-3 p-4">
       {/* name */}
       <div className="flex flex-col gap-1">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">角色名称</label>
+        <label className="text-[11px] font-semibold text-ink-muted">角色名称</label>
         <input
           type="text"
           className={`${inputClass} px-2.5 py-2`}
@@ -110,7 +110,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
 
       {/* appearance */}
       <div className="flex flex-col gap-1">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">外貌描述</label>
+        <label className="text-[11px] font-semibold text-ink-muted">外貌描述</label>
         <textarea
           className={`${inputClass} min-h-[64px] resize-y px-2.5 py-2`}
           placeholder="描述角色的外貌、服饰、发型等…"
@@ -121,7 +121,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
 
       {/* personality */}
       <div className="flex flex-col gap-1">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">性格特征</label>
+        <label className="text-[11px] font-semibold text-ink-muted">性格特征</label>
         <textarea
           className={`${inputClass} min-h-[64px] resize-y px-2.5 py-2`}
           placeholder="描述角色的性格、语言风格等…"
@@ -132,7 +132,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
 
       {/* voice ref */}
       <div className="flex flex-col gap-1">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">音色参考</label>
+        <label className="text-[11px] font-semibold text-ink-muted">音色参考</label>
         <input
           type="text"
           className={`${inputClass} px-2.5 py-2`}
@@ -144,7 +144,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
 
       {/* reference images */}
       <div className="flex flex-col gap-1.5">
-        <label className="text-[10px] font-semibold text-[#9ca0a8]">参考图</label>
+        <label className="text-[11px] font-semibold text-ink-muted">参考图</label>
         {profile.referenceImages.length > 0 ? (
           <div className="flex flex-wrap gap-2">
             {profile.referenceImages.map((img, i) => (
@@ -171,7 +171,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
         ) : null}
         <button
           type="button"
-          className="self-start rounded-md border border-[#35383e] px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+          className="self-start rounded-md border border-line px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
           onClick={handleUploadClick}
         >
           上传参考图
@@ -187,7 +187,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
 
       {/* footer */}
       <div className="flex items-center justify-between">
-        <span className="text-[10px] font-semibold text-[#6b7079]">
+        <span className="text-[11px] font-semibold text-[#6b7079]">
           {saved ? "已自动保存" : "编辑中…"}
         </span>
         <button

@@ -54,4 +54,12 @@ public interface IUserDao {
             where id = #{id}
             """)
     int updateStatus(@Param("id") String id, @Param("status") String status, @Param("updatedAt") Instant updatedAt);
+
+    @Update("""
+            update identity_user
+            set role = #{role},
+                updated_at = #{updatedAt}
+            where id = #{id}
+            """)
+    int updateRole(@Param("id") String id, @Param("role") String role, @Param("updatedAt") Instant updatedAt);
 }

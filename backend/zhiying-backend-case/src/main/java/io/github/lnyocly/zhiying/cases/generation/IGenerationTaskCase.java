@@ -11,5 +11,7 @@ public interface IGenerationTaskCase {
 
     GenerationTaskResponseDTO get(String taskId);
 
+    java.util.List<GenerationTaskResponseDTO> listRecent(int limit);
+
     void cancel(String taskId);
 }

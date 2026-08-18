@@ -1,11 +1,14 @@
 package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.agent.Agent;
 import io.github.lnyocly.ai4j.agent.AgentBuilder;
 import io.github.lnyocly.ai4j.agent.AgentResult;
 import io.github.lnyocly.ai4j.agent.AgentSession;
 import io.github.lnyocly.ai4j.agent.Agents;
+import io.github.lnyocly.ai4j.agent.event.AgentEvent;
+import io.github.lnyocly.ai4j.agent.event.AgentListener;
 import io.github.lnyocly.ai4j.agent.memory.InMemoryAgentMemory;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionMetadata;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionSnapshot;
@@ -15,25 +18,37 @@ import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStoreConfig;
 import io.github.lnyocly.ai4j.agent.skill.AgentSkillResolver;
 import io.github.lnyocly.ai4j.agent.AgentRequest;
 import io.github.lnyocly.ai4j.agent.tool.StaticToolRegistry;
+import io.github.lnyocly.ai4j.agent.trace.CompositeTraceExporter;
+import io.github.lnyocly.ai4j.agent.trace.ConsoleTraceExporter;
+import io.github.lnyocly.ai4j.agent.trace.TraceConfig;
+import io.github.lnyocly.ai4j.agent.trace.TraceExporter;
+import io.github.lnyocly.ai4j.agent.trace.TracePricing;
+import io.github.lnyocly.ai4j.agent.trace.TracePricingResolver;
 import io.github.lnyocly.ai4j.config.AnthropicConfig;
-import io.github.lnyocly.ai4j.platform.anthropic.chat.AnthropicMessagesService;
 import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentTraceSpanDao;
+import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.StudioLlmProperties;
+import io.github.lnyocly.zhiying.infrastructure.agent.replay.PerRunJsonlCaptureSink;
 import io.github.lnyocly.zhiying.infrastructure.agent.skill.Ai4jSkillCatalogAdapter;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
+import io.github.lnyocly.zhiying.infrastructure.agent.trace.JdbcAgentTraceExporter;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.nio.file.Path;
 import java.util.List;
 import java.util.LinkedHashMap;
-import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
+import java.util.regex.Pattern;
 
 /**
  * Multi-user ReAct gateway with host-mediated ask_user function call.
@@ -41,31 +56,56 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class StudioReactAgentGateway implements AgentRuntimePort {
 
+    private static final Pattern SECRET_PATTERN =
+            Pattern.compile("(sk-[A-Za-z0-9_-]{8,}|Bearer\\s+\\S+)");
+
     private final DataSource dataSource;
     private final StudioLlmProperties llmProperties;
     private final ProviderResolver providerResolver;
     private final ObjectMapper objectMapper;
     private final SkillCatalogPort skillCatalog;
     private final AgentSkillResolver skillResolver;
+    private final IAgentTraceSpanDao traceSpanDao;
+    private final IModelCatalogDao modelCatalogDao;
+
+    @Value("${zhiying.agent.trace.record-input:true}")
+    private boolean traceRecordInput;
+    @Value("${zhiying.agent.trace.record-output:true}")
+    private boolean traceRecordOutput;
+    @Value("${zhiying.agent.trace.record-tool-args:true}")
+    private boolean traceRecordToolArgs;
+    @Value("${zhiying.agent.trace.record-tool-output:true}")
+    private boolean traceRecordToolOutput;
+    @Value("${zhiying.agent.trace.console:false}")
+    private boolean traceConsole;
+    @Value("${zhiying.agent.capture.dir:./data/agent-capture}")
+    private String captureDir;
 
     private AgentSessionStore sessionStore;
+    private PerRunJsonlCaptureSink captureSink;
+    private TraceConfig traceConfig;
+    private TraceExporter traceExporter;
     private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
 
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper) {
-        this(dataSource, llmProperties, providerResolver, objectMapper, null);
+        this(dataSource, llmProperties, providerResolver, objectMapper, null, null, null);
     }
 
     @Autowired
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper,
-                                   Ai4jSkillCatalogAdapter skillCatalog) {
+                                   Ai4jSkillCatalogAdapter skillCatalog,
+                                   IAgentTraceSpanDao traceSpanDao, IModelCatalogDao modelCatalogDao) {
         this.dataSource = dataSource;
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
         this.objectMapper = objectMapper;
         this.skillCatalog = skillCatalog;
         this.skillResolver = skillCatalog == null ? null : skillCatalog.agentSkillResolver();
+        this.traceSpanDao = traceSpanDao;
+        this.modelCatalogDao = modelCatalogDao;
     }
 
     @PostConstruct
@@ -83,6 +123,44 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
         anthropicConfig.setApiKey("");
         configuration.setAnthropicConfig(anthropicConfig);
         // messages service constructed inside Agents.react().anthropicMessages(...)
+        this.traceConfig = TraceConfig.builder()
+                .recordModelInput(traceRecordInput)
+                .recordModelOutput(traceRecordOutput)
+                .recordToolArgs(traceRecordToolArgs)
+                .recordToolOutput(traceRecordToolOutput)
+                .masker((value) -> value == null ? null : SECRET_PATTERN.matcher(value).replaceAll("***"))
+                .pricingResolver(this::resolvePricing)
+                .build();
+        TraceExporter jdbc = traceSpanDao == null ? null : new JdbcAgentTraceExporter(traceSpanDao);
+        if (traceConsole) {
+            ConsoleTraceExporter console = new ConsoleTraceExporter();
+            this.traceExporter = jdbc == null ? console : new CompositeTraceExporter(jdbc, console);
+        } else {
+            this.traceExporter = jdbc;
+        }
+        try {
+            this.captureSink = new PerRunJsonlCaptureSink(Path.of(captureDir));
+        } catch (Exception exception) {
+            throw new IllegalStateException("cannot initialize agent capture dir: " + captureDir, exception);
+        }
+    }
+
+    /** Catalog metadata pricing block: {"pricing":{"inputPerMillion":..,"outputPerMillion":..,"currency":..}} */
+    private TracePricing resolvePricing(String modelId) {
+        if (modelId == null || modelCatalogDao == null) return new TracePricing(null, null, null);
+        return pricingByModel.computeIfAbsent(modelId, id -> {
+            try {
+                String metadata = modelCatalogDao.findMetadataJson(id);
+                JsonNode pricing = metadata == null ? null : objectMapper.readTree(metadata).path("pricing");
+                if (pricing.isMissingNode() || !pricing.isObject()) return new TracePricing(null, null, null);
+                return new TracePricing(
+                        pricing.path("inputPerMillion").isNumber() ? pricing.path("inputPerMillion").asDouble() : null,
+                        pricing.path("outputPerMillion").isNumber() ? pricing.path("outputPerMillion").asDouble() : null,
+                        pricing.path("currency").isTextual() ? pricing.path("currency").asText() : null);
+            } catch (Exception exception) {
+                return new TracePricing(null, null, null);
+            }
+        });
     }
 
     /**
@@ -129,7 +207,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
     private record Endpoint(String baseUrl, String apiKey) { }
 
     @Override
-    public AgentRuntimePort.AgentResult chat(AgentRuntimePort.ChatRequest request) {
+    public AgentRuntimePort.AgentResult chat(AgentRuntimePort.ChatRequest request,
+                                             Consumer<AgentRuntimePort.AgentStreamEvent> listener) {
         ProviderRoute route = resolveRoute(request.providerId(), request.modelId(), request.protocol());
         Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
         List<String> selectedSkillNames = request.selectedSkillNames() == null
@@ -160,12 +239,22 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
         session.putMetadata("userId", request.userId());
         session.putMetadata("workspaceId", request.workspaceId());
 
+        AgentListener ai4jListener = listener == null ? null : event -> forward(event, listener);
         try {
+            Map<String, Object> requestMeta = new LinkedHashMap<>();
+            // 宿主 run/session id 注入 ai4j 事件关联键（#264 消费方对齐 agent_run）
+            if (request.runId() != null && !request.runId().isBlank()) {
+                requestMeta.put(AgentRequest.METADATA_KEY_RUN_ID, request.runId());
+            }
+            if (request.sessionId() != null && !request.sessionId().isBlank()) {
+                requestMeta.put(AgentRequest.METADATA_KEY_SESSION_ID, request.sessionId());
+            }
             AgentRequest agentRequest = AgentRequest.builder()
                     .input(request.userText())
                     .selectedSkills(selectedSkillNames)
+                    .metadata(requestMeta.isEmpty() ? null : requestMeta)
                     .build();
-            io.github.lnyocly.ai4j.agent.AgentResult result = session.run(agentRequest);
+            io.github.lnyocly.ai4j.agent.AgentResult result = session.runStreamResult(agentRequest, ai4jListener);
             session.save();
             return new AgentRuntimePort.AgentResult(
                     result.getOutputText(),
@@ -173,6 +262,17 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
                     result.getInputTokens(),
                     result.getOutputTokens()
             );
+        } catch (io.github.lnyocly.ai4j.agent.control.AgentHostInputException hostInput) {
+            // ai4j 控制流通道（#262）：还原宿主工具的原生暂停异常，交 TurnRunner 转 waiting_user。
+            try {
+                session.save();
+            } catch (Exception ignored) {
+                // still surface ask-user to host
+            }
+            if (hostInput.getCause() instanceof AgentRuntimePort.AgentUserInputRequiredException ask) {
+                throw ask;
+            }
+            throw new IllegalStateException("host input request without zhiying envelope", hostInput);
         } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
             // Persist partial memory so resume keeps context.
             try {
@@ -183,6 +283,21 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
             throw ask;
         } catch (Exception ex) {
             throw new IllegalStateException("agent runtime failed", ex);
+        } finally {
+            if (captureSink != null) {
+                captureSink.closeRun(session.getRunId());
+            }
+        }
+    }
+
+    /** A broken SSE consumer must never abort the agent loop. */
+    private static void forward(AgentEvent event, Consumer<AgentRuntimePort.AgentStreamEvent> listener) {
+        AgentRuntimePort.AgentStreamEvent mapped = Ai4jAgentEventBridge.map(event);
+        if (mapped == null) return;
+        try {
+            listener.accept(mapped);
+        } catch (Exception ignored) {
+            // drop the event; the run result is still delivered at turn end
         }
     }
 
@@ -194,6 +309,9 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
         };
         AgentBuilder builder = transport;
         if (skillResolver != null) builder.skillResolver(skillResolver);
+        if (traceConfig != null) builder.traceConfig(traceConfig);
+        if (traceExporter != null) builder.traceExporter(traceExporter);
+        if (captureSink != null) builder.capture(captureSink);
         return builder
                 .model(route.modelId())
                 .systemPrompt(
@@ -203,7 +321,9 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
                                 + "\n1. 用户明确要求生成（包含「生成」「视频」「图片」「调用 request_generation」等关键词）时"
                                 + "→ 立即调用 request_generation，不要先给建议或规划。用户已经给了参数就直接执行。"
                                 + "\n2. 用户要求添加/修改/删除画布元素时 → 调用 workspace_propose_ops 提议操作。"
-                                + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user 给出选项让用户选择。"
+                                + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user：用 questions 数组拆成 1-4 个独立小问题，"
+                                + "每题一句话、带 2-4 个简短 choices（需要多选加 multiple:true，可给 defaultChoice）；"
+                                + "禁止把问题清单或编号列表塞进 question 文本。"
                                 + "\n4. 只有在用户要求创意建议、剧本规划等纯文本场景 → 才用文字回复。"
                                 + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）。"
                                 + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
@@ -214,7 +334,22 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
                                 + "Keep final answers concise."
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
-                .toolExecutor(new HostStudioToolExecutor(objectMapper))
+                .toolExecutor(new HostStudioToolExecutor(objectMapper) {
+                    @Override
+                    public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
+                        try {
+                            return super.execute(call);
+                        } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
+                            // #262: 走 ai4j 控制流通道（executeTool 白名单），携带信封原样抛给宿主。
+                            throw new io.github.lnyocly.ai4j.agent.control.AgentHostInputException(
+                                    ask.getMessage(), ask.getRequestEnvelope(), ask);
+                        }
+                    }
+                })
+                // 不设 codeExecutor 时 ai4j 默认建 GraalVM polyglot 执行器，classpath 缺
+                // org.graalvm.polyglot 会 NoClassDefFoundError 杀死 agent 线程；产品也不开
+                // LLM 跑代码，这里显式注入禁用实现。
+                .codeExecutor(request -> { throw new UnsupportedOperationException("code execution disabled"); })
                 .memorySupplier(InMemoryAgentMemory::new)
                 .sessionStore(sessionStore)
                 .maxOutputTokens(1024)

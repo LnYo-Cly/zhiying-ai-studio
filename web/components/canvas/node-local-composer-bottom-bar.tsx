@@ -41,7 +41,7 @@ export function ComposerBottomBar({
       {(isVideo || settingsLabel) ? <span className="mx-1 h-4 w-px shrink-0 bg-[#363636]" aria-hidden="true" /> : null}
       {isVideo ? <div className="relative shrink-0">
         <ComposerSelectorButton onClick={() => setShowGenType(!showGenType)} aria-label="选择视频生成类型"><span className="max-w-[72px] truncate">{generationTypes.find((type) => type.value === genType)?.label ?? "文生视频"}</span>{showGenType ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}</ComposerSelectorButton>
-        {showGenType ? <div className="absolute bottom-full left-0 z-50 mb-2 overflow-hidden rounded-[12px] border border-[#363636] bg-[#18191b] p-1 shadow-[0_12px_28px_rgba(0,0,0,.32)]">{generationTypes.map((type) => <button key={type.value} type="button" className={`block w-full whitespace-nowrap rounded-lg px-3.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:bg-[#2a2c30] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] ${genType === type.value ? "text-sky-400" : "text-[#9ca0a8]"}`} onClick={() => { setGenType(type.value); setShowGenType(false); }}>{type.label}</button>)}</div> : null}
+        {showGenType ? <div className="absolute bottom-full left-0 z-50 mb-2 overflow-hidden rounded-[12px] border border-line-strong bg-surface-panel p-1 shadow-[0_12px_28px_rgba(0,0,0,.32)]">{generationTypes.map((type) => <button key={type.value} type="button" className={`block w-full whitespace-nowrap rounded-lg px-3.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:bg-[#2a2c30] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] ${genType === type.value ? "text-sky-400" : "text-ink-muted"}`} onClick={() => { setGenType(type.value); setShowGenType(false); }}>{type.label}</button>)}</div> : null}
       </div> : null}
       {settingsLabel ? <div className="relative shrink-0">
         <ComposerSelectorButton onClick={() => setShowSettings(!showSettings)} aria-label="打开生成设置"><SlidersHorizontal className="size-3.5 shrink-0" /><span className="max-w-[110px] truncate">{settingsLabel}</span>{showSettings ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}</ComposerSelectorButton>
@@ -52,7 +52,7 @@ export function ComposerBottomBar({
       <div className="min-w-0 flex-1" />
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-[#fca5a5]" role="status">{quote.error}</span> : null}
       {isText && onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-4" /></ComposerIconButton> : null}
-      <span className="flex shrink-0 items-center gap-[2px] text-[#9ca0a8]" aria-label="预计消耗积分">
+      <span className="flex shrink-0 items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
         <Zap className="h-[14px] w-[10px]" />
         <span className="min-w-5 text-center text-[12px] font-normal leading-[15px] tabular-nums">{quote.status === "loading" ? <LoaderCircle className="inline-block size-3 animate-spin" /> : creditLabel}</span>
       </span>

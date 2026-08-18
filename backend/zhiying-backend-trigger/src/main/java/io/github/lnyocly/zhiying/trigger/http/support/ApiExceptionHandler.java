@@ -14,8 +14,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.util.stream.Collectors;
 
@@ -74,6 +76,27 @@ public class ApiExceptionHandler {
             HttpServletRequest request
     ) {
         return response(HttpStatus.BAD_REQUEST, "invalid_request", "请求体不是有效 JSON", false, request);
+    }
+
+    /** 缺必填参数（如签名 URL 少 signature）：走统一错误信封而非 Spring 裸 400。 */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiErrorEnvelope> handleMissingParam(
+            MissingServletRequestParameterException exception,
+            HttpServletRequest request
+    ) {
+        return response(HttpStatus.BAD_REQUEST, "param_missing",
+                "缺少必填参数 " + exception.getParameterName(), false, request);
+    }
+
+    /** 参数类型不匹配（如 from=not-a-date）：走统一错误信封。 */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ApiErrorEnvelope> handleTypeMismatch(
+            MethodArgumentTypeMismatchException exception,
+            HttpServletRequest request
+    ) {
+        String expected = exception.getRequiredType() == null ? "" : "，应为 " + exception.getRequiredType().getSimpleName();
+        return response(HttpStatus.BAD_REQUEST, "param_invalid",
+                "参数 " + exception.getName() + " 格式不正确" + expected, false, request);
     }
 
     private String formatFieldError(FieldError error) {

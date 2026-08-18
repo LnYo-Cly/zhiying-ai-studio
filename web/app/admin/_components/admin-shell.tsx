@@ -9,7 +9,9 @@ import {
   Boxes,
   ChevronLeft,
   ChevronRight,
+  Clapperboard,
   CreditCard,
+  FileCheck2,
   Gauge,
   LayoutDashboard,
   LoaderCircle,
@@ -18,10 +20,12 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Route,
   ScrollText,
   Server,
   Settings2,
   Shield,
+  Sparkles,
   Users,
   Wallet,
 } from "lucide-react";
@@ -32,6 +36,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -48,21 +53,51 @@ import {
 const ADMIN_ROLES = new Set(["admin", "staff"]);
 const COLLAPSE_KEY = "zhiying.admin.sidebar.collapsed";
 
-const NAV_ITEMS = [
-  { href: "/admin", label: "概览", icon: LayoutDashboard },
-  { href: "/admin/users", label: "用户", icon: Users },
-  { href: "/admin/providers", label: "Provider", icon: Server },
-  { href: "/admin/models", label: "可用模型", icon: Boxes },
-  { href: "/admin/plans", label: "订阅套餐", icon: CreditCard },
-  { href: "/admin/recharge", label: "充值/订单", icon: Wallet },
-  { href: "/admin/announcements", label: "公告", icon: Megaphone },
-  { href: "/admin/permissions", label: "权限", icon: Shield },
-  { href: "/admin/logs", label: "审计日志", icon: ScrollText },
-  { href: "/admin/config", label: "功能开关", icon: Settings2 },
-  { href: "/admin/system", label: "系统监控", icon: Gauge },
-  { href: "/admin/requests", label: "请求日志", icon: Activity },
-  { href: "/admin/usage", label: "用量监控", icon: BarChart3 },
-] as const;
+const NAV_GROUPS = [
+  {
+    label: "概览",
+    items: [
+      { href: "/admin", label: "概览", icon: LayoutDashboard },
+    ],
+  },
+  {
+    label: "业务",
+    items: [
+      { href: "/admin/users", label: "用户", icon: Users },
+      { href: "/admin/plans", label: "订阅套餐", icon: CreditCard },
+      { href: "/admin/recharge", label: "充值/订单", icon: Wallet },
+      { href: "/admin/announcements", label: "公告", icon: Megaphone },
+      { href: "/admin/publications", label: "发布审核", icon: FileCheck2 },
+    ],
+  },
+  {
+    label: "平台",
+    items: [
+      { href: "/admin/providers", label: "Provider", icon: Server },
+      { href: "/admin/models", label: "可用模型", icon: Boxes },
+      { href: "/admin/skills", label: "Skills", icon: Sparkles },
+      { href: "/admin/generation-tasks", label: "生成任务", icon: Clapperboard },
+      { href: "/admin/permissions", label: "权限", icon: Shield },
+      { href: "/admin/config", label: "功能开关", icon: Settings2 },
+    ],
+  },
+  {
+    label: "可观测",
+    items: [
+      { href: "/admin/logs", label: "审计日志", icon: ScrollText },
+      { href: "/admin/system", label: "系统监控", icon: Gauge },
+      { href: "/admin/requests", label: "请求日志", icon: Activity },
+      { href: "/admin/agent-traces", label: "Agent Trace", icon: Route },
+      { href: "/admin/usage", label: "用量监控", icon: BarChart3 },
+    ],
+  },
+] as const satisfies ReadonlyArray<{
+  label: string;
+  items: ReadonlyArray<{ href: string; label: string; icon: typeof LayoutDashboard }>;
+}>;
+
+const NAV_ITEMS: ReadonlyArray<{ href: string; label: string; icon: typeof LayoutDashboard }> =
+  NAV_GROUPS.flatMap((group) => [...group.items]);
 
 const NAV_LABELS: Record<string, string> = Object.fromEntries(
   NAV_ITEMS.map((item) => [item.href, item.label]),
@@ -116,30 +151,39 @@ function NavList({
   collapsed?: boolean;
 }) {
   return (
-    <nav className="flex-1 space-y-1 p-2">
-      {NAV_ITEMS.map((item) => {
-        const active =
-          item.href === "/admin"
-            ? pathname === "/admin"
-            : pathname === item.href || pathname.startsWith(`${item.href}/`);
-        const Icon = item.icon;
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            title={collapsed ? item.label : undefined}
-            onClick={onNavigate}
-            className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-bold transition ${
-              active
-                ? "bg-accent text-foreground"
-                : "text-muted-foreground hover:bg-card hover:text-foreground"
-            } ${collapsed ? "justify-center px-2" : ""}`}
-          >
-            <Icon className="size-3.5 shrink-0" />
-            {!collapsed ? <span className="truncate">{item.label}</span> : null}
-          </Link>
-        );
-      })}
+    <nav className="flex-1 space-y-3 overflow-y-auto p-2">
+      {NAV_GROUPS.map((group) => (
+        <div key={group.label} className="space-y-1">
+          {!collapsed ? (
+            <div className="px-3 pb-0.5 pt-1 text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground/70">
+              {group.label}
+            </div>
+          ) : null}
+          {group.items.map((item) => {
+            const active =
+              item.href === "/admin"
+                ? pathname === "/admin"
+                : pathname === item.href || pathname.startsWith(`${item.href}/`);
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                title={collapsed ? item.label : undefined}
+                onClick={onNavigate}
+                className={`flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-bold transition ${
+                  active
+                    ? "bg-accent text-foreground"
+                    : "text-muted-foreground hover:bg-card hover:text-foreground"
+                } ${collapsed ? "justify-center px-2" : ""}`}
+              >
+                <Icon className="size-3.5 shrink-0" />
+                {!collapsed ? <span className="truncate">{item.label}</span> : null}
+              </Link>
+            );
+          })}
+        </div>
+      ))}
     </nav>
   );
 }
@@ -278,6 +322,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 <SheetTitle className="text-sm font-black text-foreground">知影管理台</SheetTitle>
               </SheetHeader>
               <NavList pathname={pathname} onNavigate={() => setMobileOpen(false)} />
+              <div className="mt-auto border-t border-border p-2">
+                <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-2.5 rounded-md px-3 py-2 text-xs font-bold text-muted-foreground transition hover:bg-card hover:text-foreground">
+                  <ChevronLeft className="size-3.5 shrink-0" />
+                  返回前台
+                </Link>
+              </div>
             </SheetContent>
           </Sheet>
 
@@ -309,15 +359,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </Badge>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuLabel className="truncate text-xs text-muted-foreground">{account.email}</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                className="cursor-pointer text-xs"
-                onClick={handleLogout}
-              >
-                <LogOut className="mr-2 size-3.5" /> 登出
-              </DropdownMenuItem>
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="truncate text-xs text-muted-foreground">{account.email}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  variant="destructive"
+                  className="cursor-pointer text-xs"
+                  onClick={handleLogout}
+                >
+                  <LogOut className="mr-2 size-3.5" /> 登出
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         </header>

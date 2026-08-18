@@ -38,11 +38,13 @@ export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerI
       className="relative overflow-hidden rounded-[16px]"
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
       role="region"
       aria-label="长条 banner 轮播"
     >
       {/* 横向滑动轨道：所有幻灯片排成一行，整条平移 */}
-      <div className="flex w-full transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-transform" style={{ transform: `translateX(-${index * 100}%)` }}>
+      <div className="flex w-full transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-transform motion-reduce:transition-none" style={{ transform: `translateX(-${index * 100}%)` }}>
         {items.map((item, i) => (
           <WideBannerSlide key={i} item={item} active={i === index} onAction={onAction} />
         ))}
@@ -58,7 +60,7 @@ export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerI
           </button>
           <div className="absolute bottom-2.5 left-1/2 z-[2] flex -translate-x-1/2 items-center gap-1.5">
             {items.map((_, i) => (
-              <button key={i} type="button" onClick={() => go(i)} aria-label={`第 ${i + 1} 张`} className={`h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white/85" : "w-1.5 bg-white/35 hover:bg-white/55"}`} />
+              <button key={i} type="button" onClick={() => go(i)} aria-label={`第 ${i + 1} 张`} className="grid h-6 w-6 place-items-center rounded-full"><span className={`block h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white/85" : "w-1.5 bg-white/55 hover:bg-white/75"}`} /></button>
             ))}
           </div>
         </>

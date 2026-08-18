@@ -1,0 +1,123 @@
+// 会话历史/水合纯函数：不依赖 React，供 use-agent-session 与切会话复用。
+
+import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
+import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import { operationsFromGenerationIntents, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { textFromParts } from "@/components/agent/agent-panel-types";
+
+/** 问卷 optionId → 题面 label（兜底返回 optionId 本身）。 */
+export function optionLabel(request: AskUserPending["request"], optionId?: string): string {
+  if (!optionId) return "";
+  const pools = request.questions?.length ? request.questions : [{ options: request.options }];
+  for (const question of pools) {
+    const hit = question.options?.find((option) => option.id === optionId);
+    if (hit) return hit.label;
+  }
+  return optionId;
+}
+
+/** 历史 assistant 消息 → 面板消息（含 parts 派生）。ask_user 题面由问卷权威渲染，不作气泡复读。 */
+export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAgentApi.listMessages>>): AgentMessage[] {
+  return messages.filter((message) => message.role !== "ask_user").map((message) => {
+    const content = (message.content ?? {}) as Record<string, unknown>;
+    const parts = Array.isArray(content.parts) ? (content.parts as AgentMessage["parts"]) : undefined;
+    const text = String(content.text || "") || textFromParts(parts);
+    return { id: message.id, role: message.role === "assistant" ? "assistant" : "user", text, parts: message.role === "assistant" ? parts : undefined, tokenInput: message.tokenInput ?? null } as AgentMessage;
+  });
+}
+
+/** assistant content 中的画布/生成提议 → 预览卡（历史恢复与 SSE 事件共用映射）。 */
+export function previewFromAssistantContent(content: Record<string, unknown>, text: string): AgentOperationPreview | null {
+  const canvasPreview = previewFromBackendWorkspaceOps((content.workspaceOpsPreviews ?? []) as never, text);
+  const generationOps = operationsFromGenerationIntents((content.generationIntents ?? []) as never);
+  const operations = [...(canvasPreview?.operations ?? []), ...generationOps];
+  if (!operations.length) return null;
+  return { id: canvasPreview?.id || "be_preview_" + Date.now(), text, operations, status: "pending", createdAt: new Date().toISOString() };
+}
+
+/** 会话水合：历史消息 + pending 问卷 + 未终态 run（供刷新/切会话复用）。 */
+export async function loadSessionSnapshot(sessionId: string) {
+  const [remote, pending, openRun] = await Promise.all([
+    studioAgentApi.listMessages(sessionId),
+    studioAgentApi.listPendingAskUser(sessionId).catch(() => [] as AskUserPending[]),
+    studioAgentApi.getOpenRun(sessionId).catch(() => null),
+  ]);
+  const messages = messagesFromHistory(remote);
+  const last = [...remote].reverse().find((message) => message.role === "assistant");
+  const content = (last?.content ?? {}) as Record<string, unknown>;
+  const preview = last ? previewFromAssistantContent(content, String(content.text || "")) : null;
+  const ask = pending.find((item) => item.status === "pending") ?? pending[0] ?? null;
+  return { messages, preview, pendingAskUser: ask, openRun };
+}
+
+export type SessionListItem = {
+  id: string;
+  title: string;
+  updatedAt: string;
+  lastMessageAt?: string | null;
+  status?: string;
+  selectedSkillIds?: string[];
+};
+
+export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAgentApi.listSessions>>): SessionListItem[] {
+  return sessions.map((session) => ({
+    id: session.id,
+    title: session.title,
+    updatedAt: session.updatedAt,
+    lastMessageAt: session.lastMessageAt,
+    status: session.status,
+    selectedSkillIds: session.selectedSkillIds ?? [],
+  }));
+}
+
+export function pickActiveSessionId(
+  sessions: Awaited<ReturnType<typeof studioAgentApi.listSessions>>,
+  preferredId: string | null,
+): string | null {
+  const active = sessions.filter((session) => session.status === "active");
+  if (!active.length) return null;
+  if (preferredId && active.some((session) => session.id === preferredId)) return preferredId;
+  return active[0].id;
+}
+
+export type SessionSkill = { id: string; name: string };
+
+export function mergeSessionSkill(current: SessionSkill[], skillId: string, name: string): SessionSkill[] {
+  return current.some((skill) => skill.id === skillId) ? current : [...current, { id: skillId, name }];
+}
+
+export function skillsFromSessionList(sessionId: string | null, sessions: SessionListItem[]): SessionSkill[] {
+  const hit = sessionId ? sessions.find((session) => session.id === sessionId) : null;
+  return (hit?.selectedSkillIds ?? []).map((id) => ({ id, name: id }));
+}
+
+export function skillIdsOf(skills: SessionSkill[]): string[] {
+  return skills.map((skill) => skill.id);
+}
+
+export function workspaceSnapshotPayload(
+  workflow: { title: string; prompt?: string; nodes: Array<{ id: string; kind: string; title: string; status: string }>; edges: unknown[] },
+  selectedNodeId: string | null,
+) {
+  return {
+    title: workflow.title,
+    prompt: workflow.prompt,
+    nodeCount: workflow.nodes.length,
+    edgeCount: workflow.edges.length,
+    selectedNodeId,
+    nodes: workflow.nodes.slice(0, 30).map((node) => ({ id: node.id, kind: node.kind, title: node.title, status: node.status })),
+  };
+}
+
+export function askUserDisplayText(
+  request: AskUserPending["request"],
+  answers: Array<{ optionIds?: string[]; freeText?: string }>,
+) {
+  return answers
+    .map((answer) => [
+      ...(answer.optionIds ?? []).map((optionId) => optionLabel(request, optionId)),
+      answer.freeText ?? "",
+    ].filter(Boolean).join("、"))
+    .filter(Boolean)
+    .join("；") || "已回答";
+}

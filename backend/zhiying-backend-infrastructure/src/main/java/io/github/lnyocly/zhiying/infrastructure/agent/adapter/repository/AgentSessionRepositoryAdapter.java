@@ -16,6 +16,7 @@ public class AgentSessionRepositoryAdapter implements AgentSessionRepository {
     public List<AgentSessionEntity> listByWorkspace(String userId, String workspaceId) { return dao.listByWorkspace(userId, workspaceId); }
     public int insert(AgentSessionEntity entity) { return dao.insert(entity); }
     public int updateStatus(String id, String userId, String status, Instant updatedAt) { return dao.updateStatus(id, userId, status, updatedAt); }
+    public int updateTitle(String id, String userId, String title, Instant updatedAt) { return dao.updateTitle(id, userId, title, updatedAt); }
     public int updateAi4jSessionId(String id, String userId, String ai4jSessionId, Instant updatedAt) { return dao.updateAi4jSessionId(id, userId, ai4jSessionId, updatedAt); }
     public int updateMetadataJson(String id, String userId, String metadataJson, Instant updatedAt) { return dao.updateMetadataJson(id, userId, metadataJson, updatedAt); }
 }

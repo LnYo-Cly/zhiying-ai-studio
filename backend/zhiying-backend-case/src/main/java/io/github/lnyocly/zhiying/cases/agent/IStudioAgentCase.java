@@ -23,11 +23,23 @@ public interface IStudioAgentCase {
 
     AgentSessionResponseDTO archiveSession(String sessionId);
 
+    /** Rename session title (owned session only). */
+    AgentSessionResponseDTO renameSession(String sessionId, String title);
+
     List<AgentMessageResponseDTO> listMessages(String sessionId);
 
     SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request);
 
     AgentRunResponseDTO getRun(String runId);
+
+    /**
+     * Latest open run for the session (running/queued/waiting_user), or null.
+     * Used by clients to reattach SSE / questionnaire after refresh.
+     */
+    AgentRunResponseDTO findLatestOpenRun(String sessionId);
+
+    /** Soft-cancel an in-flight run (running/queued). Emits run.cancelled on the SSE bus. */
+    AgentRunResponseDTO cancelRun(String runId);
 
     Map<String, Object> getRunEventBundle(String runId);
 

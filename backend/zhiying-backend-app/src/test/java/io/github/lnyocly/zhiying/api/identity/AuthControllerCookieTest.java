@@ -175,6 +175,16 @@ class AuthControllerCookieTest {
         }
 
         @Override
+        public io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO forgotPassword(String email) {
+            return new io.github.lnyocly.zhiying.api.identity.dto.ForgotPasswordSentResponseDTO(email, 1800);
+        }
+
+        @Override
+        public io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO resetPassword(String token, String newPassword) {
+            return new io.github.lnyocly.zhiying.api.identity.dto.ResetPasswordResponseDTO(true);
+        }
+
+        @Override
         public AuthSessionResponseDTO verifyEmail(String token) {
             return session(nextRefreshToken);
         }

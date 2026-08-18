@@ -11,12 +11,15 @@ import io.github.lnyocly.zhiying.api.agent.dto.SaveModelCatalogRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SaveModelRouteRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.AssignSubscriptionRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.GrantCreditsRequestDTO;
+import io.github.lnyocly.zhiying.api.billing.dto.LedgerEntryResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.PaymentOrderResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.PlanResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.ProviderResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SavePlanRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SaveProviderRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.UserCreditsResponseDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.UpdateUserRoleRequestDTO;
+import io.github.lnyocly.zhiying.api.identity.dto.UpdateUserStatusRequestDTO;
 import io.github.lnyocly.zhiying.api.identity.dto.UserSummaryResponseDTO;
 import io.github.lnyocly.zhiying.cases.agent.IAgentSkillCatalogCase;
 import io.github.lnyocly.zhiying.cases.agent.IModelCatalogAdminCase;
@@ -90,6 +93,32 @@ public class AdminController {
     public List<UserSummaryResponseDTO> listUsers(@RequestParam(required = false) String q) {
         requireIdentityAdminService();
         return identityAdminService.listUsers(q);
+    }
+
+    @PostMapping("/users/{userId}/status")
+    public UserSummaryResponseDTO updateUserStatus(@PathVariable String userId,
+                                                   @RequestBody UpdateUserStatusRequestDTO request) {
+        requireIdentityAdminService();
+        UserSummaryResponseDTO updated = identityAdminService.updateStatus(userId, request == null ? null : request.status());
+        audit("admin.user.status", userId, "ok", Map.of("status", updated.status() == null ? "" : updated.status()));
+        return updated;
+    }
+
+    @PostMapping("/users/{userId}/role")
+    public UserSummaryResponseDTO updateUserRole(@PathVariable String userId,
+                                                 @RequestBody UpdateUserRoleRequestDTO request) {
+        requireIdentityAdminService();
+        UserSummaryResponseDTO updated = identityAdminService.updateRole(userId, request == null ? null : request.role());
+        audit("admin.user.role", userId, "ok", Map.of("role", updated.role() == null ? "" : updated.role()));
+        return updated;
+    }
+
+    @PostMapping("/users/{userId}/kickout")
+    public Map<String, Object> kickoutUser(@PathVariable String userId) {
+        requireIdentityAdminService();
+        identityAdminService.kickout(userId);
+        audit("admin.user.kickout", userId, "ok", Map.of());
+        return Map.of("ok", true);
     }
 
     @GetMapping("/providers")
@@ -180,6 +209,13 @@ public class AdminController {
     public UserCreditsResponseDTO userCredits(@PathVariable String userId) {
         PlanResponseDTO plan = subscriptionService.userPlanResponse(userId);
         return new UserCreditsResponseDTO(userId, creditService.balance(userId), plan == null ? null : plan.name());
+    }
+
+    @GetMapping("/users/{userId}/credits/ledger")
+    public List<LedgerEntryResponseDTO> userCreditLedger(@PathVariable String userId,
+                                                         @RequestParam(defaultValue = "30") int limit) {
+        int size = Math.max(1, Math.min(limit, 100));
+        return creditService.historyResponses(userId, size);
     }
 
     @PostMapping("/users/{userId}/credits/grant")

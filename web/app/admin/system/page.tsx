@@ -16,7 +16,7 @@ import {
   getSystemMonitor,
   type StorageSnapshot,
   type SystemSnapshot,
-} from "@/lib/zhiying/admin/client";
+} from "@/lib/zhiying/admin/ops-monitor";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
