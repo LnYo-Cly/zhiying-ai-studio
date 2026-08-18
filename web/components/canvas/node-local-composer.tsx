@@ -34,7 +34,7 @@ const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
 
 export function NodeLocalComposer({
   node, projectId, models, currentModel, references = [], pickableNodes = [], assetLibrary,
-  onRemoveReference, onAddReferenceFromNode, onReferencePickModeChange, onClose,
+  onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onClose,
   onPromptCommit, onSwitchModel, onSubmissionChange, style,
 }: {
   node: WorkflowNode;
@@ -46,6 +46,8 @@ export function NodeLocalComposer({
   assetLibrary?: AssetLibrary | null;
   onRemoveReference?: (edgeId: string) => void;
   onAddReferenceFromNode?: (sourceNodeId: WorkflowNodeId) => void;
+  /** CMP-01: asset library / character pick → spawn image node + reference edge. */
+  onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
   onReferencePickModeChange?: (active: boolean) => void;
   onClose: () => void;
   onOpenTextEditor: () => void;
@@ -220,10 +222,21 @@ export function NodeLocalComposer({
     if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
     setAssetPickerOpen(false);
   };
+  const applyStyleModelLock = (item: CreativeCatalogItem | null) => {
+    const constraints = item?.modelConstraints?.filter(Boolean) ?? [];
+    if (!constraints.length) return;
+    const current = effectiveModel ?? currentModel;
+    if (constraints.includes(current)) return;
+    const hit = constraints.find((id) => composerModels.some((model) => model.id === id));
+    if (hit) onSwitchModel(hit);
+  };
   const pickCatalog = (item: CreativeCatalogItem) => {
     if (item.kind === "effect") setSelectedEffect(item);
     else if (item.kind === "camera_move") setSelectedCamera(item);
-    else setSelectedStyle(item);
+    else {
+      setSelectedStyle(item);
+      applyStyleModelLock(item);
+    }
     setCatalogOpen(null);
   };
   const quickRow = (
