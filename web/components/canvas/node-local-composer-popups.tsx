@@ -55,9 +55,11 @@ export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: 
   );
 }
 
-export function ImageSettingsPopup({ settings, onChange, onClose }: {
+export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedChange, onClose }: {
   settings: ImageSettings;
   onChange: (settings: ImageSettings) => void;
+  advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
+  onAdvancedChange?: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -75,14 +77,17 @@ export function ImageSettingsPopup({ settings, onChange, onClose }: {
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">比例</p>
       <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <button key={ratio} type="button" className={optionButtonClass(settings.ratio === ratio)} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">生成数量</p>
-      <div className="flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
+      <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
+      {advanced && onAdvancedChange ? <AdvancedSettingsBlock advanced={advanced} onChange={onAdvancedChange} /> : null}
     </div>
   );
 }
 
-export function VideoSettingsPopup({ settings, onChange, onClose }: {
+export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedChange, onClose }: {
   settings: VideoSettings;
   onChange: (settings: VideoSettings) => void;
+  advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
+  onAdvancedChange?: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -104,7 +109,27 @@ export function VideoSettingsPopup({ settings, onChange, onClose }: {
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">生成音频</p>
       <div className="mb-3 flex gap-1.5"><button type="button" className={optionButtonClass(settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: true })}>开启</button><button type="button" className={optionButtonClass(!settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: false })}>关闭</button></div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">生成数量</p>
-      <div className="flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}个</button>)}</div>
+      <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}个</button>)}</div>
+      {advanced && onAdvancedChange ? <AdvancedSettingsBlock advanced={advanced} onChange={onAdvancedChange} /> : null}
+    </div>
+  );
+}
+
+function AdvancedSettingsBlock({ advanced, onChange }: {
+  advanced: { autoValidateAssets: boolean; autoLinkReferences: boolean };
+  onChange: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
+}) {
+  return (
+    <div className="mt-3 border-t border-line-soft pt-3" data-composer-advanced-settings>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">高级设置</p>
+      <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 text-[12px] text-[#d9dadd]">
+        <span>自动校验素材</span>
+        <input type="checkbox" className="size-3.5 accent-sky-400" checked={advanced.autoValidateAssets} onChange={(event) => onChange({ ...advanced, autoValidateAssets: event.target.checked })} />
+      </label>
+      <label className="flex cursor-pointer items-center justify-between gap-2 text-[12px] text-[#d9dadd]">
+        <span>智能引用 AutoLink</span>
+        <input type="checkbox" className="size-3.5 accent-sky-400" checked={advanced.autoLinkReferences} onChange={(event) => onChange({ ...advanced, autoLinkReferences: event.target.checked })} />
+      </label>
     </div>
   );
 }

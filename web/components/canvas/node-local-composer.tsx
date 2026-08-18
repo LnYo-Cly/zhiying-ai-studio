@@ -69,6 +69,10 @@ export function NodeLocalComposer({
   const [expanded, setExpanded] = useState(false);
   const [expandedSize, setExpandedSize] = useState(EXPANDED_DEFAULT_SIZE);
   const [remoteModels, setRemoteModels] = useState<ModelCatalogItem[] | null>(null);
+  const [referenceOn, setReferenceOn] = useState(false);
+  const [markOn, setMarkOn] = useState(false);
+  const [advanced, setAdvanced] = useState({ autoValidateAssets: true, autoLinkReferences: true });
+  const [catalogHint, setCatalogHint] = useState<string | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const expandedResizeRef = useRef<ExpandedResizeDraft | null>(null);
   const isText = node.kind === "text";
@@ -92,8 +96,15 @@ export function NodeLocalComposer({
     prompt: prompt || undefined,
     references: composerReferences,
     modelId: effectiveModel,
-    parameters: { generationType: isVideo ? genType : undefined, image: isImage ? imageSettings : undefined, video: isVideo ? videoSettings : undefined },
-  }), [composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, modality, node.id, projectId, prompt, videoSettings]);
+    parameters: {
+      generationType: isVideo ? genType : undefined,
+      image: isImage ? imageSettings : undefined,
+      video: isVideo ? videoSettings : undefined,
+      autoValidateAssets: advanced.autoValidateAssets,
+      autoLinkReferences: advanced.autoLinkReferences,
+      marks: markOn ? [] : undefined,
+    },
+  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, modality, node.id, projectId, prompt, videoSettings]);
   const handleSubmissionChange = (submission: ComposerSubmission) => onSubmissionChange?.(submission, prompt);
   const applyTranslatedResult = (submission: ComposerSubmission) => {
     if (submission.status !== "succeeded") return;
@@ -117,6 +128,9 @@ export function NodeLocalComposer({
     setShowModel(false);
     setShowSettings(false);
     setShowGenType(false);
+    setReferenceOn(false);
+    setMarkOn(false);
+    setCatalogHint(null);
   }, [node.id]);
 
   useEffect(() => {
@@ -178,9 +192,32 @@ export function NodeLocalComposer({
     onPromptCommit(next);
     requestAnimationFrame(() => { textarea.focus(); textarea.setSelectionRange(start + token.length, start + token.length); });
   };
-  // 快捷 pill 清单对齐 LibTV §11.22.2 live：视频=参考/标记/特效/角色库/运镜，图片=参考/标记/风格。
-  const quickRow = <div className="flex items-center gap-1">{isImage ? <><ComposerPill icon={<Plus className="size-3" />} label="参考" /><ComposerPill icon={<Tag className="size-3" />} label="标记" /><ComposerPill icon={<Sparkles className="size-3" />} label="风格" /></> : null}{isVideo ? <><ComposerPill icon={<Plus className="size-3" />} label="参考" /><ComposerPill icon={<Tag className="size-3" />} label="标记" /><ComposerPill icon={<Wand2 className="size-3" />} label="特效" /><ComposerPill icon={<Bot className="size-3" />} label="角色库" /><ComposerPill icon={<Sparkles className="size-3" />} label="运镜" /></> : null}{isAudio ? <><ComposerPill icon={<span className="font-mono text-[10px] leading-none">&lt;#&gt;</span>} label="停顿" onClick={() => insertToken("<#>")} /><ComposerPill icon={<Parentheses className="size-3" />} label="语气词" onClick={() => insertToken("()")} /></> : null}</div>;
-  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} showModel={showModel} setShowModel={setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} />;
+  // 快捷 pill：参考/标记 toggle；特效/运镜/风格目录下一刀接 creative-catalog。
+  const openCatalog = (kind: "effect" | "camera" | "style" | "character") => {
+    const labels = { effect: "特效", camera: "运镜", style: "风格", character: "角色库" } as const;
+    setCatalogHint(`${labels[kind]}目录接入中（协议 creative-catalog-v1）`);
+  };
+  const quickRow = <div className="flex flex-wrap items-center gap-1">
+    {isImage ? <>
+      <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => setReferenceOn((v) => !v)} />
+      <ComposerPill icon={<Tag className="size-3" />} label="标记" active={markOn} onClick={() => setMarkOn((v) => !v)} />
+      <ComposerPill icon={<Sparkles className="size-3" />} label="风格" onClick={() => openCatalog("style")} />
+    </> : null}
+    {isVideo ? <>
+      <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => setReferenceOn((v) => !v)} />
+      <ComposerPill icon={<Tag className="size-3" />} label="标记" active={markOn} onClick={() => setMarkOn((v) => !v)} />
+      <ComposerPill icon={<Wand2 className="size-3" />} label="特效" onClick={() => openCatalog("effect")} />
+      <ComposerPill icon={<Bot className="size-3" />} label="角色库" onClick={() => openCatalog("character")} />
+      <ComposerPill icon={<Sparkles className="size-3" />} label="运镜" onClick={() => openCatalog("camera")} />
+    </> : null}
+    {isAudio ? <>
+      <ComposerPill icon={<span className="font-mono text-[10px] leading-none">&lt;#&gt;</span>} label="停顿" onClick={() => insertToken("<#>")} />
+      <ComposerPill icon={<Parentheses className="size-3" />} label="语气词" onClick={() => insertToken("()")} />
+    </> : null}
+    {referenceOn ? <span className="text-[10px] text-[#777c85]">参考 ON：输入 @ 拾取画布节点</span> : null}
+    {catalogHint ? <span className="text-[10px] text-[#777c85]">{catalogHint}</span> : null}
+  </div>;
+  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} showModel={showModel} setShowModel={setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} />;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = composerReferences.map((reference) => ({ id: reference.referenceId, label: reference.sourceTitle, kind: reference.sourceKindLabel }));
 

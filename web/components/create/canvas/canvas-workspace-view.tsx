@@ -20,6 +20,7 @@ import { StoryboardView } from "./storyboard-view";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { marqueeRectFor } from "./canvas-viewport-utils";
+import { useSelectionMediaActions } from "./use-selection-media-actions";
 
 type Props = Record<string, any>;
 
@@ -62,6 +63,10 @@ export function CanvasWorkspaceView(props: Props) {
     closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
+  const { multiSelectProps } = useSelectionMediaActions({
+    projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner,
+    arrangeSelectedNodes, duplicateNode, groupSelectedNodes, sendSelectionToChat,
+  });
   return (
     <main className="relative h-screen overflow-hidden bg-[#101112] text-ink-bright">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
@@ -132,11 +137,7 @@ export function CanvasWorkspaceView(props: Props) {
                  quickConnect={quickConnect}
                  quickConnectOptions={quickConnectOptions}
                  groups={workflow.groups ?? []}
-                 multiSelectNodes={visibleNodes.filter((node: { id: string }) => selectedNodeIds?.has(node.id as never))}
-                 onArrangeSelection={() => arrangeSelectedNodes([...selectedNodeIds])}
-                 onDuplicateSelection={() => [...selectedNodeIds].forEach((nodeId: string) => duplicateNode(nodeId))}
-                 onGroupSelection={() => groupSelectedNodes([...selectedNodeIds])}
-                 onAddSelectionToChat={() => sendSelectionToChat([...selectedNodeIds])}
+                 {...multiSelectProps}
                  onBackgroundClick={handleBackgroundClick}
                  onDoubleClick={handleCanvasDoubleClick}
                  onContextMenu={handleCanvasContextMenu}

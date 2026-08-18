@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Link2, MessageSquarePlus, Rows3 } from "lucide-react";
+import { Copy, Download, FolderPlus, Link2, LoaderCircle, MessageSquarePlus, Rows3 } from "lucide-react";
 import type { NodeGroup, WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -17,13 +17,16 @@ export function selectionBounds(nodes: WorkflowNode[], padding: number) {
   return { left, top, width: right - left, height: bottom - top, centerX: (left + right) / 2 };
 }
 
-export function MultiSelectLayer({ nodes, zoom, onArrange, onDuplicate, onGroup, onAddToChat }: {
+export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload }: {
   nodes: WorkflowNode[];
   zoom: number;
+  busy?: boolean;
   onArrange: () => void;
   onDuplicate: () => void;
   onGroup: () => void;
   onAddToChat: () => void;
+  onSaveToAssets?: () => void;
+  onBatchDownload?: () => void;
 }) {
   if (nodes.length < 2) return null;
   const bounds = selectionBounds(nodes, 12);
@@ -53,6 +56,8 @@ export function MultiSelectLayer({ nodes, zoom, onArrange, onDuplicate, onGroup,
             </DropdownMenuContent>
           </DropdownMenu>
           <ToolbarTextButton onClick={onAddToChat}><MessageSquarePlus className="size-3.5" />添加到Chat</ToolbarTextButton>
+          {onSaveToAssets ? <ToolbarTextButton disabled={busy} onClick={onSaveToAssets}>{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <FolderPlus className="size-3.5" />}保存到资产</ToolbarTextButton> : null}
+          {onBatchDownload ? <ToolbarTextButton disabled={busy} onClick={onBatchDownload}><Download className="size-3.5" />批量下载</ToolbarTextButton> : null}
         </div>
       </div>
     </>
