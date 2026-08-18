@@ -4,7 +4,8 @@ import { type Extension, Mark, mergeAttributes } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { X } from "lucide-react";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import type { RichTextDocument } from "@/lib/zhiying/workflow-model";
 import { RichTextToolbar } from "./rich-text-toolbar";
@@ -211,19 +212,21 @@ export function RichTextEditorDialog({
   onChange: (next: RichTextDocument) => void;
   onClose: () => void;
 }) {
-  // LibTV §11.11/§11.12 expand layer: a SINGLE fixed `inset:0` overlay — no
-  // second bordered editor card. Background `rgba(10,10,10,.95)` with an 8px
-  // backdrop blur; z-index 400 so it sits above the canvas chrome. The 56px
-  // header carries the node title on the left and a 28×28 close button
-  // (labelled "关闭 (ESC)") on the right. The body is a `flex-1` scroll
-  // region with a centered `max-w-3xl` column; the toolbar lives in a
-  // `sticky top-0` container (see RichTextEditor `expanded`) so it stays
-  // pinned while the editor content scrolls under it. Escape returns the
-  // user to whatever state the caller keeps (inline node editing or the
-  // detail drawer), so `editingTextNodeId` is left to the caller.
-  return (
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => { setMounted(true); }, []);
+  useEffect(() => {
+    if (!mounted) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [mounted]);
+
+  if (!mounted) return null;
+
+  // portal 到 body：避免将来父级 transform 把 fixed 模态变成浮框。
+  return createPortal(
     <div
-      className="fixed inset-0 z-[400] grid place-items-center bg-[rgba(10,10,10,0.72)] p-5 backdrop-blur-[8px]"
+      className="fixed inset-0 z-[800] grid place-items-center bg-[rgba(10,10,10,0.72)] p-5 backdrop-blur-[8px]"
       role="dialog"
       aria-modal="true"
       aria-label={`编辑 ${title}`}
@@ -256,14 +259,12 @@ export function RichTextEditorDialog({
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-6 py-4">
-            {/* LibTV §11.9: the fixed layer is an 800×582.5 floating panel
-                inside a dark viewport mask; the editor and toolbar remain the
-                same TipTap surface used by inline editing. */}
             <RichTextEditor content={content} onChange={onChange} onEscape={onClose} expanded />
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
