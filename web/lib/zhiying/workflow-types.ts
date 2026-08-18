@@ -276,7 +276,11 @@ export type TryActionKind =
   | "create-video"
   | "create-image"
   | "create-audio"
-  | "audio-to-video";
+  | "audio-to-video"
+  /** 当前节点打开 Composer（同类型空态「文生图/合成」等）。 */
+  | "open-composer"
+  /** 当前节点上传本地媒体（图/视频/音频）。 */
+  | "upload-media";
 
 export interface NodeTryAction {
   label: string;

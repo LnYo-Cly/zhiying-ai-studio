@@ -57,7 +57,13 @@ export type ComposerSubmission = {
   taskId?: string;
   reservedCredits: number;
   progress?: number;
-  result?: { markdown?: string; richText?: Record<string, unknown>; assetIds?: string[]; outputNodeId?: string };
+  result?: {
+    markdown?: string;
+    richText?: Record<string, unknown>;
+    assetIds?: string[];
+    outputNodeId?: string;
+    linkedReferences?: Array<Record<string, unknown>>;
+  };
   error?: { code: string; message: string };
 };
 

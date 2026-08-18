@@ -152,3 +152,40 @@ function toReferenceImage(dto: AssetDto, m: Record<string, unknown>): ReferenceI
     tags: strArray(dto.tags),
   };
 }
+
+export type CreatedAsset = { assetId: string; type: string; name: string; deliveryUrl?: string | null };
+
+/** 创建项目资产（无文件）。type 对齐后端 ALLOWED_TYPES。 */
+export async function createProjectAsset(
+  projectId: string,
+  input: { type: string; name: string; tags?: string[]; metadata?: Record<string, unknown> },
+): Promise<CreatedAsset> {
+  const value = await api<AssetDto>(`/api/v1/projects/${encodeURIComponent(projectId)}/assets`, {
+    method: "POST",
+    body: {
+      type: input.type,
+      name: input.name,
+      tags: input.tags ?? [],
+      status: "active",
+      metadata: input.metadata ?? {},
+    },
+  });
+  return { assetId: value.assetId, type: value.type, name: value.name, deliveryUrl: value.deliveryUrl };
+}
+
+/** multipart 上传资产文件；返回带 deliveryUrl 的文件摘要。 */
+export async function uploadProjectAssetFile(
+  projectId: string,
+  assetId: string,
+  file: Blob,
+  fileName: string,
+  kind = "original",
+): Promise<{ fileId: string; deliveryUrl?: string | null }> {
+  const form = new FormData();
+  form.append("file", file, fileName);
+  const value = await api<{ fileId?: string; deliveryUrl?: string | null }>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/files?kind=${encodeURIComponent(kind)}`,
+    { method: "POST", formData: form },
+  );
+  return { fileId: String(value.fileId ?? ""), deliveryUrl: value.deliveryUrl };
+}

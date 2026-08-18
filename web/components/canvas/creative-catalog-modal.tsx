@@ -1,0 +1,204 @@
+"use client";
+
+import { Heart, LoaderCircle, Search, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  favoriteCreativeCatalogItem,
+  kindLabel,
+  listCreativeCatalog,
+  listRecentCreativeCatalog,
+  unfavoriteCreativeCatalogItem,
+  type CreativeCatalogItem,
+  type CreativeCatalogKind,
+} from "@/lib/zhiying/creative-catalog-api";
+
+type Tab = "square" | "favorite" | "recent";
+
+const TABS: Record<CreativeCatalogKind, Array<[Tab, string]>> = {
+  effect: [["square", "特效广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
+  camera_move: [["square", "运镜广场"], ["favorite", "我的收藏"], ["recent", "我的运镜"]],
+  style_preset: [["square", "风格广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
+};
+
+/**
+ * 风格/特效/运镜广场 — LibTV §11.22 / 截图 19：居中模态、遮罩、4 列方卡、名在图下。
+ */
+export function CreativeCatalogModal({
+  open,
+  kind,
+  onClose,
+  onSelect,
+}: {
+  open: boolean;
+  kind: CreativeCatalogKind;
+  onClose: () => void;
+  onSelect: (item: CreativeCatalogItem) => void;
+}) {
+  const [tab, setTab] = useState<Tab>("square");
+  const [q, setQ] = useState("");
+  const [tag, setTag] = useState<string | null>(null);
+  const [items, setItems] = useState<CreativeCatalogItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    if (!open) return;
+    setLoading(true);
+    setError(null);
+    try {
+      if (tab === "recent") {
+        setItems(await listRecentCreativeCatalog(kind, 24));
+      } else {
+        const page = await listCreativeCatalog({
+          kind,
+          q: q.trim() || undefined,
+          tag: tag || undefined,
+          mine: tab === "favorite",
+          page: 1,
+          pageSize: 48,
+        });
+        setItems(page.items);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "加载失败");
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [kind, open, q, tab, tag]);
+
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, open]);
+  useEffect(() => {
+    if (open) { setTab("square"); setQ(""); setTag(null); }
+  }, [kind, open]);
+
+  const tags = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of items) for (const value of item.tags ?? []) set.add(value);
+    return [...set].slice(0, 12);
+  }, [items]);
+
+  if (!open) return null;
+
+  async function toggleFavorite(item: CreativeCatalogItem) {
+    try {
+      if (item.favorited) await unfavoriteCreativeCatalogItem(item.id);
+      else await favoriteCreativeCatalogItem(item.id);
+      setItems((current) => current.map((row) => row.id === item.id ? { ...row, favorited: !row.favorited } : row));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "收藏失败");
+    }
+  }
+
+  const tabDefs = TABS[kind] ?? TABS.style_preset;
+  const searchPh = kind === "camera_move" ? "搜索运镜名称" : kind === "effect" ? "搜索特效名称" : "搜索名称/作者";
+
+  return (
+    <div
+      className="fixed inset-0 z-[602] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      role="presentation"
+      data-creative-catalog-modal
+      onClick={onClose}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={`${kindLabel(kind)}广场`}
+        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_24px_80px_rgba(0,0,0,.5)]"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
+          <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+            {tabDefs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-white/12 font-medium text-white" : "text-[#919191] hover:bg-white/6 hover:text-[#d0d0d0]"}`}
+                onClick={() => setTab(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <label className="relative hidden w-52 shrink-0 sm:block">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777c85]" />
+            <input
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder={searchPh}
+              className="h-9 w-full rounded-full border border-[#363636] bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-[#f1f1f2] outline-none placeholder:text-[#525252] focus:border-[#525252]"
+            />
+          </label>
+          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-[#919191] transition hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="关闭">
+            <X className="size-4" />
+          </button>
+        </header>
+
+        <div className="border-b border-[#303030] px-3 py-2 sm:hidden">
+          <label className="relative block">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777c85]" />
+            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-[#363636] bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-[#f1f1f2] outline-none placeholder:text-[#525252]" />
+          </label>
+        </div>
+
+        {tags.length ? (
+          <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#303030] px-4 py-2">
+            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-white/12 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(null)}>全部</button>
+            {tags.map((value) => (
+              <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-white/12 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(value)}>{value}</button>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="min-h-0 flex-1 overflow-auto p-4">
+          {loading ? <div className="grid h-48 place-items-center text-[#919191]"><LoaderCircle className="size-5 animate-spin" /></div> : null}
+          {error ? <p className="mb-3 text-[12px] text-[#fca5a5]">{error}</p> : null}
+          {!loading && !items.length ? <p className="grid h-48 place-items-center text-[13px] text-[#777c85]">暂无内容</p> : null}
+          {/* LibTV 截图 19：方卡网格；名称叠在卡片底部，不重复到卡外 */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-3">
+            {items.map((item) => {
+              const hasImage = Boolean(item.previewUri && !item.previewUri.startsWith("#"));
+              const tone = item.previewUri?.startsWith("#") ? item.previewUri : "#2a2a2a";
+              return (
+                <article key={item.id} className="group relative">
+                  <button
+                    type="button"
+                    className="relative block aspect-square w-full overflow-hidden rounded-[12px] border border-[#363636] bg-[#2a2a2a] text-left transition hover:border-[#525252] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    style={hasImage ? undefined : { background: `linear-gradient(160deg, ${tone} 0%, #1a1a1a 100%)` }}
+                    onClick={() => onSelect(item)}
+                  >
+                    {hasImage ? (
+                      <img src={item.previewUri!} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
+                    ) : null}
+                    {/* 底部渐隐 + 单行名称（与 LibTV 一致，仅此一处） */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-2.5 pb-2.5 pt-8">
+                      <div className="truncate text-center text-[13px] font-medium text-white drop-shadow">{item.name}</div>
+                    </div>
+                    {item.commercial ? (
+                      <span className="absolute left-2 top-2 rounded bg-black/50 px-1.5 py-0.5 text-[10px] leading-none text-white/85">商用</span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    className="absolute right-1.5 top-1.5 z-10 grid size-7 place-items-center rounded-full bg-black/45 text-[#c0c0c0] opacity-0 transition hover:bg-black/65 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
+                    aria-label={item.favorited ? "取消收藏" : "收藏"}
+                    onClick={(event) => { event.stopPropagation(); void toggleFavorite(item); }}
+                  >
+                    <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-rose-400" : ""}`} />
+                  </button>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

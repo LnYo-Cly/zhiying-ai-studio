@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
+  connectWorkflowNodes,
   createTextNodeContent,
   getRichTextDocument,
   getTextContentPlainText,
@@ -19,6 +20,7 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { applyLocalMediaFileImpl, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -91,6 +93,7 @@ export function useCanvasNodeActions({
     const submitted = submission.status === "queued" || submission.status === "running" || submission.status === "succeeded";
     const hasTextResult = submission.status === "succeeded"
       && (Boolean(submission.result?.markdown?.trim()) || Boolean(submission.result?.richText));
+    const assetIds = submission.result?.assetIds?.filter(Boolean) ?? [];
     setWorkflow((current) => {
       const target = current.nodes.find((node) => node.id === nodeId);
       if (!target) return current;
@@ -111,25 +114,29 @@ export function useCanvasNodeActions({
       } else if (target.kind === "text" && submission.status === "failed") {
         const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
         content = { ...existing, status: submission.status, progress: submission.progress ?? 0 };
-      } else if (target.kind === "image") {
-        const existing = target.content?.kind === "image" ? target.content : { kind: "image" as const };
-        content = { ...existing, prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
-      } else if (target.kind === "video") {
-        const existing = target.content?.kind === "video" ? target.content : { kind: "video" as const };
-        content = { ...existing, prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
-      } else if (target.kind === "audio") {
-        const existing = target.content?.kind === "audio" ? target.content : { kind: "audio" as const };
-        content = { ...existing, text: prompt, taskId: submission.taskId, status: submission.status, assetIds: submission.result?.assetIds };
+      } else if (target.kind === "image" || target.kind === "video" || target.kind === "audio") {
+        const existing = (target.content?.kind === target.kind ? target.content : { kind: target.kind }) as NodeContent;
+        content = {
+          ...existing,
+          ...(target.kind === "audio" ? { text: prompt } : { prompt }),
+          taskId: submission.taskId,
+          status: submission.status,
+          progress: submission.progress,
+          assetIds: assetIds.length ? assetIds : (existing as { assetIds?: string[] }).assetIds,
+        } as NodeContent;
       }
-      return { ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: nextStatus, content } : node) };
+      return {
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: nextStatus, content } : node),
+      };
     });
-    if (submitted) {
-      setComposerNodeId((current) => current === nodeId ? null : current);
+    if (submitted) setComposerNodeId((current) => current === nodeId ? null : current);
+    if (hasTextResult) setBanner("文本已生成并写回当前节点。");
+    if (submission.status === "succeeded" && assetIds.length) {
+      hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, nodeId, assetIds, prompt);
     }
-    if (hasTextResult) {
-      setBanner("文本已生成并写回当前节点。");
-    }
-  }, [setBanner, setComposerNodeId, setWorkflow]);
+  }, [setBanner, setComposerNodeId, setWorkflow, workflow]);
 
   const removeComposerReference = useCallback((edgeId: string) => {
     if (!workflow.edges.some((edge) => String(edge.id) === edgeId)) return;
@@ -137,6 +144,14 @@ export function useCanvasNodeActions({
     setWorkflow((current) => removeWorkflowEdge(current, edgeId as WorkflowEdgeId));
     setBanner("已移除当前引用，源节点保持不变。");
   }, [pushCanvasSnapshot, setBanner, setWorkflow, workflow.edges]);
+
+  const addComposerReference = useCallback((sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => {
+    if (sourceNodeId === targetNodeId) return;
+    if (!getNode(workflow, sourceNodeId) || !getNode(workflow, targetNodeId)) return;
+    pushCanvasSnapshot();
+    setWorkflow((current) => connectWorkflowNodes(current, sourceNodeId, targetNodeId, "reference").workflow);
+    setBanner("已添加参考引用。");
+  }, [getNode, pushCanvasSnapshot, setBanner, setWorkflow, workflow]);
 
   const createComposerOutput = useCallback((sourceNodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) => {
     const sourceNode = getNode(workflow, sourceNodeId);
@@ -155,14 +170,6 @@ export function useCanvasNodeActions({
     scrollNodesIntoView(next, [sourceNode.id, inserted.nodeId]);
   }, [getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
-  const handleTryAction = useCallback((action: TryActionKind, nodeId: WorkflowNodeId) => {
-    if (!getNode(workflow, nodeId)) return;
-    if (action === "open-text-editor") beginInlineTextEdit(nodeId);
-    else if (action === "create-video" || action === "audio-to-video") createComposerOutput(nodeId, "video", "");
-    else if (action === "create-image") createComposerOutput(nodeId, "image", "");
-    else if (action === "create-audio") createComposerOutput(nodeId, "audio", "");
-  }, [createComposerOutput, getNode, workflow]);
-
   const beginInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
     setWorkflow((current) => markTextEditOpened(current, nodeId));
     setComposerNodeId(null);
@@ -172,26 +179,51 @@ export function useCanvasNodeActions({
     setBanner("已进入富文本编辑。按 Esc 退出，点展开进入全屏。");
   }, [setBanner, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setSelectedNodeId, setWorkflow]);
 
-  const endInlineTextEdit = useCallback(() => setEditingTextNodeId(null), [setEditingTextNodeId]);
+  const handleTryAction = useCallback((action: TryActionKind, nodeId: WorkflowNodeId) => {
+    const node = getNode(workflow, nodeId);
+    if (!node) return;
+    if (action === "open-text-editor") beginInlineTextEdit(nodeId);
+    else if (action === "open-composer") {
+      setSelectedNodeId(nodeId);
+      setSelectedEdgeId(null);
+      setComposerNodeId(isLocalComposerNode(node) ? nodeId : null);
+      setBanner("已打开生成面板。");
+    } else if (action === "upload-media") {
+      setSelectedNodeId(nodeId);
+      setSelectedEdgeId(null);
+      setComposerNodeId(null);
+      window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { nodeId, kind: node.kind } }));
+    } else if (action === "create-video" || action === "audio-to-video") createComposerOutput(nodeId, "video", "");
+    else if (action === "create-image") createComposerOutput(nodeId, "image", "");
+    else if (action === "create-audio") createComposerOutput(nodeId, "audio", "");
+  }, [beginInlineTextEdit, createComposerOutput, getNode, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, workflow]);
 
+  const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => {
+    applyLocalMediaFileImpl({
+      workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode,
+    }, nodeId, file);
+  }, [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+
+  const createNodeFromFile = useCallback((file: File) => createNodeFromFileImpl({
+    workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode,
+  }, file), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+
+  const endInlineTextEdit = useCallback(() => setEditingTextNodeId(null), [setEditingTextNodeId]);
   const expandInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
     setRichTextReturnMode("preview");
     setRichTextNodeId(nodeId);
   }, [setRichTextNodeId, setRichTextReturnMode]);
-
   const closeRichTextEdit = useCallback((returnMode: "inline" | "preview" | null) => {
     setRichTextNodeId(null);
     setRichTextReturnMode(null);
     if (returnMode === "preview") setEditingTextNodeId(null);
   }, [setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode]);
-
   const handleTitleRename = useCallback((nodeId: WorkflowNodeId, title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
     setWorkflow((current) => ({ ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, title: trimmed } : node) }));
     setBanner(`已将节点重命名为 ${trimmed}。`);
   }, [setBanner, setWorkflow]);
-
   const downloadTextNode = useCallback((node: WorkflowNode) => {
     if (node.kind !== "text") return;
     const markdown = serializeRichTextMarkdown(getRichTextDocument(node.content?.kind === "text" ? node.content : undefined));
@@ -205,5 +237,9 @@ export function useCanvasNodeActions({
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
 
-  return { handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, createComposerOutput, handleTryAction, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
+  return {
+    handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
+    createComposerOutput, handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
+    expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,
+  };
 }

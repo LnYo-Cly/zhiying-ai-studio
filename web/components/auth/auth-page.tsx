@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { validateAuthForm } from "@/lib/auth/auth-form-validation";
 import { LEGAL_DOCS, type LegalDocKey } from "@/lib/zhiying/legal-content";
+import { AlreadySignedInPanel } from "./already-signed-in-panel";
 
 export type AuthMode = "login" | "register" | "forgot" | "reset";
 
@@ -210,17 +211,14 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
               <p className="mt-2 max-w-[380px] text-sm leading-6 text-[#62666c]">{copy.description}</p>
             </div>
 
-            {currentUser ? (
-              <div className="mt-6 rounded-[12px] border border-[#dcd9d3] bg-[#f3f1ec] p-4 text-sm text-[#555a60]">
-                当前登录：<b>{currentUser.email}</b>
-                <button type="button" onClick={handleLogout} className="ml-3 font-black underline underline-offset-2">退出</button>
-              </div>
+            {currentUser && mode === "login" && formState !== "success" ? (
+              <AlreadySignedInPanel email={currentUser.email} onContinue={() => router.replace(safeReturnTo)} onSwitch={handleLogout} />
             ) : null}
 
             {formState === "success" ? (
               <SuccessState mode={mode} message={message} successHref={mode === "register" || mode === "forgot" || mode === "reset" ? authLinks.login : safeReturnTo} onReset={resetForm} />
-            ) : (
-              <form className="mt-5 space-y-3.5" onSubmit={handleSubmit} noValidate>
+            ) : currentUser && mode === "login" ? null : (
+              <form method="post" className="mt-5 space-y-3.5" onSubmit={handleSubmit} noValidate>
                 {mode !== "reset" ? (
                   <Field label="邮箱" htmlFor="email" hint="用于登录和接收验证邮件">
                     <Input id="email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="h-11 rounded-[10px]" />
@@ -269,8 +267,12 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
               </form>
             )}
 
-            <div className="mt-5 flex items-center gap-3 text-xs text-[#62666c] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
-            <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#c9c6c0] hover:bg-[#f5f3ef] hover:text-[#202328]">返回首页</Link>
+            {!(currentUser && mode === "login" && formState !== "success") ? (
+              <>
+                <div className="mt-5 flex items-center gap-3 text-xs text-[#62666c] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
+                <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#c9c6c0] hover:bg-[#f5f3ef] hover:text-[#202328]">返回首页</Link>
+              </>
+            ) : <Link href="/" className="mt-4 inline-flex h-10 w-full items-center justify-center text-sm font-bold text-[#62666c] underline-offset-2 hover:text-[#202328] hover:underline">返回首页</Link>}
           </div>
         </section>
       </div>
@@ -311,13 +313,8 @@ function StoryFrame({ label, tone, wide = false }: { label: string; tone: string
 }
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
-  const title =
-    mode === "register" ? "请查收验证邮件"
-      : mode === "forgot" ? "请查收重置邮件"
-        : mode === "reset" ? "密码已重置"
-          : "登录成功";
-  const actionLabel = mode === "login" ? "进入首页" : "去登录";
-  return <div className="mt-8 rounded-[12px] border border-[#dcd9d3] bg-[#f3f1ec] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#e9e6e0] text-[#555a60]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{title}</h3><p className="mt-1 text-xs text-[#555a60]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[var(--brand)] px-4 text-sm font-black text-[var(--brand-foreground)] transition hover:opacity-90">{actionLabel}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#dcd9d3] px-4 text-sm font-bold text-[#555a60] transition hover:bg-white">返回修改</button></div></div>;
+  const title = mode === "register" ? "请查收验证邮件" : mode === "forgot" ? "请查收重置邮件" : mode === "reset" ? "密码已重置" : "登录成功";
+  return <div className="mt-8 rounded-[12px] border border-[#dcd9d3] bg-[#f3f1ec] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#e9e6e0] text-[#555a60]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{title}</h3><p className="mt-1 text-xs text-[#555a60]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[var(--brand)] px-4 text-sm font-black text-[var(--brand-foreground)] transition hover:opacity-90">{mode === "login" ? "进入首页" : "去登录"}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#dcd9d3] px-4 text-sm font-bold text-[#555a60] transition hover:bg-white">返回修改</button></div></div>;
 }
 
 function sanitizeReturnTo(value?: string) {

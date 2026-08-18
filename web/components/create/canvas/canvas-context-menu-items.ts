@@ -1,0 +1,27 @@
+import { Copy, Pencil, Plus, Redo2, Trash2, Undo2, Upload, type LucideIcon } from "lucide-react";
+
+const SEP = { label: "", separator: true } as const;
+
+export function canvasContextMenuItems(input: {
+  nodeId: string | null;
+  canUndo: boolean;
+  canRedo: boolean;
+}): Array<{ id: string; label: string; icon?: LucideIcon; hint?: string; destructive?: boolean; separator?: boolean; disabled?: boolean }> {
+  if (input.nodeId) {
+    return [
+      { id: "expand", label: "打开详细编辑", icon: Pencil },
+      { id: "duplicate", label: "复制节点", icon: Copy },
+      { ...SEP, id: "sep1" },
+      { id: "delete", label: "删除节点", icon: Trash2, destructive: true },
+    ];
+  }
+  return [
+    { id: "upload", label: "上传", icon: Upload },
+    { id: "add", label: "添加节点", icon: Plus },
+    { ...SEP, id: "sep0" },
+    { id: "undo", label: "撤销", icon: Undo2, hint: "⌘Z", disabled: !input.canUndo },
+    { id: "redo", label: "重做", icon: Redo2, hint: "⇧⌘Z", disabled: !input.canRedo },
+    { ...SEP, id: "sep1" },
+    { id: "clear", label: "清空画布", icon: Trash2, destructive: true },
+  ];
+}

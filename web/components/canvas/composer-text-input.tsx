@@ -1,30 +1,40 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { cn } from "@/lib/utils";
 
 type MentionOption = { id: string; label: string; kind: string };
 
+/**
+ * 画布 Composer 输入内核：原生 textarea + @ mention。
+ * 不套 AI Elements PromptInput/InputGroup——其 h-8 边框壳会把 LibTV 660×192
+ * 紧凑面板撑成细输入条 + 竖排底栏空壳（见 composer-shell cn 修复注释）。
+ */
 export function ComposerTextInput({
   value,
   placeholder,
   mentions = [],
   onChange,
   onSubmit,
+  onAtKey,
   className,
   expanded = false,
   autoFocus = false,
+  ariaLabel = "Composer 提示词",
 }: {
   value: string;
   placeholder: string;
   mentions?: MentionOption[];
   onChange: (value: string) => void;
   onSubmit: () => void;
+  /** 用户输入 @ 时回调（参考拾取/素材选择器）。 */
+  onAtKey?: () => void;
   className?: string;
   expanded?: boolean;
   autoFocus?: boolean;
+  ariaLabel?: string;
 }) {
-  const inputRef = useRef<HTMLDivElement>(null);
-  const mentionRangeRef = useRef<{ start: number; end: number } | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const [mentionOpen, setMentionOpen] = useState(false);
   const [mentionQuery, setMentionQuery] = useState("");
   const [activeMentionIndex, setActiveMentionIndex] = useState(0);
@@ -37,142 +47,124 @@ export function ComposerTextInput({
   }, [mentionQuery, mentions]);
 
   useEffect(() => {
-    const input = inputRef.current;
-    if (input && input.textContent !== value) input.textContent = value;
-  }, [value]);
-
-  useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
   }, [autoFocus]);
 
-  function emitChange() {
-    onChange(inputRef.current?.textContent ?? "");
-  }
-
-  function caretOffset(input: HTMLDivElement) {
-    const selection = window.getSelection();
-    if (!selection?.rangeCount) return input.textContent?.length ?? 0;
-    const range = selection.getRangeAt(0);
-    if (!input.contains(range.commonAncestorContainer)) return input.textContent?.length ?? 0;
-    const before = document.createRange();
-    before.selectNodeContents(input);
-    before.setEnd(range.startContainer, range.startOffset);
-    return before.toString().length;
-  }
-
-  function pointAt(input: HTMLDivElement, offset: number) {
-    const walker = document.createTreeWalker(input, NodeFilter.SHOW_TEXT);
-    let remaining = Math.max(0, offset);
-    let last: Text | null = null;
-    while (walker.nextNode()) {
-      const node = walker.currentNode as Text;
-      last = node;
-      if (remaining <= node.data.length) return { node, offset: remaining };
-      remaining -= node.data.length;
+  function syncMentionState(next: string, caret: number) {
+    const before = next.slice(0, caret);
+    const trigger = before.lastIndexOf("@");
+    if (trigger < 0) {
+      setMentionOpen(false);
+      setMentionQuery("");
+      return;
     }
-    return last ? { node: last, offset: last.data.length } : { node: input, offset: input.childNodes.length };
+    const query = before.slice(trigger + 1);
+    if (/\s/u.test(query)) {
+      setMentionOpen(false);
+      setMentionQuery("");
+      return;
+    }
+    setMentionQuery(query);
+    setActiveMentionIndex(0);
+    setMentionOpen(mentions.length > 0);
   }
 
   function insertMention(option: MentionOption) {
     const input = inputRef.current;
     if (!input) return;
-    input.focus();
-    const selection = window.getSelection();
-    const currentEnd = caretOffset(input);
-    const text = input.textContent ?? "";
-    const saved = mentionRangeRef.current;
-    const end = saved && text.slice(saved.start, saved.end).startsWith("@") ? saved.end : currentEnd;
-    const trigger = saved && text.slice(saved.start, saved.end).startsWith("@") ? saved.start : text.lastIndexOf("@", end - 1);
-    const range = document.createRange();
-    const startPoint = pointAt(input, trigger >= 0 ? trigger : end);
-    const endPoint = pointAt(input, end);
-    range.setStart(startPoint.node, startPoint.offset);
-    range.setEnd(endPoint.node, endPoint.offset);
-    range.deleteContents();
-    range.insertNode(document.createTextNode(`@${option.label} `));
-    range.collapse(false);
-    selection?.removeAllRanges();
-    selection?.addRange(range);
+    const caret = input.selectionStart ?? value.length;
+    const before = value.slice(0, caret);
+    const after = value.slice(input.selectionEnd ?? caret);
+    const trigger = before.lastIndexOf("@");
+    const head = trigger >= 0 ? before.slice(0, trigger) : before;
+    const next = `${head}@${option.label} ${after}`;
+    const nextCaret = head.length + option.label.length + 2;
+    onChange(next);
     setMentionOpen(false);
     setMentionQuery("");
     setActiveMentionIndex(0);
-    mentionRangeRef.current = null;
-    emitChange();
+    requestAnimationFrame(() => {
+      input.focus();
+      input.setSelectionRange(nextCaret, nextCaret);
+    });
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    event.stopPropagation();
+    if (mentionOpen && filteredMentions.length && event.key === "ArrowDown") {
+      event.preventDefault();
+      setActiveMentionIndex((index) => (index + 1) % filteredMentions.length);
+      return;
+    }
+    if (mentionOpen && filteredMentions.length && event.key === "ArrowUp") {
+      event.preventDefault();
+      setActiveMentionIndex((index) => (index - 1 + filteredMentions.length) % filteredMentions.length);
+      return;
+    }
+    if (mentionOpen && event.key === "Enter" && filteredMentions[activeMentionIndex]) {
+      event.preventDefault();
+      insertMention(filteredMentions[activeMentionIndex]);
+      return;
+    }
+    if (event.key === "Escape" && mentionOpen) {
+      event.preventDefault();
+      setMentionOpen(false);
+      setMentionQuery("");
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+      event.preventDefault();
+      onSubmit();
+      return;
+    }
+    // 普通 Enter 换行（画布 Composer 与 LibTV 一致；提交走发送钮 / Ctrl+Enter）。
+    if (event.key === "@") {
+      onAtKey?.();
+      if (mentions.length) {
+        setMentionQuery("");
+        setActiveMentionIndex(0);
+        setMentionOpen(true);
+      }
+    }
   }
 
   return (
-    <div className={`relative ${className ?? ""}`}>
-      {!value ? <p className="pointer-events-none absolute left-2 top-2 m-0 w-full select-none whitespace-pre-wrap text-sm leading-[1.8] text-[#525252]">{placeholder}</p> : null}
-      <div
+    <div className={cn("relative", className)} data-composer-text-input>
+      <textarea
         ref={inputRef}
+        value={value}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
         role="textbox"
         aria-multiline="true"
-        aria-label="Composer 提示词"
-        aria-placeholder={placeholder}
-        contentEditable
-        spellCheck
-        suppressContentEditableWarning
-        data-empty={!value}
-        data-placeholder={placeholder}
         aria-expanded={mentionOpen}
-        className={expanded
-          ? "relative z-10 size-full min-h-0 max-h-none overflow-y-auto whitespace-pre-wrap break-words pr-1.5 text-[14px] leading-[25.2px] text-ink outline-none"
-          : "relative z-10 -mr-2 min-h-[80px] max-h-[100px] overflow-y-auto whitespace-pre-wrap break-words pr-1.5 text-[14px] leading-[25.2px] text-ink outline-none"}
-        onInput={() => {
-          emitChange();
-          const end = caretOffset(inputRef.current!);
-          const text = inputRef.current?.textContent ?? "";
-          const trigger = text.lastIndexOf("@", end - 1);
-          const query = trigger >= 0 ? text.slice(trigger + 1, end) : "";
-          mentionRangeRef.current = trigger >= 0 && !/\s/u.test(query) ? { start: trigger, end } : null;
-          setMentionQuery(query);
-          setActiveMentionIndex(0);
-          setMentionOpen(trigger >= 0 && !/\s/u.test(query) && mentions.length > 0);
+        aria-controls={mentionOpen ? "composer-mention-listbox" : undefined}
+        className={cn(
+          "w-full resize-none border-none bg-transparent text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a]",
+          expanded
+            ? "min-h-0 flex-1 px-2 py-2"
+            : "min-h-[80px] max-h-[100px] px-1 py-0.5",
+        )}
+        onChange={(event) => {
+          const next = event.target.value;
+          onChange(next);
+          syncMentionState(next, event.target.selectionStart ?? next.length);
         }}
-        onKeyDown={(event) => {
-          event.stopPropagation();
-          if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
-            event.preventDefault();
-            onSubmit();
-            return;
-          }
-          if (mentionOpen && filteredMentions.length && event.key === "ArrowDown") {
-            event.preventDefault();
-            setActiveMentionIndex((index) => (index + 1) % filteredMentions.length);
-            return;
-          }
-          if (mentionOpen && filteredMentions.length && event.key === "ArrowUp") {
-            event.preventDefault();
-            setActiveMentionIndex((index) => (index - 1 + filteredMentions.length) % filteredMentions.length);
-            return;
-          }
-          if (mentionOpen && event.key === "Enter" && filteredMentions[activeMentionIndex]) {
-            event.preventDefault();
-            insertMention(filteredMentions[activeMentionIndex]);
-            return;
-          }
-          if (event.key === "@" && mentions.length) {
-            setMentionQuery("");
-            setActiveMentionIndex(0);
-            setMentionOpen(true);
-          }
-          if (event.key === "Escape") {
-            setMentionOpen(false);
-            setMentionQuery("");
-            mentionRangeRef.current = null;
-          }
-        }}
-        onBlur={() => window.setTimeout(() => { setMentionOpen(false); setMentionQuery(""); mentionRangeRef.current = null; }, 120)}
+        onKeyDown={onKeyDown}
+        onBlur={() => window.setTimeout(() => { setMentionOpen(false); setMentionQuery(""); }, 120)}
       />
       {mentionOpen && filteredMentions.length ? (
-        <div className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-[#202020] p-1.5 shadow-[0_12px_28px_rgba(0,0,0,.32)]" role="listbox" aria-label="插入引用">
+        <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-[#202020] p-1.5 shadow-[0_12px_28px_rgba(0,0,0,.32)]" role="listbox" aria-label="插入引用">
           {filteredMentions.map((mention, index) => (
             <button
               key={mention.id}
               type="button"
               role="option"
               aria-selected={index === activeMentionIndex}
-              className={`flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-white focus-visible:outline-none active:scale-[0.96] ${index === activeMentionIndex ? "bg-white/[0.08] text-white" : "text-[#c7cad1] hover:bg-white/[0.06]"}`}
+              className={cn(
+                "flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-white focus-visible:outline-none active:scale-[0.96]",
+                index === activeMentionIndex ? "bg-white/[0.08] text-white" : "text-[#c7cad1] hover:bg-white/[0.06]",
+              )}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveMentionIndex(index)}
               onClick={() => insertMention(mention)}
