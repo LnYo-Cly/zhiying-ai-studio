@@ -125,6 +125,11 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         String userId = currentUser.userId();
         ComposerDraft draft = drafts.map(request);
         requireOwnedProject(draft.projectId(), userId);
+        ComposerReferenceSupport.validateReferences(draft);
+        List<io.github.lnyocly.zhiying.domain.composer.model.ComposerReference> linked =
+                ComposerReferenceSupport.autoLinkReferences(draft);
+        draft = ComposerReferenceSupport.withLinkedReferences(draft, linked);
+        draft = ComposerReferenceSupport.withEnhancedPrompt(draft);
         ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
         requireTier(userId, model);
 
@@ -140,6 +145,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         if (balance < model.creditCost()) throw insufficient(model.creditCost(), balance);
         List<String> warnings = new ArrayList<>();
         if (!"text".equals(draft.modality())) warnings.add("media_submission_not_supported");
+        if (ComposerReferenceSupport.autoValidate(draft)) warnings.add("assets_validated");
+        if (!linked.isEmpty()) warnings.add("autolinked:" + linked.size());
 
         ComposerQuote quote = new ComposerQuote(
                 existing == null ? id("quo") : existing.quoteId(), userId, draft.clientRequestId(), fingerprint,
@@ -167,6 +174,11 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         String userId = currentUser.userId();
         ComposerDraft draft = drafts.map(request.draft());
         requireOwnedProject(draft.projectId(), userId);
+        ComposerReferenceSupport.validateReferences(draft);
+        List<io.github.lnyocly.zhiying.domain.composer.model.ComposerReference> linked =
+                ComposerReferenceSupport.autoLinkReferences(draft);
+        draft = ComposerReferenceSupport.withLinkedReferences(draft, linked);
+        draft = ComposerReferenceSupport.withEnhancedPrompt(draft);
         String fingerprint = drafts.fingerprint(draft);
 
         ComposerSubmission existing = submissions.findByClientRequestId(userId, draft.clientRequestId()).orElse(null);
@@ -330,21 +342,44 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                     "外部生成结果无法确认，已停止重放并退还积分。");
         }
         String markdown = generated.text().trim();
-        return completeSuccess(running, markdown);
+        List<Map<String, Object>> linked = draft.references().stream()
+                .filter(reference -> reference.referenceId() != null && reference.referenceId().startsWith("autolink:"))
+                .map(reference -> Map.<String, Object>of(
+                        "referenceId", reference.referenceId(),
+                        "sourceNodeId", reference.sourceNodeId(),
+                        "sourceNodeKind", reference.sourceNodeKind(),
+                        "slot", reference.slot(),
+                        "ordinal", reference.ordinal()
+                ))
+                .toList();
+        return completeSuccess(running, markdown, linked);
     }
 
-    private ComposerSubmissionResponseDTO completeSuccess(ComposerSubmission running, String markdown) {
+    private ComposerSubmissionResponseDTO completeSuccess(
+            ComposerSubmission running,
+            String markdown,
+            List<Map<String, Object>> linkedReferences
+    ) {
         return inTerminalTransaction(() -> {
             ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);
             if (isTerminal(current.status())) return payloads.submission(current);
+            Map<String, Object> result = new java.util.LinkedHashMap<>();
+            result.put("markdown", markdown);
+            if (linkedReferences != null && !linkedReferences.isEmpty()) {
+                result.put("linkedReferences", linkedReferences);
+            }
             ComposerSubmission succeeded = state(current, "succeeded", current.reservedCredits(), 100,
-                    drafts.writeJson(Map.of("markdown", markdown)), null, null);
+                    drafts.writeJson(result), null, null);
             if (submissions.updateClaimedTerminal(succeeded, running.attemptCount()) != 1) {
                 return payloads.submission(submissions.findById(current.submissionId(), current.userId()).orElse(current));
             }
             credits.settle(current.userId(), current.reservedCredits(), "composer_settle", current.submissionId());
             return payloads.submission(succeeded);
         });
+    }
+
+    private ComposerSubmissionResponseDTO completeSuccess(ComposerSubmission running, String markdown) {
+        return completeSuccess(running, markdown, List.of());
     }
 
     private ComposerSubmissionResponseDTO completeFailure(ComposerSubmission running, String code, String message) {

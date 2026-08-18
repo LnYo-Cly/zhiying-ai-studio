@@ -1,6 +1,6 @@
 "use client";
 
-import type { RefObject } from "react";
+import { useState, type RefObject } from "react";
 
 import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import {
@@ -92,6 +92,8 @@ export function CanvasStage({
   onPromptCommit,
   onSwitchModel,
   onRemoveComposerReference,
+  onAddComposerReference,
+  assetLibrary,
   onComposerSubmission,
   onCloseMenu,
   onPickMenu,
@@ -166,6 +168,8 @@ export function CanvasStage({
   onPromptCommit: (nodeId: WorkflowNodeId, prompt: string) => void;
   onSwitchModel: (modelId: string) => void | Promise<void>;
   onRemoveComposerReference: (edgeId: string) => void;
+  onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
+  assetLibrary?: import("@/lib/zhiying/asset-model").AssetLibrary | null;
   onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
   onCloseMenu: () => void;
   onPickMenu: (kind: Parameters<typeof WorkflowNodeMenu>[0]["onPick"] extends (kind: infer K) => void ? K : never) => void;
@@ -174,16 +178,32 @@ export function CanvasStage({
   onPickQuickConnect: (kind: QuickConnectOption["kind"]) => void;
   isLegalConnectionTarget: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => boolean;
 }) {
+  const [referencePickActive, setReferencePickActive] = useState(false);
+  const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
   return (
     <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
         {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 border border-[var(--brand)]/70 bg-[var(--brand)]/10" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
+        {referencePickActive ? (
+          <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center" data-reference-pick-banner>
+            <div className="pointer-events-auto rounded-full border border-sky-400/40 bg-[#101214]/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
+              从画布选择参考
+              <button type="button" className="ml-3 text-sky-300 underline-offset-2 hover:underline" onClick={() => setReferencePickActive(false)}>返回节点</button>
+            </div>
+          </div>
+        ) : null}
       <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} fill="#474747" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
       <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
         <GroupLayer groups={groups} nodesById={nodeMap} />
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
-        {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={() => onSelectNode(node.id)} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
-        {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
+        {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={() => {
+          if (referencePickActive && composerTargetId && node.id !== composerTargetId) {
+            onAddComposerReference?.(node.id, composerTargetId);
+            return;
+          }
+          onSelectNode(node.id);
+        }} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
+        {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
         <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} />
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} /> : null}
         {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
@@ -199,6 +219,13 @@ function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, Wo
   return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-sky-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="rgba(56,189,248,0.95)" /></svg>;
 }
 
-function ComposerAnchor({ node, projectId, references, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onPromptCommit, onSwitchModel, onRemoveReference, onSubmissionChange }: { node: WorkflowNode; projectId?: string; references: ComposerReferenceCard[]; canvasZoom: number; models: ModelCatalogItem[]; currentModel: string; onClose: () => void; onOpenTextEditor: () => void; onExpandTextEditor: () => void; onPromptCommit: (prompt: string) => void; onSwitchModel: (modelId: string) => void | Promise<void>; onRemoveReference: (edgeId: string) => void; onSubmissionChange: (submission: ComposerSubmission, prompt: string) => void }) {
-  return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} projectId={projectId} references={references} onRemoveReference={onRemoveReference} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onPromptCommit={onPromptCommit} onSwitchModel={onSwitchModel} onSubmissionChange={onSubmissionChange} /></div>;
+function ComposerAnchor({ node, projectId, references, pickableNodes, assetLibrary, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onPromptCommit, onSwitchModel, onRemoveReference, onAddReferenceFromNode, onReferencePickModeChange, onSubmissionChange }: {
+  node: WorkflowNode; projectId?: string; references: ComposerReferenceCard[]; pickableNodes: WorkflowNode[];
+  assetLibrary?: import("@/lib/zhiying/asset-model").AssetLibrary | null; canvasZoom: number; models: ModelCatalogItem[]; currentModel: string;
+  onClose: () => void; onOpenTextEditor: () => void; onExpandTextEditor: () => void; onPromptCommit: (prompt: string) => void;
+  onSwitchModel: (modelId: string) => void | Promise<void>; onRemoveReference: (edgeId: string) => void;
+  onAddReferenceFromNode: (sourceNodeId: WorkflowNodeId) => void; onReferencePickModeChange: (active: boolean) => void;
+  onSubmissionChange: (submission: ComposerSubmission, prompt: string) => void;
+}) {
+  return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} projectId={projectId} references={references} pickableNodes={pickableNodes} assetLibrary={assetLibrary} onRemoveReference={onRemoveReference} onAddReferenceFromNode={onAddReferenceFromNode} onReferencePickModeChange={onReferencePickModeChange} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onPromptCommit={onPromptCommit} onSwitchModel={onSwitchModel} onSubmissionChange={onSubmissionChange} /></div>;
 }

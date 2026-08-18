@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
+  connectWorkflowNodes,
   createTextNodeContent,
   getRichTextDocument,
   getTextContentPlainText,
@@ -138,6 +139,17 @@ export function useCanvasNodeActions({
     setBanner("已移除当前引用，源节点保持不变。");
   }, [pushCanvasSnapshot, setBanner, setWorkflow, workflow.edges]);
 
+  const addComposerReference = useCallback((sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => {
+    if (sourceNodeId === targetNodeId) return;
+    if (!getNode(workflow, sourceNodeId) || !getNode(workflow, targetNodeId)) return;
+    pushCanvasSnapshot();
+    setWorkflow((current) => {
+      const result = connectWorkflowNodes(current, sourceNodeId, targetNodeId, "reference");
+      return result.workflow;
+    });
+    setBanner("已添加参考引用。");
+  }, [getNode, pushCanvasSnapshot, setBanner, setWorkflow, workflow]);
+
   const createComposerOutput = useCallback((sourceNodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) => {
     const sourceNode = getNode(workflow, sourceNodeId);
     if (!sourceNode) return;
@@ -205,5 +217,5 @@ export function useCanvasNodeActions({
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
 
-  return { handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, createComposerOutput, handleTryAction, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
+  return { handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, createComposerOutput, handleTryAction, beginInlineTextEdit, endInlineTextEdit, expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText };
 }

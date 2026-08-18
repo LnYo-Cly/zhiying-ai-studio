@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.api.composer.dto;
 
+import java.util.List;
 import java.util.Map;
 
 public record ComposerSubmissionResponseDTO(
@@ -15,9 +16,13 @@ public record ComposerSubmissionResponseDTO(
     public record Result(
             String markdown,
             Map<String, Object> richText,
-            java.util.List<String> assetIds,
-            String outputNodeId
+            List<String> assetIds,
+            String outputNodeId,
+            List<Map<String, Object>> linkedReferences
     ) {
+        public Result(String markdown, Map<String, Object> richText, List<String> assetIds, String outputNodeId) {
+            this(markdown, richText, assetIds, outputNodeId, null);
+        }
     }
 
     public record Error(String code, String message) {

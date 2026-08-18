@@ -47,7 +47,7 @@ export function CanvasWorkspaceView(props: Props) {
     handlePortPointerDown, startNodeDrag, startNodeResize, handleTryAction, handleTitleRename,
     handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId,
-    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference,
+    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
     insertNode, duplicateNode, setQuickConnect, setConnectionDraft,
     setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap,
@@ -63,10 +63,7 @@ export function CanvasWorkspaceView(props: Props) {
     closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
-  const { multiSelectProps } = useSelectionMediaActions({
-    projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner,
-    arrangeSelectedNodes, duplicateNode, groupSelectedNodes, sendSelectionToChat,
-  });
+  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, groupSelectedNodes, sendSelectionToChat });
   return (
     <main className="relative h-screen overflow-hidden bg-[#101112] text-ink-bright">
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
@@ -170,6 +167,8 @@ export function CanvasWorkspaceView(props: Props) {
                  onPromptCommit={handleComposerPromptCommit}
                  onSwitchModel={handleSwitchModel}
                  onRemoveComposerReference={removeComposerReference}
+                 onAddComposerReference={addComposerReference}
+                 assetLibrary={assetLibrary}
                  onComposerSubmission={applyComposerSubmission}
                  onCloseMenu={() => setMenuOpen(false)}
                  onPickMenu={insertNode}
