@@ -2,6 +2,7 @@
 
 import { Heart, LoaderCircle, Search, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   favoriteCreativeCatalogItem,
   kindLabel,
@@ -21,7 +22,8 @@ const TABS: Record<CreativeCatalogKind, Array<[Tab, string]>> = {
 };
 
 /**
- * 风格/特效/运镜广场 — LibTV §11.22 / 截图 19：居中模态、遮罩、4 列方卡、名在图下。
+ * 风格/特效/运镜广场 — 必须 portal 到 document.body。
+ * 若挂在 Composer/画布 transform 层内，fixed 会变成「画布浮框」而非 viewport 模态。
  */
 export function CreativeCatalogModal({
   open,
@@ -40,6 +42,9 @@ export function CreativeCatalogModal({
   const [items, setItems] = useState<CreativeCatalogItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => { setMounted(true); }, []);
 
   const load = useCallback(async () => {
     if (!open) return;
@@ -68,12 +73,25 @@ export function CreativeCatalogModal({
   }, [kind, open, q, tab, tag]);
 
   useEffect(() => { void load(); }, [load]);
+
   useEffect(() => {
     if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      document.body.style.overflow = prev;
+    };
   }, [onClose, open]);
+
   useEffect(() => {
     if (open) { setTab("square"); setQ(""); setTag(null); }
   }, [kind, open]);
@@ -84,7 +102,7 @@ export function CreativeCatalogModal({
     return [...set].slice(0, 12);
   }, [items]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
   async function toggleFavorite(item: CreativeCatalogItem) {
     try {
@@ -99,19 +117,20 @@ export function CreativeCatalogModal({
   const tabDefs = TABS[kind] ?? TABS.style_preset;
   const searchPh = kind === "camera_move" ? "搜索运镜名称" : kind === "effect" ? "搜索特效名称" : "搜索名称/作者";
 
-  return (
+  const ui = (
     <div
-      className="fixed inset-0 z-[602] flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-[800] flex items-center justify-center bg-black/70 p-4 sm:p-6"
       role="presentation"
       data-creative-catalog-modal
       onClick={onClose}
       onPointerDown={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-label={`${kindLabel(kind)}广场`}
-        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_24px_80px_rgba(0,0,0,.5)]"
+        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_32px_100px_rgba(0,0,0,.65)]"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
@@ -161,7 +180,6 @@ export function CreativeCatalogModal({
           {loading ? <div className="grid h-48 place-items-center text-[#919191]"><LoaderCircle className="size-5 animate-spin" /></div> : null}
           {error ? <p className="mb-3 text-[12px] text-[#fca5a5]">{error}</p> : null}
           {!loading && !items.length ? <p className="grid h-48 place-items-center text-[13px] text-[#777c85]">暂无内容</p> : null}
-          {/* LibTV 截图 19：方卡网格；名称叠在卡片底部，不重复到卡外 */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-3">
             {items.map((item) => {
               const hasImage = Boolean(item.previewUri && !item.previewUri.startsWith("#"));
@@ -177,7 +195,6 @@ export function CreativeCatalogModal({
                     {hasImage ? (
                       <img src={item.previewUri!} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
                     ) : null}
-                    {/* 底部渐隐 + 单行名称（与 LibTV 一致，仅此一处） */}
                     <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-2.5 pb-2.5 pt-8">
                       <div className="truncate text-center text-[13px] font-medium text-white drop-shadow">{item.name}</div>
                     </div>
@@ -201,4 +218,6 @@ export function CreativeCatalogModal({
       </div>
     </div>
   );
+
+  return createPortal(ui, document.body);
 }
