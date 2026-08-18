@@ -161,34 +161,41 @@ export function CreativeCatalogModal({
           {loading ? <div className="grid h-48 place-items-center text-[#919191]"><LoaderCircle className="size-5 animate-spin" /></div> : null}
           {error ? <p className="mb-3 text-[12px] text-[#fca5a5]">{error}</p> : null}
           {!loading && !items.length ? <p className="grid h-48 place-items-center text-[13px] text-[#777c85]">暂无内容</p> : null}
-          {/* LibTV：4 列方卡，名在图下居中 */}
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 lg:gap-4">
-            {items.map((item) => (
-              <article key={item.id} className="group relative">
-                <button type="button" className="block w-full text-left" onClick={() => onSelect(item)}>
-                  <div
-                    className="relative aspect-square w-full overflow-hidden rounded-[12px] border border-[#363636] bg-[#1c1c1c] transition group-hover:border-[#525252]"
-                    style={item.previewUri?.startsWith("#") ? { background: `linear-gradient(145deg, ${item.previewUri}, #151515)` } : undefined}
+          {/* LibTV 截图 19：方卡网格；名称叠在卡片底部，不重复到卡外 */}
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-3">
+            {items.map((item) => {
+              const hasImage = Boolean(item.previewUri && !item.previewUri.startsWith("#"));
+              const tone = item.previewUri?.startsWith("#") ? item.previewUri : "#2a2a2a";
+              return (
+                <article key={item.id} className="group relative">
+                  <button
+                    type="button"
+                    className="relative block aspect-square w-full overflow-hidden rounded-[12px] border border-[#363636] bg-[#2a2a2a] text-left transition hover:border-[#525252] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    style={hasImage ? undefined : { background: `linear-gradient(160deg, ${tone} 0%, #1a1a1a 100%)` }}
+                    onClick={() => onSelect(item)}
                   >
-                    {item.previewUri && !item.previewUri.startsWith("#") ? (
-                      <img src={item.previewUri} alt="" className="size-full object-cover" draggable={false} />
-                    ) : (
-                      <div className="absolute inset-0 grid place-items-center px-2 text-center text-[12px] font-medium text-white/55">{item.name}</div>
-                    )}
-                    {item.commercial ? <span className="absolute left-2 top-2 rounded bg-black/55 px-1.5 py-0.5 text-[10px] text-white/90">商用</span> : null}
-                  </div>
-                  <div className="mt-2 truncate text-center text-[13px] text-[#d4d4d4]">{item.name}</div>
-                </button>
-                <button
-                  type="button"
-                  className="absolute right-1.5 top-1.5 grid size-7 place-items-center rounded-full bg-black/45 text-[#c0c0c0] opacity-0 transition hover:bg-black/65 hover:text-white group-hover:opacity-100"
-                  aria-label={item.favorited ? "取消收藏" : "收藏"}
-                  onClick={(event) => { event.stopPropagation(); void toggleFavorite(item); }}
-                >
-                  <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-rose-400" : ""}`} />
-                </button>
-              </article>
-            ))}
+                    {hasImage ? (
+                      <img src={item.previewUri!} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
+                    ) : null}
+                    {/* 底部渐隐 + 单行名称（与 LibTV 一致，仅此一处） */}
+                    <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/35 to-transparent px-2.5 pb-2.5 pt-8">
+                      <div className="truncate text-center text-[13px] font-medium text-white drop-shadow">{item.name}</div>
+                    </div>
+                    {item.commercial ? (
+                      <span className="absolute left-2 top-2 rounded bg-black/50 px-1.5 py-0.5 text-[10px] leading-none text-white/85">商用</span>
+                    ) : null}
+                  </button>
+                  <button
+                    type="button"
+                    className="absolute right-1.5 top-1.5 z-10 grid size-7 place-items-center rounded-full bg-black/45 text-[#c0c0c0] opacity-0 transition hover:bg-black/65 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
+                    aria-label={item.favorited ? "取消收藏" : "收藏"}
+                    onClick={(event) => { event.stopPropagation(); void toggleFavorite(item); }}
+                  >
+                    <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-rose-400" : ""}`} />
+                  </button>
+                </article>
+              );
+            })}
           </div>
         </div>
       </div>
