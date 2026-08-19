@@ -44,6 +44,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     private final CreditCaseImpl credits;
     private final SubscriptionCaseImpl subscriptions;
     private final TextGenerationPort textProvider;
+    private final ComposerMediaGenerator media;
     private final ComposerDraftMapper drafts;
     private final ComposerModelPolicy models;
     private final ComposerPayloadMapper payloads;
@@ -61,6 +62,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             SubscriptionCaseImpl subscriptions,
             ModelCatalogRepository modelCatalog,
             @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
+            ComposerMediaGenerator media,
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
             @Value("${zhiying.composer.quote-ttl-seconds:300}") long quoteTtlSeconds,
@@ -73,6 +75,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         this.credits = credits;
         this.subscriptions = subscriptions;
         this.textProvider = textProvider;
+        this.media = media;
         this.drafts = new ComposerDraftMapper(objectMapper);
         this.models = new ComposerModelPolicy(modelCatalog, textProvider, objectMapper);
         this.payloads = new ComposerPayloadMapper(objectMapper);
@@ -81,6 +84,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         this.asyncEnabled = asyncEnabled;
     }
 
+    /** Test-facing overload: no external transaction manager. */
     public ComposerGenerationCaseImpl(
             CurrentUserPort currentUser,
             ProjectRepository projects,
@@ -89,29 +93,14 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             CreditCaseImpl credits,
             SubscriptionCaseImpl subscriptions,
             ModelCatalogRepository modelCatalog,
-            @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
-            ObjectMapper objectMapper,
-            long quoteTtlSeconds
-    ) {
-        this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
-                textProvider, objectMapper, null, quoteTtlSeconds, false);
-    }
-
-    public ComposerGenerationCaseImpl(
-            CurrentUserPort currentUser,
-            ProjectRepository projects,
-            ComposerQuoteRepository quotes,
-            ComposerSubmissionRepository submissions,
-            CreditCaseImpl credits,
-            SubscriptionCaseImpl subscriptions,
-            ModelCatalogRepository modelCatalog,
-            @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
+            TextGenerationPort textProvider,
+            ComposerMediaGenerator media,
             ObjectMapper objectMapper,
             long quoteTtlSeconds,
             boolean asyncEnabled
     ) {
         this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
-                textProvider, objectMapper, null, quoteTtlSeconds, asyncEnabled);
+                textProvider, media, objectMapper, null, quoteTtlSeconds, asyncEnabled);
     }
 
     @Override
@@ -144,7 +133,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         int balance = credits.balance(userId);
         if (balance < model.creditCost()) throw insufficient(model.creditCost(), balance);
         List<String> warnings = new ArrayList<>();
-        if (!"text".equals(draft.modality())) warnings.add("media_submission_not_supported");
+        if (!supportsModality(draft.modality())) warnings.add("media_submission_not_supported");
         if (ComposerReferenceSupport.autoValidate(draft)) warnings.add("assets_validated");
         if (!linked.isEmpty()) warnings.add("autolinked:" + linked.size());
 
@@ -202,9 +191,9 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                 || !quote.clientRequestId().equals(draft.clientRequestId())) {
             throw mismatch("报价与当前草稿不匹配。" );
         }
-        if (!"text".equals(draft.modality())) {
+        if (!supportsModality(draft.modality())) {
             throw new ComposerProblem(HttpStatus.UNPROCESSABLE_ENTITY, "model_unavailable",
-                    "当前媒体 Composer 尚未接入安全的统一提交边界。", false);
+                    "该模态的 Composer 生成尚未接入：" + draft.modality(), false);
         }
 
         ComposerSubmission queued = new ComposerSubmission(
@@ -322,6 +311,9 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                 ? current
                 : state(current, "running", quote.estimatedCredits(), 10, null, null, null);
         if (!"running".equals(current.status())) persist(running);
+        if (!"text".equals(draft.modality())) {
+            return processMediaSubmission(running, draft, model);
+        }
         TextGenerationPort.ChatResult generated;
         try {
             generated = textProvider.chat(
@@ -355,19 +347,43 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         return completeSuccess(running, markdown, linked);
     }
 
+    /** Modalities the unified Composer boundary can actually run today. */
+    private boolean supportsModality(String modality) {
+        if ("text".equals(modality)) return true;
+        return media != null && media.supports(modality);
+    }
+
+    private ComposerSubmissionResponseDTO processMediaSubmission(
+            ComposerSubmission running,
+            ComposerDraft draft,
+            ComposerModelPolicy.ResolvedModel model
+    ) {
+        ComposerMediaGenerator.Outcome outcome =
+                media.generate(running, draft, model.id(), drafts.meaningfulText(draft));
+        if (outcome.failed()) {
+            return completeFailure(running, outcome.failureCode(), outcome.failureMessage());
+        }
+        return completeSuccess(running, Map.of("assetIds", outcome.assetIds()));
+    }
+
     private ComposerSubmissionResponseDTO completeSuccess(
             ComposerSubmission running,
             String markdown,
             List<Map<String, Object>> linkedReferences
     ) {
+        Map<String, Object> result = new java.util.LinkedHashMap<>();
+        result.put("markdown", markdown);
+        if (linkedReferences != null && !linkedReferences.isEmpty()) {
+            result.put("linkedReferences", linkedReferences);
+        }
+        return completeSuccess(running, result);
+    }
+
+    /** Single terminal-success writer: persist the result payload, then settle credits. */
+    private ComposerSubmissionResponseDTO completeSuccess(ComposerSubmission running, Map<String, Object> result) {
         return inTerminalTransaction(() -> {
             ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);
             if (isTerminal(current.status())) return payloads.submission(current);
-            Map<String, Object> result = new java.util.LinkedHashMap<>();
-            result.put("markdown", markdown);
-            if (linkedReferences != null && !linkedReferences.isEmpty()) {
-                result.put("linkedReferences", linkedReferences);
-            }
             ComposerSubmission succeeded = state(current, "succeeded", current.reservedCredits(), 100,
                     drafts.writeJson(result), null, null);
             if (submissions.updateClaimedTerminal(succeeded, running.attemptCount()) != 1) {
