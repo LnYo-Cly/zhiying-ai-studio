@@ -13,6 +13,7 @@ import io.github.lnyocly.zhiying.domain.generation.model.GenerationError;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import org.springframework.http.HttpStatus;
@@ -31,23 +32,31 @@ import java.util.UUID;
 public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
     private static final String REQUEST_SCHEMA = "generation-request.v1";
-    private static final Set<String> SUPPORTED_MODELS = Set.of("seedance", "kling");
+    /**
+     * Adapter aliases kept for the pre-catalog scaffold. Anything else must exist as an
+     * enabled {@code video} model in {@code ai_model_catalog}, so adding an upstream is a
+     * data change instead of an edit here.
+     */
+    private static final Set<String> LEGACY_ADAPTER_MODELS = Set.of("seedance", "kling");
 
     private final GenerationTaskRepository repository;
     private final ObjectMapper objectMapper;
     private final FeatureFlagCaseImpl featureFlags;
     private final AuditLogCaseImpl audit;
+    private final ModelCatalogRepository modelCatalog;
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
             ObjectMapper objectMapper,
             FeatureFlagCaseImpl featureFlags,
-            AuditLogCaseImpl audit
+            AuditLogCaseImpl audit,
+            ModelCatalogRepository modelCatalog
     ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.featureFlags = featureFlags;
         this.audit = audit;
+        this.modelCatalog = modelCatalog;
     }
 
     // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
@@ -95,8 +104,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
 
     /**
-     * Agent tool entry: build a minimal valid M1 package from a free-form prompt.
-     * Maps catalog ids (seedance-2.0) onto adapter models (seedance/kling).
+     * Agent tool entry: build a minimal valid package from a free-form prompt.
+     * Catalog model ids pass through verbatim so routing can pick the right upstream.
      *
      * <p>{@code intentKey} must be stable for one logical intent so replaying the same
      * agent turn reuses the existing task instead of queueing a duplicate.
@@ -146,13 +155,25 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         return create(request, idem);
     }
 
-    private static String mapAgentModel(String modelId) {
-        if (modelId == null) return "seedance";
-        String id = modelId.toLowerCase();
+    /**
+     * Keep a catalog model id verbatim so {@code ai_model_route} can resolve its upstream;
+     * only unknown ids fall back to the legacy scaffold adapter.
+     */
+    private String mapAgentModel(String modelId) {
+        if (modelId == null || modelId.isBlank()) return "seedance";
+        if (isSupportedVideoModel(modelId)) return modelId;
+        String id = modelId.toLowerCase(java.util.Locale.ROOT);
         if (id.contains("kling")) return "kling";
-        if (id.contains("seedance")) return "seedance";
-        // default video path for M1 scaffold
         return "seedance";
+    }
+
+    /** Legacy adapter alias, or an enabled {@code video} model in the catalog. */
+    private boolean isSupportedVideoModel(String model) {
+        if (model == null || model.isBlank()) return false;
+        if (LEGACY_ADAPTER_MODELS.contains(model)) return true;
+        if (modelCatalog == null) return false;
+        return modelCatalog.listEnabled("video").stream()
+                .anyMatch(row -> model.equals(String.valueOf(row.get("id"))));
     }
 
     public GenerationTaskResponseDTO get(String taskId) {
@@ -181,8 +202,9 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         if (!REQUEST_SCHEMA.equals(request.schemaVersion())) {
             throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "不支持的 generation request schema", false);
         }
-        if (!SUPPORTED_MODELS.contains(request.model())) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference", "M1 只支持 seedance 或 kling", false);
+        if (!isSupportedVideoModel(request.model())) {
+            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference",
+                    "未知视频模型：" + request.model() + "（需在模型目录中启用 video 模型）", false);
         }
         JsonNode referencePackage = request.referencePackage();
         if (!referencePackage.isObject()) {
