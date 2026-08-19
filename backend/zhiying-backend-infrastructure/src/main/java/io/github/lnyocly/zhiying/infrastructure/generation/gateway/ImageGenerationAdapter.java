@@ -74,7 +74,8 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     @Override
-    public List<String> generate(String model, String prompt, String size, int n) throws Exception {
+    public List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int n)
+            throws Exception {
         Credentials credentials = resolveGenerate(model);
         if (credentials == null) {
             throw new IllegalStateException("image generation provider is not configured");
@@ -88,15 +89,16 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                 .build();
         ImageGenerationResponse response =
                 imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
-        List<String> results = new ArrayList<>();
+        List<StorageService.StoredFile> results = new ArrayList<>();
         for (String url : extractImageUrls(response, credentials.baseUrl())) {
-            results.add(persistImage(url));
+            results.add(persistImage(projectId, url));
         }
         return results;
     }
 
     @Override
-    public String edit(String model, String prompt, String sourceImage, String size) throws Exception {
+    public StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
+            throws Exception {
         Credentials credentials = resolveEdit(model);
         if (credentials == null) {
             throw new IllegalStateException("image edit provider is not configured");
@@ -112,7 +114,7 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         ImageGenerationResponse response =
                 imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
         List<String> urls = extractImageUrls(response, credentials.baseUrl());
-        return persistImage(urls.get(0));
+        return persistImage(projectId, urls.get(0));
     }
 
     /**
@@ -177,34 +179,30 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     /**
-     * Persist a provider-returned image URL or data URI to permanent storage.
-     * Falls back to the original value if storage fails so generation is never blocked.
+     * Persist a provider-returned image URL or data URI under the owning project.
+     *
+     * <p>Storage failures propagate: a result we cannot store cannot be registered as an
+     * asset, and returning the volatile provider URL would only defer the breakage to the
+     * moment the gateway link expires.
      */
-    private String persistImage(String url) {
-        try {
-            if (url.startsWith("data:")) {
-                int comma = url.indexOf(',');
-                if (comma > 0) {
-                    String header = url.substring(0, comma);
-                    String b64 = url.substring(comma + 1);
-                    String contentType = "image/png";
-                    int semi = header.indexOf(';');
-                    int slash = header.indexOf('/');
-                    if (slash > 0 && semi > slash) {
-                        contentType = "image/" + header.substring(slash + 1, semi);
-                    }
-                    StorageService.StoredFile stored =
-                            storageService.storeFromBase64("generated", "image", b64, contentType);
-                    return stored.storageUri();
-                }
-            } else {
-                StorageService.StoredFile stored = storageService.storeFromUrl("generated", "image", url);
-                return stored.storageUri();
+    private StorageService.StoredFile persistImage(String projectId, String url) throws Exception {
+        String owner = projectId == null || projectId.isBlank() ? "generated" : projectId;
+        if (url.startsWith("data:")) {
+            int comma = url.indexOf(',');
+            if (comma <= 0) {
+                throw new IllegalStateException("image provider returned a malformed data uri");
             }
-        } catch (Exception e) {
-            log.warn("image storage failed, returning original url: {}", e.toString());
+            String header = url.substring(0, comma);
+            String b64 = url.substring(comma + 1);
+            String contentType = "image/png";
+            int semi = header.indexOf(';');
+            int slash = header.indexOf('/');
+            if (slash > 0 && semi > slash) {
+                contentType = "image/" + header.substring(slash + 1, semi);
+            }
+            return storageService.storeFromBase64(owner, "image", b64, contentType);
         }
-        return url;
+        return storageService.storeFromUrl(owner, "image", url);
     }
 
     private Credentials resolveGenerate(String model) {

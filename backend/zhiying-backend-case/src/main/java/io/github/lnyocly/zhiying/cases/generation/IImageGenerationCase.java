@@ -1,5 +1,7 @@
 package io.github.lnyocly.zhiying.cases.generation;
 
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+
 import java.util.List;
 
 public interface IImageGenerationCase {
@@ -7,7 +9,9 @@ public interface IImageGenerationCase {
 
     boolean isEditConfigured();
 
-    List<String> generate(String model, String prompt, String size, int count) throws Exception;
+    List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int count)
+            throws Exception;
 
-    String edit(String model, String prompt, String sourceImage, String size) throws Exception;
+    StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
+            throws Exception;
 }

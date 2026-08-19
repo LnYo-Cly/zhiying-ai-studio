@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.generation;
 
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -21,11 +22,13 @@ public class ImageGenerationCaseImpl implements IImageGenerationCase {
         return port.isEditConfigured();
     }
 
-    public List<String> generate(String model, String prompt, String size, int count) throws Exception {
-        return port.generate(model, prompt, size, count);
+    public List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int count)
+            throws Exception {
+        return port.generate(projectId, model, prompt, size, count);
     }
 
-    public String edit(String model, String prompt, String sourceImage, String size) throws Exception {
-        return port.edit(model, prompt, sourceImage, size);
+    public StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
+            throws Exception {
+        return port.edit(projectId, model, prompt, sourceImage, size);
     }
 }
