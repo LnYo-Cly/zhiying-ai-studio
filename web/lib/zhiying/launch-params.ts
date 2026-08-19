@@ -11,6 +11,8 @@ export type LaunchDuration = "auto" | "5" | "10";
 
 export type CanvasLaunchInput = {
   prompt?: string | null;
+  /** 官方示例流程 id（如 image-assets:character-portrait）；有值时画布铺对应模板而非通用视频初稿。 */
+  flow?: string | null;
   model?: string | null;
   ratio?: string | null;
   duration?: string | null;
@@ -21,6 +23,7 @@ export type CanvasLaunchInput = {
 
 export type CanvasLaunchParams = {
   prompt: string;
+  flow: string | null;
   model: LaunchModel;
   ratio: LaunchRatio;
   duration: LaunchDuration;
@@ -41,8 +44,10 @@ const LAUNCH_DURATIONS = new Set<string>(["auto", "5", "10"]);
 
 export function parseCanvasLaunchParams(input: CanvasLaunchInput = {}): CanvasLaunchParams {
   const prompt = String(input.prompt ?? "").trim();
+  const flow = String(input.flow ?? "").trim();
   return {
     prompt,
+    flow: flow || null,
     model: normalizeLaunchModel(input.model),
     ratio: normalizeLaunchRatio(input.ratio),
     duration: normalizeLaunchDuration(input.duration),

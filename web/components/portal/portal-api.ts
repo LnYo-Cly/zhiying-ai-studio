@@ -55,7 +55,19 @@ const allowedExternalOrigins = new Set(
 export function isSafePortalAction(action: PortalAction) {
   if (!action || typeof action.ref !== "string" || !action.ref.trim()) return false;
   if (action.type === "skill" || action.type === "project") return publicIdPattern.test(action.ref);
-  if (action.type === "route") return ["/", "/canvas", "/login"].includes(action.ref);
+  if (action.type === "route") {
+    if (["/", "/canvas", "/login"].includes(action.ref)) return true;
+    // 官方示例流程：仅放行本站 /canvas?flow=image-assets:<preset> 形态。
+    try {
+      const url = new URL(action.ref, "https://portal.local");
+      if (url.pathname !== "/canvas") return false;
+      const flow = url.searchParams.get("flow");
+      if (!flow || !/^image-assets:[a-z0-9-]+$/i.test(flow)) return false;
+      return url.searchParams.size === 1;
+    } catch {
+      return false;
+    }
+  }
   if (action.type !== "external") return false;
   try {
     const url = new URL(action.ref);
