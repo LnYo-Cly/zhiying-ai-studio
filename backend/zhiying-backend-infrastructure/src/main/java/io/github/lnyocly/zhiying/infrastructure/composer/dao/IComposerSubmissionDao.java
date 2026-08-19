@@ -119,12 +119,12 @@ public interface IComposerSubmissionDao {
 
     @Update("""
             update composer_submission
-               set status = #{status}, task_id = #{taskId}, reserved_credits = #{reservedCredits},
-                   progress = #{progress}, attempt_count = #{attemptCount}, result_json = cast(#{resultJson} as jsonb),
-                   error_code = #{errorCode}, error_message = #{errorMessage}, lease_owner = null,
-                   lease_until = null, next_attempt_at = #{updatedAt}, updated_at = #{updatedAt}
-             where submission_id = #{submissionId} and user_id = #{userId}
+               set status = #{submission.status}, task_id = #{submission.taskId}, reserved_credits = #{submission.reservedCredits},
+                   progress = #{submission.progress}, attempt_count = #{submission.attemptCount}, result_json = cast(#{submission.resultJson} as jsonb),
+                   error_code = #{submission.errorCode}, error_message = #{submission.errorMessage}, lease_owner = null,
+                   lease_until = null, next_attempt_at = #{submission.updatedAt}, updated_at = #{submission.updatedAt}
+             where submission_id = #{submission.submissionId} and user_id = #{submission.userId}
                and status = 'running' and attempt_count = #{expectedAttemptCount}
             """)
-    int updateClaimedTerminal(ComposerSubmissionPO submission, @Param("expectedAttemptCount") int expectedAttemptCount);
+    int updateClaimedTerminal(@Param("submission") ComposerSubmissionPO submission, @Param("expectedAttemptCount") int expectedAttemptCount);
 }

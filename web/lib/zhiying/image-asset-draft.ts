@@ -114,7 +114,7 @@ export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: st
 }
 
 function imageNode(seed: string, key: string, position: { x: number; y: number }, title: string, prompt: string): WorkflowNode {
-  return createNodeFromTemplate(
+  const node = createNodeFromTemplate(
     "image",
     position,
     {
@@ -126,6 +126,8 @@ function imageNode(seed: string, key: string, position: { x: number; y: number }
     },
     createStableWorkflowId("node", seed, key),
   );
+  // Composer 预填读 content.prompt（getComposerPrompt）；不写则模板节点打开是空的。
+  return { ...node, content: { kind: "image", prompt } };
 }
 
 function edge(seed: string, source: WorkflowNodeId, target: WorkflowNodeId, label: string, note: string) {
