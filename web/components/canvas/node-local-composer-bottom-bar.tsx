@@ -13,7 +13,7 @@ export function ComposerBottomBar({
   showModel, setShowModel, showSettings, setShowSettings, showGenType, setShowGenType,
   imageSettings, setImageSettings, videoSettings, setVideoSettings, genType, setGenType,
   settingsLabel, onSend, onTranslate, quote, submission, estimatedCredits, canSubmit, generationTypes,
-  advanced, onAdvancedChange,
+  advanced, onAdvancedChange, modelIgnoresSize = false,
 }: {
   isText: boolean; isImage: boolean; isVideo: boolean; isAudio: boolean; prompt: string;
   models: ModelCatalogItem[]; currentModel: string; onSwitchModel: (modelId: string) => void;
@@ -24,6 +24,8 @@ export function ComposerBottomBar({
   videoSettings: VideoSettings; setVideoSettings: (settings: VideoSettings) => void;
   genType: VideoGenerationType; setGenType: (value: VideoGenerationType) => void;
   settingsLabel: string | null; onSend: () => void; onTranslate?: () => void;
+  /** 当前模型忽略分辨率/比例（目录 metadata.ignoresAspectRatio）。 */
+  modelIgnoresSize?: boolean;
   quote: ComposerQuoteState; submission: ComposerSubmissionState; estimatedCredits: number | null; canSubmit: boolean;
   generationTypes: typeof GEN_TYPES;
   advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
@@ -48,7 +50,7 @@ export function ComposerBottomBar({
       </div> : null}
       {settingsLabel ? <div className="relative shrink-0">
         <ComposerSelectorButton onClick={() => setShowSettings(!showSettings)} aria-label="打开生成设置"><SlidersHorizontal className="size-3.5 shrink-0" /><span className="max-w-[110px] truncate">{settingsLabel}</span>{showSettings ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}</ComposerSelectorButton>
-        {showSettings && isImage ? <ImageSettingsPopup settings={imageSettings} onChange={setImageSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} onClose={() => setShowSettings(false)} /> : null}
+        {showSettings && isImage ? <ImageSettingsPopup settings={imageSettings} onChange={setImageSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} ignoresSize={modelIgnoresSize} onClose={() => setShowSettings(false)} /> : null}
         {showSettings && isVideo ? <VideoSettingsPopup settings={videoSettings} onChange={setVideoSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} onClose={() => setShowSettings(false)} /> : null}
       </div> : null}
       {isAudio ? <span className="shrink-0 text-[10px] tabular-nums text-[#5f646d]">{prompt.length}/50000</span> : null}

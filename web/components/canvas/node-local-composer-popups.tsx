@@ -55,11 +55,13 @@ export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: 
   );
 }
 
-export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedChange, onClose }: {
+export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedChange, ignoresSize = false, onClose }: {
   settings: ImageSettings;
   onChange: (settings: ImageSettings) => void;
   advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
   onAdvancedChange?: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
+  /** 该模型忽略分辨率/比例时禁用对应控件，避免假开关。 */
+  ignoresSize?: boolean;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -72,10 +74,15 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
   }, [onClose]);
   return (
     <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">分辨率</p>
-      <div className="mb-3 flex gap-1.5">{(["1k", "2k", "4k"] as const).map((resolution) => <button key={resolution} type="button" className={optionButtonClass(settings.resolution === resolution)} onClick={() => onChange({ ...settings, resolution })}>{resolution.toUpperCase()}</button>)}</div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">比例</p>
-      <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <button key={ratio} type="button" className={optionButtonClass(settings.ratio === ratio)} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
+      {/* 该模型忽略分辨率/比例（真机实测），因此禁用并说明，不做假开关。 */}
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">
+        分辨率{ignoresSize ? <span className="normal-case tracking-normal text-[#777c85]">当前模型不支持</span> : null}
+      </p>
+      <div className="mb-3 flex gap-1.5">{(["1k", "2k", "4k"] as const).map((resolution) => <button key={resolution} type="button" disabled={ignoresSize} className={`${optionButtonClass(settings.resolution === resolution)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => onChange({ ...settings, resolution })}>{resolution.toUpperCase()}</button>)}</div>
+      <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">
+        比例{ignoresSize ? <span className="normal-case tracking-normal text-[#777c85]">当前模型不支持</span> : null}
+      </p>
+      <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <button key={ratio} type="button" disabled={ignoresSize} className={`${optionButtonClass(settings.ratio === ratio)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#5f646d]">生成数量</p>
       <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
       {advanced && onAdvancedChange ? <AdvancedSettingsBlock advanced={advanced} onChange={onAdvancedChange} /> : null}
