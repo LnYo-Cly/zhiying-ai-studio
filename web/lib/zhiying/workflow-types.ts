@@ -151,6 +151,8 @@ export type TextNodeContent = {
   document?: RichTextDocument;
   status?: string;
   progress?: number;
+  /** Composer submission id for workspace-level polling after Composer unmounts. */
+  submissionId?: string;
 };
 
 // ---- Video generation types ----
@@ -186,6 +188,7 @@ export type NodeContent =
   | {
     kind: "image";
       taskId?: string;
+      submissionId?: string;
       url?: string;
       base64?: string;
       prompt?: string;
@@ -204,6 +207,7 @@ export type NodeContent =
   | {
       kind: "video";
       taskId?: string;
+      submissionId?: string;
       videoUrl?: string;
       thumbnailUrl?: string;
       status?: string;
@@ -228,6 +232,7 @@ export type NodeContent =
       /** Duration in milliseconds */
       durationMs?: number;
       taskId?: string;
+      submissionId?: string;
       status?: string;
       assetIds?: string[];
     }

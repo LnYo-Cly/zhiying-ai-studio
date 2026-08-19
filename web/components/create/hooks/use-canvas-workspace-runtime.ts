@@ -9,6 +9,7 @@ import { useCanvasGestures } from "./use-canvas-gestures";
 import { useCanvasNodeActions } from "./use-canvas-node-actions";
 import { useDirectorDesk } from "./use-director-desk";
 import { useWorkspacePersistence } from "./use-workspace-persistence";
+import { useWorkspaceGenerationPoller } from "./use-workspace-generation-poller";
 import type { CanvasWorkspaceSetup } from "./use-canvas-workspace-setup";
 import { CANVAS_DESKTOP_FIT_ZOOM, DEFAULT_CANVAS_PAN } from "../canvas/canvas-types";
 
@@ -30,6 +31,12 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
+  useWorkspaceGenerationPoller({
+    workflow,
+    setBanner,
+    setComposerNodeId,
+    applyComposerSubmission: nodeActions.applyComposerSubmission,
+  });
 
   const onMarqueeHit = useCallback((hit: string[], additive: boolean, base: string[]): void => {
     const ids = additive ? Array.from(new Set([...base, ...hit])) : hit;
