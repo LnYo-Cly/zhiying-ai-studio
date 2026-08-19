@@ -1,12 +1,12 @@
 # LibTV 画布深度对齐 — Gap 总表（2026-08-18 分析）
 
-> 来源：9 路并行 subagent（inventory×2 + 维度 gap×6 + 合成×1）+ 本机 Chrome 目视实测  
-> 工作流：`wf_db575678-e0b` · 落盘：`docs/research/libtv-canvas-gap-2026-08-18.md`  
+> 来源：9 路并行 subagent（inventory×2 + 维度 gap×6 + 合成×1）+ 本机 Chrome 目视实测
+> 工作流：`wf_db575678-e0b` · 落盘：`docs/research/libtv-canvas-gap-2026-08-18.md`
 > 基线分支观察：`fix/2026-08-18-catalog-modal-portal`（master 已含 PR #16–#19）
 
 ## 0. 一句话诊断
 
-**主路径断 + 骨架成色不够，双重问题。**  
+**主路径断 + 骨架成色不够，双重问题。**
 壳（三栏/Composer 几何/多选包络/跟随 pill/文本生成）已像产品；但 **媒体生成是全假入口**（BE 硬拒 + 唯一 poller 随 Composer 卸载）、**媒体卡仍是 ~176 玩具尺寸**、**签名 URL 5 分钟失效后预览全挂**、大量可点按钮只 toast「即将接入」。在「合格 AI 创作无限画布」标准下，当前更像可演示的工作流壳，而不是可创作的媒体画布。
 
 ### 0.1 本机实测（2026-08-18 · `localhost:3000/canvas`）
@@ -84,73 +84,73 @@
 
 ## 4. 已具备（别再重做）
 
-- **自研无限画布架构**（绝对定位 + SVG 边 + 端口 hit；不用 RF/xyflow）— 勿推倒换库  
-- **三栏 WorkspaceShell**（桌面拖宽持久化、顶栏浮岛、底栏缩放/小地图/undo）  
-- **Composer 壳 DNA**：~660 宽、149.6/192 高、反缩放锚、pill token、expanded/catalog **portal body**、公共 `composer-shell`  
-- **文本生成主链**（quote → submit → poll → 写回；busy 时藏 Composer 的意图在，但 poller 宿主错误——修宿主，别重做协议 UI）  
-- **多选三件套**：包络 / 操作栏 / 打组底板渲染；保存资产、批量下载 **真 API**  
-- **Agent 跟随骨架**：FollowPill、ESC、mention 预填、添加到 Chat  
-- **端口 80/20、合法高亮、拖线、空白 quick-add、边语义色、选中删边**  
-- **文本节点**：350 基准、外置标题反缩放意图、try、resize、内联 TipTap  
-- **参考 ON 画布点选 + 简单 banner + 引用卡序号结构**；autoValidate/AutoLink **后端已honor**  
-- **创作目录 modal** 壳（portal/tabs/fav）— 差数据与选中写 draft，不差第二套 modal  
-- **有意产品差异**：薄荷绿品牌、类型彩色 ring、不自动 Inspector、不做第二套大聊天卡覆盖画布  
-- **持久化**：local 快照 + 远端 revision；媒体上传落节点  
+- **自研无限画布架构**（绝对定位 + SVG 边 + 端口 hit；不用 RF/xyflow）— 勿推倒换库
+- **三栏 WorkspaceShell**（桌面拖宽持久化、顶栏浮岛、底栏缩放/小地图/undo）
+- **Composer 壳 DNA**：~660 宽、149.6/192 高、反缩放锚、pill token、expanded/catalog **portal body**、公共 `composer-shell`
+- **文本生成主链**（quote → submit → poll → 写回；busy 时藏 Composer 的意图在，但 poller 宿主错误——修宿主，别重做协议 UI）
+- **多选三件套**：包络 / 操作栏 / 打组底板渲染；保存资产、批量下载 **真 API**
+- **Agent 跟随骨架**：FollowPill、ESC、mention 预填、添加到 Chat
+- **端口 80/20、合法高亮、拖线、空白 quick-add、边语义色、选中删边**
+- **文本节点**：350 基准、外置标题反缩放意图、try、resize、内联 TipTap
+- **参考 ON 画布点选 + 简单 banner + 引用卡序号结构**；autoValidate/AutoLink **后端已honor**
+- **创作目录 modal** 壳（portal/tabs/fav）— 差数据与选中写 draft，不差第二套 modal
+- **有意产品差异**：薄荷绿品牌、类型彩色 ring、不自动 Inspector、不做第二套大聊天卡覆盖画布
+- **持久化**：local 快照 + 远端 revision；媒体上传落节点
 
 ---
 
 ## 5. 建议的下一冲刺切片（2 周 · 最小成色跃迁）
 
 ### 目标
-两周后：媒体卡「看起来像创作节点」+ 生成「发得出、看得到进度、取消/失败可恢复」+ 不再有最高频说谎控件。  
+两周后：媒体卡「看起来像创作节点」+ 生成「发得出、看得到进度、取消/失败可恢复」+ 不再有最高频说谎控件。
 **不追求**剪辑工具条全真、分镜组合并、全快捷键矩阵。
 
 ### 有序工作项（依赖顺序）
 
-1. **GEN-01 生成宿主上提**  
-   - poller / submission 状态迁出 Composer（workspace/runtime 级）  
-   - generating 不依赖 Composer 挂载  
-   - Cancel/Retry 接线（或诚实隐藏直到 API 就绪）  
-   - 护栏测试：unmount Composer 后 progress 仍更新  
+1. **GEN-01 生成宿主上提**
+   - poller / submission 状态迁出 Composer（workspace/runtime 级）
+   - generating 不依赖 Composer 挂载
+   - Cancel/Retry 接线（或诚实隐藏直到 API 就绪）
+   - 护栏测试：unmount Composer 后 progress 仍更新
 
-2. **MED-01 媒体 URL 耐久** + **CMP-00 Composer ensure-in-view**  
-   - 加载工作区按 `assetId` 批量重签 deliveryUrl；禁持久化 `blob:`  
-   - 打开 Composer 时 auto-pan，保证 660 面板进视口（本机实测仅露 33px）  
+2. **MED-01 媒体 URL 耐久** + **CMP-00 Composer ensure-in-view**
+   - 加载工作区按 `assetId` 批量重签 deliveryUrl；禁持久化 `blob:`
+   - 打开 Composer 时 auto-pan，保证 660 面板进视口（本机实测仅露 33px）
 
-3. **SEL-01 副本 content + 函数式多选 duplicate**（半天级，止血）  
+3. **SEL-01 副本 content + 函数式多选 duplicate**（半天级，止血）
 
-4. **IF-02 标题宽度补偿** + **NC-01/02 媒体 box 状态机**（空 350 → 选中+Composer 622×350 → 内容 AR）+ try token  
-   - 同一 PR 内完成「卡看起来专业」  
+4. **IF-02 标题宽度补偿** + **NC-01/02 媒体 box 状态机**（空 350 → 选中+Composer 622×350 → 内容 AR）+ try token
+   - 同一 PR 内完成「卡看起来专业」
 
-5. **CMP-02 style 锁模真切换** + **CMP-01 资产/角色库点选真引用**（先通 `assetId` 与 characters；名实不符就改文案）  
+5. **CMP-02 style 锁模真切换** + **CMP-01 资产/角色库点选真引用**（先通 `assetId` 与 characters；名实不符就改文案）
 
-6. **GEN-02 媒体 submit 最小真路径**（选 1 模态：图 **或** 视）  
-   - 通：create → poll → **assetIds** → hydrate → 节点升格有内容尺寸  
-   - 未接线模态：**禁用 Send + 明示**，禁止全 UI 假活  
-   - 同步 **CMP-03** 最小 quote/余额/错误展示  
+6. **GEN-02 媒体 submit 最小真路径**（选 1 模态：图 **或** 视）
+   - 通：create → poll → **assetIds** → hydrate → 节点升格有内容尺寸
+   - 未接线模态：**禁用 Send + 明示**，禁止全 UI 假活
+   - 同步 **CMP-03** 最小 quote/余额/错误展示
 
-7. **WC-02 左栏资产完整列表+缩略** 与 **CMP-01** 共用数据面  
+7. **WC-02 左栏资产完整列表+缩略** 与 **CMP-01** 共用数据面
 
-8. **SEL-03 Ctrl 点选** + **IF-08 Esc 分层** + **IF-06 端口 hit 仅 hover/selected** + **IF-12 关键路径测**  
+8. **SEL-03 Ctrl 点选** + **IF-08 Esc 分层** + **IF-06 端口 hit 仅 hover/selected** + **IF-12 关键路径测**
 
 ### 本轮明确不做
-- 媒体顶栏剪辑/高清/去字幕等（**隐藏桩按钮**，记 NC-03 债）  
-- 合并分镜组、完整故事板产品化、shot/smart-clip 深面板  
-- 图片预设库、web-search 开关、原生播放条替换、端口 overshoot  
-- 全量 LibTV 快捷键 / 空画布 4 卡（可进下一切片）  
-- Stage 大拆文件（除非本轮改文件撞 300 行硬顶）  
-- 移动抽屉（WC-01）— 若本周无移动验收可顺延，但 **勿宣称移动可用**  
+- 媒体顶栏剪辑/高清/去字幕等（**隐藏桩按钮**，记 NC-03 债）
+- 合并分镜组、完整故事板产品化、shot/smart-clip 深面板
+- 图片预设库、web-search 开关、原生播放条替换、端口 overshoot
+- 全量 LibTV 快捷键 / 空画布 4 卡（可进下一切片）
+- Stage 大拆文件（除非本轮改文件撞 300 行硬顶）
+- 移动抽屉（WC-01）— 若本周无移动验收可顺延，但 **勿宣称移动可用**
 
 ### 验收（必须浏览器目视 + 真路径，不只单测）
-- [ ] 空图画布：加 image/video → 卡宽≈350；选中出现 Composer 后扩到≈622×350；try 文案接近 LibTV  
-- [ ] 文本：发送 → 关 Composer → pill 进度仍走 → 成功写回 / 失败可重试或可取消  
-- [ ] 媒体（本轮接通的模态）：Send 不 422；进度不冻；结果进节点并改尺寸  
-- [ ] 未接通模态：Send 不可点或明确不可用，无「配完才报错」  
-- [ ] 素材库/角色：点选产生引用卡或边；角色入口名实相符  
-- [ ] 复制有内容节点 → 副本仍有 content；多选复制数量正确  
-- [ ] 缩放 50%–800% 标题不裁切、不严重压邻卡  
-- [ ] Ctrl 点选加减；Esc：先关 Composer，再清多选  
-- [ ] 回归：框选/打组/跟随 pill/文本反缩放 Composer 仍可用（R4 已宣称面）  
+- [ ] 空图画布：加 image/video → 卡宽≈350；选中出现 Composer 后扩到≈622×350；try 文案接近 LibTV
+- [ ] 文本：发送 → 关 Composer → pill 进度仍走 → 成功写回 / 失败可重试或可取消
+- [ ] 媒体（本轮接通的模态）：Send 不 422；进度不冻；结果进节点并改尺寸
+- [ ] 未接通模态：Send 不可点或明确不可用，无「配完才报错」
+- [ ] 素材库/角色：点选产生引用卡或边；角色入口名实相符
+- [ ] 复制有内容节点 → 副本仍有 content；多选复制数量正确
+- [ ] 缩放 50%–800% 标题不裁切、不严重压邻卡
+- [ ] Ctrl 点选加减；Esc：先关 Composer，再清多选
+- [ ] 回归：框选/打组/跟随 pill/文本反缩放 Composer 仍可用（R4 已宣称面）
 
 ---
 
@@ -171,36 +171,36 @@
 
 ## 7. 风险
 
-1. **假 affordance 信任崩盘**  
+1. **假 affordance 信任崩盘**
    媒体 Send、角色库、内容顶栏、取消/重试、工具箱/教程 — 可发现的死按钮比缺失更糟。策略：**通一条藏其余**。
 
-2. **Portal / transform 陷阱**  
+2. **Portal / transform 陷阱**
    Composer/catalog/expand 已 portal 避缩放；标题/组标题/多选栏反缩放易再引入「只 scale 不补宽」。任何新浮动 UI 必须：body portal **或** 统一 anti-zoom + 宽度补偿；z-index 拉一张共享表（follow 305 / chrome / modal 600+）。
 
-3. **Fullstack 空洞**  
+3. **Fullstack 空洞**
    前端媒体 Composer 超前 BE；Kling 等适配器薄弱。只做 UI 扩卡会放大「能点不能生」。GEN-02 必须 BE+FE 同切片；Admin 模型路由/积分与画布 quote UX 同源。
 
-4. **生成状态机宿主错误（GEN-01）**  
+4. **生成状态机宿主错误（GEN-01）**
    继续把 poller 放在可卸载 Composer 内 = 必现冻进度。这是架构级，不是 button onClick。
 
-5. **规范三方互殴**  
+5. **规范三方互殴**
    foundation（双击→Agent、无故事板）vs 代码（文本内联、有故事板）vs LibTV 像素。不先写一页「知影有意差异」验收必撕。
 
-6. **性能债务在多选拖/连线 preview**  
+6. **性能债务在多选拖/连线 preview**
    媒体节点变 622 后单帧更重；IF-04 不还，成色 PR 会被「卡」盖过。
 
-7. **300 行硬顶**  
+7. **300 行硬顶**
    card/composer/stage/view 已贴顶；P0 改动易逼拆文件 — 预留拆分，避免 exception 膨胀。
 
 ---
 
-**Dedup 说明（给排期）**  
-- NC-04 ≡ IF-03 ⊂ **GEN-01**  
-- IF-01 ⊂ **GEN-01**  
-- NC-03 ≡ IF-10 → P2 藏桩  
-- sel-follow-zoom ≡ wc-follow-fit → **WC-03**  
-- CMP media-submit = **GEN-02**  
-- 角色库 + asset noop → **CMP-01**  
+**Dedup 说明（给排期）**
+- NC-04 ≡ IF-03 ⊂ **GEN-01**
+- IF-01 ⊂ **GEN-01**
+- NC-03 ≡ IF-10 → P2 藏桩
+- sel-follow-zoom ≡ wc-follow-fit → **WC-03**
+- CMP media-submit = **GEN-02**
+- 角色库 + asset noop → **CMP-01**
 
-**路径索引（实现入口）**  
+**路径索引（实现入口）**
 `G:\My_Project\python\gitlab\产品\zhiying\web\components\create\canvas\` · `...\web\components\canvas\` · `...\web\components\create\hooks\` · `...\backend\zhiying-backend-case\...\composer\`
