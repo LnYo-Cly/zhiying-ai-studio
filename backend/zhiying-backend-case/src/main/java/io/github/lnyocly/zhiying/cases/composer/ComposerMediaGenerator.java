@@ -5,6 +5,8 @@ import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -23,6 +25,8 @@ import java.util.Map;
  */
 @Component
 public class ComposerMediaGenerator {
+
+    private static final Logger log = LoggerFactory.getLogger(ComposerMediaGenerator.class);
 
     /** Outcome of one media run: either registered asset ids, or a terminal failure. */
     public record Outcome(List<String> assetIds, String failureCode, String failureMessage) {
@@ -67,6 +71,8 @@ public class ComposerMediaGenerator {
             return Outcome.failure("model_unavailable",
                     exception.getMessage() == null ? "图片生成服务未配置。" : exception.getMessage());
         } catch (Exception exception) {
+            log.warn("image generation failed for submission={} model={}: {}",
+                    running.submissionId(), modelId, exception.toString(), exception);
             return Outcome.failure("provider_outcome_unknown", "外部生成结果无法确认，已停止重放并退还积分。");
         }
         if (stored == null || stored.isEmpty()) {
