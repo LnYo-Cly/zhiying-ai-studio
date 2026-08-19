@@ -158,8 +158,9 @@ export function sanitizeWorkflowMediaForPersist(workflow: WorkflowDocument): Wor
  */
 export async function rehydrateWorkflowMedia(workflow: WorkflowDocument): Promise<WorkflowDocument> {
   const projectId = workflow.projectId;
-  let next = sanitizeWorkflowMediaForPersist(workflow);
-  if (!projectId) return next;
+  const sanitized = sanitizeWorkflowMediaForPersist(workflow);
+  if (!projectId) return sanitized;
+  const next = sanitized;
 
   const jobs = next.nodes
     .filter((node) => node.kind === "image" || node.kind === "video" || node.kind === "audio")
