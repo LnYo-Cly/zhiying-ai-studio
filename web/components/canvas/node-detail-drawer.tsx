@@ -191,7 +191,7 @@ function renderPanel(
     case "script":
       return <ScriptPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} upstreamContent={upstreamContent} />;
     case "image":
-      return <ImagePanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
+      return <ImagePanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":
       return <VideoPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} />;
     case "audio":

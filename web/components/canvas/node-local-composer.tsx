@@ -86,7 +86,8 @@ export function NodeLocalComposer({
   const effectiveModel = composerModels.some((model) => model.id === currentModel) ? currentModel : composerModels[0]?.id;
   const currentModelItem = composerModels.find((model) => model.id === effectiveModel);
   const generationTypes = useMemo(() => getAvailableGenerationTypes(composerModels, effectiveModel ?? currentModel), [composerModels, currentModel, effectiveModel]);
-  const settingsLabel = isImage ? `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张` : isVideo ? `${videoSettings.ratio} · ${videoSettings.quality.toUpperCase()} · ${videoSettings.durationSeconds}s` : null;
+  const modelIgnoresSize = currentModelItem?.metadata?.ignoresAspectRatio === true;
+  const settingsLabel = isImage ? (modelIgnoresSize ? `${imageSettings.count}张` : `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张`) : isVideo ? `${videoSettings.ratio} · ${videoSettings.quality.toUpperCase()} · ${videoSettings.durationSeconds}s` : null;
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
   const draft = useMemo(() => ({
     schemaVersion: "1" as const,
@@ -100,7 +101,9 @@ export function NodeLocalComposer({
     modelId: effectiveModel,
     parameters: {
       generationType: isVideo ? genType : undefined,
-      image: isImage ? imageSettings : undefined,
+      image: isImage
+        ? (modelIgnoresSize ? { count: imageSettings.count } : imageSettings)
+        : undefined,
       video: isVideo ? videoSettings : undefined,
       autoValidateAssets: advanced.autoValidateAssets,
       autoLinkReferences: advanced.autoLinkReferences,
@@ -113,7 +116,7 @@ export function NodeLocalComposer({
       stylePrompt: selectedStyle?.promptPayload?.promptFragment,
       workspaceNodes: pickableNodes.slice(0, 80).map((item) => ({ id: item.id, title: item.title, kind: modalityFor(item) })),
     },
-  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, marks, modality, node.id, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
+  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, modelIgnoresSize, marks, modality, node.id, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
 
   useEffect(() => {
     onReferencePickModeChange?.(referenceOn);
@@ -234,7 +237,7 @@ export function NodeLocalComposer({
       pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
     />
   );
-  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} />;
+  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = composerReferences.map((reference) => ({ id: reference.referenceId, label: reference.sourceTitle, kind: reference.sourceKindLabel }));
   const promptPlaceholder = isText
