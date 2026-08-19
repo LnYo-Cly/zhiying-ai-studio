@@ -1,4 +1,10 @@
 import type { PortalAction, ShowcaseBanner } from "./portal-api";
+import { IMAGE_ASSET_PRESETS } from "@/lib/zhiying/image-asset-draft";
+
+/** 官方示例流程：AI 图片素材（人物/场景资产图），进画布即带提示词可生成。 */
+function imageAssetFlowAction(presetId: string): PortalAction {
+  return { type: "route", ref: `/canvas?flow=${encodeURIComponent(`image-assets:${presetId}`)}` };
+}
 
 export type PortalEntryCardModel = Pick<ShowcaseBanner, "id" | "title" | "imageAssetId" | "videoAssetId" | "deliveryUrl" | "action"> & {
   description?: string;
@@ -36,6 +42,13 @@ const localEntryFixtures: PortalEntryCardModel[] = [
     imageAssetId: "",
     posterSrc: "/portal-fixtures/entry/commerce.webp",
     action: localAction,
+  },
+  {
+    id: "image-assets-character",
+    title: "AI 图片素材 · 人物资产图",
+    description: IMAGE_ASSET_PRESETS[0].description,
+    imageAssetId: "",
+    action: imageAssetFlowAction(IMAGE_ASSET_PRESETS[0].id),
   },
 ];
 
