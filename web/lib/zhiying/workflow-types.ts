@@ -329,6 +329,8 @@ export interface AddWorkflowNodeOptions {
   preview?: WorkflowPreview;
   config?: Record<string, string | number | boolean | string[]>;
   status?: WorkflowNodeStatus;
+  /** Preserve node payload on duplicate / agent spawn. */
+  content?: NodeContent;
 }
 
 export interface AppendDirectorVideoExportInput {
