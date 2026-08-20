@@ -291,7 +291,7 @@ export function NodeLocalComposer({
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
         {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
       </div>
-      {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-[#777c85]" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
+      {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-ink-floor" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
       {bottomBar}
     </ComposerSurface>
     {catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}

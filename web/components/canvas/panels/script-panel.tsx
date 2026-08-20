@@ -18,7 +18,7 @@ const SHOT_TYPES = ["特写", "近景", "中景", "全景", "远景"] as const;
 const CAMERA_MOVES = ["推", "拉", "摇", "移", "跟", "固定"] as const;
 
 const fieldCls =
-  "bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none px-2 py-1 w-full";
+  "bg-surface-node border border-line-soft rounded-md text-xs text-ink-soft focus:border-line-strong outline-none px-2 py-1 w-full";
 const labelCls = "text-[11px] font-semibold text-ink-muted";
 
 /**
@@ -132,7 +132,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
         <span className={labelCls}>分镜列表（{shots.length}）</span>
         <button
           type="button"
-          className="border border-line text-[#858a93] rounded-md px-3 py-1.5 text-xs hover:bg-[#2a2c30]"
+          className="border border-line text-ink-muted rounded-md px-3 py-1.5 text-xs hover:bg-surface-hover"
           onClick={addShot}
         >
           + 添加镜头
@@ -141,7 +141,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
 
       {/* shot list */}
       {shots.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center text-xs text-[#6b7079]">
+        <div className="flex flex-1 items-center justify-center text-xs text-ink-floor">
           暂无分镜，点击&quot;添加镜头&quot;开始
         </div>
       ) : (
@@ -149,14 +149,14 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
           {shots.map((shot, i) => (
             <div
               key={i}
-              className="rounded-md border border-line-soft border-b bg-[#1d2024] p-2"
+              className="rounded-md border border-line-soft border-b bg-surface-deep p-2"
             >
               {/* row 1: number + delete */}
               <div className="mb-2 flex items-center justify-between">
                 <span className={labelCls}>镜头 {shot.number}</span>
                 <button
                   type="button"
-                  className="text-[10px] text-[#777c85] transition hover:text-red-400"
+                  className="text-[10px] text-ink-floor transition hover:text-red-400"
                   onClick={() => removeShot(i)}
                 >
                   删除
@@ -257,7 +257,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
           {aiLoading ? "生成中…" : (<span className="inline-flex items-center gap-1.5"><Sparkles className="size-3.5" aria-hidden="true" />AI 生成分镜</span>)}
         </button>
         {!contextInput.trim() ? (
-          <div className="text-center text-[10px] text-[#6b7079]">请先输入剧情方向</div>
+          <div className="text-center text-[10px] text-ink-floor">请先输入剧情方向</div>
         ) : null}
       </div>
     </div>

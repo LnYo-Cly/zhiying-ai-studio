@@ -16,7 +16,7 @@ const LIGHTING_OPTIONS = ["冷色", "暖色", "自然光", "霓虹"] as const;
 const TIME_OF_DAY_OPTIONS = ["清晨", "白天", "黄昏", "夜晚"] as const;
 
 const inputClass =
-  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-line-soft rounded-md text-xs text-ink-soft focus:border-line-strong outline-none";
 
 const EMPTY_PROFILE: SceneProfile = {
   location: "",
@@ -168,7 +168,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
             {profile.referenceImages.map((img, i) => (
               <div
                 key={i}
-                className="relative h-16 w-16 overflow-hidden rounded-md border border-[#303237] bg-[#191b1e]"
+                className="relative h-16 w-16 overflow-hidden rounded-md border border-line-soft bg-surface-deep"
               >
                 <img
                   src={img}
@@ -189,7 +189,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
         ) : null}
         <button
           type="button"
-          className="self-start rounded-md border border-line px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+          className="self-start rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-white"
           onClick={handleUploadClick}
         >
           上传参考图
@@ -205,7 +205,7 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
 
       {/* footer */}
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-semibold text-[#6b7079]">
+        <span className="text-[11px] font-semibold text-ink-floor">
           {saved ? "已自动保存" : "编辑中…"}
         </span>
         <button

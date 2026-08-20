@@ -31,7 +31,7 @@ const KIND_COLORS: Record<string, string> = {
   scene: "bg-[#17362d] text-[#93e9bf] border-[#245b48]",
   image: "bg-[#3b2b12] text-[#f7d995] border-[#6d5224]",
   video: "bg-[#34224d] text-[#d6b8ff] border-[#5b3d86]",
-  script: "bg-[#292c31] text-[#d1d4da] border-[#444951]",
+  script: "bg-surface-card text-[#d1d4da] border-[#444951]",
   text: "bg-[#1e3a4a] text-[#bae6fd] border-[#3a5a73]",
   audio: "bg-[#3d2235] text-[#fbbacf] border-[#6d3a58]",
 };
@@ -96,7 +96,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
           {refs.map((ref) => (
             <span
               key={ref.nodeId}
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${KIND_COLORS[ref.kind] ?? "border-[#303237] bg-[#25262a] text-ink-muted"}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${KIND_COLORS[ref.kind] ?? "border-line-soft bg-surface-card text-ink-muted"}`}
             >
               {ref.label}
               <button
@@ -119,7 +119,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
         onKeyDown={onKeyDown}
         placeholder={placeholder ?? "输入提示词… 输入 @ 引用画布节点"}
         rows={rows}
-        className="w-full resize-none rounded-md border border-[#303237] bg-surface-node p-2.5 text-xs text-[#e0e1e4] outline-none focus:border-[#565b64] placeholder:text-[#777c85]"
+        className="w-full resize-none rounded-md border border-line-soft bg-surface-node p-2.5 text-xs text-ink-soft outline-none focus:border-line-strong placeholder:text-ink-floor"
       />
 
       {/* @ dropdown */}
@@ -130,7 +130,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
               key={item.id}
               type="button"
               className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition ${
-                idx === highlightIdx ? "bg-[#2a2c30] text-white" : "text-[#d9dadd] hover:bg-[#25262a]"
+                idx === highlightIdx ? "bg-surface-hover text-white" : "text-ink-soft hover:bg-surface-card"
               }`}
               onClick={() => selectItem(item)}
               onMouseEnter={() => setHighlightIdx(idx)}
@@ -138,13 +138,13 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
               {item.thumbnail ? (
                 <img src={item.thumbnail} alt="" className="size-7 shrink-0 rounded object-cover" />
               ) : (
-                <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${KIND_COLORS[item.kind] ?? "bg-[#25262a] text-ink-muted"}`}>
+                <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${KIND_COLORS[item.kind] ?? "bg-surface-card text-ink-muted"}`}>
                   {item.kind.slice(0, 2)}
                 </span>
               )}
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{item.label}</div>
-                <div className="text-[10px] text-[#6b7079]">{item.kind}</div>
+                <div className="text-[10px] text-ink-floor">{item.kind}</div>
               </div>
             </button>
           ))}

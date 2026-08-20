@@ -48,7 +48,7 @@ export function NodeQuickConnectPanel({
 
   return (
     <div
-      className="absolute z-50 w-[220px] overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+      className="absolute z-50 w-[220px] overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar text-ink shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
       style={{
         left: position.x,
         top: position.y,
@@ -60,12 +60,12 @@ export function NodeQuickConnectPanel({
       onClick={(event) => event.stopPropagation()}
     >
       <div className="flex items-center justify-between gap-2 border-b border-line-strong px-3 py-2">
-        <span className="truncate text-[12px] font-semibold text-[#d9dadd]">
+        <span className="truncate text-[12px] font-semibold text-ink-soft">
           引用 <span className="text-ink">{anchorTitle}</span> 生成
         </span>
         <button
           type="button"
-          className="grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-[#2a2c30] hover:text-white"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover hover:text-white"
           onClick={onClose}
           aria-label="关闭快速连接面板"
           title="关闭"
@@ -74,20 +74,20 @@ export function NodeQuickConnectPanel({
         </button>
       </div>
       <div className="border-b border-line-strong p-2">
-        <label className="flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-app px-2 text-ink-muted focus-within:border-[#565b64]">
+        <label className="flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-app px-2 text-ink-muted focus-within:border-line-strong">
           <Search className="size-3.5 shrink-0" />
           <input
             value={query}
             autoFocus
             onChange={(event) => setQuery(event.target.value)}
             placeholder="搜索可接续节点"
-            className="min-w-0 flex-1 bg-transparent text-[11px] text-[#e0e1e4] outline-none placeholder:text-[#5f646d]"
+            className="min-w-0 flex-1 bg-transparent text-[11px] text-ink-soft outline-none placeholder:text-ink-floor"
             aria-label="搜索可接续节点"
           />
           {query ? (
             <button
               type="button"
-              className="grid size-4 place-items-center rounded text-ink-muted hover:bg-[#2a2c30] hover:text-white"
+              className="grid size-4 place-items-center rounded text-ink-muted hover:bg-surface-hover hover:text-white"
               onClick={() => setQuery("")}
               aria-label="清空搜索"
             >
@@ -103,21 +103,21 @@ export function NodeQuickConnectPanel({
             <button
               key={option.kind}
               type="button"
-              className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-[#2a2c30] focus-visible:bg-[#2a2c30] focus-visible:outline-none"
+              className="group flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none"
               onClick={() => onPick(option.kind)}
             >
               <span className={`grid size-5 shrink-0 place-items-center rounded-md ${option.accent}`}>
                 <Icon className="size-3 text-white" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[12px] font-medium text-[#d9dadd]">{option.label}</span>
-                <span className="block truncate text-[10px] text-[#777c85]">{option.hint}</span>
+                <span className="block truncate text-[12px] font-medium text-ink-soft">{option.label}</span>
+                <span className="block truncate text-[10px] text-ink-floor">{option.hint}</span>
               </span>
             </button>
           );
         })}
         {visible.length === 0 ? (
-          <div className="px-3 py-5 text-center text-[11px] text-[#777c85]">没有可接续的节点</div>
+          <div className="px-3 py-5 text-center text-[11px] text-ink-floor">没有可接续的节点</div>
         ) : null}
       </div>
     </div>

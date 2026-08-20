@@ -114,7 +114,7 @@ function ReferenceThumb({
 
   return (
     <div
-      className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-[#525252] bg-[#202020] p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-[#858585] focus-within:border-[#a8a8a8] ${markMode ? "cursor-crosshair ring-1 ring-sky-400/50" : ""}`}
+      className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-line-strong bg-[#202020] p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-[#858585] focus-within:border-[#a8a8a8] ${markMode ? "cursor-crosshair ring-1 ring-sky-400/50" : ""}`}
       title={`${reference.ordinal}. ${reference.sourceTitle}`}
       data-reference-card={reference.referenceId}
     >

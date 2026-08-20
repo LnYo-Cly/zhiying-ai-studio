@@ -84,7 +84,7 @@ export function RichTextEditor({
           "[&_p]:mb-[0.5em] [&_p:last-child]:mb-0",
           "[&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em]",
           "[&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em]",
-          "[&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-[#525252]",
+          "[&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-line-strong",
         ].join(" "),
         "data-rich-text-input": "true",
       },
@@ -249,7 +249,7 @@ export function RichTextEditorDialog({
           <h2 className="truncate text-[16px] leading-[24px] text-white/90">{title}</h2>
           <button
             type="button"
-            className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-[#2a2c30] hover:text-white"
+            className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-white"
             onClick={onClose}
             aria-label="关闭 (ESC)"
             title="关闭 (ESC)"

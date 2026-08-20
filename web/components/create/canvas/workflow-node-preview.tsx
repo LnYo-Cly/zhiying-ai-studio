@@ -25,7 +25,7 @@ import {
 export function RichTextPreview({ document }: { document: RichTextDocument }) {
   return (
     <div
-      className="markdown-content max-h-full overflow-auto text-[14px] leading-[1.8] text-[#e4e4e4] [&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight [&_p]:mb-[0.5em] [&_p:last-child]:mb-0 [&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em] [&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em] [&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-[#525252]"
+      className="markdown-content max-h-full overflow-auto text-[14px] leading-[1.8] text-[#e4e4e4] [&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight [&_p]:mb-[0.5em] [&_p:last-child]:mb-0 [&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em] [&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em] [&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-line-strong"
       data-rich-text-preview-content
     >
       {document.content?.map((node, index) => renderRichTextPreviewNode(node, `${index}`))}
@@ -56,11 +56,11 @@ function renderRichTextPreviewNode(node: JSONContent, key: string): ReactNode {
     case "listItem":
       return <li key={key} className="my-[0.15em] pl-1">{children}</li>;
     case "blockquote":
-      return <blockquote key={key} className="border-l-2 border-[#525252] pl-3 text-[#c4c4c4]">{children}</blockquote>;
+      return <blockquote key={key} className="border-l-2 border-line-strong pl-3 text-[#c4c4c4]">{children}</blockquote>;
     case "codeBlock":
       return <pre key={key} className="overflow-x-auto rounded-md bg-[#101010] px-3 py-2 font-mono text-[12px] leading-[1.6] text-[#d4d4d4]"><code>{children}</code></pre>;
     case "horizontalRule":
-      return <hr key={key} className="my-[0.75em] border-0 border-t border-[#525252]" />;
+      return <hr key={key} className="my-[0.75em] border-0 border-t border-line-strong" />;
     default:
       return <Fragment key={key}>{children}</Fragment>;
   }
@@ -90,6 +90,7 @@ export function renderMiniPreview(
   previewTone: string,
   template: ReturnType<typeof getWorkflowNodeTemplate>,
   onTryAction: (action: TryActionKind) => void,
+  onImageDimensions?: (width: number, height: number) => void,
 ) {
   const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
   const imageSrcs = resolveImageSrcs(node);
@@ -130,7 +131,7 @@ export function renderMiniPreview(
   }
 
   if (node.kind === "image" && imageSrcs.length > 0) {
-    return <ImageContentPreview srcs={imageSrcs} generating={isGenerating} progress={progress} />;
+    return <ImageContentPreview srcs={imageSrcs} generating={isGenerating} progress={progress} onImageDimensions={onImageDimensions} />;
   }
   if (node.kind === "video" && videoSrc) {
     const poster = node.content?.kind === "video" ? node.content.thumbnailUrl : undefined;
@@ -154,12 +155,12 @@ export function renderMiniPreview(
     const isTextEmpty = node.kind === "text";
     const hoverBg = isTextEmpty ? "hover:bg-white/[0.047]" : "hover:bg-white/5";
     return (
-      <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : "bg-[#191b1e] p-2.5 pb-2"}`} data-node-empty-preview>
+      <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : "bg-surface-deep p-2.5 pb-2"}`} data-node-empty-preview>
         <div className="flex flex-1 items-center justify-center">
           {TypeIcon ? <TypeIcon className={isTextEmpty ? "size-12 text-white/10" : "size-8 text-white/10"} /> : null}
         </div>
         <div>
-          <span className={isTextEmpty ? "text-[14px] text-[#919191]" : "text-[10px] text-[#6b7079]"}>尝试：</span>
+          <span className={isTextEmpty ? "text-[14px] text-ink-muted" : "text-[10px] text-ink-floor"}>尝试：</span>
           <div className={isTextEmpty ? "mt-2 space-y-2" : "mt-0.5 space-y-0.5"}>
             {template.tryActions.map((action) => {
               const ActionIcon = tryIcons[action.action] ?? ImageIcon;
@@ -180,7 +181,7 @@ export function renderMiniPreview(
   if (!hasContent) {
     const TypeIcon = node.kind === "audio" ? Music : node.kind === "video" ? Film : node.kind === "image" ? ImageIcon : FileText;
     return (
-      <div className="relative grid size-full place-items-center overflow-hidden bg-[#191b1e] text-white/10" data-node-empty-icon>
+      <div className="relative grid size-full place-items-center overflow-hidden bg-surface-deep text-white/10" data-node-empty-icon>
         <TypeIcon className="size-10" />
         {isGenerating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
@@ -189,7 +190,7 @@ export function renderMiniPreview(
 
   if (node.preview.kind === "image-grid") {
     return (
-      <div className="grid size-full grid-cols-3 gap-1 bg-[#191b1e] p-1">
+      <div className="grid size-full grid-cols-3 gap-1 bg-surface-deep p-1">
         {[0, 1, 2].map((index) => (
           <div key={index} className={`size-full min-w-0 rounded-[6px] bg-gradient-to-br ${previewTone} ${index === 1 ? "brightness-125" : ""}`} />
         ))}

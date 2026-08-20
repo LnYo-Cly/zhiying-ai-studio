@@ -196,13 +196,18 @@ public class AssetCaseImpl implements IAssetCase {
             long expires,
             String signature
     ) {
-        requireProject(projectId);
-        requireAsset(projectId, assetId);
+        // 签名投递端点经 <img> 匿名加载：不取登录态，授权完全由 URL 内 HMAC 承担
+        //（owner 绑定 + 过期 + 常量时间比较）。资产行自身即证明项目存在与归属，
+        // requireProject（按当前用户验项目所有权）在这里既多余也不成立。
+        AssetEntity asset = assets.findByProject(projectId, assetId);
+        if (asset == null) {
+            throw assetNotFound();
+        }
         long now = Instant.now().getEpochSecond();
         if (expires < now || expires > now + DELIVERY_TTL_SECONDS + 30) {
             throw new ApiProblem(HttpStatus.FORBIDDEN, "asset_delivery_expired", "资产读取地址已过期", false);
         }
-        String ownerUserId = currentUser.userId();
+        String ownerUserId = asset.getOwnerUserId();
         if (!deliverySigner.verify(projectId, assetId, fileId, ownerUserId, expires, signature)) {
             throw new ApiProblem(HttpStatus.FORBIDDEN, "asset_delivery_signature_invalid", "资产读取签名无效", false);
         }

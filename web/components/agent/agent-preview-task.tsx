@@ -12,16 +12,16 @@ import type { AgentOperationPreview } from "@/lib/zhiying/agent-operation-model"
 export function AgentPreviewTask({ preview, onApply, onCancel }: { preview: AgentOperationPreview; onApply: () => void; onCancel: () => void }) {
   const needConfirm = preview.operations.some((operation) => operation.confirmRequired);
   return (
-    <Task className="rounded-2xl border border-[#34373d] bg-[#202124] p-2.5" data-agent-preview>
+    <Task className="rounded-2xl border border-line bg-[#202124] p-2.5" data-agent-preview>
       <div className="flex items-start justify-between gap-3">
         <TaskTrigger title="操作预览（确认后同步画布）" />
         <Badge variant="secondary">待确认</Badge>
       </div>
       <TaskContent className="mt-2">
         {preview.operations.map((operation) => (
-          <TaskItem key={operation.id} className="rounded-md border border-[#303237] bg-surface-panel p-2.5">
+          <TaskItem key={operation.id} className="rounded-md border border-line-soft bg-surface-panel p-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="truncate text-xs font-bold text-[#e0e1e4]">{operation.title}</span>
+              <span className="truncate text-xs font-bold text-ink-soft">{operation.title}</span>
               {operation.confirmRequired ? <Badge variant="outline" className="shrink-0 text-[10px]">需确认</Badge> : null}
             </div>
             <div className="mt-1 text-[11px] leading-5 text-ink-muted">{operation.summary}</div>

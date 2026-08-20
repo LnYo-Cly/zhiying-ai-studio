@@ -12,7 +12,7 @@ export interface AudioPanelProps {
 const VOICES = ["alloy", "echo", "fable", "onyx", "nova", "shimmer"] as const;
 
 const inputClass =
-  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-line-soft rounded-md text-xs text-ink-soft focus:border-line-strong outline-none";
 
 export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
   const audioContent =
@@ -66,10 +66,10 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
           key={audioSrc}
           src={audioSrc}
           controls
-          className="w-full rounded-md border border-[#303237] bg-[#191b1e]"
+          className="w-full rounded-md border border-line-soft bg-surface-deep"
         />
       ) : (
-        <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-[#303237] bg-[#191b1e] text-xs text-[#6b7079]">
+        <div className="flex h-20 items-center justify-center rounded-lg border border-dashed border-line-soft bg-surface-deep text-xs text-ink-floor">
           合成或上传音频后在此播放
         </div>
       )}
@@ -112,7 +112,7 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
             step={0.1}
             value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))}
-            className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-[#303237] accent-[#e0e1e4]"
+            className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-surface-hover accent-[#e0e1e4]"
           />
         </div>
       </div>

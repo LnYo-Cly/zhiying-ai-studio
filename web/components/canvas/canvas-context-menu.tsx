@@ -59,7 +59,7 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
     >
       {items.map((item) =>
         item.separator ? (
-          <div key={item.id} className="my-1 h-px bg-[#2a2c30]" />
+          <div key={item.id} className="my-1 h-px bg-surface-hover" />
         ) : (
           <button
             key={item.id}
@@ -69,13 +69,13 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
             className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition ${
               item.destructive
                 ? "text-[#f87171] hover:bg-[#3d1d1d]"
-                : "text-[#d9dadd] hover:bg-[#2a2c30] disabled:opacity-40 disabled:hover:bg-transparent"
+                : "text-ink-soft hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent"
             }`}
             onClick={() => { onSelect(item.id); onClose(); }}
           >
             {item.icon ? <item.icon className="size-3.5 shrink-0" /> : <span className="w-4" />}
             <span className="flex-1 truncate font-medium">{item.label}</span>
-            {item.hint ? <span className="text-[10px] text-[#6b7079]">{item.hint}</span> : null}
+            {item.hint ? <span className="text-[10px] text-ink-floor">{item.hint}</span> : null}
           </button>
         ),
       )}

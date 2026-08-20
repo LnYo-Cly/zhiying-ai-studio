@@ -17,7 +17,7 @@ export function selectionBounds(nodes: WorkflowNode[], padding: number) {
   return { left, top, width: right - left, height: bottom - top, centerX: (left + right) / 2 };
 }
 
-export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload }: {
+export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onGroupDragStart }: {
   nodes: WorkflowNode[];
   zoom: number;
   busy?: boolean;
@@ -27,13 +27,23 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
   onAddToChat: () => void;
   onSaveToAssets?: () => void;
   onBatchDownload?: () => void;
+  /** 拖选区矩形 = 整组移动（复用节点多选拖拽）。 */
+  onGroupDragStart?: (event: React.PointerEvent<HTMLElement>) => void;
 }) {
   if (nodes.length < 2) return null;
   const bounds = selectionBounds(nodes, 12);
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
   return (
     <>
-      <div aria-hidden="true" className="pointer-events-none absolute rounded-lg border border-dashed border-[#a8a8a8] bg-white/[0.06]" style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }} data-multi-select-rect />
+      {/* 选区矩形必须可命中：pointer-events-none 时点框内空白会落到画布，
+          被当成空白点击而清空选区；拖动则整组移动。 */}
+      <div
+        className="absolute cursor-move rounded-lg border border-dashed border-[#a8a8a8] bg-white/[0.06]"
+        style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
+        data-multi-select-rect
+        onPointerDown={(event) => { event.stopPropagation(); onGroupDragStart?.(event); }}
+        onClick={stop}
+      />
       <div className="absolute" style={{ left: bounds.centerX, top: bounds.top - 12 / zoom, width: 0, height: 0 }} data-multi-select-anchor>
         <div
           className="absolute left-0 top-0 flex w-max max-w-none flex-nowrap items-center gap-2 whitespace-nowrap rounded-xl border border-line-strong bg-surface-toolbar/95 p-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)] backdrop-blur-md"
@@ -74,7 +84,7 @@ export function GroupLayer({ groups, nodesById }: { groups: NodeGroup[]; nodesBy
         if (members.length < 1) return null;
         const bounds = selectionBounds(members, 10);
         return <div key={group.id} aria-hidden="true" className="pointer-events-none absolute rounded-[20px] border border-white/10 bg-white/[0.1]" style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }} data-node-group={group.id}>
-          <span className="absolute -top-0.5 left-3 -translate-y-full whitespace-nowrap text-xs text-[#919191]">{group.title}</span>
+          <span className="absolute -top-0.5 left-3 -translate-y-full whitespace-nowrap text-xs text-ink-muted">{group.title}</span>
         </div>;
       })}
     </>
@@ -88,5 +98,5 @@ function ToolbarTextButton({ className = "", children, ...rest }: React.ButtonHT
 }
 
 function ToolbarIconButton({ label, children, ...rest }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" aria-label={label} title={label} className={`grid size-8 place-items-center ${toolbarButtonClass.replace("text-ink", "text-[#919191]")}`} {...rest}>{children}</button>;
+  return <button type="button" aria-label={label} title={label} className={`grid size-8 place-items-center ${toolbarButtonClass.replace("text-ink", "text-ink-muted")}`} {...rest}>{children}</button>;
 }

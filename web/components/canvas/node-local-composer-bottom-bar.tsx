@@ -43,17 +43,17 @@ export function ComposerBottomBar({
         </ComposerSelectorButton>
         {showModel ? <ModelSelectorPopup models={models} currentModel={currentModel} onSelect={onSwitchModel} onClose={() => setShowModel(false)} /> : null}
       </div>
-      {(isVideo || settingsLabel) ? <span className="mx-1 h-4 w-px shrink-0 bg-[#363636]" aria-hidden="true" /> : null}
+      {(isVideo || settingsLabel) ? <span className="mx-1 h-4 w-px shrink-0 bg-surface-hover" aria-hidden="true" /> : null}
       {isVideo ? <div className="relative shrink-0">
         <ComposerSelectorButton onClick={() => setShowGenType(!showGenType)} aria-label="选择视频生成类型"><span className="max-w-[72px] truncate">{generationTypes.find((type) => type.value === genType)?.label ?? "文生视频"}</span>{showGenType ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}</ComposerSelectorButton>
-        {showGenType ? <div className="absolute bottom-full left-0 z-50 mb-2 overflow-hidden rounded-[12px] border border-line-strong bg-surface-panel p-1 shadow-[0_12px_28px_rgba(0,0,0,.32)]">{generationTypes.map((type) => <button key={type.value} type="button" className={`block w-full whitespace-nowrap rounded-lg px-3.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:bg-[#2a2c30] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] ${genType === type.value ? "text-sky-400" : "text-ink-muted"}`} onClick={() => { setGenType(type.value); setShowGenType(false); }}>{type.label}</button>)}</div> : null}
+        {showGenType ? <div className="absolute bottom-full left-0 z-50 mb-2 overflow-hidden rounded-[12px] border border-line-strong bg-surface-panel p-1 shadow-[0_12px_28px_rgba(0,0,0,.32)]">{generationTypes.map((type) => <button key={type.value} type="button" className={`block w-full whitespace-nowrap rounded-lg px-3.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] ${genType === type.value ? "text-sky-400" : "text-ink-muted"}`} onClick={() => { setGenType(type.value); setShowGenType(false); }}>{type.label}</button>)}</div> : null}
       </div> : null}
       {settingsLabel ? <div className="relative shrink-0">
         <ComposerSelectorButton onClick={() => setShowSettings(!showSettings)} aria-label="打开生成设置"><SlidersHorizontal className="size-3.5 shrink-0" /><span className="max-w-[110px] truncate">{settingsLabel}</span>{showSettings ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}</ComposerSelectorButton>
         {showSettings && isImage ? <ImageSettingsPopup settings={imageSettings} onChange={setImageSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} ignoresSize={modelIgnoresSize} onClose={() => setShowSettings(false)} /> : null}
         {showSettings && isVideo ? <VideoSettingsPopup settings={videoSettings} onChange={setVideoSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} onClose={() => setShowSettings(false)} /> : null}
       </div> : null}
-      {isAudio ? <span className="shrink-0 text-[10px] tabular-nums text-[#5f646d]">{prompt.length}/50000</span> : null}
+      {isAudio ? <span className="shrink-0 text-[10px] tabular-nums text-ink-floor">{prompt.length}/50000</span> : null}
       <div className="min-w-0 flex-1" />
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-[#fca5a5]" role="status">{quote.error}</span> : null}
       {isText && onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-4" /></ComposerIconButton> : null}

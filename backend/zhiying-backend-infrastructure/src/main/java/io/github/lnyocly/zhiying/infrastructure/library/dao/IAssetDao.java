@@ -42,6 +42,19 @@ public interface IAssetDao {
             @Param("ownerUserId") String ownerUserId
     );
 
+    @Select("""
+            select id, project_id, owner_user_id, type, name, status, tags, metadata,
+                   storage_uri, preview_uri, deleted_at, created_at, updated_at
+            from library_asset
+            where id = #{assetId}
+              and project_id = #{projectId}
+              and deleted_at is null
+            """)
+    AssetPO findByProject(
+            @Param("projectId") String projectId,
+            @Param("assetId") String assetId
+    );
+
     @Insert("""
             insert into library_asset (
                 id, project_id, owner_user_id, type, name, status, tags, metadata,

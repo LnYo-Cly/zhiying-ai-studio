@@ -31,15 +31,15 @@ export function RoutePanel({ node, onRouteChange, onOpenDirectorDesk }: RoutePan
   return (
     <div className="flex flex-col gap-3 p-4">
       <section
-        className="rounded-md border border-[#303237] bg-[#191b1e] p-3"
+        className="rounded-md border border-line-soft bg-surface-deep p-3"
         aria-labelledby="route-panel-summary"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h4 id="route-panel-summary" className="text-xs font-semibold text-[#e0e1e4]">
+            <h4 id="route-panel-summary" className="text-xs font-semibold text-ink-soft">
               角色动线
             </h4>
-            <p className="mt-1 text-[10px] text-[#6b7079]">
+            <p className="mt-1 text-[10px] text-ink-floor">
               {route
                 ? `${route.points.length} 个路线点 · ${route.duration ?? 10} 秒 · ${route.interpolationType}`
                 : "尚未保存路线"}

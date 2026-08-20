@@ -158,3 +158,123 @@ test("marquee draft tracks pointer and reports live hit on release-safe path", (
   const hitArg = onMarqueeHit.mock.calls[0][0] as string[];
   expect(hitArg.length).toBeGreaterThanOrEqual(0);
 });
+
+// 回归：pointerup 之后 suppress 标志必须留给随后的 click 消费。
+// 曾用 setTimeout(0) 清标志，但事件顺序是 pointerup → (timeout) → click，
+// 于是背景 click 把刚框好的选区当空白点击清空。
+test("marquee release keeps the suppress flag for the click that follows", () => {
+  const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const suppressCanvasClickRef = { current: false };
+
+  function Harness() {
+    const [draft, setDraft] = useState<MarqueeDraft | null>({
+      startClientX: 100,
+      startClientY: 100,
+      currentClientX: 100,
+      currentClientY: 100,
+      base: [],
+      additive: false,
+    });
+    useCanvasGestures({
+      workflow,
+      setWorkflow: () => {},
+      dragDraft: null,
+      setDragDraft: () => {},
+      multiDragDraft: null,
+      setMultiDragDraft: () => {},
+      marqueeDraft: draft,
+      setMarqueeDraft: setDraft,
+      onMarqueeHit: () => {},
+      resizeDraft: null,
+      setResizeDraft: () => {},
+      panDraft: null,
+      setPanDraft: () => {},
+      canvasZoomRef: { current: 1 },
+      canvasPanRef: { current: { x: 0, y: 0 } },
+      canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
+      gridSnapRef: { current: false },
+      panMovedRef: { current: false },
+      setCanvasPanPosition: () => {},
+      pushCanvasSnapshot: () => {},
+      suppressCanvasClickRef,
+      suppressNodeClickRef: { current: false },
+      setBanner: () => {},
+    });
+    return null;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root!.render(<Harness />));
+
+  act(() => {
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 240, clientY: 280 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 240, clientY: 280 }));
+  });
+
+  expect(suppressCanvasClickRef.current).toBe(true);
+});
+
+// 回归：快速拖选（最后一帧还没跑就松手）必须按最终矩形算一次命中。
+// 曾直接 cancelAnimationFrame 丢掉这次命中，表现为“有时框选不生效”。
+test("marquee release flushes the pending hit for the final rect", () => {
+  const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
+  // rAF 永不执行：模拟“松手前最后一帧没来得及跑”。
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const onMarqueeHit = vi.fn();
+
+  function Harness() {
+    const [draft, setDraft] = useState<MarqueeDraft | null>({
+      startClientX: 10,
+      startClientY: 10,
+      currentClientX: 10,
+      currentClientY: 10,
+      base: [],
+      additive: false,
+    });
+    useCanvasGestures({
+      workflow,
+      setWorkflow: () => {},
+      dragDraft: null,
+      setDragDraft: () => {},
+      multiDragDraft: null,
+      setMultiDragDraft: () => {},
+      marqueeDraft: draft,
+      setMarqueeDraft: setDraft,
+      onMarqueeHit,
+      resizeDraft: null,
+      setResizeDraft: () => {},
+      panDraft: null,
+      setPanDraft: () => {},
+      canvasZoomRef: { current: 1 },
+      canvasPanRef: { current: { x: 0, y: 0 } },
+      canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
+      gridSnapRef: { current: false },
+      panMovedRef: { current: false },
+      setCanvasPanPosition: () => {},
+      pushCanvasSnapshot: () => {},
+      suppressCanvasClickRef: { current: false },
+      suppressNodeClickRef: { current: false },
+      setBanner: () => {},
+    });
+    return null;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root!.render(<Harness />));
+
+  act(() => {
+    // 拖到能覆盖 (40,50) 节点的矩形后立刻松手，中间不放行任何 rAF。
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, clientY: 500 }));
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 600, clientY: 500 }));
+  });
+
+  expect(onMarqueeHit).toHaveBeenCalled();
+  expect((onMarqueeHit.mock.calls.at(-1)![0] as string[]).length).toBeGreaterThan(0);
+});

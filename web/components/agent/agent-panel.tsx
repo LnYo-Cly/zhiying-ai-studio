@@ -87,7 +87,7 @@ export function AgentPanel({
   const composerStatus = streaming ? "streaming" : busy || pendingAskUser ? "submitted" : undefined;
   const lockedHint = pendingAskUser ? "请先完成问卷" : composerStatus ? "思考中…" : null;
 
-  return <div className="dark flex size-full min-h-0 flex-col bg-surface-panel text-[#f1f1f2]">
+  return <div className="flex size-full min-h-0 flex-col bg-surface-panel text-ink">
     <AgentPanelHeader title={sessionTitle} onRenameSession={onRenameSession} onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo && !busy && !liveRun} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onArchiveSession={onArchiveSession} onClose={onClose} />
     <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
     <AgentPanelComposer
