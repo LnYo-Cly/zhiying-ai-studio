@@ -219,7 +219,17 @@ export function NodeLocalComposer({
     onReferencePickModeChange?.(true);
   };
   const pickAsset = (item: AssetPickItem) => {
-    if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
+    if (item.nodeId) {
+      onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
+    } else if (item.assetId) {
+      onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
+    } else if (item.source === "character") {
+      // 无正面图的角色：注入名字 token 提供提示词上下文
+      insertToken(`@${item.label} `);
+      setAssetPickerOpen(false);
+      return;
+    }
+    insertToken(`@${item.label} `);
     setAssetPickerOpen(false);
   };
   const applyStyleModelLock = (item: CreativeCatalogItem | null) => {
@@ -239,6 +249,10 @@ export function NodeLocalComposer({
     }
     setCatalogOpen(null);
   };
+  useEffect(() => {
+    applyStyleModelLock(selectedStyle);
+    // 只在风格或模型目录变化时重挂：applyStyleModelLock 是稳定闭包，不进依赖。
+  }, [selectedStyle?.id, composerModels]);
   const quickRow = (
     <ComposerQuickPills
       isImage={isImage} isVideo={isVideo} isAudio={isAudio}
