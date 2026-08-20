@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import type { ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import { extractRichTextPlainText, type RichTextDocument, type WorkflowNode, type VideoGenerationType, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { pickLockedModel } from "./composer-style-lock";
 import { ComposerBottomBar } from "./node-local-composer-bottom-bar";
 import { ComposerReferenceCards, type ComposerMark, type ComposerReferenceCard } from "./composer-reference-cards";
 import type { AssetPickItem } from "./composer-asset-picker";
@@ -34,7 +35,7 @@ const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
 
 export function NodeLocalComposer({
   node, projectId, models, currentModel, references = [], pickableNodes = [], assetLibrary,
-  onRemoveReference, onAddReferenceFromNode, onReferencePickModeChange, onClose,
+  onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onClose,
   onPromptCommit, onSwitchModel, onSubmissionChange, style,
 }: {
   node: WorkflowNode;
@@ -46,6 +47,8 @@ export function NodeLocalComposer({
   assetLibrary?: AssetLibrary | null;
   onRemoveReference?: (edgeId: string) => void;
   onAddReferenceFromNode?: (sourceNodeId: WorkflowNodeId) => void;
+  /** CMP-01: asset library / character pick → spawn image node + reference edge. */
+  onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
   onReferencePickModeChange?: (active: boolean) => void;
   onClose: () => void;
   onOpenTextEditor: () => void;
@@ -218,14 +221,28 @@ export function NodeLocalComposer({
   };
   const pickAsset = (item: AssetPickItem) => {
     if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
+    else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
+    // 无正面图的角色（无 nodeId/assetId）：仅注入名字 token 提供提示词上下文。
+    insertToken(`@${item.label} `);
     setAssetPickerOpen(false);
+  };
+  const applyStyleModelLock = (item: CreativeCatalogItem | null) => {
+    const hit = pickLockedModel(item, effectiveModel ?? currentModel, composerModels);
+    if (hit) onSwitchModel(hit);
   };
   const pickCatalog = (item: CreativeCatalogItem) => {
     if (item.kind === "effect") setSelectedEffect(item);
     else if (item.kind === "camera_move") setSelectedCamera(item);
-    else setSelectedStyle(item);
+    else {
+      setSelectedStyle(item);
+      applyStyleModelLock(item);
+    }
     setCatalogOpen(null);
   };
+  useEffect(() => {
+    applyStyleModelLock(selectedStyle);
+    // 只在风格或模型目录变化时重挂：applyStyleModelLock 是稳定闭包，不进依赖。
+  }, [selectedStyle?.id, composerModels]);
   const quickRow = (
     <ComposerQuickPills
       isImage={isImage} isVideo={isVideo} isAudio={isAudio}

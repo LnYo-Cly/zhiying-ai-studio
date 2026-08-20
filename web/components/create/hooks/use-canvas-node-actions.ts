@@ -157,6 +157,45 @@ export function useCanvasNodeActions({
     setBanner("已添加参考引用。");
   }, [getNode, pushCanvasSnapshot, setBanner, setWorkflow, workflow]);
 
+  /** CMP-01: 资产库/角色库条目 → 复用或新建 image 节点并连到当前 Composer 节点。 */
+  const addComposerReferenceFromAsset = useCallback((targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => {
+    if (!getNode(workflow, targetNodeId)) return;
+    pushCanvasSnapshot();
+    setWorkflow((current) => {
+      const target = getNode(current, targetNodeId);
+      if (!target) return current;
+      const existing = current.nodes.find((node) =>
+        node.kind === "image"
+        && (node.config?.assetId === item.assetId || (node.content?.kind === "image" && node.content.assetIds?.includes(item.assetId))),
+      );
+      let sourceId = existing?.id;
+      let next = current;
+      if (!sourceId) {
+        const inserted = addWorkflowNode(
+          current,
+          "image",
+          getSpawnPosition("image", target, current),
+          {
+            title: item.label.slice(0, 40) || "参考图",
+            config: { assetId: item.assetId },
+            status: "success",
+            content: {
+              kind: "image",
+              url: item.previewUrl,
+              urls: item.previewUrl ? [item.previewUrl] : undefined,
+              assetIds: [item.assetId],
+            },
+          },
+        );
+        if (!inserted.nodeId) return current;
+        sourceId = inserted.nodeId;
+        next = inserted.workflow;
+      }
+      return connectWorkflowNodes(next, sourceId, targetNodeId, "reference").workflow;
+    });
+    setBanner(`已引用「${item.label}」。`);
+  }, [getNode, pushCanvasSnapshot, setBanner, setWorkflow, workflow]);
+
   const createComposerOutput = useCallback((sourceNodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) => {
     const sourceNode = getNode(workflow, sourceNodeId);
     if (!sourceNode) return;
@@ -261,6 +300,7 @@ export function useCanvasNodeActions({
   return {
     adaptImageNodeBox,
     handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
+    addComposerReferenceFromAsset,
     createComposerOutput, handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
     expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,
   };
