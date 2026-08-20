@@ -174,7 +174,7 @@ test("expanded variant drops the expand/collapse toolbar button", () => {
   }
 });
 
-test("RichTextEditorDialog renders a single fixed overlay with title, close button, and no bordered editor card", () => {
+test("RichTextEditorDialog portals a single fixed overlay to document.body", () => {
   const onClose = vi.fn();
   const initial = createRichTextDocument("对话框内容");
   container = document.createElement("div");
@@ -190,23 +190,22 @@ test("RichTextEditorDialog renders a single fixed overlay with title, close butt
       />,
     );
   });
-  const overlay = container?.querySelector<HTMLElement>("[data-rich-text-dialog]");
+  // portal 到 body，不在 container 内
+  const overlay = document.querySelector<HTMLElement>("[data-rich-text-dialog]");
   assert(overlay, "expected the dialog overlay");
-  // LibTV 11.12: z-index 400, 8px backdrop blur, single inset-0 overlay.
-  expect(overlay.className).toContain("z-[400]");
+  expect(overlay.parentElement).toBe(document.body);
+  expect(overlay.className).toContain("z-[800]");
   expect(overlay.className).toContain("backdrop-blur-[8px]");
   expect(overlay.className).toContain("fixed");
   expect(overlay.className).toContain("inset-0");
-  // Title is rendered in the header (the previous layout only had the close button).
   expect(overlay.textContent ?? "").toContain("我的节点标题");
-  // Close button keeps the LibTV ESC contract.
   const closeBtn = overlay.querySelector<HTMLButtonElement>('button[aria-label="关闭 (ESC)"]');
   assert(closeBtn, "missing close button");
   act(() => closeBtn.click());
   expect(onClose).toHaveBeenCalledTimes(1);
-  // LibTV 11.11: no second bordered editor card - the only section/card
-  // chrome was removed; the sticky toolbar lives inside the max-w-3xl column.
   expect(overlay.querySelector("section")).toBeNull();
-  // The centered content column is the LibTV 11.11 max-w-3xl container.
   expect(overlay.querySelector(".max-w-3xl")).not.toBeNull();
+  // cleanup portal
+  act(() => root?.unmount());
+  overlay.remove();
 });
