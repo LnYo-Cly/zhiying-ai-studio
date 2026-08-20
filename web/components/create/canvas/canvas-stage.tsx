@@ -82,6 +82,7 @@ export function CanvasStage({
   onDragStart,
   onResizeStart,
   onTryAction,
+  onImageDimensions,
   onTitleRename,
   onInlineContentChange,
   onCloseInlineEdit,
@@ -159,6 +160,7 @@ export function CanvasStage({
   onDragStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => void;
   onResizeStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => void;
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
+  onImageDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
   onCloseInlineEdit: () => void;
@@ -188,7 +190,7 @@ export function CanvasStage({
   }, [composerTargetId, selectedNode?.id, selectedNode?.box.x, selectedNode?.box.y, selectedNode?.box.height, onEnsureComposerInView]);
   return (
     <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
-        {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 border border-[var(--brand)]/70 bg-[var(--brand)]/10" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
+        {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 rounded-[2px] border border-[#4c8dff] bg-[#4c8dff]/15 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
         {referencePickActive ? (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center" data-reference-pick-banner>
             <div className="pointer-events-auto rounded-full border border-sky-400/40 bg-[#101214]/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
@@ -208,9 +210,9 @@ export function CanvasStage({
             return;
           }
           onSelectNode(node.id);
-        }} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
+        }} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onImageDimensions={onImageDimensions} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
         {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
-        <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} />
+        <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} onGroupDragStart={(event) => { const first = multiSelectNodes[0]; if (first) onDragStart(first.id, event); }} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} />
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} /> : null}
         {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
       </div>

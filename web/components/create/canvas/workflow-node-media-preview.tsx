@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Film, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
@@ -40,30 +41,49 @@ export function GeneratingOverlay({ progress }: { progress: number | null }) {
   );
 }
 
-export function ImageContentPreview({ srcs, generating, progress }: { srcs: string[]; generating: boolean; progress: number | null }) {
+export function ImageContentPreview({ srcs, generating, progress, onImageDimensions }: { srcs: string[]; generating: boolean; progress: number | null; onImageDimensions?: (width: number, height: number) => void }) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
+  const reportedRef = useRef(false);
   const live = srcs.filter((src) => !failed[src]);
   if (!live.length) {
     return (
-      <div className="relative grid size-full place-items-center bg-[#191b1e] px-3 text-center" data-image-content-preview data-media-broken>
-        <p className="text-[12px] leading-5 text-[#777c85]">预览失效，请重新上传图片</p>
+      <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-image-content-preview data-media-broken>
+        <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传图片</p>
         {generating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
     );
   }
   if (live.length === 1) {
     return (
-      <div className="relative size-full overflow-hidden bg-[#191b1e]" data-image-content-preview>
-        <img src={live[0]} alt="" className="size-full object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [live[0]]: true }))} />
+      <div className="relative size-full overflow-hidden bg-surface-deep" data-image-content-preview>
+        <Image
+          src={live[0]}
+          alt=""
+          fill
+          sizes="350px"
+          unoptimized
+          className="object-cover"
+          draggable={false}
+          onError={() => setFailed((m) => ({ ...m, [live[0]]: true }))}
+          onLoad={(event) => {
+            // 节点按图片真实宽高比适配（width 350 基准），避免 object-cover 裁切构图。
+            if (reportedRef.current) return;
+            const el = event.currentTarget;
+            if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+              reportedRef.current = true;
+              onImageDimensions?.(el.naturalWidth, el.naturalHeight);
+            }
+          }}
+        />
         {generating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
     );
   }
   return (
-    <div className="relative grid size-full grid-cols-2 gap-0.5 overflow-hidden bg-[#191b1e] p-0.5" data-image-grid-preview>
+    <div className="relative grid size-full grid-cols-2 gap-0.5 overflow-hidden bg-surface-deep p-0.5" data-image-grid-preview>
       {live.slice(0, 4).map((src, index) => (
         <div key={`${index}_${src.slice(0, 24)}`} className="relative min-h-0 min-w-0 overflow-hidden rounded-[4px] bg-[#111]">
-          <img src={src} alt="" className="size-full object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [src]: true }))} />
+          <Image src={src} alt="" fill sizes="175px" unoptimized className="object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [src]: true }))} />
         </div>
       ))}
       {generating ? <GeneratingOverlay progress={progress} /> : null}
@@ -76,10 +96,10 @@ export function VideoContentPreview({ src, poster, generating, progress }: { src
   useEffect(() => { setBroken(false); }, [src]);
   if (broken) {
     return (
-      <div className="relative grid size-full place-items-center bg-[#191b1e] px-3 text-center" data-video-content-preview data-media-broken>
+      <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-video-content-preview data-media-broken>
         <div className="space-y-1">
           <Film className="mx-auto size-8 text-white/15" aria-hidden="true" />
-          <p className="text-[12px] leading-5 text-[#777c85]">预览失效，请重新上传视频</p>
+          <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传视频</p>
         </div>
         {generating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
@@ -147,8 +167,8 @@ function AudioPlayerPreview({ src }: { src: string }) {
 
   if (broken) {
     return (
-      <div className="grid size-full place-items-center bg-[#191b1e] px-3 text-center" data-media-broken>
-        <p className="text-[12px] leading-5 text-[#777c85]">预览失效，请重新上传音频</p>
+      <div className="grid size-full place-items-center bg-surface-deep px-3 text-center" data-media-broken>
+        <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传音频</p>
       </div>
     );
   }
@@ -171,7 +191,7 @@ function AudioPlayerPreview({ src }: { src: string }) {
   const bars = [0.35, 0.55, 0.8, 0.45, 0.95, 0.6, 0.75, 0.4, 0.9, 0.5, 0.7, 0.38, 0.85, 0.55, 0.65, 0.42, 0.78, 0.5, 0.88, 0.36];
 
   return (
-    <div className="relative flex size-full flex-col justify-end bg-[#191b1e] p-3" data-audio-player-preview>
+    <div className="relative flex size-full flex-col justify-end bg-surface-deep p-3" data-audio-player-preview>
       <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
       <div className="mb-3 flex h-14 items-end gap-[3px] px-1" aria-hidden="true">
         {bars.map((h, i) => (

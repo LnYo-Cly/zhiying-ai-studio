@@ -19,19 +19,19 @@ export function NodePlaceholderPanel({ title, description, actionLabel, hint }: 
   return (
     <div className="flex h-full flex-col gap-4 p-4">
       <div className="flex flex-col gap-1.5">
-        <span className="w-fit rounded bg-[#25262a] px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">{title}</span>
+        <span className="w-fit rounded bg-surface-card px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">{title}</span>
         <p className="text-[13px] leading-5 text-[#c9ccd2]">{description}</p>
       </div>
-      {hint ? <p className="rounded-lg border border-line-soft bg-[#1d2024] px-3 py-2 text-[12px] text-[#8b909a]">{hint}</p> : null}
+      {hint ? <p className="rounded-lg border border-line-soft bg-surface-deep px-3 py-2 text-[12px] text-[#8b909a]">{hint}</p> : null}
       <div className="mt-auto">
         <button
           type="button"
           disabled
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-line-soft bg-surface-node px-4 py-2.5 text-[13px] font-medium text-[#6b7079]"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-line-soft bg-surface-node px-4 py-2.5 text-[13px] font-medium text-ink-floor"
         >
           {actionLabel}（即将就绪）
         </button>
-        <p className="mt-2 text-center text-[11px] text-[#5f646d]">生成能力将在模型接入后启用</p>
+        <p className="mt-2 text-center text-[11px] text-ink-floor">生成能力将在模型接入后启用</p>
       </div>
     </div>
   );

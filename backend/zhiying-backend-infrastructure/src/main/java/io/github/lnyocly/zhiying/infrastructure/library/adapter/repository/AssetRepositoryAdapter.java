@@ -30,6 +30,12 @@ public class AssetRepositoryAdapter implements AssetRepository {
     }
 
     @Override
+    public AssetEntity findByProject(String projectId, String assetId) {
+        AssetPO asset = dao.findByProject(projectId, assetId);
+        return asset == null ? null : toEntity(asset);
+    }
+
+    @Override
     public int insert(AssetEntity asset) {
         return dao.insert(toPO(asset));
     }

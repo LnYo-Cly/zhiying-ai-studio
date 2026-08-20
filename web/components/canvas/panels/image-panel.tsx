@@ -26,7 +26,7 @@ const TOOLBAR_ACTIONS: ReadonlyArray<{ key: ToolbarKey; label: string; busyLabel
 ];
 
 const inputClass =
-  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-line-soft rounded-md text-xs text-ink-soft focus:border-line-strong outline-none";
 
 export function ImagePanel({ node, projectId, onContentChange, mentionItems }: ImagePanelProps) {
   const imageContent =
@@ -190,7 +190,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
     <div className="flex flex-col gap-3 p-4">
       {/* preview / placeholder */}
       {previewSrc ? (
-        <div className="rounded-lg border border-[#303237] bg-[#191b1e]">
+        <div className="rounded-lg border border-line-soft bg-surface-deep">
           <img
             src={previewSrc}
             alt={prompt || "生成的图片"}
@@ -198,7 +198,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
           />
         </div>
       ) : (
-        <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-[#303237] bg-[#191b1e] text-xs text-[#6b7079]">
+        <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-line-soft bg-surface-deep text-xs text-ink-floor">
           上传或生成图片后在此预览
         </div>
       )}
@@ -213,7 +213,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
               <button
                 key={action.key}
                 type="button"
-                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() => handleToolbarAction(action.key)}
                 disabled={busy || anyBusy || loading}
               >
@@ -256,7 +256,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
         </div>
         <div className="flex flex-1 flex-col gap-1.5">
           <label className="text-[11px] font-semibold text-ink-muted">
-            尺寸{ignoresSize ? <span className="ml-1 font-normal text-[#777c85]">该模型不支持</span> : null}
+            尺寸{ignoresSize ? <span className="ml-1 font-normal text-ink-floor">该模型不支持</span> : null}
           </label>
           <select
             className={`${inputClass} px-2.5 py-1.5 disabled:opacity-40`}
@@ -292,7 +292,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
         </button>
         <button
           type="button"
-          className="rounded-md border border-line px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+          className="rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-white"
           onClick={handleUploadClick}
           disabled={loading}
         >

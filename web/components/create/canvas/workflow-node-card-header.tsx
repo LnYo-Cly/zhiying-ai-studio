@@ -54,7 +54,7 @@ export function NodeTitleDisplay({
           if (e.key === "Escape") { setDraft(title); setEditing(false); }
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="min-w-0 flex-1 truncate rounded bg-surface-node px-1 text-[11px] text-[#f1f1f2] outline-none ring-1 ring-[#565b64]"
+        className="min-w-0 flex-1 truncate rounded bg-surface-node px-1 text-[11px] text-ink outline-none ring-1 ring-[#565b64]"
         aria-label="节点名称"
       />
     );
@@ -63,13 +63,13 @@ export function NodeTitleDisplay({
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <span
-        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-[#919191] hover:text-[#c5c5c5]"
+        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-ink-muted hover:text-[#c5c5c5]"
         onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
         title={`${title}（缩放 ${Math.round(canvasZoom * 100)}%）`}
       >
         {title}
       </span>
-      {meta ? <span className="shrink-0 text-[11px] tabular-nums text-[#5f646d]">{meta}</span> : null}
+      {meta ? <span className="shrink-0 text-[11px] tabular-nums text-ink-floor">{meta}</span> : null}
     </span>
   );
 }
@@ -94,7 +94,7 @@ export function TextNodeContentToolbar({
       >
         <button
           type="button"
-          className="grid size-8 place-items-center rounded-lg text-[#919191] transition hover:bg-[#363636] hover:text-white"
+          className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-white"
           aria-label="下载内容"
           title="下载内容"
           onClick={(event) => {
@@ -143,7 +143,7 @@ export function MediaNodeContentToolbar({
   return (
     <div className="pointer-events-none absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui data-media-content-toolbar>
       <div
-        className="pointer-events-auto absolute left-1/2 top-[-58px] flex items-center gap-0.5 rounded-[12px] border border-[#363636] bg-[#262626] px-1.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,0.12),0_2px_4px_rgba(0,0,0,0.2)]"
+        className="pointer-events-auto absolute left-1/2 top-[-58px] flex items-center gap-0.5 rounded-[12px] border border-line-strong bg-surface-toolbar px-1.5 py-1 shadow-[0_4px_10px_rgba(0,0,0,0.12),0_2px_4px_rgba(0,0,0,0.2)]"
         style={{ transform: `translateX(-50%) scale(${1 / safeZoom})`, transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label={kind === "video" ? "视频内容工具条" : "图片内容工具条"}
@@ -178,7 +178,7 @@ export function TextNodeResizeHandle({ onPointerDown }: { onPointerDown: (event:
     <button
       type="button"
       data-node-resize-handle
-      className="nodrag nopan nowheel absolute bottom-1 right-1 z-50 grid size-4 touch-none cursor-nwse-resize select-none place-items-center rounded-sm bg-transparent text-[#525252] transition-colors hover:text-[#919191]"
+      className="nodrag nopan nowheel absolute bottom-1 right-1 z-50 grid size-4 touch-none cursor-nwse-resize select-none place-items-center rounded-sm bg-transparent text-[#525252] transition-colors hover:text-ink-muted"
       aria-label="调整文本节点大小"
       title="调整文本节点大小"
       onPointerDown={onPointerDown}

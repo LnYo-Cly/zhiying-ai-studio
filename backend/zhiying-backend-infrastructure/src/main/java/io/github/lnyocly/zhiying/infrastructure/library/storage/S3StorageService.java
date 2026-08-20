@@ -134,7 +134,7 @@ public class S3StorageService implements StorageService {
                             .build(),
                     RequestBody.fromBytes(bytes));
             return new StoredFile(
-                    publicEndpoint + "/" + bucket + "/" + key,
+                    StorageObjectKeys.storageUri(key),
                     HexFormat.of().formatHex(digest.digest()),
                     bytes.length,
                     filename,
@@ -146,6 +146,14 @@ public class S3StorageService implements StorageService {
     }
 
     private String storageKey(String storageUri) {
+        // 兼容历史行：uploadBytes 曾把公网 URL 当 storageUri 落库（与 read 的
+        // storage:// 方言自相矛盾），这里从 URL 提取 bucket 后的 key 还原。
+        if (storageUri != null && storageUri.startsWith("http")) {
+            int marker = storageUri.indexOf("/" + bucket + "/");
+            if (marker >= 0) {
+                return storageUri.substring(marker + bucket.length() + 2);
+            }
+        }
         if (storageUri == null || !storageUri.startsWith("storage://")) {
             throw new ServiceProblem(400, "asset_storage_uri_invalid", "资产存储引用无效", false);
         }

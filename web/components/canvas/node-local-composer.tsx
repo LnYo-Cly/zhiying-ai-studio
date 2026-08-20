@@ -275,7 +275,7 @@ export function NodeLocalComposer({
     <div className="fixed inset-0 z-[600] bg-[rgba(0,0,0,.5)]" role="presentation" onClick={() => setExpanded(false)} />
     <div className="fixed left-1/2 top-1/2 z-[601] flex max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-[0_24px_80px_rgba(0,0,0,.3)]" style={{ width: expandedSize.width, height: expandedSize.height }} role="dialog" aria-modal="true" aria-label={`${node.title} 展开编辑`} data-composer-expanded onClick={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); setExpanded(false); } }} tabIndex={-1}>
       <ExpandedResizeHandles onStart={(edge, event) => { event.preventDefault(); event.stopPropagation(); expandedResizeRef.current = { edge, startX: event.clientX, startY: event.clientY, width: expandedSize.width, height: expandedSize.height }; }} />
-      <button type="button" className="bg-surface-toolbar absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-lg text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-[#303030] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={() => setExpanded(false)} aria-label="收起编辑"><Minimize2 className="size-3.5" /></button>
+      <button type="button" className="bg-surface-toolbar absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-lg text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-[#303030] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96]" onClick={() => setExpanded(false)} aria-label="收起编辑"><Minimize2 className="size-3.5" /></button>
       <div className="min-h-0 flex-1 px-3 py-3">{promptField}</div>
       <div className="shrink-0 px-2 pb-2">{bottomBar}</div>
     </div>
@@ -295,7 +295,7 @@ export function NodeLocalComposer({
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
         {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
       </div>
-      {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-[#777c85]" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
+      {statusLabel || isQuoteExpired ? <div className="px-3 pb-1 text-[10px] text-ink-floor" aria-live="polite">{statusLabel ?? "报价已过期"}</div> : null}
       {bottomBar}
     </ComposerSurface>
     {catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}

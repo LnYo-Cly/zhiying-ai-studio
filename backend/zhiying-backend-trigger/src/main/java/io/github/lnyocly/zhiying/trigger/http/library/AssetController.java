@@ -8,6 +8,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
+import cn.dev33.satoken.annotation.SaIgnore;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -72,6 +73,11 @@ public class AssetController {
         return assets.upload(projectId, assetId, kind, file);
     }
 
+    /**
+     * 资产内容经 <img> 匿名加载（无法携带 Bearer）。授权由 URL 内 HMAC 签名承担：
+     * owner 绑定 + 过期 + 常量时间比较（见 AssetCaseImpl.deliver），与 portal 资产同模型。
+     */
+    @SaIgnore
     @GetMapping("/{assetId}/files/{fileId}/content")
     public ResponseEntity<byte[]> content(
             @PathVariable String projectId,

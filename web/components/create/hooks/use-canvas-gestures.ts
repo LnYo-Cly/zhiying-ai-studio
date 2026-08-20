@@ -216,10 +216,20 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       if (!frame) frame = window.requestAnimationFrame(flush);
     }
     function up() {
-      if (frame) window.cancelAnimationFrame(frame);
+      // 命中只在 rAF 回调里算；直接 cancel 会丢掉最后一次（也是最终矩形的）命中，
+      // 表现为快速拖选“有时选不上”。先按最终坐标补算一次，再取消挂起帧。
+      if (frame) {
+        window.cancelAnimationFrame(frame);
+        frame = 0;
+        hitAt(pending.x, pending.y);
+      }
       if (moved) {
+        // 事件顺序是 pointerup → click，setTimeout(0) 会在 click 之前清掉标志，
+        // 于是背景 click 把刚框好的选区当空白点击清空。交给 click 自己消费一次。
         suppressCanvasClickRef.current = true;
-        window.setTimeout(() => { suppressCanvasClickRef.current = false; }, 0);
+        // 兜底：若这次松手后没有 click 到达（落点在节点上等），标志不能长期留 true，
+        // 否则下一次真正的空白点击会被它吃掉。
+        window.setTimeout(() => { suppressCanvasClickRef.current = false; }, 400);
         setBanner("框选完成。");
       }
       setMarqueeDraft(null);
