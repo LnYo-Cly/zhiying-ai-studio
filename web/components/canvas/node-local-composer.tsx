@@ -5,6 +5,7 @@ import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react"
 import type { ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import { extractRichTextPlainText, type RichTextDocument, type WorkflowNode, type VideoGenerationType, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { pickLockedModel } from "./composer-style-lock";
 import { ComposerBottomBar } from "./node-local-composer-bottom-bar";
 import { ComposerReferenceCards, type ComposerMark, type ComposerReferenceCard } from "./composer-reference-cards";
 import type { AssetPickItem } from "./composer-asset-picker";
@@ -233,11 +234,7 @@ export function NodeLocalComposer({
     setAssetPickerOpen(false);
   };
   const applyStyleModelLock = (item: CreativeCatalogItem | null) => {
-    const constraints = item?.modelConstraints?.filter(Boolean) ?? [];
-    if (!constraints.length) return;
-    const current = effectiveModel ?? currentModel;
-    if (constraints.includes(current)) return;
-    const hit = constraints.find((id) => composerModels.some((model) => model.id === id));
+    const hit = pickLockedModel(item, effectiveModel ?? currentModel, composerModels);
     if (hit) onSwitchModel(hit);
   };
   const pickCatalog = (item: CreativeCatalogItem) => {
