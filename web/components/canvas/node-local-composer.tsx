@@ -220,16 +220,9 @@ export function NodeLocalComposer({
     onReferencePickModeChange?.(true);
   };
   const pickAsset = (item: AssetPickItem) => {
-    if (item.nodeId) {
-      onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
-    } else if (item.assetId) {
-      onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
-    } else if (item.source === "character") {
-      // 无正面图的角色：注入名字 token 提供提示词上下文
-      insertToken(`@${item.label} `);
-      setAssetPickerOpen(false);
-      return;
-    }
+    if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
+    else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
+    // 无正面图的角色（无 nodeId/assetId）：仅注入名字 token 提供提示词上下文。
     insertToken(`@${item.label} `);
     setAssetPickerOpen(false);
   };
