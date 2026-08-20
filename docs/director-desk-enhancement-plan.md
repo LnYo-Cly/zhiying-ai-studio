@@ -2,8 +2,8 @@
 
 ## 📋 项目概述
 
-**项目名称**: 知影3D导演台功能升级  
-**当前状态**: 多用户Studio Agent基础功能已验收完成  
+**项目名称**: 知影3D导演台功能升级
+**当前状态**: 多用户Studio Agent基础功能已验收完成
 **下一步**: 3D导演台功能升级
 
 ## ✅ 已完成的工作 (多用户Studio Agent收口验收)
@@ -31,17 +31,17 @@
 #### 1. 角色动作预设系统
 **技术实现**: 基于fork版本 `LnYo-Cly/storyai-3d-director-desk` 的6套动作实现
 - 正常行走 (walk-cycle) - 1.1秒周期
-- 跑步 (run-cycle) - 0.72秒周期  
+- 跑步 (run-cycle) - 0.72秒周期
 - 蹲下起立 (crouch-cycle) - 2.2秒周期
 - 左跨步 (side-step-left) - 1.4秒周期
 - 原地跳跃 (jump-cycle) - 1秒周期
 - 挥手打招呼 (wave-cycle) - 1.2秒周期
 
-**关键算法**: 
+**关键算法**:
 ```typescript
 export function sampleCharacterActionControls(
-  presetId: string | null | undefined, 
-  elapsedSeconds: number, 
+  presetId: string | null | undefined,
+  elapsedSeconds: number,
   baseControls: Record<string, number> = {}
 )
 ```
@@ -55,7 +55,7 @@ export function sampleCharacterActionControls(
 ### 优先级P1功能 (近期目标)
 
 #### 1. 路径防穿模系统
-**核心算法**: 
+**核心算法**:
 - 2D推离算法 (地面移动)
 - 3D推离算法 (空中移动)
 - 自动贴地功能
@@ -129,12 +129,12 @@ export function sampleCharacterActionControls(
 
 ### 本周计划
 - Day 1-2: 环境设置 + fork版本功能分析
-- Day 3-4: 数据结构设计 + 原型验证  
+- Day 3-4: 数据结构设计 + 原型验证
 - Day 5: 技术方案评审 + 开发计划确认
 
 ---
 
-**文档创建时间**: 2026-07-27  
-**当前状态**: 多用户Studio Agent验收完成，准备启动导演台功能升级  
-**预计完成时间**: 8-12周  
+**文档创建时间**: 2026-07-27
+**当前状态**: 多用户Studio Agent验收完成，准备启动导演台功能升级
+**预计完成时间**: 8-12周
 **负责人**: 待定

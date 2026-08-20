@@ -136,9 +136,9 @@
 ### S4 — Video：Grok JSON generations 薄适配（与 Chatfire 分流）
 
 - **改**（最小二选一，推荐 A）：
-  - **A.** `VideoGenerationAdapter` 内 `if (isGrokJsonVideo(instance/metadata))` → HttpClient  
-    `POST {base}v1/videos/generations` JSON：`model,prompt,duration,aspect_ratio,resolution,image,reference_images`  
-    poll：`GET {base}v1/videos/{request_id}`  
+  - **A.** `VideoGenerationAdapter` 内 `if (isGrokJsonVideo(instance/metadata))` → HttpClient
+    `POST {base}v1/videos/generations` JSON：`model,prompt,duration,aspect_ratio,resolution,image,reference_images`
+    poll：`GET {base}v1/videos/{request_id}`
     否则保留 ai4j multipart Chatfire
   - **B.** 新 `GrokVideoGenerationAdapter` + Port 选择器（仅当 A 膨胀时）
 - **改**：submit 使用 **catalog/上游 model 名**，去掉「永远 defaultVideoModel」对 grok 的误用；chatfire 可继续 default
@@ -258,10 +258,10 @@ Grok 接入  = 新上游实例 + image/video 选路 +（视频 JSON 协议）
 | 8 | `前端：模型露出/参数草稿/画布回写冒烟` |
 | 9 | `契约与 integrations 文档 + 安全与回归验收` |
 
-**依赖：** 1–2 → 3 → (4∥5∥6) → 7 → 8 → 9  
+**依赖：** 1–2 → 3 → (4∥5∥6) → 7 → 8 → 9
 **决策点（可选 ha decision）：** 视频是否确认 JSON `/videos/generations`（决定 S4 形态）；Composer 视频走 GenerationTask 编排 vs 直调 adapter（推荐编排）。
 
 ---
 
-**skipped:** ai4j 视频 SDK 改造、Image 全量迁 ai4j、responses/message。  
+**skipped:** ai4j 视频 SDK 改造、Image 全量迁 ai4j、responses/message。
 **add when:** 多家网关重复同一 JSON video 形状，或 image HttpClient 维护成本明显高于 ai4j `extraBody`。
