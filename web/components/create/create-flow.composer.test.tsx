@@ -98,8 +98,9 @@ test("selecting a content text node only highlights it and never shows the compo
     contentExpand?.click();
     await flush();
   });
-  expect(container?.querySelector("[data-rich-text-dialog]")).not.toBeNull();
-  const contentClose = container?.querySelector<HTMLButtonElement>(`[data-rich-text-dialog] button[aria-label="关闭 (ESC)"]`);
+  // 展开层 portal 到 body，不在画布 container 内。
+  expect(document.querySelector("[data-rich-text-dialog]")).not.toBeNull();
+  const contentClose = document.querySelector<HTMLButtonElement>(`[data-rich-text-dialog] button[aria-label="关闭 (ESC)"]`);
   await act(async () => {
     contentClose?.click();
     await flush();
@@ -173,7 +174,7 @@ test("selecting an empty text node shows the composer; selecting a content text 
   await wait(150);
   // TipTap's useEditor returns null on the first render, so the editor mounts
   // asynchronously; the wait above lets that effect flush before we assert.
-  expect(container?.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(container?.querySelector("[data-rich-text-toolbar]")).not.toBeNull();
   expect(container?.querySelector("[data-rich-text-inline-editor]")).not.toBeNull();
 
@@ -184,14 +185,14 @@ test("selecting an empty text node shows the composer; selecting a content text 
     expandBtn?.click();
     await flush();
   });
-  expect(container?.querySelector('[role="dialog"][data-rich-text-dialog]')).not.toBeNull();
+  expect(document.querySelector('[role="dialog"][data-rich-text-dialog]')).not.toBeNull();
   // Inline-origin expansion returns to the soft-empty node view.
-  const closeDialog = container?.querySelector<HTMLButtonElement>('[aria-label="关闭 (ESC)"]');
+  const closeDialog = document.querySelector<HTMLButtonElement>('[aria-label="关闭 (ESC)"]');
   await act(async () => {
     closeDialog?.click();
     await flush();
   });
-  expect(container?.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
   expect(container?.querySelector("[data-node-local-composer]")).toBeNull();
 });
@@ -266,16 +267,16 @@ test("expanding the empty Composer opens its own overlay and returns to the Comp
     composerExpandBtn?.click();
     await flush();
   });
-  expect(container?.querySelector('[role="dialog"][data-composer-expanded]')).not.toBeNull();
-  expect(container?.querySelector('[role="dialog"][data-rich-text-dialog]')).toBeNull();
+  expect(document.querySelector('[role="dialog"][data-composer-expanded]')).not.toBeNull();
+  expect(document.querySelector('[role="dialog"][data-rich-text-dialog]')).toBeNull();
 
-  const closeDialog = container?.querySelector<HTMLButtonElement>('[aria-label="收起编辑"]');
+  const closeDialog = document.querySelector<HTMLButtonElement>('[aria-label="收起编辑"]');
   await act(async () => {
     closeDialog?.click();
     await flush();
   });
   await wait(120);
-  expect(container?.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
   expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
 });
