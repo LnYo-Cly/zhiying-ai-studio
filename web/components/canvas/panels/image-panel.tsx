@@ -1,21 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
+import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
+import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
 
 export interface ImagePanelProps {
   node: WorkflowNode;
+  projectId?: string;
   onContentChange: (content: NodeContent) => void;
   mentionItems?: MentionItem[];
 }
-
-const IMAGE_MODELS = [
-  { value: "gpt-image-2-pro", label: "GPT Image 2 Pro" },
-  { value: "grok-4.2-image", label: "Grok 4.2 Image" },
-  { value: "gemini-3-pro-image", label: "Gemini 3 Pro Image" },
-] as const;
 
 const IMAGE_SIZES = ["1024x1024", "768x768", "1024x1792", "1792x1024"] as const;
 
@@ -29,17 +26,16 @@ const TOOLBAR_ACTIONS: ReadonlyArray<{ key: ToolbarKey; label: string; busyLabel
 ];
 
 const inputClass =
-  "w-full bg-surface-node border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
+  "w-full bg-surface-node border border-line-soft rounded-md text-xs text-ink-soft focus:border-line-strong outline-none";
 
-export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelProps) {
+export function ImagePanel({ node, projectId, onContentChange, mentionItems }: ImagePanelProps) {
   const imageContent =
     node.content?.kind === "image" ? node.content : undefined;
 
   const [prompt, setPrompt] = useState(imageContent?.prompt ?? "");
   const [refs, setRefs] = useState<NodeRef[]>([]);
-  const [model, setModel] = useState<string>(
-    imageContent?.model ?? IMAGE_MODELS[0].value,
-  );
+  const [models, setModels] = useState<ModelCatalogItem[]>([]);
+  const [model, setModel] = useState<string>(imageContent?.model ?? "");
   const [size, setSize] = useState<string>(IMAGE_SIZES[0]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -47,16 +43,32 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // 模型来自后台目录（启用的 image 模型），不在前端硬编码，避免选到已下线模型。
+  useEffect(() => {
+    let cancelled = false;
+    void listComposerModels("image")
+      .then((catalog) => {
+        if (cancelled) return;
+        setModels(catalog);
+        setModel((current) => (current && catalog.some((item) => item.id === current) ? current : catalog[0]?.id ?? ""));
+      })
+      .catch(() => undefined);
+    return () => { cancelled = true; };
+  }, []);
+
+  const activeModel = models.find((item) => item.id === model);
+  const ignoresSize = activeModel?.metadata?.ignoresAspectRatio === true;
+
   const previewSrc = imageContent?.url ?? imageContent?.base64;
 
   async function handleGenerate() {
-    if (!prompt.trim() || loading) return;
+    if (!prompt.trim() || loading || !model) return;
     setLoading(true);
     setError(null);
     try {
       const result = await api<{ images: Array<{ url: string }>; model: string }>(
         "/api/v1/generation/images",
-        { method: "POST", body: { model, prompt, size } },
+        { method: "POST", body: { model, prompt, size: ignoresSize ? undefined : size, projectId } },
       );
       const url = result.images?.[0]?.url;
       if (!url) throw new Error("生成结果为空，请稍后重试。");
@@ -103,7 +115,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
     try {
       const result = await api<{ images: Array<{ url: string }>; model: string }>(
         "/api/v1/generation/images/edit",
-        { method: "POST", body: { model: "gemini-2.5-flash-image-preview", prompt: editPrompt, image } },
+        { method: "POST", body: { model, prompt: editPrompt, image, projectId } },
       );
       const url = result.images?.[0]?.url;
       if (!url) throw new Error("编辑结果为空，请稍后重试。");
@@ -134,7 +146,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
             [1, 2, 3, 4].map((i) =>
               api<{ images: Array<{ url: string }> }>(
                 "/api/v1/generation/images",
-                { method: "POST", body: { model, prompt: `${basePrompt} 变体${i}/4`, size } },
+                { method: "POST", body: { model, prompt: `${basePrompt} 变体${i}/4`, size: ignoresSize ? undefined : size, projectId } },
               ).catch(() => null),
             ),
           );
@@ -160,7 +172,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
         try {
           const result = await api<{ images: Array<{ url: string }>; model: string }>(
             "/api/v1/generation/images",
-            { method: "POST", body: { model, prompt, size } },
+            { method: "POST", body: { model, prompt, size: ignoresSize ? undefined : size, projectId } },
           );
           const url = result.images?.[0]?.url;
           if (!url) throw new Error("生成结果为空，请稍后重试。");
@@ -178,7 +190,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
     <div className="flex flex-col gap-3 p-4">
       {/* preview / placeholder */}
       {previewSrc ? (
-        <div className="rounded-lg border border-[#303237] bg-[#191b1e]">
+        <div className="rounded-lg border border-line-soft bg-surface-deep">
           <img
             src={previewSrc}
             alt={prompt || "生成的图片"}
@@ -186,7 +198,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
           />
         </div>
       ) : (
-        <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-[#303237] bg-[#191b1e] text-xs text-[#6b7079]">
+        <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-line-soft bg-surface-deep text-xs text-ink-floor">
           上传或生成图片后在此预览
         </div>
       )}
@@ -201,7 +213,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
               <button
                 key={action.key}
                 type="button"
-                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() => handleToolbarAction(action.key)}
                 disabled={busy || anyBusy || loading}
               >
@@ -232,20 +244,26 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
             className={`${inputClass} px-2.5 py-1.5`}
             value={model}
             onChange={(e) => setModel(e.target.value)}
+            disabled={!models.length}
           >
-            {IMAGE_MODELS.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
+            {!models.length ? <option value="">暂无可用图片模型</option> : null}
+            {models.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.displayName || item.id}
               </option>
             ))}
           </select>
         </div>
         <div className="flex flex-1 flex-col gap-1.5">
-          <label className="text-[11px] font-semibold text-ink-muted">尺寸</label>
+          <label className="text-[11px] font-semibold text-ink-muted">
+            尺寸{ignoresSize ? <span className="ml-1 font-normal text-ink-floor">该模型不支持</span> : null}
+          </label>
           <select
-            className={`${inputClass} px-2.5 py-1.5`}
+            className={`${inputClass} px-2.5 py-1.5 disabled:opacity-40`}
             value={size}
             onChange={(e) => setSize(e.target.value)}
+            disabled={ignoresSize}
+            title={ignoresSize ? "当前模型忽略尺寸参数，输出由模型决定" : undefined}
           >
             {IMAGE_SIZES.map((s) => (
               <option key={s} value={s}>
@@ -274,7 +292,7 @@ export function ImagePanel({ node, onContentChange, mentionItems }: ImagePanelPr
         </button>
         <button
           type="button"
-          className="rounded-md border border-line px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white"
+          className="rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-white"
           onClick={handleUploadClick}
           disabled={loading}
         >

@@ -62,7 +62,7 @@ export function AgentPanelComposer({
   return (
     <div className="relative shrink-0 p-2" onDragOver={(event) => event.preventDefault()}>
       <PromptInput
-        className="rounded-[16px] border-[#525252] bg-surface-input dark:border-[#525252] dark:bg-surface-input has-disabled:bg-surface-input dark:has-disabled:bg-surface-input"
+        className="rounded-[16px] border-line-strong bg-surface-input dark:border-line-strong dark:bg-surface-input has-disabled:bg-surface-input dark:has-disabled:bg-surface-input"
         onSubmit={() => { if (!locked) onSubmit(); }}
         onDrop={onDrop}
       >
@@ -88,7 +88,7 @@ export function AgentPanelComposer({
             value={draft}
             disabled={locked}
             placeholder={locked ? (status === "streaming" ? "生成中…" : "处理中…") : contextTitle ? `围绕「${contextTitle}」告诉 Agent 下一步…` : "开始你的创作，或者 @ 引用工作流/节点/资源"}
-            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-transparent"
+            className="min-h-16 w-full border-none bg-transparent px-3 text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-ink-muted disabled:cursor-not-allowed disabled:opacity-60 dark:bg-transparent"
             aria-label="Agent 输入"
             role="combobox"
             aria-expanded={mentionSuggestions.length > 0}
@@ -102,7 +102,7 @@ export function AgentPanelComposer({
             }}
           />
           {mentionSuggestions.length > 0 ? (
-            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-[#34373d] bg-surface-popover shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-line bg-surface-popover shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
               {mentionSuggestions.map((item, index) => (
                 <button
                   key={item.id}
@@ -110,7 +110,7 @@ export function AgentPanelComposer({
                   role="option"
                   aria-selected={index === mentionIndex}
                   id={`mention-option-${index}`}
-                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-[#292c31] text-ink" : "text-[#d9dadd] hover:bg-[#292c31]"}`}
+                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-surface-card text-ink" : "text-ink-soft hover:bg-surface-card"}`}
                   onMouseEnter={() => onMentionIndexChange?.(index)}
                   onClick={() => onMention(item)}
                 >

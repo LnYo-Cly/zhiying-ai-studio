@@ -112,7 +112,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
     >
       {/* resize handle */}
       <div
-        className="flex h-1.5 cursor-row-resize items-center justify-center bg-transparent hover:bg-[#2a2c30]"
+        className="flex h-1.5 cursor-row-resize items-center justify-center bg-transparent hover:bg-surface-hover"
         onPointerDown={onResizeStart}
       >
         <div className="h-0.5 w-10 rounded-full bg-[#3a3d44]" />
@@ -121,14 +121,14 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
       {/* header: node title + close */}
       <div className="flex shrink-0 items-center justify-between px-4 py-2">
         <div className="flex items-center gap-2">
-          <span className="rounded bg-[#25262a] px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
+          <span className="rounded bg-surface-card px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
             {NODE_KIND_LABELS[node.kind] || node.kind}
           </span>
           <h3 className="truncate text-sm font-bold text-[#e4e5e7]">{node.title}</h3>
         </div>
         <button
           type="button"
-          className="grid size-6 place-items-center rounded-md text-[#777c85] transition hover:bg-[#2a2c30] hover:text-white"
+          className="grid size-6 place-items-center rounded-md text-ink-floor transition hover:bg-surface-hover hover:text-white"
           onClick={handleClose}
           aria-label="关闭面板"
         >
@@ -138,15 +138,15 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 
       {/* input REF bar */}
       {upstream.length > 0 ? (
-        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line-soft bg-[#1d2024] px-4 py-1.5">
-          <span className="shrink-0 text-[10px] font-bold text-[#6b7079]">
+        <div className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-line-soft bg-surface-deep px-4 py-1.5">
+          <span className="shrink-0 text-[10px] font-bold text-ink-floor">
             输入节点{upstreamReadyCount > 0 ? ` · ${upstreamReadyCount}/${upstreamContent.length} 已就绪` : ""}
           </span>
           {upstream.map((up) => (
             <button
               key={up.id}
               type="button"
-              className="flex shrink-0 items-center gap-1 rounded bg-[#25262a] px-2 py-0.5 text-[11px] font-semibold text-ink-muted transition hover:bg-[#303237] hover:text-white"
+              className="flex shrink-0 items-center gap-1 rounded bg-surface-card px-2 py-0.5 text-[11px] font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-white"
               onClick={() => onLocateNode(up.id)}
             >
               {NODE_KIND_LABELS[up.kind] || up.kind} · {up.title}
@@ -191,7 +191,7 @@ function renderPanel(
     case "script":
       return <ScriptPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} upstreamContent={upstreamContent} />;
     case "image":
-      return <ImagePanel node={node} onContentChange={handleChange} mentionItems={mentionItems} />;
+      return <ImagePanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":
       return <VideoPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} />;
     case "audio":

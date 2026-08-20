@@ -5,25 +5,27 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  /* —— 暗房阶梯（DESIGN.md 权威）：表面/线/墨 三组，颜色一律取此处 —— */
-  --color-surface-app: #171717;
-  --color-surface-canvas: #141414;
-  --color-surface-deep: #111214;
-  --color-surface-panel: #18191b;
-  --color-surface-card: #1b1b1b;
-  --color-surface-popover: #1b1d20;
-  --color-surface-input: #212121;
-  --color-surface-node: #202225;
-  --color-surface-toolbar: #262626;
-  --color-surface-hover: #3a3a3a;
-  --color-line-soft: #2a2c30;
-  --color-line: #35383e;
-  --color-line-strong: #363636;
-  --color-ink: #f7f7f7;
-  --color-ink-bright: #f2f2f3;
-  --color-ink-soft: #d2d4d8;
-  --color-ink-muted: #9ca0a8;
-  --color-ink-floor: #8f95a0;
+  /* —— 暗房阶梯（DESIGN.md 权威）：表面/线/墨 三组 ——
+     值不在此写死：由 :root（浅色）与 .dark（深色）两套 sf/ln/ik 变量决定，
+     这样 surface、line、ink 这类工具类天生跟随主题切换。 */
+  --color-surface-app: var(--sf-app);
+  --color-surface-canvas: var(--sf-canvas);
+  --color-surface-deep: var(--sf-deep);
+  --color-surface-panel: var(--sf-panel);
+  --color-surface-card: var(--sf-card);
+  --color-surface-popover: var(--sf-popover);
+  --color-surface-input: var(--sf-input);
+  --color-surface-node: var(--sf-node);
+  --color-surface-toolbar: var(--sf-toolbar);
+  --color-surface-hover: var(--sf-hover);
+  --color-line-soft: var(--ln-soft);
+  --color-line: var(--ln);
+  --color-line-strong: var(--ln-strong);
+  --color-ink: var(--ik);
+  --color-ink-bright: var(--ik-bright);
+  --color-ink-soft: var(--ik-soft);
+  --color-ink-muted: var(--ik-muted);
+  --color-ink-floor: var(--ik-floor);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-brand: var(--brand);
@@ -65,6 +67,25 @@
 }
 
 :root {
+  /* 暗房阶梯 · 浅色：与深色一一对位（app 最外层最浅，node/toolbar 逐级抬高） */
+  --sf-app: #f7f7f8;
+  --sf-canvas: #f1f1f3;
+  --sf-deep: #eaeaed;
+  --sf-panel: #ffffff;
+  --sf-card: #ffffff;
+  --sf-popover: #ffffff;
+  --sf-input: #f3f3f5;
+  --sf-node: #ffffff;
+  --sf-toolbar: #ffffff;
+  --sf-hover: #e8e8ec;
+  --ln-soft: #e6e6ea;
+  --ln: #d8d9de;
+  --ln-strong: #c9cad0;
+  --ik: #17181a;
+  --ik-bright: #0f1012;
+  --ik-soft: #35373c;
+  --ik-muted: #62666e;
+  --ik-floor: #7c8189;
   /* 品牌：高级黑单色系，无饱和强调色。深色模式主按钮白底黑字；浅色模式主按钮黑底白字——
      primary 始终是与背景对比的极色，使 --ring(=--brand)/--primary 在浅色页（登录页）也可见。 */
   --brand: oklch(0.18 0 0);
@@ -106,6 +127,25 @@
 }
 
 .dark {
+  /* 暗房阶梯 · 深色：原有写死值原样搬进来，深色观感不变 */
+  --sf-app: #171717;
+  --sf-canvas: #141414;
+  --sf-deep: #111214;
+  --sf-panel: #18191b;
+  --sf-card: #1b1b1b;
+  --sf-popover: #1b1d20;
+  --sf-input: #212121;
+  --sf-node: #202225;
+  --sf-toolbar: #262626;
+  --sf-hover: #3a3a3a;
+  --ln-soft: #2a2c30;
+  --ln: #35383e;
+  --ln-strong: #363636;
+  --ik: #f7f7f7;
+  --ik-bright: #f2f2f3;
+  --ik-soft: #d2d4d8;
+  --ik-muted: #9ca0a8;
+  --ik-floor: #8f95a0;
   color-scheme: dark;
   /* 知影高级黑：深邃黑底 / 字 #F7F7F7 / 卡 #1c1c1c / 主按钮白底黑字（单色系） */
   --brand: oklch(1 0 0);
@@ -193,5 +233,5 @@
 
 .portal-surface {
   min-height: 100vh;
-  background-color: #141414;
+  background-color: var(--sf-canvas);
 }

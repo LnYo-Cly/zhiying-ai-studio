@@ -13,6 +13,15 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(new SaInterceptor(handle -> {
+                    // SaIgnore 只对注解校验生效；自定义 auth lambda 必须自己放行，
+                    // 否则 @SaIgnore 端点（如签名资产内容）仍会被 checkLogin 拦截。
+                    if (handle instanceof org.springframework.web.method.HandlerMethod method
+                            && method.hasMethodAnnotation(cn.dev33.satoken.annotation.SaIgnore.class)) {
+                        return;
+                    }
+                    System.out.println("[AUTH_TRACE] handle=" + (handle == null ? "null" : handle.getClass().getName())
+                            + (handle instanceof org.springframework.web.method.HandlerMethod m
+                                ? " method=" + m.getMethod() : ""));
                     StpUtil.checkLogin();
                     // Admin端仅内部团队使用：staff/admin 可访问，普通用户被拒
                     SaRouter.match("/api/v1/admin/**", r -> StpUtil.checkRoleOr("admin", "staff"));
@@ -33,6 +42,9 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
                         "/api/v1/portal/recentProjects",
                         // portal 公共资产投递（banner/作品封面经 <img> 加载，无法携带 Bearer token，须匿名放行）
                         "/api/v1/portal/assets/**",
+                        // 项目资产内容经 <img> 加载，同样无法携带 Bearer；端点自身有
+                        // HMAC 签名验证（owner 绑定 + 过期），签名即授权，与 portal 同一安全模型
+                        "/api/v1/projects/*/assets/*/files/*/content",
                         "/api/v1/billing/payment/callback/**",
                         "/actuator/health",
                         "/actuator/health/**",

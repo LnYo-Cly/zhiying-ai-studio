@@ -9,6 +9,7 @@ export default async function CanvasPage({
 }: {
   searchParams: Promise<{
     prompt?: string;
+    flow?: string;
     projectId?: string;
     model?: string;
     ratio?: string;

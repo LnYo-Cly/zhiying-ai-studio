@@ -36,14 +36,14 @@ export function ComposerAssetPicker({
     <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-[0_16px_40px_rgba(0,0,0,.45)]" data-composer-asset-picker role="listbox" aria-label="素材引用">
       <div className="flex gap-1 border-b border-line-soft p-1.5">
         {(["all", "image", "video", "audio", "text"] as const).map((value) => (
-          <button key={value} type="button" className={`rounded px-1.5 py-0.5 text-[10px] ${filter === value ? "bg-white/15 text-white" : "text-[#777c85]"}`} onClick={() => setFilter(value)}>
+          <button key={value} type="button" className={`rounded px-1.5 py-0.5 text-[10px] ${filter === value ? "bg-white/15 text-white" : "text-ink-floor"}`} onClick={() => setFilter(value)}>
             {value === "all" ? "全部" : value === "image" ? "图" : value === "video" ? "视" : value === "audio" ? "音" : "文"}
           </button>
         ))}
-        <button type="button" className="ml-auto text-[10px] text-[#777c85] hover:text-white" onClick={onClose}>关闭</button>
+        <button type="button" className="ml-auto text-[10px] text-ink-floor hover:text-white" onClick={onClose}>关闭</button>
       </div>
       <div className="max-h-[224px] overflow-auto p-1">
-        {!visible.length ? <p className="px-2 py-6 text-center text-[11px] text-[#777c85]">暂无可引用素材</p> : null}
+        {!visible.length ? <p className="px-2 py-6 text-center text-[11px] text-ink-floor">暂无可引用素材</p> : null}
         {visible.map((item) => (
           <button
             key={item.id}
@@ -57,7 +57,7 @@ export function ComposerAssetPicker({
             </span>
             <span className="min-w-0 flex-1">
               <span className="block truncate text-[11px] text-ink">{item.label}</span>
-              <span className="block text-[10px] text-[#777c85]">{item.source === "node" ? "画布节点" : "资产库"}</span>
+              <span className="block text-[10px] text-ink-floor">{item.source === "node" ? "画布节点" : "资产库"}</span>
             </span>
           </button>
         ))}

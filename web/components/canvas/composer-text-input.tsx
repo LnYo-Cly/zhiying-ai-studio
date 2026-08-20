@@ -170,7 +170,7 @@ export function ComposerTextInput({
               onClick={() => insertMention(mention)}
             >
               <span className="truncate">@{mention.label}</span>
-              <span className="shrink-0 text-[10px] text-[#777c85]">{mention.kind}</span>
+              <span className="shrink-0 text-[10px] text-ink-floor">{mention.kind}</span>
             </button>
           ))}
         </div>

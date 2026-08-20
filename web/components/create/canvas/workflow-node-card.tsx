@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
+import { MediaLightbox } from "./media-lightbox";
 
 import { Box } from "lucide-react";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
@@ -31,6 +33,7 @@ export function WorkflowNodeCard({
   onDragStart,
   onResizeStart,
   onTryAction,
+  onImageDimensions,
   onTitleRename,
   onStartInlineEdit,
   onInlineContentChange,
@@ -58,6 +61,8 @@ export function WorkflowNodeCard({
   onDragStart: (event: React.PointerEvent<HTMLElement>) => void;
   onResizeStart: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
+  /** 图片内容加载后按真实宽高比适配节点高度（宽 350 基准）。 */
+  onImageDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   /** LibTV §11.9 inline TipTap editor hooks. Only used when `editing` is true
    * on a text node. */
@@ -66,6 +71,7 @@ export function WorkflowNodeCard({
   onCloseInlineEdit?: () => void;
   onExpandInlineEdit?: () => void;
 }) {
+  const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
   if (!template) return null;
 
@@ -123,7 +129,7 @@ export function WorkflowNodeCard({
           className="flex items-center gap-1 px-0.5"
           style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap" }}
         >
-          <meta.icon className="size-[14px] shrink-0 text-[#919191]" />
+          <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
           <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} />
           {isGenerating && (
             <span className="size-2.5 shrink-0 animate-spin rounded-full border border-white/15 border-t-white/70" />
@@ -166,7 +172,7 @@ export function WorkflowNodeCard({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, meta.preview, template, (action) => onTryAction(action, node.id))}
+            {renderMiniPreview(node, meta.preview, template, (action) => onTryAction(action, node.id), onImageDimensions ? (w, h) => onImageDimensions(node.id, w, h) : undefined)}
           </div>
         )}
 
@@ -211,7 +217,7 @@ export function WorkflowNodeCard({
 
         {/* Director button */}
         {onOpenDirector && (
-          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-[#2a2c30]/80 text-ink-muted hover:bg-[#3a3d44] hover:text-white" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
+          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-[#3a3d44] hover:text-white" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
             <Box className="size-3.5" />
           </button>
         )}
@@ -239,8 +245,10 @@ export function WorkflowNodeCard({
               return;
             }
             if (action === "expand") {
+              // requestFullscreen 在 transform 缩放的画布内不可用；改用 portal 查看层。
               const media = document.querySelector(`[data-node-id="${node.id}"] video, [data-node-id="${node.id}"] img`) as HTMLVideoElement | HTMLImageElement | null;
-              if (media && "requestFullscreen" in media) void (media as HTMLElement).requestFullscreen?.().catch(() => undefined);
+              const src = media instanceof HTMLVideoElement ? (media.currentSrc || media.src) : media?.getAttribute("src") || "";
+              if (src) setLightbox({ src, kind: media instanceof HTMLVideoElement ? "video" : "image" });
               return;
             }
             // ponytail: 高级剪辑能力待产品后端；先给可发现入口
@@ -248,6 +256,8 @@ export function WorkflowNodeCard({
           }}
         />
       ) : null}
+
+      {lightbox ? <MediaLightbox src={lightbox.src} kind={lightbox.kind} onClose={() => setLightbox(null)} /> : null}
 
       {/* LibTV §11.9 inline TipTap editor overlay. Rendered as a sibling of the
           article (not inside it) so the floating toolbar can escape the

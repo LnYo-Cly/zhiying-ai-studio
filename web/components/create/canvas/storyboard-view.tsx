@@ -34,7 +34,7 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onEditN
         <div className="flex items-center gap-2">
           <Clapperboard className="size-4 text-ink-muted" />
           <span className="text-sm font-bold">故事板</span>
-          <span className="text-[11px] text-[#7f838b]">按节点类型分泳道 · 共 {total} 个节点</span>
+          <span className="text-[11px] text-ink-floor">按节点类型分泳道 · 共 {total} 个节点</span>
         </div>
         <button type="button" onClick={onEditInWorkflow} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#34363b] bg-[#1b1c1f] px-3 text-xs font-semibold text-[#e6e6e7] transition hover:bg-[#282a2e]">
           <Workflow className="size-3.5" />
@@ -44,7 +44,7 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onEditN
 
       <div className="min-h-0 flex-1 overflow-y-auto p-4">
         {lanes.length === 0 ? (
-          <div className="grid h-full place-items-center text-center text-sm text-[#7f838b]">
+          <div className="grid h-full place-items-center text-center text-sm text-ink-floor">
             <div className="flex flex-col items-center gap-2">
               <div className="text-2xl">🎬</div>
               <div>画布还没有节点，切回工作流添加节点后即可在此纵览。</div>
@@ -71,7 +71,7 @@ function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onEditNode 
       <header className="flex items-center gap-2 border-b border-line-soft px-3 py-2">
         <span className={`grid size-5 place-items-center rounded ${meta.port}`}><Icon className="size-3 text-white" /></span>
         <span className="text-xs font-bold text-[#e6e6e7]">{meta.label}</span>
-        <span className="text-[11px] text-[#7f838b]">{nodes.length}</span>
+        <span className="text-[11px] text-ink-floor">{nodes.length}</span>
       </header>
       <div className="flex gap-3 overflow-x-auto p-3">
         {nodes.map((node) => (
@@ -96,7 +96,7 @@ function StoryboardCard({ node, meta, selected, onSelect, onEdit }: { node: Work
       </div>
       <div className="flex flex-col gap-0.5 p-2.5">
         <span className="truncate text-xs font-semibold text-[#e6e6e7]">{node.title}</span>
-        <span className="line-clamp-2 text-[11px] leading-[1.35] text-[#7f838b]">{node.summary || meta.label}</span>
+        <span className="line-clamp-2 text-[11px] leading-[1.35] text-ink-floor">{node.summary || meta.label}</span>
       </div>
     </button>
   );

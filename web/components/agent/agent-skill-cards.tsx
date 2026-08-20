@@ -10,10 +10,10 @@ import { api } from "@/lib/auth/auth-client";
 type PortalSkill = { id: string; name: string; description?: string | null; iconAssetId?: string | null };
 
 function CategoryIcon({ name }: { name: string }) {
-  if (/角色/.test(name)) return <UserRound className="size-3.5 text-[#919191]" />;
-  if (/场景|空间/.test(name)) return <Landmark className="size-3.5 text-[#919191]" />;
-  if (/拉片|分析|复刻/.test(name)) return <Search className="size-3.5 text-[#919191]" />;
-  return <Clapperboard className="size-3.5 text-[#919191]" />;
+  if (/角色/.test(name)) return <UserRound className="size-3.5 text-ink-muted" />;
+  if (/场景|空间/.test(name)) return <Landmark className="size-3.5 text-ink-muted" />;
+  if (/拉片|分析|复刻/.test(name)) return <Search className="size-3.5 text-ink-muted" />;
+  return <Clapperboard className="size-3.5 text-ink-muted" />;
 }
 
 export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void }) {
@@ -55,9 +55,9 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
   return (
     <div className="w-full max-w-[357px]">
       <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-bold text-[#f1f1f2]">新的一天，新的 Skill</span>
+        <span className="text-xs font-bold text-ink">新的一天，新的 Skill</span>
         {hasMore || cursor ? (
-          <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] text-[#919191] transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white active:scale-[0.96]" onClick={() => void load(cursor)}>换一批</button>
+          <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white active:scale-[0.96]" onClick={() => void load(cursor)}>换一批</button>
         ) : null}
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -70,10 +70,10 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
             aria-label={`使用 Skill ${skill.name}`}
           >
             <span className="flex w-full items-center gap-2">
-              <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-[#2a2c30]">
+              <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-hover">
                 {skill.iconAssetId ? <img src={skill.iconAssetId} alt="" className="size-full object-contain" /> : <CategoryIcon name={skill.name} />}
               </span>
-              <span className="truncate text-xs font-bold text-[#f1f1f2]">{skill.name}</span>
+              <span className="truncate text-xs font-bold text-ink">{skill.name}</span>
             </span>
             {/* ponytail: LibTV 174×63 卡只放得下单行描述；更长文案由数据侧收敛 */}
             <span className="line-clamp-2 text-[11px] leading-4 text-ink-floor">{skill.description ?? "点击直接使用该 Skill"}</span>

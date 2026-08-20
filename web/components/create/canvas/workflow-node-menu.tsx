@@ -32,21 +32,21 @@ export function WorkflowNodeMenu({
 
   return (
     <div
-      className="absolute z-50 w-[236px] overflow-hidden rounded-lg border border-[#3b3e44] bg-surface-popover/98 text-[#f1f1f2] shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl"
+      className="absolute z-50 w-[236px] overflow-hidden rounded-lg border border-[#3b3e44] bg-surface-popover/98 text-ink shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl"
       data-menu
       style={{ ...menuStyle, transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}
     >
       <div className="flex items-center justify-between gap-2 border-b border-[#2d3035] px-3 py-2">
-        <span className="truncate text-xs font-bold text-[#d9dadd]">{anchorLabel ? `接在 ${anchorLabel} 后` : "添加节点"}</span>
-        <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-[#777c85] transition hover:bg-[#303237] hover:text-white" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
+        <span className="truncate text-xs font-bold text-ink-soft">{anchorLabel ? `接在 ${anchorLabel} 后` : "添加节点"}</span>
+        <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-ink-floor transition hover:bg-surface-hover hover:text-white" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
           <X className="size-3.5" />
         </button>
       </div>
       <div className="border-b border-[#2d3035] p-2">
-        <label className="flex h-8 items-center gap-1.5 rounded-md border border-[#303237] bg-surface-node px-2 text-[#777c85] focus-within:border-[#565b64]">
+        <label className="flex h-8 items-center gap-1.5 rounded-md border border-line-soft bg-surface-node px-2 text-ink-floor focus-within:border-line-strong">
           <Search className="size-3.5 shrink-0" />
-          <input value={query} autoFocus onChange={(event) => setQuery(event.target.value)} placeholder="搜索角色 / 分镜 / 视频" className="min-w-0 flex-1 bg-transparent text-[11px] text-[#e0e1e4] outline-none placeholder:text-[#777c85]" aria-label="搜索节点模板" />
-          {query ? <button type="button" className="grid size-4 place-items-center rounded text-[#777c85] hover:bg-[#303237] hover:text-white" onClick={() => setQuery("")} aria-label="清空节点搜索"><X className="size-3" /></button> : null}
+          <input value={query} autoFocus onChange={(event) => setQuery(event.target.value)} placeholder="搜索角色 / 分镜 / 视频" className="min-w-0 flex-1 bg-transparent text-[11px] text-ink-soft outline-none placeholder:text-ink-floor" aria-label="搜索节点模板" />
+          {query ? <button type="button" className="grid size-4 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-white" onClick={() => setQuery("")} aria-label="清空节点搜索"><X className="size-3" /></button> : null}
         </label>
       </div>
       <div className="max-h-[308px] overflow-auto p-1">
@@ -64,23 +64,23 @@ export function WorkflowNodeMenu({
                     type="button"
                     key={template.kind}
                     onClick={() => onPick(template.kind)}
-                    className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-[#292c31] focus-visible:bg-[#292c31] focus-visible:outline-none"
+                    className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-surface-card focus-visible:bg-surface-card focus-visible:outline-none"
                   >
                     <span className={`grid size-4 shrink-0 place-items-center rounded ${meta.port}`}>
                       <Icon className="size-2.5 text-white" />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-medium text-[#d9dadd]">{template.label}</span>
-                      <span className="block truncate text-[10px] text-[#777c85]">{template.menuHint}</span>
+                      <span className="block truncate text-xs font-medium text-ink-soft">{template.label}</span>
+                      <span className="block truncate text-[10px] text-ink-floor">{template.menuHint}</span>
                     </span>
-                    <Plus className="size-3 shrink-0 text-[#5f646d] transition group-hover:text-[#f1f1f2]" />
+                    <Plus className="size-3 shrink-0 text-ink-floor transition group-hover:text-ink" />
                   </button>
                 );
               })}
             </div>
           );
         })}
-        {visibleTemplates.length === 0 ? <div className="px-3 py-6 text-center text-xs text-[#777c85]">没有匹配的节点</div> : null}
+        {visibleTemplates.length === 0 ? <div className="px-3 py-6 text-center text-xs text-ink-floor">没有匹配的节点</div> : null}
       </div>
     </div>
   );

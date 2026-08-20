@@ -50,7 +50,7 @@ export function CanvasAgentPanel({
   handleSelectSession, handleArchiveSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
   return (
-    <div className="dark flex size-full min-h-0 flex-col">
+    <div className="flex size-full min-h-0 flex-col">
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}

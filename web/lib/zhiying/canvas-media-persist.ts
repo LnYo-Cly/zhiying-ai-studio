@@ -45,6 +45,15 @@ export async function uploadBase64ToStorage(input: {
   return url;
 }
 
+/**
+ * deliveryUrl 由后端签发为站内相对路径（/api/v1/...）；浏览器必须经 Next 的
+ * /api/backend 代理访问，直连 3000 端口会 404。绝对地址（OSS 直链）原样返回。
+ */
+function toBrowserAssetUrl(url: string): string {
+  if (/^https?:\/\//i.test(url)) return url;
+  return url.startsWith("/api/backend") ? url : `/api/backend${url}`;
+}
+
 /** 按 assetId 拉 deliveryUrl（生成回写 hydrate）。 */
 export async function resolveAssetDeliveryUrls(projectId: string, assetIds: string[]): Promise<string[]> {
   const urls: string[] = [];
@@ -56,7 +65,7 @@ export async function resolveAssetDeliveryUrls(projectId: string, assetIds: stri
       );
       const fromFiles = asset.files?.map((f) => f.deliveryUrl).find((u): u is string => Boolean(u && u.trim()));
       const url = (asset.deliveryUrl || fromFiles || asset.previewUri || asset.storageUri || "").trim();
-      if (url) urls.push(url);
+      if (url) urls.push(toBrowserAssetUrl(url));
     } catch {
       // skip broken asset
     }

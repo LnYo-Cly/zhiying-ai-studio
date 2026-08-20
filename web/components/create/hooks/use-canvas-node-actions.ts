@@ -241,7 +241,25 @@ export function useCanvasNodeActions({
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
 
+  /** 图片内容按真实宽高比适配节点高度（宽 350 基准，200–720 clamp），只调一次。 */
+  const adaptImageNodeBox = useCallback((nodeId: string, width: number, height: number) => {
+    if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
+    setWorkflow((current: WorkflowDocument) => {
+      const target = current.nodes.find((item) => item.id === nodeId);
+      if (!target || target.kind !== "image") return current;
+      const nextHeight = Math.max(200, Math.min(720, Math.round(350 * height / width)));
+      if (target.box.width === 350 && target.box.height === nextHeight) return current;
+      return {
+        ...current,
+        nodes: current.nodes.map((item: WorkflowDocument["nodes"][number]) => item.id === nodeId
+          ? { ...item, box: { ...item.box, width: 350, height: nextHeight } }
+          : item),
+      };
+    });
+  }, [setWorkflow]);
+
   return {
+    adaptImageNodeBox,
     handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
     createComposerOutput, handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
     expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,

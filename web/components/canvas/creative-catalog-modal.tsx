@@ -130,7 +130,7 @@ export function CreativeCatalogModal({
         role="dialog"
         aria-modal="true"
         aria-label={`${kindLabel(kind)}广场`}
-        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-[#363636] bg-[#262626] shadow-[0_32px_100px_rgba(0,0,0,.65)]"
+        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-[0_24px_80px_rgba(0,0,0,.5)]"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
@@ -139,7 +139,7 @@ export function CreativeCatalogModal({
               <button
                 key={id}
                 type="button"
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-white/12 font-medium text-white" : "text-[#919191] hover:bg-white/6 hover:text-[#d0d0d0]"}`}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-white/12 font-medium text-white" : "text-ink-muted hover:bg-white/6 hover:text-[#d0d0d0]"}`}
                 onClick={() => setTab(id)}
               >
                 {label}
@@ -147,39 +147,40 @@ export function CreativeCatalogModal({
             ))}
           </div>
           <label className="relative hidden w-52 shrink-0 sm:block">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777c85]" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-floor" />
             <input
               value={q}
               onChange={(event) => setQ(event.target.value)}
               placeholder={searchPh}
-              className="h-9 w-full rounded-full border border-[#363636] bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-[#f1f1f2] outline-none placeholder:text-[#525252] focus:border-[#525252]"
+              className="h-9 w-full rounded-full border border-line-strong bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252] focus:border-line-strong"
             />
           </label>
-          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-[#919191] transition hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="关闭">
+          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="关闭">
             <X className="size-4" />
           </button>
         </header>
 
         <div className="border-b border-[#303030] px-3 py-2 sm:hidden">
           <label className="relative block">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-[#777c85]" />
-            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-[#363636] bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-[#f1f1f2] outline-none placeholder:text-[#525252]" />
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-floor" />
+            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-line-strong bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252]" />
           </label>
         </div>
 
         {tags.length ? (
           <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#303030] px-4 py-2">
-            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-white/12 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(null)}>全部</button>
+            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-white/12 text-white" : "bg-white/5 text-ink-muted"}`} onClick={() => setTag(null)}>全部</button>
             {tags.map((value) => (
-              <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-white/12 text-white" : "bg-white/5 text-[#919191]"}`} onClick={() => setTag(value)}>{value}</button>
+              <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-white/12 text-white" : "bg-white/5 text-ink-muted"}`} onClick={() => setTag(value)}>{value}</button>
             ))}
           </div>
         ) : null}
 
         <div className="min-h-0 flex-1 overflow-auto p-4">
-          {loading ? <div className="grid h-48 place-items-center text-[#919191]"><LoaderCircle className="size-5 animate-spin" /></div> : null}
+          {loading ? <div className="grid h-48 place-items-center text-ink-muted"><LoaderCircle className="size-5 animate-spin" /></div> : null}
           {error ? <p className="mb-3 text-[12px] text-[#fca5a5]">{error}</p> : null}
-          {!loading && !items.length ? <p className="grid h-48 place-items-center text-[13px] text-[#777c85]">暂无内容</p> : null}
+          {!loading && !items.length ? <p className="grid h-48 place-items-center text-[13px] text-ink-floor">暂无内容</p> : null}
+          {/* LibTV 截图 19：方卡网格；名称叠在卡片底部，不重复到卡外 */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-3">
             {items.map((item) => {
               const hasImage = Boolean(item.previewUri && !item.previewUri.startsWith("#"));
@@ -188,7 +189,7 @@ export function CreativeCatalogModal({
                 <article key={item.id} className="group relative">
                   <button
                     type="button"
-                    className="relative block aspect-square w-full overflow-hidden rounded-[12px] border border-[#363636] bg-[#2a2a2a] text-left transition hover:border-[#525252] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    className="relative block aspect-square w-full overflow-hidden rounded-[12px] border border-line-strong bg-[#2a2a2a] text-left transition hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
                     style={hasImage ? undefined : { background: `linear-gradient(160deg, ${tone} 0%, #1a1a1a 100%)` }}
                     onClick={() => onSelect(item)}
                   >

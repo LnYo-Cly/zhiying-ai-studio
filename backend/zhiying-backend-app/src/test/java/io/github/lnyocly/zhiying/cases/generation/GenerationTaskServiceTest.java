@@ -13,6 +13,7 @@ import io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRe
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,7 +35,41 @@ class GenerationTaskServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new GenerationTaskCaseImpl(new InMemoryGenerationTaskRepository(), objectMapper, featureFlags(), audit());
+        service = new GenerationTaskCaseImpl(new InMemoryGenerationTaskRepository(), objectMapper,
+                featureFlags(), audit(), catalog());
+    }
+
+    /** Catalog-driven video models: the enabled list is what create() validates against. */
+    private ModelCatalogRepository catalog() {
+        return new ModelCatalogRepository() {
+            @Override
+            public List<Map<String, Object>> listEnabled(String modality) {
+                if (!"video".equals(modality)) return List.of();
+                return List.of(Map.of("id", "grok-imagine-video", "modality", "video"));
+            }
+
+            @Override
+            public Map<String, Object> findById(String id) {
+                return null;
+            }
+        };
+    }
+
+    @Test
+    void acceptsCatalogVideoModel() {
+        GenerationTaskResponseDTO created = service.create(
+                requestWithModel("shot_grok", "城市屋顶", "grok-imagine-video", "idem-grok"), "idem-grok");
+
+        assertEquals("queued", created.status());
+        assertEquals("grok-imagine-video", created.model());
+    }
+
+    @Test
+    void rejectsModelMissingFromCatalog() {
+        GenerationRequestDTO request =
+                requestWithModel("shot_unknown", "未知模型", "no-such-video-model", "idem-unknown");
+
+        assertThrows(GenerationProblem.class, () -> service.create(request, "idem-unknown"));
     }
 
     @Test
@@ -149,6 +184,10 @@ class GenerationTaskServiceTest {
     }
 
     private GenerationRequestDTO request(String shotId, String prompt) {
+        return requestWithModel(shotId, prompt, "seedance", "idem-01");
+    }
+
+    private GenerationRequestDTO requestWithModel(String shotId, String prompt, String model, String idempotencyKey) {
         ObjectNode referencePackage = objectMapper.createObjectNode();
         ObjectNode shot = referencePackage.putObject("shot");
         shot.put("id", shotId);
@@ -159,6 +198,6 @@ class GenerationTaskServiceTest {
         referencePackage.putArray("looseReferences");
         referencePackage.putObject("continuity");
         referencePackage.putArray("missingReferenceIds");
-        return new GenerationRequestDTO("generation-request.v1", "project_demo", "idem-01", "seedance", 3, referencePackage);
+        return new GenerationRequestDTO("generation-request.v1", "project_demo", idempotencyKey, model, 3, referencePackage);
     }
 }
