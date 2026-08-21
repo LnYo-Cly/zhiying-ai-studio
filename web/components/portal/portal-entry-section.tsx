@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import type { PortalAction, ShowcaseBanner } from "./portal-api";
-import { AsyncStateCard, LoadingSkeleton } from "./async-state";
+import { AsyncStateCard, EntryCardSkeleton } from "./async-state";
 import { PortalEntryCard } from "./portal-entry-card";
 import { buildPortalEntryCards } from "./portal-entry-fixtures";
 import { PortalFeatureRail } from "./portal-feature-rail";
@@ -27,7 +27,7 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 min-[768px]:col-span-3 min-[768px]:grid-cols-3 min-[768px]:gap-x-2 min-[768px]:gap-y-3">
-              {state === "loading" ? Array.from({ length: 6 }, (_, index) => <LoadingSkeleton key={index} className="aspect-video rounded-[16px]" />) : null}
+              {state === "loading" ? Array.from({ length: 6 }, (_, index) => <EntryCardSkeleton key={index} />) : null}
               {state !== "loading" ? cards.map((banner, index) => <PortalEntryCard key={banner.id} banner={banner} onAction={onAction} priority={index < 2} />) : null}
               {state === "error" ? <div className="col-span-2 min-[768px]:col-span-3"><AsyncStateCard kind="error" title="入口内容暂时不可用" body="服务端没有返回可用的入口内容。" /></div> : null}
               {state !== "loading" && state !== "error" && cards.length === 0 ? (

@@ -118,7 +118,8 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
   };
   const handleGenerate = () => { if (gate(() => void runGenerate())) return; void runGenerate(); };
 
-  const handleProcess = (work: ShowcaseWorkCard) => { if (work.projectId && gate(() => router.push(`/canvas?projectId=${encodeURIComponent(work.projectId as string)}&readonly=1`))) return; if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}&readonly=1`); };
+  // useCallback 稳定引用：WorkCard 按 id 记忆化依赖于此，追加/刷新时旧卡不重渲染。
+  const handleProcess = useCallback((work: ShowcaseWorkCard) => { if (work.projectId && gate(() => router.push(`/canvas?projectId=${encodeURIComponent(work.projectId as string)}&readonly=1`))) return; if (work.projectId) router.push(`/canvas?projectId=${encodeURIComponent(work.projectId)}&readonly=1`); }, [gate, router]);
   const handleProject = (project: { id: string }) => { const href = `/canvas?projectId=${encodeURIComponent(project.id)}`; if (gate(() => router.push(href))) return; router.push(href); };
   const handlePublish = async (request: PublishWorkRequest) => {
     setPublishing(true); setPublishError(null); setPublishResult(null);

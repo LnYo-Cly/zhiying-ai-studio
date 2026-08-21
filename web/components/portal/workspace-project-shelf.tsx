@@ -5,13 +5,13 @@ import type { RecentProject } from "./portal-api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
-import { AsyncStateCard, LoadingSkeleton } from "./async-state";
+import { AsyncStateCard, ShelfCardSkeleton } from "./async-state";
 
 export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenProject, onCreateCanvas }: { authenticated: boolean; state: "loading" | "ready" | "empty" | "error"; projects: RecentProject[]; onOpenProject: (project: RecentProject) => void; onCreateCanvas: () => void }) {
   // 匿名访客不渲染：这是登录用户视角的区块，公开首页不该展示"还没有最近项目"的空态文案。
   if (!authenticated) return null;
   return (
-    <section id="projects" className="mt-16 scroll-mt-28">
+    <section id="projects" className="cv-auto mt-16 scroll-mt-28">
       <div className="flex items-center justify-between gap-4">
         <h2 className="text-sm font-bold text-ink">最近项目</h2>
         <span className="text-xs text-ink-floor">仅展示当前账号可见项目</span>
@@ -20,7 +20,7 @@ export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenPr
       {state === "loading" ? (
         <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-hidden="true">
           {Array.from({ length: 4 }, (_, index) => (
-            <LoadingSkeleton key={index} className="h-[124px] rounded-2xl" />
+            <ShelfCardSkeleton key={index} />
           ))}
         </div>
       ) : state === "error" ? (

@@ -59,6 +59,7 @@
   --color-card: var(--card);
   --shadow-pop: var(--sh-pop);
   --shadow-card: var(--sh-card);
+  --animate-shimmer: shimmer 1.8s ease-in-out infinite;
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -183,6 +184,21 @@
   --sidebar-accent-foreground: oklch(0.974 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: var(--brand);
+}
+
+@keyframes shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+/* 首页长列表性能：屏外分区跳过渲染/布局/绘制，滚动到近处再补。 */
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cv-auto { content-visibility: visible; }
 }
 
 @layer base {
