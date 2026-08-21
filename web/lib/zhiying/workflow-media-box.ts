@@ -1,9 +1,8 @@
-import type { WorkflowDocument, WorkflowNode, WorkflowNodeId } from "./workflow-types";
+import type { WorkflowDocument, WorkflowNode } from "./workflow-types";
 
-/** LibTV §11 media empty baseline */
+/** LibTV §11 media empty baseline。Composer 是画布层浮层（不在卡内），
+ * 节点尺寸不随 Composer 开合变化——点击节点永远不改变大小。 */
 export const MEDIA_EMPTY_BOX = { width: 350, height: 350 } as const;
-/** Empty media + Composer open */
-export const MEDIA_COMPOSER_BOX = { width: 622, height: 350 } as const;
 export const AUDIO_EMPTY_BOX = { width: 350, height: 200 } as const;
 
 const LEGACY_MEDIA_BOXES = new Set([
@@ -32,14 +31,14 @@ function parseRatio(raw: string | undefined): number | null {
 }
 
 /** Resolve target width/height for image/video/audio cards. */
-export function resolveMediaNodeSize(node: WorkflowNode, composerOpen: boolean): { width: number; height: number } | null {
+export function resolveMediaNodeSize(node: WorkflowNode): { width: number; height: number } | null {
   if (node.kind !== "image" && node.kind !== "video" && node.kind !== "audio") return null;
   if (node.kind === "audio") {
     if (hasMediaPayload(node)) return { width: 350, height: 120 };
-    return composerOpen ? { width: 622, height: 200 } : { ...AUDIO_EMPTY_BOX };
+    return { ...AUDIO_EMPTY_BOX };
   }
   if (!hasMediaPayload(node)) {
-    return composerOpen ? { ...MEDIA_COMPOSER_BOX } : { ...MEDIA_EMPTY_BOX };
+    return { ...MEDIA_EMPTY_BOX };
   }
   // has content — size by generation ratio when known, else sensible defaults
   let ratio: number | null = null;
@@ -51,18 +50,18 @@ export function resolveMediaNodeSize(node: WorkflowNode, composerOpen: boolean):
   return { width, height };
 }
 
-export function withMediaBoxApplied(node: WorkflowNode, composerOpen: boolean): WorkflowNode {
-  const size = resolveMediaNodeSize(node, composerOpen);
+export function withMediaBoxApplied(node: WorkflowNode): WorkflowNode {
+  const size = resolveMediaNodeSize(node);
   if (!size) return node;
   if (node.box.width === size.width && node.box.height === size.height) return node;
   return { ...node, box: { ...node.box, width: size.width, height: size.height } };
 }
 
 /** Sync all media node boxes for current composer focus. */
-export function syncMediaNodeBoxes(workflow: WorkflowDocument, composerNodeId: WorkflowNodeId | null): WorkflowDocument {
+export function syncMediaNodeBoxes(workflow: WorkflowDocument): WorkflowDocument {
   let changed = false;
   const nodes = workflow.nodes.map((node) => {
-    const next = withMediaBoxApplied(node, composerNodeId === node.id);
+    const next = withMediaBoxApplied(node);
     if (next !== node) changed = true;
     return next;
   });
@@ -77,7 +76,7 @@ export function migrateLegacyMediaBoxes(workflow: WorkflowDocument): WorkflowDoc
     const key = `${node.box.width}x${node.box.height}`;
     if (!LEGACY_MEDIA_BOXES.has(key)) return node;
     changed = true;
-    return withMediaBoxApplied(node, false);
+    return withMediaBoxApplied(node);
   });
   return changed ? { ...workflow, nodes } : workflow;
 }
