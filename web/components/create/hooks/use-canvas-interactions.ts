@@ -15,6 +15,7 @@ type Args = {
   setResizeDraft: Dispatch<SetStateAction<ResizeDraft | null>>;
   setPanDraft: Dispatch<SetStateAction<PanDraft | null>>;
   selectedNodeIds: Set<WorkflowNodeId>;
+  setSelectedNodeIds: Dispatch<SetStateAction<Set<WorkflowNodeId>>>;
   canvasViewportRef: MutableRefObject<HTMLDivElement | null>;
   canvasPanRef: MutableRefObject<{ x: number; y: number }>;
   moveToolActive: boolean;
@@ -27,7 +28,7 @@ type Args = {
 
 export function useCanvasInteractions({
   workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft,
-  setDragDraft, setMultiDragDraft, setMarqueeDraft, setResizeDraft, setPanDraft, selectedNodeIds, canvasViewportRef,
+  setDragDraft, setMultiDragDraft, setMarqueeDraft, setResizeDraft, setPanDraft, selectedNodeIds, setSelectedNodeIds, canvasViewportRef,
   canvasPanRef, moveToolActive, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
 }: Args) {
   function startNodeDrag(nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) {
@@ -79,6 +80,21 @@ export function useCanvasInteractions({
     setPanDraft({ startClientX: event.clientX, startClientY: event.clientY, startPanX: canvasPanRef.current.x, startPanY: canvasPanRef.current.y, moved: false });
   }
 
+  /** 组框整体拖动：直接以成员集合起多选拖拽。
+   *  不能走 startNodeDrag(首个成员)——那要求选中态已含该集合，而选中态是异步 setState。 */
+  function startGroupDrag(nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) {
+    if (event.button !== 0) return;
+    const startBoxes = workflow.nodes
+      .filter((item) => nodeIds.includes(item.id) && isRenderableNode(item))
+      .map((item) => ({ id: item.id, x: item.box.x, y: item.box.y }));
+    if (!startBoxes.length) return;
+    event.preventDefault(); event.stopPropagation();
+    // 点组框 = 选中整组（多选工具条随选区出现）；拖动则整组移动。
+    setSelectedNodeIds(new Set(nodeIds));
+    setSelectedNodeId(startBoxes[0].id); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
+    setMultiDragDraft({ nodeIds: startBoxes.map((box) => box.id), startClientX: event.clientX, startClientY: event.clientY, startBoxes, moved: false });
+  }
+
   // 框选：选择工具下鼠标左键按空白起选框（触控仍走平移；Shift 加选）
   function startMarquee(event: React.PointerEvent<HTMLElement>, additive: boolean) {
     if (!isBlankCanvasEvent(event) || event.pointerType !== "mouse" || event.button !== 0) return;
@@ -95,5 +111,5 @@ export function useCanvasInteractions({
     });
   }
 
-  return { startNodeDrag, startNodeResize, startCanvasPan, startMarquee };
+  return { startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
 }

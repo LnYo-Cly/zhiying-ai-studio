@@ -1,7 +1,7 @@
 "use client";
 
 import { Copy, Download, FolderPlus, Link2, LoaderCircle, MessageSquarePlus, Rows3 } from "lucide-react";
-import type { NodeGroup, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import type { NodeGroup, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 // 多选态三件套（LibTV §11.22.5）：选区包络虚线框 + 选区上方居中操作栏 + 分组底板。
@@ -75,7 +75,7 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
 }
 
 // 分组底板（§11.8 预设分组样式）：成员包围盒 + 10px 内衬，白 10% 圆角 20px + 组名。
-export function GroupLayer({ groups, nodesById }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode> }) {
+export function GroupLayer({ groups, nodesById, onGroupFrameDragStart }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void }) {
   if (!groups.length) return null;
   return (
     <>
@@ -83,8 +83,18 @@ export function GroupLayer({ groups, nodesById }: { groups: NodeGroup[]; nodesBy
         const members = group.nodeIds.map((id) => nodesById.get(id)).filter((node): node is WorkflowNode => Boolean(node));
         if (members.length < 1) return null;
         const bounds = selectionBounds(members, 10);
-        return <div key={group.id} aria-hidden="true" className="pointer-events-none absolute rounded-[20px] border border-line-soft bg-surface-node/60" style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }} data-node-group={group.id}>
-          <span className="absolute -top-0.5 left-3 -translate-y-full whitespace-nowrap text-xs text-ink-muted">{group.title}</span>
+        // 组框必须可命中：pointer-events-none 时点组内空白落到画布被判空白点击，
+        // 组永远无法选中/拖动（此前「刚打完能拖」只是残留多选框）。
+        // 成员节点渲染在其上，点击优先命中节点自身；露出的 10px 边圈与标题即组的手柄。
+        return <div
+          key={group.id}
+          className="absolute cursor-move rounded-[20px] border border-line-soft bg-surface-node/60"
+          style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
+          data-node-group={group.id}
+          onPointerDown={(event) => onGroupFrameDragStart?.(group.nodeIds, event)}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <span className="absolute -top-0.5 left-3 -translate-y-full cursor-move whitespace-nowrap rounded-t-md border border-b-0 border-line-soft bg-surface-node/60 px-1.5 text-xs text-ink-muted">{group.title}</span>
         </div>;
       })}
     </>
