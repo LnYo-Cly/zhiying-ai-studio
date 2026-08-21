@@ -21,6 +21,7 @@ import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
 import { applyLocalMediaFileImpl, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
+import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -223,6 +224,7 @@ export function useCanvasNodeActions({
   }, [setBanner, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setSelectedNodeId, setWorkflow]);
 
   const handleTryAction = useCallback((action: TryActionKind, nodeId: WorkflowNodeId) => {
+    const sourceNodeId = nodeId;
     const node = getNode(workflow, nodeId);
     if (!node) return;
     if (action === "open-text-editor") beginInlineTextEdit(nodeId);
@@ -236,10 +238,10 @@ export function useCanvasNodeActions({
       setSelectedEdgeId(null);
       setComposerNodeId(null);
       window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { nodeId, kind: node.kind } }));
-    } else if (action === "create-video" || action === "audio-to-video") createComposerOutput(nodeId, "video", "");
-    else if (action === "create-image") createComposerOutput(nodeId, "image", "");
-    else if (action === "create-audio") createComposerOutput(nodeId, "audio", "");
-  }, [beginInlineTextEdit, createComposerOutput, getNode, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, workflow]);
+    } else if (action === "create-video" || action === "audio-to-video") buildVideoPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView });
+    else if (action === "create-image") buildReversePromptPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView });
+    else if (action === "create-audio") buildVideoPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView, kind: "audio" });
+  }, [beginInlineTextEdit, createComposerOutput, getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => {
     applyLocalMediaFileImpl({

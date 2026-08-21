@@ -64,3 +64,10 @@ export function getTextPreview(node: WorkflowNode) {
 }
 
 export type ComposerModel = ModelCatalogItem;
+
+/** §11.23.2：@ 选择器 = 画布节点 + 个人素材（非已引用卡），选中由父级建引用（双通道）。 */
+export function buildMentionOptions(pickableNodes: import("@/lib/zhiying/workflow-model").WorkflowNode[], assetLibrary: { referenceImages?: { id: unknown; label: string }[] } | null | undefined) {
+  const nodeItems = pickableNodes.slice(0, 40).map((item) => ({ id: item.id, label: item.title, kind: item.kind, nodeId: item.id as string | undefined, assetId: undefined as string | undefined }));
+  const assetItems = (assetLibrary?.referenceImages ?? []).slice(0, 20).map((asset) => ({ id: String(asset.id), label: asset.label, kind: "image", nodeId: undefined as string | undefined, assetId: String(asset.id) }));
+  return [...nodeItems, ...assetItems];
+}

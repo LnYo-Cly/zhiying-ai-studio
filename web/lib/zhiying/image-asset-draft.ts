@@ -52,17 +52,19 @@ export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: st
   const seed = `image-assets|${preset.id}|${preset.prompt}`;
   const startNode = createSystemNode("start", { x: 240, y: 240 }, createStableWorkflowId("node", seed, "start"));
 
-  const characterNode = createNodeFromTemplate(
-    "character",
+  // 文本节点 = 生图设定源（用户模型：文本放关键内容，即后续生图的提示词）。
+  const settingsTextNode = createNodeFromTemplate(
+    "text",
     { x: 420, y: 200 },
     {
-      title: "资产设定 · 主设定",
-      summary: `人设：${preset.prompt}`,
-      detail: `AI 图片素材流程的设定锚点。原始设定：${preset.prompt}`,
-      tags: ["图片资产", "设定"],
-      config: { role: "asset-anchor", sourcePrompt: preset.prompt },
+      title: "人物设定（生图提示词）",
+      summary: `生图设定：${preset.prompt.slice(0, 42)}`,
+      detail: preset.prompt,
+      tags: ["生图设定"],
+      config: { sourcePrompt: preset.prompt },
+      content: { kind: "text", body: preset.prompt },
     },
-    createStableWorkflowId("node", seed, "character"),
+    createStableWorkflowId("node", seed, "settings-text"),
   );
 
   const threeView = imageNode(
@@ -93,12 +95,13 @@ export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: st
     `${preset.prompt}，单人主视觉海报，电影感构图，浅景深，柔和的伦勃朗光，半身像，画面质感细腻`,
   );
 
-  const nodes: WorkflowNode[] = [startNode, characterNode, threeView, expressions, costume, heroShot];
+  const nodes: WorkflowNode[] = [startNode, settingsTextNode, threeView, expressions, costume, heroShot];
   const edges = [
-    edge(seed, characterNode.id, threeView.id, "设定", "三视图来源设定"),
-    edge(seed, characterNode.id, expressions.id, "设定", "表情来源设定"),
-    edge(seed, characterNode.id, costume.id, "设定", "服装来源设定"),
-    edge(seed, threeView.id, heroShot.id, "参考", "以三视图为参考出主视觉"),
+    edge(seed, settingsTextNode.id, threeView.id, "提示词", "生图设定来源"),
+    edge(seed, settingsTextNode.id, expressions.id, "提示词", "生图设定来源"),
+    edge(seed, settingsTextNode.id, costume.id, "提示词", "生图设定来源"),
+    edge(seed, settingsTextNode.id, heroShot.id, "提示词", "生图设定来源"),
+    edge(seed, threeView.id, heroShot.id, "参考", "图生图：以三视图为参考"),
   ];
 
   return {

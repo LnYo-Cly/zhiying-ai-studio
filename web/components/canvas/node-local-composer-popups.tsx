@@ -1,7 +1,6 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { useEffect, useRef } from "react";
 
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import {
@@ -19,33 +18,15 @@ export const optionButtonClass = (active: boolean) =>
       : "border-line-soft bg-surface-hover text-ink-soft hover:bg-surface-hover"
   }`;
 
-export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: {
+export function ModelSelectorPopup({ models, currentModel, onSelect }: {
   models: ModelCatalogItem[];
   currentModel: string;
   onSelect: (id: string) => void;
-  onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleMouseDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) onClose();
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("mousedown", handleMouseDown);
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("mousedown", handleMouseDown);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [onClose]);
-
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel shadow-pop">
+    <div className="min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-1 shadow-pop">
       {models.filter((model) => model.enabled).map((model) => (
-        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => { onSelect(model.id); onClose(); }}>
+        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => onSelect(model.id)}>
           <Sparkles className="size-3.5 shrink-0 text-ink-floor" />
           <span className="flex-1 truncate">{model.displayName}</span>
           {typeof model.metadata?.estimatedSeconds === "number" ? <span className="shrink-0 text-[10px] text-ink-floor">{model.metadata.estimatedSeconds}s</span> : null}
@@ -55,25 +36,16 @@ export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: 
   );
 }
 
-export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedChange, ignoresSize = false, onClose }: {
+export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedChange, ignoresSize = false }: {
   settings: ImageSettings;
   onChange: (settings: ImageSettings) => void;
   advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
   onAdvancedChange?: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
   /** 该模型忽略分辨率/比例时禁用对应控件，避免假开关。 */
   ignoresSize?: boolean;
-  onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const handleMouseDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) onClose();
-    };
-    window.addEventListener("mousedown", handleMouseDown);
-    return () => window.removeEventListener("mousedown", handleMouseDown);
-  }, [onClose]);
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
+    <div className="w-72 rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
       {/* 该模型忽略分辨率/比例（真机实测），因此禁用并说明，不做假开关。 */}
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">
         分辨率{ignoresSize ? <span className="normal-case tracking-normal text-ink-floor">当前模型不支持</span> : null}
@@ -90,23 +62,14 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
   );
 }
 
-export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedChange, onClose }: {
+export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedChange }: {
   settings: VideoSettings;
   onChange: (settings: VideoSettings) => void;
   advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
   onAdvancedChange?: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
-  onClose: () => void;
 }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const handleMouseDown = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) onClose();
-    };
-    window.addEventListener("mousedown", handleMouseDown);
-    return () => window.removeEventListener("mousedown", handleMouseDown);
-  }, [onClose]);
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
+    <div className="w-80 rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">比例</p>
       <div className="mb-3 flex flex-wrap gap-1.5">{VIDEO_RATIOS.map((ratio) => <button key={ratio} type="button" className={optionButtonClass(settings.ratio === ratio)} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">清晰度</p>

@@ -23,6 +23,7 @@ import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/cre
 import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
 import { ComposerExpandedOverlay, resizeDelta, type ExpandedResizeDraft } from "./composer-expanded-overlay";
+import { buildMentionOptions } from "./node-local-composer-types";
 
 export type { PromptTarget } from "./node-local-composer-types";
 export { isLocalComposerNode } from "./node-local-composer-types";
@@ -254,9 +255,9 @@ export function NodeLocalComposer({
       pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
     />
   );
-  const bottomBar = <ComposerBottomBar isText={isText} isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
-  const mentionOptions = composerReferences.map((reference) => ({ id: reference.referenceId, label: reference.sourceTitle, kind: reference.sourceKindLabel }));
+  const mentionOptions = buildMentionOptions(pickableNodes, assetLibrary);
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
@@ -272,6 +273,7 @@ export function NodeLocalComposer({
       onChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}
       onAtKey={onAtKey}
+      onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as Parameters<NonNullable<typeof onAddReferenceFromNode>>[0]); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label }); }}
     />
   );
 
