@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  Crop,
+  
   Download,
   Expand,
   Film,
@@ -123,7 +123,6 @@ export function MediaNodeContentToolbar({
   const items = kind === "video"
     ? [
         { id: "cut", label: "剪辑", icon: Scissors },
-        { id: "crop", label: "裁剪", icon: Crop },
         { id: "hd", label: "高清", icon: Highlighter },
         { id: "parse", label: "解析", icon: Film },
         { id: "subtitle", label: "智能去字幕", icon: Subtitles },
@@ -133,7 +132,6 @@ export function MediaNodeContentToolbar({
         { id: "expand", label: "全屏", icon: Maximize2, iconOnly: true },
       ]
     : [
-        { id: "crop", label: "裁剪", icon: Crop },
         { id: "hd", label: "高清", icon: Highlighter },
         { id: "vary", label: "变体", icon: Sparkles },
         { id: "download", label: "下载", icon: Download, iconOnly: true },

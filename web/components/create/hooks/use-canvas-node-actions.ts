@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { useCallback, type Dispatch, type SetStateAction, useEffect } from "react";
 import {
   addWorkflowNode,
   connectWorkflowNodes,
@@ -20,7 +20,7 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
-import { applyLocalMediaFileImpl, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
+import { applyLocalMediaFileImpl, attachComposerEditIntentListener, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 
 type Args = {
@@ -242,6 +242,10 @@ export function useCanvasNodeActions({
     else if (action === "create-image") buildReversePromptPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView });
     else if (action === "create-audio") buildVideoPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView, kind: "audio" });
   }, [beginInlineTextEdit, createComposerOutput, getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+
+  useEffect(() => attachComposerEditIntentListener({
+    workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
+  }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => {
     applyLocalMediaFileImpl({

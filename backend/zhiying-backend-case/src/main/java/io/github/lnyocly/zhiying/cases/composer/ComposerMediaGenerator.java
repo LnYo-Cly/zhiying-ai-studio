@@ -1,6 +1,8 @@
 package io.github.lnyocly.zhiying.cases.composer;
 
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
@@ -45,10 +47,12 @@ public class ComposerMediaGenerator {
 
     private final ImageGenerationPort imageProvider;
     private final GeneratedAssetRegistrar generatedAssets;
+    private final AssetContentReader assetContent;
 
-    public ComposerMediaGenerator(ImageGenerationPort imageProvider, GeneratedAssetRegistrar generatedAssets) {
+    public ComposerMediaGenerator(ImageGenerationPort imageProvider, GeneratedAssetRegistrar generatedAssets, AssetContentReader assetContent) {
         this.imageProvider = imageProvider;
         this.generatedAssets = generatedAssets;
+        this.assetContent = assetContent;
     }
 
     public boolean supports(String modality) {
@@ -65,8 +69,21 @@ public class ComposerMediaGenerator {
         }
         List<StorageService.StoredFile> stored;
         try {
-            stored = imageProvider.generate(draft.projectId(), modelId, prompt,
-                    imageSize(draft.parameters()), imageCount(draft.parameters()));
+            // 图生图 / 编辑：draft 带源资产时走 edit 路径（源图以 data URI 提供给
+            // 供应商——对象存储私有，供应商无法直接拉取；真机验证网关接受 data URI）。
+            String sourceAssetId = firstSourceAssetId(draft.parameters());
+            if (sourceAssetId != null) {
+                StorageService.StoredContent content = assetContent.read(draft.projectId(), sourceAssetId);
+                String mime = content.contentType() == null || content.contentType().isBlank()
+                        ? "image/png" : content.contentType().split(";")[0].trim();
+                String dataUri = "data:" + mime + ";base64,"
+                        + java.util.Base64.getEncoder().encodeToString(content.content());
+                StorageService.StoredFile edited = imageProvider.edit(draft.projectId(), modelId, prompt, dataUri, null);
+                stored = List.of(edited);
+            } else {
+                stored = imageProvider.generate(draft.projectId(), modelId, prompt,
+                        imageSize(draft.parameters()), imageCount(draft.parameters()));
+            }
         } catch (IllegalStateException exception) {
             return Outcome.failure("model_unavailable",
                     exception.getMessage() == null ? "图片生成服务未配置。" : exception.getMessage());
@@ -90,6 +107,16 @@ public class ComposerMediaGenerator {
             return Outcome.failure("asset_registration_failed", "生成结果未能登记为项目资产。");
         }
         return Outcome.success(assetIds);
+    }
+
+    /** parameters.image.sourceAssetIds 的首个（图生图/编辑源图）。 */
+    private static String firstSourceAssetId(Map<String, Object> parameters) {
+        Object image = parameters == null ? null : parameters.get("image");
+        if (image instanceof Map<?, ?> map && map.get("sourceAssetIds") instanceof List<?> list && !list.isEmpty()) {
+            Object first = list.get(0);
+            return first instanceof String value && !value.isBlank() ? value : null;
+        }
+        return null;
     }
 
     /**

@@ -17,6 +17,7 @@ import { remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
   DEFAULT_IMAGE_SETTINGS, DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
   getComposerPrompt, type ImageSettings, type PromptTarget, type VideoSettings,
+  resolveEditSources,
 } from "./node-local-composer-types";
 import { CreativeCatalogModal } from "./creative-catalog-modal";
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
@@ -106,7 +107,11 @@ export function NodeLocalComposer({
     parameters: {
       generationType: isVideo ? genType : undefined,
       image: isImage
-        ? (modelIgnoresSize ? { count: imageSettings.count } : imageSettings)
+        ? {
+            ...(modelIgnoresSize ? { count: imageSettings.count } : imageSettings),
+            // 图生图/编辑源图（edit 路径）：编辑意图优先，否则取引用图片资产
+            sourceAssetIds: resolveEditSources(node, pickableNodes, composerReferences),
+          }
         : undefined,
       video: isVideo ? videoSettings : undefined,
       autoValidateAssets: advanced.autoValidateAssets,
@@ -120,7 +125,7 @@ export function NodeLocalComposer({
       stylePrompt: selectedStyle?.promptPayload?.promptFragment,
       workspaceNodes: pickableNodes.slice(0, 80).map((item) => ({ id: item.id, title: item.title, kind: modalityFor(item) })),
     },
-  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, modelIgnoresSize, marks, modality, node.id, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
+  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, modelIgnoresSize, marks, modality, node.config, node.id, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
 
   useEffect(() => {
     onReferencePickModeChange?.(referenceOn);
@@ -244,17 +249,15 @@ export function NodeLocalComposer({
     applyStyleModelLock(selectedStyle);
     // 只在风格或模型目录变化时重挂：applyStyleModelLock 是稳定闭包，不进依赖。
   }, [selectedStyle?.id, composerModels]);
-  const quickRow = (
-    <ComposerQuickPills
-      isImage={isImage} isVideo={isVideo} isAudio={isAudio}
-      referenceOn={referenceOn} setReferenceOn={setReferenceOn}
-      markOn={markOn} setMarkOn={setMarkOn}
-      selectedEffect={selectedEffect} selectedCamera={selectedCamera} selectedStyle={selectedStyle}
-      setSelectedStyle={setSelectedStyle} setCatalogOpen={setCatalogOpen}
-      assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
-      pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
-    />
-  );
+  const quickRow = <ComposerQuickPills
+    isImage={isImage} isVideo={isVideo} isAudio={isAudio}
+    referenceOn={referenceOn} setReferenceOn={setReferenceOn}
+    markOn={markOn} setMarkOn={setMarkOn}
+    selectedEffect={selectedEffect} selectedCamera={selectedCamera} selectedStyle={selectedStyle}
+    setSelectedStyle={setSelectedStyle} setCatalogOpen={setCatalogOpen}
+    assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
+    pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
+  />;
   const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = buildMentionOptions(pickableNodes, assetLibrary);

@@ -71,3 +71,14 @@ export function buildMentionOptions(pickableNodes: import("@/lib/zhiying/workflo
   const assetItems = (assetLibrary?.referenceImages ?? []).slice(0, 20).map((asset) => ({ id: String(asset.id), label: asset.label, kind: "image", nodeId: undefined as string | undefined, assetId: String(asset.id) }));
   return [...nodeItems, ...assetItems];
 }
+
+/** 图生图/编辑源图：编辑意图（config.sourceAssetIds）优先，否则取引用的图片节点资产。 */
+export function resolveEditSources(node: { config?: Record<string, unknown> }, pickableNodes: { id: string; content?: { kind: string; assetIds?: string[] } }[], composerReferences: { sourceNodeId: string }[]): string[] {
+  const intent = node.config?.sourceAssetIds;
+  if (Array.isArray(intent) && intent.length) return intent as string[];
+  return pickableNodes
+    .filter((item) => item.content?.kind === "image" && composerReferences.some((reference) => reference.sourceNodeId === item.id))
+    .map((item) => item.content?.assetIds?.[0])
+    .filter((assetId): assetId is string => Boolean(assetId))
+    .slice(0, 4);
+}
