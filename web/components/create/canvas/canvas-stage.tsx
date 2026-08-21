@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
 
 import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import {
@@ -33,6 +33,8 @@ export function CanvasStage({
   viewportClassName,
   canvasZoom,
   canvasPan,
+  canvasZoomRef,
+  canvasPanRef,
   canvasGridSize,
   canvasDotRadius,
   displayedEdges,
@@ -112,6 +114,10 @@ export function CanvasStage({
   viewportClassName: string;
   canvasZoom: number;
   canvasPan: { x: number; y: number };
+  /** 命令式视口快路径的事实源（滚轮/动画/小地图直写 DOM）；渲染后据此重申 transform，
+      避免任何无关重渲染用过期 state 把画布拉回原位。 */
+  canvasZoomRef: { current: number };
+  canvasPanRef: { current: { x: number; y: number } };
   canvasGridSize: number;
   canvasDotRadius: number;
   displayedEdges: WorkflowEdge[];
@@ -190,6 +196,16 @@ export function CanvasStage({
     if (!composerTargetId || !selectedNode || !onEnsureComposerInView) return;
     onEnsureComposerInView(selectedNode);
   }, [composerTargetId, selectedNode?.id, selectedNode?.box.x, selectedNode?.box.y, selectedNode?.box.height, onEnsureComposerInView]);
+  // 每次渲染后以 ref 重申 transform：滚轮/动画/小地图是命令式直写 DOM 的快路径，
+  // ref 是事实源；否则任何无关重渲染（poller/自动保存）会拿过期 state 把画布拉回。
+  useLayoutEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const pan = canvasPanRef.current;
+    const zoom = canvasZoomRef.current || 1;
+    root.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`;
+  });
+
   return (
     <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
         {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 rounded-[2px] border border-[#4c8dff] bg-[#4c8dff]/15 shadow-card" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
@@ -202,7 +218,7 @@ export function CanvasStage({
           </div>
         ) : null}
       <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
-      <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
+            <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
         <GroupLayer groups={groups} nodesById={nodeMap} />
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}

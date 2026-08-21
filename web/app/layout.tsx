@@ -3,7 +3,6 @@ import localFont from "next/font/local";
 import { Geist_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/toast";
 import "./globals.css";
-import { AppThemeProvider } from "@/components/theme/app-theme-provider";
 
 // ponytail: Pretendard 走 npm 依赖（pretendard 包），next/font/local 自托管打包，无外部请求。
 const pretendard = localFont({
@@ -32,14 +31,12 @@ export default function RootLayout({
   return (
     <html
       lang="zh-CN"
-      className={`${pretendard.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${pretendard.variable} ${geistMono.variable} h-full antialiased dark`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">
-        <AppThemeProvider>
-          {children}
-          <Toaster />
-        </AppThemeProvider>
+        {children}
+        <Toaster />
       </body>
     </html>
   );
