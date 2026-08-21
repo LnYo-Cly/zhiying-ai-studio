@@ -9,19 +9,19 @@ describe("media node box", () => {
     expect(node.box.height).toBe(350);
   });
 
-  test("empty video with composer opens expands to 622×350", () => {
+  test("empty video stays 350×350 with composer open (点击节点永远不改变大小)", () => {
     const created = addWorkflowNode(createEmptyWorkflow(), "video", { x: 0, y: 0 });
     const node = created.workflow.nodes.find((n) => n.id === created.nodeId)!;
-    const size = resolveMediaNodeSize(node, true);
-    expect(size).toEqual({ width: 622, height: 350 });
+    const size = resolveMediaNodeSize(node);
+    expect(size).toEqual({ width: 350, height: 350 });
   });
 
-  test("syncMediaNodeBoxes expands focused empty media node", () => {
+  test("syncMediaNodeBoxes never widens empty media nodes for composer", () => {
     const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 10, y: 20 });
     const nodeId = created.nodeId!;
-    const next = syncMediaNodeBoxes(created.workflow, nodeId);
+    const next = syncMediaNodeBoxes(created.workflow);
     const node = next.nodes.find((n) => n.id === nodeId)!;
-    expect(node.box.width).toBe(622);
+    expect(node.box.width).toBe(350);
     expect(node.box.height).toBe(350);
   });
 

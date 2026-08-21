@@ -40,7 +40,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
 
   // NC-01/02: media card size follows empty / composer / content states.
   useEffect(() => {
-    setWorkflow((current) => syncMediaNodeBoxes(current, setup.composerNodeId));
+    setWorkflow((current) => syncMediaNodeBoxes(current));
   }, [setup.composerNodeId, setWorkflow, workflow.nodes.map((node) => {
     if (node.kind !== "image" && node.kind !== "video" && node.kind !== "audio") return "";
     const c = node.content;
