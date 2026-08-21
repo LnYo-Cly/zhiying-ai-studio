@@ -1,11 +1,11 @@
 import { ArrowUpRight, Image as ImageIcon } from "lucide-react";
 import { useState } from "react";
 import type { PortalAction, ShowcaseBanner } from "./portal-api";
-import { LoadingSkeleton } from "./async-state";
+import { RailRowSkeleton } from "./async-state";
 
 export function PortalFeatureRail({ state, banners, onAction }: { state: "loading" | "ready" | "empty" | "error"; banners: ShowcaseBanner[]; onAction: (action: PortalAction) => void }) {
   if (state === "error" || state === "empty") return null;
-  if (state === "loading") return <div className="grid grid-cols-2 gap-3 min-[768px]:grid-cols-4 max-[540px]:grid-cols-1">{Array.from({ length: 4 }, (_, index) => <LoadingSkeleton key={index} className="h-[58px] rounded-2xl" />)}</div>;
+  if (state === "loading") return <div className="grid grid-cols-2 gap-3 min-[768px]:grid-cols-4 max-[540px]:grid-cols-1">{Array.from({ length: 4 }, (_, index) => <RailRowSkeleton key={index} />)}</div>;
   const items = banners.slice(0, 4);
   if (items.length === 0) return null;
 
