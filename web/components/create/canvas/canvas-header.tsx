@@ -140,7 +140,7 @@ function HeaderIconButton({ label, onClick, displayClass = "grid", children }: {
 function EditableProjectTitle({ value, onCommit }: { value: string; onCommit: (title: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
-  return <input value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => onCommit(draft.trim() || "未命名项目")} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setDraft(value); event.currentTarget.blur(); } }} aria-label="项目名称" autoComplete="off" spellCheck={false} className="w-[min(36vw,200px)] min-w-0 rounded border-b border-dashed border-transparent bg-transparent px-0.5 text-sm font-semibold tracking-[-0.01em] text-ink outline-none transition hover:border-current focus:border-solid focus:border-line-strong" />;
+  return <input value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => onCommit(draft.trim() || "未命名工作区")} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setDraft(value); event.currentTarget.blur(); } }} aria-label="项目名称" autoComplete="off" spellCheck={false} style={{ width: `${Math.min(280, Math.max(86, (draft.length || 6) * 13 + 18))}px` }} className="min-w-0 rounded border-b border-dashed border-transparent bg-transparent px-0.5 text-[13px] font-semibold tracking-[-0.01em] text-ink outline-none transition hover:border-current focus:border-solid focus:border-line-strong" />;
 }
 
 function persistenceIndicatorClass(label: string) {

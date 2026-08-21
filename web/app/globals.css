@@ -141,7 +141,7 @@
   --sf-card: #1b1b1b;
   --sf-popover: #1b1d20;
   --sf-input: #212121;
-  --sf-node: #202225;
+  --sf-node: #262626;
   --sf-toolbar: #262626;
   --sf-hover: #3a3a3a;
   --ln-soft: #2a2c30;
@@ -174,7 +174,7 @@
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
   --sh-pop: 0 12px 40px rgba(0, 0, 0, 0.55);
-  --sh-card: 0 6px 20px rgba(0, 0, 0, 0.28);
+  --sh-card: 0 4px 10px rgba(0, 0, 0, 0.12);
   --ring: var(--brand);
   --sidebar: oklch(0.196 0 0);
   --sidebar-foreground: oklch(0.974 0 0);

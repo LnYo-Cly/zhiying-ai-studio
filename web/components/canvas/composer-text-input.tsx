@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { ComposerInputArea } from "./composer-shell";
 import { cn } from "@/lib/utils";
 
 type MentionOption = { id: string; label: string; kind: string };
@@ -130,20 +131,20 @@ export function ComposerTextInput({
 
   return (
     <div className={cn("relative", className)} data-composer-text-input>
+      <ComposerInputArea placeholder={placeholder} showPlaceholder={!value} className={expanded ? "min-h-0 flex-1 bg-surface-input" : "min-h-0 bg-transparent p-1"}>
       <textarea
         ref={inputRef}
         value={value}
-        placeholder={placeholder}
         aria-label={ariaLabel}
         role="textbox"
         aria-multiline="true"
         aria-expanded={mentionOpen}
         aria-controls={mentionOpen ? "composer-mention-listbox" : undefined}
         className={cn(
-          "w-full resize-none border-none bg-transparent text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-ink-muted",
+          "w-full resize-none border-none bg-transparent text-[14px] leading-[25.2px] text-ink outline-none",
           expanded
             ? "min-h-0 flex-1 px-2 py-2"
-            : "min-h-[80px] max-h-[100px] px-1 py-0.5",
+            : "min-h-[80px] max-h-[100px] px-0 py-0",
         )}
         onChange={(event) => {
           const next = event.target.value;
@@ -153,8 +154,9 @@ export function ComposerTextInput({
         onKeyDown={onKeyDown}
         onBlur={() => window.setTimeout(() => { setMentionOpen(false); setMentionQuery(""); }, 120)}
       />
+      </ComposerInputArea>
       {mentionOpen && filteredMentions.length ? (
-        <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-surface-popover p-1.5 shadow-pop" role="listbox" aria-label="插入引用">
+      <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-surface-popover p-1.5 shadow-pop" role="listbox" aria-label="插入引用">
           {filteredMentions.map((mention, index) => (
             <button
               key={mention.id}

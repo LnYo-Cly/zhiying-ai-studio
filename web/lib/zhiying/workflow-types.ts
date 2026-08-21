@@ -199,6 +199,9 @@ export type NodeContent =
       count?: number;
       /** Multiple result URLs when count > 1 */
       urls?: string[];
+      /** 结果媒体真实尺寸（onLoad 实测回写），标题行 meta 与适配共用 */
+      width?: number;
+      height?: number;
       assetIds?: string[];
       status?: string;
       /** Index of the user-selected "main" image among urls */
@@ -209,6 +212,9 @@ export type NodeContent =
       taskId?: string;
       submissionId?: string;
       videoUrl?: string;
+      /** 结果媒体真实尺寸（loadedmetadata 实测回写），标题行 meta 与适配共用 */
+      width?: number;
+      height?: number;
       thumbnailUrl?: string;
       status?: string;
       prompt?: string;

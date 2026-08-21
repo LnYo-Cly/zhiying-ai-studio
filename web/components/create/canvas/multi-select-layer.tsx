@@ -38,7 +38,7 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
       {/* 选区矩形必须可命中：pointer-events-none 时点框内空白会落到画布，
           被当成空白点击而清空选区；拖动则整组移动。 */}
       <div
-        className="absolute cursor-move rounded-lg border border-dashed border-line-strong bg-surface-hover/40"
+        className="absolute cursor-move rounded-lg border-[0.8px] border-dashed border-[#a8a8a8] bg-white/[0.06]"
         style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
         data-multi-select-rect
         onPointerDown={(event) => { event.stopPropagation(); onGroupDragStart?.(event); }}
@@ -46,7 +46,7 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
       />
       <div className="absolute" style={{ left: bounds.centerX, top: bounds.top - 12 / zoom, width: 0, height: 0 }} data-multi-select-anchor>
         <div
-          className="absolute left-0 top-0 flex w-max max-w-none flex-nowrap items-center gap-2 whitespace-nowrap rounded-xl border border-line-strong bg-surface-toolbar/95 p-2 shadow-card backdrop-blur-md"
+          className="absolute left-0 top-0 flex h-[50px] w-[535px] max-w-none flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-[#363636] bg-surface-toolbar/95 px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)] backdrop-blur-[16px]"
           style={{ transform: `translate(-50%, -100%) scale(${1 / zoom})`, transformOrigin: "center bottom" }}
           role="toolbar"
           aria-label="多选操作"
@@ -67,7 +67,7 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
           </DropdownMenu>
           <ToolbarTextButton onClick={onAddToChat}><MessageSquarePlus className="size-3.5" />添加到Chat</ToolbarTextButton>
           {onSaveToAssets ? <ToolbarTextButton disabled={busy} onClick={onSaveToAssets}>{busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <FolderPlus className="size-3.5" />}保存到资产</ToolbarTextButton> : null}
-          {onBatchDownload ? <ToolbarTextButton disabled={busy} onClick={onBatchDownload}><Download className="size-3.5" />批量下载</ToolbarTextButton> : null}
+          {onBatchDownload ? <ToolbarIconButton label="批量下载" disabled={busy} onClick={onBatchDownload}><Download className="size-3.5" /></ToolbarIconButton> : null}
         </div>
       </div>
     </>

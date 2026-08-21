@@ -90,7 +90,7 @@ export function useWorkspaceActions({
   }
 
   function updateProjectTitle(nextTitle: string) {
-    const title = nextTitle.trim() || "未命名项目";
+    const title = nextTitle.trim() || "未命名工作区";
     setWorkflow((current) => current.title === title ? current : { ...current, title, updatedAt: new Date().toISOString() });
     setBanner(`已将项目命名为 ${title}。`);
   }

@@ -55,10 +55,14 @@ export function WorkflowEdgeLayer({
               strokeWidth={selected ? 2.2 : hasFlow ? 1.6 : 1.0}
               strokeLinecap="round"
               strokeDasharray={hasFlow ? "6 4" : selected ? "9 8" : "0"}
-              opacity={selected ? 1 : hasFlow ? 0.85 : 0.55}
+              opacity={selected ? 1 : hasFlow ? 0.85 : 0.82}
               data-workflow-edge-path={edge.id}
               style={hasFlow ? { animation: "edge-flow 1s linear infinite" } : undefined}
             />
+            {hasFlow ? (<>
+              <circle cx={sourcePoint.x} cy={sourcePoint.y} r={3.2} fill="rgba(56,189,248,0.9)" pointerEvents="none" />
+              <circle cx={targetPoint.x} cy={targetPoint.y} r={3.2} fill="rgba(56,189,248,0.9)" pointerEvents="none" />
+            </>) : null}
           </g>
         );
       })}
