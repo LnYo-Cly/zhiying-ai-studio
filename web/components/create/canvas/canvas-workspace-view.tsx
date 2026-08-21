@@ -34,7 +34,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, handleNewSession,
     undoAgentOperation, agentSessions, handleSelectSession, handleArchiveSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
-    moveToolActive, canvasZoom, canvasPan, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
+    moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft,
     displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick,
@@ -108,6 +108,8 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  viewportClassName={"absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none " + (moveToolActive ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
                  canvasZoom={canvasZoom}
                  canvasPan={canvasPan}
+                 canvasZoomRef={canvasZoomRef}
+                 canvasPanRef={canvasPanRef}
                  canvasGridSize={canvasGridSize}
                  canvasDotRadius={canvasDotRadius}
                  displayedEdges={displayedEdges}
