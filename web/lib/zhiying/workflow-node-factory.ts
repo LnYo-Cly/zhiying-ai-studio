@@ -12,7 +12,7 @@ export function createEmptyWorkflow(): WorkflowDocument {
   return {
     schemaVersion: WORKFLOW_SCHEMA_VERSION,
     projectId,
-    title: "未命名项目",
+    title: "未命名工作区",
     prompt: "",
     updatedAt: now,
     nodes: [startNode, endNode],
@@ -126,7 +126,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   return {
     schemaVersion: WORKFLOW_SCHEMA_VERSION,
     projectId,
-    title: "未命名项目",
+    title: "未命名工作区",
     prompt,
     updatedAt: now,
     nodes,

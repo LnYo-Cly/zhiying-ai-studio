@@ -126,9 +126,9 @@ export function PortButton({
         }}
       >
         <svg viewBox="0 0 20 20" width="100%" height="100%" aria-hidden="true">
-          <circle cx="10" cy="10" r="9.35" fill={visualBg} stroke={visualBorder} strokeWidth="1.2" />
+          <circle cx="10" cy="10" r="9.35" fill={visualBg} stroke={visualBorder} strokeWidth="1.5" />
           {ringShadow !== "none" ? <circle cx="10" cy="10" r="9.35" fill="none" stroke={connectable ? "rgba(56,189,248,0.20)" : "rgba(255,255,255,0.10)"} strokeWidth="4" /> : null}
-          <path d="M10 6.5v7M6.5 10h7" stroke="#ffffffb3" strokeWidth="1.2" strokeLinecap="round" fill="none" />
+          <path d="M10 6.5v7M6.5 10h7" stroke="#ffffffb3" strokeWidth="1.5" strokeLinecap="round" fill="none" />
         </svg>
       </span>
     </button>

@@ -13,8 +13,8 @@ import { cn } from "@/lib/utils";
 
 export function ComposerSurface({ variant = "node", className, children, ...rest }: { variant?: "node" | "panel" } & HTMLAttributes<HTMLDivElement>) {
   const surface = variant === "node"
-    ? "border-line-strong bg-surface-toolbar shadow-card"
-    : "border-line-strong bg-surface-input";
+    ? "border-line bg-surface-toolbar shadow-card"
+    : "border-line bg-surface-input";
   return <div className={cn("relative flex flex-col overflow-hidden rounded-[16px] border", surface, className)} data-composer-surface={variant} {...rest}>{children}</div>;
 }
 

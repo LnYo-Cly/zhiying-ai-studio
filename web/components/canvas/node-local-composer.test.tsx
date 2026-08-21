@@ -53,7 +53,8 @@ test("blank text composer exposes PromptInput textarea textbox", () => {
 
   const textbox = container?.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
   expect(textbox).not.toBeNull();
-  expect(textbox?.placeholder).toContain("写下你想讲的故事");
+  // §9.4：占位是覆盖层（ComposerInputArea），不再是 textarea 属性
+  expect(container?.querySelector("[data-composer-input-area] p")?.textContent).toContain("写下你想讲的故事");
   expect(container?.querySelector("[data-composer-text-input]")).not.toBeNull();
 });
 

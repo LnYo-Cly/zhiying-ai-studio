@@ -14,6 +14,14 @@ import { renderMiniPreview } from "./workflow-node-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
 import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
 
+/** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
+function titleMeta(node: WorkflowNode): string | undefined {
+  const c = node.content;
+  if (!c) return undefined;
+  if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}x${c.height}`;
+  return undefined;
+}
+
 export function WorkflowNodeCard({
   node,
   selected,
@@ -130,7 +138,7 @@ export function WorkflowNodeCard({
           style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap" }}
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
-          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} />
+          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} meta={titleMeta(node)} />
           {isGenerating && (
             <span className="size-2.5 shrink-0 animate-spin rounded-full border border-line border-t-ink-soft" />
           )}
@@ -140,7 +148,7 @@ export function WorkflowNodeCard({
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-card hover:border-[#4a4d54]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-card hover:border-[#565b64]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
         role="button"
         tabIndex={0}

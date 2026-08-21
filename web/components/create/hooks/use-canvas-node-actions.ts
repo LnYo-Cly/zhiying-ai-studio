@@ -287,11 +287,13 @@ export function useCanvasNodeActions({
       const target = current.nodes.find((item) => item.id === nodeId);
       if (!target || (target.kind !== "image" && target.kind !== "video")) return current;
       const nextHeight = Math.max(200, Math.min(720, Math.round(350 * height / width)));
-      if (target.box.width === 350 && target.box.height === nextHeight) return current;
+      const content = target.content;
+      const dimsRecorded = content && (content.kind === "image" || content.kind === "video") && content.width === width && content.height === height;
+      if (target.box.width === 350 && target.box.height === nextHeight && dimsRecorded) return current;
       return {
         ...current,
         nodes: current.nodes.map((item: WorkflowDocument["nodes"][number]) => item.id === nodeId
-          ? { ...item, box: { ...item.box, width: 350, height: nextHeight } }
+          ? { ...item, box: { ...item.box, width: 350, height: nextHeight }, content: content && (content.kind === "image" || content.kind === "video") ? { ...content, width, height } : content }
           : item),
       };
     });

@@ -51,7 +51,7 @@ export function isWorkspaceTransportError(error: unknown) {
 
 export function canvasProjectTitle(prompt: string) {
   const title = prompt.replace(/\s+/gu, " ").trim();
-  if (!title) return "未命名项目";
+  if (!title) return "未命名工作区";
   return title.length <= 40 ? title : `${title.slice(0, 39)}...`;
 }
 

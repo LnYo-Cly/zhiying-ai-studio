@@ -30,9 +30,10 @@ export function resolveAudioSrc(node: WorkflowNode): string | null {
   return node.preview.assets?.[0] ?? null;
 }
 
-export function GeneratingOverlay({ progress }: { progress: number | null }) {
+export function GeneratingOverlay({ progress, blurred = true }: { progress: number | null; blurred?: boolean }) {
   return (
-    <div className="absolute inset-0 z-10 grid place-items-center bg-black/45 backdrop-blur-[2px]" data-node-generating>
+    // 图片有中间帧可模糊；视频/音频无中间内容，纯暗色（LibTV §五.18/§六.23）。
+    <div className={`absolute inset-0 z-10 grid place-items-center bg-black/45 ${blurred ? "backdrop-blur-[2px]" : ""}`} data-node-generating>
       <div className="flex flex-col items-center gap-2 px-3 text-center">
         <span className="size-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" aria-hidden="true" />
         <span className="text-[12px] font-medium text-white/90">生成中{progress != null ? ` ${progress}%` : "…"}</span>
@@ -114,7 +115,7 @@ export function VideoContentPreview({ src, poster, generating, progress, onVideo
           <Film className="mx-auto size-8 text-white/15" aria-hidden="true" />
           <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传视频</p>
         </div>
-        {generating ? <GeneratingOverlay progress={progress} /> : null}
+        {generating ? <GeneratingOverlay progress={progress} blurred={false} /> : null}
       </div>
     );
   }
@@ -149,7 +150,7 @@ export function AudioContentPreview({ src, generating, progress }: { src: string
   return (
     <div className="relative size-full overflow-hidden" data-audio-content-preview>
       <AudioPlayerPreview src={src} />
-      {generating ? <GeneratingOverlay progress={progress} /> : null}
+      {generating ? <GeneratingOverlay progress={progress} blurred={false} /> : null}
     </div>
   );
 }
