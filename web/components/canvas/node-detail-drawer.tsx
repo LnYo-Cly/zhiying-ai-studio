@@ -107,7 +107,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
       @keyframes drawer-slide-down { from { transform: translateY(0); opacity: 1; } to { transform: translateY(100%); opacity: 0.6; } }
     `}</style>
     <div
-      className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-line-soft bg-[#1a1b1e] shadow-[0_-8px_30px_rgba(0,0,0,0.35)] max-md:inset-0 max-md:rounded-none"
+      className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-line-soft bg-surface-popover shadow-pop max-md:inset-0 max-md:rounded-none"
       style={{ height, animation: closing ? "drawer-slide-down 0.25s ease-in forwards" : "drawer-slide-up 0.25s ease-out" }}
     >
       {/* resize handle */}
@@ -124,11 +124,11 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
           <span className="rounded bg-surface-card px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">
             {NODE_KIND_LABELS[node.kind] || node.kind}
           </span>
-          <h3 className="truncate text-sm font-bold text-[#e4e5e7]">{node.title}</h3>
+          <h3 className="truncate text-sm font-bold text-ink">{node.title}</h3>
         </div>
         <button
           type="button"
-          className="grid size-6 place-items-center rounded-md text-ink-floor transition hover:bg-surface-hover hover:text-white"
+          className="grid size-6 place-items-center rounded-md text-ink-floor transition hover:bg-surface-hover hover:text-ink"
           onClick={handleClose}
           aria-label="关闭面板"
         >
@@ -146,7 +146,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
             <button
               key={up.id}
               type="button"
-              className="flex shrink-0 items-center gap-1 rounded bg-surface-card px-2 py-0.5 text-[11px] font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-white"
+              className="flex shrink-0 items-center gap-1 rounded bg-surface-card px-2 py-0.5 text-[11px] font-semibold text-ink-muted transition hover:bg-surface-hover hover:text-ink"
               onClick={() => onLocateNode(up.id)}
             >
               {NODE_KIND_LABELS[up.kind] || up.kind} · {up.title}

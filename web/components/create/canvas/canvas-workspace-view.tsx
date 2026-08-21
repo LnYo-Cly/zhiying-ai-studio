@@ -61,13 +61,13 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   } = props;
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat });
   return (
-    <main className="relative h-screen overflow-hidden bg-[#101112] text-ink-bright">
+    <main className="relative h-screen overflow-hidden bg-surface-app text-ink">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
 
       {persistenceState === "loading" ? (
-        <div className="absolute inset-0 z-[90] grid place-items-center bg-[#101112]/92 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-3 text-ink"><div className="size-10 animate-spin rounded-full border-2 border-white/15 border-t-white/70" /><div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div><div className="text-[11px] text-ink-floor">正在读取项目工作区和本地恢复副本</div></div>
+        <div className="absolute inset-0 z-[90] grid place-items-center bg-surface-app/92 backdrop-blur-sm">
+          <div className="flex flex-col items-center gap-3 text-ink"><div className="size-10 animate-spin rounded-full border-2 border-line border-t-ink-soft" /><div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div><div className="text-[11px] text-ink-floor">正在读取项目工作区和本地恢复副本</div></div>
         </div>
       ) : null}
 
@@ -273,10 +273,10 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
 
       {persistenceState === "conflict" ? (
-        <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-amber-300/35 bg-[#25211a]/95 px-3 py-2 text-xs text-amber-100 shadow-[0_10px_28px_rgba(0,0,0,0.32)] backdrop-blur-xl" role="alert">
+        <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-amber-300/35 bg-[#25211a]/95 px-3 py-2 text-xs text-amber-100 shadow-pop backdrop-blur-xl" role="alert">
           <span className="font-semibold">保存冲突</span>
           <button type="button" className="rounded-md border border-[#575044] px-2 py-1 font-semibold text-[#f4e8c8] hover:bg-[#393126]" onClick={() => void resolveWorkspaceConflict("reload")}>加载远端版本</button>
-          <button type="button" className="rounded-md bg-[#e8dfcc] px-2 py-1 font-bold text-[#211f1a] hover:bg-white" onClick={() => void resolveWorkspaceConflict("overwrite")}>保留当前并覆盖远端</button>
+          <button type="button" className="rounded-md bg-[#e8dfcc] px-2 py-1 font-bold text-[#211f1a] hover:bg-surface-hover" onClick={() => void resolveWorkspaceConflict("overwrite")}>保留当前并覆盖远端</button>
         </div>
       ) : null}
 

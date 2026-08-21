@@ -32,13 +32,13 @@ export function WorkflowNodeMenu({
 
   return (
     <div
-      className="absolute z-50 w-[236px] overflow-hidden rounded-lg border border-[#3b3e44] bg-surface-popover/98 text-ink shadow-[0_12px_32px_rgba(0,0,0,0.42)] backdrop-blur-xl"
+      className="absolute z-50 w-[236px] overflow-hidden rounded-lg border border-[#3b3e44] bg-surface-popover/98 text-ink shadow-pop backdrop-blur-xl"
       data-menu
       style={{ ...menuStyle, transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}
     >
       <div className="flex items-center justify-between gap-2 border-b border-[#2d3035] px-3 py-2">
         <span className="truncate text-xs font-bold text-ink-soft">{anchorLabel ? `接在 ${anchorLabel} 后` : "添加节点"}</span>
-        <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-ink-floor transition hover:bg-surface-hover hover:text-white" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
+        <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-ink-floor transition hover:bg-surface-hover hover:text-ink" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
           <X className="size-3.5" />
         </button>
       </div>
@@ -46,7 +46,7 @@ export function WorkflowNodeMenu({
         <label className="flex h-8 items-center gap-1.5 rounded-md border border-line-soft bg-surface-node px-2 text-ink-floor focus-within:border-line-strong">
           <Search className="size-3.5 shrink-0" />
           <input value={query} autoFocus onChange={(event) => setQuery(event.target.value)} placeholder="搜索角色 / 分镜 / 视频" className="min-w-0 flex-1 bg-transparent text-[11px] text-ink-soft outline-none placeholder:text-ink-floor" aria-label="搜索节点模板" />
-          {query ? <button type="button" className="grid size-4 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-white" onClick={() => setQuery("")} aria-label="清空节点搜索"><X className="size-3" /></button> : null}
+          {query ? <button type="button" className="grid size-4 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={() => setQuery("")} aria-label="清空节点搜索"><X className="size-3" /></button> : null}
         </label>
       </div>
       <div className="max-h-[308px] overflow-auto p-1">

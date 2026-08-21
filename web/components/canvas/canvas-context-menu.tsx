@@ -52,7 +52,7 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
   return createPortal(
     <div
       ref={ref}
-      className="fixed z-[700] min-w-[160px] rounded-lg border border-line-soft bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)] backdrop-blur-xl"
+      className="fixed z-[700] min-w-[160px] rounded-lg border border-line-soft bg-surface-popover p-1 shadow-pop backdrop-blur-xl"
       style={{ left, top }}
       data-canvas-context-menu
       role="menu"

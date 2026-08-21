@@ -141,7 +141,7 @@ export function CanvasToolbar({
 }) {
   return (
     <>
-      <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-[#3a3a3a] bg-surface-toolbar/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl md:bottom-4">
+      <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-[#3a3a3a] bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl md:bottom-4">
         {leftOpen ? null : (
           <Tip label="资产管理"><button type="button" className="grid h-7 w-[94px] place-items-center rounded-lg text-[12px] text-ink-soft transition hover:bg-surface-hover" onClick={onToggleLeft} aria-label="展开资产管理面板"><span className="flex items-center gap-1.5"><PanelLeftOpen className="size-3.5" /><span>资产管理</span></span></button></Tip>
         )}
@@ -164,7 +164,7 @@ export function CanvasToolbar({
       ) : null}
 
       {zoomMenuOpen ? (
-        <div className="absolute bottom-[120px] left-4 z-30 w-[180px] rounded-[12px] border border-line-strong bg-surface-toolbar p-1 text-ink-soft shadow-[0_8px_24px_rgba(0,0,0,0.4)] md:bottom-[60px]">
+        <div className="absolute bottom-[120px] left-4 z-30 w-[180px] rounded-[12px] border border-line-strong bg-surface-toolbar p-1 text-ink-soft shadow-pop md:bottom-[60px]">
           <label className="flex h-9 items-center gap-2 rounded-lg px-2 text-[12px] text-ink-muted"><span className="shrink-0">缩放比例</span><input type="text" inputMode="numeric" value={zoomInputValue} onChange={(event) => onZoomInputChange(event.target.value)} onBlur={onCommitZoomInput} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onCommitZoomInput(); onToggleZoomMenu(); } if (event.key === "Escape") onToggleZoomMenu(); }} className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface-app px-2 py-1 text-right text-[12px] text-ink-bright outline-none focus:border-line-strong" aria-label="缩放比例" /></label>
           <div className="my-1 h-px bg-surface-hover" />
           <button type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-surface-hover" onClick={() => { onZoomIn(); onToggleZoomMenu(); }}><span>放大</span><ZoomIn className="size-3.5 text-ink-muted" /></button>
@@ -175,8 +175,8 @@ export function CanvasToolbar({
         </div>
       ) : null}
 
-      <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-[#3a3a3a] bg-surface-toolbar/95 p-1 shadow-[0_8px_20px_rgba(0,0,0,0.28)] backdrop-blur-xl">
-        <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-white" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
+      <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-[#3a3a3a] bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
+        <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-surface-hover" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
         <Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-surface-hover ${moveToolActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
         <Tip label="打开工具箱"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowToolbox} aria-label="打开工具箱"><Wrench className="size-4" /></button></Tip>
         <Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
@@ -213,11 +213,11 @@ export function CanvasToolbar({
           })()}
         </Panel>
       ) : null}
-      {showStatusLine ? <div className="pointer-events-none absolute bottom-[120px] left-1/2 z-20 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-[#969ba4] shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite">{statusLine}</div> : null}
+      {showStatusLine ? <div className="pointer-events-none absolute bottom-[120px] left-1/2 z-20 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite">{statusLine}</div> : null}
     </>
   );
 }
 
 function Panel({ title, width = "320px", onClose, children }: { title: string; width?: string; onClose: () => void; children: React.ReactNode }) {
-  return <div className="absolute bottom-[120px] left-1/2 z-30 -translate-x-1/2 rounded-[12px] border border-line-strong bg-surface-toolbar p-3 text-ink-soft shadow-[0_8px_24px_rgba(0,0,0,0.4)] md:bottom-[74px]" style={{ width }}><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">{title}</span><button type="button" className="grid size-6 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover" onClick={onClose} aria-label="关闭"><X className="size-3.5" /></button></div>{children}</div>;
+  return <div className="absolute bottom-[120px] left-1/2 z-30 -translate-x-1/2 rounded-[12px] border border-line-strong bg-surface-toolbar p-3 text-ink-soft shadow-pop md:bottom-[74px]" style={{ width }}><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">{title}</span><button type="button" className="grid size-6 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover" onClick={onClose} aria-label="关闭"><X className="size-3.5" /></button></div>{children}</div>;
 }

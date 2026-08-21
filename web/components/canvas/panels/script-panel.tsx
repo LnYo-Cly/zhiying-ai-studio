@@ -250,7 +250,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
         ) : null}
         <button
           type="button"
-          className="w-full rounded-md bg-[#f1f1f2] px-3 py-1.5 text-xs font-bold text-[#18191b] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+          className="w-full rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={handleAiGenerate}
           disabled={aiLoading || !contextInput.trim()}
         >

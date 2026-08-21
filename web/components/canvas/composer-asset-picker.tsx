@@ -40,18 +40,18 @@ export function ComposerAssetPicker({
   });
   if (!open) return null;
   return (
-    <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-[0_16px_40px_rgba(0,0,0,.45)]" data-composer-asset-picker role="listbox" aria-label={mode === "character" ? "角色库" : "素材引用"}>
+    <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-pop" data-composer-asset-picker role="listbox" aria-label={mode === "character" ? "角色库" : "素材引用"}>
       <div className="flex gap-1 border-b border-line-soft p-1.5">
         {mode === "character" ? (
           <span className="px-1.5 py-0.5 text-[10px] text-white/80">角色</span>
         ) : (
           (["all", "image", "video", "audio", "text", "character"] as const).map((value) => (
-            <button key={value} type="button" className={`rounded px-1.5 py-0.5 text-[10px] ${filter === value ? "bg-white/15 text-white" : "text-ink-floor"}`} onClick={() => setFilter(value)}>
+            <button key={value} type="button" className={`rounded px-1.5 py-0.5 text-[10px] ${filter === value ? "bg-surface-hover text-ink" : "text-ink-floor"}`} onClick={() => setFilter(value)}>
               {value === "all" ? "全部" : value === "image" ? "图" : value === "video" ? "视" : value === "audio" ? "音" : value === "text" ? "文" : "角"}
             </button>
           ))
         )}
-        <button type="button" className="ml-auto text-[10px] text-ink-floor hover:text-white" onClick={onClose}>关闭</button>
+        <button type="button" className="ml-auto text-[10px] text-ink-floor hover:text-ink" onClick={onClose}>关闭</button>
       </div>
       <div className="max-h-[224px] overflow-auto p-1">
         {!visible.length ? <p className="px-2 py-6 text-center text-[11px] text-ink-floor">{mode === "character" ? "暂无角色资产" : "暂无可引用素材"}</p> : null}
@@ -60,10 +60,10 @@ export function ComposerAssetPicker({
             key={item.id}
             type="button"
             role="option"
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-white/10"
+            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-hover"
             onClick={() => onPick(item)}
           >
-            <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-[#2a2a2a] text-[9px] text-[#b8b8b8]" style={item.previewUrl ? { backgroundImage: `url(${JSON.stringify(item.previewUrl)})`, backgroundSize: "cover" } : undefined}>
+            <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-surface-node text-[9px] text-ink-muted" style={item.previewUrl ? { backgroundImage: `url(${JSON.stringify(item.previewUrl)})`, backgroundSize: "cover" } : undefined}>
               {!item.previewUrl ? (item.kind === "character" ? "角" : item.kind.slice(0, 1).toUpperCase()) : null}
             </span>
             <span className="min-w-0 flex-1">

@@ -25,7 +25,7 @@ import {
 export function RichTextPreview({ document }: { document: RichTextDocument }) {
   return (
     <div
-      className="markdown-content max-h-full overflow-auto text-[14px] leading-[1.8] text-[#e4e4e4] [&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight [&_p]:mb-[0.5em] [&_p:last-child]:mb-0 [&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em] [&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em] [&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-line-strong"
+      className="markdown-content max-h-full overflow-auto text-[14px] leading-[1.8] text-ink [&_h1]:mb-[0.5em] [&_h1]:text-[1.5em] [&_h1]:font-bold [&_h1]:leading-tight [&_h2]:mb-[0.5em] [&_h2]:text-[1.25em] [&_h2]:font-semibold [&_h2]:leading-tight [&_h3]:mb-[0.5em] [&_h3]:text-[1.1em] [&_h3]:font-semibold [&_h3]:leading-tight [&_p]:mb-[0.5em] [&_p:last-child]:mb-0 [&_ul]:my-[0.5em] [&_ul]:list-disc [&_ul]:pl-[1.5em] [&_ol]:my-[0.5em] [&_ol]:list-decimal [&_ol]:pl-[1.5em] [&_li]:my-[0.15em] [&_hr]:my-[0.75em] [&_hr]:border-0 [&_hr]:border-t [&_hr]:border-line-strong"
       data-rich-text-preview-content
     >
       {document.content?.map((node, index) => renderRichTextPreviewNode(node, `${index}`))}
@@ -73,7 +73,7 @@ function renderRichTextPreviewText(node: JSONContent, key: string) {
       case "bold": content = <strong>{content}</strong>; break;
       case "italic": content = <em>{content}</em>; break;
       case "strike": content = <s>{content}</s>; break;
-      case "code": content = <code className="rounded bg-[#2a2a2a] px-1 font-mono text-[0.9em]">{content}</code>; break;
+      case "code": content = <code className="rounded bg-surface-node px-1 font-mono text-[0.9em]">{content}</code>; break;
       case "highlight": {
         const color = typeof mark.attrs?.color === "string" ? mark.attrs.color : "rgba(250,204,21,.35)";
         content = <mark className="rounded px-0.5 text-inherit" style={{ backgroundColor: color }}>{content}</mark>;
@@ -125,7 +125,7 @@ export function renderMiniPreview(
       <div className="size-full overflow-hidden bg-surface-app px-6 py-5 text-left" data-rich-text-preview>
         {node.content?.kind === "text" && node.content.document
           ? <RichTextPreview document={node.content.document} />
-          : <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.8] text-[#e4e4e4]">{previewText}</p>}
+          : <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.8] text-ink">{previewText}</p>}
       </div>
     );
   }
@@ -153,7 +153,7 @@ export function renderMiniPreview(
     };
     const TypeIcon = node.kind === "audio" ? Music : nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.icon;
     const isTextEmpty = node.kind === "text";
-    const hoverBg = isTextEmpty ? "hover:bg-white/[0.047]" : "hover:bg-white/5";
+    const hoverBg = isTextEmpty ? "hover:bg-surface-hover" : "hover:bg-surface-hover";
     return (
       <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : "bg-surface-deep p-2.5 pb-2"}`} data-node-empty-preview>
         <div className="flex flex-1 items-center justify-center">

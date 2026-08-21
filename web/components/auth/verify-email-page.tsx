@@ -38,7 +38,7 @@ export function VerifyEmailPage({ token, returnTo }: { token?: string; returnTo:
     <main className="grid min-h-screen place-items-center bg-[#f3f0eb] px-5 text-[#202328]">
       <section className="w-full max-w-[460px] rounded-[18px] border border-[#e4dfd7] bg-[#fbfaf8] p-6 shadow-[0_24px_70px_rgba(32,35,40,0.10)]">
         <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black tracking-[-0.08em]">
-          <span className="grid size-9 place-items-center rounded-[12px] bg-[#202328] text-white"><Sparkles className="size-4" /></span>
+          <span className="grid size-9 place-items-center rounded-[12px] bg-[#202328] text-ink"><Sparkles className="size-4" /></span>
           知影
         </Link>
 
@@ -54,10 +54,10 @@ export function VerifyEmailPage({ token, returnTo }: { token?: string; returnTo:
         </div>
 
         <div className="mt-8 flex flex-col gap-2 sm:flex-row">
-          <Link href={state === "success" ? returnTo : "/login"} className="inline-flex h-11 flex-1 items-center justify-center rounded-[10px] bg-[#202328] px-4 text-sm font-black text-white transition hover:bg-[#101216]">
+          <Link href={state === "success" ? returnTo : "/login"} className="inline-flex h-11 flex-1 items-center justify-center rounded-[10px] bg-[#202328] px-4 text-sm font-black text-ink transition hover:bg-[#101216]">
             {state === "success" ? "进入首页" : "返回登录"}
           </Link>
-          <Link href="/register" className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#ddd9d2] px-4 text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-white hover:text-[#0e8186]">
+          <Link href="/register" className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#ddd9d2] px-4 text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-surface-hover hover:text-[#0e8186]">
             重新注册
           </Link>
         </div>

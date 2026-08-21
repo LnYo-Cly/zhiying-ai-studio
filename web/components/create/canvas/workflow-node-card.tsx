@@ -132,7 +132,7 @@ export function WorkflowNodeCard({
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
           <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} />
           {isGenerating && (
-            <span className="size-2.5 shrink-0 animate-spin rounded-full border border-white/15 border-t-white/70" />
+            <span className="size-2.5 shrink-0 animate-spin rounded-full border border-line border-t-ink-soft" />
           )}
           {isError && <TriangleAlert className="size-3.5 shrink-0 text-[#f87171]" aria-label="生成失败" />}
         </div>
@@ -140,7 +140,7 @@ export function WorkflowNodeCard({
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-[0_6px_20px_rgba(0,0,0,0.28)] hover:border-[#4a4d54]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-card hover:border-[#4a4d54]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
         role="button"
         tabIndex={0}
@@ -184,7 +184,7 @@ export function WorkflowNodeCard({
                 <span className="whitespace-nowrap text-[14px] font-medium text-white">{generationProgress && generationProgress > 0 ? `生成中 ${generationProgress}%...` : "生成中…"}</span>
                 <button
                   type="button"
-                  className="whitespace-nowrap text-[14px] text-white/50 transition-colors hover:text-white/80"
+                  className="whitespace-nowrap text-[14px] text-white/50 transition-colors hover:text-ink"
                   onClick={(e) => {
                     e.stopPropagation();
                     window.dispatchEvent(new CustomEvent("zhiying:canvas-cancel-generation", { detail: { nodeId: node.id } }));
@@ -217,7 +217,7 @@ export function WorkflowNodeCard({
 
         {/* Director button */}
         {onOpenDirector && (
-          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-[#3a3d44] hover:text-white" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
+          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
             <Box className="size-3.5" />
           </button>
         )}

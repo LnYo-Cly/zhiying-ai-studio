@@ -30,7 +30,7 @@ const inputClass =
   "w-full bg-[#202225] border border-[#303237] rounded-md text-xs text-[#e0e1e4] focus:border-[#565b64] outline-none";
 const labelClass = "text-[10px] font-semibold text-[#9ca0a8]";
 const buttonClass =
-  "rounded-md border border-[#35383e] px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-[#2a2c30] hover:text-white";
+  "rounded-md border border-[#35383e] px-3 py-1.5 text-xs text-[#858a93] transition hover:bg-surface-hover hover:text-ink";
 
 /**
  * 路线编辑器组件属性

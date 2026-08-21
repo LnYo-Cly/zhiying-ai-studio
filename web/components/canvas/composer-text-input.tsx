@@ -140,7 +140,7 @@ export function ComposerTextInput({
         aria-expanded={mentionOpen}
         aria-controls={mentionOpen ? "composer-mention-listbox" : undefined}
         className={cn(
-          "w-full resize-none border-none bg-transparent text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-[#8a8a8a]",
+          "w-full resize-none border-none bg-transparent text-[14px] leading-[25.2px] text-ink outline-none placeholder:text-ink-muted",
           expanded
             ? "min-h-0 flex-1 px-2 py-2"
             : "min-h-[80px] max-h-[100px] px-1 py-0.5",
@@ -154,7 +154,7 @@ export function ComposerTextInput({
         onBlur={() => window.setTimeout(() => { setMentionOpen(false); setMentionQuery(""); }, 120)}
       />
       {mentionOpen && filteredMentions.length ? (
-        <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-[#202020] p-1.5 shadow-[0_12px_28px_rgba(0,0,0,.32)]" role="listbox" aria-label="插入引用">
+        <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-surface-popover p-1.5 shadow-pop" role="listbox" aria-label="插入引用">
           {filteredMentions.map((mention, index) => (
             <button
               key={mention.id}
@@ -162,8 +162,8 @@ export function ComposerTextInput({
               role="option"
               aria-selected={index === activeMentionIndex}
               className={cn(
-                "flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-white focus-visible:outline-none active:scale-[0.96]",
-                index === activeMentionIndex ? "bg-white/[0.08] text-white" : "text-[#c7cad1] hover:bg-white/[0.06]",
+                "flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-ink focus-visible:outline-none active:scale-[0.96]",
+                index === activeMentionIndex ? "bg-white/[0.08] text-white" : "text-ink-soft hover:bg-surface-hover",
               )}
               onMouseDown={(event) => event.preventDefault()}
               onMouseEnter={() => setActiveMentionIndex(index)}

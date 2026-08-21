@@ -82,7 +82,7 @@ export function CanvasHeader({
             <span aria-label={persistenceLabel}>{persistenceLabel}</span>
           </span>
           <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" className="grid size-6 place-items-center rounded-md text-[#858992] transition-colors hover:bg-white/10 hover:text-ink" aria-label="画布菜单" />}>
+            <DropdownMenuTrigger render={<button type="button" className="grid size-6 place-items-center rounded-md text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink" aria-label="画布菜单" />}>
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-44">
@@ -103,46 +103,46 @@ export function CanvasHeader({
         <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
-        <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-[#f2d28a] transition-colors hover:bg-surface-hover lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
+        <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-amber-700 dark:text-[#f2d28a] transition-colors hover:bg-surface-hover lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
           <Coins className="size-4" />
-          <span className="text-[#fff2c9]">{balance ?? "--"}</span>
+          <span className="text-amber-600 dark:text-[#fff2c9]">{balance ?? "--"}</span>
         </button>
-        <button type="button" onClick={onToggleAgent} aria-pressed={agentOpen} aria-label={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} title={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} className={`grid size-9 place-items-center rounded-lg transition-colors ${agentOpen ? "bg-[#f2f2f3] text-[#161719]" : "text-[#aeb2ba] hover:bg-white/10 hover:text-ink"}`}>
+        <button type="button" onClick={onToggleAgent} aria-pressed={agentOpen} aria-label={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} title={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} className={`grid size-9 place-items-center rounded-lg transition-colors ${agentOpen ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}>
           <Bot className="size-4" />
         </button>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<button type="button" className="grid size-9 place-items-center rounded-lg text-[#b9bdc6] transition-colors hover:bg-white/10 hover:text-ink" aria-label="账户菜单" />}>
+          <DropdownMenuTrigger render={<button type="button" className="grid size-9 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink" aria-label="账户菜单" />}>
             {user ? <span className="grid size-7 place-items-center rounded-full bg-white/10 text-[11px] font-black text-ink">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             {user ? <DropdownMenuGroup>
               <DropdownMenuLabel className="px-3 py-2">
                 <p className="truncate text-xs font-bold text-ink">{user.displayName || "当前账户"}</p>
-                <p className="mt-1 truncate text-[11px] font-normal text-[#858992]">{user.email}</p>
+                <p className="mt-1 truncate text-[11px] font-normal text-ink-muted">{user.email}</p>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" className="text-xs" onClick={() => void logout().then(() => window.location.assign("/login?returnTo=%2Fcanvas"))}><LogOut />退出登录</DropdownMenuItem>
-            </DropdownMenuGroup> : <DropdownMenuGroup><DropdownMenuLabel className="px-3 py-2 text-xs text-[#858992]">登录态由工作区保护</DropdownMenuLabel></DropdownMenuGroup>}
+            </DropdownMenuGroup> : <DropdownMenuGroup><DropdownMenuLabel className="px-3 py-2 text-xs text-ink-muted">登录态由工作区保护</DropdownMenuLabel></DropdownMenuGroup>}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {notice ? <div className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 rounded-lg bg-[#202124]/95 px-3 py-1.5 text-[11px] font-semibold text-[#d6d8dc] shadow-lg" role="status">{notice}</div> : null}
+      {notice ? <div className="pointer-events-none absolute left-1/2 top-full mt-2 -translate-x-1/2 rounded-lg bg-surface-popover/95 px-3 py-1.5 text-[11px] font-semibold text-ink shadow-lg" role="status">{notice}</div> : null}
     </header>
   );
 }
 
 function ViewButton({ active, label, onClick, children }: { active: boolean; label: string; onClick: () => void; children: ReactNode }) {
-  return <button type="button" role="tab" aria-selected={active} aria-label={label} title={label} onClick={onClick} className={`grid size-9 place-items-center rounded-lg transition-colors ${active ? "bg-surface-hover text-ink" : "text-[#aeb2ba] hover:bg-white/10 hover:text-ink"}`}>{children}</button>;
+  return <button type="button" role="tab" aria-selected={active} aria-label={label} title={label} onClick={onClick} className={`grid size-9 place-items-center rounded-lg transition-colors ${active ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}>{children}</button>;
 }
 
 function HeaderIconButton({ label, onClick, displayClass = "grid", children }: { label: string; onClick: () => void; displayClass?: string; children: ReactNode }) {
-  return <button type="button" className={`${displayClass} size-9 place-items-center rounded-lg text-[#aeb2ba] transition-colors hover:bg-white/10 hover:text-ink`} onClick={onClick} aria-label={label} title={label}>{children}</button>;
+  return <button type="button" className={`${displayClass} size-9 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink`} onClick={onClick} aria-label={label} title={label}>{children}</button>;
 }
 
 function EditableProjectTitle({ value, onCommit }: { value: string; onCommit: (title: string) => void }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
-  return <input value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => onCommit(draft.trim() || "未命名项目")} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setDraft(value); event.currentTarget.blur(); } }} aria-label="项目名称" autoComplete="off" spellCheck={false} className="w-[min(36vw,200px)] min-w-0 rounded border-b border-dashed border-transparent bg-transparent px-0.5 text-sm font-semibold tracking-[-0.01em] text-ink outline-none transition hover:border-current focus:border-solid focus:border-white/40" />;
+  return <input value={draft} onChange={(event) => setDraft(event.target.value)} onBlur={() => onCommit(draft.trim() || "未命名项目")} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") { setDraft(value); event.currentTarget.blur(); } }} aria-label="项目名称" autoComplete="off" spellCheck={false} className="w-[min(36vw,200px)] min-w-0 rounded border-b border-dashed border-transparent bg-transparent px-0.5 text-sm font-semibold tracking-[-0.01em] text-ink outline-none transition hover:border-current focus:border-solid focus:border-line-strong" />;
 }
 
 function persistenceIndicatorClass(label: string) {

@@ -130,7 +130,7 @@ export function CreativeCatalogModal({
         role="dialog"
         aria-modal="true"
         aria-label={`${kindLabel(kind)}广场`}
-        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-[0_24px_80px_rgba(0,0,0,.5)]"
+        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-pop"
         onClick={(event) => event.stopPropagation()}
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
@@ -139,7 +139,7 @@ export function CreativeCatalogModal({
               <button
                 key={id}
                 type="button"
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-white/12 font-medium text-white" : "text-ink-muted hover:bg-white/6 hover:text-[#d0d0d0]"}`}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-surface-hover font-medium text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink-soft"}`}
                 onClick={() => setTab(id)}
               >
                 {label}
@@ -152,10 +152,10 @@ export function CreativeCatalogModal({
               value={q}
               onChange={(event) => setQ(event.target.value)}
               placeholder={searchPh}
-              className="h-9 w-full rounded-full border border-line-strong bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252] focus:border-line-strong"
+              className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252] focus:border-line-strong"
             />
           </label>
-          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-white/10 hover:text-white" onClick={onClose} aria-label="关闭">
+          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={onClose} aria-label="关闭">
             <X className="size-4" />
           </button>
         </header>
@@ -163,15 +163,15 @@ export function CreativeCatalogModal({
         <div className="border-b border-[#303030] px-3 py-2 sm:hidden">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-floor" />
-            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-line-strong bg-[#1a1a1a] pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252]" />
+            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252]" />
           </label>
         </div>
 
         {tags.length ? (
           <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#303030] px-4 py-2">
-            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-white/12 text-white" : "bg-white/5 text-ink-muted"}`} onClick={() => setTag(null)}>全部</button>
+            <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-surface-hover text-ink" : "bg-surface-hover/50 text-ink-muted"}`} onClick={() => setTag(null)}>全部</button>
             {tags.map((value) => (
-              <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-white/12 text-white" : "bg-white/5 text-ink-muted"}`} onClick={() => setTag(value)}>{value}</button>
+              <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-surface-hover text-ink" : "bg-surface-hover/50 text-ink-muted"}`} onClick={() => setTag(value)}>{value}</button>
             ))}
           </div>
         ) : null}
@@ -189,7 +189,7 @@ export function CreativeCatalogModal({
                 <article key={item.id} className="group relative">
                   <button
                     type="button"
-                    className="relative block aspect-square w-full overflow-hidden rounded-[12px] border border-line-strong bg-[#2a2a2a] text-left transition hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+                    className="relative block aspect-square w-full overflow-hidden rounded-[12px] border border-line-strong bg-surface-node text-left transition hover:border-line-strong focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
                     style={hasImage ? undefined : { background: `linear-gradient(160deg, ${tone} 0%, #1a1a1a 100%)` }}
                     onClick={() => onSelect(item)}
                   >
@@ -205,7 +205,7 @@ export function CreativeCatalogModal({
                   </button>
                   <button
                     type="button"
-                    className="absolute right-1.5 top-1.5 z-10 grid size-7 place-items-center rounded-full bg-black/45 text-[#c0c0c0] opacity-0 transition hover:bg-black/65 hover:text-white group-hover:opacity-100 focus-visible:opacity-100"
+                    className="absolute right-1.5 top-1.5 z-10 grid size-7 place-items-center rounded-full bg-black/45 text-[#c0c0c0] opacity-0 transition hover:bg-black/65 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100"
                     aria-label={item.favorited ? "取消收藏" : "收藏"}
                     onClick={(event) => { event.stopPropagation(); void toggleFavorite(item); }}
                   >

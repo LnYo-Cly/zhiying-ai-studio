@@ -136,7 +136,7 @@ export function RichTextEditor({
           <div
             data-rich-text-toolbar
             data-node-floating-ui
-            className="absolute z-40 flex flex-nowrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface-toolbar p-2 backdrop-blur-[16px] shadow-[0_4px_10px_rgba(0,0,0,0.12),0_8px_24px_rgba(0,0,0,0.18)]"
+            className="absolute z-40 flex flex-nowrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface-toolbar p-2 backdrop-blur-[16px] shadow-card"
             style={{
               width: toolbarWidth,
               left: -toolbarWidth / 2,
@@ -181,7 +181,7 @@ export function RichTextEditor({
   // the toolbar + editor surface as the only content layer.
   const panelShell = expanded
     ? ""
-    : `overflow-hidden rounded-md border border-[#34373d] bg-[#17181a] ${compact ? "" : "shadow-[0_12px_30px_rgba(0,0,0,0.2)]"}`;
+    : `overflow-hidden rounded-md border border-[#34373d] bg-surface-popover ${compact ? "" : "shadow-pop"}`;
   // LibTV §11.11: expanded toolbar lives in a `sticky top-0` container so it
   // stays pinned at the top of the scrollable max-w-3xl column while the
   // editor body scrolls beneath it. The inline/panel variant keeps
@@ -189,7 +189,7 @@ export function RichTextEditor({
   return (
     <div className={panelShell}>
       <RichTextToolbar editor={ed} expanded={expanded} onExpand={onExpand} variant="panel" />
-      <div className="cursor-text px-3 py-2 text-sm leading-6 text-[#e4e5e7]" onKeyDown={(event) => {
+      <div className="cursor-text px-3 py-2 text-sm leading-6 text-ink" onKeyDown={(event) => {
         if (event.key === "Escape" && onEscape) {
           event.preventDefault();
           onEscape();
@@ -242,14 +242,14 @@ export function RichTextEditorDialog({
     >
       <div
         data-rich-text-dialog-panel
-        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-[0_24px_80px_rgba(0,0,0,0.55)]"
+        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-pop"
         onPointerDown={(event) => event.stopPropagation()}
       >
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#ffffff14] px-6">
           <h2 className="truncate text-[16px] leading-[24px] text-white/90">{title}</h2>
           <button
             type="button"
-            className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-white"
+            className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink"
             onClick={onClose}
             aria-label="关闭 (ESC)"
             title="关闭 (ESC)"

@@ -15,8 +15,8 @@ import {
 export const optionButtonClass = (active: boolean) =>
   `rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition ${
     active
-      ? "border-[#f1f1f2] bg-[#f1f1f2] text-[#17181a]"
-      : "border-line-soft bg-surface-hover text-ink-soft hover:bg-[#35383e]"
+      ? "border-ink/15 bg-ink/10 text-ink"
+      : "border-line-soft bg-surface-hover text-ink-soft hover:bg-surface-hover"
   }`;
 
 export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: {
@@ -43,7 +43,7 @@ export function ModelSelectorPopup({ models, currentModel, onSelect, onClose }: 
   }, [onClose]);
 
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
+    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel shadow-pop">
       {models.filter((model) => model.enabled).map((model) => (
         <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => { onSelect(model.id); onClose(); }}>
           <Sparkles className="size-3.5 shrink-0 text-ink-floor" />
@@ -73,7 +73,7 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
     return () => window.removeEventListener("mousedown", handleMouseDown);
   }, [onClose]);
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
+    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-72 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
       {/* 该模型忽略分辨率/比例（真机实测），因此禁用并说明，不做假开关。 */}
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">
         分辨率{ignoresSize ? <span className="normal-case tracking-normal text-ink-floor">当前模型不支持</span> : null}
@@ -106,7 +106,7 @@ export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedCha
     return () => window.removeEventListener("mousedown", handleMouseDown);
   }, [onClose]);
   return (
-    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-[0_20px_48px_rgba(0,0,0,0.6)]">
+    <div ref={ref} className="absolute bottom-full left-0 z-50 mb-2 w-80 overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">比例</p>
       <div className="mb-3 flex flex-wrap gap-1.5">{VIDEO_RATIOS.map((ratio) => <button key={ratio} type="button" className={optionButtonClass(settings.ratio === ratio)} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">清晰度</p>

@@ -52,7 +52,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
 
   if (!projectId) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#101112] px-5 text-ink-bright">
+      <main className="grid min-h-screen place-items-center bg-surface-app px-5 text-ink">
         <div className="flex max-w-sm flex-col items-center gap-3 text-center">
           {projectCreationError ? (
             <>
@@ -61,7 +61,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
             </>
           ) : (
             <>
-              <div className="size-8 animate-spin rounded-full border-2 border-white/15 border-t-white/70" />
+              <div className="size-8 animate-spin rounded-full border-2 border-line border-t-ink-soft" />
               <p className="text-sm font-bold">正在创建项目...</p>
             </>
           )}

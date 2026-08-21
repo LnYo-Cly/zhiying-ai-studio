@@ -102,7 +102,7 @@ export function AgentPanelComposer({
             }}
           />
           {mentionSuggestions.length > 0 ? (
-            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-line bg-surface-popover shadow-[0_12px_34px_rgba(0,0,0,0.38)]">
+            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-line bg-surface-popover shadow-pop">
               {mentionSuggestions.map((item, index) => (
                 <button
                   key={item.id}
@@ -156,7 +156,7 @@ export function AgentPanelComposer({
           {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment} disabled={locked}><Magnet className="size-4" /></PromptInputButton> : null}
           <PromptInputButton type="button" className="size-11 sm:size-8" tooltip="重新发送上一条" onClick={onRetry} disabled={locked || !lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
           <div className="min-w-0 flex-1" />
-          <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-11 rounded-full bg-[#f2f2f3] text-[#17181a] hover:bg-white disabled:opacity-40 sm:size-7" aria-label={status === "streaming" ? "生成中" : status === "submitted" ? "处理中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : status === "submitted" ? "处理中，请稍候" : "发送给 Agent"} />
+          <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-11 rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 sm:size-7" aria-label={status === "streaming" ? "生成中" : status === "submitted" ? "处理中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : status === "submitted" ? "处理中，请稍候" : "发送给 Agent"} />
         </PromptInputFooter>
       </PromptInput>
     </div>

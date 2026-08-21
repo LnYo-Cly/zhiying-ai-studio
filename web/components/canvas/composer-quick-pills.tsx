@@ -41,7 +41,7 @@ export function ComposerQuickPills({
         <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => { setReferenceOn((v) => !v); closePicker(); }} />
         <ComposerPill icon={<Tag className="size-3" />} label="标记" active={markOn} onClick={() => setMarkOn((v) => !v)} />
         <ComposerPill icon={<Sparkles className="size-3" />} label={selectedStyle?.name ?? "风格"} active={Boolean(selectedStyle)} onClick={() => setCatalogOpen("style_preset")} />
-        {selectedStyle ? <button type="button" className="text-[10px] text-ink-floor hover:text-white" onClick={() => setSelectedStyle(null)}>清除风格</button> : null}
+        {selectedStyle ? <button type="button" className="text-[10px] text-ink-floor hover:text-ink" onClick={() => setSelectedStyle(null)}>清除风格</button> : null}
       </> : null}
       {isVideo ? <>
         <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => { setReferenceOn((v) => !v); closePicker(); }} />

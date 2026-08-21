@@ -26,12 +26,12 @@ function StepCard({ step }: { step: AgentTraceReplayStep }) {
   return (
     <div className={`rounded-lg border p-3 ${failed ? "border-destructive/40 bg-destructive/5" : "border-border"}`}>
       <div className="flex items-center gap-2">
-        <span className="grid size-5 shrink-0 place-items-center rounded bg-muted font-mono text-[10px] tabular-nums">
+        <span className="grid size-5 shrink-0 place-items-center rounded bg-muted font-mono text-[11px] tabular-nums">
           {step.seq ?? "·"}
         </span>
         <span className="truncate text-xs font-medium">{step.name ?? step.nodeType ?? "步骤"}</span>
-        {step.nodeType ? <Badge variant="outline" className="h-4 px-1 text-[10px]">{step.nodeType}</Badge> : null}
-        {failed ? <Badge variant="destructive" className="h-4 px-1 text-[10px]">失败</Badge> : null}
+        {step.nodeType ? <Badge variant="outline" className="h-4 px-1 text-[11px]">{step.nodeType}</Badge> : null}
+        {failed ? <Badge variant="destructive" className="h-4 px-1 text-[11px]">失败</Badge> : null}
       </div>
       <StepValue label="model input" value={step.modelInput} />
       <StepValue label="model output" value={step.modelOutput} />

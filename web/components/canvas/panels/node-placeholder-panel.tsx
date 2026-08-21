@@ -20,9 +20,9 @@ export function NodePlaceholderPanel({ title, description, actionLabel, hint }: 
     <div className="flex h-full flex-col gap-4 p-4">
       <div className="flex flex-col gap-1.5">
         <span className="w-fit rounded bg-surface-card px-1.5 py-0.5 text-[10px] font-bold text-ink-muted">{title}</span>
-        <p className="text-[13px] leading-5 text-[#c9ccd2]">{description}</p>
+        <p className="text-[13px] leading-5 text-ink-soft">{description}</p>
       </div>
-      {hint ? <p className="rounded-lg border border-line-soft bg-surface-deep px-3 py-2 text-[12px] text-[#8b909a]">{hint}</p> : null}
+      {hint ? <p className="rounded-lg border border-line-soft bg-surface-deep px-3 py-2 text-[12px] text-ink-muted">{hint}</p> : null}
       <div className="mt-auto">
         <button
           type="button"

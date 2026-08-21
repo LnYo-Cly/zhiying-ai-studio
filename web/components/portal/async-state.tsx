@@ -10,14 +10,14 @@ export function LoadingSkeleton({ className = "" }: { className?: string }) {
 
 export function AsyncStateCard({ kind, title, body, onRetry }: { kind: "empty" | "error"; title: string; body: string; onRetry?: () => void }) {
   return (
-    <Empty className="min-h-36 rounded-2xl border border-white/[0.08] bg-white/[0.025] px-5 py-8" role={kind === "error" ? "alert" : undefined}>
+    <Empty className="min-h-36 rounded-2xl border border-line-soft bg-surface-hover/40 px-5 py-8" role={kind === "error" ? "alert" : undefined}>
       <EmptyHeader>
-        <EmptyMedia variant="icon" className="bg-transparent text-white/45">{kind === "error" ? <AlertCircle /> : <Inbox />}</EmptyMedia>
-        <EmptyTitle className="text-white/75">{title}</EmptyTitle>
-        <EmptyDescription className="text-white/45">{body}</EmptyDescription>
+        <EmptyMedia variant="icon" className="bg-transparent text-ink-floor">{kind === "error" ? <AlertCircle /> : <Inbox />}</EmptyMedia>
+        <EmptyTitle className="text-ink-soft">{title}</EmptyTitle>
+        <EmptyDescription className="text-ink-floor">{body}</EmptyDescription>
       </EmptyHeader>
       {kind === "error" && onRetry ? (
-        <Button type="button" variant="outline" className="mt-2 border-white/15 bg-transparent text-white/80 hover:bg-white/10 hover:text-white" onClick={onRetry}>
+        <Button type="button" variant="outline" className="mt-2 border-line bg-transparent text-ink-soft hover:bg-surface-hover hover:text-ink" onClick={onRetry}>
           <RefreshCcw data-icon="inline-start" />
           重试
         </Button>

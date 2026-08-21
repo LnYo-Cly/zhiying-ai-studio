@@ -84,7 +84,7 @@ export function WorkspaceShell({
   return (
     // 三栏 dock 骨架：左资产面板 + 中画布 + 右 Agent 面板；
     // 顶栏为透明浮岛悬浮于画布列；面板收起入口在面板底部、展开入口在底栏资产管理按钮。
-    <div className="flex size-full overflow-hidden border border-line-soft bg-surface-deep text-[#f4f4f5] shadow-[0_18px_60px_rgba(0,0,0,0.28)]">
+    <div className="flex size-full overflow-hidden border border-line-soft bg-surface-deep text-ink shadow-pop">
       {leftOpen ? (
         <aside className="relative hidden shrink-0 flex-col border-r border-line-soft bg-surface-panel lg:flex" style={{ width: `min(88vw, ${leftWidth}px)` }} aria-label="画布和资产">
           <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
@@ -92,7 +92,7 @@ export function WorkspaceShell({
           <div
             onPointerDown={startResize({ key: LEFT_KEY, min: LEFT_MIN, max: LEFT_MAX, side: "left", setWidth: setLeftWidth })}
             aria-hidden="true"
-            className="absolute inset-y-0 right-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-white/20"
+            className="absolute inset-y-0 right-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-surface-hover"
           />
         </aside>
       ) : null}
@@ -118,7 +118,7 @@ export function WorkspaceShell({
           <div
             onPointerDown={startResize({ key: AGENT_KEY, min: AGENT_MIN, max: AGENT_MAX, side: "right", setWidth: setAgentWidth })}
             aria-hidden="true"
-            className="absolute inset-y-0 left-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-white/20"
+            className="absolute inset-y-0 left-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-surface-hover"
           />
         </aside>
       ) : null}
@@ -130,7 +130,7 @@ export function WorkspaceShell({
 function PanelFooter({ side, label, onClose }: { side: "left" | "right"; label: string; onClose: () => void }) {
   return (
     <div className="flex h-10 shrink-0 items-center border-t border-line-soft px-3">
-      <button type="button" onClick={onClose} aria-label={`收起${label}`} title={`收起${label}`} className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-ink-muted transition-colors hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60">
+      <button type="button" onClick={onClose} aria-label={`收起${label}`} title={`收起${label}`} className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">
         {side === "left" ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         收起
       </button>

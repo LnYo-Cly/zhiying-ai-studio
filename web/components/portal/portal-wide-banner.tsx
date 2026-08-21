@@ -52,15 +52,15 @@ export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerI
 
       {count > 1 ? (
         <>
-          <button type="button" onClick={() => go(index - 1)} className="absolute left-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm transition hover:bg-black/55" aria-label="上一张">
+          <button type="button" onClick={() => go(index - 1)} className="absolute left-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-ink-soft backdrop-blur-sm transition hover:bg-black/55" aria-label="上一张">
             <ChevronLeft className="size-4" />
           </button>
-          <button type="button" onClick={() => go(index + 1)} className="absolute right-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-white/85 backdrop-blur-sm transition hover:bg-black/55" aria-label="下一张">
+          <button type="button" onClick={() => go(index + 1)} className="absolute right-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-ink-soft backdrop-blur-sm transition hover:bg-black/55" aria-label="下一张">
             <ChevronRight className="size-4" />
           </button>
           <div className="absolute bottom-2.5 left-1/2 z-[2] flex -translate-x-1/2 items-center gap-1.5">
             {items.map((_, i) => (
-              <button key={i} type="button" onClick={() => go(i)} aria-label={`第 ${i + 1} 张`} className="grid h-6 w-6 place-items-center rounded-full"><span className={`block h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white/85" : "w-1.5 bg-white/55 hover:bg-white/75"}`} /></button>
+              <button key={i} type="button" onClick={() => go(i)} aria-label={`第 ${i + 1} 张`} className="grid h-6 w-6 place-items-center rounded-full"><span className={`block h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white/85" : "w-1.5 bg-white/55 hover:bg-surface-hover"}`} /></button>
             ))}
           </div>
         </>
@@ -98,7 +98,7 @@ function WideBannerSlide({ item, active, onAction }: { item: PortalWideBannerIte
         <video ref={videoRef} src={videoSource} poster={sources[0]} muted loop playsInline preload="metadata" className="absolute inset-0 size-full object-cover" onError={() => setFailed(true)} />
       ) : null}
       <span className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-      <span className="pointer-events-none absolute bottom-2 left-3 z-[1] truncate text-sm font-medium text-white/90 drop-shadow">{item.title}</span>
+      <span className="pointer-events-none absolute bottom-2 left-3 z-[1] truncate text-sm font-medium text-ink/90 drop-shadow">{item.title}</span>
     </button>
   );
 }

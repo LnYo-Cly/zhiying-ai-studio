@@ -57,7 +57,7 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
       <div className="mb-2 flex items-center justify-between">
         <span className="text-xs font-bold text-ink">新的一天，新的 Skill</span>
         {hasMore || cursor ? (
-          <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white active:scale-[0.96]" onClick={() => void load(cursor)}>换一批</button>
+          <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink active:scale-[0.96]" onClick={() => void load(cursor)}>换一批</button>
         ) : null}
       </div>
       <div className="grid grid-cols-2 gap-2">
@@ -65,7 +65,7 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
           <button
             key={skill.id}
             type="button"
-            className="flex h-[63px] flex-col justify-center gap-1 rounded-2xl border border-line-strong bg-surface-input px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-[#25272b] active:scale-[0.96]"
+            className="flex h-[63px] flex-col justify-center gap-1 rounded-2xl border border-line-strong bg-surface-input px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96]"
             onClick={() => onUse(skill)}
             aria-label={`使用 Skill ${skill.name}`}
           >
