@@ -285,7 +285,7 @@ export function useCanvasNodeActions({
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
     setWorkflow((current: WorkflowDocument) => {
       const target = current.nodes.find((item) => item.id === nodeId);
-      if (!target || target.kind !== "image") return current;
+      if (!target || (target.kind !== "image" && target.kind !== "video")) return current;
       const nextHeight = Math.max(200, Math.min(720, Math.round(350 * height / width)));
       if (target.box.width === 350 && target.box.height === nextHeight) return current;
       return {
@@ -298,7 +298,7 @@ export function useCanvasNodeActions({
   }, [setWorkflow]);
 
   return {
-    adaptImageNodeBox,
+    adaptMediaNodeBox: adaptImageNodeBox,
     handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
     addComposerReferenceFromAsset,
     createComposerOutput, handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,

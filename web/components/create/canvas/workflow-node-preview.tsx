@@ -90,7 +90,7 @@ export function renderMiniPreview(
   previewTone: string,
   template: ReturnType<typeof getWorkflowNodeTemplate>,
   onTryAction: (action: TryActionKind) => void,
-  onImageDimensions?: (width: number, height: number) => void,
+  onMediaDimensions?: (width: number, height: number) => void,
 ) {
   const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
   const imageSrcs = resolveImageSrcs(node);
@@ -131,11 +131,11 @@ export function renderMiniPreview(
   }
 
   if (node.kind === "image" && imageSrcs.length > 0) {
-    return <ImageContentPreview srcs={imageSrcs} generating={isGenerating} progress={progress} onImageDimensions={onImageDimensions} />;
+    return <ImageContentPreview srcs={imageSrcs} generating={isGenerating} progress={progress} onMediaDimensions={onMediaDimensions} />;
   }
   if (node.kind === "video" && videoSrc) {
     const poster = node.content?.kind === "video" ? node.content.thumbnailUrl : undefined;
-    return <VideoContentPreview src={videoSrc} poster={poster} generating={isGenerating} progress={progress} />;
+    return <VideoContentPreview src={videoSrc} poster={poster} generating={isGenerating} progress={progress} onVideoDimensions={onMediaDimensions} />;
   }
   if (node.kind === "audio" && audioSrc) {
     return <AudioContentPreview src={audioSrc} generating={isGenerating} progress={progress} />;

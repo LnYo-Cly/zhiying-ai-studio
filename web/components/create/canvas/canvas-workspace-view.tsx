@@ -42,7 +42,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
     handlePortPointerDown, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename,
     handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
-    setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptImageNodeBox,
+    setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft,
     setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
@@ -178,7 +178,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onPickQuickConnect={handleQuickConnectPick}
                  isLegalConnectionTarget={isLegalConnectionTarget}
                  onEnsureComposerInView={ensureComposerInView}
-                 onImageDimensions={adaptImageNodeBox}
+                 onMediaDimensions={adaptMediaNodeBox}
                />{isCanvasEmpty && !menuOpen ? (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden="true">
                   <span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span>

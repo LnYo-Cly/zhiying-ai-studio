@@ -20,16 +20,6 @@ export function hasMediaPayload(node: WorkflowNode): boolean {
   return false;
 }
 
-function parseRatio(raw: string | undefined): number | null {
-  if (!raw || raw === "Auto") return null;
-  const m = /^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/.exec(raw.trim());
-  if (!m) return null;
-  const w = Number(m[1]);
-  const h = Number(m[2]);
-  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
-  return w / h;
-}
-
 /** Resolve target width/height for image/video/audio cards. */
 export function resolveMediaNodeSize(node: WorkflowNode): { width: number; height: number } | null {
   if (node.kind !== "image" && node.kind !== "video" && node.kind !== "audio") return null;
@@ -37,20 +27,14 @@ export function resolveMediaNodeSize(node: WorkflowNode): { width: number; heigh
     if (hasMediaPayload(node)) return { width: 350, height: 120 };
     return { ...AUDIO_EMPTY_BOX };
   }
-  if (!hasMediaPayload(node)) {
-    return { ...MEDIA_EMPTY_BOX };
-  }
-  // has content — size by generation ratio when known, else sensible defaults
-  let ratio: number | null = null;
-  if (node.content?.kind === "image") ratio = parseRatio(node.content.ratio);
-  if (node.content?.kind === "video") ratio = parseRatio(node.content.settings?.ratio);
-  if (!ratio) ratio = node.kind === "video" ? 9 / 16 : 1;
-  const width = 350;
-  const height = Math.max(200, Math.min(720, Math.round(width / ratio)));
-  return { width, height };
+  return { ...MEDIA_EMPTY_BOX };
 }
 
 export function withMediaBoxApplied(node: WorkflowNode): WorkflowNode {
+  // 有内容的媒体节点：盒子由内容真实尺寸所有（图片 onLoad / 视频 loadedmetadata
+  // 回调 adaptMediaNodeBox 定形）。这里不能按比例参数或默认值猜——网关多数
+  // 忽略比例参数，猜错会把已适配好的盒子打回方形（用户实测图片被压回 1:1）。
+  if (hasMediaPayload(node)) return node;
   const size = resolveMediaNodeSize(node);
   if (!size) return node;
   if (node.box.width === size.width && node.box.height === size.height) return node;

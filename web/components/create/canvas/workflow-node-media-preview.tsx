@@ -41,10 +41,21 @@ export function GeneratingOverlay({ progress }: { progress: number | null }) {
   );
 }
 
-export function ImageContentPreview({ srcs, generating, progress, onImageDimensions }: { srcs: string[]; generating: boolean; progress: number | null; onImageDimensions?: (width: number, height: number) => void }) {
+export function ImageContentPreview({ srcs, generating, progress, onMediaDimensions }: { srcs: string[]; generating: boolean; progress: number | null; onMediaDimensions?: (width: number, height: number) => void }) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   const reportedRef = useRef(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const live = srcs.filter((src) => !failed[src]);
+  // 缓存命中的图片在 React 挂载前就 complete，onLoad 永不触发——挂载后补查一次，
+  // 否则节点停留在持久化的旧盒子（如被旧逻辑打成的 1:1 方块）不自适应。
+  useEffect(() => {
+    const el = imgRef.current;
+    if (!el || reportedRef.current) return;
+    if (el.complete && el.naturalWidth > 0 && el.naturalHeight > 0) {
+      reportedRef.current = true;
+      onMediaDimensions?.(el.naturalWidth, el.naturalHeight);
+    }
+  }, [onMediaDimensions]);
   if (!live.length) {
     return (
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-image-content-preview data-media-broken>
@@ -57,6 +68,7 @@ export function ImageContentPreview({ srcs, generating, progress, onImageDimensi
     return (
       <div className="relative size-full overflow-hidden bg-surface-deep" data-image-content-preview>
         <Image
+          ref={imgRef}
           src={live[0]}
           alt=""
           fill
@@ -71,7 +83,7 @@ export function ImageContentPreview({ srcs, generating, progress, onImageDimensi
             const el = event.currentTarget;
             if (el.naturalWidth > 0 && el.naturalHeight > 0) {
               reportedRef.current = true;
-              onImageDimensions?.(el.naturalWidth, el.naturalHeight);
+              onMediaDimensions?.(el.naturalWidth, el.naturalHeight);
             }
           }}
         />
@@ -91,9 +103,10 @@ export function ImageContentPreview({ srcs, generating, progress, onImageDimensi
   );
 }
 
-export function VideoContentPreview({ src, poster, generating, progress }: { src: string; poster?: string; generating: boolean; progress: number | null }) {
+export function VideoContentPreview({ src, poster, generating, progress, onVideoDimensions }: { src: string; poster?: string; generating: boolean; progress: number | null; onVideoDimensions?: (width: number, height: number) => void }) {
   const [broken, setBroken] = useState(false);
-  useEffect(() => { setBroken(false); }, [src]);
+  const videoDimsRef = useRef(false);
+  useEffect(() => { setBroken(false); videoDimsRef.current = false; }, [src]);
   if (broken) {
     return (
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-video-content-preview data-media-broken>
@@ -114,6 +127,15 @@ export function VideoContentPreview({ src, poster, generating, progress }: { src
         playsInline
         preload="metadata"
         className="size-full object-contain"
+        onLoadedMetadata={(event) => {
+          // 节点按视频真实宽高比定形（与图片 onLoad 同一条 adaptMediaNodeBox 路径）。
+          if (videoDimsRef.current) return;
+          const el = event.currentTarget;
+          if (el.videoWidth > 0 && el.videoHeight > 0) {
+            videoDimsRef.current = true;
+            onVideoDimensions?.(el.videoWidth, el.videoHeight);
+          }
+        }}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onError={() => setBroken(true)}
