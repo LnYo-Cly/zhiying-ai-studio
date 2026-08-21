@@ -46,6 +46,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ComposerGenerationCaseTest {
@@ -555,7 +557,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles)),
+                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader()),
                 json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-request", "image", "generate", List.of());
@@ -575,13 +577,41 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
+    void imageSubmitWithSourceAssetEditsInsteadOfGenerating() {
+        // 图生图/编辑：parameters.image.sourceAssetIds 非空 → 走 edit 路径（源图 data URI 交给供应商）。
+        FakeImageProvider images = new FakeImageProvider();
+        FakeAssets assets = new FakeAssets();
+        FakeAssetFiles assetFiles = new FakeAssetFiles();
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
+                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader()),
+                json, 300, false);
+
+        ComposerDraftRequestDTO plain = draft("把苹果变蓝", "image-edit-1", "image", "generate", List.of());
+        ComposerDraftRequestDTO withSource = new ComposerDraftRequestDTO(
+                plain.schemaVersion(), plain.projectId(), plain.nodeId(), plain.nodeKind(), plain.modality(),
+                plain.operation(), plain.prompt(), plain.richText(), plain.references(), plain.modelId(),
+                java.util.Map.of("image", java.util.Map.of("sourceAssetIds", List.of("ast_source"))),
+                plain.clientRequestId());
+        ComposerQuoteResponseDTO quote = service.quote(withSource);
+        ComposerSubmissionResponseDTO submitted =
+                service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), withSource));
+
+        assertEquals("succeeded", submitted.status());
+        assertNotNull(images.lastEditSource);
+        assertTrue(images.lastEditSource.startsWith("data:image/png;base64,"));
+        assertEquals(1, submitted.result().assetIds().size());
+    }
+
+    @Test
     void imageSubmitFailsAndRefundsWhenProviderUnconfigured() {
         FakeImageProvider images = new FakeImageProvider();
         images.failWith = new IllegalStateException("image generation provider is not configured");
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles())),
+                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles()), new FakeAssetContentReader()),
                 json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-fail", "image", "generate", List.of());
@@ -610,8 +640,10 @@ class ComposerGenerationCaseTest {
                     "storage://generated/a.png", "sha-1", 1024, "a.png", "image/png"));
         }
 
+        private String lastEditSource;
         public StorageService.StoredFile edit(String projectId, String model, String prompt,
                                               String sourceImage, String size) {
+            this.lastEditSource = sourceImage;
             return generate(projectId, model, prompt, size, 1).get(0);
         }
     }
@@ -620,10 +652,20 @@ class ComposerGenerationCaseTest {
         private final List<AssetEntity> rows = new ArrayList<>();
         public List<AssetEntity> listByProject(String projectId, String ownerUserId) { return rows; }
         public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) { return null; }
+        public AssetEntity findByProject(String projectId, String assetId) {
+            return rows.stream().filter(row -> assetId.equals(row.getId())).findFirst().orElse(null);
+        }
         public int insert(AssetEntity asset) { rows.add(asset); return 1; }
         public int updateOwned(AssetEntity asset) { return 1; }
         public int softDeleteOwned(String projectId, String assetId, String ownerUserId,
                                    Instant deletedAt, Instant updatedAt) { return 1; }
+    }
+
+    /** 图生图/编辑源图读取桩：返回固定 1 字节内容。 */
+    private static final class FakeAssetContentReader implements io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader {
+        public StorageService.StoredContent read(String projectId, String assetId) {
+            return new StorageService.StoredContent(new byte[]{1}, "image/png");
+        }
     }
 
     private static final class FakeAssetFiles implements AssetFileRepository {

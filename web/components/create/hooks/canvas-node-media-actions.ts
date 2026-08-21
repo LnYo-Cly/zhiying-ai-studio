@@ -15,17 +15,19 @@ export function patchNodeMedia(
   item: WorkflowNode,
   kind: "image" | "video" | "audio",
   url: string,
-  extra?: { assetIds?: string[]; fileName?: string; status?: WorkflowNode["status"]; progress?: number; prompt?: string },
+  extra?: { assetIds?: string[]; urls?: string[]; fileName?: string; status?: WorkflowNode["status"]; progress?: number; prompt?: string },
 ): WorkflowNode {
   const status = extra?.status || "success";
   if (kind === "image") {
+    // 多图：urls 全量落（折叠展示由预览层负责），此前只回写首张导致 count>1 结果被折叠。
+    const urls = extra?.urls?.length ? extra.urls : [url];
     return {
       ...item,
       status,
       content: {
         kind: "image",
-        url,
-        urls: [url],
+        url: urls[0],
+        urls,
         prompt: extra?.prompt ?? (item.content?.kind === "image" ? item.content.prompt : undefined),
         assetIds: extra?.assetIds ?? (item.content?.kind === "image" ? item.content.assetIds : undefined),
         status: extra?.status,
@@ -169,19 +171,53 @@ export function hydrateSubmissionMedia(
   const projectId = deps.workflow.projectId;
   if (!projectId || !assetIds.length) return;
   void resolveAssetDeliveryUrls(projectId, assetIds).then((urls) => {
+    if (!urls.length) return;
     const url = urls[0];
-    if (!url) return;
     deps.setWorkflow((current) => ({
       ...current,
       updatedAt: new Date().toISOString(),
       nodes: current.nodes.map((node) => {
         if (node.id !== nodeId) return node;
         if (node.kind === "image" || node.kind === "video" || node.kind === "audio") {
-          return patchNodeMedia(node, node.kind, url, { assetIds, prompt, status: "success", progress: 100 });
+          return patchNodeMedia(node, node.kind, url, { assetIds, urls, prompt, status: "success", progress: 100 });
         }
         return node;
       }),
     }));
     deps.setBanner("生成结果已写入节点预览。");
   }).catch(() => undefined);
+}
+
+export type EditIntentDeps = {
+  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument;
+  getNode: (workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument, nodeId: import("@/lib/zhiying/workflow-model").WorkflowNodeId) => import("@/lib/zhiying/workflow-model").WorkflowNode | undefined;
+  pushCanvasSnapshot: () => void;
+  setWorkflow: (updater: (current: import("@/lib/zhiying/workflow-model").WorkflowDocument) => import("@/lib/zhiying/workflow-model").WorkflowDocument) => void;
+  setSelectedNodeId: (id: import("@/lib/zhiying/workflow-model").WorkflowNodeId) => void;
+  setSelectedEdgeId: (id: null) => void;
+  setComposerNodeId: (id: import("@/lib/zhiying/workflow-model").WorkflowNodeId | null) => void;
+  setBanner: (value: string) => void;
+};
+
+/** 图片编辑意图（工具栏 高清/变体）：预填编辑提示词 + 源图资产，打开 Composer。 */
+export function attachComposerEditIntentListener(deps: EditIntentDeps) {
+  const onEditIntent = (event: Event) => {
+    const detail = (event as CustomEvent<{ nodeId: string; preset: string; sourceAssetIds: string[] }>).detail;
+    if (!deps.getNode(deps.workflow, detail.nodeId as import("@/lib/zhiying/workflow-model").WorkflowNodeId)) return;
+    deps.pushCanvasSnapshot();
+    const apply = (current: import("@/lib/zhiying/workflow-model").WorkflowDocument) => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.map((item) => item.id === detail.nodeId
+        ? { ...item, content: { ...(item.content ?? { kind: "image" }), kind: "image", prompt: detail.preset }, config: { ...item.config, sourceAssetIds: detail.sourceAssetIds } }
+        : item) as import("@/lib/zhiying/workflow-model").WorkflowNode[],
+    } as import("@/lib/zhiying/workflow-model").WorkflowDocument);
+    deps.setWorkflow(apply);
+    deps.setSelectedNodeId(detail.nodeId as import("@/lib/zhiying/workflow-model").WorkflowNodeId);
+    deps.setSelectedEdgeId(null);
+    deps.setComposerNodeId(detail.nodeId as import("@/lib/zhiying/workflow-model").WorkflowNodeId);
+    deps.setBanner("已进入图片编辑：确认提示词后发送。");
+  };
+  window.addEventListener("zhiying:composer-edit", onEditIntent as EventListener);
+  return () => window.removeEventListener("zhiying:composer-edit", onEditIntent as EventListener);
 }

@@ -252,6 +252,23 @@ export function WorkflowNodeCard({
               void downloadMediaItems(collectNodeMedia(node));
               return;
             }
+            if (action === "hd" || action === "vary") {
+              // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
+              const content = node.content?.kind === "image" ? node.content : null;
+              const sourceAssetId = content?.assetIds?.[0];
+              if (sourceAssetId) {
+                window.dispatchEvent(new CustomEvent("zhiying:composer-edit", {
+                  detail: {
+                    nodeId: node.id,
+                    preset: action === "hd"
+                      ? "提升这张图的分辨率与细节清晰度，保持构图、人物与风格完全不变"
+                      : "基于这张图生成一个风格延续的变体，调整光影与细节，保持主体特征",
+                    sourceAssetIds: [sourceAssetId],
+                  },
+                }));
+              }
+              return;
+            }
             if (action === "expand") {
               // requestFullscreen 在 transform 缩放的画布内不可用；改用 portal 查看层。
               const media = document.querySelector(`[data-node-id="${node.id}"] video, [data-node-id="${node.id}"] img`) as HTMLVideoElement | HTMLImageElement | null;
