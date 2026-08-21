@@ -1,0 +1,341 @@
+{
+  "generatedFrom": "wf_30c657db（10 界面族逐规格条目 × 当前代码，2026-08-22）",
+  "synthesis": {
+    "matrixSummary": "10 界面族 300 条：done 131 / partial 118 / missing 44 / deliberate 7。视口引擎（无界画布/缩放档/跟手路径）、多选交互骨架、文本链路与积分报价等主干已成；缺口集中在外围 chrome（添加菜单、顶/底栏控件、各 Modal）、媒体成片表现（分辨率 meta、自绘播放条、多图折叠、频谱波形）与空态预设引导。旧总表只覆盖 62 条 open 项，另有 100 条 partial/missing 未入表（多为 token 色板漂移、底栏小控件缺钮、菜单形态与库类 Modal 缺失）——旧总表不够全面，约六成开放缺口漏记。",
+    "missedByOldDoc": [
+      {
+        "effort": "M",
+        "requirement": "双击添加菜单应 200px 无搜索、两组「添加节点/添加资源」、单行项+Badge、视频合成Beta/导演台NEW/素材库NEW、子菜单>、资源组（上传/从生成历史选择）——现 236px 带搜索、分组为「脚本合成」、无徽章无子菜单无资源组",
+        "specRef": "§三.01 (L56-64)",
+        "status": "partial+missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "快速连接面板不兼容项应置灰 disabled；面板打开期间保留源节点到面板的蓝色预览线（现释放即清空 PreviewLine）",
+        "specRef": "§三.06 (L82b/L83)",
+        "status": "missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "引用 token 应 40px 圆形带类型图标；hover 应弹大缩略图预览浮层（现 48px 方卡、仅原生 title 提示）",
+        "specRef": "§三.07 (L89-90)",
+        "status": "partial+missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "文本空态图标应 90×90 低透明（现仅 48px/10%，空态视觉密度不足）",
+        "specRef": "§二/L26（截图03）",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "背景色浮层缺当前色 2px outline+2px offset、色圆 hover scale(1.1)、捕获阶段外部关闭、gap/偏移微差（现 +6px/gap4）",
+        "specRef": "§11.11/L556",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "复制/展开应为父组件回调、工具条不硬编码复制工作流状态（现 copied「已复制内容」在 toolbar 内部维护）",
+        "specRef": "§11.11/L557-558",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "clientRequestId 应绑定不可变 draft、双击/重试复用同 id（现每次 submit/重试新生成，后端幂等与重复扣费防线未闭环）",
+        "specRef": "§11.14/L653-654",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "图片选中工具栏应为页面顶部 fixed（现节点上方 -58px 浮条）；缺 ✏编辑/⬆分享 两钮；应带 backdrop-blur",
+        "specRef": "§四.12-a/c/d（截图12）",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "图片设置弹窗比例项缺小矩形图示；选中态色板用主题 token（border-ink/15 bg-ink/10）非 #f1f1f2 白底反色，未见有意差异声明",
+        "specRef": "§四.13-d/f",
+        "status": "partial+missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "视频节点标题应「类型+序号」（编号现仅文本节点有）；空态图标应 ▶ 播放三角（现 Film 胶片）",
+        "specRef": "§五/截图14",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "视频底栏缺 截帧/翻译XA/独立⚙/↩刷新 四钮（翻译逻辑已通用、isText 条件锁死）；模型选择器缺「版本+质量徽章」两段式；设置汇总缺「1个」「🔊」",
+        "specRef": "§五/截图15",
+        "status": "missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "设置弹窗比例项缺比例图示；生成音频应大号全宽开关（现小号并排 optionButton）",
+        "specRef": "§五/截图16",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "首帧链路：图→视频连线应实线+两端蓝色小圆（现流动虚线无端点）；首帧模式 pill 应缩减；连入首帧应自动填描述；应自动切换图生视频模型",
+        "specRef": "§五/截图17",
+        "status": "partial+missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "视频生成中内容区应纯暗色无模糊（现与图片同款 bg-[#111]/55+blur-[2px]）",
+        "specRef": "§五/截图18",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "运镜广场 backdrop 应 #0a0b0c/80（现 bg-black/70）；应固定 4 列（现响应式 2-4 列）；种子条目无真实视频帧（preview_uri 全是色值）",
+        "specRef": "§五/截图19",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "音频节点标题应「音频节点 9」带编号+音符图标（现模板 label 无编号、Volume2 图标）",
+        "specRef": "§六/截图21",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "音频底栏缺 音色选择器（独立于模型+⇄随机）/XA翻译/⚙设置 三控件（音色仅在另一 UI 面的朴素 select）",
+        "specRef": "§六/截图22",
+        "status": "missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "停顿/语气词标记应在光标处插入（现追加到 prompt 末尾）；50000 字数上限无输入约束（无 maxLength/拦截）",
+        "specRef": "§六/截图22",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "生成中应纯暗色、pill 下 ▶ 播放预示（缺）；波形应满内容区频谱+红色 playhead（现 20 根静态装饰条、h-14 底部条带）",
+        "specRef": "§六/截图23-24",
+        "status": "partial+missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "多选包络应 0.8px dashed #a8a8a8/圆角8/白 6% 填充（现 #4b4f57/1px、r10、暗 40% 填充压暗底下连线、降对比）",
+        "specRef": "§11.22.5:938 / §八",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "多选操作栏应固定 535×50、blur(16px)、r12、0.8px #363636、轻阴影 0 4px 10px .08（现 blur-md=12、r14、token 漂移、按内容宽）",
+        "specRef": "§11.22.5:939 / §9.3",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "六钮顺序不符（保存到资产/批量下载被挪到尾部）；批量下载应 icon-only；打组应带 ˅ 下拉指示；下拉应 #262626/r12/0.8px#363636（现通用 popover #1b1d20）",
+        "specRef": "§11.22.5:940-941",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "已连接连线端点应显示蓝色实心小圆（现边层无端点渲染，仅连线进行中端口变蓝）",
+        "specRef": "§7:290",
+        "status": "missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "项目名默认应「未命名工作区」、13px、约 86px 自适应宽（现「未命名项目」/14px/min(36vw,200px)）",
+        "specRef": "§11.3·项目名称",
+        "status": "partial"
+      },
+      {
+        "effort": "L",
+        "requirement": "多画布模型+「画布 1」切换器+214×81.6 Popover+新建画布/更多操作（全缺，需 workflow 文档多画布数据面）",
+        "specRef": "§11.3·画布1",
+        "status": "missing"
+      },
+      {
+        "effort": "M",
+        "requirement": "应 40×40 半透明按钮+360×166.6 Popover+「在LibTV上发布」行（现仅复制 URL+toast，发布能力整体缺失）",
+        "specRef": "§11.3·发布与分享",
+        "status": "partial"
+      },
+      {
+        "effort": "L",
+        "requirement": "用户侧购买流整体缺失：现为死按钮（banner 播报），无全屏购买 Modal/三 pill Tab",
+        "specRef": "§11.3·积分超市",
+        "status": "missing"
+      },
+      {
+        "effort": "M",
+        "requirement": "余额应 28px 高可点击入口（现 36px 仅播报）；Agent Drawer 应 400px 固定（现 352 可拖）、缺「生成模式」控件、Skill 卡未按视格校准",
+        "specRef": "§11.3·余额/Agent",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "工具栏三菜单：添加节点面板应 196×445.6 分组/徽章/资源组；「移动」应两行菜单（V/抓手H+active 行）；「素材库」应 240 两项 popover（现开左栏+toast）",
+        "specRef": "§11.4·添加节点/移动/素材库",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "应 1386×486 生成历史 Modal（图片/视频/音频 Tab、时间降序、批量操作、空态）——现渲染的是画布撤销/重做快照面板，语义完全不同",
+        "specRef": "§11.4·历史记录",
+        "status": "missing"
+      },
+      {
+        "effort": "M",
+        "requirement": "Drawer 顶部缺项目名输入与「画布 1」切换（同多画布缺失）；画布元素区缺「收起全部分组」（空态 disabled）、「筛选类型：全部」、行内计数「文本节点 3」、行内更多操作",
+        "specRef": "§11.5·Drawer顶切换/画布元素区",
+        "status": "partial"
+      },
+      {
+        "effort": "L",
+        "requirement": "大资产 Modal（约1386×485.6、个人资产/可灵主体库 Tab、类型筛选、批量、上传资产）全缺——现浏览挤在 280px 左栏且仅渲 referenceImages",
+        "specRef": "§11.5·资产管理Modal",
+        "status": "missing"
+      },
+      {
+        "effort": "S",
+        "requirement": "Composer 壳暗色 border=#4b4f57（应 #363636）、shadow-card 过重（应 0 4px 10px .12）；底栏分隔线应 1×14 #525252、摘要钮 203px、视频摘要缺「N个」图片缺「标准画质」",
+        "specRef": "§11.22.2 表面/底栏",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "高级开关默认值硬编码 useState({autoValidateAssets:true,autoLinkReferences:true})，应跟随服务端/账户设置",
+        "specRef": "§11.22.7.2",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "Agent Composer 未与节点 Composer 共壳（composer-shell panel 变体零生产调用，surface/控件/发送仍第二套）；空态文案「新的一天，新的 Skill」≠规格、通知横幅未核到；边框 #4b4f57≠#525252",
+        "specRef": "§11.22.3",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "跟随 pill 缺「按 ESC 退出」说明段、未锁 173×34；进入跟随强制 setAgentOpen(true)（LibTV 允许抽屉 0×0 只跟随）",
+        "specRef": "§11.22.4",
+        "status": "partial"
+      },
+      {
+        "effort": "M",
+        "requirement": "添加菜单应 178×32 项宽体系+资源组（与 §三.01 同根因；现 236px 宽、多出 smart-clip/frame-analysis 等 kind）",
+        "specRef": "§11.22.6（菜单顺序 live）",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "节点边框 hover #4a4d54≠#565b64；连线默认有效 alpha≈0.30（0.55×0.55）≠0.45；⊕十字描边 1.2px≠1.5px",
+        "specRef": "§八/§9.2",
+        "status": "partial"
+      },
+      {
+        "effort": "S",
+        "requirement": "富文本编辑态 padding 右应 4px（现 16）；占位「输入内容…」缺失（无 Placeholder 扩展）；工具栏壳应双层阴影+0.8px #363636（现 1px #4b4f57 单层）",
+        "specRef": "§9.3（编辑态）",
+        "status": "partial+missing"
+      },
+      {
+        "effort": "M",
+        "requirement": "输入根缺 #212121/0.8px #525252 输入子面（panel 变体有、node 无）；滚动区 max-h-100px 偏矮（应 min(45vh,15rem)=240px）；行高 25.2≠24 等微差",
+        "specRef": "§9.4（Composer 输入面）",
+        "status": "partial"
+      }
+    ],
+    "stats": {
+      "deliberate": 7,
+      "done": 131,
+      "missing": 44,
+      "partial": 118
+    },
+    "staleOldItems": [
+      "GEN-01：生成轮询宿主已上提 workspace（PR #25），取消/进度/结果写回全链路已接线，可关闭",
+      "CMP-00：Composer ensure-in-view 视口补偿已修（PR #25），视口外可见性链路闭环",
+      "CMP-01：素材/角色引用真连线已修（commit 028d4ec）——Composer 角色库 pill 已建图节点+引用边；仅底部工具栏「角色库」按钮语义另案（§11.4·角色库，仍 partial）",
+      "CMP-02：风格锁自动切模型已修（commit 028d4ec）",
+      "CMP-03：预提交报价链路已有实现（quote→服务端 estimatedCredits 实时值+tabular）",
+      "CMP-08：视频 Composer placeholder 漂移已逐字对齐",
+      "WC-05（缩放预设档少）：已修——缩放菜单含「缩放比例」输入框+放大/缩小/适合屏幕+50/100/800% 预设（注意：WC-05 关联的「教程占位」仍 missing，勿一并关闭）",
+      "NC-11（节点空壳无 try 区）：已过时——视频/音频/图片模板 tryActions 均已渲染；且旧表未记菜单条目差异，被 §三.01 新核对取代",
+      "NC-01：半闭环——空态 350×350 尺寸体系已对齐（PR #27），剩「选中挂 Composer 扩 622×350」未做，勿整条关闭",
+      "§7 截图版包络样式/按钮清单：已被 §11.22.5 live 实测取代（本次判 deliberate），按 §7 记的 gap 可关闭",
+      "§六/§9.1 类旧静态色值条目（画布底 #0a0b0c、⊕ 28px、⊕ #2a2c30 配色等）：live 校准后已全部按实测值实现，按旧截图值记的条目过时"
+    ],
+    "topPriorities": [
+      {
+        "effort": "S",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/create/canvas/workflow-node-card.tsx:133, workflow-node-card-header.tsx:72",
+        "item": "媒体节点标题行右端分辨率 meta（NodeTitleDisplay 已支持 meta 参数但唯一调用点从未传，NC-07+09 收口；顺带补节点序号体系）",
+        "why": "有内容的图片/视频节点缺最关键的结果信息，组件能力已在、纯接线，感知/成本比最高"
+      },
+      {
+        "effort": "S",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/app/globals.css:144-149,177; web/components/create/canvas/canvas-types.ts:242-252",
+        "item": "暗色 token 色板收敛：节点面 #202225→#262626、border #4b4f57→#363636、shadow-card→0 4px 10px、连线默认 alpha 0.45、多选包络 #a8a8a8/白6%——一批 partial 同根因",
+        "why": "一次 token 修改收敛约 15 条色板漂移，全局质感提升；需两套主题重校"
+      },
+      {
+        "effort": "S",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/canvas/composer-shell.tsx:22-29; composer-text-input.tsx",
+        "item": "Composer 输入面挂 ComposerInputArea（组件已写好未挂）：textarea→contenteditable+绝对定位占位层 #525252，滚动区扩到 min(45vh,15rem)",
+        "why": "§11.15 明确排除 textarea；代码已存在属纯接线，长文输入区偏矮一并解决"
+      },
+      {
+        "effort": "S",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/canvas/node-quick-connect-panel.tsx; web/components/create/hooks/use-canvas-connections.ts:109; web/components/create/canvas/canvas-stage.tsx:244-249",
+        "item": "快速连接面板：不兼容项置灰 + 面板打开期间保留源节点蓝色预览线",
+        "why": "现释放即清 PreviewLine，连接语义反馈断裂；两处均为小改"
+      },
+      {
+        "effort": "S",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/create/canvas/workflow-node-card.tsx:181; workflow-node-media-preview.tsx:35",
+        "item": "生成中遮罩按类型分流：视频/音频纯暗色无 blur（现与图片同款 blur-[2px]）",
+        "why": "几行级修改，消除媒体类型语义错位"
+      },
+      {
+        "effort": "M",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/canvas/node-local-composer.tsx; web/components/canvas/hooks/useComposerGeneration（submit 路径）",
+        "item": "clientRequestId 幂等：submit/重试复用同一 id、绑定不可变 draft",
+        "why": "资金路径正确性——防网络重试重复扣费；quote 过期也未纳入 canSubmit"
+      },
+      {
+        "effort": "M",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/canvas/node-local-composer-bottom-bar.tsx:38-65",
+        "item": "视频/音频 Composer 底栏补钮：翻译（放开 isText 条件即可）、独立 ⚙、↩刷新、截帧；音频另补音色选择器（⇄随机）",
+        "why": "底栏能力位空缺是本次核对最大的未入旧表缺口群；翻译逻辑已通用只差放开渲染"
+      },
+      {
+        "effort": "M",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/create/canvas/workflow-node-menu.tsx; web/lib/zhiying/workflow-templates.ts",
+        "item": "添加节点菜单对齐：「添加资源」组+上传/从生成历史选择+视频合成Beta/导演台NEW/素材库NEW 徽章+子菜单+200px 无搜索（双击/工具栏/§11.22.6 三处同源）",
+        "why": "建节点第一入口、每次操作都过；「从生成历史选择」需轻量数据面"
+      },
+      {
+        "effort": "M",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/lib/zhiying/workflow-templates.ts; web/components/create/hooks/use-canvas-node-actions.ts",
+        "item": "三个生成类预设（文生视频/图片反推/文字生音乐）：建组+示例文本节点+输出节点+连线+可整体撤销",
+        "why": "空态引导主路径，现只建单个裸节点，新用户动线断裂"
+      },
+      {
+        "effort": "M",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/create/canvas/workflow-node-media-preview.tsx:94-103",
+        "item": "图片多图折叠态：N张 badge+堆叠视差+黑色 overlay 展开网格+每图下载/设为主图（并修 slice(0,4) 静默丢图）",
+        "why": "多图结果现直接铺节点内 2×2 且第 5 张起丢失，成片浏览体验缺口"
+      },
+      {
+        "effort": "M",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/create/canvas/workflow-node-media-preview.tsx:123-142",
+        "item": "视频节点内嵌自绘播放控制条（⏸/时间/双色进度/📷截帧），复用音频节点已验证的自绘模式",
+        "why": "原生 controls 与 LibTV 差距大，视频成片体验核心；音频面板可作模板"
+      },
+      {
+        "effort": "M",
+        "files": "G:/My_Project/python/gitlab/产品/zhiying/web/components/canvas/composer-asset-picker.tsx; web/components/create/hooks/use-canvas-selection.ts",
+        "item": "引用 token hover 大缩略图浮层 + 40px 圆形/类型图标形态修正",
+        "why": "引用区是 Composer 高频交互面，hover 预览缺失感知明显；改动局部"
+      }
+    ]
+  }
+}
