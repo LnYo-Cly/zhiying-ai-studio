@@ -84,7 +84,7 @@ export function CanvasStage({
   onDragStart,
   onResizeStart,
   onTryAction,
-  onImageDimensions,
+  onMediaDimensions,
   onGroupFrameDragStart,
   onTitleRename,
   onInlineContentChange,
@@ -168,7 +168,7 @@ export function CanvasStage({
   onDragStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => void;
   onResizeStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => void;
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
-  onImageDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
+  onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   /** 组框整体拖动：直接以成员集合起多选拖拽并选中整组。 */
   onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
@@ -231,7 +231,7 @@ export function CanvasStage({
             return;
           }
           onSelectNode(node.id);
-        }} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onImageDimensions={onImageDimensions} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
+        }} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
         {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
         <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} onGroupDragStart={(event) => { const first = multiSelectNodes[0]; if (first) onDragStart(first.id, event); }} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} />
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} /> : null}

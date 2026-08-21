@@ -16,6 +16,23 @@ describe("media node box", () => {
     expect(size).toEqual({ width: 350, height: 350 });
   });
 
+  test("content-fitted box is never overwritten by sync (内容真实尺寸拥有盒子)", () => {
+    const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 10, y: 20 });
+    const nodeId = created.nodeId!;
+    const fitted = {
+      ...created.workflow,
+      nodes: created.workflow.nodes.map((n) =>
+        n.id === nodeId
+          ? { ...n, content: { kind: "image" as const, url: "https://x/y.jpg", assetIds: ["ast_1"] }, box: { ...n.box, width: 350, height: 235 } }
+          : n,
+      ),
+    };
+    const next = syncMediaNodeBoxes(fitted);
+    const node = next.nodes.find((n) => n.id === nodeId)!;
+    expect(node.box.width).toBe(350);
+    expect(node.box.height).toBe(235);
+  });
+
   test("syncMediaNodeBoxes never widens empty media nodes for composer", () => {
     const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 10, y: 20 });
     const nodeId = created.nodeId!;

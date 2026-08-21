@@ -33,7 +33,7 @@ export function WorkflowNodeCard({
   onDragStart,
   onResizeStart,
   onTryAction,
-  onImageDimensions,
+  onMediaDimensions,
   onTitleRename,
   onStartInlineEdit,
   onInlineContentChange,
@@ -62,7 +62,7 @@ export function WorkflowNodeCard({
   onResizeStart: (event: React.PointerEvent<HTMLButtonElement>) => void;
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
   /** 图片内容加载后按真实宽高比适配节点高度（宽 350 基准）。 */
-  onImageDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
+  onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   /** LibTV §11.9 inline TipTap editor hooks. Only used when `editing` is true
    * on a text node. */
@@ -172,7 +172,7 @@ export function WorkflowNodeCard({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, meta.preview, template, (action) => onTryAction(action, node.id), onImageDimensions ? (w, h) => onImageDimensions(node.id, w, h) : undefined)}
+            {renderMiniPreview(node, meta.preview, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined)}
           </div>
         )}
 
