@@ -170,8 +170,8 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
                         <div className="truncate font-mono text-[11px]">{row.capabilityId}</div>
                         <div className="mt-0.5 flex flex-wrap gap-1 text-[11px] text-muted-foreground">
                           <span>{row.operation}</span>
-                          {row.referenceSlot ? <Badge variant="outline" className="text-[10px]">{row.referenceSlot}</Badge> : null}
-                          {row.generationType ? <Badge variant="outline" className="text-[10px]">{row.generationType}</Badge> : null}
+                          {row.referenceSlot ? <Badge variant="outline" className="text-[11px]">{row.referenceSlot}</Badge> : null}
+                          {row.generationType ? <Badge variant="outline" className="text-[11px]">{row.generationType}</Badge> : null}
                         </div>
                       </div>
                       <Button

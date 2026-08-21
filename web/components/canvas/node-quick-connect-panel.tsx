@@ -48,7 +48,7 @@ export function NodeQuickConnectPanel({
 
   return (
     <div
-      className="absolute z-50 w-[220px] overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar text-ink shadow-[0_12px_32px_rgba(0,0,0,0.5)]"
+      className="absolute z-50 w-[220px] overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar text-ink shadow-pop"
       style={{
         left: position.x,
         top: position.y,
@@ -65,7 +65,7 @@ export function NodeQuickConnectPanel({
         </span>
         <button
           type="button"
-          className="grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover hover:text-white"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover hover:text-ink"
           onClick={onClose}
           aria-label="关闭快速连接面板"
           title="关闭"
@@ -87,7 +87,7 @@ export function NodeQuickConnectPanel({
           {query ? (
             <button
               type="button"
-              className="grid size-4 place-items-center rounded text-ink-muted hover:bg-surface-hover hover:text-white"
+              className="grid size-4 place-items-center rounded text-ink-muted hover:bg-surface-hover hover:text-ink"
               onClick={() => setQuery("")}
               aria-label="清空搜索"
             >

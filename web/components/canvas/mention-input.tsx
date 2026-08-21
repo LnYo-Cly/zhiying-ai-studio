@@ -31,7 +31,7 @@ const KIND_COLORS: Record<string, string> = {
   scene: "bg-[#17362d] text-[#93e9bf] border-[#245b48]",
   image: "bg-[#3b2b12] text-[#f7d995] border-[#6d5224]",
   video: "bg-[#34224d] text-[#d6b8ff] border-[#5b3d86]",
-  script: "bg-surface-card text-[#d1d4da] border-[#444951]",
+  script: "bg-[#292c31] text-[#d1d4da] border-[#444951]",
   text: "bg-[#1e3a4a] text-[#bae6fd] border-[#3a5a73]",
   audio: "bg-[#3d2235] text-[#fbbacf] border-[#6d3a58]",
 };
@@ -124,7 +124,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
 
       {/* @ dropdown */}
       {showDropdown ? (
-        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-line-soft bg-[#1d1f22] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.4)]">
+        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-lg border border-line-soft bg-surface-popover p-1 shadow-pop">
           {suggestions.map((item, idx) => (
             <button
               key={item.id}

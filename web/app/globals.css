@@ -57,6 +57,8 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --shadow-pop: var(--sh-pop);
+  --shadow-card: var(--sh-card);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -121,6 +123,9 @@
   --canvas-grid: oklch(0.42 0 0);
   --canvas-node: oklch(0.272 0 0);
   --canvas-edge: var(--brand);
+  /* 阴影两档（双主题校准）：pop=菜单/弹窗/浮层，card=卡片/悬浮 chrome */
+  --sh-pop: 0 12px 40px rgba(0, 0, 0, 0.14);
+  --sh-card: 0 2px 10px rgba(0, 0, 0, 0.08);
   /* 全局动效 easing token（供 portal 等区域引用） */
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-portal: cubic-bezier(0, 0, 0.2, 1);
@@ -140,7 +145,7 @@
   --sf-hover: #3a3a3a;
   --ln-soft: #2a2c30;
   --ln: #35383e;
-  --ln-strong: #363636;
+  --ln-strong: #4b4f57;
   --ik: #f7f7f7;
   --ik-bright: #f2f2f3;
   --ik-soft: #d2d4d8;
@@ -167,6 +172,8 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
+  --sh-pop: 0 12px 40px rgba(0, 0, 0, 0.55);
+  --sh-card: 0 6px 20px rgba(0, 0, 0, 0.28);
   --ring: var(--brand);
   --sidebar: oklch(0.196 0 0);
   --sidebar-foreground: oklch(0.974 0 0);
@@ -184,7 +191,7 @@
   }
 
   [data-canvas-viewport] {
-    scrollbar-color: #4a4d54 transparent;
+    scrollbar-color: var(--ln-strong) transparent;
     scrollbar-width: thin;
   }
 
@@ -200,12 +207,12 @@
   [data-canvas-viewport]::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 999px;
-    background: #45484f;
+    background: var(--ln-strong);
     background-clip: padding-box;
   }
 
   [data-canvas-viewport]::-webkit-scrollbar-thumb:hover {
-    background: #686d76;
+    background: var(--ink-muted);
     background-clip: padding-box;
   }
 

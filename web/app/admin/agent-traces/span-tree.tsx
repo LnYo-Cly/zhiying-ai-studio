@@ -45,8 +45,8 @@ function SpanRow({ row, window }: { row: SpanTreeRow; window: { start: number; e
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2" style={{ paddingLeft: depth * 14 }}>
             <span className="truncate font-mono text-[11px]">{span.name}</span>
-            <span className="shrink-0 text-[10px] text-muted-foreground">{span.type}</span>
-            {failed ? <Badge variant="destructive" className="h-4 px-1 text-[10px]">错误</Badge> : null}
+            <span className="shrink-0 text-[11px] text-muted-foreground">{span.type}</span>
+            {failed ? <Badge variant="destructive" className="h-4 px-1 text-[11px]">错误</Badge> : null}
           </div>
           <div className="mt-0.5 h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
@@ -55,7 +55,7 @@ function SpanRow({ row, window }: { row: SpanTreeRow; window: { start: number; e
             />
           </div>
         </div>
-        <span className="shrink-0 tabular-nums text-[10px] text-muted-foreground">
+        <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">
           {formatDurationMs(span.durationMs)}
         </span>
       </button>

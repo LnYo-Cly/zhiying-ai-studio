@@ -171,7 +171,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
         ) : null}
         <button
           type="button"
-          className="self-start rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-white"
+          className="self-start rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-ink"
           onClick={handleUploadClick}
         >
           上传参考图
@@ -192,7 +192,7 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
         </span>
         <button
           type="button"
-          className="rounded-md bg-[#f1f1f2] px-3 py-1.5 text-xs font-bold text-[#18191b] transition hover:bg-white"
+          className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:bg-surface-hover"
           onClick={() => {
             if (timerRef.current) clearTimeout(timerRef.current);
             onContentChange({ kind: "character", profile });

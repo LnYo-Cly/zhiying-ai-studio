@@ -193,7 +193,7 @@ export default function AdminUsersPage() {
   const firstLoad = users == null && searching;
   const columns: ColumnDef<UserSummaryRow>[] = [
     { accessorKey: "email", header: "邮箱", cell: ({ row }) => <span className="text-foreground">{row.original.email}</span> },
-    { accessorKey: "id", header: "用户 ID", cell: ({ row }) => <span className="font-mono text-[10px] text-muted-foreground">{row.original.id}</span> },
+    { accessorKey: "id", header: "用户 ID", cell: ({ row }) => <span className="font-mono text-[11px] text-muted-foreground">{row.original.id}</span> },
     { accessorKey: "role", header: "角色", cell: ({ row }) => <Badge variant={ROLE_VARIANT[row.original.role] ?? "outline"}>{roleLabel(row.original.role)}</Badge> },
     { accessorKey: "status", header: "状态", cell: ({ row }) => <Badge variant={statusVariant(row.original.status)}>{statusLabel(row.original.status)}</Badge> },
     {

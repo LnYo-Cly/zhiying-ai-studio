@@ -32,7 +32,7 @@ export function AgentPanelHeader({
   onArchiveSession?: (sessionId: string) => void;
   onClose?: () => void;
 }) {
-  const iconBtn = "grid size-11 place-items-center rounded-md text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 sm:size-7";
+  const iconBtn = "grid size-11 place-items-center rounded-md text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 sm:size-7";
   const heading = (title && title.trim()) || "新对话";
   const activeSessions = (sessions ?? []).filter((session) => !session.status || session.status === "active");
   const [editing, setEditing] = useState(false);
@@ -57,7 +57,7 @@ export function AgentPanelHeader({
   return (
     <div className="flex min-h-[52px] shrink-0 items-center justify-between border-b border-line-soft bg-surface-input px-4 py-2.5">
       <div className="flex min-w-0 items-center gap-2">
-        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-[#e9e9ea] text-[#18191b]"><Sparkles className="size-3.5" /></span>
+        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground"><Sparkles className="size-3.5" /></span>
         {editing && onRenameSession ? (
           <input
             autoFocus
@@ -66,12 +66,12 @@ export function AgentPanelHeader({
             onBlur={commitRename}
             onKeyDown={onTitleKeyDown}
             aria-label="会话标题"
-            className="min-w-0 flex-1 truncate rounded-md border border-white/10 bg-transparent px-1.5 py-0.5 text-xs font-black text-ink outline-none focus-visible:ring-1 focus-visible:ring-white/40"
+            className="min-w-0 flex-1 truncate rounded-md border border-white/10 bg-transparent px-1.5 py-0.5 text-xs font-black text-ink outline-none focus-visible:ring-1 focus-visible:ring-line-strong"
           />
         ) : (
           <button
             type="button"
-            className="min-w-0 truncate text-left text-xs font-black text-ink transition hover:text-white disabled:cursor-default"
+            className="min-w-0 truncate text-left text-xs font-black text-ink transition hover:text-ink disabled:cursor-default"
             title={onRenameSession ? `${heading}（点击改名）` : heading}
             disabled={!onRenameSession}
             onClick={() => { if (onRenameSession) setEditing(true); }}
@@ -107,7 +107,7 @@ export function AgentPanelHeader({
                   {onArchiveSession ? (
                     <button
                       type="button"
-                      className="grid size-9 shrink-0 place-items-center self-center rounded-md text-ink-muted transition hover:bg-white/10 hover:text-white"
+                      className="grid size-9 shrink-0 place-items-center self-center rounded-md text-ink-muted transition hover:bg-surface-hover hover:text-ink"
                       aria-label={`归档「${session.title || "对话"}」`}
                       title="归档"
                       onClick={(event) => {
@@ -124,10 +124,10 @@ export function AgentPanelHeader({
           </DropdownMenu>
         ) : null}
         {onNewSession ? (
-          <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-white sm:size-7" onClick={onNewSession} aria-label="新建对话" title="新建对话"><SquarePen /></Button>
+          <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" onClick={onNewSession} aria-label="新建对话" title="新建对话"><SquarePen /></Button>
         ) : null}
-        <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-white disabled:opacity-40 sm:size-7" onClick={onUndo} disabled={!canUndo} aria-label="撤销" title="撤销"><RotateCcw /></Button>
-        {onClose ? <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-white sm:size-7" onClick={onClose} aria-label="关闭 Agent 面板" title="关闭 Agent 面板"><X /></Button> : null}
+        <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink disabled:opacity-40 sm:size-7" onClick={onUndo} disabled={!canUndo} aria-label="撤销" title="撤销"><RotateCcw /></Button>
+        {onClose ? <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" onClick={onClose} aria-label="关闭 Agent 面板" title="关闭 Agent 面板"><X /></Button> : null}
       </div>
     </div>
   );

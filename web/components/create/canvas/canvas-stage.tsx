@@ -192,16 +192,16 @@ export function CanvasStage({
   }, [composerTargetId, selectedNode?.id, selectedNode?.box.x, selectedNode?.box.y, selectedNode?.box.height, onEnsureComposerInView]);
   return (
     <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
-        {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 rounded-[2px] border border-[#4c8dff] bg-[#4c8dff]/15 shadow-[0_0_0_1px_rgba(0,0,0,0.35)]" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
+        {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 rounded-[2px] border border-[#4c8dff] bg-[#4c8dff]/15 shadow-card" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
         {referencePickActive ? (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center" data-reference-pick-banner>
-            <div className="pointer-events-auto rounded-full border border-sky-400/40 bg-[#101214]/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
+            <div className="pointer-events-auto rounded-full border border-sky-400/40 bg-surface-popover/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
               从画布选择参考
               <button type="button" className="ml-3 text-sky-300 underline-offset-2 hover:underline" onClick={() => setReferencePickActive(false)}>返回节点</button>
             </div>
           </div>
         ) : null}
-      <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} fill="#474747" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
+      <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
       <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
         <GroupLayer groups={groups} nodesById={nodeMap} />

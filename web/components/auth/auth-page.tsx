@@ -150,16 +150,16 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
   return (
     <main className="min-h-screen bg-[#f3f0eb] text-[#202328]">
       <div className="grid min-h-screen lg:grid-cols-[minmax(320px,0.88fr)_minmax(480px,1.12fr)]">
-        <aside className="relative hidden overflow-hidden bg-[#202328] text-white lg:flex lg:flex-col lg:justify-between lg:p-8 xl:p-10">
+        <aside className="relative hidden overflow-hidden bg-[#202328] text-ink lg:flex lg:flex-col lg:justify-between lg:p-8 xl:p-10">
           <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(40,46,52,0.98),rgba(18,20,23,0.98))]" />
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(180deg,transparent,rgba(255,255,255,0.04))]" />
           <div className="relative z-10">
-            <Link href="/" className="inline-flex items-center gap-3 text-white" aria-label="返回知影首页">
+            <Link href="/" className="inline-flex items-center gap-3 text-ink" aria-label="返回知影首页">
               <span className="grid size-10 place-items-center rounded-[13px] bg-white text-[#202328]"><Sparkles className="size-5" /></span>
               <span className="text-2xl font-black tracking-[-0.08em]">知影</span>
             </Link>
             <div className="mt-16 max-w-[420px] pb-2">
-              <p className="text-xs font-black uppercase tracking-[0.24em] text-white/45">Creative Workbench</p>
+              <p className="text-xs font-black uppercase tracking-[0.24em] text-ink-floor">Creative Workbench</p>
               <h1 className="mt-4 text-3xl font-black leading-[1.08] tracking-[-0.07em] xl:text-4xl">
                 把故事留在<br />一条可控的创作线上
               </h1>
@@ -167,18 +167,18 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
           </div>
 
           <div className="relative z-10 max-w-[460px]">
-            <div className="rounded-[18px] border border-white/10 bg-white/[0.04] p-3.5 shadow-[0_20px_50px_rgba(0,0,0,0.28)] backdrop-blur-[2px]">
+            <div className="rounded-[18px] border border-line bg-surface-hover/40 p-3.5 shadow-pop backdrop-blur-[2px]">
               <div className="mb-3 flex items-center justify-between px-1">
-                <span className="text-[11px] font-black uppercase tracking-[0.18em] text-white/55">Asset Continuity</span>
-                <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/70">v1</span>
+                <span className="text-[11px] font-black uppercase tracking-[0.18em] text-ink-floor">Asset Continuity</span>
+                <span className="rounded-full bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink-soft">v1</span>
               </div>
               <div className="grid grid-cols-[1.12fr_0.88fr] gap-2.5">
                 <StoryFrame label="角色卡" tone="bg-[linear-gradient(145deg,#1f2429,#3a4248_50%,#6b7280)]" />
                 <StoryFrame label="场景卡" tone="bg-[linear-gradient(145deg,#1f2429,#3a4248_54%,#9ca3af)]" />
                 <StoryFrame label="首尾帧" tone="bg-[linear-gradient(145deg,#2a2a2a,#4b4b4b_52%,#9ca3af)]" wide />
               </div>
-              <div className="mt-3 flex items-center gap-2 rounded-[12px] bg-black/20 px-3 py-2 text-xs font-medium text-white/55">
-                <ShieldCheck className="size-4 shrink-0 text-white/55" />
+              <div className="mt-3 flex items-center gap-2 rounded-[12px] bg-black/20 px-3 py-2 text-xs font-medium text-ink-floor">
+                <ShieldCheck className="size-4 shrink-0 text-ink-floor" />
                 你的资产属于你的创作空间
               </div>
             </div>
@@ -200,7 +200,7 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
           <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center py-4 sm:py-6">
             <div className="mb-8 lg:hidden">
               <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black tracking-[-0.08em] text-[#202328]">
-                <span className="grid size-9 place-items-center rounded-[12px] bg-[#202328] text-white"><Sparkles className="size-4" /></span>
+                <span className="grid size-9 place-items-center rounded-[12px] bg-[#202328] text-ink"><Sparkles className="size-4" /></span>
                 知影
               </Link>
             </div>
@@ -309,12 +309,12 @@ function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNod
 }
 
 function StoryFrame({ label, tone, wide = false }: { label: string; tone: string; wide?: boolean }) {
-  return <div className={`${wide ? "col-span-2" : ""} relative h-20 overflow-hidden rounded-[12px] border border-white/10 ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[11px] font-black uppercase tracking-[0.16em] text-white/80"><span>{label}</span><span>01</span></div></div>;
+  return <div className={`${wide ? "col-span-2" : ""} relative h-20 overflow-hidden rounded-[12px] border border-line ${tone}`}><div className="absolute inset-0 bg-[linear-gradient(transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%),linear-gradient(90deg,transparent_49%,rgba(255,255,255,0.16)_50%,transparent_51%)] bg-[size:100%_22px,22px_100%] opacity-40" /><div className="absolute inset-x-3 bottom-3 flex items-center justify-between text-[11px] font-black uppercase tracking-[0.16em] text-ink-soft"><span>{label}</span><span>01</span></div></div>;
 }
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
   const title = mode === "register" ? "请查收验证邮件" : mode === "forgot" ? "请查收重置邮件" : mode === "reset" ? "密码已重置" : "登录成功";
-  return <div className="mt-8 rounded-[12px] border border-[#dcd9d3] bg-[#f3f1ec] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#e9e6e0] text-[#555a60]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{title}</h3><p className="mt-1 text-xs text-[#555a60]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[var(--brand)] px-4 text-sm font-black text-[var(--brand-foreground)] transition hover:opacity-90">{mode === "login" ? "进入首页" : "去登录"}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#dcd9d3] px-4 text-sm font-bold text-[#555a60] transition hover:bg-white">返回修改</button></div></div>;
+  return <div className="mt-8 rounded-[12px] border border-[#dcd9d3] bg-[#f3f1ec] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#e9e6e0] text-[#555a60]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{title}</h3><p className="mt-1 text-xs text-[#555a60]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[var(--brand)] px-4 text-sm font-black text-[var(--brand-foreground)] transition hover:opacity-90">{mode === "login" ? "进入首页" : "去登录"}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#dcd9d3] px-4 text-sm font-bold text-[#555a60] transition hover:bg-surface-hover">返回修改</button></div></div>;
 }
 
 function sanitizeReturnTo(value?: string) {

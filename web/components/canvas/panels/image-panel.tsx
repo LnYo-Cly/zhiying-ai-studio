@@ -213,7 +213,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
               <button
                 key={action.key}
                 type="button"
-                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() => handleToolbarAction(action.key)}
                 disabled={busy || anyBusy || loading}
               >
@@ -284,7 +284,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
       <div className="flex items-center gap-2">
         <button
           type="button"
-          className="rounded-md bg-[#f1f1f2] px-3 py-1.5 text-xs font-bold text-[#18191b] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={handleGenerate}
           disabled={loading || !prompt.trim()}
         >
@@ -292,7 +292,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
         </button>
         <button
           type="button"
-          className="rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-white"
+          className="rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-ink"
           onClick={handleUploadClick}
           disabled={loading}
         >

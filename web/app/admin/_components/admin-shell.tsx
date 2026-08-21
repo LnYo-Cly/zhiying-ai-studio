@@ -347,14 +347,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
               }
             >
               <Avatar className="size-7">
-                <AvatarFallback className="bg-muted text-[10px] font-black text-foreground">
+                <AvatarFallback className="bg-muted text-[11px] font-black text-foreground">
                   {initial}
                 </AvatarFallback>
               </Avatar>
               <span className="hidden max-w-[160px] truncate text-xs font-bold text-foreground sm:block">
                 {account.email}
               </span>
-              <Badge variant="outline" className="border-input text-[10px] text-muted-foreground">
+              <Badge variant="outline" className="border-input text-[11px] text-muted-foreground">
                 {role}
               </Badge>
             </DropdownMenuTrigger>

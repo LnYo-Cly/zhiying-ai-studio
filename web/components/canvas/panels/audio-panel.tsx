@@ -112,7 +112,7 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
             step={0.1}
             value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))}
-            className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-surface-hover accent-[#e0e1e4]"
+            className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-surface-hover accent-sky-400"
           />
         </div>
       </div>
@@ -127,7 +127,7 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
       <div className="flex items-center gap-2">
         <button
           type="button"
-          className="rounded-md bg-[#f1f1f2] px-3 py-1.5 text-xs font-bold text-[#18191b] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
+          className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={handleSynthesize}
           disabled={loading || !text.trim()}
         >

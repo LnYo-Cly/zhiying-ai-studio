@@ -178,7 +178,7 @@ export default function AdminAnnouncementsPage() {
       cell: ({ row }) => (
         <>
           <div className="text-foreground">{row.original.label}</div>
-          <div className="mt-0.5 max-w-[280px] truncate text-[10px] text-muted-foreground">{row.original.body}</div>
+          <div className="mt-0.5 max-w-[280px] truncate text-[11px] text-muted-foreground">{row.original.body}</div>
         </>
       ),
     },

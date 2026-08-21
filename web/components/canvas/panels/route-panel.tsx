@@ -89,7 +89,7 @@ export function RoutePanel({ node, onRouteChange, onOpenDirectorDesk }: RoutePan
 
       <button
         type="button"
-        className="flex w-full items-center justify-center gap-2 rounded-md bg-[#f1f1f2] px-3 py-2 text-xs font-bold text-[#18191b] transition hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+        className="flex w-full items-center justify-center gap-2 rounded-md bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
         onClick={onOpenDirectorDesk}
       >
         <Clapperboard className="size-4" aria-hidden="true" />

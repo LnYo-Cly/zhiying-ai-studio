@@ -19,17 +19,17 @@ export function BalanceBadge({
       className={cn(
         "inline-flex items-center gap-1 rounded-full bg-muted/60 px-2.5 py-0.5",
         "text-xs font-medium text-foreground/80 ring-1 ring-foreground/10",
-        "dark:bg-white/5 dark:text-white/70 dark:ring-white/10",
+        "dark:bg-white/5 dark:text-ink-soft dark:ring-line-strong",
         className,
       )}
       title={`积分余额：${balance}${plan ? ` · ${plan}` : ""}`}
     >
       <Gift aria-hidden="true" className="size-3" />
       <span className="tabular-nums">{balance}</span>
-      <span className="text-foreground/50 dark:text-white/40">积分</span>
+      <span className="text-foreground/50 dark:text-ink-floor">积分</span>
       {plan && (
         <>
-          <span className="text-foreground/30 dark:text-white/20">·</span>
+          <span className="text-foreground/30 dark:text-ink/20">·</span>
           <span>{plan}</span>
         </>
       )}

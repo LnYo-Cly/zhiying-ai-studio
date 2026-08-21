@@ -231,7 +231,7 @@ export function UserManageSheet({
                             </span>
                           </div>
                           <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                            <Badge variant="outline" className="text-[10px]">{LEDGER_TYPE_LABEL[row.type] ?? row.type}</Badge>
+                            <Badge variant="outline" className="text-[11px]">{LEDGER_TYPE_LABEL[row.type] ?? row.type}</Badge>
                             <span>余额 {row.balanceAfter}</span>
                             {row.note ? <span className="truncate">· {row.note}</span> : null}
                           </div>

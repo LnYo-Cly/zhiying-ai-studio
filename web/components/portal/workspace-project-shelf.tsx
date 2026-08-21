@@ -13,8 +13,8 @@ export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenPr
   return (
     <section id="projects" className="mt-16 scroll-mt-28">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="text-sm font-bold text-white">最近项目</h2>
-        <span className="text-xs text-white/35">仅展示当前账号可见项目</span>
+        <h2 className="text-sm font-bold text-ink">最近项目</h2>
+        <span className="text-xs text-ink-floor">仅展示当前账号可见项目</span>
       </div>
 
       {state === "loading" ? (
@@ -46,11 +46,11 @@ export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenPr
 
 function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
   return (
-    <Empty className="min-h-36 rounded-[18px] border border-white/10 bg-gradient-to-br from-[var(--brand)]/10 via-white/[0.03] to-transparent px-5 py-8">
+    <Empty className="min-h-36 rounded-[18px] border border-line bg-gradient-to-br from-[var(--brand)]/10 via-white/[0.03] to-transparent px-5 py-8">
       <EmptyHeader>
-        <EmptyMedia variant="icon" className="bg-transparent text-white/40"><FolderOpen /></EmptyMedia>
-        <EmptyTitle className="text-white/75">还没有最近项目</EmptyTitle>
-        <EmptyDescription className="text-white/45">从空白画布开始，项目会在后端保存后出现在这里。</EmptyDescription>
+        <EmptyMedia variant="icon" className="bg-transparent text-ink-floor"><FolderOpen /></EmptyMedia>
+        <EmptyTitle className="text-ink-soft">还没有最近项目</EmptyTitle>
+        <EmptyDescription className="text-ink-floor">从空白画布开始，项目会在后端保存后出现在这里。</EmptyDescription>
       </EmptyHeader>
       <Button type="button" onClick={onCreateCanvas} className="mt-2 min-h-10 px-3">
         <Plus data-icon="inline-start" />
@@ -63,16 +63,16 @@ function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
 // 画布项目没有封面资产，卡片只承载识别信息：名称 + 状态 + 精确到秒的更新时间。
 function ProjectCard({ project, onOpen }: { project: RecentProject; onOpen: (project: RecentProject) => void }) {
   return (
-    <button type="button" onClick={() => onOpen(project)} className="group flex size-full min-h-[124px] flex-col gap-3 rounded-2xl border border-white/[0.08] bg-surface-card p-4 text-left transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-white/15 hover:bg-[#222] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70">
+    <button type="button" onClick={() => onOpen(project)} className="group flex size-full min-h-[124px] flex-col gap-3 rounded-2xl border border-line-soft bg-surface-card p-4 text-left transition-[background-color,border-color,transform] duration-200 ease-[cubic-bezier(0,0,0.2,1)] hover:-translate-y-0.5 hover:border-line hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]/70">
       <div className="flex min-w-0 items-center justify-between gap-2">
-        <span className="truncate text-sm font-semibold text-white/90" title={project.name}>{project.name}</span>
+        <span className="truncate text-sm font-semibold text-ink/90" title={project.name}>{project.name}</span>
         <Badge variant="secondary" className="shrink-0">{statusLabel(project.status)}</Badge>
       </div>
-      <span className="flex items-center gap-1.5 text-xs tabular-nums text-white/45">
+      <span className="flex items-center gap-1.5 text-xs tabular-nums text-ink-floor">
         <Clock3 className="size-3 shrink-0" aria-hidden="true" />
         {formatDateTime(project.updatedAt)}
       </span>
-      <span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-white/55 transition-[color] duration-150 group-hover:text-[var(--brand)]">
+      <span className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-ink-floor transition-[color] duration-150 group-hover:text-[var(--brand)]">
         打开项目
         <ArrowUpRight className="size-3" aria-hidden="true" />
       </span>

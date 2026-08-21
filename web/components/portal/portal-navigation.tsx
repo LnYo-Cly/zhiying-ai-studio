@@ -62,20 +62,20 @@ export function PortalSidebar({ authReady, user, onOpenLogin, onOpenCreate, onOp
 
 export function PortalMobileHeader({ authReady, user, onOpenLogin, onOpenProjects, onOpenPublish, onLogout }: Omit<PortalNavigationProps, "onOpenCreate" | "onOpenSkills">) {
   const authenticated = Boolean(authReady && user);
-  return <header className="sticky top-0 z-30 flex h-[50px] shrink-0 items-center justify-between border-b border-white/[0.08] bg-surface-app px-3 text-white md:hidden">
-    <SidebarTrigger className="size-11 text-white/70 hover:bg-white/[0.08] hover:text-white" aria-label="打开导航" />
+  return <header className="sticky top-0 z-30 flex h-[50px] shrink-0 items-center justify-between border-b border-line-soft bg-surface-app px-3 text-ink md:hidden">
+    <SidebarTrigger className="size-11 text-ink-soft hover:bg-surface-hover hover:text-ink" aria-label="打开导航" />
     <StudioBrand compact />
-    {authenticated && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} aria-label="登录" className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-white px-3 text-xs font-semibold text-[#171717]"><LogIn className="size-3.5" /><span>登录</span></button>}
+    {authenticated && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} aria-label="登录" className="inline-flex h-11 items-center gap-1.5 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground"><LogIn className="size-3.5" /><span>登录</span></button>}
   </header>;
 }
 
 // md 起（侧栏出现档）即渲染顶栏：<768 移动头、≥768 侧栏+顶栏——768-1023 不再失去登录/账号入口。
 export function PortalTopbar({ authReady, user, onOpenLogin, onOpenProjects, onOpenPublish, onLogout }: Omit<PortalNavigationProps, "onOpenSkills" | "onOpenCreate">) {
-  return <header className="sticky top-0 z-30 hidden h-[50px] shrink-0 items-center gap-2 border-b border-white/[0.08] bg-surface-app px-3 text-white md:flex">
-    <SidebarTrigger className="text-white/70 hover:bg-white/[0.08] hover:text-white" aria-label="切换侧边栏" />
+  return <header className="sticky top-0 z-30 hidden h-[50px] shrink-0 items-center gap-2 border-b border-line-soft bg-surface-app px-3 text-ink md:flex">
+    <SidebarTrigger className="text-ink-soft hover:bg-surface-hover hover:text-ink" aria-label="切换侧边栏" />
     <div className="ml-auto flex items-center gap-2">
-      <ThemeToggle className="size-8 rounded-lg text-white/70 hover:bg-white/[0.08] hover:text-white" />
-      {authReady && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} className="h-8 rounded-lg bg-white px-3 text-xs font-semibold text-[#171717] transition-[background-color,transform] duration-150 hover:bg-white/85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70 active:scale-[0.97]">登录 / 注册</button>}
+      <ThemeToggle className="size-8 rounded-lg text-ink-soft hover:bg-surface-hover hover:text-ink" />
+      {authReady && user ? <AccountMenu user={user} onOpenProjects={onOpenProjects} onOpenPublish={onOpenPublish} onLogout={onLogout} /> : <button type="button" onClick={onOpenLogin} className="h-8 rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.97]">登录 / 注册</button>}
     </div>
   </header>;
 }
@@ -84,14 +84,14 @@ function AccountMenu({ user, onOpenProjects, onOpenPublish, onLogout }: { user: 
   const initial = (user.displayName || user.email || "U").slice(0, 1).toUpperCase();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<button type="button" aria-label="账号菜单" className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white/70" />}>
-        <Avatar className="size-11 bg-white/10 md:size-8">
-          <AvatarFallback className="bg-white/10 text-xs font-semibold text-white">{initial}</AvatarFallback>
+      <DropdownMenuTrigger render={<button type="button" aria-label="账号菜单" className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-line-strong" />}>
+        <Avatar className="size-11 bg-surface-hover md:size-8">
+          <AvatarFallback className="bg-surface-hover text-xs font-semibold text-ink">{initial}</AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="min-w-44">
         <DropdownMenuGroup>
-          {user.email ? <DropdownMenuLabel className="truncate font-normal text-white/50">{user.email}</DropdownMenuLabel> : null}
+          {user.email ? <DropdownMenuLabel className="truncate font-normal text-ink-floor">{user.email}</DropdownMenuLabel> : null}
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onOpenProjects}>项目</DropdownMenuItem>
           <DropdownMenuItem onClick={onOpenPublish}>发布作品</DropdownMenuItem>

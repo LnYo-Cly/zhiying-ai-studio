@@ -189,7 +189,7 @@ export default function AdminPermissionsPage() {
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <span className="truncate text-xs font-bold text-foreground">{p.name}</span>
-                            <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">{p.code}</code>
+                            <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{p.code}</code>
                           </div>
                           {p.description ? (
                             <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{p.description}</p>
