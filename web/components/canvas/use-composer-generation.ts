@@ -151,7 +151,9 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
     const activeDraft = currentDraftRef.current;
     if (!activeDraft || !canSubmit || submitInFlightRef.current) return null;
     submitInFlightRef.current = true;
-    const generateDraft: ComposerDraft = { ...activeDraft, operation: "generate", clientRequestId: makeClientRequestId() };
+    // 幂等（§11.14）：clientRequestId 随草稿铸一次（draftKey effect），重试/重复提交
+    // 复用同一 id——后端幂等键才生效；此前每次 submit 重新铸 id，网络重试可重复扣费。
+    const generateDraft: ComposerDraft = { ...activeDraft, operation: "generate" };
     currentDraftRef.current = generateDraft;
     activeSubmissionIdRef.current = null;
     pendingOperationRef.current = "generate";

@@ -44,6 +44,10 @@ export function GeneratingOverlay({ progress, blurred = true }: { progress: numb
 
 export function ImageContentPreview({ srcs, generating, progress, onMediaDimensions }: { srcs: string[]; generating: boolean; progress: number | null; onMediaDimensions?: (width: number, height: number) => void }) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
+  // 多图默认折叠为主图 +「N张」徽章（LibTV §四.10）；点徽章展开网格覆盖层浏览全部，
+  // 点任一图设为主图（此前直接铺 2×2 且 slice(0,4) 静默丢第 5 张起的结果）。
+  const [expanded, setExpanded] = useState(false);
+  const [primaryIndex, setPrimaryIndex] = useState(0);
   const reportedRef = useRef(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const live = srcs.filter((src) => !failed[src]);
@@ -92,13 +96,27 @@ export function ImageContentPreview({ srcs, generating, progress, onMediaDimensi
       </div>
     );
   }
+  const primary = live[Math.min(primaryIndex, live.length - 1)] ?? live[0];
   return (
-    <div className="relative grid size-full grid-cols-2 gap-0.5 overflow-hidden bg-surface-deep p-0.5" data-image-grid-preview>
-      {live.slice(0, 4).map((src, index) => (
-        <div key={`${index}_${src.slice(0, 24)}`} className="relative min-h-0 min-w-0 overflow-hidden rounded-[4px] bg-[#111]">
-          <Image src={src} alt="" fill sizes="175px" unoptimized className="object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [src]: true }))} />
+    <div className="relative size-full overflow-hidden bg-surface-deep" data-image-grid-preview>
+      <Image src={primary} alt="" fill sizes="350px" unoptimized className="object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [primary]: true }))} />
+      <button type="button" className="absolute bottom-1.5 right-1.5 z-10 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white/85 backdrop-blur-[2px] hover:bg-black/70" onClick={(event) => { event.stopPropagation(); setExpanded(true); }} aria-label={`展开 ${live.length} 张结果`}>{live.length}张</button>
+      {expanded ? (
+        <div className="absolute inset-0 z-20 flex flex-col bg-black/85 p-1 backdrop-blur-[2px]" onClick={(event) => event.stopPropagation()}>
+          <div className="grid flex-1 content-start gap-0.5 overflow-y-auto [grid-template-columns:repeat(2,minmax(0,1fr))]">
+            {live.map((src, index) => (
+              <div key={`${index}_${src.slice(0, 24)}`} className="relative aspect-square min-h-0 min-w-0 overflow-hidden rounded-[4px] bg-[#111]">
+                <Image src={src} alt="" fill sizes="175px" unoptimized className="object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [src]: true }))} onClick={(event) => { event.stopPropagation(); setPrimaryIndex(index); }} />
+                {index === primaryIndex ? <span className="absolute left-1 top-1 rounded bg-[var(--brand)] px-1 text-[9px] font-bold text-[var(--brand-foreground)]">主图</span> : null}
+              </div>
+            ))}
+          </div>
+          <div className="flex shrink-0 items-center justify-between px-1 pt-1">
+            <span className="text-[10px] text-white/60">点击图片设为主图</span>
+            <button type="button" className="rounded-md px-2 py-0.5 text-[11px] font-semibold text-white/80 hover:bg-white/10" onClick={(event) => { event.stopPropagation(); setExpanded(false); }}>收起</button>
+          </div>
         </div>
-      ))}
+      ) : null}
       {generating ? <GeneratingOverlay progress={progress} /> : null}
     </div>
   );
@@ -107,7 +125,13 @@ export function ImageContentPreview({ srcs, generating, progress, onMediaDimensi
 export function VideoContentPreview({ src, poster, generating, progress, onVideoDimensions }: { src: string; poster?: string; generating: boolean; progress: number | null; onVideoDimensions?: (width: number, height: number) => void }) {
   const [broken, setBroken] = useState(false);
   const videoDimsRef = useRef(false);
-  useEffect(() => { setBroken(false); videoDimsRef.current = false; }, [src]);
+  // 自绘播放条状态（§五.20 内联播放器，去原生 controls）
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [buffered, setBuffered] = useState(0);
+  useEffect(() => { setBroken(false); videoDimsRef.current = false; setPlaying(false); setCurrentTime(0); setDuration(0); setBuffered(0); }, [src]);
   if (broken) {
     return (
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-video-content-preview data-media-broken>
@@ -119,16 +143,24 @@ export function VideoContentPreview({ src, poster, generating, progress, onVideo
       </div>
     );
   }
+  const fmt = (value: number) => `${Math.floor(value / 60)}:${String(Math.floor(value % 60)).padStart(2, "0")}`;
+  const seek = (event: React.MouseEvent<HTMLDivElement>) => {
+    const el = videoRef.current;
+    if (!el || !duration) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    el.currentTime = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * duration;
+  };
   return (
     <div className="relative size-full overflow-hidden bg-black" data-video-content-preview>
       <video
+        ref={videoRef}
         src={src}
         poster={poster}
-        controls
         playsInline
         preload="metadata"
         className="size-full object-contain"
         onLoadedMetadata={(event) => {
+          setDuration(event.currentTarget.duration || 0);
           // 节点按视频真实宽高比定形（与图片 onLoad 同一条 adaptMediaNodeBox 路径）。
           if (videoDimsRef.current) return;
           const el = event.currentTarget;
@@ -137,11 +169,27 @@ export function VideoContentPreview({ src, poster, generating, progress, onVideo
             onVideoDimensions?.(el.videoWidth, el.videoHeight);
           }
         }}
+        onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+        onProgress={(event) => { const el = event.currentTarget; if (el.buffered.length) setBuffered(el.buffered.end(el.buffered.length - 1)); }}
+        onEnded={() => setPlaying(false)}
         onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => { e.stopPropagation(); const el = videoRef.current; if (!el) return; if (el.paused) { void el.play(); setPlaying(true); } else { el.pause(); setPlaying(false); } }}
         onError={() => setBroken(true)}
       />
-      {generating ? <GeneratingOverlay progress={progress} /> : null}
+      {/* 自绘控制条：⏸ + 时间 + 双色进度（缓冲/已播），点击进度 seek（LibTV §五.20） */}
+      <div className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-1.5 bg-gradient-to-t from-black/70 to-transparent px-1.5 pb-1 pt-3" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full text-white/90 hover:bg-white/15" aria-label={playing ? "暂停" : "播放"} onClick={() => { const el = videoRef.current; if (!el) return; if (el.paused) { void el.play(); setPlaying(true); } else { el.pause(); setPlaying(false); } }}>
+          {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
+        </button>
+        <div className="group relative h-3 min-w-0 flex-1 cursor-pointer" onClick={seek}>
+          <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-white/20">
+            <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: duration ? `${(buffered / duration) * 100}%` : 0 }} />
+            <div className="absolute inset-y-0 left-0 bg-sky-400" style={{ width: duration ? `${(currentTime / duration) * 100}%` : 0 }} />
+          </div>
+        </div>
+        <span className="shrink-0 text-[10px] tabular-nums text-white/80">{fmt(currentTime)} / {fmt(duration)}</span>
+      </div>
+      {generating ? <GeneratingOverlay progress={progress} blurred={false} /> : null}
     </div>
   );
 }

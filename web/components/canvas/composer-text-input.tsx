@@ -18,6 +18,7 @@ export function ComposerTextInput({
   onChange,
   onSubmit,
   onAtKey,
+  onPickMention,
   className,
   expanded = false,
   autoFocus = false,
@@ -30,6 +31,8 @@ export function ComposerTextInput({
   onSubmit: () => void;
   /** 用户输入 @ 时回调（参考拾取/素材选择器）。 */
   onAtKey?: () => void;
+  /** 选中某条引用：插入 token 并由父级建立引用边/资产引用（§11.23.2 双通道）。 */
+  onPickMention?: (item: MentionOption & { nodeId?: string; assetId?: string }) => void;
   className?: string;
   expanded?: boolean;
   autoFocus?: boolean;
@@ -70,7 +73,7 @@ export function ComposerTextInput({
     setMentionOpen(mentions.length > 0);
   }
 
-  function insertMention(option: MentionOption) {
+  function insertMention(option: MentionOption & { nodeId?: string; assetId?: string }) {
     const input = inputRef.current;
     if (!input) return;
     const caret = input.selectionStart ?? value.length;
@@ -81,6 +84,7 @@ export function ComposerTextInput({
     const next = `${head}@${option.label} ${after}`;
     const nextCaret = head.length + option.label.length + 2;
     onChange(next);
+    onPickMention?.(option);
     setMentionOpen(false);
     setMentionQuery("");
     setActiveMentionIndex(0);
@@ -156,7 +160,7 @@ export function ComposerTextInput({
       />
       </ComposerInputArea>
       {mentionOpen && filteredMentions.length ? (
-      <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-48 min-w-52 overflow-auto rounded-[12px] border border-line-strong bg-surface-popover p-1.5 shadow-pop" role="listbox" aria-label="插入引用">
+      <div id="composer-mention-listbox" className="absolute bottom-full left-2 z-30 mb-2 max-h-[224px] w-[200px] overflow-auto rounded-2xl border border-line bg-surface-popover p-1.5 shadow-pop" role="listbox" aria-label="插入引用">
           {filteredMentions.map((mention, index) => (
             <button
               key={mention.id}
@@ -164,7 +168,7 @@ export function ComposerTextInput({
               role="option"
               aria-selected={index === activeMentionIndex}
               className={cn(
-                "flex w-full items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-ink focus-visible:outline-none active:scale-[0.96]",
+                "flex h-9 w-full items-center justify-between gap-3 rounded-[8px] px-2.5 text-left text-[12px] transition-[background-color,color,transform] duration-150 hover:text-ink focus-visible:outline-none active:scale-[0.96]",
                 index === activeMentionIndex ? "bg-white/[0.08] text-white" : "text-ink-soft hover:bg-surface-hover",
               )}
               onMouseDown={(event) => event.preventDefault()}
