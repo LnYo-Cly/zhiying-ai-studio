@@ -99,7 +99,7 @@ export function WorkflowNodeCard({
   const shellClass = selected
     ? `z-30 ${meta.selected}`
     : highlighted
-      ? "z-20 border-[#f0c65f] ring-2 ring-[#f0c65f]/35 shadow-[0_0_0_1px_rgba(240,198,95,0.28)]"
+      ? "z-20 border-[#f0c65f] ring-2 ring-inset ring-[#f0c65f]/35 shadow-[0_0_0_1px_rgba(240,198,95,0.28)]"
       : `z-10 ${meta.shell}`;
 
   // LibTV §11.9: the 80px port hit areas remain interactive, but their visual

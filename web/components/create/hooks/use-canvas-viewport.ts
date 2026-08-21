@@ -70,6 +70,19 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
 
   function setCanvasPanPosition(next: { x: number; y: number }) { applyCanvasPanVisual(next); setCanvasPan(next); }
 
+  // 平移帧路径（滚轮/拖拽每帧调用）：只走命令式直写（root transform 与小地图都已直写），
+  // state 由尾随 debounce 提交——否则每个滚轮事件都全量重渲染画布，节点多时明显卡顿。
+  // 视觉不受影响：CanvasStage 每次渲染以 canvasPanRef 重申 transform（ref 是事实源）。
+  const panCommitTimerRef = useRef(0);
+  function panFrame(next: { x: number; y: number }) {
+    applyCanvasPanVisual(next);
+    if (panCommitTimerRef.current) window.clearTimeout(panCommitTimerRef.current);
+    panCommitTimerRef.current = window.setTimeout(() => {
+      panCommitTimerRef.current = 0;
+      setCanvasPan({ x: canvasPanRef.current.x, y: canvasPanRef.current.y });
+    }, 150);
+  }
+
   function cancelCanvasAnimation(commitState = true) {
     const animation = canvasAnimationRef.current;
     if (!animation) return;
@@ -199,13 +212,13 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
       }
       const dx = event.shiftKey ? -event.deltaY : -event.deltaX;
       const dy = event.shiftKey ? 0 : -event.deltaY;
-      setCanvasPanPosition({ x: canvasPanRef.current.x + dx, y: canvasPanRef.current.y + dy });
+      panFrame({ x: canvasPanRef.current.x + dx, y: canvasPanRef.current.y + dy });
     }
     window.addEventListener("wheel", handleWheel, { passive: false });
     return () => window.removeEventListener("wheel", handleWheel);
   }, []);
 
-  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, resetCanvasViewport, restoreCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, setZoomPreset, commitZoomInput };
+  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, panFrame, resetCanvasViewport, restoreCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, setZoomPreset, commitZoomInput };
 }
 
 

@@ -144,7 +144,21 @@ export function useCanvasSelection({
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setEditingTextNodeId((current) => current && current !== nodeId ? null : current);
-    const shouldShowComposer = Boolean(node && node.status !== "generating" && isLocalComposerNode(node) && (node.kind !== "text" || !getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim()));
+    // LibTV §11.9：点击只选中；Composer 只对「无内容」节点弹出。文本已有该判断，
+    // 图片/视频/音频此前漏了——有内容的媒体节点点击也弹 660px Composer，
+    // 表现为「节点一点就变宽」。媒体内容态点击走内容工具条（裁剪/高清/变体）。
+    const nodeHasContent = node
+      ? node.kind === "text"
+        ? Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim())
+        : node.kind === "image"
+          ? Boolean(node.content?.kind === "image" && (node.content.url || node.content.base64 || node.content.urls?.length) || node.preview.assets?.length)
+          : node.kind === "video"
+            ? Boolean(node.content?.kind === "video" && node.content.videoUrl || node.preview.assets?.length)
+            : node.kind === "audio"
+              ? Boolean(node.content?.kind === "audio" && (node.content.audioUrl || node.content.base64) || node.preview.assets?.length)
+              : false
+      : false;
+    const shouldShowComposer = Boolean(node && node.status !== "generating" && isLocalComposerNode(node) && !nodeHasContent);
     setComposerNodeId(shouldShowComposer ? nodeId : null);
   }
 

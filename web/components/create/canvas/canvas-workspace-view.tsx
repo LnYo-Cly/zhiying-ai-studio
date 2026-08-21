@@ -40,7 +40,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick,
     handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
-    handlePortPointerDown, startNodeDrag, startNodeResize, handleTryAction, handleTitleRename,
+    handlePortPointerDown, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename,
     handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptImageNodeBox,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
@@ -110,6 +110,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  canvasPan={canvasPan}
                  canvasZoomRef={canvasZoomRef}
                  canvasPanRef={canvasPanRef}
+                 onGroupFrameDragStart={startGroupDrag}
                  canvasGridSize={canvasGridSize}
                  canvasDotRadius={canvasDotRadius}
                  displayedEdges={displayedEdges}

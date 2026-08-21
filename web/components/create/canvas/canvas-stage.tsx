@@ -85,6 +85,7 @@ export function CanvasStage({
   onResizeStart,
   onTryAction,
   onImageDimensions,
+  onGroupFrameDragStart,
   onTitleRename,
   onInlineContentChange,
   onCloseInlineEdit,
@@ -168,6 +169,8 @@ export function CanvasStage({
   onResizeStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => void;
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
   onImageDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
+  /** 组框整体拖动：直接以成员集合起多选拖拽并选中整组。 */
+  onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
   onCloseInlineEdit: () => void;
@@ -220,7 +223,7 @@ export function CanvasStage({
       <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
             <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
-        <GroupLayer groups={groups} nodesById={nodeMap} />
+        <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
         {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={() => {
           if (referencePickActive && composerTargetId && node.id !== composerTargetId) {
