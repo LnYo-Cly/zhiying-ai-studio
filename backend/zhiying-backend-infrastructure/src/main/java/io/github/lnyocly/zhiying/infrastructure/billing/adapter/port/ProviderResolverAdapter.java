@@ -54,6 +54,29 @@ public class ProviderResolverAdapter implements ProviderResolver {
     private final java.util.concurrent.atomic.AtomicLong rrCounter = new java.util.concurrent.atomic.AtomicLong(0);
 
     @Override
+    public List<ResolvedProvider> resolveAllFor(String modelId, String modality, String operation,
+                                                 String credentialPurpose) {
+        if (modelId == null || modality == null || operation == null) return List.of();
+        String purpose = credentialPurpose == null || credentialPurpose.isBlank()
+                ? modality : credentialPurpose.trim().toLowerCase(java.util.Locale.ROOT);
+        List<ProviderPO> candidates = providerDao.findRoutes(modelId, modality, operation, purpose);
+        if (candidates == null || candidates.isEmpty()) return List.of();
+        List<ResolvedProvider> resolved = new java.util.ArrayList<>();
+        for (ProviderPO candidate : candidates) {
+            if (candidate == null || !candidate.isEnabled()) continue;
+            try {
+                ResolvedProvider rp = new ResolvedProvider(
+                        candidate.getId(), candidate.getPlatformCode(),
+                        candidate.getBaseUrl(),
+                        secretCipher.decrypt(candidate.getApiKeyCipher()),
+                        candidate.getChannelName() != null ? candidate.getChannelName() : candidate.getId());
+                if (rp.usable()) resolved.add(rp);
+            } catch (RuntimeException ignored) { }
+        }
+        return resolved;
+    }
+
+    @Override
     public ResolvedProvider resolveFor(String modelId, String modality, String operation,
                                        String credentialPurpose) {
         if (modelId == null || modality == null || operation == null) return null;
