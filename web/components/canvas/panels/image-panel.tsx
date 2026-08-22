@@ -7,6 +7,7 @@ import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert } from "@/components/ui/alert";
 
 export interface ImagePanelProps {
   node: WorkflowNode;
@@ -269,9 +270,9 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
       </div>
 
       {error ? (
-        <div className="rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-300">
+        <Alert variant="destructive" className="rounded-md border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-300">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       {/* actions */}

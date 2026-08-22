@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, Eye, EyeOff, LoaderCircle, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
+import { AlertCircle, ArrowLeft, Check, LoaderCircle, MessageCircle, ShieldCheck, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 
 import { fetchCurrentUser, forgotPassword, getStoredUser, loginWithEmail, logout, registerWithEmail, resetPassword, type AuthError, type AuthUser } from "@/lib/auth/auth-client";
@@ -12,6 +12,7 @@ import { toast } from "@/components/ui/toast";
 import { validateAuthForm } from "@/lib/auth/auth-form-validation";
 import { LEGAL_DOCS, type LegalDocKey } from "@/lib/zhiying/legal-content";
 import { AlreadySignedInPanel } from "./already-signed-in-panel";
+import { PasswordInput } from "./auth-password-input";
 
 export type AuthMode = "login" | "register" | "forgot" | "reset";
 
@@ -299,9 +300,6 @@ function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: str
   return <label htmlFor={htmlFor} className="block"><span className="mb-1.5 flex items-center justify-between gap-3 text-xs font-black text-[#555a60]"><span>{label}</span>{hint ? <span className="font-medium text-[#62666c]">{hint}</span> : null}</span>{children}</label>;
 }
 
-function PasswordInput({ id, value, onChange, visible, onToggle, autoComplete }: { id: string; value: string; onChange: (value: string) => void; visible: boolean; onToggle: () => void; autoComplete: string }) {
-  return <div className="relative"><Input id={id} name={id} type={visible ? "text" : "password"} autoComplete={autoComplete} value={value} onChange={(event) => onChange(event.target.value)} placeholder="请输入密码" className="h-11 rounded-[10px] pr-12" /><button type="button" onClick={onToggle} aria-label={visible ? "隐藏密码" : "显示密码"} className="absolute right-1 top-1 grid size-11 place-items-center rounded-[9px] text-[#62666c] transition hover:bg-[#f0f0ef] hover:text-[#202328]">{visible ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button></div>;
-}
 
 function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNode }) {
   const cls = tone === "error" ? "bg-[#fff0ed] text-[#b4493f]" : "bg-[#f3f1ec] text-[#555a60]";

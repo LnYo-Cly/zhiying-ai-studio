@@ -9,6 +9,7 @@ import { toast } from "@/components/ui/toast";
 import { validateAuthForm } from "@/lib/auth/auth-form-validation";
 import type { PublishWorkRequest, PublishWorkResponse, ShowcaseWorkType, RecentProject } from "./portal-api";
 import { createClientRequestId } from "./portal-api";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
 
 // 暗色发布弹窗里的原生 select/textarea 共用样式（无 shadcn 对应原语），与 Input 暗色外观对齐。
 const formControl = "w-full rounded-lg border border-line bg-surface-input px-3 py-2 text-sm text-ink outline-none transition focus:border-line-strong";
@@ -87,9 +88,15 @@ export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: bool
           </div>
           <div className="mt-6 grid grid-cols-2 rounded-xl bg-surface-hover/40 p-1"><button type="button" aria-pressed={mode === "login"} onClick={() => { setMode("login"); setMessage(""); }} className={`h-9 rounded-lg text-sm transition-colors ${mode === "login" ? "bg-primary text-primary-foreground" : "text-ink/55 hover:text-ink"}`}>登录</button><button type="button" aria-pressed={mode === "register"} onClick={() => { setMode("register"); setMessage(""); }} className={`h-9 rounded-lg text-sm transition-colors ${mode === "register" ? "bg-primary text-primary-foreground" : "text-ink/55 hover:text-ink"}`}>注册</button></div>
           <form className="mt-5 space-y-3" onSubmit={submit}>
-            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">邮箱</span><span className="flex h-11 items-center gap-2 rounded-xl border border-line-soft bg-surface-hover/40 px-3 focus-within:border-line-strong"><Mail className="size-4 text-ink/35" /><input value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink/30" placeholder="邮箱地址" /></span></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">邮箱</span><InputGroup className="h-11 rounded-xl border-line-soft bg-surface-hover/40 px-3 focus-within:border-line-strong">
+                  <InputGroupAddon align="inline-start" className="pointer-events-none"><Mail className="size-4 text-ink/35" /></InputGroupAddon>
+                  <InputGroupInput value={email} onChange={(event) => setEmail(event.target.value)} type="email" autoComplete="email" className="bg-transparent text-sm" placeholder="邮箱地址" />
+                </InputGroup></label>
             {mode === "register" ? <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">显示名</span><input value={displayName} onChange={(event) => setDisplayName(event.target.value)} className="h-11 w-full rounded-xl border border-line-soft bg-surface-hover/40 px-3 text-sm outline-none focus:border-line-strong" placeholder="创作者名称" /></label> : null}
-            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">密码</span><span className="flex h-11 items-center rounded-xl border border-line-soft bg-surface-hover/40 px-3 focus-within:border-line-strong"><input value={password} onChange={(event) => setPassword(event.target.value)} type={showPassword ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-ink/30" placeholder="请输入密码" /><button type="button" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword((value) => !value)} className="grid size-8 place-items-center text-ink/35 hover:text-ink"><PasswordIcon className="size-4" /></button></span></label>
+            <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">密码</span><InputGroup className="h-11 rounded-xl border-line-soft bg-surface-hover/40 px-3 focus-within:border-line-strong">
+                  <InputGroupInput value={password} onChange={(event) => setPassword(event.target.value)} type={showPassword ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} className="bg-transparent text-sm" placeholder="请输入密码" />
+                  <InputGroupAddon align="inline-end"><InputGroupButton type="button" size="icon-xs" aria-label={showPassword ? "隐藏密码" : "显示密码"} onClick={() => setShowPassword((value) => !value)} className="text-ink/35 hover:text-ink"><PasswordIcon className="size-4" /></InputGroupButton></InputGroupAddon>
+                </InputGroup></label>
             {mode === "register" ? (
               <>
                 <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">确认密码</span><input value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} type="password" autoComplete="new-password" className="h-11 w-full rounded-xl border border-line-soft bg-surface-hover/40 px-3 text-sm outline-none focus:border-line-strong" placeholder="再次输入密码" /></label>

@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Alert } from "@/components/ui/alert";
 
 export interface AudioPanelProps {
   node: WorkflowNode;
@@ -114,9 +115,9 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
       </div>
 
       {error ? (
-        <div className="rounded-md border border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-300">
+        <Alert variant="destructive" className="rounded-md border-red-900/60 bg-red-950/40 px-2.5 py-1.5 text-[11px] text-red-300">
           {error}
-        </div>
+        </Alert>
       ) : null}
 
       {/* action */}
