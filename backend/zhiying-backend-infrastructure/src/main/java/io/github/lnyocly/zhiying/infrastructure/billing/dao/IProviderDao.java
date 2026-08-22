@@ -73,7 +73,7 @@ public interface IProviderDao {
             "and r.enabled = true and p.enabled = true " +
             "and (c.purpose = #{credentialPurpose} or c.purpose = 'general') " +
             "order by case when c.purpose = #{credentialPurpose} then 0 else 1 end, " +
-            "c.sort_order, r.priority, r.route_id limit 1")
-    ProviderPO findRoute(@Param("modelId") String modelId, @Param("modality") String modality,
-                         @Param("operation") String operation, @Param("credentialPurpose") String credentialPurpose);
+            "r.priority, c.sort_order, r.route_id")
+    List<ProviderPO> findRoutes(@Param("modelId") String modelId, @Param("modality") String modality,
+                                @Param("operation") String operation, @Param("credentialPurpose") String credentialPurpose);
 }

@@ -14,6 +14,12 @@ public class ProviderPO {
     private int sortOrder;
     private Instant createdAt;
     private Instant updatedAt;
+    /** 路由权重（同优先级内按权重轮询） */
+    private Integer weight;
+    /** 渠道名（admin 可读） */
+    private String channelName;
+    /** 路由 id */
+    private String routeId;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -37,4 +43,10 @@ public class ProviderPO {
     public void setCreatedAt(Instant createdAt) { this.createdAt = createdAt; }
     public Instant getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
+    public Integer getWeight() { return weight; }
+    public void setWeight(Integer weight) { this.weight = weight; }
+    public String getChannelName() { return channelName; }
+    public void setChannelName(String channelName) { this.channelName = channelName; }
+    public String getRouteId() { return routeId; }
+    public void setRouteId(String routeId) { this.routeId = routeId; }
 }
