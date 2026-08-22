@@ -6,7 +6,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { Archive, Check, History, RotateCcw, Sparkles, SquarePen, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { AgentSessionItem } from "./agent-panel-types";
 
 export function AgentPanelHeader({
@@ -32,7 +32,6 @@ export function AgentPanelHeader({
   onArchiveSession?: (sessionId: string) => void;
   onClose?: () => void;
 }) {
-  const iconBtn = "grid size-11 place-items-center rounded-md text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:pointer-events-none disabled:opacity-40 sm:size-7";
   const heading = (title && title.trim()) || "新对话";
   const activeSessions = (sessions ?? []).filter((session) => !session.status || session.status === "active");
   const [editing, setEditing] = useState(false);
@@ -83,7 +82,7 @@ export function AgentPanelHeader({
       <div className="flex shrink-0 items-center gap-0.5">
         {activeSessions.length > 0 && onSelectSession ? (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" className={iconBtn} aria-label="历史对话" title="历史对话" />}>
+            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" aria-label="历史对话" title="历史对话" />}>
               <History className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-80 w-72 overflow-y-auto p-1">
@@ -92,10 +91,10 @@ export function AgentPanelHeader({
                   key={session.id}
                   className={`flex w-full items-stretch gap-0.5 rounded-md ${session.id === selectedSessionId ? "bg-surface-card" : ""}`}
                 >
-                  <button
-                    type="button"
+                  {/* DropdownMenuItem：纳入 base-ui 菜单键盘遍历（此前裸 button 键盘用户无法切换会话） */}
+                  <DropdownMenuItem
                     aria-current={session.id === selectedSessionId ? "true" : undefined}
-                    className="flex min-h-11 min-w-0 flex-1 flex-col gap-0.5 px-2.5 py-2 text-left transition-colors hover:bg-surface-card sm:min-h-0"
+                    className="min-h-11 min-w-0 flex-1 flex-col items-start gap-0.5 px-2.5 py-2 sm:min-h-0"
                     onClick={() => onSelectSession(session.id)}
                   >
                     <span className="flex items-center gap-1.5 truncate text-xs font-bold text-ink-soft">
@@ -103,7 +102,7 @@ export function AgentPanelHeader({
                       <span className="truncate">{session.title || "未命名对话"}</span>
                     </span>
                     <span className="text-[10px] text-ink-muted">{new Date(session.updatedAt).toLocaleString("zh-CN")}</span>
-                  </button>
+                  </DropdownMenuItem>
                   {onArchiveSession ? (
                     <button
                       type="button"
