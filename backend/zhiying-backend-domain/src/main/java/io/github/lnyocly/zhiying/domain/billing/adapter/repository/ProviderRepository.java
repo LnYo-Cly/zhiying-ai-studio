@@ -11,7 +11,7 @@ public interface ProviderRepository {
     default List<ProviderCredential> listCredentials(String providerInstanceId) {
         return List.of();
     }
-    int upsert(String id, String platformCode, String displayName, String baseUrl,
+    int upsert(String id, String platformCode, String displayName, String baseUrl, String channelName,
                boolean enabled, int sortOrder, Instant now);
     int upsertCredential(String providerInstanceId, String credentialName, String purpose,
                          String secretCiphertext, boolean enabled, int sortOrder, Instant now);

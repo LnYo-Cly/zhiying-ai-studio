@@ -36,16 +36,16 @@ public interface IProviderDao {
             "where p.id = #{id}")
     ProviderPO findById(@Param("id") String id);
 
-    @Insert("insert into ai_provider_instance (id, platform_id, display_name, base_url, enabled, sort_order, created_at, updated_at) " +
-            "select #{id}, platform.id, #{displayName}, #{baseUrl}, #{enabled}, #{sortOrder}, #{now}, #{now} " +
+    @Insert("insert into ai_provider_instance (id, platform_id, display_name, base_url, channel_name, enabled, sort_order, created_at, updated_at) " +
+            "select #{id}, platform.id, #{displayName}, #{baseUrl}, #{channelName}, #{enabled}, #{sortOrder}, #{now}, #{now} " +
             "from ai_platform platform where platform.platform_code = #{platformCode} " +
             "on conflict (id) do update set platform_id = excluded.platform_id, " +
-            "display_name = excluded.display_name, base_url = excluded.base_url, enabled = excluded.enabled, " +
+            "display_name = excluded.display_name, base_url = excluded.base_url, channel_name = excluded.channel_name, enabled = excluded.enabled, " +
             "sort_order = excluded.sort_order, updated_at = excluded.updated_at")
     int upsert(@Param("id") String id, @Param("platformCode") String platformCode,
                @Param("displayName") String displayName, @Param("baseUrl") String baseUrl,
                @Param("enabled") boolean enabled, @Param("sortOrder") int sortOrder,
-               @Param("now") Instant now);
+               @Param("channelName") String channelName, @Param("now") Instant now);
 
     @Insert("insert into ai_provider_credential (credential_id, provider_instance_id, credential_name, purpose, secret_ciphertext, enabled, sort_order, created_at, updated_at) " +
             "values (left('cred_' || md5(#{providerInstanceId} || ':' || #{credentialName}), 64), #{providerInstanceId}, #{credentialName}, #{purpose}, #{secretCiphertext}, #{enabled}, #{sortOrder}, #{now}, #{now}) " +

@@ -27,7 +27,8 @@ class ProviderServiceTest {
         ProviderEntity existing = new ProviderEntity();
         existing.setApiKeyCipher("existing-cipher");
         when(mapper.findById("chatfire")).thenReturn(existing);
-        when(mapper.upsert(anyString(), anyString(), anyString(), anyString(), eq(true), eq(0), any())).thenReturn(1);
+        when(mapper.upsert(anyString(), anyString(), anyString(), anyString(), anyString(),
+                eq(true), eq(0), any())).thenReturn(1);
 
         new ProviderCaseImpl(mapper, crypto).save(
                 "chatfire", "openai", "Chatfire", "https://provider.example/v1", "",
@@ -37,7 +38,7 @@ class ProviderServiceTest {
         verify(crypto, never()).encrypt(anyString());
         verify(mapper).upsert(
                 eq("chatfire"), eq("openai"), eq("Chatfire"), eq("https://provider.example/v1"),
-                eq(true), eq(0), any()
+                eq("chatfire"), eq(true), eq(0), any()
         );
         verify(mapper, never()).upsertCredential(anyString(), anyString(), anyString(), anyString(),
                 eq(true), eq(0), any());
@@ -64,7 +65,8 @@ class ProviderServiceTest {
         ProviderRepository mapper = mock(ProviderRepository.class);
         ProviderSecretCipher crypto = mock(ProviderSecretCipher.class);
         when(crypto.encrypt("replacement")).thenReturn("replacement-cipher");
-        when(mapper.upsert(anyString(), anyString(), anyString(), anyString(), eq(true), eq(1), any())).thenReturn(1);
+        when(mapper.upsert(anyString(), anyString(), anyString(), anyString(), anyString(),
+                eq(true), eq(1), any())).thenReturn(1);
 
         new ProviderCaseImpl(mapper, crypto).save(
                 "chatfire", "openai", "Chatfire", "https://provider.example/v1", "replacement",
@@ -74,7 +76,7 @@ class ProviderServiceTest {
         verify(crypto).encrypt("replacement");
         verify(mapper).upsert(
                 eq("chatfire"), eq("openai"), eq("Chatfire"), eq("https://provider.example/v1"),
-                eq(true), eq(1), any()
+                eq("chatfire"), eq(true), eq(1), any()
         );
         verify(mapper).upsertCredential(
                 eq("chatfire"), eq("text-primary"), eq("text"), eq("replacement-cipher"),
