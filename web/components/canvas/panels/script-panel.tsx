@@ -7,6 +7,7 @@ import { api } from "@/lib/auth/auth-client";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 
 export interface ScriptPanelProps {
   node: WorkflowNode;
@@ -132,13 +133,13 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
       {/* header row */}
       <div className="mb-2 flex items-center justify-between">
         <span className={labelCls}>分镜列表（{shots.length}）</span>
-        <button
+        <Button
           type="button"
-          className="border border-line text-ink-muted rounded-md px-3 py-1.5 text-xs hover:bg-surface-hover"
+          variant="outline" className="border-line text-ink-muted h-auto rounded-md px-3 py-1.5 text-xs hover:bg-surface-hover"
           onClick={addShot}
         >
           + 添加镜头
-        </button>
+        </Button>
       </div>
 
       {/* shot list */}
@@ -242,7 +243,7 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
         ) : null}
         <button
           type="button"
-          className="w-full rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-auto w-full rounded-md px-3 py-1.5 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={handleAiGenerate}
           disabled={aiLoading || !contextInput.trim()}
         >

@@ -5,6 +5,7 @@ import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 
 export interface AudioPanelProps {
   node: WorkflowNode;
@@ -122,14 +123,14 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
 
       {/* action */}
       <div className="flex items-center gap-2">
-        <button
+        <Button
           type="button"
-          className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-auto rounded-md px-3 py-1.5 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={handleSynthesize}
           disabled={loading || !text.trim()}
         >
           {loading ? "合成中…" : "合成语音"}
-        </button>
+        </Button>
       </div>
     </div>
   );

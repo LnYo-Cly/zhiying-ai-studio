@@ -8,6 +8,7 @@ import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 
 export interface ImagePanelProps {
   node: WorkflowNode;
@@ -212,15 +213,15 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
             const busy = toolbarBusy === action.key;
             const anyBusy = Boolean(toolbarBusy);
             return (
-              <button
+              <Button
                 key={action.key}
                 type="button"
-                className="rounded-md border border-line px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
+                variant="outline" className="h-auto rounded-md border-line px-2.5 py-1 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-60"
                 onClick={() => handleToolbarAction(action.key)}
                 disabled={busy || anyBusy || loading}
               >
                 {busy ? action.busyLabel : action.label}
-              </button>
+              </Button>
             );
           })}
         </div>
@@ -277,22 +278,22 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
 
       {/* actions */}
       <div className="flex items-center gap-2">
-        <button
+        <Button
           type="button"
-          className="rounded-md bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-auto rounded-md px-3 py-1.5 text-xs font-bold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-60"
           onClick={handleGenerate}
           disabled={loading || !prompt.trim()}
         >
           {loading ? "生成中…" : "生成图片"}
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-ink"
+          variant="outline" className="h-auto rounded-md border-line px-3 py-1.5 text-xs text-ink-muted hover:bg-surface-hover hover:text-ink"
           onClick={handleUploadClick}
           disabled={loading}
         >
           上传本地图片
-        </button>
+        </Button>
         <input
           ref={fileInputRef}
           type="file"

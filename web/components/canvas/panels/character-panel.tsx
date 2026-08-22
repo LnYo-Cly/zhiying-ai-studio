@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
 import type {
   WorkflowNode,
   NodeContent,
@@ -169,13 +170,13 @@ export function CharacterPanel({ node, onContentChange }: CharacterPanelProps) {
             ))}
           </div>
         ) : null}
-        <button
+        <Button
           type="button"
-          className="self-start rounded-md border border-line px-3 py-1.5 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-ink"
+          variant="outline" className="self-start h-auto rounded-md border-line px-3 py-1.5 text-xs text-ink-muted hover:bg-surface-hover hover:text-ink"
           onClick={handleUploadClick}
         >
           上传参考图
-        </button>
+        </Button>
         <input
           ref={fileInputRef}
           type="file"
