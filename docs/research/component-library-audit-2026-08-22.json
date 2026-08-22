@@ -1,0 +1,118 @@
+{
+  "generatedFrom": "wf_be32a28e-7f4（7 区并行审查 + 合成）",
+  "synthesis": {
+    "replacementPlan": [
+      {
+        "component": "components/ui/select + components/ui/input + components/ui/textarea",
+        "effort": "M",
+        "files": "web/components/canvas/panels/{image-panel,scene-panel,script-panel,video-panel-sections,video-panel-types,audio-panel,character-panel}.tsx; web/components/portal/portal-dialogs.tsx:199",
+        "item": "panels/portal 表单控件 token 化：14 处原生 select（panels 9 个 + portal-dialogs 5 个，与已装 ui Select 并存）→ ui/select；inputClass 第 5 份复制且硬编码十六进制色（浅色主题视觉 bug）→ ui/input/textarea",
+        "severity": "high"
+      },
+      {
+        "component": "components/ui/dialog",
+        "effort": "M",
+        "files": "web/components/canvas/creative-catalog-modal.tsx:77; web/components/canvas/rich-text-editor.tsx:217; web/components/canvas/composer-expanded-overlay.tsx:48",
+        "item": "3 处手搓 modal（createPortal+遮罩+手动 Escape/滚动锁，均无焦点陷阱，Tab 可跑到背后画布）→ ui/dialog，media-lightbox 已有先例",
+        "severity": "high"
+      },
+      {
+        "component": "components/ui/popover + components/ui/command（或 ai-elements prompt-input 的 PromptInputCommand*）",
+        "effort": "M",
+        "files": "web/components/agent/agent-panel.tsx:29; web/components/agent/agent-panel-composer.tsx:104",
+        "item": "agent mention 手搓 combobox 约 60 行（正则检测+手动过滤+↑↓/Enter/Esc 状态机+手写 aria），含真实 bug：Enter 未查 isComposing，中文组词回车确认会吞字 → popover+command",
+        "severity": "high"
+      },
+      {
+        "component": "components/ui/popover（separator 用 components/ui/separator）",
+        "effort": "M",
+        "files": "web/components/create/canvas/canvas-toolbar.tsx:166,221; web/components/create/canvas/use-canvas-workspace-state.ts:38; web/components/create/canvas/canvas-workspace-view.tsx:214; web/components/create/canvas/use-canvas-keyboard.ts:51; web/components/canvas/composer-asset-picker.tsx:43",
+        "item": "canvas 手搓浮层 3 类 → 受控 Popover：缩放菜单（open 状态跨 4 文件、点画布空白不关闭）、快捷键/历史/角色库 Panel（仅 X 钮关闭）、composer-asset-picker listbox（无 outside-click/Escape/方向键）",
+        "severity": "high"
+      },
+      {
+        "component": "components/ui/popover + components/ui/command",
+        "effort": "M",
+        "files": "web/components/portal/studio-launcher.tsx:187,199",
+        "item": "studio-launcher 模型/Skill 选择浮层被工具栏 overflow-hidden 裁剪，0 像素可见、功能实际不可用（已实测）→ portal 化 Popover；Skill 列表手写过滤/键盘 → Command",
+        "severity": "high"
+      },
+      {
+        "component": "components/ui/command（CommandList/CommandItem，shouldFilter 按场景配置）",
+        "effort": "L",
+        "files": "web/components/canvas/mention-input.tsx:126; web/components/canvas/composer-text-input.tsx:162; web/components/canvas/node-quick-connect-panel.tsx:43",
+        "item": "canvas 同目录双套 mention 系统（mention-input 与 composer-text-input 约 150 行重复交互逻辑，插入模型还不同：删文本加 chip vs 行内 token）+ node-quick-connect 手搓 command palette → 统一 ui/command；替换前需先定合并方向",
+        "severity": "high"
+      },
+      {
+        "component": "components/ui/dropdown-menu + components/ui/button",
+        "effort": "S",
+        "files": "web/components/agent/agent-panel-header.tsx:35,90",
+        "item": "agent 面板头两处：Menu.Content 内塞裸 div/button 不被 base-ui 键盘遍历（键盘用户无法切换会话）→ DropdownMenuItem/RadioItem；手搓 iconBtn 与相邻 Button 的 focus ring/按压反馈不一致 → Button ghost icon-sm",
+        "severity": "medium"
+      },
+      {
+        "component": "components/ui/toast（需强确认则 ui/dialog）",
+        "effort": "S",
+        "files": "web/components/canvas/panels/video-panel-sections.tsx:36; web/components/canvas/panels/video-panel.tsx:44",
+        "item": "window.alert 系统弹窗混入产品 UI（应用导演台参数、Agent 回退消息）→ ui/toast；顺手删 video-panel 重复的「50 积分/次」div",
+        "severity": "medium"
+      },
+      {
+        "component": "components/ui/button（工具条可组 button-group；Link 用 render={<Link/>}）",
+        "effort": "M",
+        "files": "web/components/canvas/panels/{image-panel:214,279,scene-panel:190,211,script-panel:133,251,video-panel-sections:44,audio-panel:124,route-panel:90,character-panel:172}.tsx; web/components/portal/portal-dialogs.tsx:200; web/components/auth/{auth-page:263,already-signed-in-panel:8,verify-email-page:57}.tsx; web/components/agent/{agent-skill-cards:60,agent-panel-header:35}.tsx; web/components/create/canvas/canvas-toolbar.tsx:149",
+        "item": "全仓手写按钮 ~20 处 → ui/button variant/size 体系：panels 7 文件（含导演台硬编码金色需保留自定义色）、portal/auth 5 文件（auth 按钮现无任何键盘焦点样式）、agent 2 处、toolbar 十余个图标钮",
+        "severity": "medium"
+      },
+      {
+        "component": "components/ui/tabs",
+        "effort": "M",
+        "files": "web/components/canvas/node-local-composer-popups.tsx:14; web/components/canvas/creative-catalog-modal.tsx:138; web/components/portal/portal-dialogs.tsx:88",
+        "item": "手写分段单选/标签栏 → ui/tabs：popups 内 7 组设置项按钮（分辨率/比例/数量等 active 三元）、catalog pill 标签栏（无 tablist 语义/方向键）、登录注册分段切换（aria-pressed 语义偏弱）",
+        "severity": "medium"
+      },
+      {
+        "component": "components/ui/sheet（side=bottom）",
+        "effort": "M",
+        "files": "web/components/canvas/node-detail-drawer.tsx:105",
+        "item": "node-detail-drawer 手搓底部抽屉：内联 keyframes+setTimeout(250) 猜时长模拟退场+全局 Escape 监听 → ui/sheet；顶部拖拽 resize 手柄是自定义交互需保留；几何从容器内 absolute 变 portal+fixed 需视觉验收",
+        "severity": "medium"
+      },
+      {
+        "component": "components/ui/carousel",
+        "effort": "M",
+        "files": "web/components/portal/portal-wide-banner.tsx:47",
+        "item": "portal-wide-banner 手搓轮播（translateX 轨道+setInterval+无触摸拖拽，移动端只能等自动播）→ ui/carousel；package 缺 embla-carousel-autoplay，自动播放需补插件或挂 carousel api",
+        "severity": "medium"
+      },
+      {
+        "component": "components/ui/input-group（InputGroup + Addon + InputGroupInput）",
+        "effort": "M",
+        "files": "web/components/auth/auth-page.tsx:303; web/components/portal/portal-dialogs.tsx:90; web/components/portal/showcase-work-feed.tsx:34; web/components/canvas/creative-catalog-modal.tsx:149",
+        "item": "带图标输入框/密码显隐 4 处手写 absolute 定位+padding 腾位 → ui/input-group：auth 密码框眼睛钮、portal 登录裸 input（同文件已有 ui Input 两套外观）、作品搜索框、catalog 桌面/移动两份重复搜索框",
+        "severity": "medium"
+      },
+      {
+        "component": "components/ui/alert + components/ui/collapsible + components/ui/badge + components/ui/spinner",
+        "effort": "S",
+        "files": "web/components/canvas/panels/{audio-panel:117,image-panel:271,script-panel:246,video-panel:44,route-panel:48,65}.tsx; web/components/agent/agent-chat-body.tsx:55,61; web/components/auth/{auth-page:264,306,verify-email-page:47}.tsx",
+        "item": "提示类杂项：5 处手搓错误条（多无 role=alert 读屏不播报）→ ui/alert destructive；agent 原生 details 折叠 → ui/collapsible（与消息栈折叠件一致）；route 验证徽标 → ui/badge；2 处手写 animate-spin → ui/spinner（补 loading 播报）",
+        "severity": "low"
+      },
+      {
+        "component": "components/ui/tooltip",
+        "effort": "M",
+        "files": "web/components/canvas/{composer-shell:39,node-detail-drawer:153,composer-reference-cards:118}.tsx; web/components/canvas/panels/image-panel.tsx:260; web/components/create/canvas/{workflow-port-button:116,workflow-node-menu:40,multi-select-layer:111}.tsx; web/components/agent/{agent-panel-composer:159,agent-panel-header:127}.tsx; web/components/billing/balance-badge.tsx:25; web/components/portal/{showcase-work-feed:44,workspace-project-shelf:68}.tsx",
+        "item": "原生 title 悬浮提示 ~12 处（延迟 1s、触屏不可见、样式脱离主题）→ ui/tooltip；连线端口等高频拖拽手柄注意 openDelay 或拖拽中禁用；与 canvas-toolbar.tsx:26 既有 Tip 模式统一",
+        "severity": "low"
+      }
+    ],
+    "stats": {
+      "high": 8,
+      "low": 25,
+      "medium": 26
+    },
+    "summary": "59 处归并 15 项（高 8/中 26/低 25）。轮子密度最高在 canvas/panels 共 17 处：9 个原生 select 与已装 ui Select 并存、inputClass 5 份复制且硬编码色致浅色主题 bug、7 文件手写按钮；次为 3 份手搓 modal、4 套 mention combobox 并行。多条 high 属真实缺陷：launcher 浮层被裁剪不可用、agent 组词回车吞字。"
+  }
+}
