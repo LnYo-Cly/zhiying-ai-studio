@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.composer;
 
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderCallLogPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
@@ -48,11 +49,14 @@ public class ComposerMediaGenerator {
     private final ImageGenerationPort imageProvider;
     private final GeneratedAssetRegistrar generatedAssets;
     private final AssetContentReader assetContent;
+    private final ProviderCallLogPort callLogger;
 
-    public ComposerMediaGenerator(ImageGenerationPort imageProvider, GeneratedAssetRegistrar generatedAssets, AssetContentReader assetContent) {
+    public ComposerMediaGenerator(ImageGenerationPort imageProvider, GeneratedAssetRegistrar generatedAssets,
+                                  AssetContentReader assetContent, ProviderCallLogPort callLogger) {
         this.imageProvider = imageProvider;
         this.generatedAssets = generatedAssets;
         this.assetContent = assetContent;
+        this.callLogger = callLogger;
     }
 
     public boolean supports(String modality) {
@@ -68,9 +72,9 @@ public class ComposerMediaGenerator {
             return Outcome.failure("model_unavailable", "该模态的 Composer 生成尚未接入：" + draft.modality());
         }
         List<StorageService.StoredFile> stored;
+        long callStart = System.currentTimeMillis();
         try {
-            // 图生图 / 编辑：draft 带源资产时走 edit 路径（源图以 data URI 提供给
-            // 供应商——对象存储私有，供应商无法直接拉取；真机验证网关接受 data URI）。
+            // 图生图 / 编辑：draft 带源资产时走 edit 路径
             String sourceAssetId = firstSourceAssetId(draft.parameters());
             if (sourceAssetId != null) {
                 StorageService.StoredContent content = assetContent.read(draft.projectId(), sourceAssetId);
@@ -90,8 +94,14 @@ public class ComposerMediaGenerator {
         } catch (Exception exception) {
             log.warn("image generation failed for submission={} model={}: {}",
                     running.submissionId(), modelId, exception.toString(), exception);
+            if (callLogger != null) callLogger.recordFailure(modelId, draft.modality(), draft.operation(),
+                    "image-provider", "image", null,
+                    exception.getClass().getSimpleName(), exception.getMessage(),
+                    System.currentTimeMillis() - callStart, running.submissionId());
             return Outcome.failure("provider_outcome_unknown", "外部生成结果无法确认，已停止重放并退还积分。");
         }
+        if (callLogger != null) callLogger.recordSuccess(modelId, draft.modality(), draft.operation(),
+                "image-provider", "image", null, System.currentTimeMillis() - callStart, running.submissionId());
         if (stored == null || stored.isEmpty()) {
             return Outcome.failure("provider_empty_response", "图片服务没有返回可用结果。");
         }

@@ -65,9 +65,12 @@ public interface ProviderResolver {
         }
     }
 
-    record ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey) {
+    record ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey, String channelName) {
         public ResolvedProvider(String id, String baseUrl, String apiKey) {
-            this(id, "openai", baseUrl, apiKey);
+            this(id, "openai", baseUrl, apiKey, id);
+        }
+        public ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey) {
+            this(id, platformCode, baseUrl, apiKey, id);
         }
 
         public boolean usable() {

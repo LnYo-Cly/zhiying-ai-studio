@@ -557,7 +557,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader()),
+                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
                 json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-request", "image", "generate", List.of());
@@ -585,7 +585,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader()),
+                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
                 json, 300, false);
 
         ComposerDraftRequestDTO plain = draft("把苹果变蓝", "image-edit-1", "image", "generate", List.of());
@@ -611,7 +611,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles()), new FakeAssetContentReader()),
+                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles()), new FakeAssetContentReader(), null),
                 json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-fail", "image", "generate", List.of());
