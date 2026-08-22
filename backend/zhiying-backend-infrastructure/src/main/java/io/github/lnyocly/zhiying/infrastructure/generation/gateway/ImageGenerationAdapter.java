@@ -6,6 +6,7 @@ import io.github.lnyocly.ai4j.platform.openai.image.entity.ImageData;
 import io.github.lnyocly.ai4j.platform.openai.image.entity.ImageGeneration;
 import io.github.lnyocly.ai4j.platform.openai.image.entity.ImageGenerationResponse;
 import io.github.lnyocly.ai4j.service.Configuration;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderCallLogPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
@@ -19,29 +20,31 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Image generation and editing through ai4j's {@code OpenAiImageService}
- * ({@code POST {base}v1/images/generations}).
+ * Image generation and editing through ai4j's {@code OpenAiImageService}.
  *
- * <p>Provider selection is route-first: {@code ai_model_route} decides which provider
- * instance and credential serve this model, so adding an upstream is a data change rather
- * than a code change. Legacy instance ids stay as a fallback until their routes exist.
+ * <p>Provider selection is route-first with <b>multi-channel failover</b>:
+ * {@code ai_model_route} provides candidates ordered by priority + weight; each is
+ * tried in order until one succeeds. Every attempt is logged to
+ * {@code provider_call_log} (channel name, status, duration, error).
  *
- * <p>Editing uses the same generations endpoint with an extra {@code image} field —
- * verified against the Grok gateway on 2026-08-19, where {@code v1/images/edits} rejects
- * both JSON (400) and multipart (415).
+ * <p>When no routes exist, the legacy single-instance resolution applies
+ * (route → legacy instance → env bootstrap).
  */
 @Component
 public class ImageGenerationAdapter implements ImageGenerationPort {
 
     private static final Logger log = LoggerFactory.getLogger(ImageGenerationAdapter.class);
 
-    /** Legacy instance ids used when a model has no route row yet. */
     private static final String LEGACY_GENERATE_INSTANCE = "happyapi-image";
     private static final String LEGACY_EDIT_INSTANCE = "chatfire";
+
+    /** Maximum channels tried per call (failover cap). */
+    private static final int MAX_FAILOVER_ATTEMPTS = 3;
 
     private final OpenAiImageService imageService;
     private final StorageService storageService;
     private final ProviderResolver providerResolver;
+    private final ProviderCallLogPort callLog;
 
     @Value("${zhiying.generation.providers.image.api-key:${ZY_GEN_IMAGE_API_KEY:}}")
     private String apiKey;
@@ -55,76 +58,125 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     @Value("${zhiying.generation.providers.chatfire-image.base-url:https://api.chatfire.cn/}")
     private String chatfireBaseUrl;
 
-    public ImageGenerationAdapter(StorageService storageService, ProviderResolver providerResolver) {
+    public ImageGenerationAdapter(StorageService storageService, ProviderResolver providerResolver,
+                                  ProviderCallLogPort callLog) {
         this.storageService = storageService;
         this.providerResolver = providerResolver;
+        this.callLog = callLog;
         Configuration configuration = new Configuration();
         configuration.setOpenAiConfig(new OpenAiConfig());
         this.imageService = new OpenAiImageService(configuration);
     }
 
+    // ── Failover framework ──────────────────────────────────────────────
+
+    @FunctionalInterface
+    private interface ChannelCall<T> {
+        T execute(Credentials credentials) throws Exception;
+    }
+
+    /**
+     * Multi-channel failover: get all candidate providers, try each in order.
+     * Success returns immediately; all-fail throws the last exception.
+     * Each attempt is logged with channel name and duration.
+     */
+    private <T> T withFailover(String model, String operation, ChannelCall<T> call) throws Exception {
+        List<ProviderResolver.ResolvedProvider> candidates = resolveCandidates(model, operation);
+        if (candidates.isEmpty()) {
+            // No routes → legacy single-provider path (preserves existing behavior)
+            Credentials legacy = resolveRouted(model, operation, LEGACY_GENERATE_INSTANCE, baseUrl, apiKey);
+            if (legacy == null) throw new IllegalStateException("image provider is not configured");
+            return call.execute(legacy);
+        }
+        Exception lastError = null;
+        int attempts = Math.min(candidates.size(), MAX_FAILOVER_ATTEMPTS);
+        for (int i = 0; i < attempts; i++) {
+            ProviderResolver.ResolvedProvider candidate = candidates.get(i);
+            Credentials credentials = new Credentials(candidate.baseUrl(), candidate.apiKey(), candidate.channelName());
+            long start = System.currentTimeMillis();
+            try {
+                T result = call.execute(credentials);
+                if (callLog != null) {
+                    callLog.recordSuccess(model, "image", operation,
+                            candidate.id(), candidate.channelName(), null,
+                            System.currentTimeMillis() - start, null);
+                }
+                return result;
+            } catch (Exception exception) {
+                lastError = exception;
+                log.warn("image channel [{}] failed (attempt {}/{}): {}",
+                        candidate.channelName(), i + 1, attempts, exception.getMessage());
+                if (callLog != null) {
+                    callLog.recordFailure(model, "image", operation,
+                            candidate.id(), candidate.channelName(), null,
+                            exception.getClass().getSimpleName(), exception.getMessage(),
+                            System.currentTimeMillis() - start, null);
+                }
+                // Continue to next channel
+            }
+        }
+        throw lastError != null ? lastError : new IllegalStateException("all image channels exhausted");
+    }
+
+    private List<ProviderResolver.ResolvedProvider> resolveCandidates(String model, String operation) {
+        if (providerResolver == null || model == null || model.isBlank()) return List.of();
+        return providerResolver.resolveAllFor(model, "image", operation, "image");
+    }
+
+    // ── ImageGenerationPort implementation ──────────────────────────────
+
     @Override
     public boolean isConfigured() {
-        return resolveGenerate(null) != null;
+        return !resolveCandidates(null, "generate").isEmpty() || resolveGenerate(null) != null;
     }
 
     @Override
     public boolean isEditConfigured() {
-        return resolveEdit(null) != null;
+        return !resolveCandidates(null, "generate").isEmpty() || resolveEdit(null) != null;
     }
 
     @Override
     public List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int n)
             throws Exception {
-        Credentials credentials = resolveGenerate(model);
-        if (credentials == null) {
-            throw new IllegalStateException("image generation provider is not configured");
-        }
-        ImageGeneration request = ImageGeneration.builder()
-                .model(model)
-                .prompt(prompt)
-                .n(Math.max(1, n))
-                .size(blankToNull(size))
-                .responseFormat("url")
-                .build();
-        ImageGenerationResponse response =
-                imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
-        List<StorageService.StoredFile> results = new ArrayList<>();
-        for (String url : extractImageUrls(response, credentials.baseUrl())) {
-            results.add(persistImage(projectId, url));
-        }
-        return results;
+        return withFailover(model, "generate", credentials -> {
+            ImageGeneration request = ImageGeneration.builder()
+                    .model(model)
+                    .prompt(prompt)
+                    .n(Math.max(1, n))
+                    .size(blankToNull(size))
+                    .responseFormat("url")
+                    .build();
+            ImageGenerationResponse response =
+                    imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
+            List<StorageService.StoredFile> results = new ArrayList<>();
+            for (String url : extractImageUrls(response, credentials.baseUrl())) {
+                results.add(persistImage(projectId, url));
+            }
+            return results;
+        });
     }
 
     @Override
     public StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
             throws Exception {
-        Credentials credentials = resolveEdit(model);
-        if (credentials == null) {
-            throw new IllegalStateException("image edit provider is not configured");
-        }
-        ImageGeneration request = ImageGeneration.builder()
-                .model(model)
-                .prompt(prompt)
-                .n(1)
-                .size(blankToNull(size))
-                .responseFormat("url")
-                .extraBody("image", sourceImage)
-                .build();
-        ImageGenerationResponse response =
-                imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
-        List<String> urls = extractImageUrls(response, credentials.baseUrl());
-        return persistImage(projectId, urls.get(0));
+        return withFailover(model, "generate", credentials -> {
+            ImageGeneration request = ImageGeneration.builder()
+                    .model(model)
+                    .prompt(prompt)
+                    .n(1)
+                    .size(blankToNull(size))
+                    .responseFormat("url")
+                    .extraBody("image", sourceImage)
+                    .build();
+            ImageGenerationResponse response =
+                    imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
+            List<String> urls = extractImageUrls(response, credentials.baseUrl());
+            return persistImage(projectId, urls.get(0));
+        });
     }
 
-    /**
-     * Normalize provider results to absolute, reachable URLs (or data URIs).
-     *
-     * <p>The Grok gateway returns media links whose host is its own loopback address
-     * ({@code http://127.0.0.1:8000/v1/media/images/...}), which is unreachable from this
-     * process. Such links are rewritten onto the provider base URL, which serves the same
-     * path (verified 2026-08-19).
-     */
+    // ── URL normalization & persistence (unchanged) ─────────────────────
+
     private List<String> extractImageUrls(ImageGenerationResponse response, String providerBaseUrl) {
         List<ImageData> data = response == null ? null : response.getData();
         if (data == null || data.isEmpty()) {
@@ -178,13 +230,6 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         }
     }
 
-    /**
-     * Persist a provider-returned image URL or data URI under the owning project.
-     *
-     * <p>Storage failures propagate: a result we cannot store cannot be registered as an
-     * asset, and returning the volatile provider URL would only defer the breakage to the
-     * moment the gateway link expires.
-     */
     private StorageService.StoredFile persistImage(String projectId, String url) throws Exception {
         String owner = projectId == null || projectId.isBlank() ? "generated" : projectId;
         if (url.startsWith("data:")) {
@@ -205,6 +250,8 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         return storageService.storeFromUrl(owner, "image", url);
     }
 
+    // ── Legacy resolution (fallback when no routes exist) ──────────────
+
     private Credentials resolveGenerate(String model) {
         return resolveRouted(model, "generate", LEGACY_GENERATE_INSTANCE, baseUrl, apiKey);
     }
@@ -213,10 +260,6 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         return resolveRouted(model, "generate", LEGACY_EDIT_INSTANCE, chatfireBaseUrl, chatfireApiKey);
     }
 
-    /**
-     * Route-first resolution: {@code ai_model_route} wins, then the legacy instance row,
-     * then env bootstrap — and only when admin has no row for that instance at all.
-     */
     private Credentials resolveRouted(String model, String operation, String legacyInstanceId,
                                       String envBaseUrl, String envApiKey) {
         if (providerResolver != null && model != null && !model.isBlank()) {
@@ -246,6 +289,9 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         return value == null || value.isBlank() ? null : value;
     }
 
-    private record Credentials(String baseUrl, String apiKey) {
+    private record Credentials(String baseUrl, String apiKey, String channelName) {
+        private Credentials(String baseUrl, String apiKey) {
+            this(baseUrl, apiKey, null);
+        }
     }
 }

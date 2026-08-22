@@ -14,6 +14,13 @@ public interface ProviderResolver {
         return resolved == null ? Lookup.missing() : Lookup.ok(resolved);
     }
 
+    /** All candidate providers for a model, ordered by priority then weight. For failover. */
+    default java.util.List<ResolvedProvider> resolveAllFor(
+            String modelId, String modality, String operation, String credentialPurpose) {
+        ResolvedProvider single = resolveFor(modelId, modality, operation, credentialPurpose);
+        return single == null ? java.util.List.of() : java.util.List.of(single);
+    }
+
     default ResolvedProvider resolveFor(String modelId, String modality, String operation) {
         return resolveFor(modelId, modality, operation, modality);
     }
