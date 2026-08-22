@@ -6,6 +6,7 @@ import { api } from "@/lib/auth/auth-client";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export interface ImagePanelProps {
   node: WorkflowNode;
@@ -240,19 +241,12 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
       <div className="flex gap-2">
         <div className="flex flex-1 flex-col gap-1.5">
           <label className="text-[11px] font-semibold text-ink-muted">模型</label>
-          <select
-            className={`${inputClass} px-2.5 py-1.5`}
-            value={model}
-            onChange={(e) => setModel(e.target.value)}
-            disabled={!models.length}
-          >
-            {!models.length ? <option value="">暂无可用图片模型</option> : null}
-            {models.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.displayName || item.id}
-              </option>
-            ))}
-          </select>
+          <Select value={model} onValueChange={(next) => { if (next) setModel(next); }} disabled={!models.length}>
+            <SelectTrigger className="w-full"><SelectValue placeholder="暂无可用图片模型" /></SelectTrigger>
+            <SelectContent>
+              {models.map((item) => <SelectItem key={item.id} value={item.id}>{item.displayName || item.id}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex flex-1 flex-col gap-1.5">
           <label className="text-[11px] font-semibold text-ink-muted">

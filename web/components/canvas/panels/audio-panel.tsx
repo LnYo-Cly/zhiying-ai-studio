@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export interface AudioPanelProps {
   node: WorkflowNode;
@@ -89,17 +90,12 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
       <div className="flex gap-2">
         <div className="flex flex-1 flex-col gap-1.5">
           <label className="text-[11px] font-semibold text-ink-muted">音色</label>
-          <select
-            className={`${inputClass} px-2.5 py-1.5`}
-            value={voice}
-            onChange={(e) => setVoice(e.target.value)}
-          >
-            {VOICES.map((v) => (
-              <option key={v} value={v}>
-                {v}
-              </option>
-            ))}
-          </select>
+          <Select value={voice} onValueChange={(next) => { if (next) setVoice(next); }}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {VOICES.map((v) => <SelectItem key={v} value={v}>{v}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex flex-1 flex-col gap-1.5">
           <label className="text-[11px] font-semibold text-ink-muted">
