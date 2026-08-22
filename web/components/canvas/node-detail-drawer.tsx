@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useCallback, useState, useRef } from "react";
 import { X } from "lucide-react";
 import type {
   WorkflowDocument,
@@ -20,6 +20,7 @@ import { RoutePanel } from "@/components/canvas/panels/route-panel";
 import { NodePlaceholderPanel } from "@/components/canvas/panels/node-placeholder-panel";
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
 
 /** Expanded node details, opened only from an explicit detail action. */
 export interface NodeDetailDrawerProps {
@@ -48,13 +49,10 @@ const NODE_KIND_LABELS: Record<string, string> = {
 
 export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
   const [height, setHeight] = useState(360);
-  const [closing, setClosing] = useState(false);
   const dragRef = useRef<{ startY: number; startH: number } | null>(null);
 
-  const handleClose = useCallback(() => {
-    setClosing(true);
-    setTimeout(() => onClose(), 250);
-  }, [onClose]);
+  // Sheet 自带退场动画；不再需要 closing state + setTimeout 猜时长。
+  const handleClose = useCallback(() => onClose(), [onClose]);
 
   // --- resize by dragging the top edge ---
   const onResizeStart = useCallback((e: React.PointerEvent) => {
@@ -73,13 +71,6 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   }, [height]);
-
-  // --- Esc to close ---
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") handleClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [handleClose]);
 
   // --- compute upstream nodes for REF bar ---
   const upstream = workflow.edges
@@ -101,15 +92,13 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
     }));
 
   return (
-    <>
-    <style>{`
-      @keyframes drawer-slide-up { from { transform: translateY(100%); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }
-      @keyframes drawer-slide-down { from { transform: translateY(0); opacity: 1; } to { transform: translateY(100%); opacity: 0.6; } }
-    `}</style>
-    <div
-      className="absolute inset-x-0 bottom-0 z-40 flex flex-col rounded-t-xl border-t border-line-soft bg-surface-popover shadow-pop max-md:inset-0 max-md:rounded-none"
-      style={{ height, animation: closing ? "drawer-slide-down 0.25s ease-in forwards" : "drawer-slide-up 0.25s ease-out" }}
-    >
+    <Sheet open onOpenChange={(next) => { if (!next) handleClose(); }} data-node-detail-drawer>
+      <SheetContent
+        side="bottom"
+        showCloseButton={false}
+        className="flex flex-col gap-0 rounded-t-xl border-t border-line-soft bg-surface-popover p-0 shadow-pop"
+        style={{ height, maxHeight: "70vh" }}
+      >
       {/* resize handle */}
       <div
         className="flex h-1.5 cursor-row-resize items-center justify-center bg-transparent hover:bg-surface-hover"
@@ -160,8 +149,8 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
       <div className="min-h-0 flex-1 overflow-y-auto">
         {renderPanel(node, workflow, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk)}
       </div>
-    </div>
-    </>
+      </SheetContent>
+    </Sheet>
   );
 }
 

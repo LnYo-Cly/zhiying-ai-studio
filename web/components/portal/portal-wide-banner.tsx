@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {  } from "lucide-react";
 import type { PortalAction } from "./portal-api";
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from "@/components/ui/carousel";
+import useEmblaCarousel from "embla-carousel-react";
 
 export type PortalWideBannerItem = {
   title: string;
@@ -20,52 +22,45 @@ const AUTOPLAY_MS = 5000;
  *  一次显示一张 8:1 宽图，每 5 秒切换，鼠标悬停暂停，左右箭头 + 小圆点。 */
 export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerItem[]; onAction: (action: PortalAction) => void }) {
   const count = items.length;
-  const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
 
-  const go = useCallback((next: number) => setIndex(((next % count) + count) % count), [count]);
+  // 自动播放：embla-autoplay 插件未装，走 setApi + scrollTo（暂停用 ref 标志）。
+  const [api, setApi] = useState<ReturnType<typeof useEmblaCarousel>[1] | undefined>(undefined);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
 
   useEffect(() => {
-    if (paused || count <= 1) return;
-    const timer = window.setInterval(() => setIndex((current) => (current + 1) % count), AUTOPLAY_MS);
+    if (!api || paused || count <= 1) return;
+    const timer = window.setInterval(() => { api.scrollNext(); }, AUTOPLAY_MS);
     return () => window.clearInterval(timer);
-  }, [paused, count]);
+  }, [api, paused, count]);
 
   if (count === 0) return null;
 
   return (
-    <div
+    <Carousel
       className="relative overflow-hidden rounded-[16px]"
+      opts={{ loop: true }}
+      setApi={setApi as never}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
-      onFocus={() => setPaused(true)}
-      onBlur={() => setPaused(false)}
-      role="region"
       aria-label="长条 banner 轮播"
     >
-      {/* 横向滑动轨道：所有幻灯片排成一行，整条平移 */}
-      <div className="flex w-full transition-transform duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] will-change-transform motion-reduce:transition-none" style={{ transform: `translateX(-${index * 100}%)` }}>
+      <CarouselContent className="ml-0">
         {items.map((item, i) => (
-          <WideBannerSlide key={i} item={item} active={i === index} onAction={onAction} />
+          <CarouselItem key={i} className="pl-0">
+            <WideBannerSlide item={item} active onAction={onAction} />
+          </CarouselItem>
         ))}
-      </div>
+      </CarouselContent>
 
       {count > 1 ? (
         <>
-          <button type="button" onClick={() => go(index - 1)} className="absolute left-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-ink-soft backdrop-blur-sm transition hover:bg-black/55" aria-label="上一张">
-            <ChevronLeft className="size-4" />
-          </button>
-          <button type="button" onClick={() => go(index + 1)} className="absolute right-2 top-1/2 z-[2] grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/35 text-ink-soft backdrop-blur-sm transition hover:bg-black/55" aria-label="下一张">
-            <ChevronRight className="size-4" />
-          </button>
-          <div className="absolute bottom-2.5 left-1/2 z-[2] flex -translate-x-1/2 items-center gap-1.5">
-            {items.map((_, i) => (
-              <button key={i} type="button" onClick={() => go(i)} aria-label={`第 ${i + 1} 张`} className="grid h-6 w-6 place-items-center rounded-full"><span className={`block h-1.5 rounded-full transition-all ${i === index ? "w-5 bg-white/85" : "w-1.5 bg-white/55 hover:bg-surface-hover"}`} /></button>
-            ))}
-          </div>
+          <CarouselPrevious className="left-2 top-1/2 size-8 -translate-y-1/2 rounded-full bg-black/35 text-ink-soft backdrop-blur-sm hover:bg-black/55" />
+          <CarouselNext className="right-2 top-1/2 size-8 -translate-y-1/2 rounded-full bg-black/35 text-ink-soft backdrop-blur-sm hover:bg-black/55" />
         </>
       ) : null}
-    </div>
+    </Carousel>
   );
 }
 

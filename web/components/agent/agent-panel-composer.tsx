@@ -16,6 +16,7 @@ import { ComposerChip } from "@/components/canvas/composer-shell";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import type { AgentMentionItem } from "./agent-panel-types";
 import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 
 export type AgentComposerProps = {
   draft: string;
@@ -101,25 +102,28 @@ export function AgentPanelComposer({
               onTextareaKeyDown(event);
             }}
           />
-          {mentionSuggestions.length > 0 ? (
-            <div id="mention-listbox" role="listbox" aria-label="引用建议" className="absolute bottom-full left-2 z-20 mb-1 w-56 overflow-hidden rounded-lg border border-line bg-surface-popover shadow-pop">
-              {mentionSuggestions.map((item, index) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="option"
-                  aria-selected={index === mentionIndex}
-                  id={`mention-option-${index}`}
-                  className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-surface-card text-ink" : "text-ink-soft hover:bg-surface-card"}`}
-                  onMouseEnter={() => onMentionIndexChange?.(index)}
-                  onClick={() => onMention(item)}
-                >
-                  <span className="truncate">@{item.label}</span>
-                  <span className="shrink-0 text-[10px] text-ink-floor">{item.kind}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
+          {/* Popover：portal+outside-click+Escape 自带（此前手搓 listbox 无 outside-click/方向键翻转） */}
+          <Popover open={mentionSuggestions.length > 0}>
+            <PopoverContent side="top" align="start" className="w-56 p-1">
+              <div id="mention-listbox" role="listbox" aria-label="引用建议">
+                {mentionSuggestions.map((item, index) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="option"
+                    aria-selected={index === mentionIndex}
+                    id={`mention-option-${index}`}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === mentionIndex ? "bg-surface-card text-ink" : "text-ink-soft hover:bg-surface-card"}`}
+                    onMouseEnter={() => onMentionIndexChange?.(index)}
+                    onClick={() => onMention(item)}
+                  >
+                    <span className="truncate">@{item.label}</span>
+                    <span className="shrink-0 text-[10px] text-ink-floor">{item.kind}</span>
+                  </button>
+                ))}
+              </div>
+            </PopoverContent>
+          </Popover>
         </PromptInputBody>
         <PromptInputFooter className="px-2 pb-1.5 pt-1">
           {showContext ? (
