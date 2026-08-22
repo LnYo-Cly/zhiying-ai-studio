@@ -10,6 +10,7 @@ import { validateAuthForm } from "@/lib/auth/auth-form-validation";
 import type { PublishWorkRequest, PublishWorkResponse, ShowcaseWorkType, RecentProject } from "./portal-api";
 import { createClientRequestId } from "./portal-api";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 // 暗色发布弹窗里的原生 select/textarea 共用样式（无 shadcn 对应原语），与 Input 暗色外观对齐。
 const formControl = "w-full rounded-lg border border-line bg-surface-input px-3 py-2 text-sm text-ink outline-none transition focus:border-line-strong";
@@ -86,7 +87,7 @@ export function LoginGateDialog({ open, onClose, onAuthenticated }: { open: bool
             <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-ink/40">账户</p><h2 className="mt-2 text-xl font-semibold">登录或注册以继续</h2></div>
             <button type="button" aria-label="关闭登录层" onClick={onClose} className="grid size-9 place-items-center rounded-xl text-ink-floor transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong"><X className="size-4" /></button>
           </div>
-          <div className="mt-6 grid grid-cols-2 rounded-xl bg-surface-hover/40 p-1"><button type="button" aria-pressed={mode === "login"} onClick={() => { setMode("login"); setMessage(""); }} className={`h-9 rounded-lg text-sm transition-colors ${mode === "login" ? "bg-primary text-primary-foreground" : "text-ink/55 hover:text-ink"}`}>登录</button><button type="button" aria-pressed={mode === "register"} onClick={() => { setMode("register"); setMessage(""); }} className={`h-9 rounded-lg text-sm transition-colors ${mode === "register" ? "bg-primary text-primary-foreground" : "text-ink/55 hover:text-ink"}`}>注册</button></div>
+          <Tabs value={mode} onValueChange={(next) => { setMode(next as typeof mode); setMessage(""); }} className="mt-6"><TabsList className="grid h-auto grid-cols-2 rounded-xl bg-surface-hover/40 p-1"><TabsTrigger value="login" className="h-9 rounded-lg text-sm data-active:bg-primary data-active:text-primary-foreground text-ink/55 hover:text-ink">登录</TabsTrigger><TabsTrigger value="register" className="h-9 rounded-lg text-sm data-active:bg-primary data-active:text-primary-foreground text-ink/55 hover:text-ink">注册</TabsTrigger></TabsList></Tabs>
           <form className="mt-5 space-y-3" onSubmit={submit}>
             <label className="block"><span className="mb-1.5 block text-xs font-semibold text-ink-muted">邮箱</span><InputGroup className="h-11 rounded-xl border-line-soft bg-surface-hover/40 px-3 focus-within:border-line-strong">
                   <InputGroupAddon align="inline-start" className="pointer-events-none"><Mail className="size-4 text-ink/35" /></InputGroupAddon>

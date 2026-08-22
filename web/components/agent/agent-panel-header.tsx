@@ -8,6 +8,7 @@ import { Archive, Check, History, RotateCcw, Sparkles, SquarePen, X } from "luci
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import type { AgentSessionItem } from "./agent-panel-types";
+import { TitleTip } from "@/components/ui/title-tip";
 
 export function AgentPanelHeader({
   title,
@@ -82,7 +83,7 @@ export function AgentPanelHeader({
       <div className="flex shrink-0 items-center gap-0.5">
         {activeSessions.length > 0 && onSelectSession ? (
           <DropdownMenu>
-            <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" aria-label="历史对话" title="历史对话" />}>
+            <DropdownMenuTrigger render={<TitleTip label="历史对话"><Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" aria-label="历史对话" /></TitleTip>}>
               <History className="size-4" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="max-h-80 w-72 overflow-y-auto p-1">
@@ -123,10 +124,10 @@ export function AgentPanelHeader({
           </DropdownMenu>
         ) : null}
         {onNewSession ? (
-          <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" onClick={onNewSession} aria-label="新建对话" title="新建对话"><SquarePen /></Button>
+          <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" onClick={onNewSession} aria-label="新建对话"><SquarePen /></Button>
         ) : null}
-        <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink disabled:opacity-40 sm:size-7" onClick={onUndo} disabled={!canUndo} aria-label="撤销" title="撤销"><RotateCcw /></Button>
-        {onClose ? <Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" onClick={onClose} aria-label="关闭 Agent 面板" title="关闭 Agent 面板"><X /></Button> : null}
+        <TitleTip label="撤销"><Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink disabled:opacity-40 sm:size-7" onClick={onUndo} disabled={!canUndo} aria-label="撤销"><RotateCcw /></Button></TitleTip>
+        {onClose ? <TitleTip label="关闭 Agent 面板"><Button type="button" variant="ghost" size="icon-sm" className="size-11 text-ink-muted hover:text-ink sm:size-7" onClick={onClose} aria-label="关闭 Agent 面板"><X /></Button></TitleTip> : null}
       </div>
     </div>
   );
