@@ -1,11 +1,10 @@
 "use client";
 
-import { Heart, LoaderCircle, Search, X } from "lucide-react";
+import { Heart, LoaderCircle, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
+import { Dialog, DialogContent } from "@/components/ui/dialog";
 import {
   favoriteCreativeCatalogItem,
-  kindLabel,
   listCreativeCatalog,
   listRecentCreativeCatalog,
   unfavoriteCreativeCatalogItem,
@@ -75,24 +74,6 @@ export function CreativeCatalogModal({
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      document.body.style.overflow = prev;
-    };
-  }, [onClose, open]);
-
-  useEffect(() => {
     if (open) { setTab("square"); setQ(""); setTag(null); }
   }, [kind, open]);
 
@@ -118,20 +99,10 @@ export function CreativeCatalogModal({
   const searchPh = kind === "camera_move" ? "搜索运镜名称" : kind === "effect" ? "搜索特效名称" : "搜索名称/作者";
 
   const ui = (
-    <div
-      className="fixed inset-0 z-[800] flex items-center justify-center bg-black/70 p-4 sm:p-6"
-      role="presentation"
-      data-creative-catalog-modal
-      onClick={onClose}
-      onPointerDown={(event) => event.stopPropagation()}
-      onWheel={(event) => event.stopPropagation()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${kindLabel(kind)}广场`}
-        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-pop"
-        onClick={(event) => event.stopPropagation()}
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-creative-catalog-modal>
+      <DialogContent
+        showCloseButton
+        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -155,9 +126,6 @@ export function CreativeCatalogModal({
               className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252] focus:border-line-strong"
             />
           </label>
-          <button type="button" className="grid size-9 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={onClose} aria-label="关闭">
-            <X className="size-4" />
-          </button>
         </header>
 
         <div className="border-b border-[#303030] px-3 py-2 sm:hidden">
@@ -216,9 +184,9 @@ export function CreativeCatalogModal({
             })}
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 
-  return createPortal(ui, document.body);
+  return ui;
 }

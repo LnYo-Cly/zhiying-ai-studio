@@ -82,10 +82,10 @@ test("text composer expands into its own overlay and closes with Escape", () => 
   });
 
   act(() => container?.querySelector<HTMLButtonElement>('[aria-label="展开编辑"]')?.click());
-  expect(document.querySelector('[data-composer-expanded]')).not.toBeNull();
+  expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull();
 
   act(() => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  expect(document.querySelector('[data-composer-expanded]')).toBeNull();
+  expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
 });
 
 test("image composer seeds its prompt from the node content on first render", () => {
