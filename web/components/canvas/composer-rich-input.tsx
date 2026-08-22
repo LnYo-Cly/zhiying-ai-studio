@@ -1,0 +1,221 @@
+"use client";
+
+import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import Document from "@tiptap/extension-document";
+import Paragraph from "@tiptap/extension-paragraph";
+import Text from "@tiptap/extension-text";
+import Placeholder from "@tiptap/extension-placeholder";
+import { Mention } from "@tiptap/extension-mention";
+import { X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import { mentionChipClass, type ComposerMentionItem } from "./composer-mention-extension";
+import { ComposerSuggestionList, type SuggestionListRef, type SuggestionItem } from "./composer-suggestion-list";
+import { createRoot } from "react-dom/client";
+import { ComposerInputArea } from "./composer-shell";
+
+export type { ComposerMentionItem };
+
+/**
+ * 真 A+B Composer 输入（TipTap 富文本）：
+ * - A：@token 内嵌 prompt（模型可见，作为整体选中/删除）
+ * - B：上方 chip 卡片同步管理（X 一键移除/类型色）
+ * 单一事实源 = TipTap 文档的 Mention 节点；chip 栏是派生视图。
+ */
+
+type MentionAttrs = { id: string; label: string; kind: string; nodeId?: string; assetId?: string };
+
+/** TipTap suggestion React 渲染器（手动 root，不依赖 ReactRenderer 包）。 */
+function createSuggestionList(items: SuggestionItem[], command: (item: SuggestionItem) => void) {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const ref = { current: null as SuggestionListRef | null };
+  root.render(<ComposerSuggestionList ref={{ get current() { return ref.current; }, set current(v: SuggestionListRef | null) { ref.current = v; } } as never} items={items} command={command} />);
+  return { ref, destroy: () => { root.unmount(); container.remove(); } };
+}
+
+export function ComposerRichInput({
+  initialPrompt = "",
+  placeholder,
+  mentionItems,
+  onPromptChange,
+  onSubmit,
+  onPickMention,
+  expanded = false,
+  autoFocus = false,
+  ariaLabel = "Composer 提示词",
+}: {
+  initialPrompt?: string;
+  placeholder: string;
+  mentionItems: ComposerMentionItem[];
+  onPromptChange: (text: string) => void;
+  onSubmit: () => void;
+  onPickMention?: (item: ComposerMentionItem) => void;
+  expanded?: boolean;
+  autoFocus?: boolean;
+  ariaLabel?: string;
+}) {
+  const editorRef = useRef<Editor | null>(null);
+  const [chips, setChips] = useState<(MentionAttrs & { pos: number })[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+
+  const editor = useEditor({
+    extensions: [
+      Document,
+      Paragraph,
+      Text,
+      Placeholder.configure({ placeholder, showOnlyWhenEditable: true }),
+      Mention.configure({
+        HTMLAttributes: { class: "composer-mention" },
+        renderText: ({ node }) => `@${node.attrs.label ?? node.attrs.id}`,
+        suggestion: {
+          char: "@",
+          items: ({ query }: { query: string }) => {
+            const q = query.toLowerCase();
+            return mentionItems
+              .filter((item) => item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q))
+              .slice(0, 8) as unknown as SuggestionItem[];
+          },
+          command: ({ editor: ed, range, props }: { editor: any; range: any; props: any }) => {
+            ed.chain().focus().deleteRange(range as never).insertContent({ type: "mention", attrs: props }).run();
+            onPickMention?.(props as ComposerMentionItem);
+          },
+          render: () => {
+            let component: { ref: { current: SuggestionListRef | null }; destroy: () => void } | null = null;
+            return {
+              onStart: (props: { items: SuggestionItem[]; command: (item: SuggestionItem) => void }) => {
+                component = createSuggestionList(props.items, props.command);
+                setSuggestOpen(true);
+              },
+              onUpdate: (props: { items: SuggestionItem[]; command: (item: SuggestionItem) => void }) => {
+                if (component) component.destroy();
+                component = createSuggestionList(props.items, props.command);
+              },
+              onKeyDown: (props: { event: KeyboardEvent }) => {
+                if (props.event.key === "Escape") { setSuggestOpen(false); return true; }
+                return component?.ref.current?.onKeyDown(props) ?? false;
+              },
+              onExit: () => {
+                component?.destroy();
+                component = null;
+                setSuggestOpen(false);
+              },
+            };
+          },
+        },
+      }),
+    ],
+    content: initialPrompt ? `<p>${initialPrompt.replace(/</g, "&lt;")}</p>` : "<p></p>",
+    editorProps: {
+      attributes: {
+        "aria-label": ariaLabel,
+        class: "composer-rich-editor outline-none",
+      },
+      handleKeyDown: (_view, event) => {
+        if ((event as unknown as { isComposing: boolean }).isComposing) return false;
+        if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
+          event.preventDefault();
+          onSubmit();
+          return true;
+        }
+        return false;
+      },
+    },
+    onUpdate: ({ editor: ed }) => {
+      onPromptChange(ed.getText());
+      syncChips(ed);
+    },
+    onCreate: ({ editor: ed }) => {
+      editorRef.current = ed;
+      syncChips(ed);
+    },
+  });
+
+  const syncChips = useCallback((ed: Editor) => {
+    const found: (MentionAttrs & { pos: number })[] = [];
+    ed.state.doc.descendants((node, pos) => {
+      if (node.type.name === "mention") {
+        found.push({ ...node.attrs as MentionAttrs, pos });
+      }
+    });
+    setChips(found);
+  }, []);
+
+  useEffect(() => {
+    if (autoFocus && editor) {
+      editor.commands.focus("end");
+    }
+  }, [autoFocus, editor]);
+
+  const removeChip = useCallback((pos: number) => {
+    const ed = editorRef.current;
+    if (!ed) return;
+    const node = ed.state.doc.nodeAt(pos);
+    if (!node) return;
+    ed.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
+  }, []);
+
+  if (!editor) return null;
+
+  return (
+    <ComposerInputArea
+      placeholder={placeholder}
+      showPlaceholder={editor.isEmpty && chips.length === 0}
+      className={expanded ? "min-h-0 flex-1" : "min-h-[80px]"}
+    >
+      {/* B：chip 栏（派生视图，X 删 = 删 doc 里的 Mention 节点） */}
+      {chips.length > 0 ? (
+        <div className="mb-1.5 flex flex-wrap gap-1" data-composer-chips>
+          {chips.map((chip) => (
+            <span
+              key={`${chip.pos}_${chip.id}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${mentionChipClass(chip.kind)}`}
+            >
+              {chip.label}
+              <button
+                type="button"
+                className="grid size-4 place-items-center opacity-60 hover:opacity-100"
+                onClick={() => removeChip(chip.pos)}
+                aria-label={`移除 ${chip.label}`}
+              >
+                <X className="size-3" aria-hidden="true" />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      {/* A：TipTap 编辑器（@token 内嵌，整体选中/删除） */}
+      <div
+        className="min-h-0 flex-1 overflow-y-auto text-[14px] leading-[25.2px] text-ink"
+        data-composer-rich-editor data-suggest-open={suggestOpen}
+        style={{ maxHeight: expanded ? undefined : "min(45vh, 15rem)" }}
+      >
+        <EditorContent editor={editor} />
+      </div>
+
+      <style>{`
+        .composer-rich-editor .tiptap { outline: none; min-height: 60px; }
+        .composer-rich-editor .tiptap p { margin: 0; }
+        .composer-rich-editor .tiptap p.is-editor-empty:first-child::before {
+          content: attr(data-placeholder);
+          color: var(--ik-muted);
+          float: left;
+          height: 0;
+          pointer-events: none;
+        }
+        /* A：内嵌 @token 样式（整体块，不可折断） */
+        .composer-mention {
+          display: inline-flex;
+          align-items: center;
+          border-radius: 4px;
+          padding: 0 4px;
+          font-weight: 600;
+          white-space: nowrap;
+          border: 1px solid;
+        }
+      `}</style>
+    </ComposerInputArea>
+  );
+}
