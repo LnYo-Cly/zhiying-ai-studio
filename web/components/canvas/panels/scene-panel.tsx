@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type {
   WorkflowNode,
   NodeContent,
@@ -113,39 +114,22 @@ export function ScenePanel({ node, onContentChange }: ScenePanelProps) {
       <div className="grid grid-cols-2 gap-2">
         <div className="flex flex-col gap-1">
           <label className="text-[11px] font-semibold text-ink-muted">光照</label>
-          <select
-            className={`${inputClass} px-2.5 py-1.5`}
-            value={profile.lighting}
-            onChange={(e) =>
-              updateField("lighting", e.target.value as SceneProfile["lighting"])
-            }
-          >
-            {LIGHTING_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
+          <Select value={profile.lighting} onValueChange={(next) => { if (next) updateField("lighting", next as SceneProfile["lighting"]); }}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {LIGHTING_OPTIONS.map((opt) => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
 
         <div className="flex flex-col gap-1">
           <label className="text-[11px] font-semibold text-ink-muted">时段</label>
-          <select
-            className={`${inputClass} px-2.5 py-1.5`}
-            value={profile.timeOfDay}
-            onChange={(e) =>
-              updateField(
-                "timeOfDay",
-                e.target.value as SceneProfile["timeOfDay"],
-              )
-            }
-          >
-            {TIME_OF_DAY_OPTIONS.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
-              </option>
-            ))}
-          </select>
+          <Select value={profile.timeOfDay} onValueChange={(next) => { if (next) updateField("timeOfDay", next as SceneProfile["timeOfDay"]); }}>
+            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {TIME_OF_DAY_OPTIONS.map((opt) => <SelectItem key={opt} value={opt}>{opt}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 

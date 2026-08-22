@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react";
 import type { WorkflowNode, NodeContent, ScriptShot } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 export interface ScriptPanelProps {
   node: WorkflowNode;
@@ -167,31 +168,21 @@ export function ScriptPanel({ node, onContentChange, mentionItems, upstreamConte
               <div className="grid grid-cols-3 gap-2">
                 <div className="flex flex-col gap-1">
                   <label className={labelCls}>景别</label>
-                  <select
-                    value={shot.shotType}
-                    onChange={(e) => updateShot(i, { shotType: e.target.value })}
-                    className={fieldCls}
-                  >
-                    {SHOT_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={shot.shotType} onValueChange={(next) => { if (next) updateShot(i, { shotType: next }); }}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {SHOT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className={labelCls}>运镜</label>
-                  <select
-                    value={shot.cameraMove}
-                    onChange={(e) => updateShot(i, { cameraMove: e.target.value })}
-                    className={fieldCls}
-                  >
-                    {CAMERA_MOVES.map((m) => (
-                      <option key={m} value={m}>
-                        {m}
-                      </option>
-                    ))}
-                  </select>
+                  <Select value={shot.cameraMove} onValueChange={(next) => { if (next) updateShot(i, { cameraMove: next }); }}>
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      {CAMERA_MOVES.map((m) => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className={labelCls}>时长(秒)</label>
