@@ -164,7 +164,8 @@ export function CanvasToolbar({
       ) : null}
 
       {zoomMenuOpen ? (
-        <div className="absolute bottom-[120px] left-4 z-30 w-[180px] rounded-[12px] border border-line-strong bg-surface-toolbar p-1 text-ink-soft shadow-pop md:bottom-[60px]">
+        <div className="fixed inset-0 z-40" onClick={onToggleZoomMenu} data-zoom-menu-backdrop>
+        <div className="absolute bottom-[120px] left-4 z-30 w-[180px] rounded-[12px] border border-line-strong bg-surface-toolbar p-1 text-ink-soft shadow-pop md:bottom-[60px]" onClick={(e) => e.stopPropagation()} data-zoom-menu-panel>
           <label className="flex h-9 items-center gap-2 rounded-lg px-2 text-[12px] text-ink-muted"><span className="shrink-0">缩放比例</span><input type="text" inputMode="numeric" value={zoomInputValue} onChange={(event) => onZoomInputChange(event.target.value)} onBlur={onCommitZoomInput} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onCommitZoomInput(); onToggleZoomMenu(); } if (event.key === "Escape") onToggleZoomMenu(); }} className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface-app px-2 py-1 text-right text-[12px] text-ink-bright outline-none focus:border-line-strong" aria-label="缩放比例" /></label>
           <div className="my-1 h-px bg-surface-hover" />
           <button type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-surface-hover" onClick={() => { onZoomIn(); onToggleZoomMenu(); }}><span>放大</span><ZoomIn className="size-3.5 text-ink-muted" /></button>
@@ -172,6 +173,7 @@ export function CanvasToolbar({
           <button type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-surface-hover" onClick={() => { onFit(); onToggleZoomMenu(); }}><span>适合屏幕</span><Maximize2 className="size-3.5 text-ink-muted" /></button>
           <div className="my-1 h-px bg-surface-hover" />
           {CANVAS_ZOOM_PRESETS.map((preset) => <button key={preset} type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-surface-hover" onClick={() => { onSetZoomPreset(preset); onToggleZoomMenu(); }}><span>{Math.round(preset * 100)}%</span>{Math.abs(zoom - preset) < 0.001 ? <Check className="size-3.5 text-ink-bright" /> : null}</button>)}
+        </div>
         </div>
       ) : null}
 
