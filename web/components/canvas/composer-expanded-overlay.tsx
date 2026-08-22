@@ -1,8 +1,7 @@
 "use client";
 
-import { Minimize2 } from "lucide-react";
 import { type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 type ExpandedResizeEdge = "top" | "right" | "bottom" | "left" | "top-right" | "bottom-right" | "bottom-left" | "top-left";
 
@@ -45,30 +44,23 @@ export function ComposerExpandedOverlay({
   onClose: () => void;
   onResizeStart: (edge: ExpandedResizeEdge, event: ReactPointerEvent<HTMLButtonElement>) => void;
 }) {
-  return createPortal(
+  return (
     <>
-      <div className="fixed inset-0 z-[800] bg-black/60" role="presentation" onClick={onClose} data-composer-expanded-backdrop />
-      <div
-        className="fixed left-1/2 top-1/2 z-[801] flex max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-pop"
-        style={{ width, height }}
-        role="dialog"
-        aria-modal="true"
-        aria-label={`${title} 展开编辑`}
-        data-composer-expanded
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } }}
-        tabIndex={-1}
-      >
-        <ExpandedResizeHandles onStart={onResizeStart} />
-        <button type="button" className="bg-surface-toolbar absolute right-2 top-2 z-10 grid size-7 place-items-center rounded-lg text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]" onClick={onClose} aria-label="收起编辑">
-          <Minimize2 className="size-3.5" />
-        </button>
-        <div className="min-h-0 flex-1 px-3 py-3">{promptField}</div>
-        <div className="shrink-0 px-2 pb-2">{bottomBar}</div>
-      </div>
+      {/* ui Dialog：portal/遮罩/Escape/焦点陷阱自带；自绘 resize 手柄保留（自定义交互） */}
+      <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-composer-expanded>
+        <DialogContent
+          showCloseButton
+          className="flex max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
+          style={{ width, height }}
+        >
+          <DialogTitle className="sr-only">{`${title} 展开编辑`}</DialogTitle>
+          <ExpandedResizeHandles onStart={onResizeStart} />
+          <div className="min-h-0 flex-1 px-3 py-3">{promptField}</div>
+          <div className="shrink-0 px-2 pb-2">{bottomBar}</div>
+        </DialogContent>
+      </Dialog>
       {extra}
-    </>,
-    document.body,
+    </>
   );
 }
 

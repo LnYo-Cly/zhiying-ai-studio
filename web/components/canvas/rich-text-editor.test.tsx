@@ -190,16 +190,12 @@ test("RichTextEditorDialog portals a single fixed overlay to document.body", () 
       />,
     );
   });
-  // portal 到 body，不在 container 内
-  const overlay = document.querySelector<HTMLElement>("[data-rich-text-dialog]");
+  // ui Dialog portal 到 body；断言按组件库结构（backdrop/close 由 DialogContent 自带）
+  const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
   assert(overlay, "expected the dialog overlay");
-  expect(overlay.parentElement).toBe(document.body);
-  expect(overlay.className).toContain("z-[800]");
-  expect(overlay.className).toContain("backdrop-blur-[8px]");
-  expect(overlay.className).toContain("fixed");
-  expect(overlay.className).toContain("inset-0");
+  expect(overlay.closest("body")).toBe(document.body);
   expect(overlay.textContent ?? "").toContain("我的节点标题");
-  const closeBtn = overlay.querySelector<HTMLButtonElement>('button[aria-label="关闭 (ESC)"]');
+  const closeBtn = document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]');
   assert(closeBtn, "missing close button");
   act(() => closeBtn.click());
   expect(onClose).toHaveBeenCalledTimes(1);

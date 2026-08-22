@@ -3,9 +3,8 @@
 import { type Extension, Mark, mergeAttributes } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, type ReactNode } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import type { RichTextDocument } from "@/lib/zhiying/workflow-model";
 import { RichTextToolbar } from "./rich-text-toolbar";
@@ -212,50 +211,17 @@ export function RichTextEditorDialog({
   onChange: (next: RichTextDocument) => void;
   onClose: () => void;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => { setMounted(true); }, []);
-  useEffect(() => {
-    if (!mounted) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = prev; };
-  }, [mounted]);
-
-  if (!mounted) return null;
-
-  // portal 到 body：避免将来父级 transform 把 fixed 模态变成浮框。
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[800] grid place-items-center bg-[rgba(10,10,10,0.72)] p-5 backdrop-blur-[8px]"
-      role="dialog"
-      aria-modal="true"
-      aria-label={`编辑 ${title}`}
-      data-rich-text-dialog
-      onPointerDown={(event) => event.stopPropagation()}
-      onKeyDownCapture={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-        }
-      }}
-    >
-      <div
-        data-rich-text-dialog-panel
-        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar shadow-pop"
-        onPointerDown={(event) => event.stopPropagation()}
+  // ui Dialog：portal/遮罩/Escape/滚动锁/焦点陷阱自带。
+  return (
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-rich-text-dialog>
+      <DialogContent
+        showCloseButton
+        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
       >
+        <DialogTitle className="sr-only">{`编辑 ${title}`}</DialogTitle>
+        <div data-rich-text-dialog-panel>
         <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#ffffff14] px-6">
           <h2 className="truncate text-[16px] leading-[24px] text-white/90">{title}</h2>
-          <button
-            type="button"
-            className="grid size-7 shrink-0 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink"
-            onClick={onClose}
-            aria-label="关闭 (ESC)"
-            title="关闭 (ESC)"
-          >
-            <X className="size-4" />
-          </button>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
           <div className="mx-auto w-full max-w-3xl px-6 py-4">
@@ -263,8 +229,8 @@ export function RichTextEditorDialog({
           </div>
         </div>
       </div>
-    </div>,
-    document.body,
+      </DialogContent>
+    </Dialog>
   );
 }
 
