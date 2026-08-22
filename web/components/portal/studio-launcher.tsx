@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { ArrowUp, Box, Check, ChevronRight, Image as ImageIcon, Plus, Search, WandSparkles } from "lucide-react";
 import { modelOptions } from "./portal-data";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { CreationSkill } from "./portal-api";
 
 type MenuKey = "model" | "skill" | null;
@@ -65,22 +66,6 @@ export function StudioLauncher({
     if (selectedIds.length > 0) return;
     if (editor.textContent !== prompt) editor.textContent = prompt;
   }, [onPromptChange, onSkillRemove, prompt, selectedSkills]);
-
-  useEffect(() => {
-    if (!menu) return;
-    const closeOnOutside = (event: PointerEvent) => {
-      if (!rootRef.current?.contains(event.target as Node)) setMenu(null);
-    };
-    const closeOnEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setMenu(null);
-    };
-    window.addEventListener("pointerdown", closeOnOutside);
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      window.removeEventListener("pointerdown", closeOnOutside);
-      window.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [menu]);
 
   const handleInput = () => {
     const editor = editorRef.current;
@@ -158,8 +143,8 @@ export function StudioLauncher({
             <div className="flex min-h-0 items-center gap-1 overflow-hidden">
               <div className="flex min-h-0 items-center gap-1 overflow-hidden text-ink-muted">
                 {onAttachmentChange ? <ComposerIconButton label="添加附件" onClick={() => attachmentInputRef.current?.click()}><Plus className="size-4" strokeWidth={1.7} /></ComposerIconButton> : null}
-                <ToolAnchor expanded={menu === "model"} popover={menu === "model" ? <ModelPopover placement="below" model={model} onModelChange={(value) => { onModelChange(value); setMenu(null); }} /> : null}><ComposerIconButton label="选择模型" active={menu === "model"} onClick={() => setMenu(menu === "model" ? null : "model")}><Box className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
-                <ToolAnchor expanded={menu === "skill"} popover={menu === "skill" ? <SkillPopover placement="below" skills={filteredSkills} query={skillQuery} onQueryChange={setSkillQuery} onSkillClick={insertSkill} /> : null}><ComposerIconButton label="Skill" active={menu === "skill"} onClick={() => setMenu(menu === "skill" ? null : "skill")}><WandSparkles className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
+                <ToolAnchor open={menu === "model"} onOpenChange={(open) => setMenu(open ? "model" : null)} content={<ModelPopover model={model} onModelChange={(value) => { onModelChange(value); setMenu(null); }} />}><ComposerIconButton label="选择模型" active={menu === "model"} onClick={() => setMenu(menu === "model" ? null : "model")}><Box className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
+                <ToolAnchor open={menu === "skill"} onOpenChange={(open) => setMenu(open ? "skill" : null)} content={<SkillPopover skills={filteredSkills} query={skillQuery} onQueryChange={setSkillQuery} onSkillClick={insertSkill} />}><ComposerIconButton label="Skill" active={menu === "skill"} onClick={() => setMenu(menu === "skill" ? null : "skill")}><WandSparkles className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
               </div>
               <button type="submit" disabled={!canSubmit} aria-label="发送" title={canSubmit ? "发送" : "请输入创作内容"} className="ml-auto grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--brand)] text-[var(--brand-foreground)] transition-[background-color,opacity,transform] duration-150 hover:bg-[var(--brand)]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-white/[0.1] disabled:text-ink-floor sm:size-8"><ArrowUp className="size-3" strokeWidth={2} /></button>
             </div>
@@ -179,12 +164,23 @@ function ComposerIconButton({ children, label, active, onClick }: { children: Re
   return <button type="button" aria-label={label} aria-pressed={active} onPointerDown={(event) => event.preventDefault()} onClick={onClick} className={`pointer-events-auto grid size-11 place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:size-8 ${active ? "bg-[#363636] text-ink" : ""}`}>{children}</button>;
 }
 
-function ToolAnchor({ children, popover, expanded }: { children: ReactNode; popover: ReactNode; expanded: boolean }) {
-  return <div className="relative flex shrink-0" aria-haspopup="dialog" aria-expanded={expanded}>{children}{popover}</div>;
+/**
+ * 受控 Popover 锚：portal 到 body——工具栏 overflow-hidden 会把手搓 absolute
+ * 浮层裁成 0 像素（实测模型/Skill 选择功能完全不可见不可点）。
+ */
+function ToolAnchor({ children, content, open, onOpenChange }: { children: ReactNode; content: ReactNode; open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger className="flex shrink-0">{children}</PopoverTrigger>
+      <PopoverContent side="bottom" align="center" className="w-auto p-1">
+        {content}
+      </PopoverContent>
+    </Popover>
+  );
 }
 
-function ModelPopover({ placement, model, onModelChange }: { placement: "above" | "below"; model: string; onModelChange: (value: string) => void }) {
-  return <div role="dialog" aria-label="选择模型" className={`absolute ${placement === "below" ? "top-[calc(100%+8px)]" : "bottom-[calc(100%+8px)]"} left-1/2 z-[1100] flex h-[384px] w-[min(370px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-soft bg-surface-app p-4 text-ink shadow-card`}>
+function ModelPopover({ model, onModelChange }: { model: string; onModelChange: (value: string) => void }) {
+  return <div aria-label="选择模型" className="flex h-[384px] w-[min(370px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl bg-surface-app p-4 text-ink">
     <h2 className="shrink-0 text-[16px] font-medium leading-none">选择模型</h2>
     <div className="min-h-0 flex-1 overflow-y-auto pt-4">
       <p className="sticky top-0 z-[1] bg-surface-app pb-3 pt-0.5 text-[11px] leading-none text-ink-floor">生成模型</p>
@@ -193,8 +189,8 @@ function ModelPopover({ placement, model, onModelChange }: { placement: "above" 
   </div>;
 }
 
-function SkillPopover({ placement, skills, query, onQueryChange, onSkillClick }: { placement: "above" | "below"; skills: CreationSkill[]; query: string; onQueryChange: (value: string) => void; onSkillClick: (skill: CreationSkill) => void }) {
-  return <div role="dialog" aria-label="Skill" className={`absolute ${placement === "below" ? "top-[calc(100%+8px)]" : "bottom-[calc(100%+8px)]"} left-1/2 z-[1100] flex h-[400px] w-[min(450px,calc(100vw-32px))] -translate-x-1/2 flex-col overflow-hidden rounded-xl border border-line-strong bg-surface-app text-ink shadow-card`}>
+function SkillPopover({ skills, query, onQueryChange, onSkillClick }: { skills: CreationSkill[]; query: string; onQueryChange: (value: string) => void; onSkillClick: (skill: CreationSkill) => void }) {
+  return <div aria-label="Skill" className="flex h-[400px] w-[min(450px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl bg-surface-app text-ink">
     <div className="flex h-11 shrink-0 items-center gap-2 px-3 py-3"><span className="min-w-0 flex-1 text-[13px] font-medium leading-5">Skill</span></div>
     <div className="flex h-8 shrink-0 items-center gap-2 px-3 pb-1"><span className="min-w-0 flex-1 text-[12px] font-medium leading-[18px] text-ink-soft">通用</span><label className="flex h-7 w-[212px] shrink-0 items-center gap-0.5 rounded-lg bg-surface-hover/40 pl-1 pr-2"><Search className="ml-1 size-3.5 text-ink-floor" /><input value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label="搜索 Skill" placeholder="搜索 Skill" className="min-w-0 flex-1 bg-transparent text-[12px] leading-none outline-none placeholder:text-ink-floor" /></label></div>
     <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{skills.map((skill) => <div key={skill.id} role="button" tabIndex={0} aria-label={`添加 ${skill.name}`} onClick={() => onSkillClick(skill)} onKeyDown={(event) => { if (event.key === "Enter") onSkillClick(skill); }} className="group flex h-16 cursor-pointer items-center gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-surface-hover"><SkillThumbnail skill={skill} small /><div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-1"><span className="max-w-[230px] truncate text-[13px] font-medium leading-5">{skill.name}</span>{skill.category ? <span className="max-w-[180px] truncate rounded bg-surface-hover px-2 text-[11px] leading-5 text-ink-muted">{skill.category}</span> : null}</div><p className="mt-1.5 truncate text-[12px] leading-none text-ink-floor">{skill.description ?? ""}</p></div></div>)}</div>

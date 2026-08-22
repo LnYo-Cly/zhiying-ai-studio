@@ -71,6 +71,9 @@ export function AgentPanel({
   }
 
   function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    // IME 组词中的按键不属于提交/导航（含 key === "Enter" && isComposing）——
+    // 此前未查 isComposing，中文输入法组词确认回车会误触 mention 选中（吞字）。
+    if (event.nativeEvent.isComposing) return;
     if (event.key === "Backspace" && !draft && mentions.length) { event.preventDefault(); setMentions((current) => current.slice(0, -1)); }
     // combobox 键盘（WAI-ARIA）：↑↓ 循环高亮、Enter 选中、Esc 清除 @query 关闭。
     if (mentionSuggestions.length) {

@@ -59,9 +59,9 @@ test("keeps an empty composer open when a toolbar popover is opened", () => {
     modelButton.click();
   });
 
-  expect(container.querySelector('[role="dialog"][aria-label="选择模型"]')).not.toBeNull();
+  // Popover portal 到 body（工具栏 overflow-hidden 曾把手搓浮层裁成 0 像素——本迁移修的就是它）
+  expect(document.body.querySelector('[data-slot="popover-content"] [aria-label="选择模型"]')).not.toBeNull();
   expect(container.querySelector("section")?.className).toContain("min-h-[114px]");
-  expect(container.querySelector('[aria-haspopup="dialog"][aria-expanded="true"]')).not.toBeNull();
 });
 
 test("keeps the composer expanded when it already contains prompt text", () => {
@@ -79,7 +79,7 @@ test("keeps the composer expanded when it already contains prompt text", () => {
   expect(composer.className).toContain("min-h-[114px]");
 });
 
-test("keeps LibTV popover directions per control", () => {
+test("opens model and skill pickers through portaled popover", () => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -93,9 +93,9 @@ test("keeps LibTV popover directions per control", () => {
   };
 
   clickToolbar("选择模型");
-  expect(container.querySelector('[role="dialog"][aria-label="选择模型"]')?.className).toContain("top-[calc(100%+8px)]");
+  expect(document.body.querySelector('[data-slot="popover-content"] [aria-label="选择模型"]')).not.toBeNull();
   clickToolbar("选择模型");
   clickToolbar("Skill");
-  expect(container.querySelector('[role="dialog"][aria-label="Skill"]')?.className).toContain("top-[calc(100%+8px)]");
+  expect(document.body.querySelector('[data-slot="popover-content"] [aria-label="Skill"]')).not.toBeNull();
   clickToolbar("Skill");
 });
