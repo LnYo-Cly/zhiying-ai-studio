@@ -300,4 +300,3 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     </main>
   );
 }
-
