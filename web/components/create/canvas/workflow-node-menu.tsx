@@ -37,7 +37,7 @@ export function WorkflowNodeMenu({
     >
       <div className="flex items-center justify-between gap-2 border-b border-[#2d3035] px-3 py-2">
         <span className="truncate text-xs font-bold text-ink-soft">{anchorLabel ? `接在 ${anchorLabel} 后` : "添加节点"}</span>
-        <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-ink-floor transition hover:bg-surface-hover hover:text-ink" onClick={onClose} aria-label="关闭节点菜单" title="关闭">
+        <button type="button" className="grid size-6 shrink-0 place-items-center rounded text-ink-floor transition hover:bg-surface-hover hover:text-ink" onClick={onClose} aria-label="关闭节点菜单">
           <X className="size-3.5" />
         </button>
       </div>

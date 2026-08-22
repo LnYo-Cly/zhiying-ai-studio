@@ -3,6 +3,7 @@
 import { Heart, LoaderCircle, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   favoriteCreativeCatalogItem,
   listCreativeCatalog,
@@ -106,16 +107,15 @@ export function CreativeCatalogModal({
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-            {tabDefs.map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={`shrink-0 rounded-full px-3 py-1.5 text-[13px] transition ${tab === id ? "bg-surface-hover font-medium text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink-soft"}`}
-                onClick={() => setTab(id)}
-              >
-                {label}
-              </button>
-            ))}
+            <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
+              <TabsList className="h-auto gap-0.5 rounded-full bg-transparent p-0">
+                {tabDefs.map(([id, label]) => (
+                  <TabsTrigger key={id} value={id} className="rounded-full px-3 py-1.5 text-[13px] data-active:bg-surface-hover data-active:font-medium data-active:text-ink text-ink-muted hover:bg-surface-hover hover:text-ink-soft">
+                    {label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </div>
           <label className="relative hidden w-52 shrink-0 sm:block">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-floor" />

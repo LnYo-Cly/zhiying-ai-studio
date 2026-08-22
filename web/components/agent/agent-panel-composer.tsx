@@ -124,7 +124,7 @@ export function AgentPanelComposer({
         <PromptInputFooter className="px-2 pb-1.5 pt-1">
           {showContext ? (
             <Context usedTokens={usedTokens!} maxTokens={maxTokens!} modelId={currentModel}>
-              <ContextTrigger size="icon-sm" variant="ghost" className="size-11 sm:size-6" aria-label="上下文用量" title="上下文用量" />
+              <ContextTrigger size="icon-sm" variant="ghost" className="size-11 sm:size-6" aria-label="上下文用量" />
               <ContextContent>
                 <ContextContentHeader />
                 <ContextContentBody />
