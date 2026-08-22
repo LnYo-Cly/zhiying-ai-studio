@@ -29,3 +29,17 @@ if (typeof globalThis.ResizeObserver === "undefined") {
 if (typeof window !== "undefined" && typeof window.Element !== "undefined" && !Element.prototype.getAnimations) {
   Object.defineProperty(Element.prototype, "getAnimations", { writable: true, value: () => [] });
 }
+
+// jsdom 不实现 IntersectionObserver；embla-carousel（ui carousel）在 mount 时调用。
+if (typeof globalThis.IntersectionObserver === "undefined") {
+  class IntersectionObserverStub {
+    observe() { return undefined; }
+    unobserve() { return undefined; }
+    disconnect() { return undefined; }
+    takeRecords() { return []; }
+    root = null;
+    rootMargin = "";
+    thresholds = [];
+  }
+  (globalThis as Record<string, unknown>).IntersectionObserver = IntersectionObserverStub;
+}
