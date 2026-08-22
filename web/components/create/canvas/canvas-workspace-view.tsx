@@ -19,6 +19,7 @@ import { marqueeRectFor } from "./canvas-viewport-utils";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
 import { canvasContextMenuItems } from "./canvas-context-menu-items";
+import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
   const {
@@ -173,6 +174,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onComposerSubmission={applyComposerSubmission}
                  onCloseMenu={() => setMenuOpen(false)}
                  onPickMenu={insertNode}
+                 onPickMenuResource={makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel })}
                  getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
                  onCloseQuickConnect={() => { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); setBanner("已取消快速连接。"); }}
                  onPickQuickConnect={handleQuickConnectPick}

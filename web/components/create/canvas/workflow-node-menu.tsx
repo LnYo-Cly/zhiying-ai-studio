@@ -1,7 +1,6 @@
 "use client";
 
-import { useState } from "react";
-import { Plus, Search, X } from "lucide-react";
+import { History, Plus, Upload, X } from "lucide-react";
 import { workflowNodeTemplates, type WorkflowNodeKind, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
 
@@ -11,28 +10,28 @@ export function WorkflowNodeMenu({
   zoom,
   onClose,
   onPick,
+  onPickResource,
 }: {
   anchorLabel: string | null;
   position: WorkflowPoint | null;
   zoom: number;
   onClose: () => void;
   onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+  /** 资源组动作（§三.01 添加资源）。 */
+  onPickResource: (action: "upload" | "history") => void;
 }) {
-  const [query, setQuery] = useState("");
-  const normalizedQuery = query.trim().toLowerCase();
-  const menuGroups = [
-    { title: "添加节点", kinds: new Set<Exclude<WorkflowNodeKind, "start" | "end">>(["text", "image", "video", "audio", "director", "smart-clip", "frame-analysis"]) },
-    { title: "脚本合成", kinds: new Set<Exclude<WorkflowNodeKind, "start" | "end">>(["script", "shot"]) },
-  ];
-  const visibleTemplates = workflowNodeTemplates.filter((template) => {
-    if (!normalizedQuery) return true;
-    return [template.label, template.subtitle, template.menuHint].some((value) => value.toLowerCase().includes(normalizedQuery));
-  });
+  // LibTV §三.01：200px 无搜索；「添加节点/添加资源」两组；类型徽章。
+  const nodeKinds = new Set<Exclude<WorkflowNodeKind, "start" | "end">>(["text", "image", "video", "audio", "director", "smart-clip", "frame-analysis", "script", "shot"]);
+  const visibleTemplates = workflowNodeTemplates.filter((template) => nodeKinds.has(template.kind));
+  const badges: Partial<Record<Exclude<WorkflowNodeKind, "start" | "end">, { text: string; className: string }>> = {
+    "smart-clip": { text: "Beta", className: "border-amber-400/40 bg-amber-400/10 text-amber-300" },
+    director: { text: "NEW", className: "border-sky-400/40 bg-sky-400/10 text-sky-300" },
+  };
   const menuStyle = position ? { left: position.x, top: position.y } : { left: 98, top: "30%" };
 
   return (
     <div
-      className="absolute z-50 w-[236px] overflow-hidden rounded-lg border border-[#3b3e44] bg-surface-popover/98 text-ink shadow-pop backdrop-blur-xl"
+      className="absolute z-50 w-[200px] overflow-hidden rounded-lg border border-line bg-surface-popover/98 text-ink shadow-pop backdrop-blur-xl"
       data-menu
       style={{ ...menuStyle, transform: `scale(${1 / zoom})`, transformOrigin: "0 0" }}
     >
@@ -42,16 +41,9 @@ export function WorkflowNodeMenu({
           <X className="size-3.5" />
         </button>
       </div>
-      <div className="border-b border-[#2d3035] p-2">
-        <label className="flex h-8 items-center gap-1.5 rounded-md border border-line-soft bg-surface-node px-2 text-ink-floor focus-within:border-line-strong">
-          <Search className="size-3.5 shrink-0" />
-          <input value={query} autoFocus onChange={(event) => setQuery(event.target.value)} placeholder="搜索角色 / 分镜 / 视频" className="min-w-0 flex-1 bg-transparent text-[11px] text-ink-soft outline-none placeholder:text-ink-floor" aria-label="搜索节点模板" />
-          {query ? <button type="button" className="grid size-4 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={() => setQuery("")} aria-label="清空节点搜索"><X className="size-3" /></button> : null}
-        </label>
-      </div>
       <div className="max-h-[308px] overflow-auto p-1">
-        {menuGroups.map((group) => {
-          const templates = visibleTemplates.filter((template) => group.kinds.has(template.kind));
+        {[{ title: "添加节点", templates: visibleTemplates }].map((group) => {
+          const templates = group.templates;
           if (templates.length === 0) return null;
           return (
             <div key={group.title} className="py-1">
@@ -69,10 +61,8 @@ export function WorkflowNodeMenu({
                     <span className={`grid size-4 shrink-0 place-items-center rounded ${meta.port}`}>
                       <Icon className="size-2.5 text-white" />
                     </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-xs font-medium text-ink-soft">{template.label}</span>
-                      <span className="block truncate text-[10px] text-ink-floor">{template.menuHint}</span>
-                    </span>
+                    <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">{template.label}</span>
+                    {(() => { const badge = badges[template.kind as Exclude<WorkflowNodeKind, "start" | "end">]; return badge ? <span className={`shrink-0 rounded border px-1 text-[9px] font-bold leading-4 ${badge.className}`}>{badge.text}</span> : null; })()}
                     <Plus className="size-3 shrink-0 text-ink-floor transition group-hover:text-ink" />
                   </button>
                 );
@@ -80,7 +70,18 @@ export function WorkflowNodeMenu({
             </div>
           );
         })}
-        {visibleTemplates.length === 0 ? <div className="px-3 py-6 text-center text-xs text-ink-floor">没有匹配的节点</div> : null}
+        <div className="mt-1 border-t border-line-soft py-1">
+          <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-[#70757e]">添加资源</div>
+          <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-surface-card" onClick={() => onPickResource("upload")}>
+            <span className="grid size-4 shrink-0 place-items-center rounded bg-surface-hover text-ink-floor"><Upload className="size-2.5" /></span>
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">上传</span>
+          </button>
+          <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-surface-card" onClick={() => onPickResource("history")}>
+            <span className="grid size-4 shrink-0 place-items-center rounded bg-surface-hover text-ink-floor"><History className="size-2.5" /></span>
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">从生成历史选择</span>
+            <span className="shrink-0 rounded border border-emerald-400/40 bg-emerald-400/10 px-1 text-[9px] font-bold leading-4 text-emerald-300">NEW</span>
+          </button>
+        </div>
       </div>
     </div>
   );
