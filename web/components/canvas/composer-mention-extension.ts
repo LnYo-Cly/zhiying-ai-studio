@@ -58,15 +58,15 @@ export function configureComposerMention(
           .filter((item) => item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q))
           .slice(0, 8);
       },
-      command: ({ editor, range, node }: { editor: any; range: any; node: any }) => {
+      command: ({ editor, range, props }: { editor: any; range: any; props: any }) => {
         editor
           .chain()
           .focus()
           .deleteRange(range)
-          .insertContent({ type: Mention.name, attrs: node })
+          .insertContent({ type: Mention.name, attrs: props })
           .run();
-        if (node && typeof node === "object" && "id" in node) {
-          onSelect(node as ComposerMentionItem);
+        if (props && typeof props === "object" && "id" in props) {
+          onSelect(props as ComposerMentionItem);
         }
       },
       allow: () => true,

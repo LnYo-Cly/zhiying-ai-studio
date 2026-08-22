@@ -77,9 +77,9 @@ export function ComposerRichInput({
               .filter((item) => item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q))
               .slice(0, 8) as unknown as SuggestionItem[];
           },
-          command: ({ editor: ed, range, node }: { editor: Editor; range: unknown; node: SuggestionItem }) => {
-            ed.chain().focus().deleteRange(range as never).insertContent({ type: "mention", attrs: node }).run();
-            onPickMention?.(node as ComposerMentionItem);
+          command: ({ editor: ed, range, props }: { editor: any; range: any; props: any }) => {
+            ed.chain().focus().deleteRange(range as never).insertContent({ type: "mention", attrs: props }).run();
+            onPickMention?.(props as ComposerMentionItem);
           },
           render: () => {
             let component: { ref: { current: SuggestionListRef | null }; destroy: () => void } | null = null;
