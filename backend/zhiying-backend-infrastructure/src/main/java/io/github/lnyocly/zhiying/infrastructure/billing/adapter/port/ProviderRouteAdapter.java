@@ -1,6 +1,6 @@
-package io.github.lnyocly.zhiying.trigger.http.billing;
+package io.github.lnyocly.zhiying.infrastructure.billing.adapter.port;
 
-import io.github.lnyocly.zhiying.cases.billing.ProviderRouteCase;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderRoutePort;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.IProviderRouteDao;
 import org.springframework.stereotype.Component;
 
@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @Component
-public class ProviderRouteAdapter implements ProviderRouteCase {
+public class ProviderRouteAdapter implements ProviderRoutePort {
 
     private final IProviderRouteDao routeDao;
 

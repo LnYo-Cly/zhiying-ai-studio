@@ -52,7 +52,7 @@ import java.util.Map;
 public class AdminController {
 
     private final IProviderCase providerService;
-    private final io.github.lnyocly.zhiying.cases.billing.ProviderRouteCase providerRouteService;
+    private final io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderRoutePort providerRouteService;
     private final io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderCallLogQueryPort providerCallLogService;
     private final ISubscriptionCase subscriptionService;
     private final ICreditCase creditService;
@@ -65,7 +65,7 @@ public class AdminController {
 
     @Autowired
     public AdminController(IProviderCase providerService,
-                           io.github.lnyocly.zhiying.cases.billing.ProviderRouteCase providerRouteService,
+                           io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderRoutePort providerRouteService,
                            io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderCallLogQueryPort providerCallLogService,
                            ISubscriptionCase subscriptionService,
                            ICreditCase creditService,
