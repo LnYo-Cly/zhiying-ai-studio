@@ -60,7 +60,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
-  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat });
+  const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
   return (
     <main className="relative h-screen overflow-hidden bg-surface-app text-ink">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />

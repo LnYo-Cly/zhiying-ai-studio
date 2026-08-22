@@ -15,8 +15,8 @@ import { ComposerIconButton, ComposerSurface } from "./composer-shell";
 import { useComposerGeneration } from "./use-composer-generation";
 import { remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
-  DEFAULT_IMAGE_SETTINGS, DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
-  getComposerPrompt, type ImageSettings, type PromptTarget, type VideoSettings,
+  DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
+  getComposerPrompt, seedImageSettings, type ImageSettings, type PromptTarget, type VideoSettings,
   resolveEditSources,
 } from "./node-local-composer-types";
 import { CreativeCatalogModal } from "./creative-catalog-modal";
@@ -65,7 +65,7 @@ export function NodeLocalComposer({
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
   const [showModel, setShowModel] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [imageSettings, setImageSettings] = useState<ImageSettings>(DEFAULT_IMAGE_SETTINGS);
+  const [imageSettings, setImageSettings] = useState<ImageSettings>(() => seedImageSettings(node));
   const [videoSettings, setVideoSettings] = useState<VideoSettings>(DEFAULT_VIDEO_SETTINGS);
   const [genType, setGenType] = useState<VideoGenerationType>("text-to-video");
   const [showGenType, setShowGenType] = useState(false);

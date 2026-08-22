@@ -27,6 +27,7 @@ function Harness({
     workflow,
     setBanner: () => undefined,
     setComposerNodeId: () => undefined,
+      setSelectedNodeId: () => undefined,
     applyComposerSubmission: apply,
   });
   return null;

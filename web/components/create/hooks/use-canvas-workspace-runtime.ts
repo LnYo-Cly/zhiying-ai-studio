@@ -35,6 +35,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     workflow,
     setBanner,
     setComposerNodeId,
+    setSelectedNodeId,
     applyComposerSubmission: nodeActions.applyComposerSubmission,
   });
 

@@ -641,10 +641,10 @@ class ComposerGenerationCaseTest {
         }
 
         private String lastEditSource;
-        public StorageService.StoredFile edit(String projectId, String model, String prompt,
-                                              String sourceImage, String size) {
+        public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+                                                    String sourceImage, String size, int n) {
             this.lastEditSource = sourceImage;
-            return generate(projectId, model, prompt, size, 1).get(0);
+            return generate(projectId, model, prompt, size, n);
         }
     }
 

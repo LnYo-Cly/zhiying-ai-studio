@@ -157,21 +157,24 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     @Override
-    public StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
+    public List<StorageService.StoredFile> edit(String projectId, String model, String prompt, String sourceImage, String size, int n)
             throws Exception {
         return withFailover(model, "generate", credentials -> {
             ImageGeneration request = ImageGeneration.builder()
                     .model(model)
                     .prompt(prompt)
-                    .n(1)
+                    .n(Math.max(1, Math.min(4, n)))
                     .size(blankToNull(size))
                     .responseFormat("url")
                     .extraBody("image", sourceImage)
                     .build();
             ImageGenerationResponse response =
                     imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
-            List<String> urls = extractImageUrls(response, credentials.baseUrl());
-            return persistImage(projectId, urls.get(0));
+            List<StorageService.StoredFile> results = new ArrayList<>();
+            for (String url : extractImageUrls(response, credentials.baseUrl())) {
+                results.add(persistImage(projectId, url));
+            }
+            return results;
         });
     }
 

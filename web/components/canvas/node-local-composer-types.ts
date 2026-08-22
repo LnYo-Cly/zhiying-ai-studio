@@ -22,6 +22,12 @@ export interface VideoSettings {
 }
 
 export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { ratio: "16:9", resolution: "1k", count: 1 };
+
+/** 模板/预设节点可声明默认张数（demo「主视觉多方案 4 张」）；合法值外回落默认。 */
+export function seedImageSettings(node: { config?: Record<string, unknown> }): ImageSettings {
+  const presetCount = Number(node.config?.imageCount);
+  return presetCount === 2 || presetCount === 4 ? { ...DEFAULT_IMAGE_SETTINGS, count: presetCount } : DEFAULT_IMAGE_SETTINGS;
+}
 export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
 export const IMAGE_RATIOS = ["1:1", "9:16", "16:9", "3:4", "4:3"] as const;
 export const VIDEO_RATIOS = ["Auto", "16:9", "4:3", "1:1", "3:4", "9:16", "21:9"] as const;

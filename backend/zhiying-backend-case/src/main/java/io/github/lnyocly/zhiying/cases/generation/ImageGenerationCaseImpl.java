@@ -27,8 +27,8 @@ public class ImageGenerationCaseImpl implements IImageGenerationCase {
         return port.generate(projectId, model, prompt, size, count);
     }
 
-    public StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
+    public List<StorageService.StoredFile> edit(String projectId, String model, String prompt, String sourceImage, String size, int n)
             throws Exception {
-        return port.edit(projectId, model, prompt, sourceImage, size);
+        return port.edit(projectId, model, prompt, sourceImage, size, n);
     }
 }

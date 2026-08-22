@@ -14,7 +14,6 @@ import {
 import { nodeKindMeta } from "./canvas-types";
 import {
   AudioContentPreview,
-  GeneratingOverlay,
   ImageContentPreview,
   resolveAudioSrc,
   resolveImageSrcs,
@@ -96,10 +95,6 @@ export function renderMiniPreview(
   const imageSrcs = resolveImageSrcs(node);
   const videoSrc = resolveVideoSrc(node);
   const audioSrc = resolveAudioSrc(node);
-  const isGenerating = node.status === "generating";
-  const progress = node.content && "progress" in node.content && typeof node.content.progress === "number"
-    ? Math.max(0, Math.min(100, Math.round(node.content.progress)))
-    : null;
 
   const hasContent = (() => {
     if (node.kind === "image") return imageSrcs.length > 0;
@@ -131,14 +126,14 @@ export function renderMiniPreview(
   }
 
   if (node.kind === "image" && imageSrcs.length > 0) {
-    return <ImageContentPreview srcs={imageSrcs} generating={isGenerating} progress={progress} onMediaDimensions={onMediaDimensions} />;
+    return <ImageContentPreview srcs={imageSrcs} onMediaDimensions={onMediaDimensions} />;
   }
   if (node.kind === "video" && videoSrc) {
     const poster = node.content?.kind === "video" ? node.content.thumbnailUrl : undefined;
-    return <VideoContentPreview src={videoSrc} poster={poster} generating={isGenerating} progress={progress} onVideoDimensions={onMediaDimensions} />;
+    return <VideoContentPreview src={videoSrc} poster={poster} onVideoDimensions={onMediaDimensions} />;
   }
   if (node.kind === "audio" && audioSrc) {
-    return <AudioContentPreview src={audioSrc} generating={isGenerating} progress={progress} />;
+    return <AudioContentPreview src={audioSrc} />;
   }
 
   if (!hasContent && template && template.tryActions.length > 0) {
@@ -173,7 +168,6 @@ export function renderMiniPreview(
             })}
           </div>
         </div>
-        {isGenerating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
     );
   }
@@ -183,7 +177,6 @@ export function renderMiniPreview(
     return (
       <div className="relative grid size-full place-items-center overflow-hidden bg-surface-deep text-white/10" data-node-empty-icon>
         <TypeIcon className="size-10" />
-        {isGenerating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
     );
   }

@@ -2,7 +2,10 @@
 
 import { useMemo, useRef, useState } from "react";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import type { WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { collectSelectionMedia, downloadMediaItems, saveMediaItemsToLibrary } from "@/lib/zhiying/node-media-export";
+import { countRunnableNodes, runSelectionGeneration } from "./run-selection-generation";
+import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 
 /** 多选栏 props + 保存/下载动作（压 workspace-view 行数）。 */
 export function useSelectionMediaActions(args: {
@@ -15,6 +18,9 @@ export function useSelectionMediaActions(args: {
   duplicateNodes?: (ids: string[]) => void;
   groupSelectedNodes: (ids: string[]) => void;
   sendSelectionToChat: (ids: string[]) => void;
+  /** 打组运行依赖：完整 workflow + 提交回写。 */
+  workflow: WorkflowDocument;
+  applyComposerSubmission: (nodeId: string, submission: ComposerSubmission, prompt: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -23,6 +29,19 @@ export function useSelectionMediaActions(args: {
     () => args.visibleNodes.filter((node) => ids.includes(node.id)),
     [args.visibleNodes, ids],
   );
+
+  const runnableCount = countRunnableNodes(args.workflow, ids);
+  async function runGeneration() {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await runSelectionGeneration({ workflow: args.workflow, projectId: args.projectId, setBanner: args.setBanner, applyComposerSubmission: args.applyComposerSubmission }, ids);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  }
 
   async function run(mode: "save" | "download") {
     if (busyRef.current) return;
@@ -69,6 +88,8 @@ export function useSelectionMediaActions(args: {
       multiSelectBusy: busy,
       onSaveSelectionToAssets: () => { void run("save"); },
       onBatchDownloadSelection: () => { void run("download"); },
+      onRunSelection: () => { void runGeneration(); },
+      runnableSelectionCount: runnableCount,
     },
   };
 }

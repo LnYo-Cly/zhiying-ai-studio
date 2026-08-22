@@ -191,6 +191,17 @@
   to { transform: translateX(100%); }
 }
 
+/* 节点生成中整卡扫光（LibTV §五.18）：光带从卡外左侧扫到卡外右侧，
+   比骨架 shimmer 更慢更宽，覆盖整个媒体节点体。 */
+@keyframes shimmer-sweep {
+  from { transform: translateX(-140%); }
+  to { transform: translateX(340%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node-generating-sweep { animation: none !important; }
+}
+
 /* 首页长列表性能：屏外分区跳过渲染/布局/绘制，滚动到近处再补。 */
 .cv-auto {
   content-visibility: auto;

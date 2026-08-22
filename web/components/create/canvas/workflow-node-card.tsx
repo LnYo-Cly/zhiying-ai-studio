@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
+import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 
 import { Box } from "lucide-react";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
@@ -184,25 +185,14 @@ export function WorkflowNodeCard({
           </div>
         )}
 
-        {/* Generating overlay */}
+        {/* Generating shimmer（图片/视频/音频/文本共用，见 node-generating-shimmer） */}
         {isGenerating && (
-          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] bg-[#111]/55 backdrop-blur-[2px]">
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="pointer-events-auto flex min-h-8 items-center justify-center gap-2.5 rounded-lg border-[0.5px] border-[rgba(196,196,196,0.6)] bg-[rgba(0,0,0,0.45)] px-4 py-2 backdrop-blur-[16px]" role="status" aria-live="polite">
-                <span className="whitespace-nowrap text-[14px] font-medium text-white">{generationProgress && generationProgress > 0 ? `生成中 ${generationProgress}%...` : "生成中…"}</span>
-                <button
-                  type="button"
-                  className="whitespace-nowrap text-[14px] text-white/50 transition-colors hover:text-ink"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    window.dispatchEvent(new CustomEvent("zhiying:canvas-cancel-generation", { detail: { nodeId: node.id } }));
-                  }}
-                >
-                  取消
-                </button>
-              </div>
-            </div>
-          </div>
+          <NodeGeneratingShimmer
+            nodeId={node.id}
+            kind={node.kind === "video" ? "video" : node.kind === "audio" ? "audio" : node.kind === "text" ? "text" : "image"}
+            progress={generationProgress}
+            hasContent={hasMediaContent || hasTextContent}
+          />
         )}
 
         {/* Error overlay */}

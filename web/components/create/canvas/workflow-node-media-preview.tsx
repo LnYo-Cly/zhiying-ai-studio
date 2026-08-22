@@ -30,19 +30,7 @@ export function resolveAudioSrc(node: WorkflowNode): string | null {
   return node.preview.assets?.[0] ?? null;
 }
 
-export function GeneratingOverlay({ progress, blurred = true }: { progress: number | null; blurred?: boolean }) {
-  return (
-    // 图片有中间帧可模糊；视频/音频无中间内容，纯暗色（LibTV §五.18/§六.23）。
-    <div className={`absolute inset-0 z-10 grid place-items-center bg-black/45 ${blurred ? "backdrop-blur-[2px]" : ""}`} data-node-generating>
-      <div className="flex flex-col items-center gap-2 px-3 text-center">
-        <span className="size-8 animate-spin rounded-full border-2 border-white/20 border-t-white/80" aria-hidden="true" />
-        <span className="text-[12px] font-medium text-white/90">生成中{progress != null ? ` ${progress}%` : "…"}</span>
-      </div>
-    </div>
-  );
-}
-
-export function ImageContentPreview({ srcs, generating, progress, onMediaDimensions }: { srcs: string[]; generating: boolean; progress: number | null; onMediaDimensions?: (width: number, height: number) => void }) {
+export function ImageContentPreview({ srcs, onMediaDimensions }: { srcs: string[]; onMediaDimensions?: (width: number, height: number) => void }) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
   // 多图默认折叠为主图 +「N张」徽章（LibTV §四.10）；点徽章展开网格覆盖层浏览全部，
   // 点任一图设为主图（此前直接铺 2×2 且 slice(0,4) 静默丢第 5 张起的结果）。
@@ -65,7 +53,6 @@ export function ImageContentPreview({ srcs, generating, progress, onMediaDimensi
     return (
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-image-content-preview data-media-broken>
         <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传图片</p>
-        {generating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
     );
   }
@@ -92,7 +79,6 @@ export function ImageContentPreview({ srcs, generating, progress, onMediaDimensi
             }
           }}
         />
-        {generating ? <GeneratingOverlay progress={progress} /> : null}
       </div>
     );
   }
@@ -117,12 +103,11 @@ export function ImageContentPreview({ srcs, generating, progress, onMediaDimensi
           </div>
         </div>
       ) : null}
-      {generating ? <GeneratingOverlay progress={progress} /> : null}
     </div>
   );
 }
 
-export function VideoContentPreview({ src, poster, generating, progress, onVideoDimensions }: { src: string; poster?: string; generating: boolean; progress: number | null; onVideoDimensions?: (width: number, height: number) => void }) {
+export function VideoContentPreview({ src, poster, onVideoDimensions }: { src: string; poster?: string; onVideoDimensions?: (width: number, height: number) => void }) {
   const [broken, setBroken] = useState(false);
   const videoDimsRef = useRef(false);
   // 自绘播放条状态（§五.20 内联播放器，去原生 controls）
@@ -139,7 +124,6 @@ export function VideoContentPreview({ src, poster, generating, progress, onVideo
           <Film className="mx-auto size-8 text-white/15" aria-hidden="true" />
           <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传视频</p>
         </div>
-        {generating ? <GeneratingOverlay progress={progress} blurred={false} /> : null}
       </div>
     );
   }
@@ -189,16 +173,14 @@ export function VideoContentPreview({ src, poster, generating, progress, onVideo
         </div>
         <span className="shrink-0 text-[10px] tabular-nums text-white/80">{fmt(currentTime)} / {fmt(duration)}</span>
       </div>
-      {generating ? <GeneratingOverlay progress={progress} blurred={false} /> : null}
     </div>
   );
 }
 
-export function AudioContentPreview({ src, generating, progress }: { src: string; generating: boolean; progress: number | null }) {
+export function AudioContentPreview({ src }: { src: string }) {
   return (
     <div className="relative size-full overflow-hidden" data-audio-content-preview>
       <AudioPlayerPreview src={src} />
-      {generating ? <GeneratingOverlay progress={progress} blurred={false} /> : null}
     </div>
   );
 }
