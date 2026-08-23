@@ -30,6 +30,11 @@ import {
 } from "./canvas-types";
 
 // 工具栏悬浮提示：Tooltip 走 body portal，吃不到画布暗色作用域，需显式暗色配色。
+/** 工具组分隔：dock 内的轻竖线（LibTV 工具栏分组惯例）。 */
+function Divider() {
+  return <span aria-hidden="true" className="mx-0.5 block h-5 w-px shrink-0 bg-line" />;
+}
+
 function Tip({ label, children }: { label: string; children: ReactElement }) {
   return <Tooltip><TooltipTrigger render={children} /><TooltipContent side="top" className="border border-line-strong bg-surface-hover text-ink-bright">{label}</TooltipContent></Tooltip>;
 }
@@ -139,9 +144,9 @@ export function CanvasToolbar({
 }) {
   return (
     <>
-      <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-[#3a3a3a] bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl md:bottom-4">
+      <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl md:bottom-4">
         {leftOpen ? null : (
-          <Tip label="资产管理"><button type="button" className="grid h-7 w-[94px] place-items-center rounded-lg text-[12px] text-ink-soft transition hover:bg-surface-hover" onClick={onToggleLeft} aria-label="展开资产管理面板"><span className="flex items-center gap-1.5"><PanelLeftOpen className="size-3.5" /><span>资产管理</span></span></button></Tip>
+          <Tip label="资产管理"><button type="button" className="grid size-7 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={onToggleLeft} aria-label="展开资产管理面板"><PanelLeftOpen className="size-3.5" /></button></Tip>
         )}
         <Tip label="整理画布 Alt+Shift+F"><button type="button" className="grid size-7 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOrganize} aria-label="整理画布"><Maximize2 className="size-3.5" /></button></Tip>
         <Tip label="切换小地图"><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-surface-hover ${miniMapOpen ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMiniMap} aria-label="切换小地图" aria-pressed={miniMapOpen}><MapIcon className="size-3.5" /></button></Tip>
@@ -173,11 +178,11 @@ export function CanvasToolbar({
       ) : null}
 
 
-      <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-[#3a3a3a] bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
+      <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
         <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-surface-hover" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
-        <Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-surface-hover ${moveToolActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
+        <Divider /><Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-surface-hover ${moveToolActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
         <Tip label="打开工具箱"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowToolbox} aria-label="打开工具箱"><Wrench className="size-4" /></button></Tip>
-        <Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
+        <Divider /><Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
         <Popover open={panel === "characters"} onOpenChange={(open) => { if (open) onOpenPanel("characters"); else onClosePanel(); }}><Tip label="角色库"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="角色库"><Users className="size-4" /></button>} /></Tip>
         <PopoverContent side="top" className="w-[320px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">角色库</span></div>
           {(() => {
@@ -206,7 +211,7 @@ export function CanvasToolbar({
         <PopoverContent side="top" className="w-[280px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">历史记录</span></div><div className="flex gap-2"><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button></div><p className="mt-2 text-[11px] text-ink-muted">画布级快照最多保留 20 步。</p></PopoverContent></Popover>
         <Popover open={panel === "shortcuts"} onOpenChange={(open) => { if (open) onOpenPanel("shortcuts"); else onClosePanel(); }}><Tip label="快捷键"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="快捷键"><Keyboard className="size-4" /></button>} /></Tip>
         <PopoverContent side="top" className="w-[320px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">快捷键</span></div><dl className="space-y-1 text-[12px]"><div className="flex justify-between"><dt>添加节点</dt><dd className="text-ink-muted">双击画布</dd></div><div className="flex justify-between"><dt>选择 / 抓手工具</dt><dd className="text-ink-muted">V / H</dd></div><div className="flex justify-between"><dt>移动画布</dt><dd className="text-ink-muted">Space + 拖动 / 中键 / 抓手下拖动</dd></div><div className="flex justify-between"><dt>缩放画布</dt><dd className="text-ink-muted">Ctrl + 滚轮</dd></div><div className="flex justify-between"><dt>整理画布</dt><dd className="text-ink-muted">Alt+Shift+F / 0</dd></div><div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-ink-muted">1</dd></div><div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-ink-muted">⌘Z / ⇧⌘Z</dd></div><div className="flex justify-between"><dt>删除选中</dt><dd className="text-ink-muted">Delete</dd></div><div className="flex justify-between"><dt>关闭面板</dt><dd className="text-ink-muted">Esc</dd></div></dl></PopoverContent></Popover>
-        <Tip label="教程"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowTutorial} aria-label="教程"><GraduationCap className="size-4" /></button></Tip>
+        <Divider /><Tip label="教程"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowTutorial} aria-label="教程"><GraduationCap className="size-4" /></button></Tip>
       </div>
 
       {showStatusLine ? <div className="pointer-events-none absolute bottom-[120px] left-1/2 z-20 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite">{statusLine}</div> : null}

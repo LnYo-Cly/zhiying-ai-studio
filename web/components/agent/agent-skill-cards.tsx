@@ -54,12 +54,12 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
 
   return (
     <div className="w-full max-w-[357px]">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="text-xs font-bold text-ink">新的一天，新的 Skill</span>
-        {hasMore || cursor ? (
+      {/* 空态主标题在上（EmptyState）——这里只留「换一批」入口，不再起第二行标题。 */}
+      {hasMore || cursor ? (
+        <div className="mb-1.5 flex justify-end">
           <button type="button" className="rounded-md px-1.5 py-0.5 text-[11px] text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink active:scale-[0.96]" onClick={() => void load(cursor)}>换一批</button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 gap-2">
         {skills.map((skill) => (
           <button

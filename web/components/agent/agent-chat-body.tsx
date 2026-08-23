@@ -4,10 +4,10 @@
 // ask_user 问卷走 shadcn Questionnaire（多题、单选 + 自由回答），空态走 suggestion。
 
 import { useEffect, useRef, type FormEvent } from "react";
-import { AlertCircle, RotateCw, Sparkles } from "lucide-react";
+import { AlertCircle, RotateCw } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
@@ -33,7 +33,10 @@ export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAs
 }
 
 function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void }) {
-  return <Empty className="py-6"><EmptyHeader><EmptyMedia variant="icon"><Sparkles /></EmptyMedia><EmptyTitle>我能帮你做什么？</EmptyTitle></EmptyHeader><EmptyContent className="max-w-md items-center">
+  // 空态单标题：主标题 + 副句收在一处；Skill 卡区不再自带标题（此前
+  // 「我能帮你做什么？」「新的一天，新的 Skill」双标题垂直堆叠，视觉挤）。
+  return <Empty className="py-10"><EmptyHeader><EmptyTitle className="text-base">我能帮你做什么？</EmptyTitle></EmptyHeader><EmptyContent className="max-w-md items-center gap-5">
+    <p className="-mt-2 text-xs leading-5 text-ink-muted">描述你的创意，Agent 会帮你落到画布；或直接用一个 Skill 开始。</p>
     <AgentSkillCards onUse={(skill) => {
       if (onUseSkill && skill.id) onUseSkill(skill.id, skill.name);
       else onSubmit(`使用技能「${skill.name}」帮我开始创作`);
