@@ -8,7 +8,9 @@ import { RichTextEditorDialog } from "@/components/canvas/rich-text-editor";
 import { WorkspaceShell } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
-import { DirectorDeskHost } from "./director-desk-host";
+import dynamic from "next/dynamic";
+// 3D 导演台低频大件：打开时才加载。
+const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) => m.DirectorDeskHost), { ssr: false });
 import { WorkflowSidebar } from "./workflow-sidebar";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
@@ -18,8 +20,7 @@ import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { marqueeRectFor } from "./canvas-viewport-utils";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
-import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
-import { canvasContextMenuItems } from "./canvas-context-menu-items";
+import { CanvasMediaUploadHost } from "./canvas-media-upload-host";import { canvasContextMenuItems } from "./canvas-context-menu-items";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
@@ -189,7 +190,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onEnsureComposerInView={ensureComposerInView}
                  onMediaDimensions={adaptMediaNodeBox}
                />{isCanvasEmpty && !menuOpen ? (
-                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden="true"><span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span></div>
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden><span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span></div>
               ) : null}
                <CanvasToolbar
                  visibleNodes={visibleNodes}

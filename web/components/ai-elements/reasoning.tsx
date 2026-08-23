@@ -23,7 +23,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { Streamdown } from "streamdown";
+import dynamic from "next/dynamic";
+const Streamdown = dynamic(() => import("streamdown").then((m) => m.Streamdown), { ssr: false });
 
 import { Shimmer } from "./shimmer";
 

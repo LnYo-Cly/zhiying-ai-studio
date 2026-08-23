@@ -28,7 +28,9 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Streamdown } from "streamdown";
+import dynamic from "next/dynamic";
+// streamdown 带动 shiki/mermaid 大依赖——lazy 出主 chunk（agent 消息到达前本来就有网络等待）。
+const Streamdown = dynamic(() => import("streamdown").then((m) => m.Streamdown), { ssr: false });
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];

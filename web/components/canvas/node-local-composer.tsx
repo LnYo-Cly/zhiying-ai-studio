@@ -19,7 +19,9 @@ import {
   getComposerPrompt, seedImageSettings, type ImageSettings, type PromptTarget, type VideoSettings,
   resolveEditSources,
 } from "./node-local-composer-types";
-import { CreativeCatalogModal } from "./creative-catalog-modal";
+import dynamic from "next/dynamic";
+// 特效/风格/运镜广场：低频大弹层 lazy（打开时才拉 chunk）。
+const CreativeCatalogModal = dynamic(() => import("./creative-catalog-modal").then((m) => m.CreativeCatalogModal), { ssr: false });
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";

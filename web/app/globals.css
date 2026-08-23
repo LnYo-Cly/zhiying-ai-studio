@@ -200,6 +200,14 @@
 
 @media (prefers-reduced-motion: reduce) {
   .node-generating-sweep { animation: none !important; }
+  /* 全局兜底（保留状态变化，只去动效）：覆盖 animate-spin/transition 等未逐个
+     标注 motion-reduce 的存量动画。 */
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* 首页长列表性能：屏外分区跳过渲染/布局/绘制，滚动到近处再补。 */
