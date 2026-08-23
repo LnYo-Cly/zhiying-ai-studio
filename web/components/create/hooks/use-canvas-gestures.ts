@@ -84,12 +84,21 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     let didMove = draft.moved;
     let frame = 0;
     let pending: { width: number; height: number } | null = null;
+    let latestSize = { width: draft.startWidth, height: draft.startHeight };
     function flush() {
       frame = 0;
       if (!pending) return;
-      const size = pending;
+      latestSize = pending;
       pending = null;
-      setWorkflow((current) => resizeWorkflowNode(current, draft.nodeId, size));
+      // DOM 直写：拖动期间只写卡宽高（外层定位 div + 内层 article 同步），
+      // up 时一次性 setWorkflow 提交。
+      const card = findNodeCard(draft.nodeId);
+      if (card) {
+        card.style.width = `${latestSize.width}px`;
+        card.style.height = `${latestSize.height}px`;
+        const body = card.querySelector<HTMLElement>("article");
+        if (body) { body.style.width = `${latestSize.width}px`; body.style.height = `${latestSize.height}px`; }
+      }
     }
     function move(event: PointerEvent) {
       const zoom = canvasZoomRef.current || 1;
@@ -103,9 +112,11 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       if (!frame) frame = window.requestAnimationFrame(flush);
     }
     function up() {
-      if (frame) window.cancelAnimationFrame(frame);
+      if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
       flush();
       if (didMove) {
+        const size = latestSize;
+        setWorkflow((current) => resizeWorkflowNode(current, draft.nodeId, size));
         suppressCanvasClickRef.current = true;
         suppressNodeClickRef.current = true;
         window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
@@ -138,19 +149,18 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     let didMove = draft.moved;
     let frame = 0;
     let pending: { x: number; y: number } | null = null;
+    let latestDelta = { x: 0, y: 0 };
     function flush() {
       frame = 0;
       if (!pending) return;
-      const delta = pending;
+      latestDelta = pending;
       pending = null;
-      setWorkflow((current) => ({
-        ...current,
-        updatedAt: new Date().toISOString(),
-        nodes: current.nodes.map((node) => {
-          const box = draft.startBoxes.find((item) => item.id === node.id);
-          return box ? { ...node, box: { ...node.box, x: box.x + delta.x, y: box.y + delta.y } } : node;
-        }),
-      }));
+      // DOM 直写（与单节点 updateDragDom 同族）：拖动期间只写 transform，
+      // up 时一次性 setWorkflow 提交——多选拖拽不再每帧整树重渲。
+      for (const box of draft.startBoxes) {
+        const card = findNodeCard(box.id);
+        if (card) card.style.transform = `translate3d(${box.x + latestDelta.x}px, ${box.y + latestDelta.y}px, 0)`;
+      }
     }
     function move(event: PointerEvent) {
       const zoom = canvasZoomRef.current || 1;
@@ -165,9 +175,18 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       if (!frame) frame = window.requestAnimationFrame(flush);
     }
     function up() {
-      if (frame) window.cancelAnimationFrame(frame);
+      if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
       flush();
       if (didMove) {
+        const delta = latestDelta;
+        setWorkflow((current) => ({
+          ...current,
+          updatedAt: new Date().toISOString(),
+          nodes: current.nodes.map((node) => {
+            const box = draft.startBoxes.find((item) => item.id === node.id);
+            return box ? { ...node, box: { ...node.box, x: box.x + delta.x, y: box.y + delta.y } } : node;
+          }),
+        }));
         suppressCanvasClickRef.current = true;
         suppressNodeClickRef.current = true;
         window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);

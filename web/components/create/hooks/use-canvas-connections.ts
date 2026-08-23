@@ -98,7 +98,20 @@ function useConnectionPointerEffects({ pendingPortDraft, connectionPreview, conn
   }, [pendingPortDraft]);
   useEffect(() => {
     if (!connectionPreview) return;
-    function move(event: PointerEvent) { setConnectionPreview((current) => current ? { ...current, ...toCanvasPoint(event.clientX, event.clientY) } : current); }
+    // rAF 节流（与节点拖拽同族）：高刷指针下不再每 pointer 事件 setState 全树重渲。
+    let frame = 0;
+    let pending: { x: number; y: number } | null = null;
+    function flush() {
+      frame = 0;
+      if (!pending) return;
+      const point = pending;
+      pending = null;
+      setConnectionPreview((current) => current ? { ...current, ...point } : current);
+    }
+    function move(event: PointerEvent) {
+      pending = toCanvasPoint(event.clientX, event.clientY);
+      if (!frame) frame = window.requestAnimationFrame(flush);
+    }
     function up(event: PointerEvent) {
       const port = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-workflow-port]");
       if (port && connectionDraft) {
@@ -110,6 +123,6 @@ function useConnectionPointerEffects({ pendingPortDraft, connectionPreview, conn
       setConnectionPreview({ nodeId: connectionDraft.nodeId, side: connectionDraft.side, ...toCanvasPoint(event.clientX, event.clientY) }); setConnectionDraft(null); setBanner("已放开到空白处，选择要创建并连接的节点。"); return; }
       setConnectionPreview(null); setConnectionDraft(null); setBanner("未连接到端口，已取消连线。");
     }
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { if (frame) window.cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
   }, [connectionPreview]);
 }
