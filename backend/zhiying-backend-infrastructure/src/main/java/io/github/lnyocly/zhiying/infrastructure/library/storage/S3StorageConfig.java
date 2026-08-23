@@ -10,6 +10,7 @@ import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
 import java.net.URI;
 
@@ -33,6 +34,22 @@ public class S3StorageConfig {
                 .httpClientBuilder(UrlConnectionHttpClient.builder()
                         .connectionTimeout(s3.getConnectionTimeout())
                         .socketTimeout(s3.getSocketTimeout()))
+                .build();
+    }
+
+    @Bean
+    S3Presigner zhiyingS3Presigner(StorageProperties properties) {
+        StorageProperties.S3 s3 = properties.getS3();
+        return S3Presigner.builder()
+                .endpointOverride(URI.create(required(s3.getEndpoint(), "endpoint")))
+                .region(Region.of(blankDefault(s3.getRegion(), "us-east-1")))
+                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(
+                        required(s3.getAccessKey(), "access-key"),
+                        required(s3.getSecretKey(), "secret-key")
+                )))
+                .serviceConfiguration(S3Configuration.builder()
+                        .pathStyleAccessEnabled(s3.isPathStyleAccess())
+                        .build())
                 .build();
     }
 

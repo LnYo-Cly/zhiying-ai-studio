@@ -8,6 +8,8 @@ import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.io.InputStream;
 import java.net.URI;
@@ -27,14 +29,16 @@ import java.util.UUID;
 public class S3StorageService implements StorageService {
 
     private final S3Client s3;
+    private final S3Presigner presigner;
     private final String bucket;
     private final String publicEndpoint;
     private final HttpClient downloadClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .build();
 
-    public S3StorageService(S3Client s3, StorageProperties properties) {
+    public S3StorageService(S3Client s3, S3Presigner presigner, StorageProperties properties) {
         this.s3 = s3;
+        this.presigner = presigner;
         this.bucket = S3StorageConfig.required(properties.getS3().getBucket(), "bucket");
         String ep = properties.getS3().getEndpoint();
         if (ep != null && ep.endsWith("/")) {
@@ -117,6 +121,20 @@ public class S3StorageService implements StorageService {
             throw new ServiceProblem(404, "asset_file_not_found", "资产文件不存在", false);
         } catch (Exception exception) {
             throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
+        }
+    }
+
+    @Override
+    public String presignGetUrl(String storageUri, Duration ttl) {
+        try {
+            GetObjectRequest get = GetObjectRequest.builder().bucket(bucket).key(storageKey(storageUri)).build();
+            return presigner.presignGetObject(GetObjectPresignRequest.builder()
+                            .signatureDuration(ttl == null ? Duration.ofMinutes(15) : ttl)
+                            .getObjectRequest(get)
+                            .build())
+                    .url().toString();
+        } catch (Exception exception) {
+            return null;
         }
     }
 

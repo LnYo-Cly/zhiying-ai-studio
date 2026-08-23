@@ -27,4 +27,13 @@ public class AssetContentReaderAdapter implements AssetContentReader {
         }
         return storage.read(asset.getStorageUri());
     }
+
+    @Override
+    public String presignGetUrl(String projectId, String assetId, java.time.Duration ttl) {
+        AssetEntity asset = assets.findByProject(projectId, assetId);
+        if (asset == null || asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
+            return null;
+        }
+        return storage.presignGetUrl(asset.getStorageUri(), ttl);
+    }
 }

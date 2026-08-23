@@ -33,6 +33,9 @@ public class ComposerMediaGenerator {
     /** 编辑源图 base64 体积阈值：超过即缩放重编码（中转网关 ~330KB 起不稳）。 */
     private static final int EDIT_SOURCE_LIMIT_BYTES = 300 * 1024;
 
+    /** 编辑源图 presigned URL 有效期：够一次生成调用即可，短窗口降低暴露面。 */
+    private static final java.time.Duration EDIT_SOURCE_URL_TTL = java.time.Duration.ofMinutes(15);
+
     /** Outcome of one media run: either registered asset ids, or a terminal failure. */
     public record Outcome(List<String> assetIds, String failureCode, String failureMessage) {
         public boolean failed() {
@@ -77,16 +80,23 @@ public class ComposerMediaGenerator {
         long callStart = System.currentTimeMillis();
         try {
             // 图生图 / 编辑：draft 带源资产时走 edit 路径。
+            // 源图优先临时公网 URL（存储端点公网可达，原画质直传，无 base64 体积问题）；
+            // 预签名不可用（本地存储/失败）回落压缩 data URI。
             // 上游 edit 端点 n 上限 3：count>3 时按 3 分块多次调用补齐张数。
             String sourceAssetId = firstSourceAssetId(draft.parameters());
             if (sourceAssetId != null) {
-                StorageService.StoredContent content = assetContent.read(draft.projectId(), sourceAssetId);
-                String dataUri = editSourceDataUri(content);
+                String source = assetContent.presignGetUrl(draft.projectId(), sourceAssetId, EDIT_SOURCE_URL_TTL);
+                if (source != null) {
+                    log.info("edit source via presigned url (asset={})", sourceAssetId);
+                } else {
+                    log.info("edit source presign unavailable, falling back to data uri (asset={})", sourceAssetId);
+                    source = editSourceDataUri(assetContent.read(draft.projectId(), sourceAssetId));
+                }
                 int wanted = imageCount(draft.parameters());
                 List<StorageService.StoredFile> accumulated = new ArrayList<>();
                 for (int sent = 0; sent < wanted; ) {
                     int chunk = Math.min(3, wanted - sent);
-                    accumulated.addAll(imageProvider.edit(draft.projectId(), modelId, prompt, dataUri, null, chunk));
+                    accumulated.addAll(imageProvider.edit(draft.projectId(), modelId, prompt, source, null, chunk));
                     sent += chunk;
                 }
                 stored = accumulated;
