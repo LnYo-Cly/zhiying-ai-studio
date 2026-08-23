@@ -82,7 +82,8 @@ public class ComposerMediaGenerator {
             // 图生图 / 编辑：draft 带源资产时走 edit 路径。
             // 源图优先临时公网 URL（存储端点公网可达，原画质直传，无 base64 体积问题）；
             // 预签名不可用（本地存储/失败）回落压缩 data URI。
-            // 上游 edit 端点 n 上限 3：count>3 时按 3 分块多次调用补齐张数。
+            // 上游 edit 端点对 n 支持不一（happyapi n≤3 生效；chat2api/gpt-image-2 忽略 n 只回 1 张）：
+            // 按「实际返回张数」累计补齐，而不是按请求张数跳步——否则忽略 n 的渠道会缺张。
             String sourceAssetId = firstSourceAssetId(draft.parameters());
             if (sourceAssetId != null) {
                 String source = assetContent.presignGetUrl(draft.projectId(), sourceAssetId, EDIT_SOURCE_URL_TTL);
@@ -94,10 +95,12 @@ public class ComposerMediaGenerator {
                 }
                 int wanted = imageCount(draft.parameters());
                 List<StorageService.StoredFile> accumulated = new ArrayList<>();
-                for (int sent = 0; sent < wanted; ) {
-                    int chunk = Math.min(3, wanted - sent);
-                    accumulated.addAll(imageProvider.edit(draft.projectId(), modelId, prompt, source, null, chunk));
-                    sent += chunk;
+                while (accumulated.size() < wanted) {
+                    int chunk = Math.min(3, wanted - accumulated.size());
+                    List<StorageService.StoredFile> batch =
+                            imageProvider.edit(draft.projectId(), modelId, prompt, source, null, chunk);
+                    if (batch.isEmpty()) break;
+                    accumulated.addAll(batch);
                 }
                 stored = accumulated;
             } else {

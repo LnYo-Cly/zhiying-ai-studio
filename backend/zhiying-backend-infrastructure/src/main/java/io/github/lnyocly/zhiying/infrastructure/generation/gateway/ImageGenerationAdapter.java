@@ -160,16 +160,24 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     public List<StorageService.StoredFile> edit(String projectId, String model, String prompt, String sourceImage, String size, int n)
             throws Exception {
         return withFailover(model, "generate", credentials -> {
-            ImageGeneration request = ImageGeneration.builder()
+            int count = Math.max(1, Math.min(10, n));
+            // gpt-image 系走标准 /v1/images/edits（JSON：image=URL/base64 数组，n 1~10 单次；
+            // generations+image 字段的旧形态会被该渠道忽略 n 只回 1 张）。
+            // 其余渠道（happyapi grok）保留 generations + extraBody("image") 私有约定。
+            var builder = ImageGeneration.builder()
                     .model(model)
                     .prompt(prompt)
-                    .n(Math.max(1, Math.min(4, n)))
+                    .n(count)
                     .size(blankToNull(size))
-                    .responseFormat("url")
-                    .extraBody("image", sourceImage)
-                    .build();
-            ImageGenerationResponse response =
-                    imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
+                    .responseFormat("url");
+            ImageGenerationResponse response;
+            if (model != null && model.startsWith("gpt-image")) {
+                response = imageService.edit(credentials.baseUrl(), credentials.apiKey(),
+                        builder.extraBody("image", java.util.List.of(sourceImage)).build());
+            } else {
+                response = imageService.generate(credentials.baseUrl(), credentials.apiKey(),
+                        builder.extraBody("image", sourceImage).build());
+            }
             List<StorageService.StoredFile> results = new ArrayList<>();
             for (String url : extractImageUrls(response, credentials.baseUrl())) {
                 results.add(persistImage(projectId, url));
