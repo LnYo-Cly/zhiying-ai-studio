@@ -225,6 +225,17 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     }
   }
 
+  async function handleRestoreSession(sessionId: string) {
+    if (!sessionId) return;
+    try {
+      await studioAgentApi.restoreSession(sessionId);
+      setAgentSessions((current) => current.map((item) => (item.id === sessionId ? { ...item, status: "active" } : item)));
+      setBanner("已恢复对话。");
+    } catch (error) {
+      setBanner("恢复失败：" + (error instanceof Error ? error.message : "请重试"));
+    }
+  }
+
   async function handleRenameSession(title: string) {
     if (!studioSessionId) return;
     const next = title.trim();
@@ -261,7 +272,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   return {
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
-    handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession,
+    handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleRetryLast, handleCancelRun,
   };
 }

@@ -61,6 +61,7 @@ export type AgentPanelProps = {
   sessions?: AgentSessionItem[];
   onSelectSession?: (sessionId: string) => void;
   /** 从历史归档会话（非当前会话也可）。 */
+  onRestoreSession?: (sessionId: string) => void;
   onArchiveSession?: (sessionId: string) => void;
   models?: ModelCatalogItem[];
   currentModel?: string;

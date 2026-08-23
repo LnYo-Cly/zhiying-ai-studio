@@ -23,6 +23,9 @@ public interface IStudioAgentCase {
 
     AgentSessionResponseDTO archiveSession(String sessionId);
 
+    /** 归档恢复：archived 会话切回 active（归档不应是单行道）。 */
+    AgentSessionResponseDTO restoreSession(String sessionId);
+
     /** Rename session title (owned session only). */
     AgentSessionResponseDTO renameSession(String sessionId, String title);
 
