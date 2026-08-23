@@ -106,7 +106,7 @@ export function CreativeCatalogModal({
         className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
       >
         <DialogTitle className="sr-only">{kind === "camera_move" ? "运镜广场" : kind === "effect" ? "特效广场" : "风格广场"}</DialogTitle>
-        <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
+        <header className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-2.5 sm:gap-3 sm:px-4">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
               <TabsList className="h-auto gap-0.5 rounded-full bg-transparent p-0">
@@ -124,20 +124,20 @@ export function CreativeCatalogModal({
               value={q}
               onChange={(event) => setQ(event.target.value)}
               placeholder={searchPh}
-              className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252] focus:border-line-strong"
+              className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-line-strong"
             />
           </label>
         </header>
 
-        <div className="border-b border-[#303030] px-3 py-2 sm:hidden">
+        <div className="border-b border-line-soft px-3 py-2 sm:hidden">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-ink-floor" />
-            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-[#525252]" />
+            <input value={q} onChange={(event) => setQ(event.target.value)} placeholder={searchPh} className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-ink-floor" />
           </label>
         </div>
 
         {tags.length ? (
-          <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-[#303030] px-4 py-2">
+          <div className="flex shrink-0 flex-wrap gap-1.5 border-b border-line-soft px-4 py-2">
             <button type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag == null ? "bg-surface-hover text-ink" : "bg-surface-hover/50 text-ink-muted"}`} onClick={() => setTag(null)}>全部</button>
             {tags.map((value) => (
               <button key={value} type="button" className={`rounded-full px-2.5 py-1 text-[11px] ${tag === value ? "bg-surface-hover text-ink" : "bg-surface-hover/50 text-ink-muted"}`} onClick={() => setTag(value)}>{value}</button>
@@ -147,7 +147,7 @@ export function CreativeCatalogModal({
 
         <div className="min-h-0 flex-1 overflow-auto p-4">
           {loading ? <div className="grid h-48 place-items-center text-ink-muted"><LoaderCircle className="size-5 animate-spin" /></div> : null}
-          {error ? <p className="mb-3 text-[12px] text-[#fca5a5]">{error}</p> : null}
+          {error ? <p className="mb-3 text-[12px] text-red-300">{error}</p> : null}
           {!loading && !items.length ? <p className="grid h-48 place-items-center text-[13px] text-ink-floor">暂无内容</p> : null}
           {/* LibTV 截图 19：方卡网格；名称叠在卡片底部，不重复到卡外 */}
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 lg:gap-3">
@@ -174,7 +174,7 @@ export function CreativeCatalogModal({
                   </button>
                   <button
                     type="button"
-                    className="absolute right-1.5 top-1.5 z-10 grid size-7 place-items-center rounded-full bg-black/45 text-[#c0c0c0] opacity-0 transition hover:bg-black/65 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100"
+                    className="absolute right-1.5 top-1.5 z-10 grid size-7 place-items-center rounded-full bg-black/45 text-white/70 opacity-0 transition hover:bg-black/65 hover:text-ink group-hover:opacity-100 focus-visible:opacity-100"
                     aria-label={item.favorited ? "取消收藏" : "收藏"}
                     onClick={(event) => { event.stopPropagation(); void toggleFavorite(item); }}
                   >

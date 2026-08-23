@@ -24,7 +24,7 @@ import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
   const {
-    persistenceState, workspaceView, setWorkspaceView, setMobileLeftOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee,
+    persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee,
     workflow, updateProjectTitle, leftOpen, agentOpen,
     setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
@@ -94,6 +94,8 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           agentOpen={agentOpen}
           onToggleLeft={() => setLeftOpen((current: boolean) => !current)}
           onToggleAgent={() => setAgentOpen((current: boolean) => !current)}
+          mobileLeftOpen={mobileLeftOpen} mobileAgentOpen={mobileAgentOpen}
+          onCloseMobileLeft={() => setMobileLeftOpen(false)} onCloseMobileAgent={() => setMobileAgentOpen(false)}
           persistenceLabel={getPersistenceLabel(persistenceState)}
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}
@@ -187,9 +189,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onEnsureComposerInView={ensureComposerInView}
                  onMediaDimensions={adaptMediaNodeBox}
                />{isCanvasEmpty && !menuOpen ? (
-                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden="true">
-                  <span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span>
-                </div>
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden="true"><span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span></div>
               ) : null}
                <CanvasToolbar
                  visibleNodes={visibleNodes}
