@@ -193,11 +193,11 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
     <div className="flex flex-col gap-3 p-4">
       {/* preview / placeholder */}
       {previewSrc ? (
-        <div className="rounded-lg border border-line-soft bg-surface-deep">
+        <div className="rounded-xl bg-surface-deep p-1.5 ring-1 ring-line">
           <img
             src={previewSrc}
             alt={prompt || "生成的图片"}
-            className="max-h-64 w-full rounded-lg object-contain"
+            className="max-h-64 w-full rounded-[10px] object-contain"
           />
         </div>
       ) : (

@@ -36,7 +36,7 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onEditN
           <span className="text-sm font-bold">故事板</span>
           <span className="text-[11px] text-ink-floor">按节点类型分泳道 · 共 {total} 个节点</span>
         </div>
-        <button type="button" onClick={onEditInWorkflow} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#34363b] bg-[#1b1c1f] px-3 text-xs font-semibold text-[#e6e6e7] transition hover:bg-[#282a2e]">
+        <button type="button" onClick={onEditInWorkflow} className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-line-strong bg-surface-card px-3 text-xs font-semibold text-ink-bright transition hover:bg-surface-hover">
           <Workflow className="size-3.5" />
           在工作流中编辑
         </button>
@@ -48,7 +48,7 @@ export function StoryboardView({ workflow, selectedNodeId, onSelectNode, onEditN
             <div className="flex flex-col items-center gap-2">
               <div className="text-2xl">🎬</div>
               <div>画布还没有节点，切回工作流添加节点后即可在此纵览。</div>
-              <button type="button" onClick={onEditInWorkflow} className="mt-1 rounded-lg bg-[#f2f2f3] px-4 py-2 text-xs font-bold text-[#171717] transition hover:bg-surface-hover">去工作流创建</button>
+              <button type="button" onClick={onEditInWorkflow} className="mt-1 rounded-lg bg-primary px-4 py-2 text-xs font-bold text-primary-foreground transition hover:opacity-90">去工作流创建</button>
             </div>
           </div>
         ) : (
@@ -70,7 +70,7 @@ function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onEditNode 
     <section className="rounded-xl border border-line-soft bg-surface-panel">
       <header className="flex items-center gap-2 border-b border-line-soft px-3 py-2">
         <span className={`grid size-5 place-items-center rounded ${meta.port}`}><Icon className="size-3 text-white" /></span>
-        <span className="text-xs font-bold text-[#e6e6e7]">{meta.label}</span>
+        <span className="text-xs font-bold text-ink-bright">{meta.label}</span>
         <span className="text-[11px] text-ink-floor">{nodes.length}</span>
       </header>
       <div className="flex gap-3 overflow-x-auto p-3">
@@ -85,7 +85,7 @@ function StoryboardLane({ kind, nodes, selectedNodeId, onSelectNode, onEditNode 
 function StoryboardCard({ node, meta, selected, onSelect, onEdit }: { node: WorkflowNode; meta: { port: string; preview: string; label: string }; selected: boolean; onSelect: () => void; onEdit: () => void }) {
   const thumb = getPreviewUrl(node);
   return (
-    <button type="button" onClick={onSelect} onDoubleClick={onEdit} title="单击选中，双击到工作流编辑" className={`group flex w-52 shrink-0 flex-col overflow-hidden rounded-lg border bg-surface-popover text-left transition hover:border-[#45484f] hover:bg-surface-node ${selected ? "border-[#f0c65f] ring-1 ring-[#f0c65f]/40" : "border-line-soft"}`} aria-pressed={selected}>
+    <button type="button" onClick={onSelect} onDoubleClick={onEdit} title="单击选中，双击到工作流编辑" className={`group flex w-52 shrink-0 flex-col overflow-hidden rounded-lg border bg-surface-popover text-left transition hover:border-line-strong hover:bg-surface-node ${selected ? "border-[#f0c65f] ring-1 ring-[#f0c65f]/40" : "border-line-soft"}`} aria-pressed={selected}>
       <div className="relative aspect-video w-full overflow-hidden bg-surface-deep">
         {thumb ? (
           <img src={thumb} alt={node.title} className="size-full object-cover" loading="lazy" />
@@ -95,7 +95,7 @@ function StoryboardCard({ node, meta, selected, onSelect, onEdit }: { node: Work
         <span className="absolute left-1.5 top-1.5 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-bold text-white/90 backdrop-blur-sm">{node.status === "success" ? "✓" : node.status === "error" ? "!" : node.status === "generating" ? "…" : ""}</span>
       </div>
       <div className="flex flex-col gap-0.5 p-2.5">
-        <span className="truncate text-xs font-semibold text-[#e6e6e7]">{node.title}</span>
+        <span className="truncate text-xs font-semibold text-ink-bright">{node.title}</span>
         <span className="line-clamp-2 text-[11px] leading-[1.35] text-ink-floor">{node.summary || meta.label}</span>
       </div>
     </button>
