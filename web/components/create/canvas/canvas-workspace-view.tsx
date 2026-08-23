@@ -229,7 +229,6 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onOpenAssets={() => { setLeftOpen(true); setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
                   onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
                  onShowToolbox={() => setBanner("工具箱功能开发中。")}
-                 onShowCharacters={() => setCanvasPanel("characters")}
                  onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
                  onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
                  onClosePanel={() => setCanvasPanel(null)}
