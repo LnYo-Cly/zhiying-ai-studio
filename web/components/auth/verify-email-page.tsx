@@ -35,29 +35,29 @@ export function VerifyEmailPage({ token, returnTo }: { token?: string; returnTo:
   }, [token]);
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f3f0eb] px-5 text-[#202328]">
-      <section className="w-full max-w-[460px] rounded-[18px] border border-[#e4dfd7] bg-[#fbfaf8] p-6 shadow-[0_24px_70px_rgba(32,35,40,0.10)]">
+    <main className="grid min-h-screen place-items-center bg-auth-paper px-5 text-auth-ink">
+      <section className="w-full max-w-[460px] rounded-[18px] border border-auth-line-soft bg-auth-card p-6 shadow-[0_24px_70px_rgba(32,35,40,0.10)]">
         <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black tracking-[-0.08em]">
-          <span className="grid size-9 place-items-center rounded-[12px] bg-[#202328] text-ink"><Sparkles className="size-4" /></span>
+          <span className="grid size-9 place-items-center rounded-[12px] bg-auth-ink text-ink"><Sparkles className="size-4" /></span>
           知影
         </Link>
 
         <div className="mt-8 flex items-start gap-3">
-          <span className={`grid size-10 shrink-0 place-items-center rounded-full ${state === "success" ? "bg-[#dff5f2] text-[#0e8186]" : state === "error" ? "bg-[#fff0ed] text-[#b4493f]" : "bg-[#edf1f2] text-[#73777c]"}`}>
+          <span className={`grid size-10 shrink-0 place-items-center rounded-full ${state === "success" ? "bg-auth-teal-tint text-auth-teal" : state === "error" ? "bg-auth-error-tint text-auth-error" : "bg-auth-teal-tint text-auth-ink-floor"}`}>
             {state === "loading" ? <LoaderCircle className="size-5 animate-spin" /> : state === "success" ? <Check className="size-5" /> : <MessageCircle className="size-5" />}
           </span>
           <div>
             <h1 className="text-2xl font-black tracking-[-0.06em]">邮箱验证</h1>
-            <p className="mt-2 text-sm leading-6 text-[#73777c]">{message}</p>
-            {user ? <p className="mt-2 text-xs text-[#0e8186]">当前账号：{user.email}</p> : null}
+            <p className="mt-2 text-sm leading-6 text-auth-ink-floor">{message}</p>
+            {user ? <p className="mt-2 text-xs text-auth-teal">当前账号：{user.email}</p> : null}
           </div>
         </div>
 
         <div className="mt-8 flex flex-col gap-2 sm:flex-row">
-          <Link href={state === "success" ? returnTo : "/login"} className="inline-flex h-11 flex-1 items-center justify-center rounded-[10px] bg-[#202328] px-4 text-sm font-black text-ink transition hover:bg-[#101216]">
+          <Link href={state === "success" ? returnTo : "/login"} className="inline-flex h-11 flex-1 items-center justify-center rounded-[10px] bg-auth-ink px-4 text-sm font-black text-ink transition hover:bg-auth-ink-strong">
             {state === "success" ? "进入首页" : "返回登录"}
           </Link>
-          <Link href="/register" className="inline-flex h-11 items-center justify-center rounded-[10px] border border-[#ddd9d2] px-4 text-sm font-bold text-[#555a60] transition hover:border-[#b7dfe0] hover:bg-surface-hover hover:text-[#0e8186]">
+          <Link href="/register" className="inline-flex h-11 items-center justify-center rounded-[10px] border border-auth-line px-4 text-sm font-bold text-auth-ink-muted transition hover:border-auth-teal-soft hover:bg-surface-hover hover:text-auth-teal">
             重新注册
           </Link>
         </div>

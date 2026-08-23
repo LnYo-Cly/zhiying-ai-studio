@@ -26,6 +26,25 @@
   --color-ink-soft: var(--ik-soft);
   --color-ink-muted: var(--ik-muted);
   --color-ink-floor: var(--ik-floor);
+  /* —— 认证页暖纸色阶（独立浅色世界：与 :root 冷灰浅色不同族，值原样收敛自 auth 三页 hex）—— */
+  --color-auth-paper: var(--auth-paper);
+  --color-auth-paper-soft: var(--auth-paper-soft);
+  --color-auth-paper-deep: var(--auth-paper-deep);
+  --color-auth-card: var(--auth-card);
+  --color-auth-card-warm: var(--auth-card-warm);
+  --color-auth-line: var(--auth-line);
+  --color-auth-line-soft: var(--auth-line-soft);
+  --color-auth-line-strong: var(--auth-line-strong);
+  --color-auth-ink: var(--auth-ink);
+  --color-auth-ink-strong: var(--auth-ink-strong);
+  --color-auth-ink-muted: var(--auth-ink-muted);
+  --color-auth-ink-soft: var(--auth-ink-soft);
+  --color-auth-ink-floor: var(--auth-ink-floor);
+  --color-auth-teal: var(--auth-teal);
+  --color-auth-teal-soft: var(--auth-teal-soft);
+  --color-auth-teal-tint: var(--auth-teal-tint);
+  --color-auth-error: var(--auth-error);
+  --color-auth-error-tint: var(--auth-error-tint);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-brand: var(--brand);
@@ -70,6 +89,25 @@
 }
 
 :root {
+  /* 暖纸色阶（认证页）：米纸底 + 暖灰线/字 + 青强调。独立于冷灰 :root 阶梯。 */
+  --auth-paper: #f3f0eb;
+  --auth-paper-soft: #f7f5f1;
+  --auth-paper-deep: #e9e6e0;
+  --auth-card: #fbfaf8;
+  --auth-card-warm: #f3f1ec;
+  --auth-line: #dcd9d3;
+  --auth-line-soft: #e6e2dc;
+  --auth-line-strong: #c9c6c0;
+  --auth-ink: #202328;
+  --auth-ink-strong: #1f2429;
+  --auth-ink-muted: #555a60;
+  --auth-ink-soft: #62666c;
+  --auth-ink-floor: #73777c;
+  --auth-teal: #0e8186;
+  --auth-teal-soft: #b7dfe0;
+  --auth-teal-tint: #dff5f2;
+  --auth-error: #b4493f;
+  --auth-error-tint: #fff0ed;
   /* 暗房阶梯 · 浅色：与深色一一对位（app 最外层最浅，node/toolbar 逐级抬高） */
   --sf-app: #f7f7f8;
   --sf-canvas: #f1f1f3;
