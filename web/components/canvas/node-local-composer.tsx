@@ -10,7 +10,7 @@ import { ComposerBottomBar } from "./node-local-composer-bottom-bar";
 import { ComposerReferenceCards, type ComposerMark, type ComposerReferenceCard } from "./composer-reference-cards";
 import type { AssetPickItem } from "./composer-asset-picker";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
-import { ComposerTextInput } from "./composer-text-input";
+import { ComposerRichInput } from "./composer-rich-input";
 import { ComposerIconButton, ComposerSurface } from "./composer-shell";
 import { useComposerGeneration } from "./use-composer-generation";
 import { remapComposerReferenceSlots } from "./composer-reference-utils";
@@ -220,11 +220,6 @@ export function NodeLocalComposer({
     setPrompt(next);
     onPromptCommit(next);
   };
-  const onAtKey = () => {
-    if (!referenceOn) return;
-    setAssetPickerOpen(true);
-    onReferencePickModeChange?.(true);
-  };
   const pickAsset = (item: AssetPickItem) => {
     if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
     else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
@@ -264,18 +259,20 @@ export function NodeLocalComposer({
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
+  // 真 A+B 输入（TipTap）：@token 内嵌 prompt + 上方 chip 管理，key=node.id 承接
+  // 「切节点重播种、同节点编辑不回灌」的既有语义（此前受控 textarea 靠 effect 重置）。
   const promptField = (
-    <ComposerTextInput
-      value={prompt}
+    <ComposerRichInput
+      key={node.id}
+      initialPrompt={prompt}
       placeholder={promptPlaceholder}
-      mentions={mentionOptions}
+      mentionItems={mentionOptions}
       expanded={expanded}
       autoFocus={expanded || isText}
       className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative min-h-20 flex-1 overflow-hidden"}
       ariaLabel={`${node.title} 提示词`}
-      onChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
+      onPromptChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}
-      onAtKey={onAtKey}
       onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as Parameters<NonNullable<typeof onAddReferenceFromNode>>[0]); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label }); }}
     />
   );

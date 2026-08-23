@@ -20,10 +20,12 @@ export type SuggestionListRef = {
 type SuggestionListProps = {
   items: SuggestionItem[];
   command: (item: SuggestionItem) => void;
+  /** 光标定位（fixed）：由 suggestion clientRect 计算。 */
+  style?: React.CSSProperties;
 };
 
 export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListProps & RefAttributes<SuggestionListRef>> =
-  forwardRef<SuggestionListRef, SuggestionListProps>(({ items, command }, ref) => {
+  forwardRef<SuggestionListRef, SuggestionListProps>(({ items, command, style }, ref) => {
     const [selectedIndex, setSelectedIndex] = useState(0);
 
     useImperativeHandle(ref, () => ({
@@ -49,6 +51,7 @@ export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListPro
     return createPortal(
       <div
         className="fixed z-50 w-[200px] overflow-hidden rounded-2xl border border-line bg-surface-popover p-1.5 shadow-pop"
+        style={style}
         role="listbox"
         aria-label="引用建议"
         data-composer-suggestion-list

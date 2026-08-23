@@ -26,12 +26,25 @@ export type { ComposerMentionItem };
 type MentionAttrs = { id: string; label: string; kind: string; nodeId?: string; assetId?: string };
 
 /** TipTap suggestion React 渲染器（手动 root，不依赖 ReactRenderer 包）。 */
-function createSuggestionList(items: SuggestionItem[], command: (item: SuggestionItem) => void) {
+function createSuggestionList(
+  items: SuggestionItem[],
+  command: (item: SuggestionItem) => void,
+  clientRect: (() => { left: number; top: number; bottom: number } | null) | null,
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const ref = { current: null as SuggestionListRef | null };
-  root.render(<ComposerSuggestionList ref={{ get current() { return ref.current; }, set current(v: SuggestionListRef | null) { ref.current = v; } } as never} items={items} command={command} />);
+  const rect = clientRect?.() ?? null;
+  const style = rect ? { left: `${Math.min(rect.left, window.innerWidth - 216)}px`, top: `${Math.min(rect.bottom + 6, window.innerHeight - 260)}px` } : undefined;
+  root.render(
+    <ComposerSuggestionList
+      ref={{ get current() { return ref.current; }, set current(v: SuggestionListRef | null) { ref.current = v; } } as never}
+      items={items}
+      command={command}
+      style={style}
+    />,
+  );
   return { ref, destroy: () => { root.unmount(); container.remove(); } };
 }
 
@@ -45,6 +58,7 @@ export function ComposerRichInput({
   expanded = false,
   autoFocus = false,
   ariaLabel = "Composer 提示词",
+  className,
 }: {
   initialPrompt?: string;
   placeholder: string;
@@ -55,6 +69,7 @@ export function ComposerRichInput({
   expanded?: boolean;
   autoFocus?: boolean;
   ariaLabel?: string;
+  className?: string;
 }) {
   const editorRef = useRef<Editor | null>(null);
   const [chips, setChips] = useState<(MentionAttrs & { pos: number })[]>([]);
@@ -71,6 +86,8 @@ export function ComposerRichInput({
         renderText: ({ node }) => `@${node.attrs.label ?? node.attrs.id}`,
         suggestion: {
           char: "@",
+          // 中文提示词后直接跟 @ 也要触发（默认仅空格/行首，对中文输入不友好）。
+          allowedPrefixes: null,
           items: ({ query }: { query: string }) => {
             const q = query.toLowerCase();
             return mentionItems
@@ -83,14 +100,15 @@ export function ComposerRichInput({
           },
           render: () => {
             let component: { ref: { current: SuggestionListRef | null }; destroy: () => void } | null = null;
+            type RenderProps = { items: SuggestionItem[]; command: (item: SuggestionItem) => void; clientRect?: () => DOMRect | null };
             return {
-              onStart: (props: { items: SuggestionItem[]; command: (item: SuggestionItem) => void }) => {
-                component = createSuggestionList(props.items, props.command);
+              onStart: (props: RenderProps) => {
+                component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
                 setSuggestOpen(true);
               },
-              onUpdate: (props: { items: SuggestionItem[]; command: (item: SuggestionItem) => void }) => {
+              onUpdate: (props: RenderProps) => {
                 if (component) component.destroy();
-                component = createSuggestionList(props.items, props.command);
+                component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
               },
               onKeyDown: (props: { event: KeyboardEvent }) => {
                 if (props.event.key === "Escape") { setSuggestOpen(false); return true; }
@@ -101,7 +119,9 @@ export function ComposerRichInput({
                 component = null;
                 setSuggestOpen(false);
               },
-            };
+              // tiptap SuggestionProps 与上面的窄签名兼容（items/command/clientRect 同构），
+              // 用 any 桥接避免引 @tiptap/suggestion 类型包。
+            } as never;
           },
         },
       }),
@@ -159,6 +179,7 @@ export function ComposerRichInput({
   if (!editor) return null;
 
   return (
+    <div className={className} data-composer-text-input>
     <ComposerInputArea
       placeholder={placeholder}
       showPlaceholder={editor.isEmpty && chips.length === 0}
@@ -217,5 +238,6 @@ export function ComposerRichInput({
         }
       `}</style>
     </ComposerInputArea>
+    </div>
   );
 }
