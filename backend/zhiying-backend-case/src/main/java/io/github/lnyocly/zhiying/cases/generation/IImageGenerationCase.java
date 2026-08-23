@@ -12,6 +12,7 @@ public interface IImageGenerationCase {
     List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int count)
             throws Exception;
 
-    List<StorageService.StoredFile> edit(String projectId, String model, String prompt, String sourceImage, String size, int n)
+    List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+                                          List<String> sourceImages, String maskImage, String size, int n)
             throws Exception;
 }

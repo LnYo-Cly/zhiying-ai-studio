@@ -157,13 +157,16 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     @Override
-    public List<StorageService.StoredFile> edit(String projectId, String model, String prompt, String sourceImage, String size, int n)
+    public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+                                                List<String> sourceImages, String maskImage, String size, int n)
             throws Exception {
         return withFailover(model, "generate", credentials -> {
             int count = Math.max(1, Math.min(10, n));
-            // gpt-image 系走标准 /v1/images/edits（JSON：image=URL/base64 数组，n 1~10 单次；
-            // generations+image 字段的旧形态会被该渠道忽略 n 只回 1 张）。
-            // 其余渠道（happyapi grok）保留 generations + extraBody("image") 私有约定。
+            boolean gptImageFamily = model != null && model.startsWith("gpt-image");
+            // gpt-image 系走标准 /v1/images/edits：image=URL/base64 数组（多参考图）+
+            // 可选 mask（局部重绘），n 1~10 单次；旧 generations+image 形态会被忽略 n。
+            // 其余渠道（happyapi grok）保留 generations + extraBody("image") 单源私有约定
+            // （不支持 mask 与多源）。
             var builder = ImageGeneration.builder()
                     .model(model)
                     .prompt(prompt)
@@ -171,12 +174,16 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                     .size(blankToNull(size))
                     .responseFormat("url");
             ImageGenerationResponse response;
-            if (model != null && model.startsWith("gpt-image")) {
-                response = imageService.edit(credentials.baseUrl(), credentials.apiKey(),
-                        builder.extraBody("image", java.util.List.of(sourceImage)).build());
+            if (gptImageFamily) {
+                builder.extraBody("image", sourceImages);
+                if (maskImage != null && !maskImage.isBlank()) {
+                    builder.extraBody("mask", maskImage);
+                }
+                response = imageService.edit(credentials.baseUrl(), credentials.apiKey(), builder.build());
             } else {
+                String single = sourceImages.isEmpty() ? null : sourceImages.get(0);
                 response = imageService.generate(credentials.baseUrl(), credentials.apiKey(),
-                        builder.extraBody("image", sourceImage).build());
+                        builder.extraBody("image", single).build());
             }
             List<StorageService.StoredFile> results = new ArrayList<>();
             for (String url : extractImageUrls(response, credentials.baseUrl())) {

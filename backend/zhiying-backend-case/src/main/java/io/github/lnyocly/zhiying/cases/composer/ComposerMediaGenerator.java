@@ -80,25 +80,38 @@ public class ComposerMediaGenerator {
         long callStart = System.currentTimeMillis();
         try {
             // 图生图 / 编辑：draft 带源资产时走 edit 路径。
-            // 源图优先临时公网 URL（存储端点公网可达，原画质直传，无 base64 体积问题）；
-            // 预签名不可用（本地存储/失败）回落压缩 data URI。
-            // 上游 edit 端点对 n 支持不一（happyapi n≤3 生效；chat2api/gpt-image-2 忽略 n 只回 1 张）：
-            // 按「实际返回张数」累计补齐，而不是按请求张数跳步——否则忽略 n 的渠道会缺张。
-            String sourceAssetId = firstSourceAssetId(draft.parameters());
-            if (sourceAssetId != null) {
-                String source = assetContent.presignGetUrl(draft.projectId(), sourceAssetId, EDIT_SOURCE_URL_TTL);
-                if (source != null) {
-                    log.info("edit source via presigned url (asset={})", sourceAssetId);
-                } else {
-                    log.info("edit source presign unavailable, falling back to data uri (asset={})", sourceAssetId);
-                    source = editSourceDataUri(assetContent.read(draft.projectId(), sourceAssetId));
+            // 多参考图（image 数组）+ 可选 mask（局部重绘，alpha 透明=编辑区）。
+            // 源图/mask 优先临时公网 URL（存储端点公网可达）；预签名不可用回落压缩 data URI。
+            // 上游对 n 支持不一（happyapi n≤3；chat2api 忽略 n 单张）：
+            // 按「实际返回张数」累计补齐（忽略 n 的渠道逐张循环仍能凑满）。
+            List<String> sourceAssetIds = sourceAssetIds(draft.parameters());
+            if (!sourceAssetIds.isEmpty()) {
+                List<String> sources = new ArrayList<>();
+                for (String assetId : sourceAssetIds) {
+                    String source = assetContent.presignGetUrl(draft.projectId(), assetId, EDIT_SOURCE_URL_TTL);
+                    if (source != null) {
+                        log.info("edit source via presigned url (asset={})", assetId);
+                    } else {
+                        log.info("edit source presign unavailable, falling back to data uri (asset={})", assetId);
+                        source = editSourceDataUri(assetContent.read(draft.projectId(), assetId));
+                    }
+                    sources.add(source);
+                }
+                String maskAssetId = maskAssetId(draft.parameters());
+                String mask = null;
+                if (maskAssetId != null) {
+                    mask = assetContent.presignGetUrl(draft.projectId(), maskAssetId, EDIT_SOURCE_URL_TTL);
+                    if (mask == null) {
+                        mask = editSourceDataUri(assetContent.read(draft.projectId(), maskAssetId));
+                    }
+                    log.info("edit mask attached (asset={})", maskAssetId);
                 }
                 int wanted = imageCount(draft.parameters());
                 List<StorageService.StoredFile> accumulated = new ArrayList<>();
                 while (accumulated.size() < wanted) {
                     int chunk = Math.min(3, wanted - accumulated.size());
                     List<StorageService.StoredFile> batch =
-                            imageProvider.edit(draft.projectId(), modelId, prompt, source, null, chunk);
+                            imageProvider.edit(draft.projectId(), modelId, prompt, sources, mask, imageSize(draft.parameters()), chunk);
                     if (batch.isEmpty()) break;
                     accumulated.addAll(batch);
                 }
@@ -173,12 +186,24 @@ public class ComposerMediaGenerator {
         return "data:" + mime + ";base64," + java.util.Base64.getEncoder().encodeToString(bytes);
     }
 
-    /** parameters.image.sourceAssetIds 的首个（图生图/编辑源图）。 */
-    private static String firstSourceAssetId(Map<String, Object> parameters) {
+    /** parameters.image.sourceAssetIds（图生图/编辑参考图，1~4 张，image 数组直传）。 */
+    private static List<String> sourceAssetIds(Map<String, Object> parameters) {
         Object image = parameters == null ? null : parameters.get("image");
         if (image instanceof Map<?, ?> map && map.get("sourceAssetIds") instanceof List<?> list && !list.isEmpty()) {
-            Object first = list.get(0);
-            return first instanceof String value && !value.isBlank() ? value : null;
+            List<String> ids = new ArrayList<>();
+            for (Object item : list) {
+                if (item instanceof String value && !value.isBlank()) ids.add(value);
+            }
+            return ids.stream().limit(4).toList();
+        }
+        return List.of();
+    }
+
+    /** parameters.image.maskAssetId（局部重绘 mask：alpha 透明区=编辑处；仅 edits 端点支持）。 */
+    private static String maskAssetId(Map<String, Object> parameters) {
+        Object image = parameters == null ? null : parameters.get("image");
+        if (image instanceof Map<?, ?> map && map.get("maskAssetId") instanceof String value && !value.isBlank()) {
+            return value;
         }
         return null;
     }

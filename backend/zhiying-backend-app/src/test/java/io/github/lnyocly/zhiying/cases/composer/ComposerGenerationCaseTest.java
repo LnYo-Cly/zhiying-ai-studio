@@ -642,8 +642,8 @@ class ComposerGenerationCaseTest {
 
         private String lastEditSource;
         public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
-                                                    String sourceImage, String size, int n) {
-            this.lastEditSource = sourceImage;
+                                                    List<String> sourceImages, String maskImage, String size, int n) {
+            this.lastEditSource = sourceImages.isEmpty() ? null : sourceImages.get(0);
             return generate(projectId, model, prompt, size, n);
         }
     }
