@@ -23,8 +23,9 @@ import {
   useRef,
   useState,
 } from "react";
-import dynamic from "next/dynamic";
-const Streamdown = dynamic(() => import("streamdown").then((m) => m.Streamdown), { ssr: false });
+import { Suspense, lazy } from "react";
+import type { Streamdown as StreamdownType } from "streamdown";
+const Streamdown = lazy(() => import("streamdown").then((m) => ({ default: m.Streamdown })));
 
 import { Shimmer } from "./shimmer";
 
@@ -206,8 +207,9 @@ export type ReasoningContentProps = ComponentProps<
 };
 
 // 同 message.tsx：@streamdown/* 嵌套 shiki 与顶层 streamdown 的类型差，按期望类型断言。
+// 类型走 type-only import（不进运行时 bundle），运行时组件是上面的 lazy 版。
 const streamdownPlugins = { cjk, code, math, mermaid } as ComponentProps<
-  typeof Streamdown
+  typeof StreamdownType
 >["plugins"];
 
 export const ReasoningContent = memo(
@@ -220,7 +222,9 @@ export const ReasoningContent = memo(
       )}
       {...props}
     >
-      <Streamdown plugins={streamdownPlugins}>{children}</Streamdown>
+      <Suspense fallback={<div className="min-h-4" aria-hidden="true" />}>
+        <Streamdown plugins={streamdownPlugins}>{children}</Streamdown>
+      </Suspense>
     </CollapsibleContent>
   )
 );

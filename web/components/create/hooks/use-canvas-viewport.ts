@@ -15,18 +15,19 @@ type Args = {
 };
 
 export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, onPushSnapshot }: Args) {
-  // 视口按项目持久化（localStorage，契约：视图状态分层；文档加载完成后还会 restoreCanvasViewport 兜底）
-  const savedViewport = readSavedViewport(workflow.projectId);
-  const [canvasZoom, setCanvasZoom] = useState(savedViewport?.zoom ?? 1);
-  const [canvasPan, setCanvasPan] = useState(savedViewport ? { x: savedViewport.panX, y: savedViewport.panY } : DEFAULT_CANVAS_PAN);
+  // 视口按项目持久化（localStorage，契约：视图状态分层）。初始 state 必须是默认值：
+  // 渲染期读 localStorage 会让 SSR HTML 与 client 首渲染不一致（hydration mismatch）；
+  // 恢复统一交给文档加载完成后的 restoreCanvasViewport（canvas-workspace 装配时调用）。
+  const [canvasZoom, setCanvasZoom] = useState(1);
+  const [canvasPan, setCanvasPan] = useState(DEFAULT_CANVAS_PAN);
   const [zoomInputValue, setZoomInputValue] = useState("");
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasPatternRef = useRef<SVGPatternElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const miniMapSvgRef = useRef<SVGSVGElement | null>(null);
   const miniMapMaskRef = useRef<SVGPathElement | null>(null);
-  const canvasZoomRef = useRef(savedViewport?.zoom ?? 1);
-  const canvasPanRef = useRef(savedViewport ? { x: savedViewport.panX, y: savedViewport.panY } : DEFAULT_CANVAS_PAN);
+  const canvasZoomRef = useRef(1);
+  const canvasPanRef = useRef(DEFAULT_CANVAS_PAN);
   const canvasAnimationRef = useRef<{ cancel: () => void } | null>(null);
   const canvasDotRef = useRef<SVGCircleElement | null>(null);
   const gridSnapRef = useRef(false);

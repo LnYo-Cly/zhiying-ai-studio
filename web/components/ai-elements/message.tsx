@@ -28,9 +28,12 @@ import {
   useMemo,
   useState,
 } from "react";
-import dynamic from "next/dynamic";
+import { Suspense, lazy } from "react";
+import type { Streamdown as StreamdownType } from "streamdown";
 // streamdown 带动 shiki/mermaid 大依赖——lazy 出主 chunk（agent 消息到达前本来就有网络等待）。
-const Streamdown = dynamic(() => import("streamdown").then((m) => m.Streamdown), { ssr: false });
+// React.lazy 而非 next/dynamic：streamdown exports 无 require 条件，dynamic 的
+// dev 包装会走 CJS 解析报 Package path . is not exported。
+const Streamdown = lazy(() => import("streamdown").then((m) => ({ default: m.Streamdown })));
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -325,20 +328,23 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 // ponytail: @streamdown/* 自带嵌套 shiki 与顶层 streamdown 的 BundledLanguage 枚举有
 // 版本差（纯类型不兼容，运行时一致）；按 Streamdown 期望的 plugins 类型断言收口。
+// 类型走 type-only import（不进运行时 bundle），运行时组件是上面的 lazy 版。
 const streamdownPlugins = { cjk, code, math, mermaid } as ComponentProps<
-  typeof Streamdown
+  typeof StreamdownType
 >["plugins"];
 
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => (
-    <Streamdown
-      className={cn(
-        "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
-        className
-      )}
-      plugins={streamdownPlugins}
-      {...props}
-    />
+    <Suspense fallback={<div className="min-h-4" aria-hidden="true" />}>
+      <Streamdown
+        className={cn(
+          "size-full [&>*:first-child]:mt-0 [&>*:last-child]:mb-0",
+          className
+        )}
+        plugins={streamdownPlugins}
+        {...props}
+      />
+    </Suspense>
   ),
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
