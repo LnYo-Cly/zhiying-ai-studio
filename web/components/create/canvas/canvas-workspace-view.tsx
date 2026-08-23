@@ -1,4 +1,5 @@
 "use client";
+import { useCallback, useMemo } from "react";
 import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { CanvasAgentPanel } from "./canvas-agent-panel";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
@@ -60,6 +61,17 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
+  // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
+  const handleStageFocusAgent = useCallback((nodeId: string) => focusAgentOnNode(nodeId, false), [focusAgentOnNode]);
+  const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
+  const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
+  const handleStageExpandTextEditor = useCallback((nodeId: Parameters<typeof markTextEditOpened>[1]) => {
+    setWorkflow((current: WorkflowDocument) => markTextEditOpened(current, nodeId));
+    setRichTextReturnMode("inline"); setEditingTextNodeId(nodeId); setComposerNodeId(null); setRichTextNodeId(nodeId);
+  }, [setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setWorkflow]);
+  const handleStageComposerClose = useCallback(() => setComposerNodeId(null), [setComposerNodeId]);
+  const handleStageMenuResource = useMemo(() => makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel }), [selectedNodeId, setBanner, setMenuOpen, setCanvasPanel]);
+  const stageMarqueeRect = useMemo(() => marqueeRectFor(canvasViewportRef, marqueeDraft), [marqueeDraft]);
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
   return (
     <main className="relative h-screen overflow-hidden bg-surface-app text-ink">
@@ -101,7 +113,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
             <div className="absolute inset-0">
                <CanvasStage
                  viewportRef={canvasViewportRef}
-                 marqueeRect={marqueeRectFor(canvasViewportRef, marqueeDraft)}
+                 marqueeRect={stageMarqueeRect}
                  selectedNodeIds={selectedNodeIds}
                  rootRef={canvasRootRef}
                  patternRef={canvasPatternRef}
@@ -139,12 +151,11 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onBackgroundClick={handleBackgroundClick}
                  onDoubleClick={handleCanvasDoubleClick}
                  onContextMenu={handleCanvasContextMenu}
-                 onPointerDown={(event) => { startMarquee(event, event.shiftKey); startCanvasPan(event); }}
+                 onPointerDown={handleStagePointerDown}
                  onDrop={handleCanvasDrop}
                  onSelectEdge={selectEdge}
                  onSelectNode={selectNode}
-                 onFocusAgent={(nodeId) => focusAgentOnNode(nodeId, false)}
-                 onOpenMenu={(nodeId) => openMenu(nodeId)}
+                 onFocusAgent={handleStageFocusAgent}
                  onOpenDirector={openDirectorDesk}
                  onDownloadText={downloadTextNode}
                  onPortClick={handlePortClick}
@@ -153,18 +164,12 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onResizeStart={startNodeResize}
                  onTryAction={handleTryAction}
                  onTitleRename={handleTitleRename}
-                 onInlineContentChange={(nodeId, document) => handleNodeContentChange(nodeId, createTextNodeContent(document))}
+                 onInlineContentChange={handleStageInlineContentChange}
                  onCloseInlineEdit={endInlineTextEdit}
                  onExpandInlineEdit={expandInlineTextEdit}
-                 onComposerClose={() => setComposerNodeId(null)}
+                 onComposerClose={handleStageComposerClose}
                  onOpenTextEditor={beginInlineTextEdit}
-                 onExpandTextEditor={(nodeId) => {
-                    setWorkflow((current: WorkflowDocument) => markTextEditOpened(current, nodeId));
-                   setRichTextReturnMode("inline");
-                   setEditingTextNodeId(nodeId);
-                   setComposerNodeId(null);
-                   setRichTextNodeId(nodeId);
-                 }}
+                 onExpandTextEditor={handleStageExpandTextEditor}
                  onPromptCommit={handleComposerPromptCommit}
                  onSwitchModel={handleSwitchModel}
                  onRemoveComposerReference={removeComposerReference}
@@ -174,7 +179,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onComposerSubmission={applyComposerSubmission}
                  onCloseMenu={() => setMenuOpen(false)}
                  onPickMenu={insertNode}
-                 onPickMenuResource={makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel })}
+                 onPickMenuResource={handleStageMenuResource}
                  getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
                  onCloseQuickConnect={() => { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); setBanner("已取消快速连接。"); }}
                  onPickQuickConnect={handleQuickConnectPick}

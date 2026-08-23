@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
@@ -23,7 +23,7 @@ function titleMeta(node: WorkflowNode): string | undefined {
   return undefined;
 }
 
-export function WorkflowNodeCard({
+function WorkflowNodeCardImpl({
   node,
   selected,
   highlighted,
@@ -59,26 +59,26 @@ export function WorkflowNodeCard({
   /** LibTV §11.9: when set, the text node renders the inline TipTap editor and
    * floating toolbar instead of its regular preview body. */
   editing?: boolean;
-  onSelect: () => void;
-  onFocusAgent: () => void;
+  onSelect: (nodeId: WorkflowNodeId) => void;
+  onFocusAgent: (nodeId: WorkflowNodeId) => void;
   /** Kept for caller compatibility; the fixed + shortcut was removed. */
   onOpenAdd?: () => void;
-  onOpenDirector?: () => void;
+  onOpenDirector?: (nodeId: WorkflowNodeId) => void;
   onDownloadText?: (node: WorkflowNode) => void;
-  onPortClick: (side: WorkflowPortSide) => void;
-  onPortPointerDown: (side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
-  onDragStart: (event: React.PointerEvent<HTMLElement>) => void;
-  onResizeStart: (event: React.PointerEvent<HTMLButtonElement>) => void;
+  onPortClick: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => void;
+  onPortPointerDown: (nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
+  onDragStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => void;
+  onResizeStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => void;
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
   /** 图片内容加载后按真实宽高比适配节点高度（宽 350 基准）。 */
   onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   /** LibTV §11.9 inline TipTap editor hooks. Only used when `editing` is true
    * on a text node. */
-  onStartInlineEdit?: () => void;
-  onInlineContentChange?: (document: RichTextDocument) => void;
+  onStartInlineEdit?: (nodeId: WorkflowNodeId) => void;
+  onInlineContentChange?: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
   onCloseInlineEdit?: () => void;
-  onExpandInlineEdit?: () => void;
+  onExpandInlineEdit?: (nodeId: WorkflowNodeId) => void;
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
@@ -122,8 +122,8 @@ export function WorkflowNodeCard({
       style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined }}
       data-node-card
       data-node-id={node.id}
-      onPointerDown={onDragStart}
-      onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(); }}
+      onPointerDown={(event) => onDragStart(node.id, event)}
+      onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id); }}
     >
       {/* ── External title (floats 24px above card) ──
           LibTV §11.9: the title chrome only carries a grey node-kind icon and
@@ -154,7 +154,7 @@ export function WorkflowNodeCard({
         role="button"
         tabIndex={0}
         aria-pressed={selected}
-        onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,textarea")) onSelect(); }}
+        onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,textarea")) onSelect(node.id); }}
         onDoubleClick={(e) => {
           // LibTV §11.9: double-click enters inline TipTap editing for text
           // nodes. Filter interactive surfaces (buttons, inputs, ports,
@@ -166,13 +166,13 @@ export function WorkflowNodeCard({
           if (interactive) return;
           e.stopPropagation();
           if (node.kind === "text") {
-            onStartInlineEdit?.();
+            onStartInlineEdit?.(node.id);
           } else {
-            onFocusAgent();
+            onFocusAgent(node.id);
           }
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(); }
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(node.id); }
         }}
       >
         {/* Content fills full card. While inline-editing a text node we hide
@@ -215,7 +215,7 @@ export function WorkflowNodeCard({
 
         {/* Director button */}
         {onOpenDirector && (
-          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
+          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(node.id); }} aria-label="打开 3D 导演台" title="3D 导演台">
             <Box className="size-3.5" />
           </button>
         )}
@@ -282,13 +282,13 @@ export function WorkflowNodeCard({
           variant="inline"
           canvasZoom={canvasZoom}
           content={getRichTextDocument(node.content?.kind === "text" ? node.content : undefined)}
-          onChange={(document) => onInlineContentChange?.(document)}
+          onChange={(document) => onInlineContentChange?.(node.id, document)}
           onEscape={() => onCloseInlineEdit?.()}
-          onExpand={() => onExpandInlineEdit?.()}
+          onExpand={() => onExpandInlineEdit?.(node.id)}
         />
       ) : null}
 
-      {selected && isTextNode ? <TextNodeResizeHandle onPointerDown={onResizeStart} /> : null}
+      {selected && isTextNode ? <TextNodeResizeHandle onPointerDown={(event) => onResizeStart(node.id, event)} /> : null}
 
       {/* ── ⊕ Port buttons ──
           Keep the two-sided port chrome centralized. The current workflow
@@ -301,8 +301,8 @@ export function WorkflowNodeCard({
           connectable={inputConnectable}
           dimmed={Boolean(connectionDraft) && !inputConnectable && !(connectionDraft?.nodeId === node.id && connectionDraft.side === "input")}
           visible={showPorts} cardHeight={node.box.height} zoom={canvasZoom}
-          onPointerDown={(e) => onPortPointerDown("input", e)}
-          onClick={(e) => { e.stopPropagation(); onPortClick("input"); }}
+          onPointerDown={(e) => onPortPointerDown(node.id, "input", e)}
+          onClick={(e) => { e.stopPropagation(); onPortClick(node.id, "input"); }}
         />
       ) : null}
       {nodeHasPort(node.kind, "output") ? (
@@ -312,8 +312,8 @@ export function WorkflowNodeCard({
           connectable={outputConnectable}
           dimmed={Boolean(connectionDraft) && !outputConnectable && !(connectionDraft?.nodeId === node.id && connectionDraft.side === "output")}
           visible={showPorts} cardHeight={node.box.height} zoom={canvasZoom}
-          onPointerDown={(e) => onPortPointerDown("output", e)}
-          onClick={(e) => { e.stopPropagation(); onPortClick("output"); }}
+          onPointerDown={(e) => onPortPointerDown(node.id, "output", e)}
+          onClick={(e) => { e.stopPropagation(); onPortClick(node.id, "output"); }}
         />
       ) : null}
     </div>
@@ -336,3 +336,9 @@ export function WorkflowNodeCard({
  * Sizes are expressed in canvas world units and counter-scaled by 1/zoom so
  * the screen footprint stays stable at every zoom level.
  */
+
+/**
+ * 节点级 memo 边界：回调签名全部带 nodeId（Stage 传稳定 handler），node 引用
+ * 未变的节点在画布任何重渲时跳过——轮询/流式/banner 不再 O(N) 重渲全部卡片。
+ */
+export const WorkflowNodeCard = memo(WorkflowNodeCardImpl);

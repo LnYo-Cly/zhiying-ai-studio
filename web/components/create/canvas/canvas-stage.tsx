@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useState, type RefObject } from "react";
 
 import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import {
@@ -25,7 +25,7 @@ import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { buildCurve, getPortPoint } from "./canvas-utils";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
-export function CanvasStage({
+function CanvasStageImpl({
   viewportRef,
   rootRef,
   patternRef,
@@ -78,7 +78,7 @@ export function CanvasStage({
   onSelectEdge,
   onSelectNode,
   onFocusAgent,
-  onOpenMenu,
+  _onOpenMenu,
   onOpenDirector,
   onDownloadText,
   onPortClick,
@@ -166,7 +166,8 @@ export function CanvasStage({
   onSelectEdge: (edgeId: WorkflowEdgeId) => void;
   onSelectNode: (nodeId: WorkflowNodeId) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
-  onOpenMenu: (nodeId: WorkflowNodeId) => void;
+  /** 预留：节点卡已不再使用 onOpenAdd 入口（菜单走画布右键/工具栏）。 */
+  _onOpenMenu?: (nodeId: WorkflowNodeId) => void;
   onOpenDirector: (nodeId: WorkflowNodeId) => void;
   onDownloadText: (node: WorkflowNode) => void;
   onPortClick: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => void;
@@ -203,6 +204,34 @@ export function CanvasStage({
 }) {
   const [referencePickActive, setReferencePickActive] = useState(false);
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
+
+  // 连线合法性集合：拖拽期间每节点 O(1) 查表（此前每节点每渲染两次扫全边）。
+  const legalInputIds = useMemo(() => {
+    const set = new Set<WorkflowNodeId>();
+    for (const node of visibleNodes) if (isLegalConnectionTarget(node.id, "input")) set.add(node.id);
+    return set;
+  }, [visibleNodes, isLegalConnectionTarget]);
+  const legalOutputIds = useMemo(() => {
+    const set = new Set<WorkflowNodeId>();
+    for (const node of visibleNodes) if (isLegalConnectionTarget(node.id, "output")) set.add(node.id);
+    return set;
+  }, [visibleNodes, isLegalConnectionTarget]);
+
+  // 节点卡稳定回调（首参 nodeId）：WorkflowNodeCard 的 memo 边界依赖这些引用稳定。
+  const handleCardSelect = useCallback((nodeId: WorkflowNodeId) => {
+    if (referencePickActive && composerTargetId && nodeId !== composerTargetId) {
+      onAddComposerReference?.(nodeId, composerTargetId);
+      return;
+    }
+    onSelectNode(nodeId);
+  }, [composerTargetId, onAddComposerReference, onSelectNode, referencePickActive]);
+  const handleCardFocusAgent = useCallback((nodeId: WorkflowNodeId) => onFocusAgent(nodeId), [onFocusAgent]);
+  const handleCardPortClick = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide) => onPortClick(nodeId, side), [onPortClick]);
+  const handleCardPortPointerDown = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => onPortPointerDown(nodeId, side, event), [onPortPointerDown]);
+  const handleCardDragStart = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => onDragStart(nodeId, event), [onDragStart]);
+  const handleCardResizeStart = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => onResizeStart(nodeId, event), [onResizeStart]);
+  const handleCardTryAction = useCallback((action: TryActionKind, nodeId: WorkflowNodeId) => onTryAction(action, nodeId), [onTryAction]);
+  const handleCardInlineChange = useCallback((nodeId: WorkflowNodeId, document: RichTextDocument) => onInlineContentChange(nodeId, document), [onInlineContentChange]);
   useEffect(() => {
     if (!composerTargetId || !selectedNode || !onEnsureComposerInView) return;
     onEnsureComposerInView(selectedNode);
@@ -233,13 +262,7 @@ export function CanvasStage({
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
         <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
-        {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={isLegalConnectionTarget(node.id, "input")} outputConnectable={isLegalConnectionTarget(node.id, "output")} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={() => {
-          if (referencePickActive && composerTargetId && node.id !== composerTargetId) {
-            onAddComposerReference?.(node.id, composerTargetId);
-            return;
-          }
-          onSelectNode(node.id);
-        }} onFocusAgent={() => onFocusAgent(node.id)} onOpenAdd={() => onOpenMenu(node.id)} onOpenDirector={node.kind === "director" ? () => onOpenDirector(node.id) : undefined} onDownloadText={onDownloadText} onPortClick={(side) => onPortClick(node.id, side)} onPortPointerDown={(side, event) => onPortPointerDown(node.id, side, event)} onDragStart={(event) => onDragStart(node.id, event)} onResizeStart={(event) => onResizeStart(node.id, event)} onTryAction={(action) => onTryAction(action, node.id)} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={() => onOpenTextEditor(node.id)} onInlineContentChange={(document) => onInlineContentChange(node.id, document)} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={() => onExpandInlineEdit(node.id)} />)}
+        {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={legalInputIds.has(node.id)} outputConnectable={legalOutputIds.has(node.id)} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={handleCardSelect} onFocusAgent={handleCardFocusAgent} onOpenDirector={onOpenDirector} onDownloadText={onDownloadText} onPortClick={handleCardPortClick} onPortPointerDown={handleCardPortPointerDown} onDragStart={handleCardDragStart} onResizeStart={handleCardResizeStart} onTryAction={handleCardTryAction} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={onOpenTextEditor} onInlineContentChange={handleCardInlineChange} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={onExpandInlineEdit} />)}
         {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
         <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} onGroupDragStart={(event) => { const first = multiSelectNodes[0]; if (first) onDragStart(first.id, event); }} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} onRunSelection={onRunSelection} runnableCount={runnableSelectionCount} />
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}
@@ -268,3 +291,9 @@ function ComposerAnchor({ node, projectId, references, pickableNodes, assetLibra
 }) {
   return <div style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }} data-composer-anchor aria-hidden="true"><NodeLocalComposer node={node} projectId={projectId} references={references} pickableNodes={pickableNodes} assetLibrary={assetLibrary} onRemoveReference={onRemoveReference} onAddReferenceFromNode={onAddReferenceFromNode} onAddReferenceFromAsset={onAddReferenceFromAsset} onReferencePickModeChange={onReferencePickModeChange} models={models} currentModel={currentModel} style={{ position: "absolute", left: -330, top: 0, transform: `scale(${1 / canvasZoom})`, transformOrigin: "center top", pointerEvents: "auto" }} onClose={onClose} onOpenTextEditor={onOpenTextEditor} onExpandTextEditor={onExpandTextEditor} onPromptCommit={onPromptCommit} onSwitchModel={onSwitchModel} onSubmissionChange={onSubmissionChange} /></div>;
 }
+
+/**
+ * Stage 级 memo 边界：配合 view 层 useCallback 化的 props，banner 消退/Agent
+ * 流式/非画布 state 更新不再重渲整棵画布（节点级由 WorkflowNodeCard memo 兜底）。
+ */
+export const CanvasStage = memo(CanvasStageImpl);

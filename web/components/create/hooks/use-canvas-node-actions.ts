@@ -129,6 +129,11 @@ export function useCanvasNodeActions({
           assetIds: assetIds.length ? assetIds : (existing as { assetIds?: string[] }).assetIds,
         } as NodeContent;
       }
+      // 轮询空转早退（同 handleComposerPromptCommit 的 changed 模式）：状态与内容快照
+      // 都没变时保持引用不变，避免每 900ms 全树重渲 + 持续触发持久化 debounce。
+      if (target.status === nextStatus && JSON.stringify(content) === JSON.stringify(target.content ?? null)) {
+        return current;
+      }
       return {
         ...current,
         updatedAt: new Date().toISOString(),
