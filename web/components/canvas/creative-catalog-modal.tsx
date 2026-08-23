@@ -2,7 +2,7 @@
 
 import { Heart, LoaderCircle, Search } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   favoriteCreativeCatalogItem,
@@ -105,6 +105,7 @@ export function CreativeCatalogModal({
         showCloseButton
         className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
       >
+        <DialogTitle className="sr-only">{kind === "camera_move" ? "运镜广场" : kind === "effect" ? "特效广场" : "风格广场"}</DialogTitle>
         <header className="flex shrink-0 items-center gap-2 border-b border-[#303030] px-3 py-2.5 sm:gap-3 sm:px-4">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>

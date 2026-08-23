@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import type { PortalAction, PortalEntryCampaign } from "./portal-api";
 import { MediaPlaceholder } from "./media-placeholder";
 
@@ -28,6 +28,7 @@ export function PortalEntryCampaignModal({ campaign, onAction }: { campaign?: Po
   return (
     <Dialog open={open} onOpenChange={(isOpen) => { if (!isOpen) close(); }}>
       <DialogContent showCloseButton={false} className="gap-0 overflow-hidden rounded-3xl border border-line bg-surface-popover p-0 text-ink shadow-pop sm:max-w-[900px]">
+        <DialogTitle className="sr-only">{campaign.title}</DialogTitle>
         {campaign.dismissible ? <button type="button" aria-label="关闭活动" onClick={close} className="absolute right-3 top-3 z-10 grid size-9 place-items-center rounded-xl bg-black/30 text-ink-muted transition-[background-color,color,transform] duration-150 hover:bg-black/55 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]"><X className="size-4" /></button> : null}
         <div className="grid md:grid-cols-[1.35fr_0.65fr]">
           <div className="aspect-[16/9] min-h-[220px] bg-surface-deep"><MediaPlaceholder assetId={slide.imageAssetId ?? slide.videoAssetId} deliveryUrl={slide.deliveryUrl} mediaKind={slide.videoAssetId ? "video" : "image"} label={slide.title} className="p-5" /></div>

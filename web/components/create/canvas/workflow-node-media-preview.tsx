@@ -134,6 +134,21 @@ export function VideoContentPreview({ src, poster, onVideoDimensions }: { src: s
     const rect = event.currentTarget.getBoundingClientRect();
     el.currentTime = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)) * duration;
   };
+  // 键盘 seek（WCAG 2.1.1）：进度条 role=slider，←→ 5s / ↑↓ 15s 步进，Home/End 到首尾。
+  const seekByKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const el = videoRef.current;
+    if (!el || !duration) return;
+    const step = event.key === "ArrowUp" || event.key === "ArrowDown" ? 15 : 5;
+    let next: number | null = null;
+    if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = Math.max(0, el.currentTime - step);
+    else if (event.key === "ArrowRight" || event.key === "ArrowUp") next = Math.min(duration, el.currentTime + step);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = duration;
+    if (next == null) return;
+    event.preventDefault();
+    el.currentTime = next;
+    setCurrentTime(next);
+  };
   return (
     <div className="relative size-full overflow-hidden bg-black" data-video-content-preview>
       <video
@@ -165,7 +180,18 @@ export function VideoContentPreview({ src, poster, onVideoDimensions }: { src: s
         <button type="button" className="grid size-6 shrink-0 place-items-center rounded-full text-white/90 hover:bg-white/15" aria-label={playing ? "暂停" : "播放"} onClick={() => { const el = videoRef.current; if (!el) return; if (el.paused) { void el.play(); setPlaying(true); } else { el.pause(); setPlaying(false); } }}>
           {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
         </button>
-        <div className="group relative h-3 min-w-0 flex-1 cursor-pointer" onClick={seek}>
+        <div
+          className="group relative h-3 min-w-0 flex-1 cursor-pointer"
+          role="slider"
+          tabIndex={0}
+          aria-label="播放进度"
+          aria-valuemin={0}
+          aria-valuemax={duration || 0}
+          aria-valuenow={Math.round(currentTime)}
+          aria-valuetext={`${fmt(currentTime)} / ${fmt(duration)}`}
+          onClick={seek}
+          onKeyDown={seekByKeyboard}
+        >
           <div className="absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 overflow-hidden rounded-full bg-white/20">
             <div className="absolute inset-y-0 left-0 bg-white/30" style={{ width: duration ? `${(buffered / duration) * 100}%` : 0 }} />
             <div className="absolute inset-y-0 left-0 bg-sky-400" style={{ width: duration ? `${(currentTime / duration) * 100}%` : 0 }} />

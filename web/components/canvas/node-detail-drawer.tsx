@@ -20,7 +20,7 @@ import { RoutePanel } from "@/components/canvas/panels/route-panel";
 import { NodePlaceholderPanel } from "@/components/canvas/panels/node-placeholder-panel";
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
-import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 /** Expanded node details, opened only from an explicit detail action. */
 export interface NodeDetailDrawerProps {
@@ -99,6 +99,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
         className="flex flex-col gap-0 rounded-t-xl border-t border-line-soft bg-surface-popover p-0 shadow-pop"
         style={{ height, maxHeight: "70vh" }}
       >
+      <SheetTitle className="sr-only">节点详情 · {node.title}</SheetTitle>
       {/* resize handle */}
       <div
         className="flex h-1.5 cursor-row-resize items-center justify-center bg-transparent hover:bg-surface-hover"
