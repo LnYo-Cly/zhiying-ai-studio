@@ -142,7 +142,7 @@ function buildOpeningWorkflow(launch: CanvasLaunchParams): WorkflowDocument {
     createStableWorkflowId("node", seed, "image-last"),
   );
   const shotNode = createNodeFromTemplate(
-    "shot",
+    "script",
     { x: 1000, y: 250 },
     {
       title: "分镜 · Shot 01",

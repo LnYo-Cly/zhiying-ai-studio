@@ -5,7 +5,6 @@ import {
   Bot,
   ChevronDown,
   CircleHelp,
-  Clapperboard,
   Coins,
   Download,
   Library,
@@ -92,7 +91,6 @@ export function CanvasHeader({
         </div>
         <div className="hidden items-center gap-0.5 sm:flex" role="tablist" aria-label="工作区视图">
           <ViewButton active={view === "workflow"} label="工作流" onClick={() => onViewChange("workflow")}><Workflow className="size-4" /></ViewButton>
-          <ViewButton active={view === "storyboard"} label="故事板" onClick={() => onViewChange("storyboard")}><Clapperboard className="size-4" /></ViewButton>
           <ViewButton active={view === "worldbook"} label="世界书" onClick={() => onViewChange("worldbook")}><Library className="size-4" /></ViewButton>
         </div>
       </div>

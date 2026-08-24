@@ -1,0 +1,27 @@
+package io.github.lnyocly.zhiying.api.story.dto;
+
+import java.util.List;
+
+/**
+ * A single storyboard shot in the scene/shot layered schema (V2).
+ * Field names match the frontend {@code StoryboardShot} in
+ * {@code web/lib/zhiying/workflow-types.ts}.
+ */
+public record StoryboardShotDto(
+        String id,
+        int number,
+        String shotSize,
+        String cameraAngle,
+        String cameraMove,
+        String visual,
+        String dialogue,
+        String sfx,
+        double durationSeconds,
+        List<String> characterRefs,
+        String firstFrameNodeId,
+        String continuityFromPrev
+) {
+    public StoryboardShotDto {
+        characterRefs = characterRefs == null ? List.of() : characterRefs;
+    }
+}

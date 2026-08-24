@@ -1,6 +1,6 @@
 import type { WorkflowNodeTemplate } from "./workflow-types";
 
-export const workflowNodeTemplates = [
+export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
   {
     kind: "character",
     label: "角色卡",
@@ -54,7 +54,7 @@ export const workflowNodeTemplates = [
     composerMode: "none" as const,
   },
   {
-    kind: "shot",
+    kind: "script",
     label: "分镜脚本",
     subtitle: "脚本拆镜 / 节奏控制",
     summary: "把一段剧情拆成可执行镜头，再把首尾帧串起来。",

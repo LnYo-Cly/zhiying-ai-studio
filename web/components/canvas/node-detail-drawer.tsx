@@ -9,8 +9,8 @@ import type {
   NodeContent,
 } from "@/lib/zhiying/workflow-model";
 import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
+import { ScriptPanel } from "@/components/canvas/script/script-panel";
 import { TextPanel } from "@/components/canvas/panels/text-panel";
-import { ScriptPanel } from "@/components/canvas/panels/script-panel";
 import { ImagePanel } from "@/components/canvas/panels/image-panel";
 import { VideoPanel } from "@/components/canvas/panels/video-panel";
 import { AudioPanel } from "@/components/canvas/panels/audio-panel";
@@ -46,6 +46,50 @@ const NODE_KIND_LABELS: Record<string, string> = {
   "smart-clip": "智能剪辑",
   "frame-analysis": "逐帧拉片",
 };
+
+/** script 面板生成 spawn 接线：由 drawer 提供画布 spawn 与边（通过全局事件，复用画布层监听）。 */
+function makeScriptSpawn(workflow: WorkflowDocument, scriptNodeId: WorkflowNodeId) {
+  return async (input: {
+    kind: "image" | "video"; prompt: string; sourceAssetIds?: string[]; firstFrameAssetId?: string;
+    generationType?: string; clientRequestId: string; shotId: string; sceneId: string;
+  }) => {
+    // 派发到画布层（use-canvas-node-actions 的监听负责 spawn 节点 + 边 + 提交）
+    return await new Promise<string | null>((resolve) => {
+      const marker = `spawn_${input.clientRequestId}`;
+      const onDone = (e: Event) => {
+        const detail = (e as CustomEvent<{ marker?: string; nodeId?: string }>).detail;
+        if (detail?.marker !== marker) return;
+        window.removeEventListener("zhiying:script-spawn-done", onDone);
+        resolve(detail.nodeId ?? null);
+      };
+      window.addEventListener("zhiying:script-spawn-done", onDone);
+      window.dispatchEvent(new CustomEvent("zhiying:script-spawn", { detail: { ...input, scriptNodeId, marker } }));
+      setTimeout(() => { window.removeEventListener("zhiying:script-spawn-done", onDone); resolve(null); }, 90_000);
+    });
+  };
+}
+
+/** shotId → result 边指向的画布媒体节点（卡片候选缩略条数据）。 */
+function scriptShotMedia(workflow: WorkflowDocument, scriptNodeId: WorkflowNodeId, shotId: string): { nodeId: string; url?: string; kind: string; status: string }[] {
+  return workflow.edges
+    .filter((e) => e.source.nodeId === scriptNodeId && e.kind === "result" && (e.note ?? "").includes(shotId))
+    .map((e) => workflow.nodes.find((n) => n.id === e.target.nodeId))
+    .filter((n): n is WorkflowNode => Boolean(n))
+    .map((n): { nodeId: string; url?: string; kind: string; status: string } => ({
+      nodeId: n.id,
+      url: n.content?.kind === "image" ? n.content.url : n.content?.kind === "video" ? n.content.videoUrl : undefined,
+      kind: n.kind,
+      status: n.status ?? "default",
+    }));
+}
+
+/** 画布节点 → 首个 assetId（生成源图解析）。 */
+function assetIdOfNode(workflow: WorkflowDocument): (nodeId: string) => string | undefined {
+  return (nodeId: string) => {
+    const n = workflow.nodes.find((item) => item.id === nodeId);
+    return n?.content?.kind === "image" ? n.content.assetIds?.[0] : undefined;
+  };
+}
 
 export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
   const [height, setHeight] = useState(360);
@@ -179,7 +223,7 @@ function renderPanel(
     case "text":
       return <TextPanel node={node} onContentChange={handleChange} />;
     case "script":
-      return <ScriptPanel node={node} onContentChange={handleChange} mentionItems={mentionItems} upstreamContent={upstreamContent} />;
+      return <ScriptPanel node={node} projectId={workflow.projectId} onContentChange={(c: unknown) => handleChange(c as Parameters<typeof handleChange>[0])} onSpawnMedia={makeScriptSpawn(workflow, node.id)} shotMedia={(shotId: string) => scriptShotMedia(workflow, node.id, shotId)} characterNodes={workflow.nodes.filter((n) => n.kind === "character" || (n.kind === "image" && n.content?.kind === "image"))} assetIdOfNode={assetIdOfNode(workflow)} />;
     case "image":
       return <ImagePanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":
@@ -193,7 +237,7 @@ function renderPanel(
     case "director":
       return <RoutePanel node={node} onRouteChange={(route) => onDirectorRouteChange(node.id, route)} onOpenDirectorDesk={() => onOpenDirectorDesk(node.id)} />;
     case "shot":
-      return <NodePlaceholderPanel title="分镜" description="把一段剧情拆成可执行镜头，再把首尾帧串起来。分镜面板将在故事板模式中完整提供。" actionLabel="生成分镜" hint="先连接角色、场景与脚本节点作为分镜上下文。" />;
+      return <NodePlaceholderPanel title="分镜" description="把一段剧情拆成可执行镜头，再把首尾帧串起来。分镜能力已并入脚本节点：打开脚本节点即可拆镜并生成首帧。" actionLabel="生成分镜" hint="先连接角色、场景与脚本节点作为分镜上下文。" />;
     case "smart-clip":
       return <NodePlaceholderPanel title="智能剪辑" description="把多段视频素材按节奏与转场自动拼成一条片子，适合讲解视频与素材混剪。" actionLabel="一键成片" hint="先把多个视频节点连接到本节点的输入口。" />;
     case "frame-analysis":

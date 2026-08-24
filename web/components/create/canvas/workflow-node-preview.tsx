@@ -12,6 +12,7 @@ import {
   type WorkflowNodeKind,
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
+import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
 import {
   AudioContentPreview,
   ImageContentPreview,
@@ -123,6 +124,29 @@ export function renderMiniPreview(
           : <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.8] text-ink">{previewText}</p>}
       </div>
     );
+  }
+
+  // script 节点进度缩略带：每镜一个 8px 方格（绿=已有首帧 / 黄=stale 场 /
+  // 蓝=拆镜进行中（节点级 status，单镜生成态不在 content 里）/ 灰=未生成）。
+  if (node.kind === "script") {
+    const script = readScriptContent(node);
+    if (script.scenes.length > 0) {
+      const progress = scriptProgress(script);
+      return (
+        <div className="size-full overflow-hidden bg-surface-deep p-2.5" data-script-progress-band>
+          <div className="flex flex-wrap gap-1">
+            {script.scenes.flatMap((scene) => scene.shots.map((shot) => (
+              <span
+                key={shot.id}
+                title={`镜 ${shot.number}`}
+                className={`size-2 rounded-[2px] ${shot.firstFrameNodeId ? "bg-emerald-400" : scene.stale ? "bg-amber-400" : node.status === "generating" ? "bg-sky-400/70" : "bg-white/15"}`}
+              />
+            )))}
+          </div>
+          <p className="mt-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{progress.withFirstFrame}/{progress.total}</p>
+        </div>
+      );
+    }
   }
 
   if (node.kind === "image" && imageSrcs.length > 0) {

@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
  * REST endpoint for script (storyboard) generation.
  *
  * <pre>
- *   POST /api/v1/script/generate  → ScriptGenerateResponseDTO
+ *   POST /api/v1/script/generate  → ScriptGenerateResponseDTO (structured=true → ScriptGenerateResponseV2)
  * </pre>
  */
 @RestController
@@ -31,9 +31,12 @@ public class ScriptController {
     }
 
     @PostMapping("/generate")
-    public ResponseEntity<ScriptGenerateResponseDTO> generate(@Valid @RequestBody ScriptGenerateRequestDTO request) {
-        log.info("script generate: style={}, modelId={}", request.style(), request.modelId());
-        ScriptGenerateResponseDTO response = scriptService.generate(request);
-        return ResponseEntity.ok(response);
+    public ResponseEntity<?> generate(@Valid @RequestBody ScriptGenerateRequestDTO request) {
+        log.info("script generate: style={}, modelId={}, structured={}",
+                request.style(), request.modelId(), request.structured());
+        if (Boolean.TRUE.equals(request.structured())) {
+            return ResponseEntity.ok(scriptService.generateStructured(request));
+        }
+        return ResponseEntity.ok(scriptService.generate(request));
     }
 }

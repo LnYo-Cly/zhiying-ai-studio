@@ -117,17 +117,6 @@ export function stampLaunchParamsOnWorkflow(
     ...workflow,
     projectId,
     nodes: workflow.nodes.map((node) => {
-      if (node.kind === "shot") {
-        return {
-          ...node,
-          config: {
-            ...node.config,
-            modelPreference: params.model,
-            ratio: params.ratio,
-            ...(durationSeconds != null ? { targetSeconds: durationSeconds } : {}),
-          },
-        };
-      }
       if (node.kind === "script") {
         return {
           ...node,

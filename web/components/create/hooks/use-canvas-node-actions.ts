@@ -21,6 +21,7 @@ import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
 import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachInpaintListener, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
+import { attachScriptSpawnListener } from "./canvas-script-spawn";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 
 type Args = {
@@ -258,6 +259,7 @@ export function useCanvasNodeActions({
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
   useEffect(() => attachInpaintListener({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
+  useEffect(() => attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [setBanner, workflow]);
 
   const mediaDeps = { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode };
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => applyLocalMediaFileImpl(mediaDeps, nodeId, file), [mediaDeps]);
@@ -265,10 +267,7 @@ export function useCanvasNodeActions({
 
   const endInlineTextEdit = useCallback(() => setEditingTextNodeId(null), []);
   const expandInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => { setRichTextReturnMode("preview"); setRichTextNodeId(nodeId); }, [setRichTextNodeId, setRichTextReturnMode]);
-  const closeRichTextEdit = useCallback((returnMode: "inline" | "preview" | null) => {
-    setRichTextNodeId(null); setRichTextReturnMode(null);
-    if (returnMode === "preview") setEditingTextNodeId(null);
-  }, [setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode]);
+  const closeRichTextEdit = useCallback((returnMode: "inline" | "preview" | null) => { setRichTextNodeId(null); setRichTextReturnMode(null); if (returnMode === "preview") setEditingTextNodeId(null); }, [setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode]);
 
   const handleTitleRename = useCallback((nodeId: WorkflowNodeId, title: string) => {
     const trimmed = title.trim();
