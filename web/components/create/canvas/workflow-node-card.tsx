@@ -136,10 +136,10 @@ function WorkflowNodeCardImpl({
           anchor pinned to the node's top edge, and an inner counter-scaled
           bar (scale(1/zoom), origin top-left) so icon + title + indicators
           never drift apart. */}
-      <div className="absolute left-0" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
+      <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
         <div
           className="flex items-center gap-1 px-0.5"
-          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap" }}
+          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `${node.box.width}px` }}
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
           <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} meta={titleMeta(node)} />

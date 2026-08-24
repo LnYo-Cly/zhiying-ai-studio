@@ -226,16 +226,27 @@ export function ComposerRichInput({
           height: 0;
           pointer-events: none;
         }
-        /* A：内嵌 @token 样式（整体块，不可折断） */
+        /* A：内嵌 @token 样式（整体块，不可折断）——胶囊 + 类型色淡底 + 呼吸边 */
         .composer-mention {
           display: inline-flex;
           align-items: center;
-          border-radius: 4px;
-          padding: 0 4px;
+          gap: 2px;
+          border-radius: 999px;
+          padding: 1px 8px 1px 6px;
           font-weight: 600;
+          font-size: 0.95em;
           white-space: nowrap;
-          border: 1px solid;
+          border: 1px solid rgba(56, 189, 248, 0.35);
+          background: rgba(56, 189, 248, 0.12);
+          color: #7dd3fc;
+          line-height: 1.4;
         }
+        .composer-mention::before {
+          content: "@";
+          font-weight: 800;
+          opacity: 0.75;
+        }
+        .composer-mention:hover { background: rgba(56, 189, 248, 0.2); }
       `}</style>
     </ComposerInputArea>
     </div>

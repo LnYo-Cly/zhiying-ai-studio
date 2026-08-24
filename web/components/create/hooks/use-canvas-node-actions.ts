@@ -20,7 +20,7 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
-import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachInpaintListener, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
+import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachInpaintListener, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 
 type Args = {
@@ -60,7 +60,6 @@ export function useCanvasNodeActions({
       nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, content: normalizedContent } : node),
     }));
   }, [setWorkflow]);
-
   const handleComposerPromptCommit = useCallback((nodeId: WorkflowNodeId, prompt: string) => {
     setWorkflow((current) => {
       let changed = false;
@@ -144,10 +143,20 @@ export function useCanvasNodeActions({
     if (submitted || submission.status === "cancelled") setComposerNodeId((current) => current === nodeId ? null : current);
     if (hasTextResult) setBanner("文本已生成并写回当前节点。");
     if (submission.status === "succeeded" && assetIds.length) {
+      // 编辑结果落新节点（见 canvas-node-media-actions.spawnEditResultNode）。
+      const source = workflow.nodes.find((item) => item.id === nodeId);
+      const isEdit = Array.isArray(source?.config?.sourceAssetIds) && (source?.config?.sourceAssetIds as string[]).length > 0;
+      if (isEdit && source) {
+        const spawned = spawnEditResultNode(setWorkflow, workflow, nodeId, source.title);
+        if (spawned) {
+          hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, spawned as WorkflowNodeId, assetIds, prompt);
+          setBanner("编辑结果已生成到新节点（原图保留）。");
+          return;
+        }
+      }
       hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, nodeId, assetIds, prompt);
     }
   }, [setBanner, setComposerNodeId, setWorkflow, workflow]);
-
   const removeComposerReference = useCallback((edgeId: string) => {
     if (!workflow.edges.some((edge) => String(edge.id) === edgeId)) return;
     pushCanvasSnapshot();
@@ -218,13 +227,9 @@ export function useCanvasNodeActions({
     setBanner(`已创建并连接${getNodeDisplayLabel(kind)}节点，可继续配置后提交生成。`);
     scrollNodesIntoView(next, [sourceNode.id, inserted.nodeId]);
   }, [getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
-
   const beginInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
     setWorkflow((current) => markTextEditOpened(current, nodeId));
-    setComposerNodeId(null);
-    setEditingTextNodeId(nodeId);
-    setRichTextNodeId(null);
-    setSelectedNodeId(nodeId);
+    setComposerNodeId(null); setEditingTextNodeId(nodeId); setRichTextNodeId(null); setSelectedNodeId(nodeId);
     setBanner("已进入富文本编辑。按 Esc 退出，点展开进入全屏。");
   }, [setBanner, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setSelectedNodeId, setWorkflow]);
 
@@ -251,30 +256,20 @@ export function useCanvasNodeActions({
   useEffect(() => attachComposerEditIntentListener({
     workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
-
-  useEffect(() => attachInpaintListener({ workflow, projectId: workflow.projectId, setBanner, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachInpaintListener({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
 
-  const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => {
-    applyLocalMediaFileImpl({
-      workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode,
-    }, nodeId, file);
-  }, [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
-
-  const createNodeFromFile = useCallback((file: File) => createNodeFromFileImpl({
-    workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode,
-  }, file), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
-
+  const mediaDeps = { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode };
+  const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => applyLocalMediaFileImpl(mediaDeps, nodeId, file), [mediaDeps]);
+  const createNodeFromFile = useCallback((file: File) => createNodeFromFileImpl(mediaDeps, file), [mediaDeps]);
 
   const endInlineTextEdit = useCallback(() => setEditingTextNodeId(null), []);
-  const expandInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
-    setRichTextReturnMode("preview");
-    setRichTextNodeId(nodeId);
-  }, [setRichTextNodeId, setRichTextReturnMode]);
+  const expandInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => { setRichTextReturnMode("preview"); setRichTextNodeId(nodeId); }, [setRichTextNodeId, setRichTextReturnMode]);
   const closeRichTextEdit = useCallback((returnMode: "inline" | "preview" | null) => {
     setRichTextNodeId(null); setRichTextReturnMode(null);
     if (returnMode === "preview") setEditingTextNodeId(null);
   }, [setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode]);
+
   const handleTitleRename = useCallback((nodeId: WorkflowNodeId, title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
@@ -293,7 +288,6 @@ export function useCanvasNodeActions({
     URL.revokeObjectURL(url);
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
-
   /** 图片内容按真实宽高比适配节点高度（宽 350 基准，200–720 clamp），只调一次。 */
   const adaptImageNodeBox = useCallback((nodeId: string, width: number, height: number) => {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;

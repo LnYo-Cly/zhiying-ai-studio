@@ -202,6 +202,10 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     // 元素级监听器指向已销毁节点导致滚轮永久失灵；委托 + contains 判定对任意代际元素恒生效。
     function handleWheel(event: WheelEvent) {
       if (event.defaultPrevented) return;
+      // 菜单/浮层（画布内 absolute 渲染，非 portal）内的滚轮属于其自身可滚列表，
+      // 不平移画布、不 preventDefault（此前菜单开着滚轮滚的是画布）。
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("[data-menu], [role=\"menu\"], [data-node-local-composer], [data-quick-connect-panel]")) return;
       const viewport = canvasViewportRef.current;
       if (!viewport || !viewport.contains(event.target as Node)) return;
       event.preventDefault();

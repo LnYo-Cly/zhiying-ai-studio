@@ -3,6 +3,7 @@ import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/librar
 import { submitInpaintGeneration } from "../canvas/run-selection-generation";
 import {
   addWorkflowNode,
+  connectWorkflowNodes,
   createTextNodeContent,
   parseMarkdownToRichText,
   type WorkflowDocument,
@@ -229,6 +230,7 @@ export function attachInpaintListener(args: {
   workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument;
   projectId?: string;
   setBanner: (message: string) => void;
+  setWorkflow: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-model").WorkflowDocument>>;
   applyComposerSubmission: (nodeId: import("@/lib/zhiying/workflow-model").WorkflowNodeId, submission: import("@/lib/zhiying/studio-agent/types").ComposerSubmission, prompt: string) => void;
 }) {
   const onInpaint = async (event: Event) => {
@@ -236,6 +238,13 @@ export function attachInpaintListener(args: {
     if (!detail?.nodeId || !detail.prompt || !detail.sourceAssetId || !detail.maskBlob) return;
     const projectId = args.workflow.projectId && args.workflow.projectId !== "local-canvas" ? args.workflow.projectId : null;
     if (!projectId) { args.setBanner("局部重绘需要已保存的项目。"); return; }
+    // 编辑意图标记：成功后结果落新节点（applyComposerSubmission 的 isEditResult 判定）。
+    args.setWorkflow((current) => ({
+      ...current,
+      nodes: current.nodes.map((node) => node.id === detail.nodeId
+        ? { ...node, config: { ...node.config, sourceAssetIds: [detail.sourceAssetId] } } as import("@/lib/zhiying/workflow-model").WorkflowNode
+        : node),
+    }));
     try {
       const asset = await createProjectAsset(projectId, {
         type: "reference_image",
@@ -272,4 +281,35 @@ export function attachSetPrimaryListener(args: { setWorkflow: import("react").Di
   };
   window.addEventListener("zhiying:node-set-primary", onSetPrimary);
   return () => window.removeEventListener("zhiying:node-set-primary", onSetPrimary);
+}
+
+/**
+ * 图片编辑结果落新节点（applyComposerSubmission succeeded 分支调用）：
+ * 新建 image 节点承载编辑结果 + reference 边回原节点（原图保留可对比），
+ * 并清掉原节点的编辑意图（config.sourceAssetIds）。
+ * 返回新节点 id；不适用（非编辑结果）返回 null。
+ */
+export function spawnEditResultNode(
+  setWorkflow: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-model").WorkflowDocument>>,
+  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument,
+  sourceNodeId: string,
+  sourceTitle: string,
+): string | null {
+  const source = workflow.nodes.find((item) => item.id === sourceNodeId);
+  if (!source) return null;
+  const inserted = addWorkflowNode(workflow, "image", getSpawnPosition("image", source, workflow), {
+    title: `${sourceTitle} · 编辑`,
+    status: "success",
+  });
+  if (!inserted.nodeId) return null;
+  const wired = connectWorkflowNodes(inserted.workflow, source.id, inserted.nodeId, "reference");
+  const nextWorkflow = wired.edgeId ? wired.workflow : inserted.workflow;
+  const cleared = {
+    ...nextWorkflow,
+    nodes: nextWorkflow.nodes.map((item: import("@/lib/zhiying/workflow-model").WorkflowNode) => item.id === sourceNodeId
+      ? { ...item, config: Object.fromEntries(Object.entries(item.config ?? {}).filter(([key]) => key !== "sourceAssetIds")) }
+      : item),
+  };
+  setWorkflow(cleared);
+  return inserted.nodeId;
 }

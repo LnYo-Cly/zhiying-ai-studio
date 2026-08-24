@@ -11,7 +11,7 @@ import { mentionChipClass } from "./composer-mention-extension";
  * 本组件只负责渲染——items/高亮/键盘由 plugin 管理。
  */
 
-export type SuggestionItem = { id: string; label: string; kind: string };
+export type SuggestionItem = { id: string; label: string; kind: string; previewUrl?: string };
 
 export type SuggestionListRef = {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
@@ -50,7 +50,7 @@ export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListPro
 
     return createPortal(
       <div
-        className="fixed z-50 w-[200px] overflow-hidden rounded-2xl border border-line bg-surface-popover p-1.5 shadow-pop"
+        className="fixed z-50 w-[240px] overflow-hidden rounded-2xl border border-line bg-surface-popover p-1.5 shadow-pop"
         style={style}
         role="listbox"
         aria-label="引用建议"
@@ -62,12 +62,20 @@ export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListPro
             type="button"
             role="option"
             aria-selected={index === selectedIndex}
-            className={`flex h-9 w-full items-center justify-between gap-2 rounded-[8px] px-2.5 text-left text-[12px] transition ${
+            className={`flex h-11 w-full items-center gap-2.5 rounded-[8px] px-2 text-left text-[12px] transition ${
               index === selectedIndex ? "bg-surface-hover text-ink" : "text-ink-soft hover:bg-surface-hover"
             }`}
             onClick={() => command(item)}
           >
-            <span className="truncate">@{item.label}</span>
+            {/* 媒体预览缩略（§11.23.2：图片/视频节点一眼可辨） */}
+            <span className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-md ${index === selectedIndex ? "bg-surface-card" : "bg-surface-node"}`}>
+              {item.previewUrl ? (
+                <img src={item.previewUrl} alt="" className="size-full object-cover" loading="lazy" />
+              ) : (
+                <span className={`size-2 rounded-sm ${mentionChipClass(item.kind)}`} aria-hidden="true" />
+              )}
+            </span>
+            <span className="min-w-0 flex-1 truncate">@{item.label}</span>
             <span className={`shrink-0 rounded border px-1 text-[9px] font-bold ${mentionChipClass(item.kind)}`}>
               {item.kind}
             </span>
