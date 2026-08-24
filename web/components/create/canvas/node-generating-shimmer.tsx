@@ -22,6 +22,7 @@ export function NodeGeneratingShimmer({
   kind,
   progress,
   hasContent,
+  stage,
 }: {
   nodeId: string;
   kind: keyof typeof KIND_ICON;
@@ -29,9 +30,15 @@ export function NodeGeneratingShimmer({
   progress: number | null;
   /** 有旧内容（编辑/高清/变体再生成）时压暗虚化旧图当底，否则铺骨架。 */
   hasContent: boolean;
+  /** 提交阶段（queued/running，来自 content.status）；缺省按 running。 */
+  stage?: string | null;
 }) {
   const Icon = KIND_ICON[kind] ?? ImageIcon;
   const percent = typeof progress === "number" && progress > 0 ? Math.min(100, Math.round(progress)) : null;
+  // 阶段文案：图片上游不回报真实进度，用阶段推进替代百分比（排队→生成中→落库），
+  // 视频有真 progress 时优先显示百分比。
+  const stageLabel = stage === "queued" ? "排队中" : kind === "image" ? "生成中" : "生成中";
+  const etaHint = kind === "image" ? "（约 1 分钟）" : kind === "video" ? "（约 2–5 分钟）" : "";
   return (
     <div
       className={`pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] ${hasContent ? "bg-[#111]/55 backdrop-blur-[2px]" : "bg-surface-deep/92"}`}
@@ -62,7 +69,7 @@ export function NodeGeneratingShimmer({
         <div className="pointer-events-auto flex min-h-8 items-center gap-2 rounded-lg border-[0.5px] border-[rgba(196,196,196,0.6)] bg-[rgba(0,0,0,0.45)] px-3.5 py-1.5 backdrop-blur-[16px]">
           <Icon className="size-3.5 shrink-0 text-white/70" aria-hidden="true" />
           <span className="whitespace-nowrap text-[13px] font-medium text-white">
-            生成中{percent != null ? ` ${percent}%` : "…"}
+            {percent != null ? `${stageLabel} ${percent}%` : `${stageLabel}…${etaHint}`}
           </span>
           <button
             type="button"

@@ -113,3 +113,53 @@ export async function runSelectionGeneration({ workflow, projectId, setBanner, a
 export function countRunnableNodes(workflow: WorkflowDocument, nodeIds: string[]): number {
   return workflow.nodes.filter((node) => RUNNABLE_KINDS.has(node.kind) && node.status !== "generating" && nodeIds.includes(node.id) && promptOf(node).trim()).length;
 }
+
+/**
+ * 局部重绘提交（zhiying:canvas-inpaint）：涂抹 mask 上传完成后 headless
+ * 提交 edits（image=源图资产 + mask），结果替换当前节点（与变体同链路）。
+ */
+export async function submitInpaintGeneration(
+  { projectId, setBanner, applyComposerSubmission }: {
+    projectId?: string;
+    setBanner: (message: string) => void;
+    applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+  },
+  input: { nodeId: string; prompt: string; sourceAssetId: string; maskAssetId: string },
+) {
+  let modelId: string | undefined;
+  try {
+    const models = await listComposerModels("image");
+    modelId = models.find((model) => model.enabled)?.id;
+  } catch { /* 沿用后端默认路由 */ }
+  const draft: ComposerDraft = {
+    schemaVersion: "1",
+    projectId: projectId && projectId !== "local-canvas" ? projectId : "local-canvas",
+    nodeId: input.nodeId,
+    nodeKind: "image",
+    modality: "image",
+    operation: "generate",
+    prompt: input.prompt,
+    references: [],
+    modelId,
+    parameters: {
+      image: {
+        ratio: "16:9",
+        resolution: "1k",
+        count: 1,
+        sourceAssetIds: [input.sourceAssetId],
+        maskAssetId: input.maskAssetId,
+      },
+      autoValidateAssets: true,
+      autoLinkReferences: true,
+    },
+    clientRequestId: `inpaint_${input.nodeId}_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : Date.now()}`,
+  };
+  try {
+    const quote = await quoteComposer(draft);
+    const result = await submitComposer(quote.quoteId, draft);
+    applyComposerSubmission(input.nodeId as WorkflowNodeId, result, input.prompt);
+    setBanner("局部重绘已提交，生成中。");
+  } catch (error) {
+    setBanner("局部重绘提交失败：" + (error instanceof Error ? error.message : "请重试"));
+  }
+}

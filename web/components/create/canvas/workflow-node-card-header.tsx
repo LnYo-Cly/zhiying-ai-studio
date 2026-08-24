@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-
+  Brush,
   Download,
   Expand,
   Film,
@@ -132,6 +132,7 @@ export function MediaNodeContentToolbar({
         { id: "expand", label: "全屏", icon: Maximize2, iconOnly: true },
       ]
     : [
+        { id: "inpaint", label: "局部重绘", icon: Brush },
         { id: "hd", label: "高清", icon: Highlighter },
         { id: "vary", label: "变体", icon: Sparkles },
         { id: "download", label: "下载", icon: Download, iconOnly: true },

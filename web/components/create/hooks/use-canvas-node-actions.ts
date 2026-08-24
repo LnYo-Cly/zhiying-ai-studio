@@ -20,7 +20,7 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
-import { applyLocalMediaFileImpl, attachComposerEditIntentListener, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
+import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachInpaintListener, createNodeFromFileImpl, hydrateSubmissionMedia } from "./canvas-node-media-actions";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 
 type Args = {
@@ -251,6 +251,8 @@ export function useCanvasNodeActions({
   useEffect(() => attachComposerEditIntentListener({
     workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+
+  useEffect(() => attachInpaintListener({ workflow, projectId: workflow.projectId, setBanner, applyComposerSubmission }), [setBanner, workflow]);
 
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => {
     applyLocalMediaFileImpl({

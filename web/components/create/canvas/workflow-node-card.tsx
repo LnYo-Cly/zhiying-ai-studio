@@ -4,6 +4,7 @@ import { memo, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
+import { InpaintOverlay } from "./inpaint-overlay";
 
 import { Box } from "lucide-react";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
@@ -81,6 +82,7 @@ function WorkflowNodeCardImpl({
   onExpandInlineEdit?: (nodeId: WorkflowNodeId) => void;
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
+  const [inpaintOpen, setInpaintOpen] = useState(false);
   const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
   if (!template) return null;
 
@@ -101,6 +103,7 @@ function WorkflowNodeCardImpl({
     return false;
   })();
   const rawGenerationProgress = node.content && "progress" in node.content ? node.content.progress : null;
+  const generationStage = node.content && "status" in node.content && typeof node.content.status === "string" ? node.content.status : null;
   const generationProgress = typeof rawGenerationProgress === "number"
     ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress)))
     : null;
@@ -191,6 +194,7 @@ function WorkflowNodeCardImpl({
             nodeId={node.id}
             kind={node.kind === "video" ? "video" : node.kind === "audio" ? "audio" : node.kind === "text" ? "text" : "image"}
             progress={generationProgress}
+            stage={generationStage}
             hasContent={hasMediaContent || hasTextContent}
           />
         )}
@@ -242,6 +246,12 @@ function WorkflowNodeCardImpl({
               void downloadMediaItems(collectNodeMedia(node));
               return;
             }
+            if (action === "inpaint") {
+              // 局部重绘：打开涂抹弹层（mask 合成+上传后经 zhiying:canvas-inpaint headless 提交）。
+              const c = node.content?.kind === "image" ? node.content : null;
+              if (c?.assetIds?.length) setInpaintOpen(true);
+              return;
+            }
             if (action === "hd" || action === "vary") {
               // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
               const content = node.content?.kind === "image" ? node.content : null;
@@ -273,6 +283,7 @@ function WorkflowNodeCardImpl({
       ) : null}
 
       {lightbox ? <MediaLightbox src={lightbox.src} kind={lightbox.kind} onClose={() => setLightbox(null)} /> : null}
+      {inpaintOpen ? <InpaintOverlay node={node} onClose={() => setInpaintOpen(false)} /> : null}
 
       {/* LibTV §11.9 inline TipTap editor overlay. Rendered as a sibling of the
           article (not inside it) so the floating toolbar can escape the

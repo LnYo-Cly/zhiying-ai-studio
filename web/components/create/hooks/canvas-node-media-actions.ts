@@ -1,4 +1,6 @@
 import type { Dispatch, SetStateAction } from "react";
+import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/library-asset-api";
+import { submitInpaintGeneration } from "../canvas/run-selection-generation";
 import {
   addWorkflowNode,
   createTextNodeContent,
@@ -220,4 +222,37 @@ export function attachComposerEditIntentListener(deps: EditIntentDeps) {
   };
   window.addEventListener("zhiying:composer-edit", onEditIntent as EventListener);
   return () => window.removeEventListener("zhiying:composer-edit", onEditIntent as EventListener);
+}
+
+/** 局部重绘事件（zhiying:canvas-inpaint）→ headless 提交 edits（image+mask，替换当前节点）。 */
+export function attachInpaintListener(args: {
+  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument;
+  projectId?: string;
+  setBanner: (message: string) => void;
+  applyComposerSubmission: (nodeId: import("@/lib/zhiying/workflow-model").WorkflowNodeId, submission: import("@/lib/zhiying/studio-agent/types").ComposerSubmission, prompt: string) => void;
+}) {
+  const onInpaint = async (event: Event) => {
+    const detail = (event as CustomEvent<{ nodeId?: string; prompt?: string; sourceAssetId?: string; maskBlob?: Blob }>).detail;
+    if (!detail?.nodeId || !detail.prompt || !detail.sourceAssetId || !detail.maskBlob) return;
+    const projectId = args.workflow.projectId && args.workflow.projectId !== "local-canvas" ? args.workflow.projectId : null;
+    if (!projectId) { args.setBanner("局部重绘需要已保存的项目。"); return; }
+    try {
+      const asset = await createProjectAsset(projectId, {
+        type: "reference_image",
+        name: "重绘 mask",
+        metadata: { role: "inpaint-mask", sourceNodeId: detail.nodeId },
+      });
+      await uploadProjectAssetFile(projectId, asset.assetId, detail.maskBlob, "mask.png", "original");
+      await submitInpaintGeneration(args, {
+        nodeId: detail.nodeId,
+        prompt: detail.prompt,
+        sourceAssetId: detail.sourceAssetId,
+        maskAssetId: asset.assetId,
+      });
+    } catch (error) {
+      args.setBanner("局部重绘失败：" + (error instanceof Error ? error.message : "请重试"));
+    }
+  };
+  window.addEventListener("zhiying:canvas-inpaint", onInpaint);
+  return () => window.removeEventListener("zhiying:canvas-inpaint", onInpaint);
 }
