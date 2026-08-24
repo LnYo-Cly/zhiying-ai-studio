@@ -256,3 +256,20 @@ export function attachInpaintListener(args: {
   window.addEventListener("zhiying:canvas-inpaint", onInpaint);
   return () => window.removeEventListener("zhiying:canvas-inpaint", onInpaint);
 }
+
+/** 多图卡牌「设为主图」（zhiying:node-set-primary）→ 持久化 content.selectedIndex。 */
+export function attachSetPrimaryListener(args: { setWorkflow: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-model").WorkflowDocument>> }) {
+  const onSetPrimary = (event: Event) => {
+    const detail = (event as CustomEvent<{ nodeId?: string; index?: number }>).detail;
+    if (!detail?.nodeId || typeof detail.index !== "number") return;
+    args.setWorkflow((current) => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.map((node) => node.id === detail.nodeId && node.content?.kind === "image"
+        ? { ...node, content: { ...node.content, selectedIndex: detail.index } }
+        : node),
+    }));
+  };
+  window.addEventListener("zhiying:node-set-primary", onSetPrimary);
+  return () => window.removeEventListener("zhiying:node-set-primary", onSetPrimary);
+}

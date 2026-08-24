@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { Film, Pause, Play } from "lucide-react";
+import { ImageCardStrip } from "./image-card-strip";
 import { useEffect, useRef, useState } from "react";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 
@@ -30,17 +31,22 @@ export function resolveAudioSrc(node: WorkflowNode): string | null {
   return node.preview.assets?.[0] ?? null;
 }
 
-export function ImageContentPreview({ srcs, onMediaDimensions }: { srcs: string[]; onMediaDimensions?: (width: number, height: number) => void }) {
+export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onSelectIndex, onMediaDimensions }: {
+  srcs: string[];
+  /** 与 srcs 对位的项目资产 id（拖出卡牌建独立节点用）。 */
+  assetIds?: string[];
+  nodeId?: string;
+  /** 持久化主图序号（content.selectedIndex）。 */
+  selectedIndex?: number;
+  onSelectIndex?: (index: number) => void;
+  onMediaDimensions?: (width: number, height: number) => void;
+}) {
   const [failed, setFailed] = useState<Record<string, boolean>>({});
-  // 多图默认折叠为主图 +「N张」徽章（LibTV §四.10）；点徽章展开网格覆盖层浏览全部，
-  // 点任一图设为主图（此前直接铺 2×2 且 slice(0,4) 静默丢第 5 张起的结果）。
-  const [expanded, setExpanded] = useState(false);
-  const [primaryIndex, setPrimaryIndex] = useState(0);
+  const [index, setIndex] = useState(() => Math.max(0, Math.min(selectedIndex ?? 0, Math.max(srcs.length - 1, 0))));
   const reportedRef = useRef(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const live = srcs.filter((src) => !failed[src]);
-  // 缓存命中的图片在 React 挂载前就 complete，onLoad 永不触发——挂载后补查一次，
-  // 否则节点停留在持久化的旧盒子（如被旧逻辑打成的 1:1 方块）不自适应。
+  // 缓存命中的图 React 挂载前就 complete（onLoad 不触发）——挂载后补查一次防旧盒子不自适应。
   useEffect(() => {
     const el = imgRef.current;
     if (!el || reportedRef.current) return;
@@ -56,52 +62,53 @@ export function ImageContentPreview({ srcs, onMediaDimensions }: { srcs: string[
       </div>
     );
   }
-  if (live.length === 1) {
-    return (
-      <div className="relative size-full overflow-hidden bg-surface-deep" data-image-content-preview>
-        <Image
-          ref={imgRef}
-          src={live[0]}
-          alt=""
-          fill
-          sizes="350px"
-          unoptimized
-          className="object-cover"
-          draggable={false}
-          onError={() => setFailed((m) => ({ ...m, [live[0]]: true }))}
-          onLoad={(event) => {
-            // 节点按图片真实宽高比适配（width 350 基准），避免 object-cover 裁切构图。
-            if (reportedRef.current) return;
-            const el = event.currentTarget;
-            if (el.naturalWidth > 0 && el.naturalHeight > 0) {
-              reportedRef.current = true;
-              onMediaDimensions?.(el.naturalWidth, el.naturalHeight);
-            }
-          }}
-        />
-      </div>
-    );
-  }
-  const primary = live[Math.min(primaryIndex, live.length - 1)] ?? live[0];
+  const current = live[Math.min(index, live.length - 1)] ?? live[0];
+  const multi = live.length > 1;
+  const pickPrimary = (i: number) => { setIndex(i); onSelectIndex?.(i); };
   return (
-    <div className="relative size-full overflow-hidden bg-surface-deep" data-image-grid-preview>
-      <Image src={primary} alt="" fill sizes="350px" unoptimized className="object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [primary]: true }))} />
-      <button type="button" className="absolute bottom-1.5 right-1.5 z-10 rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white/85 backdrop-blur-[2px] hover:bg-black/70" onClick={(event) => { event.stopPropagation(); setExpanded(true); }} aria-label={`展开 ${live.length} 张结果`}>{live.length}张</button>
-      {expanded ? (
-        <div className="absolute inset-0 z-20 flex flex-col bg-black/85 p-1 backdrop-blur-[2px]" onClick={(event) => event.stopPropagation()}>
-          <div className="grid flex-1 content-start gap-0.5 overflow-y-auto [grid-template-columns:repeat(2,minmax(0,1fr))]">
-            {live.map((src, index) => (
-              <div key={`${index}_${src.slice(0, 24)}`} className="relative aspect-square min-h-0 min-w-0 overflow-hidden rounded-[4px] bg-[#111]">
-                <Image src={src} alt="" fill sizes="175px" unoptimized className="object-cover" draggable={false} onError={() => setFailed((m) => ({ ...m, [src]: true }))} onClick={(event) => { event.stopPropagation(); setPrimaryIndex(index); }} />
-                {index === primaryIndex ? <span className="absolute left-1 top-1 rounded bg-[var(--brand)] px-1 text-[9px] font-bold text-[var(--brand-foreground)]">主图</span> : null}
-              </div>
+    <div
+      className="relative size-full overflow-hidden bg-surface-deep"
+      data-image-content-preview={multi ? undefined : true}
+      data-image-carousel-preview={multi ? true : undefined}
+    >
+      <Image
+        key={current}
+        ref={imgRef}
+        src={current}
+        alt=""
+        fill
+        sizes="350px"
+        unoptimized
+        className="object-cover"
+        draggable={false}
+        onError={() => setFailed((m) => ({ ...m, [current]: true }))}
+        onLoad={(event) => {
+          // 节点按图片真实宽高比适配（width 350 基准），避免 object-cover 裁切构图。
+          if (reportedRef.current) return;
+          const el = event.currentTarget;
+          if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+            reportedRef.current = true;
+            onMediaDimensions?.(el.naturalWidth, el.naturalHeight);
+          }
+        }}
+      />
+      {multi ? (
+        <>
+          {/* 扑克牌堆叠（默认态）：主图后方 N-1 层牌边（右偏+微旋转）；hover 淡出让位展开条。 */}
+          <div className="pointer-events-none absolute inset-0 z-[5] transition-opacity duration-200 group-hover/node:opacity-0" aria-hidden="true">
+            {live.slice(0, 5).map((_, i) => (
+              <span
+                key={i}
+                className="absolute inset-0 rounded-[10px] border border-white/15 bg-surface-card shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+                style={{ transform: `translate(${(i + 1) * 4}px, ${(i + 1) * 2.5}px) rotate(${(i + 1) * 1.2}deg)`, zIndex: 5 - i }}
+              />
             ))}
           </div>
-          <div className="flex shrink-0 items-center justify-between px-1 pt-1">
-            <span className="text-[10px] text-white/60">点击图片设为主图</span>
-            <button type="button" className="rounded-md px-2 py-0.5 text-[11px] font-semibold text-white/80 hover:bg-white/10" onClick={(event) => { event.stopPropagation(); setExpanded(false); }}>收起</button>
-          </div>
-        </div>
+          {/* 张数角标（默认态） */}
+          <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-full bg-black/55 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 backdrop-blur-[2px] transition-opacity group-hover/node:opacity-0">
+            {live.length}张
+          </span>
+          <ImageCardStrip live={live} index={index} assetIds={assetIds} nodeId={nodeId} onPick={pickPrimary} />        </>
       ) : null}
     </div>
   );
@@ -259,15 +266,11 @@ function AudioPlayerPreview({ src }: { src: string }) {
     else { el.pause(); setPlaying(false); }
   }
 
-  const fmt = (s: number) => {
-    if (!Number.isFinite(s) || s < 0) return "00:00";
-    const m = Math.floor(s / 60);
-    const sec = Math.floor(s % 60);
-    return `${String(m).padStart(2, "0")}:${String(sec).padStart(2, "0")}`;
-  };
+  const fmt = (s: number) => (!Number.isFinite(s) || s < 0 ? "00:00" : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
 
   // ponytail: decorative bars until real peak decode is needed
   const bars = [0.35, 0.55, 0.8, 0.45, 0.95, 0.6, 0.75, 0.4, 0.9, 0.5, 0.7, 0.38, 0.85, 0.55, 0.65, 0.42, 0.78, 0.5, 0.88, 0.36];
+  // （bars 单行保持）
 
   return (
     <div className="relative flex size-full flex-col justify-end bg-surface-deep p-3" data-audio-player-preview>

@@ -58,16 +58,16 @@ function toBrowserAssetUrl(url: string): string {
 export async function resolveAssetDeliveryUrls(projectId: string, assetIds: string[]): Promise<string[]> {
   const urls: string[] = [];
   for (const assetId of assetIds) {
-    if (!assetId) continue;
+    if (!assetId) { urls.push(""); continue; }
     try {
       const asset = await api<{ deliveryUrl?: string | null; previewUri?: string | null; storageUri?: string | null; files?: Array<{ deliveryUrl?: string | null }> }>(
         `/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}`,
       );
       const fromFiles = asset.files?.map((f) => f.deliveryUrl).find((u): u is string => Boolean(u && u.trim()));
       const url = (asset.deliveryUrl || fromFiles || asset.previewUri || asset.storageUri || "").trim();
-      if (url) urls.push(toBrowserAssetUrl(url));
+      urls.push(url ? toBrowserAssetUrl(url) : "");
     } catch {
-      // skip broken asset
+      urls.push(""); // 占位保持与 assetIds 对位（多图 selectedIndex 不错卡）
     }
   }
   return urls;
@@ -118,31 +118,37 @@ function clearEphemeralMedia(node: WorkflowNode): WorkflowNode {
   return node;
 }
 
-function applyMediaUrl(node: WorkflowNode, url: string, assetIds: string[]): WorkflowNode {
+function applyMediaUrl(node: WorkflowNode, urls: string[], assetIds: string[]): WorkflowNode {
   const c = node.content;
   if (!c) return node;
   if (c.kind === "image") {
+    // 多图重签：与 assetIds 等长对位（失败的位为空串，展示层过滤），
+    // 不再把 urls 折叠成单图（此前 rehydrate 后 count>1 结果只剩 1 张）。
+    const valid = urls.filter(Boolean);
+    const primary = valid[0] ?? urls.find(Boolean) ?? "";
+    if (!primary) return node;
     return {
       ...node,
       status: "success",
-      content: { ...c, url, urls: [url], assetIds },
-      preview: { ...node.preview, kind: node.preview.kind === "stack" ? "stack" : "image", assets: [url] },
+      content: { ...c, url: primary, urls: valid.length > 1 ? valid : [primary], assetIds },
+      preview: { ...node.preview, kind: node.preview.kind === "stack" ? "stack" : "image", assets: [primary] },
     };
   }
+  const first = urls.find(Boolean) ?? "";
   if (c.kind === "video") {
     return {
       ...node,
       status: "success",
-      content: { ...c, videoUrl: url, assetIds },
-      preview: { ...node.preview, kind: "video", assets: [url] },
+      content: { ...c, videoUrl: first, assetIds },
+      preview: { ...node.preview, kind: "video", assets: [first] },
     };
   }
   if (c.kind === "audio") {
     return {
       ...node,
       status: "success",
-      content: { ...c, audioUrl: url, assetIds },
-      preview: { ...node.preview, assets: [url] },
+      content: { ...c, audioUrl: first, assetIds },
+      preview: { ...node.preview, assets: [first] },
     };
   }
   return node;
@@ -181,7 +187,7 @@ export async function rehydrateWorkflowMedia(workflow: WorkflowDocument): Promis
   const resolved = await Promise.all(
     jobs.map(async ({ node, assetIds }) => {
       const urls = await resolveAssetDeliveryUrls(projectId, assetIds);
-      return { nodeId: node.id, url: urls[0] || "", assetIds };
+      return { nodeId: node.id, urls, assetIds };
     }),
   );
 
@@ -189,10 +195,10 @@ export async function rehydrateWorkflowMedia(workflow: WorkflowDocument): Promis
   let changed = false;
   const nodes = next.nodes.map((node) => {
     const hit = byId.get(node.id);
-    if (!hit?.url) return node;
-    if (mediaUrlOf(node) === hit.url) return node;
+    if (!hit?.urls.some(Boolean)) return node;
+    if (mediaUrlOf(node) === hit.urls.find(Boolean)) return node;
     changed = true;
-    return applyMediaUrl(node, hit.url, hit.assetIds);
+    return applyMediaUrl(node, hit.urls, hit.assetIds);
   });
   return changed ? { ...next, nodes, updatedAt: new Date().toISOString() } : next;
 }

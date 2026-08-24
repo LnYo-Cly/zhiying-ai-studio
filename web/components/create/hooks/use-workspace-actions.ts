@@ -6,8 +6,7 @@ import {
   type WorkflowDocument,
   type WorkflowNodeId,
   type WorkflowNodeKind,
-  type WorkflowPoint,
-} from "@/lib/zhiying/workflow-model";
+  type WorkflowPoint, connectWorkflowNodes } from "@/lib/zhiying/workflow-model";
 import type { Route } from "@/lib/zhiying/route-editor";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { WorldbookDocument, WorldbookEntry } from "@/lib/zhiying/worldbook-model";
@@ -113,22 +112,36 @@ export function useWorkspaceActions({
     setBanner("工作流 JSON 已导出。");
   }
 
-  function createNodeFromAsset(assetId: string, point?: WorkflowPoint) {
+  function createNodeFromAsset(assetId: string, point?: WorkflowPoint, opts?: { kindOverride?: Exclude<WorkflowNodeKind, "start" | "end">; sourceNodeId?: WorkflowNodeId }) {
     const asset = assetLibrary.referenceImages.find((item) => item.id === assetId);
     if (!asset) return;
     const existing = visibleNodes.find((node) => node.config.assetId === asset.id);
+    // 卡牌拖出（image kind 覆盖）：生成图 asset 无 role，默认会被判成 character——
+    // 拖出场景必须建 image 节点。
+    const kind = opts?.kindOverride ?? (asset.role === "scene-background" ? "scene" : asset.role === "style" ? "image" : "character");
     if (existing && window.confirm(`${asset.label} 已在画布中，是否复用现有节点？\n取消则创建副本。`)) return locateNode(existing.id);
-    const kind: Exclude<WorkflowNodeKind, "start" | "end"> = asset.role === "scene-background" ? "scene" : asset.role === "style" ? "image" : "character";
     pushCanvasSnapshot();
     const result = addWorkflowNode(workflow, kind, getSpawnPosition(kind, undefined, workflow, point ?? getCanvasCenterPoint()), { title: existing ? `${asset.label} 副本` : asset.label, summary: asset.notes, config: { assetId: asset.id }, status: "active" });
-    setWorkflow(result.workflow); setSelectedNodeId(result.nodeId ?? null); setSelectedEdgeId(null);
+    // 来源可追溯：从多图卡牌拖出时自动连 reference 边（原节点 → 新节点）。
+    let next = result.workflow;
+    if (opts?.sourceNodeId && result.nodeId) {
+      const wired = connectWorkflowNodes(next, opts.sourceNodeId, result.nodeId, "reference");
+      if (wired.edgeId) next = wired.workflow;
+    }
+    setWorkflow(next); setSelectedNodeId(result.nodeId ?? null); setSelectedEdgeId(null);
     setBanner(`已将资产 ${asset.label} 放入画布。`);
   }
 
   function handleCanvasDrop(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault();
     const assetId = event.dataTransfer.getData("application/x-zhiying-asset");
-    if (assetId) createNodeFromAsset(assetId, toCanvasPoint(event.clientX, event.clientY));
+    if (!assetId) return;
+    const kindText = event.dataTransfer.getData("text/x-zhiying-asset-kind");
+    const sourceNodeId = event.dataTransfer.getData("text/x-zhiying-source-node") || undefined;
+    createNodeFromAsset(assetId, toCanvasPoint(event.clientX, event.clientY), {
+      kindOverride: kindText === "image" ? "image" : undefined,
+      sourceNodeId: sourceNodeId as WorkflowNodeId | undefined,
+    });
   }
 
   function focusAgentOnNode(nodeId: WorkflowNodeId, locate = true) {

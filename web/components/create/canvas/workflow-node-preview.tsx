@@ -126,7 +126,17 @@ export function renderMiniPreview(
   }
 
   if (node.kind === "image" && imageSrcs.length > 0) {
-    return <ImageContentPreview srcs={imageSrcs} onMediaDimensions={onMediaDimensions} />;
+    const c = node.content?.kind === "image" ? node.content : null;
+    return (
+      <ImageContentPreview
+        srcs={imageSrcs}
+        assetIds={c?.assetIds}
+        nodeId={node.id}
+        selectedIndex={c?.selectedIndex}
+        onSelectIndex={(index) => window.dispatchEvent(new CustomEvent("zhiying:node-set-primary", { detail: { nodeId: node.id, index } }))}
+        onMediaDimensions={onMediaDimensions}
+      />
+    );
   }
   if (node.kind === "video" && videoSrc) {
     const poster = node.content?.kind === "video" ? node.content.thumbnailUrl : undefined;
