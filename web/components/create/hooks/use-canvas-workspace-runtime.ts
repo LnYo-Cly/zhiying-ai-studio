@@ -7,6 +7,7 @@ import type { DirectorDeskExportReceipt } from "../canvas/canvas-types";
 import { buildDirectorDeskContext } from "../canvas/director-desk-utils";
 import { useCanvasGestures } from "./use-canvas-gestures";
 import { useCanvasNodeActions } from "./use-canvas-node-actions";
+import { useShotQueue } from "./use-shot-queue";
 import { useDirectorDesk } from "./use-director-desk";
 import { useWorkspacePersistence } from "./use-workspace-persistence";
 import { useWorkspaceGenerationPoller } from "./use-workspace-generation-poller";
@@ -31,6 +32,8 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
+  // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。
+  const shotQueue = useShotQueue({ workflow, setBanner });
   useWorkspaceGenerationPoller({
     workflow,
     setBanner,
@@ -68,7 +71,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     return () => window.cancelAnimationFrame(frame);
   }, [seedWorkflow]);
 
-  return { persistenceState: persistence.persistenceState, resolveWorkspaceConflict: persistence.resolveWorkspaceConflict, assetLibrary, ...directorActions, ...nodeActions };
+  return { persistenceState: persistence.persistenceState, resolveWorkspaceConflict: persistence.resolveWorkspaceConflict, assetLibrary, shotQueue, ...directorActions, ...nodeActions };
 }
 
 export type CanvasWorkspaceRuntime = ReturnType<typeof useCanvasWorkspaceRuntime>;

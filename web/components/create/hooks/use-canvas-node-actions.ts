@@ -20,8 +20,9 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
-import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachInpaintListener, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
+import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
+import { attachCapturePromoteListener } from "./canvas-capture-promote";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 
 type Args = {
@@ -257,9 +258,10 @@ export function useCanvasNodeActions({
   useEffect(() => attachComposerEditIntentListener({
     workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
-  useEffect(() => attachInpaintListener({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
 
   const mediaDeps = { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode };
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => applyLocalMediaFileImpl(mediaDeps, nodeId, file), [mediaDeps]);

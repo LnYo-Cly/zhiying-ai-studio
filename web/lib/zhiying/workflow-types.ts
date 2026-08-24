@@ -148,6 +148,10 @@ export interface StoryboardShot {
   durationSeconds: number;
   /** 一致性关键：引用画布 character/image 节点（非内联外貌文本） */
   characterRefs: string[];
+  /** 焦距 mm（可选，prompt 组装时拼 `${mm}mm`） */
+  focalLength?: number;
+  /** 构图参考→画布图片节点 id（选中态，LLM 不输出） */
+  compositionRefNodeId?: string;
   /** 当前选中的首帧媒体节点（result 边推导候选，此为选中态） */
   firstFrameNodeId?: string;
   /** 与上一镜衔接 */
@@ -164,6 +168,8 @@ export interface SceneSection {
   body: string;
   /** 引用画布 scene 节点（地点资产） */
   locationRef?: string;
+  /** 场级 BGM 描述（并入视频 prompt） */
+  music?: string;
   characterRefs: string[];
   shots: StoryboardShot[];
   /** 正文已改、shots 需重拆的过期标记 */
@@ -179,6 +185,8 @@ export interface Screenplay {
 export interface ScriptNodeContentV2 {
   kind: "script";
   screenplay?: Screenplay;
+  /** 风格资产引用→画布节点 id（选中态，LLM 不输出） */
+  styleRefNodeId?: string;
   scenes: SceneSection[];
 }
 

@@ -51,7 +51,7 @@ public interface IComposerSubmissionDao {
                    created_at as "createdAt", updated_at as "updatedAt"
             from composer_submission
             where (status = 'queued' and next_attempt_at <= #{now})
-               or (status = 'running' and lease_until < #{now})
+               or (status = 'running' and lease_until < #{now} and task_id is null)
             order by created_at, submission_id
             limit #{limit}
             """)
@@ -63,7 +63,7 @@ public interface IComposerSubmissionDao {
                    lease_owner = #{leaseOwner}, lease_until = #{leaseUntil}, updated_at = #{now}
              where submission_id = #{submissionId}
                and ((status = 'queued' and next_attempt_at <= #{now})
-                 or (status = 'running' and lease_until < #{now}))
+                 or (status = 'running' and lease_until < #{now} and task_id is null))
             """)
     int claim(@Param("submissionId") String submissionId, @Param("leaseOwner") String leaseOwner,
               @Param("leaseUntil") Instant leaseUntil, @Param("now") Instant now);
@@ -72,7 +72,7 @@ public interface IComposerSubmissionDao {
             update composer_submission
                set status = 'queued', lease_owner = null, lease_until = null,
                    next_attempt_at = #{now}, updated_at = #{now}
-             where status = 'running' and lease_until < #{now}
+             where status = 'running' and lease_until < #{now} and task_id is null
             """)
     int reclaimExpired(@Param("now") Instant now);
 

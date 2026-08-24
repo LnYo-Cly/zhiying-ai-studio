@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, GripVertical, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, Download, FileUp, GripVertical, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { fountainToScenes, scenesToFountain } from "@/lib/zhiying/fountain";
 import { newSceneId, parseHeading } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, ScriptNodeContentV2 } from "@/lib/zhiying/workflow-types";
+import { PasteBreakdown } from "./screenplay-paste-breakdown";
+import { SceneLocationChip } from "./scene-location-chip";
+import type { ReferenceOption } from "./style-ref-slot";
 
 /**
  * 剧本 Tab：左大纲栏（拖拽重排 + 场状态点）+ 右场块流（场景头/正文/synopsis）。
@@ -16,16 +20,27 @@ export function ScreenplayTab({
   onChange,
   onBreakdown,
   breakdownBusy,
+  title,
+  locationOptions,
+  characterNames,
 }: {
   content: ScriptNodeContentV2;
   onChange: (next: ScriptNodeContentV2) => void;
   /** AI 拆镜（带预审）——ScreenplayTab 只负责收集全文并触发。 */
   onBreakdown: (source: string) => void;
   breakdownBusy: boolean;
+  /** 导出文件名来源（项目名或脚本节点标题）；未传时回落首场 heading。 */
+  title?: string;
+  /** 地点引用候选（画布 image/scene 节点）。 */
+  locationOptions?: ReferenceOption[];
+  /** Fountain 对白 cue：character/image 节点 id → 标题。 */
+  characterNames?: Record<string, string>;
 }) {
   const [activeScene, setActiveScene] = useState<string | null>(content.scenes[0]?.id ?? null);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [notice, setNotice] = useState<string | null>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
 
   const scenes = content.scenes;
 
@@ -52,6 +67,27 @@ export function ScreenplayTab({
   const removeScene = useCallback((id: string) => {
     onChange({ ...content, scenes: content.scenes.filter((s) => s.id !== id) });
   }, [content, onChange]);
+
+  /** 导入：.fountain/.txt → 追加为新场次（不覆盖现有场），4 秒 notice 反馈。 */
+  const importFountain = useCallback((file: File | undefined) => {
+    if (!file) return;
+    void file.text().then((text) => {
+      const added = fountainToScenes(text);
+      if (added.length) onChange({ ...content, scenes: [...content.scenes, ...added] });
+      setNotice(added.length ? `已导入 ${added.length} 场` : "未识别到场景");
+      window.setTimeout(() => setNotice(null), 4000);
+    });
+  }, [content, onChange]);
+
+  /** 导出：scenes → Fountain 文本下载（写法参照工作流 JSON 导出）。 */
+  const exportFountain = useCallback(() => {
+    const url = URL.createObjectURL(new Blob([scenesToFountain(content, characterNames)], { type: "text/plain;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${(title?.trim() || content.scenes[0]?.heading || "剧本").replace(/[\\/:*?"<>|]/gu, "-").slice(0, 40) || "剧本"}.fountain`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }, [content, title, characterNames]);
 
   const reorder = useCallback((from: number, to: number) => {
     if (from === to) return;
@@ -104,6 +140,26 @@ export function ScreenplayTab({
           <Button type="button" variant="ghost" size="sm" className="w-full justify-start gap-1 text-[11px] text-ink-muted" onClick={addScene}>
             <Plus className="size-3" /> 新增场次
           </Button>
+          <div className="flex gap-1">
+            <Button type="button" variant="ghost" size="sm" className="flex-1 justify-start gap-1 text-[11px] text-ink-muted" onClick={() => importInputRef.current?.click()}>
+              <FileUp className="size-3" /> 导入剧本
+            </Button>
+            <Button type="button" variant="ghost" size="sm" className="gap-1 px-2 text-[11px] text-ink-muted" onClick={exportFountain} aria-label="导出 Fountain">
+              <Download className="size-3" />
+            </Button>
+          </div>
+          <input
+            ref={importInputRef}
+            type="file"
+            accept=".fountain,.txt,text/plain"
+            className="hidden"
+            aria-label="导入 Fountain 文件"
+            onChange={(e) => {
+              importFountain(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          {notice ? <p className="px-2 pt-1 text-[10px] text-emerald-300" role="status">{notice}</p> : null}
         </div>
       </aside>
 
@@ -123,6 +179,7 @@ export function ScreenplayTab({
               <SceneBlock
                 key={scene.id}
                 scene={scene}
+                locationOptions={locationOptions ?? []}
                 collapsed={collapsed.has(scene.id)}
                 onToggle={() => setCollapsed((c) => {
                   const n = new Set(c);
@@ -149,9 +206,10 @@ export function ScreenplayTab({
 }
 
 function SceneBlock({
-  scene, collapsed, onToggle, onPatch, onBody, onRemove, onReshoot,
+  scene, locationOptions, collapsed, onToggle, onPatch, onBody, onRemove, onReshoot,
 }: {
   scene: SceneSection;
+  locationOptions: ReferenceOption[];
   collapsed: boolean;
   onToggle: () => void;
   onPatch: (id: string, patch: Partial<SceneSection>) => void;
@@ -174,9 +232,10 @@ function SceneBlock({
           aria-label="场景头"
           placeholder="INT. 地点 - 时间"
         />
-        <span className="flex shrink-0 gap-1">
+        <span className="flex shrink-0 items-center gap-1">
           {head.location ? <span className="rounded bg-sky-400/10 px-1.5 py-px text-[10px] text-sky-300">{head.location}</span> : null}
           {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[10px] text-violet-300">{head.time}</span> : null}
+          <SceneLocationChip value={scene.locationRef} options={locationOptions} onPatch={(locationRef) => onPatch(scene.id, { locationRef })} />
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={onRemove} aria-label="删除场次">
             <Trash2 className="size-3" />
           </button>
@@ -212,39 +271,5 @@ function SceneBlock({
         </div>
       ) : null}
     </section>
-  );
-}
-
-function PasteBreakdown({ busy, onPaste, onBreakdown, inline }: {
-  busy: boolean;
-  onPaste: (text: string) => void;
-  onBreakdown: () => void;
-  inline?: boolean;
-}) {
-  const [text, setText] = useState("");
-  return (
-    <div className={inline ? "flex min-w-0 flex-1 items-center gap-2" : "flex w-full flex-col gap-2"}>
-      <textarea
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        placeholder="粘贴剧本文本…"
-        className={`min-w-0 rounded-lg bg-surface-input px-2.5 py-2 text-[12px] text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1 ${inline ? "h-8 flex-1 resize-none" : "h-20 w-full resize-y"}`}
-        aria-label="剧本粘贴"
-      />
-      <Button
-        type="button"
-        size="sm"
-        className="shrink-0 gap-1 text-xs"
-        disabled={busy || (!text.trim())}
-        onClick={() => { onPaste(text); setText(""); }}
-      >
-        {busy ? "AI 拆镜中…" : "AI 拆镜"}
-      </Button>
-      {!inline ? (
-        <Button type="button" variant="outline" size="sm" className="text-xs" disabled={busy} onClick={onBreakdown}>
-          用当前场次拆镜
-        </Button>
-      ) : null}
-    </div>
   );
 }

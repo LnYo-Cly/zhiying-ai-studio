@@ -14,6 +14,8 @@ type ScriptSpawnDetail = {
   kind: "image" | "video";
   prompt?: string;
   sourceAssetIds?: string[];
+  /** 构图参考资产（并入 sourceAssetIds 之后，独立字段供后端 DTO 识别）。 */
+  compositionRefAssetId?: string;
   firstFrameAssetId?: string;
   generationType?: string;
   clientRequestId: string;
@@ -22,6 +24,28 @@ type ScriptSpawnDetail = {
   scriptNodeId: string;
   marker: string;
 };
+
+/** 派发侧输入（marker/scriptNodeId 由 dispatch 填）。 */
+export type ScriptSpawnInput = Omit<ScriptSpawnDetail, "marker" | "scriptNodeId">;
+
+/**
+ * 派发生成事件并等待画布层回执（nodeId + submissionId）。
+ * 抽屉单镜（makeScriptSpawn）与批量队列共用；90s 兜底超时返回 null。
+ */
+export function dispatchScriptSpawn(scriptNodeId: string, input: ScriptSpawnInput): Promise<{ nodeId: string | null; submissionId?: string }> {
+  return new Promise((resolve) => {
+    const marker = `spawn_${input.clientRequestId}`;
+    const onDone = (e: Event) => {
+      const detail = (e as CustomEvent<{ marker?: string; nodeId?: string; submissionId?: string }>).detail;
+      if (detail?.marker !== marker) return;
+      window.removeEventListener("zhiying:script-spawn-done", onDone);
+      resolve({ nodeId: detail.nodeId ?? null, submissionId: detail.submissionId });
+    };
+    window.addEventListener("zhiying:script-spawn-done", onDone);
+    window.dispatchEvent(new CustomEvent("zhiying:script-spawn", { detail: { ...input, scriptNodeId, marker } }));
+    setTimeout(() => { window.removeEventListener("zhiying:script-spawn-done", onDone); resolve({ nodeId: null }); }, 90_000);
+  });
+}
 
 type ScriptSpawnArgs = {
   workflow: WorkflowDocument;
@@ -36,8 +60,8 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
     const detail = (event as CustomEvent<ScriptSpawnDetail>).detail;
     if (!detail?.marker) return;
     // 任何失败路径都立刻回发 done(null)，drawer 侧不必等 90s 超时兜底。
-    const done = (nodeId: WorkflowNodeId | null) =>
-      window.dispatchEvent(new CustomEvent("zhiying:script-spawn-done", { detail: { marker: detail.marker, nodeId } }));
+    const done = (nodeId: WorkflowNodeId | null, submissionId?: string) =>
+      window.dispatchEvent(new CustomEvent("zhiying:script-spawn-done", { detail: { marker: detail.marker, nodeId, submissionId } }));
     if (!detail.scriptNodeId || !detail.shotId) { done(null); return; }
     const scriptNode = args.workflow.nodes.find((node) => node.id === detail.scriptNodeId);
     if (!scriptNode) { done(null); return; }
@@ -64,6 +88,8 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         const models = await listComposerModels(detail.kind);
         modelId = models.find((model) => model.enabled)?.id;
       } catch { /* 沿用后端默认路由 */ }
+      // 构图参考资产跟在角色 refs 之后并入 sourceAssetIds
+      const sourceAssetIds = [...(detail.sourceAssetIds ?? []), ...(detail.kind === "image" && detail.compositionRefAssetId ? [detail.compositionRefAssetId] : [])];
       const draft: ComposerDraft = {
         schemaVersion: "1",
         projectId: args.workflow.projectId || "local-canvas",
@@ -79,7 +105,7 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         parameters: {
           generationType: detail.kind === "video" ? detail.generationType : undefined,
           image: detail.kind === "image"
-            ? { ratio: "16:9", resolution: "1k", count: 1, sourceAssetIds: detail.sourceAssetIds?.length ? detail.sourceAssetIds : undefined }
+            ? { ratio: "16:9", resolution: "1k", count: 1, sourceAssetIds: sourceAssetIds.length ? sourceAssetIds : undefined }
             : undefined,
           autoValidateAssets: true,
           autoLinkReferences: true,
@@ -110,7 +136,7 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
           }),
         }));
       }
-      done(inserted.nodeId);
+      done(inserted.nodeId, result.submissionId);
     } catch (error) {
       args.setWorkflow((current) => ({
         ...current,

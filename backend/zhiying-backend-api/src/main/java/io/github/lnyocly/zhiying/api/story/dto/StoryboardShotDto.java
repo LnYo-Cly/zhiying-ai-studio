@@ -19,7 +19,8 @@ public record StoryboardShotDto(
         double durationSeconds,
         List<String> characterRefs,
         String firstFrameNodeId,
-        String continuityFromPrev
+        String continuityFromPrev,
+        Integer focalLength
 ) {
     public StoryboardShotDto {
         characterRefs = characterRefs == null ? List.of() : characterRefs;

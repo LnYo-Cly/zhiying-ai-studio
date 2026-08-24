@@ -9,6 +9,8 @@ import type {
   NodeContent,
 } from "@/lib/zhiying/workflow-model";
 import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
+import { dispatchScriptSpawn } from "@/components/create/hooks/canvas-script-spawn";
+import type { ShotQueueControls } from "@/components/create/hooks/use-shot-queue";
 import { ScriptPanel } from "@/components/canvas/script/script-panel";
 import { TextPanel } from "@/components/canvas/panels/text-panel";
 import { ImagePanel } from "@/components/canvas/panels/image-panel";
@@ -26,6 +28,8 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 export interface NodeDetailDrawerProps {
   node: WorkflowNode;
   workflow: WorkflowDocument;
+  /** 分镜批量队列（workspace 层挂载，关抽屉继续）。 */
+  shotQueue?: ShotQueueControls;
   onClose: () => void;
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void;
   onLocateNode: (nodeId: WorkflowNodeId) => void;
@@ -47,26 +51,10 @@ const NODE_KIND_LABELS: Record<string, string> = {
   "frame-analysis": "逐帧拉片",
 };
 
-/** script 面板生成 spawn 接线：由 drawer 提供画布 spawn 与边（通过全局事件，复用画布层监听）。 */
-function makeScriptSpawn(workflow: WorkflowDocument, scriptNodeId: WorkflowNodeId) {
-  return async (input: {
-    kind: "image" | "video"; prompt: string; sourceAssetIds?: string[]; firstFrameAssetId?: string;
-    generationType?: string; clientRequestId: string; shotId: string; sceneId: string;
-  }) => {
-    // 派发到画布层（use-canvas-node-actions 的监听负责 spawn 节点 + 边 + 提交）
-    return await new Promise<string | null>((resolve) => {
-      const marker = `spawn_${input.clientRequestId}`;
-      const onDone = (e: Event) => {
-        const detail = (e as CustomEvent<{ marker?: string; nodeId?: string }>).detail;
-        if (detail?.marker !== marker) return;
-        window.removeEventListener("zhiying:script-spawn-done", onDone);
-        resolve(detail.nodeId ?? null);
-      };
-      window.addEventListener("zhiying:script-spawn-done", onDone);
-      window.dispatchEvent(new CustomEvent("zhiying:script-spawn", { detail: { ...input, scriptNodeId, marker } }));
-      setTimeout(() => { window.removeEventListener("zhiying:script-spawn-done", onDone); resolve(null); }, 90_000);
-    });
-  };
+/** script 面板生成 spawn 接线：dispatchScriptSpawn 事件往返（批量队列共用）。 */
+function makeScriptSpawn(scriptNodeId: WorkflowNodeId) {
+  return async (input: Parameters<typeof dispatchScriptSpawn>[1] & { prompt: string }) =>
+    (await dispatchScriptSpawn(scriptNodeId, input)).nodeId;
 }
 
 /** shotId → result 边指向的画布媒体节点（卡片候选缩略条数据）。 */
@@ -83,15 +71,39 @@ function scriptShotMedia(workflow: WorkflowDocument, scriptNodeId: WorkflowNodeI
     }));
 }
 
-/** 画布节点 → 首个 assetId（生成源图解析）。 */
+/** 画布节点 → 首个 assetId（image 源图 / video 成片资产解析）。 */
 function assetIdOfNode(workflow: WorkflowDocument): (nodeId: string) => string | undefined {
   return (nodeId: string) => {
     const n = workflow.nodes.find((item) => item.id === nodeId);
-    return n?.content?.kind === "image" ? n.content.assetIds?.[0] : undefined;
+    const c = n?.content;
+    return (c?.kind === "image" || c?.kind === "video") ? c.assetIds?.[0] : undefined;
   };
 }
 
-export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
+/** 各导演台节点截图（config.referenceFrames 与 preview.assets 对位）→ 构图参考候选。 */
+function directorCaptureOptions(workflow: WorkflowDocument): { directorNodeId: string; directorTitle: string; fileName: string; url: string }[] {
+  return workflow.nodes
+    .filter((n) => n.kind === "director")
+    .flatMap((n) => {
+      const files = Array.isArray(n.config?.referenceFrames) ? n.config.referenceFrames as string[] : [];
+      const assets = n.preview?.assets ?? [];
+      return files.flatMap((fileName, i) => assets[i] ? [{ directorNodeId: n.id as string, directorTitle: n.title, fileName, url: assets[i] }] : []);
+    });
+}
+
+/** 风格/地点引用候选：画布 image（有 content）与 scene 节点。 */
+function referenceOptions(workflow: WorkflowDocument): { id: string; label: string; url?: string; prompt?: string }[] {
+  return workflow.nodes
+    .filter((n) => n.kind === "scene" || (n.kind === "image" && n.content?.kind === "image"))
+    .map((n) => ({
+      id: n.id,
+      label: n.title,
+      url: n.content?.kind === "image" ? n.content.url : undefined,
+      prompt: n.content?.kind === "image" ? n.content.prompt : undefined,
+    }));
+}
+
+export function NodeDetailDrawer({ node, workflow, shotQueue, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
   const [height, setHeight] = useState(360);
   const dragRef = useRef<{ startY: number; startH: number } | null>(null);
 
@@ -192,7 +204,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 
       {/* type-specific panel content */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {renderPanel(node, workflow, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk)}
+        {renderPanel(node, workflow, shotQueue, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk)}
       </div>
       </SheetContent>
     </Sheet>
@@ -203,6 +215,7 @@ export function NodeDetailDrawer({ node, workflow, onClose, onContentChange, onL
 function renderPanel(
   node: WorkflowNode,
   workflow: WorkflowDocument,
+  shotQueue: ShotQueueControls | undefined,
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void,
   mentionItems: MentionItem[],
   upstreamContent: Array<{ kind: string; title: string; content?: NodeContent }>,
@@ -223,7 +236,7 @@ function renderPanel(
     case "text":
       return <TextPanel node={node} onContentChange={handleChange} />;
     case "script":
-      return <ScriptPanel node={node} projectId={workflow.projectId} onContentChange={(c: unknown) => handleChange(c as Parameters<typeof handleChange>[0])} onSpawnMedia={makeScriptSpawn(workflow, node.id)} shotMedia={(shotId: string) => scriptShotMedia(workflow, node.id, shotId)} characterNodes={workflow.nodes.filter((n) => n.kind === "character" || (n.kind === "image" && n.content?.kind === "image"))} assetIdOfNode={assetIdOfNode(workflow)} />;
+      return <ScriptPanel node={node} projectId={workflow.projectId} shotQueue={shotQueue} onContentChange={(c: unknown) => handleChange(c as Parameters<typeof handleChange>[0])} onSpawnMedia={makeScriptSpawn(node.id)} shotMedia={(shotId: string) => scriptShotMedia(workflow, node.id, shotId)} characterNodes={workflow.nodes.filter((n) => n.kind === "character" || (n.kind === "image" && n.content?.kind === "image"))} directorCaptures={directorCaptureOptions(workflow)} referenceOptions={referenceOptions(workflow)} assetIdOfNode={assetIdOfNode(workflow)} />;
     case "image":
       return <ImagePanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":

@@ -4,10 +4,19 @@ import { useState } from "react";
 import { Check, Clapperboard, ImagePlus, MoreHorizontal, RefreshCw, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  CAMERA_ANGLE_LABELS, CAMERA_MOVE_LABELS, SHOT_SIZE_LABELS,
+  CAMERA_ANGLE_LABELS, CAMERA_MOVE_LABELS, FOCAL_LENGTH_OPTIONS, SHOT_SIZE_LABELS,
 } from "@/lib/zhiying/script-storyboard";
 import type { CameraAngle, CameraMove, SceneSection, ShotSize, StoryboardShot } from "@/lib/zhiying/workflow-types";
+import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
+import { CompositionSlot, type CompositionImageOption, type DirectorCaptureOption } from "./composition-slot";
+
+/** SelectValue 显示映射：值 → 触发器文案（50 → 50mm，none → 不设）。 */
+const FOCAL_SELECT_ITEMS: Record<string, string> = {
+  none: "不设",
+  ...Object.fromEntries(FOCAL_LENGTH_OPTIONS.map((mm) => [String(mm), `${mm}mm`])),
+};
 
 /**
  * 分镜镜头卡片：常显字段（镜号/时长/首帧槽/画面/角色 chips/景别运镜/台词音效）+
@@ -18,8 +27,12 @@ export function ShotCard({
   shot,
   scene: _scene,
   characterOptions,
+  compositionImages,
+  directorCaptures,
   candidateThumbs,
   pending,
+  queueStatus,
+  onQueueRetry,
   onPatch,
   onGenerateFirstFrame,
   onGenerateVideo,
@@ -31,9 +44,15 @@ export function ShotCard({
   scene: SceneSection | undefined;
   /** 画布 character/image 节点（角色 chips 选择器数据源）。 */
   characterOptions: { id: string; label: string; previewUrl?: string }[];
+  /** 构图参考候选：画布图片节点 + 各导演台截图。 */
+  compositionImages: CompositionImageOption[];
+  directorCaptures: DirectorCaptureOption[];
   /** 候选缩略条数据：result 边指向的画布媒体节点 [{nodeId, url}]。 */
   candidateThumbs: { nodeId: string; url: string }[];
   pending: "image" | "video" | undefined;
+  /** 批量队列态（排队位次/进行中/失败重试）。 */
+  queueStatus?: ShotQueueStatus;
+  onQueueRetry?: () => void;
   onPatch: (patch: Partial<StoryboardShot>) => void;
   onGenerateFirstFrame: () => void;
   onGenerateVideo: () => void;
@@ -44,7 +63,7 @@ export function ShotCard({
   const [advanced, setAdvanced] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editText, setEditText] = useState("");
-  const busy = pending != null;
+  const busy = pending != null || queueStatus?.phase === "queued" || queueStatus?.phase === "running";
 
   const toggleCharacter = (id: string) => {
     const has = shot.characterRefs.includes(id);
@@ -60,6 +79,32 @@ export function ShotCard({
           shotSize={shot.shotSize} cameraAngle={shot.cameraAngle} cameraMove={shot.cameraMove}
           onChange={(size, angle, move) => onPatch({ shotSize: size, cameraAngle: angle, cameraMove: move })}
         />
+        <Select
+          items={FOCAL_SELECT_ITEMS}
+          value={shot.focalLength != null ? String(shot.focalLength) : "none"}
+          onValueChange={(next) => onPatch({ focalLength: !next || next === "none" ? undefined : Number(next) })}
+        >
+          <SelectTrigger size="sm" className="h-6 w-auto shrink-0 rounded-full border-line-strong bg-surface-hover/50 px-2 text-[11px] font-normal text-ink-soft hover:bg-surface-hover dark:bg-transparent dark:hover:bg-surface-hover" aria-label="焦距">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent className="min-w-20">
+            <SelectItem value="none">不设</SelectItem>
+            {FOCAL_LENGTH_OPTIONS.map((mm) => <SelectItem key={mm} value={String(mm)}>{mm}mm</SelectItem>)}
+          </SelectContent>
+        </Select>
+        {queueStatus ? (
+          queueStatus.phase === "failed" ? (
+            <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-400/30 bg-red-400/10 px-2 py-0.5 text-[10px] font-bold text-red-300 hover:bg-red-400/20" onClick={onQueueRetry} data-shot-queue="failed">
+              失败·重试
+            </button>
+          ) : (
+            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${queueStatus.phase === "running" ? "bg-sky-400/10 text-sky-300" : "bg-surface-hover text-ink-muted"}`} data-shot-queue={queueStatus.phase}>
+              {queueStatus.phase === "running"
+                ? <><span className="size-2.5 animate-spin rounded-full border-2 border-line border-t-sky-300" />生成中</>
+                : <>排队 #{queueStatus.position}</>}
+            </span>
+          )
+        ) : null}
         <div className="min-w-0 flex-1" />
         <label className="flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
           <input
@@ -126,6 +171,8 @@ export function ShotCard({
               </PopoverContent>
             </Popover>
           </div>
+          {/* 构图参考槽 */}
+          <CompositionSlot value={shot.compositionRefNodeId} imageOptions={compositionImages} directorCaptures={directorCaptures} onPatch={onPatch} />
           {/* 台词 / 音效 */}
           <div className="flex gap-1.5">
             <input value={shot.dialogue} onChange={(e) => onPatch({ dialogue: e.target.value })} className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-1 text-[11px] text-ink outline-none ring-line-soft placeholder:text-ink-floor hover:bg-surface-hover/40 focus:bg-surface-hover/60 focus:ring-1" placeholder="台词（可空）" aria-label="台词" />
@@ -162,7 +209,7 @@ export function ShotCard({
             <Wand2 className="size-3" />局部修
           </PopoverTrigger>
           <PopoverContent align="start" className="w-64 p-2">
-            <p className="mb-1.5 text-[11px] font-bold text-ink">指令式修改（以当前首帧为源）</p>
+            <p className="mb-1.5 text-[11px] font-bold text-ink">指令式修改（保留源图，只改所述部分）</p>
             <textarea value={editText} onChange={(e) => setEditText(e.target.value)} className="h-16 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-[12px] text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1" placeholder="如：背景换成暖灰色，人物不变" />
             <div className="mt-1.5 flex justify-end">
               <Button type="button" size="sm" className="h-6 px-2 text-[11px]" disabled={!editText.trim()} onClick={() => { onLocalEdit(editText.trim()); setEditText(""); setEditOpen(false); }}>执行</Button>

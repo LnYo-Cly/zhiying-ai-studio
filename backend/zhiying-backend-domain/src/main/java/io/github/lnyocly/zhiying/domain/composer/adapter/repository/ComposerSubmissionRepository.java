@@ -9,6 +9,11 @@ import java.util.Optional;
 public interface ComposerSubmissionRepository {
     Optional<ComposerSubmission> findById(String submissionId, String userId);
 
+    /** Worker-facing read without a user scope: the video finalizer only knows the submission id. */
+    default Optional<ComposerSubmission> findByIdForWorker(String submissionId) {
+        return Optional.empty();
+    }
+
     Optional<ComposerSubmission> findByClientRequestId(String userId, String clientRequestId);
 
     boolean insertIfAbsent(ComposerSubmission submission);

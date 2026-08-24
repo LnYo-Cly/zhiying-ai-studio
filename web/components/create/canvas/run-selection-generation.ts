@@ -115,8 +115,9 @@ export function countRunnableNodes(workflow: WorkflowDocument, nodeIds: string[]
 }
 
 /**
- * 局部重绘提交（zhiying:canvas-inpaint）：涂抹 mask 上传完成后 headless
- * 提交 edits（image=源图资产 + mask），结果替换当前节点（与变体同链路）。
+ * 局部重绘/扩图提交（zhiying:canvas-inpaint / zhiying:canvas-outpaint）：mask 上传
+ * 完成后 headless 提交 edits（image=源图资产 + mask），结果落新节点（与变体同链路）。
+ * ratio/modelId/label 可选，默认值保持原局部重绘行为。
  */
 export async function submitInpaintGeneration(
   { projectId, setBanner, applyComposerSubmission }: {
@@ -124,13 +125,27 @@ export async function submitInpaintGeneration(
     setBanner: (message: string) => void;
     applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
   },
-  input: { nodeId: string; prompt: string; sourceAssetId: string; maskAssetId: string },
+  input: {
+    nodeId: string;
+    prompt: string;
+    sourceAssetId: string;
+    maskAssetId: string;
+    /** 产物比例（扩图按目标画布比例传）；默认 16:9 */
+    ratio?: string;
+    /** 调用方已选定的模型（扩图 G8 优先 gpt-image*）；缺省自动取首个 enabled */
+    modelId?: string;
+    /** banner 前缀；默认「局部重绘」 */
+    label?: string;
+  },
 ) {
-  let modelId: string | undefined;
-  try {
-    const models = await listComposerModels("image");
-    modelId = models.find((model) => model.enabled)?.id;
-  } catch { /* 沿用后端默认路由 */ }
+  const label = input.label ?? "局部重绘";
+  let modelId = input.modelId;
+  if (!modelId) {
+    try {
+      const models = await listComposerModels("image");
+      modelId = models.find((model) => model.enabled)?.id;
+    } catch { /* 沿用后端默认路由 */ }
+  }
   const draft: ComposerDraft = {
     schemaVersion: "1",
     projectId: projectId && projectId !== "local-canvas" ? projectId : "local-canvas",
@@ -143,7 +158,7 @@ export async function submitInpaintGeneration(
     modelId,
     parameters: {
       image: {
-        ratio: "16:9",
+        ratio: input.ratio ?? "16:9",
         resolution: "1k",
         count: 1,
         sourceAssetIds: [input.sourceAssetId],
@@ -158,8 +173,8 @@ export async function submitInpaintGeneration(
     const quote = await quoteComposer(draft);
     const result = await submitComposer(quote.quoteId, draft);
     applyComposerSubmission(input.nodeId as WorkflowNodeId, result, input.prompt);
-    setBanner("局部重绘已提交，生成中。");
+    setBanner(`${label}已提交，生成中。`);
   } catch (error) {
-    setBanner("局部重绘提交失败：" + (error instanceof Error ? error.message : "请重试"));
+    setBanner(`${label}提交失败：` + (error instanceof Error ? error.message : "请重试"));
   }
 }

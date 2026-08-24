@@ -3,7 +3,6 @@ import { useCallback, useMemo } from "react";
 import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { CanvasAgentPanel } from "./canvas-agent-panel";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
-import { CanvasContextMenu } from "@/components/canvas/canvas-context-menu";
 import { RichTextEditorDialog } from "@/components/canvas/rich-text-editor";
 import { WorkspaceShell } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
@@ -19,7 +18,7 @@ import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { marqueeRectFor } from "./canvas-viewport-utils";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
-import { CanvasMediaUploadHost } from "./canvas-media-upload-host";import { canvasContextMenuItems } from "./canvas-context-menu-items";
+import { CanvasMediaUploadHost } from "./canvas-media-upload-host";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
@@ -250,6 +249,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                 <NodeDetailDrawer
                   node={detailNode}
                   workflow={workflow}
+                  shotQueue={props.shotQueue}
                   onClose={() => setDetailNodeId(null)}
                   onContentChange={handleNodeContentChange}
                   onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
@@ -257,21 +257,17 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                   onOpenDirectorDesk={openDirectorDesk}
                 />
               ) : null}
-              {contextMenu ? (
-                <CanvasContextMenu
-                  x={contextMenu.x}
-                  y={contextMenu.y}
-                  items={canvasContextMenuItems({ nodeId: contextMenu.nodeId, canUndo: canvasUndoStack.length > 0, canRedo: canvasRedoStack.length > 0 })}
-                  onSelect={(action) => {
-                    if (action === "undo") { undoCanvasOp(); }
-                    else if (action === "redo") { redoCanvasOp(); }
-                    else if (action === "add") { openMenu(null, toCanvasPoint(contextMenu.x, contextMenu.y)); }
-                    else if (action === "upload") { window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { createIfMissing: true } })); }
-                    else handleContextAction(action, contextMenu.nodeId);
-                  }}
-                  onClose={() => setContextMenu(null)}
-                />
-              ) : null}
+              <CanvasContextMenuLayer
+                contextMenu={contextMenu}
+                canUndo={canvasUndoStack.length > 0}
+                canRedo={canvasRedoStack.length > 0}
+                onUndo={undoCanvasOp}
+                onRedo={redoCanvasOp}
+                onAdd={(x, y) => openMenu(null, toCanvasPoint(x, y))}
+                onUpload={() => window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { createIfMissing: true } }))}
+                onContextAction={handleContextAction}
+                onClose={() => setContextMenu(null)}
+              />
             </div>
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />

@@ -253,6 +253,7 @@ function WorkflowNodeCardImpl({
               if (c?.assetIds?.length) setInpaintOpen(true);
               return;
             }
+            if (action.startsWith("outpaint|")) return void window.dispatchEvent(new CustomEvent("zhiying:canvas-outpaint", { detail: { nodeId: node.id, mode: action.slice(9) } }));
             if (action === "hd" || action === "vary") {
               // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
               const content = node.content?.kind === "image" ? node.content : null;

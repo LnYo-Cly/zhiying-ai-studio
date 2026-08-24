@@ -14,10 +14,12 @@ public record SceneSectionDto(
         String locationRef,
         List<String> characterRefs,
         List<StoryboardShotDto> shots,
-        Boolean stale
+        Boolean stale,
+        String music
 ) {
     public SceneSectionDto {
         characterRefs = characterRefs == null ? List.of() : characterRefs;
         shots = shots == null ? List.of() : shots;
+        music = music == null ? "" : music;
     }
 }

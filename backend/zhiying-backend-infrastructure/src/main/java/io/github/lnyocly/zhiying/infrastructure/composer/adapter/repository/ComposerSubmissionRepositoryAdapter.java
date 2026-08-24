@@ -30,6 +30,12 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     }
 
     @Override
+    public Optional<ComposerSubmission> findByIdForWorker(String submissionId) {
+        return Optional.ofNullable(dao.findByIdForWorker(submissionId))
+                .map(ComposerSubmissionRepositoryAdapter::toDomain);
+    }
+
+    @Override
     public boolean insertIfAbsent(ComposerSubmission submission) {
         return dao.insertIfAbsent(toPo(submission)) == 1;
     }

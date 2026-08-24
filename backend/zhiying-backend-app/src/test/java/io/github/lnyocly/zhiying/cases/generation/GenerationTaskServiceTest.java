@@ -31,12 +31,13 @@ class GenerationTaskServiceTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private final Map<String, Boolean> flags = new HashMap<>();
+    private InMemoryGenerationTaskRepository repository;
     private GenerationTaskCaseImpl service;
 
     @BeforeEach
     void setUp() {
-        service = new GenerationTaskCaseImpl(new InMemoryGenerationTaskRepository(), objectMapper,
-                featureFlags(), audit(), catalog());
+        repository = new InMemoryGenerationTaskRepository();
+        service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog());
     }
 
     /** Catalog-driven video models: the enabled list is what create() validates against. */
@@ -111,6 +112,26 @@ class GenerationTaskServiceTest {
         GenerationProblem problem = assertThrows(GenerationProblem.class, () -> service.create(request, "idem-01"));
 
         assertEquals("generation_invalid_reference", problem.code());
+    }
+
+    /** 画布只送 looseReferences；case 层归一成网关消费的 references[{url,refType}]。 */
+    @Test
+    void mapsLooseReferencesOntoStrictReferencesForTheGateway() throws Exception {
+        GenerationRequestDTO request = request("shot_01", "回头");
+        ArrayNode loose = (ArrayNode) request.referencePackage().get("looseReferences");
+        loose.addObject().put("id", "node-1").put("type", "first_frame").put("uri", "https://cdn.example/a.png");
+        loose.addObject().put("id", "node-2").put("type", "").put("uri", "https://cdn.example/b.png");
+        loose.addObject().put("id", "node-3").put("type", "first_frame").put("uri", "");
+
+        GenerationTaskResponseDTO created = service.create(request, "idem-01");
+
+        com.fasterxml.jackson.databind.JsonNode references = objectMapper
+                .readTree(repository.findById(created.taskId()).orElseThrow().requestPayloadJson())
+                .path("referencePackage").path("references");
+        assertEquals(2, references.size());
+        assertEquals("https://cdn.example/a.png", references.get(0).path("url").asText());
+        assertEquals("first_frame", references.get(0).path("refType").asText());
+        assertEquals("reference", references.get(1).path("refType").asText());
     }
 
     @Test

@@ -25,6 +25,7 @@ const CreativeCatalogModal = dynamic(() => import("./creative-catalog-modal").th
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
+import { ComposerPresetChips } from "./composer-preset-chips";
 import { ComposerExpandedOverlay, resizeDelta, type ExpandedResizeDraft } from "./composer-expanded-overlay";
 import { buildMentionOptions } from "./node-local-composer-types";
 
@@ -308,6 +309,7 @@ export function NodeLocalComposer({
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} />
       {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
       <div className="flex min-h-0 flex-1 flex-col p-2">
+        {isImage ? <ComposerPresetChips prompt={prompt} onPrefill={(text) => { setPrompt(text); onPromptCommit(text); }} /> : null}
         <div className="relative flex min-h-0 flex-1 gap-1">{promptField}</div>
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
         {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}

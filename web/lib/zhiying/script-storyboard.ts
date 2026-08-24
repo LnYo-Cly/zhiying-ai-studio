@@ -15,6 +15,8 @@ export const CAMERA_MOVE_LABELS: Record<string, string> = {
   static: "固定", pan: "横摇", tilt: "纵摇", "dolly-in": "推镜", "dolly-out": "拉镜",
   tracking: "跟拍", crane: "升降", handheld: "手持", orbit: "环绕",
 };
+/** 焦距档位（mm），「不设」= undefined */
+export const FOCAL_LENGTH_OPTIONS = [18, 24, 28, 35, 50, 65, 85, 135, 600] as const;
 
 export function newSceneId(): string {
   return `sc_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Date.now().toString(36)}`;
@@ -94,28 +96,36 @@ export function parseHeading(heading: string): { interior: boolean | null; locat
   return { interior: /^(INT|内)/i.test(tag) ? true : /^(EXT|外)/i.test(tag) ? false : null, location: m[2].trim(), time: m[3].trim() };
 }
 
-/** 生成 prompt 三段式：visual + 运镜/景别指令 + 台词音效段（可空拼接）。 */
-export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection): string {
+/** 图像 prompt v2：场景头 + 景别 + 焦距 + 机位 + 画面 + 台词「…」+ SFX（+ 构图/风格注明）。 */
+export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { compositionRef?: string; styleTitle?: string }): string {
   const parts: string[] = [];
   if (scene) {
     const head = parseHeading(scene.heading);
     if (head.location) parts.push(head.location + (head.time ? `，${head.time}` : ""));
   }
   parts.push(SHOT_SIZE_LABELS[shot.shotSize] ?? "");
+  if (shot.focalLength && shot.focalLength > 0) parts.push(`${shot.focalLength}mm`);
+  parts.push(CAMERA_ANGLE_LABELS[shot.cameraAngle] ?? "");
   parts.push(shot.visual);
-  const audio = [shot.dialogue?.trim(), shot.sfx?.trim()].filter(Boolean).join("，");
-  if (audio) parts.push(`声音：${audio}`);
+  if (shot.dialogue?.trim()) parts.push(`台词「${shot.dialogue.trim()}」`);
+  if (shot.sfx?.trim()) parts.push(`SFX：${shot.sfx.trim()}`);
+  if (opts?.compositionRef) parts.push("构图与站位参考所给参考图，保持角色一致性");
+  // 风格一致性走 prompt 描述注入（风格 asset 不进 sourceAssetIds，避免图片参考污染主体）
+  if (opts?.styleTitle) parts.push(`风格参考：${opts.styleTitle}`);
   return parts.filter(Boolean).join("，");
 }
 
-/** 视频 prompt：画面 + 运镜指令（Veo 三段式共识）。 */
-export function shotToVideoPrompt(shot: StoryboardShot, scene?: SceneSection): string {
-  const base = shotToImagePrompt(shot, scene);
+/** 视频 prompt v2：图像 prompt + 运镜指令（+ 场级 BGM）。 */
+export function shotToVideoPrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { compositionRef?: string }): string {
+  const base = shotToImagePrompt(shot, scene, opts);
+  const tail: string[] = [];
   const move = CAMERA_MOVE_LABELS[shot.cameraMove] ?? "";
-  return move ? `${base}，运镜：${move}` : base;
+  if (move) tail.push(`运镜：${move}`);
+  if (scene?.music?.trim()) tail.push(`BGM：${scene.music.trim()}`);
+  return tail.length ? `${base}，${tail.join("，")}` : base;
 }
 
-/** 拆镜结果（AI 返回）→ V2 content（保留既有 id：同场重拆时保留 locationRef/characterRefs）。 */
+/** 拆镜结果（AI 返回）→ V2 content（同场重拆时保留 id/引用/选中态字段）。 */
 export function mergeBreakdown(prev: ScriptNodeContentV2, scenes: SceneSection[], opts?: { keepIds?: boolean }): ScriptNodeContentV2 {
   const prevById = new Map(prev.scenes.map((s) => [s.id, s]));
   const merged = scenes.map((scene) => {
@@ -125,10 +135,23 @@ export function mergeBreakdown(prev: ScriptNodeContentV2, scenes: SceneSection[]
       id: old?.id ?? newSceneId(),
       locationRef: old?.locationRef ?? scene.locationRef,
       characterRefs: old?.characterRefs ?? scene.characterRefs ?? [],
+      music: scene.music?.trim() ? scene.music : old?.music,
       stale: false,
+      shots: scene.shots.map((shot, i) => {
+        // ponytail: 同场重拆按位对应旧镜头（LLM 不输出 id，无法精确匹配）
+        const oldShot = old?.shots[i];
+        if (!oldShot) return shot;
+        return {
+          ...shot,
+          // 选中态字段 LLM 不输出，永远保旧值
+          compositionRefNodeId: oldShot.compositionRefNodeId,
+          firstFrameNodeId: oldShot.firstFrameNodeId,
+          focalLength: shot.focalLength && shot.focalLength > 0 ? shot.focalLength : oldShot.focalLength,
+        };
+      }),
     };
   });
-  return { kind: "script", screenplay: prev.screenplay, scenes: renumberShots(merged) };
+  return { kind: "script", screenplay: prev.screenplay, styleRefNodeId: prev.styleRefNodeId, scenes: renumberShots(merged) };
 }
 
 /** 进度统计（画布节点卡 + 抽屉底部总览共用）。 */

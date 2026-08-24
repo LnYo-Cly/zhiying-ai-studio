@@ -1,0 +1,186 @@
+package io.github.lnyocly.zhiying.cases.music;
+
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.api.music.dto.MusicTaskResponseDTO;
+import io.github.lnyocly.zhiying.api.music.dto.SunoMusicRequestDTO;
+import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
+import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
+import io.github.lnyocly.zhiying.domain.music.adapter.port.MusicGenerationPort;
+import io.github.lnyocly.zhiying.domain.music.adapter.repository.MusicTaskRepository;
+import io.github.lnyocly.zhiying.domain.music.model.MusicTask;
+import io.github.lnyocly.zhiying.domain.music.model.MusicTaskStatus;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+/** BGM 链路：submit 拿渠道任务号入库 → executor 轮询到终态 → 转存注册资产。 */
+class MusicCaseImplTest {
+
+    private final FakeMusicPort music = new FakeMusicPort();
+    private final InMemoryTasks tasks = new InMemoryTasks();
+    private final FakeStorage storage = new FakeStorage();
+    private final FakeAssets assets = new FakeAssets();
+    private final FakeAssetFiles assetFiles = new FakeAssetFiles();
+    private MusicCaseImpl service;
+
+    @BeforeEach
+    void setUp() {
+        service = new MusicCaseImpl(tasks, music, storage,
+                new GeneratedAssetRegistrar(assets, assetFiles), () -> "user-1");
+        service.pollIntervalMs = 20;
+    }
+
+    @Test
+    void submitPollsToSuccessAndRegistersAsset() {
+        music.pollScript.add(new MusicGenerationPort.MusicTaskSnapshot("running", null, null));
+        music.pollScript.add(new MusicGenerationPort.MusicTaskSnapshot("success", "https://cdn.example/song.mp3", null));
+
+        MusicTaskResponseDTO response = service.submit(request("轻快的城市晨间 BGM"));
+
+        assertEquals("queued", response.status());
+        assertEquals("suno-1", tasks.latest.get(response.taskId()).providerTaskId());
+        assertEquals("轻快的城市晨间 BGM", music.lastSubmission.prompt());
+        assertEquals("pop", music.lastSubmission.tags());
+
+        MusicTask done = awaitTerminal(response.taskId());
+        assertEquals(MusicTaskStatus.SUCCEEDED, done.status());
+        assertEquals("storage://p1/audio/song.mp3", done.resultAudioUri());
+        assertNotNull(done.assetId());
+        assertEquals(1, assets.rows.size());
+        assertEquals("p1", assets.rows.get(0).getProjectId());
+        assertEquals("audio", assets.rows.get(0).getType());
+        assertEquals("https://cdn.example/song.mp3", storage.lastUrl);
+    }
+
+    @Test
+    void providerFailureMarksTaskFailed() {
+        music.pollScript.add(new MusicGenerationPort.MusicTaskSnapshot("failed", null, "insufficient credits"));
+
+        MusicTaskResponseDTO response = service.submit(request("悲伤钢琴曲"));
+
+        MusicTask done = awaitTerminal(response.taskId());
+        assertEquals(MusicTaskStatus.FAILED, done.status());
+        assertEquals("music_generation_failed", done.errorCode());
+        assertEquals("insufficient credits", done.errorMessage());
+    }
+
+    @Test
+    void submitRejectsEmptyCreativeInput() {
+        SunoMusicRequestDTO empty = new SunoMusicRequestDTO("p1", " ", null, null, null, null, null, null);
+        assertThrows(ApiProblem.class, () -> service.submit(empty));
+    }
+
+    @Test
+    void channelSubmitFailureSurfacesApiProblemWithoutTask() {
+        music.failSubmit = true;
+        assertThrows(ApiProblem.class, () -> service.submit(new SunoMusicRequestDTO(
+                "p1", "x", null, null, null, null, null, null)));
+        assertEquals(0, tasks.latest.size());
+    }
+
+    @Test
+    void getRejectsOtherUsersTask() {
+        MusicTaskResponseDTO created = service.submit(new SunoMusicRequestDTO(
+                "p1", "x", null, null, null, null, null, null));
+        MusicCaseImpl other = new MusicCaseImpl(tasks, music, storage,
+                new GeneratedAssetRegistrar(assets, assetFiles), () -> "user-2");
+        assertThrows(ApiProblem.class, () -> other.get(created.taskId()));
+    }
+
+    private static SunoMusicRequestDTO request(String prompt) {
+        return new SunoMusicRequestDTO("p1", prompt, "pop", null, null, null, null, null);
+    }
+
+    private MusicTask awaitTerminal(String taskId) {
+        for (int i = 0; i < 500; i++) {
+            MusicTask task = tasks.latest.get(taskId);
+            if (task != null && (task.status() == MusicTaskStatus.SUCCEEDED
+                    || task.status() == MusicTaskStatus.FAILED)) {
+                return task;
+            }
+            try {
+                Thread.sleep(10);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(e);
+            }
+        }
+        throw new IllegalStateException("task did not reach terminal status: " + taskId);
+    }
+
+    private static final class FakeMusicPort implements MusicGenerationPort {
+        private MusicSubmission lastSubmission;
+        private boolean failSubmit;
+        private final List<MusicTaskSnapshot> pollScript = new ArrayList<>();
+
+        public boolean isConfigured() { return true; }
+
+        public String submit(MusicSubmission submission) {
+            if (failSubmit) throw new IllegalStateException("suno channel down");
+            this.lastSubmission = submission;
+            return "suno-1";
+        }
+
+        public MusicTaskSnapshot poll(String providerTaskId) {
+            if (pollScript.isEmpty()) return new MusicTaskSnapshot("running", null, null);
+            return pollScript.remove(0);
+        }
+    }
+
+    private static final class InMemoryTasks implements MusicTaskRepository {
+        final Map<String, MusicTask> latest = new ConcurrentHashMap<>();
+        public MusicTask save(MusicTask task) {
+            latest.put(task.taskId(), task);
+            return task;
+        }
+        public Optional<MusicTask> findById(String taskId) {
+            return Optional.ofNullable(latest.get(taskId));
+        }
+    }
+
+    private static final class FakeStorage implements StorageService {
+        private String lastUrl;
+        public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
+            throw new UnsupportedOperationException();
+        }
+        public StoredFile storeFromUrl(String projectId, String kind, String sourceUrl) {
+            this.lastUrl = sourceUrl;
+            return new StoredFile("storage://" + projectId + "/" + kind + "/song.mp3", "sha-m", 4096, "song.mp3", "audio/mpeg");
+        }
+        public StoredFile storeFromBase64(String projectId, String kind, String base64Data, String contentType) {
+            throw new UnsupportedOperationException();
+        }
+        public StoredContent read(String storageUri) { throw new UnsupportedOperationException(); }
+    }
+
+    private static final class FakeAssets implements AssetRepository {
+        private final List<AssetEntity> rows = new ArrayList<>();
+        public List<AssetEntity> listByProject(String projectId, String ownerUserId) { return rows; }
+        public AssetEntity findOwned(String projectId, String assetId, String ownerUserId) { return null; }
+        public AssetEntity findByProject(String projectId, String assetId) { return null; }
+        public int insert(AssetEntity asset) { rows.add(asset); return 1; }
+        public int updateOwned(AssetEntity asset) { return 1; }
+        public int softDeleteOwned(String projectId, String assetId, String ownerUserId,
+                                   Instant deletedAt, Instant updatedAt) { return 1; }
+    }
+
+    private static final class FakeAssetFiles implements AssetFileRepository {
+        private final List<AssetFileEntity> rows = new ArrayList<>();
+        public List<AssetFileEntity> listByAsset(String assetId) { return rows; }
+        public int insert(AssetFileEntity file) { rows.add(file); return 1; }
+    }
+}

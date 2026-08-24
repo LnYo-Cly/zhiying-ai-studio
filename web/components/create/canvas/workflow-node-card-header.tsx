@@ -6,13 +6,18 @@ import {
   Download,
   Expand,
   Film,
+  Frame,
   Highlighter,
   Maximize2,
+  RectangleHorizontal,
+  RectangleVertical,
   Scissors,
   Sparkles,
+  Square,
   Subtitles,
   Volume2,
 } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export function NodeTitleDisplay({
@@ -167,8 +172,50 @@ export function MediaNodeContentToolbar({
             </button>
           );
         })}
+        {kind === "image" ? <OutpaintMenu onMode={(mode) => onAction(`outpaint|${mode}`)} /> : null}
       </div>
     </div>
+  );
+}
+
+const OUTPAINT_MODES = [
+  { mode: "expand-4", label: "四向扩展", icon: Frame },
+  { mode: "16:9", label: "横屏 16:9", icon: RectangleHorizontal },
+  { mode: "9:16", label: "竖屏 9:16", icon: RectangleVertical },
+  { mode: "1:1", label: "方形 1:1", icon: Square },
+  { mode: "21:9", label: "宽幅 21:9", icon: Film },
+] as const;
+
+/** 扩图菜单：Popover 选目标布局，点击即回调并关闭。 */
+function OutpaintMenu({ onMode }: { onMode: (mode: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-[#f7f7f7]/90 transition hover:bg-surface-hover"
+        aria-label="扩图"
+        title="扩图"
+      >
+        <Frame className="size-3.5 shrink-0 opacity-90" />
+        <span className="whitespace-nowrap">扩图</span>
+      </PopoverTrigger>
+      <PopoverContent className="w-36 p-1" align="center">
+        {OUTPAINT_MODES.map(({ mode, label, icon: Icon }) => (
+          <button
+            key={mode}
+            type="button"
+            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-ink transition hover:bg-surface-hover"
+            onClick={() => {
+              setOpen(false);
+              onMode(mode);
+            }}
+          >
+            <Icon className="size-3.5 text-ink-muted" aria-hidden />
+            {label}
+          </button>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }
 

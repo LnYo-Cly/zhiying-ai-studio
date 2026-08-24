@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/library-asset-api";
 import { submitInpaintGeneration } from "../canvas/run-selection-generation";
+import { attachOutpaintListener } from "./canvas-outpaint-actions";
 import {
   addWorkflowNode,
   connectWorkflowNodes,
@@ -225,8 +226,8 @@ export function attachComposerEditIntentListener(deps: EditIntentDeps) {
   return () => window.removeEventListener("zhiying:composer-edit", onEditIntent as EventListener);
 }
 
-/** 局部重绘事件（zhiying:canvas-inpaint）→ headless 提交 edits（image+mask，替换当前节点）。 */
-export function attachInpaintListener(args: {
+/** 图片编辑监听（zhiying:canvas-inpaint 局部重绘 + zhiying:canvas-outpaint 扩图）统一挂载点。 */
+export function attachImageEditListeners(args: {
   workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument;
   projectId?: string;
   setBanner: (message: string) => void;
@@ -263,7 +264,11 @@ export function attachInpaintListener(args: {
     }
   };
   window.addEventListener("zhiying:canvas-inpaint", onInpaint);
-  return () => window.removeEventListener("zhiying:canvas-inpaint", onInpaint);
+  const detachOutpaint = attachOutpaintListener(args);
+  return () => {
+    window.removeEventListener("zhiying:canvas-inpaint", onInpaint);
+    detachOutpaint();
+  };
 }
 
 /** 多图卡牌「设为主图」（zhiying:node-set-primary）→ 持久化 content.selectedIndex。 */

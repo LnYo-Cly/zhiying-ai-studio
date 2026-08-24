@@ -51,11 +51,16 @@ public class ScriptCaseImpl implements IScriptCase {
     private static final String STRUCTURED_INSTRUCTIONS = """
             你是一个专业的短剧分镜编剧。根据用户提供的剧情方向，生成"场—镜头"两层结构的分镜脚本。
             必须只输出一个 JSON 对象，不要输出任何其他内容：
-            {"scenes":[{"heading":"INT. 地点 - 时间","synopsis":"一句话概要","body":"场正文","shots":[{"shotSize":"MS","cameraAngle":"eye","cameraMove":"dolly-in","visual":"画面描述","dialogue":"台词或旁白","sfx":"音效","durationSeconds":5}]}]}
+            {"scenes":[{"heading":"INT. 地点 - 时间","synopsis":"一句话概要","body":"场正文","music":"低沉电子鼓点","shots":[{"shotSize":"MS","cameraAngle":"eye","cameraMove":"dolly-in","focalLength":35,"visual":"画面描述","dialogue":"台词或旁白","sfx":"音效","durationSeconds":5}]}]}
             heading 使用 "INT. 地点 - 时间"（内景）或 "EXT. 地点 - 时间"（外景）格式，时间如 日/夜/黄昏。
+            music 为该场背景音乐的一句话氛围描述，如"低沉电子鼓点""舒缓弦乐"，每场必须给出。
             shotSize 只能取以下英文枚举值：ECU(大特写)、CU(特写)、MCU(中近景)、MS(中景)、WS(全景)、EWS(远景)
             cameraAngle 只能取：eye(平视)、low(仰拍)、high(俯拍)、dutch(斜角)、overhead(顶拍)
             cameraMove 只能取：static(固定)、pan(横摇)、tilt(纵摇)、dolly-in(推镜)、dolly-out(拉镜)、tracking(跟拍)、crane(升降)、handheld(手持)、orbit(环绕)
+            focalLength 为镜头焦距（整数毫米），每镜必须按景别选择合理值：特写/大特写 85 或 135，中近景/中景 50 或 65，全景 24 或 35，远景 18 或 24（压缩感可用 135 或 600）。
+            visual 必须用专业摄影语言描写，每镜包含三要素：画面构图（该景别+视角下主体与前后景的安排）、人物动作、氛围光线。
+            台词只写进 dialogue，音效只写进 sfx，不要混入 visual。示例镜头（供模仿，不要照抄内容）：
+            {"shotSize":"CU","cameraAngle":"low","cameraMove":"dolly-in","focalLength":85,"visual":"低角度近景，主角立于雨夜巷口，霓虹灯牌在浅景深外晕成红蓝光斑，雨水顺发梢滴落，侧逆光勾勒出半边面部轮廓","dialogue":"他不会再回来了。","sfx":"雨声渐密，远处闷雷","durationSeconds":6}
             枚举字段只输出英文值，不要输出中文。生成 1-5 个场，每场 3-8 个镜头，durationSeconds 为 3-10。""";
 
     private static final Set<String> SHOT_SIZES = Set.of("ECU", "CU", "MCU", "MS", "WS", "EWS");
@@ -161,7 +166,8 @@ public class ScriptCaseImpl implements IScriptCase {
                         shotNode.path("durationSeconds").asDouble(5),
                         stringList(shotNode.get("characterRefs")),
                         null,
-                        null));
+                        null,
+                        focalLengthOr(shotNode)));
             }
             scenes.add(new SceneSectionDto(
                     newSceneId(),
@@ -171,7 +177,8 @@ public class ScriptCaseImpl implements IScriptCase {
                     null,
                     stringList(sceneNode.get("characterRefs")),
                     shots,
-                    false));
+                    false,
+                    sceneNode.path("music").asText("")));
         }
         return new ScriptGenerateResponseV2(scenes, model, null);
     }
@@ -245,6 +252,12 @@ public class ScriptCaseImpl implements IScriptCase {
         int start = stripped.indexOf('{');
         int end = stripped.lastIndexOf('}');
         return start >= 0 && end > start ? stripped.substring(start, end + 1) : null;
+    }
+
+    /** Focal length in mm; 0 means unset, values outside 8-800 are treated as unset. */
+    private static Integer focalLengthOr(JsonNode node) {
+        int focalLength = node.path("focalLength").asInt(0);
+        return focalLength >= 8 && focalLength <= 800 ? focalLength : 0;
     }
 
     private static String enumOr(JsonNode node, String field, Set<String> allowed, String fallback) {

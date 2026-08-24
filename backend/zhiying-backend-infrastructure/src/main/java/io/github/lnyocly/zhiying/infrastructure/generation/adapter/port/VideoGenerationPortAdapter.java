@@ -26,8 +26,10 @@ public class VideoGenerationPortAdapter implements VideoGenerationAdapter {
 
     @Override
     public boolean supports(String model) {
-        return ("seedance".equalsIgnoreCase(model) || "kling".equalsIgnoreCase(model))
-                && delegate.supports(model);
+        // The delegate resolves catalog model ids via ai_model_route plus the legacy
+        // chatfire fallback; gating on the two legacy aliases here stranded every catalog
+        // video model in QUEUED until timeout.
+        return delegate.supports(model);
     }
 
     @Override

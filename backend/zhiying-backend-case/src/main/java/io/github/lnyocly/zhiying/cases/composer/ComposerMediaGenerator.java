@@ -6,6 +6,7 @@ import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerSubmission;
+import io.github.lnyocly.zhiying.domain.generation.adapter.port.AudioGenerationPort;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.ImageGenerationPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,7 +35,7 @@ public class ComposerMediaGenerator {
     private static final int EDIT_SOURCE_LIMIT_BYTES = 300 * 1024;
 
     /** 编辑源图 presigned URL 有效期：够一次生成调用即可，短窗口降低暴露面。 */
-    private static final java.time.Duration EDIT_SOURCE_URL_TTL = java.time.Duration.ofMinutes(15);
+    static final java.time.Duration EDIT_SOURCE_URL_TTL = java.time.Duration.ofMinutes(15);
 
     /** Outcome of one media run: either registered asset ids, or a terminal failure. */
     public record Outcome(List<String> assetIds, String failureCode, String failureMessage) {
@@ -52,20 +53,25 @@ public class ComposerMediaGenerator {
     }
 
     private final ImageGenerationPort imageProvider;
+    private final AudioGenerationPort audioProvider;
     private final GeneratedAssetRegistrar generatedAssets;
     private final AssetContentReader assetContent;
     private final ProviderCallLogPort callLogger;
 
-    public ComposerMediaGenerator(ImageGenerationPort imageProvider, GeneratedAssetRegistrar generatedAssets,
+    public ComposerMediaGenerator(ImageGenerationPort imageProvider, AudioGenerationPort audioProvider,
+                                  GeneratedAssetRegistrar generatedAssets,
                                   AssetContentReader assetContent, ProviderCallLogPort callLogger) {
         this.imageProvider = imageProvider;
+        this.audioProvider = audioProvider;
         this.generatedAssets = generatedAssets;
         this.assetContent = assetContent;
         this.callLogger = callLogger;
     }
 
     public boolean supports(String modality) {
-        return "image".equals(modality) && imageProvider != null && generatedAssets != null;
+        if (generatedAssets == null) return false;
+        if ("image".equals(modality)) return imageProvider != null;
+        return "audio".equals(modality) && audioProvider != null;
     }
 
     /**
@@ -73,6 +79,9 @@ public class ComposerMediaGenerator {
      * asset so the canvas can hydrate from {@code assetIds}.
      */
     public Outcome generate(ComposerSubmission running, ComposerDraft draft, String modelId, String prompt) {
+        if ("audio".equals(draft.modality())) {
+            return generateAudio(running, draft, modelId, prompt);
+        }
         if (!"image".equals(draft.modality())) {
             return Outcome.failure("model_unavailable", "该模态的 Composer 生成尚未接入：" + draft.modality());
         }
@@ -152,11 +161,73 @@ public class ComposerMediaGenerator {
     }
 
     /**
+     * TTS / 语音克隆：response_format=url 同步合成后转存注册（与 image 同构，单条音频）。
+     * 克隆参考音频走 parameters.audio.referenceAssetId：优先临时公网 presign，
+     * 无 presign 回落 data URI（音频直接 base64，不做图片式缩放重编码）。
+     */
+    private Outcome generateAudio(ComposerSubmission running, ComposerDraft draft, String modelId, String prompt) {
+        if (prompt == null || prompt.isBlank()) {
+            return Outcome.failure("invalid_draft", "语音合成需要非空文本。");
+        }
+        // ponytail: TTS 在 composer 120s 租约内同步执行；云渠道秒级返回。
+        // 本地 CPU 渠道（ChatterBox RTF≈13）长文本可能超租约被 reclaim 后 fail-closed；
+        // 撞到再升级：拆句合成或复用视频桥式任务化，不预先建桥。
+        String promptAudioUrl = null;
+        String referenceAssetId = audioText(draft.parameters(), "referenceAssetId");
+        if (referenceAssetId != null) {
+            promptAudioUrl = assetContent.presignGetUrl(draft.projectId(), referenceAssetId, EDIT_SOURCE_URL_TTL);
+            if (promptAudioUrl == null) {
+                StorageService.StoredContent content = assetContent.read(draft.projectId(), referenceAssetId);
+                String mime = content.contentType() == null || content.contentType().isBlank()
+                        ? "audio/wav" : content.contentType().split(";")[0].trim();
+                promptAudioUrl = "data:" + mime + ";base64,"
+                        + java.util.Base64.getEncoder().encodeToString(content.content());
+            }
+            log.info("tts clone reference attached (asset={})", referenceAssetId);
+        }
+        long callStart = System.currentTimeMillis();
+        StorageService.StoredFile stored;
+        try {
+            stored = audioProvider.synthesize(draft.projectId(), modelId, prompt,
+                    audioText(draft.parameters(), "voice"), promptAudioUrl);
+        } catch (IllegalStateException exception) {
+            return Outcome.failure("model_unavailable",
+                    exception.getMessage() == null ? "语音合成服务未配置。" : exception.getMessage());
+        } catch (Exception exception) {
+            log.warn("audio generation failed for submission={} model={}: {}",
+                    running.submissionId(), modelId, exception.toString(), exception);
+            if (callLogger != null) callLogger.recordFailure(modelId, draft.modality(), draft.operation(),
+                    "audio-provider", "audio", null,
+                    exception.getClass().getSimpleName(), exception.getMessage(),
+                    System.currentTimeMillis() - callStart, running.submissionId());
+            return Outcome.failure("provider_outcome_unknown", "外部生成结果无法确认，已停止重放并退还积分。");
+        }
+        if (callLogger != null) callLogger.recordSuccess(modelId, draft.modality(), draft.operation(),
+                "audio-provider", "audio", null, System.currentTimeMillis() - callStart, running.submissionId());
+        if (stored == null || stored.storageUri() == null || stored.storageUri().isBlank()) {
+            return Outcome.failure("provider_empty_response", "语音服务没有返回可用结果。");
+        }
+        String assetId = generatedAssets.register(draft.projectId(), running.userId(), "audio", prompt, stored);
+        if (assetId == null) {
+            return Outcome.failure("asset_registration_failed", "生成结果未能登记为项目资产。");
+        }
+        return Outcome.success(List.of(assetId));
+    }
+
+    /** parameters.audio.{key}（字符串，空白视为缺省）。 */
+    private static String audioText(Map<String, Object> parameters, String key) {
+        if (parameters != null && parameters.get("audio") instanceof Map<?, ?> map) {
+            if (map.get(key) instanceof String value && !value.isBlank()) return value;
+        }
+        return null;
+    }
+
+    /**
      * 编辑源图 data URI。中转网关对大 base64 不稳（约 330KB 起超时/错误流），
      * 超过 {@link #EDIT_SOURCE_LIMIT_BYTES} 的图先缩到最长边 1024 的 JPEG(0.85)。
      * 解码失败（如 ImageIO 不支持的格式）则原样返回。
      */
-    private static String editSourceDataUri(StorageService.StoredContent content) {
+    static String editSourceDataUri(StorageService.StoredContent content) {
         byte[] bytes = content.content();
         String mime = content.contentType() == null || content.contentType().isBlank()
                 ? "image/png" : content.contentType().split(";")[0].trim();

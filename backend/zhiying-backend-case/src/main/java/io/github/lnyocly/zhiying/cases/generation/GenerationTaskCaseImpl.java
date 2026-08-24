@@ -2,6 +2,7 @@ package io.github.lnyocly.zhiying.cases.generation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.GenerationProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
@@ -67,6 +68,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         }
         validateHeaderKey(request, headerKey);
         validateCanonicalPackage(request);
+        mapLooseReferencesToStrict(request.referencePackage());
 
         String fingerprint = fingerprint(request);
         GenerationTask existing = repository.findByIdempotency(request.projectId(), request.idempotencyKey())
@@ -195,6 +197,31 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private void validateHeaderKey(GenerationRequestDTO request, String headerKey) {
         if (headerKey != null && !headerKey.equals(request.idempotencyKey())) {
             throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "Idempotency-Key 必须与请求体一致", false);
+        }
+    }
+
+    /**
+     * 画布端只产出 {@code looseReferences[{id,type,uri}]}，而视频网关消费的是
+     * {@code references[{url,refType}]}。在校验后、指纹前做一次 loose→strict 归一，
+     * 使持久化 payload 与指纹都包含映射结果（后端一处修复，前端不动）。
+     */
+    private void mapLooseReferencesToStrict(JsonNode referencePackage) {
+        JsonNode loose = referencePackage.path("looseReferences");
+        if (!loose.isArray() || loose.isEmpty()) {
+            return;
+        }
+        ArrayNode references = referencePackage.get("references") instanceof ArrayNode existing
+                ? existing
+                : (ArrayNode) ((ObjectNode) referencePackage).putArray("references");
+        for (JsonNode node : loose) {
+            String uri = node.path("uri").asText("");
+            if (uri.isBlank()) {
+                continue;
+            }
+            String type = node.path("type").asText("");
+            references.addObject()
+                    .put("url", uri)
+                    .put("refType", type.isBlank() ? "reference" : type);
         }
     }
 
