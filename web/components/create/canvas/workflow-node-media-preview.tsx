@@ -71,6 +71,19 @@ export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onS
       data-image-content-preview={multi ? undefined : true}
       data-image-carousel-preview={multi ? true : undefined}
     >
+      {/* 扑克牌堆叠（默认态，主图之下）：右下偏移露出的牌边层；hover 淡出让位展开条。 */}
+      {multi ? (
+        <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
+          {live.slice(0, 5).map((_, i) => (
+            <span
+              key={i}
+              className="absolute inset-0 rounded-[10px] border border-white/15 bg-surface-card shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+              style={{ transform: `translate(${(i + 1) * 5}px, ${(i + 1) * 3}px) rotate(${(i + 1) * 1.2}deg)`, zIndex: 5 - i }}
+            />
+          ))}
+        </div>
+      ) : null}
+      <div className={`absolute inset-0 ${multi ? "z-10" : ""}`}>
       <Image
         key={current}
         ref={imgRef}
@@ -92,18 +105,9 @@ export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onS
           }
         }}
       />
+      </div>
       {multi ? (
         <>
-          {/* 扑克牌堆叠（默认态）：主图后方 N-1 层牌边（右偏+微旋转）；hover 淡出让位展开条。 */}
-          <div className="pointer-events-none absolute inset-0 z-[5] transition-opacity duration-200 group-hover/node:opacity-0" aria-hidden="true">
-            {live.slice(0, 5).map((_, i) => (
-              <span
-                key={i}
-                className="absolute inset-0 rounded-[10px] border border-white/15 bg-surface-card shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
-                style={{ transform: `translate(${(i + 1) * 4}px, ${(i + 1) * 2.5}px) rotate(${(i + 1) * 1.2}deg)`, zIndex: 5 - i }}
-              />
-            ))}
-          </div>
           {/* 张数角标（默认态） */}
           <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-full bg-black/55 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 backdrop-blur-[2px] transition-opacity group-hover/node:opacity-0">
             {live.length}张
