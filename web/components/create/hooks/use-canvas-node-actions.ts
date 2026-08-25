@@ -260,8 +260,11 @@ export function useCanvasNodeActions({
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
   useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
-  useEffect(() => attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [setBanner, workflow]);
-  useEffect(() => attachSaveReferenceListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
+  useEffect(() => {
+    const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
+    const offSave = attachSaveReferenceListener({ workflow, setWorkflow, setBanner });
+    return () => { offSpawn(); offSave(); };
+  }, [setBanner, workflow]);
   useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
 
