@@ -16,7 +16,7 @@ import { buildFilmRows } from "./film-tab-rows";
 import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
 import { ScriptAssetReadiness } from "./script-asset-readiness";
-import { ScriptGuideBar } from "./script-progress-bar";
+import { ScriptProgressBar } from "./script-progress-bar";
 import { AssetsPrepareView, resolveGuideRefs } from "./assets-prepare-view";
 import { AspectRatioPicker } from "./aspect-ratio-picker";
 import { emitWithUndo } from "./script-undo";
@@ -86,10 +86,9 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   const [breakdownBusy, setBreakdownBusy] = useState(false);
   const [review, setReview] = useState<SceneSection[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // 创作引导：六步状态 + 资产准备面板（引导条「资产」步 / 就绪 badge 打开）
+  // 资产准备面板（状态条缺图段 / 就绪 badge 打开）
   const [guideAssetsOpen, setGuideAssetsOpen] = useState(false);
   const { refs: guideRefs, urlOf: guideUrlOf } = resolveGuideRefs(content, characterNodes, referenceOptions);
-  const guideSteps = computeGuideState(content, guideRefs);
 
   const emit = useCallback((next: ScriptNodeContentV2) => {
     onContentChange(next);
@@ -207,20 +206,32 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
       if (shot) { patchShot(scene.id, shot.id, { continuityFromPrev: transition }); return; }
     }
   }, [content, patchShot]);
-  const onJumpShot = useCallback((row: FilmShotRow) => {
+  // 状态条跳转：切分镜 Tab 并滚动到首个命中镜头（成片 Tab 缺镜跳转共用）
+  const jumpToShot = useCallback((pick: (shot: StoryboardShot) => boolean) => {
     setTab("shots");
-    const shot = content.scenes.flatMap((s) => s.shots).find((s) => s.number === row.number);
+    const shot = content.scenes.flatMap((s) => s.shots).find(pick);
     if (shot) requestAnimationFrame(() => document.querySelector(`[data-shot-card="${shot.id}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   }, [content]);
+  const onJumpShot = useCallback((row: FilmShotRow) => jumpToShot((s) => s.number === row.number), [jumpToShot]);
+  // 状态条计数（script-storyboard 被并行占用：视频/配音就地数 content + filmRows）
+  const allShots = content.scenes.flatMap((s) => s.shots);
+  const dialogueShots = allShots.filter((s) => s.dialogue.trim()).length;
+  const voicedShots = allShots.filter((s) => s.dialogue.trim() && s.audioNodeId).length;
   // Fountain 对白 cue：character/image 节点 id → 标题
   const characterNames = useMemo(() => Object.fromEntries(characterNodes.map((n) => [n.id, n.title])), [characterNodes]);
 
   return (
     <div className={`flex flex-col ${fullscreen ? "fixed inset-4 z-[95] rounded-2xl border border-line-strong bg-surface-panel shadow-pop" : "size-full"}`} data-script-panel>
-      {/* 创作引导条：六步状态 + 当前建议 */}
-      <ScriptGuideBar steps={guideSteps} onSelect={(key) => { const step = guideSteps.find((s) => s.key === key); if (step) setTab(step.tab); if (key === "assets") setGuideAssetsOpen(true); }} />
+      {/* 全片进度状态条：计数 + 唯一主动引导（资产缺图） */}
+      <ScriptProgressBar
+        stats={{ total: progress.total, images: progress.withFirstFrame, videos: filmRows.filter((r) => r.videoUrl).length, voices: voicedShots, dialogue: dialogueShots, staleScenes: progress.staleScenes, missingAssets: guideRefs.missingAssets }}
+        onJumpImages={() => jumpToShot((s) => !s.firstFrameNodeId)}
+        onJumpVoices={() => jumpToShot((s) => s.dialogue.trim().length > 0 && !s.audioNodeId)}
+        onOpenFilm={() => setTab("film")}
+        onPrepareAssets={() => setGuideAssetsOpen(true)}
+      />
 
-      {/* 头部：双 Tab + 进度 + 全屏 */}
+      {/* 头部：双 Tab + 全屏 */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-2">
         <div className="flex rounded-lg bg-surface-hover/50 p-0.5" role="tablist" aria-label="剧本分镜">
           {([["screenplay", "剧本", FileText], ["shots", "分镜", Clapperboard], ["film", "成片", Film]] as const).map(([key, label, Icon]) => (
@@ -232,12 +243,6 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
           ))}
         </div>
         <div className="min-w-0 flex-1" />
-        {progress.total > 0 ? (
-          <span className="shrink-0 text-[11px] tabular-nums text-ink-muted" data-script-progress>
-            {progress.total} 镜 · 首帧 {progress.withFirstFrame}/{progress.total}
-            {progress.staleScenes > 0 ? <span className="ml-1 text-amber-300">· {progress.staleScenes} 场待重拆</span> : null}
-          </span>
-        ) : null}
         <Button type="button" variant="ghost" size="icon-sm" aria-label={fullscreen ? "退出全屏" : "全屏"} onClick={toggleFullscreen}>
           {fullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
         </Button>

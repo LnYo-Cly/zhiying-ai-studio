@@ -48,8 +48,9 @@ test("资产准备面板：混合清单 → 缺图行有生成按钮、就绪行
   const html = renderToStaticMarkup(<AssetsPrepareView assets={refs.requiredAssets} urlOf={urlOf} onClose={() => {}} onNext={() => {}} />);
   assert.equal((html.match(/data-asset-row=/gu) ?? []).length, 5);
   assert.equal((html.match(/data-quick-asset=/gu) ?? []).length, 2);
-  assert.equal((html.match(/>已就绪</gu) ?? []).length, 3);
+  assert.equal((html.match(/>底稿就绪</gu) ?? []).length, 3);
   assert.ok(html.includes("3/5 就绪"));
+  assert.ok(html.includes("AI 已备好底稿"));
   assert.ok(!html.includes("data-assets-next"));
 });
 

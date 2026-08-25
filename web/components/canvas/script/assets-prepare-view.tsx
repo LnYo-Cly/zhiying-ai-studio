@@ -9,8 +9,8 @@ import type { ScriptNodeContentV2, WorkflowNode } from "@/lib/zhiying/workflow-t
 import type { ReferenceOption } from "./style-ref-slot";
 
 /**
- * 资产准备面板（引导条「资产」步 / 就绪 badge 打开，Esc 或返回关闭）：
- * 全片引用的角色/场景/风格清单 + 缺图状态，缺图可当场发起生成。
+ * 资产准备面板（状态条缺图段 / 就绪 badge 打开，Esc 或返回关闭）：
+ * Cast 自动化心智——AI 已备好底稿，用户替换不满意的；缺图项可当场发起生成。
  */
 
 type GuideAsset = GuideRefsStatus["requiredAssets"][number];
@@ -84,6 +84,7 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
           <Wand2 className="size-3" />一键补全缺失
         </Button>
       </div>
+      <p className="shrink-0 border-b border-line-soft px-3 py-1 text-[10px] text-ink-floor">AI 已备好底稿——缺项先生成，不满意的稍后重新生成替换。</p>
 
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-3">
         {assets.length === 0 ? (
@@ -107,7 +108,7 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
                   <Wand2 className="size-3" />生成
                 </Button>
               ) : (
-                <span className="flex shrink-0 items-center gap-1 text-[11px] text-emerald-300"><Check className="size-3" />已就绪</span>
+                <span className="flex shrink-0 items-center gap-1 text-[11px] text-emerald-300"><Check className="size-3" />底稿就绪</span>
               )}
             </div>
           );

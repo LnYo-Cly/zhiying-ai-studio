@@ -9,7 +9,7 @@ import { ScriptProgressBar } from "./script-progress-bar";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const stats = { total: 6, images: 4, videos: 2, voices: 1, dialogue: 3, staleScenes: 1, missingAssets: 2 };
+const stats = { total: 6, images: 4, videos: 2, voices: 3, dialogue: 3, staleScenes: 1, missingAssets: 2 };
 const noop = () => {};
 const render = (patch: Partial<typeof stats> = {}) => (
   <ScriptProgressBar stats={{ ...stats, ...patch }} onJumpImages={noop} onJumpVoices={noop} onOpenFilm={noop} onPrepareAssets={noop} />
@@ -17,7 +17,8 @@ const render = (patch: Partial<typeof stats> = {}) => (
 
 test("状态条：计数渲染 + 缺图引导段 + 待重拆；缺项数字弱化/达标 emerald", () => {
   const html = renderToStaticMarkup(render());
-  assert.ok(html.includes("6 镜"));
+  assert.ok(html.includes(">6</b>"));
+  assert.ok(html.includes("镜"));
   assert.ok(html.includes('data-progress-metric="images"'));
   assert.ok(html.includes("出视频"));
   assert.ok(html.includes("2 个资产缺图"));
