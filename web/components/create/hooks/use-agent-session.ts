@@ -14,6 +14,7 @@ import {
   skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, type SessionListItem, type SessionSkill,
 } from "./agent-session-history";
 import { createRunStreamController } from "./agent-run-stream";
+import { agentSkillPrompt } from "./canvas-agent-to-script";
 
 export { messagesFromHistory, previewFromAssistantContent, loadSessionSnapshot } from "./agent-session-history";
 
@@ -99,7 +100,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   function handleUseSkill(skillId: string, name: string) {
     const next = mergeSessionSkill(sessionSkills, skillId, name);
     setSessionSkills(next);
-    void handleAgentSubmit(`使用技能「${name}」帮我开始创作`, undefined, skillIdsOf(next));
+    void handleAgentSubmit(agentSkillPrompt(skillId, name), undefined, skillIdsOf(next));
   }
   function handleRemoveSkill(skillId: string) {
     setSessionSkills((current) => current.filter((skill) => skill.id !== skillId));

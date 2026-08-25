@@ -4,9 +4,10 @@
 // ask_user 问卷走 shadcn Questionnaire（多题、单选 + 自由回答），空态走 suggestion。
 
 import { useEffect, useRef, type FormEvent } from "react";
-import { AlertCircle, RotateCw } from "lucide-react";
+import { AlertCircle, Clapperboard, RotateCw } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
@@ -46,10 +47,23 @@ function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void
 
 function MessageRow({ message, onRetry }: { message: AgentMessage; onRetry?: () => void }) {
   const isUser = message.role === "user";
+  // 剧本/梗概落画布：assistant 文本 >20 字即给按钮（宽松判定），点击建 script 节点预填。
+  const scriptText = !isUser ? assistantPlainText(message) : "";
   return <Message from={isUser ? "user" : "assistant"}><MessageContent>
     {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : message.text ? <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div> : null}
     {message.error ? <AgentErrorCard error={message.error} onRetry={onRetry} /> : null}
+    {scriptText.length > 20 ? (
+      <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" data-agent-to-script onClick={() => dispatchAgentToScript(scriptText)}>
+        <Clapperboard className="size-3" />
+        创建分镜脚本
+      </Button>
+    ) : null}
   </MessageContent></Message>;
+}
+
+function assistantPlainText(message: AgentMessage): string {
+  if (message.parts?.length) return message.parts.filter((part) => part.type === "text").map((part) => part.text).join("\n").trim();
+  return message.text.trim();
 }
 
 function AgentErrorCard({ error, onRetry }: { error: { code: string; message: string }; onRetry?: () => void }) {

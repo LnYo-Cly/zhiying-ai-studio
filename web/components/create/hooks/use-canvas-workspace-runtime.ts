@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
+import { attachAgentToScriptListener } from "./canvas-agent-to-script";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
@@ -32,6 +33,8 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
+  // Agent「创建分镜脚本」落画布（zhiying:agent-to-script）：建 script 节点预填剧本 + 打开详情抽屉。
+  useEffect(() => attachAgentToScriptListener({ workflow, setWorkflow, setSelectedNodeId, setDetailNodeId: setup.setDetailNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setup.setDetailNodeId, setBanner]);
   // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。worldbook 供队列风格注入与 panel 同源。
   const shotQueue = useShotQueue({ workflow, worldbook, setBanner });
   useWorkspaceGenerationPoller({
