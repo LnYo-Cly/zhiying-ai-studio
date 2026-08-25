@@ -16,18 +16,18 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * ffmpeg 命令行合成引擎。流程：逐段规格化（1080p/30fps，缺音轨补 anullsrc），
- * 纯 cut 用 concat demuxer 流拷贝；出现 dissolve 时整链改用 filter_complex
- * xfade/acrossfade（0.5s）。时长未指定的段落用 {@code ffmpeg -i} 探测 stderr 的
- * Duration 行兜底（ffmpeg 无输出时退出码非 0，探测只看输出不退出码）。
+ * ffmpeg 命令行合成引擎。流程：逐段规格化（按画幅 scale/pad、30fps，缺音轨补 anullsrc，
+ * 带配音则 amix 并轨），纯 cut 用 concat demuxer 流拷贝；出现 dissolve 时整链改用
+ * filter_complex xfade/acrossfade（0.5s）。有 BGM 时拼接产物先落 joined.mp4，再全片
+ * amix 出最终成片。时长未指定的段落用 {@code ffmpeg -i} 探测 stderr 的 Duration 行
+ * 兜底（ffmpeg 无输出时退出码非 0，探测只看输出不退出码）。
  */
 @Component
 public class FFmpegVideoCompileAdapter implements VideoCompilePort {
 
     private static final String OUTPUT_NAME = "compile_out.mp4";
-    private static final String NORMALIZE_VF =
-            "scale=1920:1080:force_original_aspect_ratio=decrease,"
-                    + "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30";
+    private static final String JOINED_NAME = "joined.mp4";
+    private static final String AUDIO_FORMAT = "aformat=sample_rates=48000:channel_layouts=stereo";
     private static final double XFADE_SECONDS = 0.5;
     private static final double DEFAULT_DURATION_SECONDS = 5.0;
     private static final long TIMEOUT_MINUTES = 10;
@@ -59,10 +59,12 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
     }
 
     @Override
-    public Path compile(List<CompileClip> clips, Path workDir) throws Exception {
+    public Path compile(List<CompileClip> clips, Path workDir, CompileOptions options) throws Exception {
         if (clips == null || clips.isEmpty()) {
             throw new IllegalArgumentException("no clips to compile");
         }
+        CompileOptions opts = options == null ? CompileOptions.defaults() : options;
+        int[] size = sizeFor(opts.aspectRatio());
 
         List<ClipMeta> metas = new ArrayList<>();
         for (CompileClip clip : clips) {
@@ -71,19 +73,25 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
                     clip.input(),
                     clip.transition(),
                     probe.hasAudio,
-                    clip.durationSeconds() > 0 ? clip.durationSeconds() : probe.durationOr(DEFAULT_DURATION_SECONDS)));
+                    clip.durationSeconds() > 0 ? clip.durationSeconds() : probe.durationOr(DEFAULT_DURATION_SECONDS),
+                    clip.audio()));
         }
 
         for (int i = 0; i < metas.size(); i++) {
-            normalize(metas.get(i), workDir.resolve("seg" + i + ".mp4"));
+            Path target = workDir.resolve("seg" + i + ".mp4");
+            run(normalizeCommand(metas.get(i), target, size[0], size[1]), metas.get(i).input().getParent());
         }
 
+        String joinedName = opts.bgm() == null ? OUTPUT_NAME : JOINED_NAME;
         boolean hasDissolve = metas.stream().skip(1).anyMatch(meta -> "dissolve".equals(meta.transition()));
         if (hasDissolve) {
-            run(xfadeCommand(metas), workDir);
+            run(xfadeCommand(metas, joinedName), workDir);
         } else {
             writeConcatList(workDir, metas.size());
-            run(concatCommand(), workDir);
+            run(concatCommand(joinedName), workDir);
+        }
+        if (opts.bgm() != null) {
+            run(bgmCommand(opts.bgm()), workDir);
         }
 
         Path output = workDir.resolve(OUTPUT_NAME);
@@ -93,27 +101,73 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
         return output;
     }
 
-    /** scale/pad 到 1080p、30fps；无音轨段用 anullsrc 补静音轨，保证后续拼接流一致。 */
-    private void normalize(ClipMeta meta, Path target) throws Exception {
-        List<String> command = new ArrayList<>(List.of(
-                ffmpegPath, "-y",
-                "-i", meta.input().toString(),
-                "-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000",
-                "-map", "0:v:0"));
-        if (meta.hasAudio()) {
+    /** 画幅 → 规格化目标尺寸；空/未知按 16:9。 */
+    static int[] sizeFor(String aspectRatio) {
+        return switch (aspectRatio == null ? "16:9" : aspectRatio) {
+            case "9:16" -> new int[]{1080, 1920};
+            case "1:1" -> new int[]{1080, 1080};
+            case "4:3" -> new int[]{1440, 1080};
+            case "3:4" -> new int[]{1080, 1440};
+            default -> new int[]{1920, 1080};
+        };
+    }
+
+    static String normalizeVf(int width, int height) {
+        return "scale=" + width + ":" + height + ":force_original_aspect_ratio=decrease,"
+                + "pad=" + width + ":" + height + ":(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30";
+    }
+
+    /**
+     * 单段规格化：scale/pad 到目标画幅、30fps；缺音轨补 anullsrc。
+     * 带配音时配音与视频原声 amix（配音全量、原声 0.35）；无原声则配音 apad 对齐视频长。
+     * 混轨走 filter_complex（音频图），视频仍走 -vf 简单链，两者作用流不同可共存。
+     */
+    List<String> normalizeCommand(ClipMeta meta, Path target, int width, int height) {
+        List<String> command = new ArrayList<>(List.of(ffmpegPath, "-y", "-i", meta.input().toString()));
+        String mixFilter = null;
+        if (meta.audio() != null) {
+            command.addAll(List.of("-i", meta.audio().toString()));
+            mixFilter = meta.hasAudio()
+                    ? "[0:a]" + AUDIO_FORMAT + "[a0];[1:a]" + AUDIO_FORMAT + "[a1];"
+                            + "[a0][a1]amix=inputs=2:duration=first:weights='0.35 1':normalize=0[mix]"
+                    : "[1:a]" + AUDIO_FORMAT + ",apad[mix]";
+        } else if (!meta.hasAudio()) {
+            command.addAll(List.of("-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000"));
+        }
+
+        command.addAll(List.of("-map", "0:v:0"));
+        if (mixFilter != null) {
+            command.addAll(List.of("-filter_complex", mixFilter, "-map", "[mix]"));
+            if (!meta.hasAudio()) {
+                command.add("-shortest"); // apad 无限长，按视频流截断
+            }
+        } else if (meta.hasAudio()) {
             command.addAll(List.of("-map", "0:a:0"));
         } else {
             command.addAll(List.of("-map", "1:a:0", "-shortest"));
         }
         command.addAll(List.of(
-                "-vf", NORMALIZE_VF,
+                "-vf", normalizeVf(width, height),
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-ar", "48000", "-ac", "2"));
         if (meta.durationSeconds() > 0) {
             command.addAll(List.of("-t", num(meta.durationSeconds())));
         }
         command.add(target.toString());
-        run(command, meta.input().getParent());
+        return command;
+    }
+
+    /** 全片 BGM 混音：joined.mp4 + 循环 BGM amix（主声全量、BGM 0.45），视频流拷贝。 */
+    List<String> bgmCommand(Path bgm) {
+        return List.of(ffmpegPath, "-y",
+                "-i", JOINED_NAME,
+                "-stream_loop", "-1", "-i", bgm.toString(),
+                "-filter_complex",
+                "[0:a]" + AUDIO_FORMAT + "[m];[1:a]" + AUDIO_FORMAT + "[b];"
+                        + "[m][b]amix=inputs=2:duration=first:weights='1 0.45':normalize=0[mix]",
+                "-map", "0:v:0", "-map", "[mix]",
+                "-c:v", "copy", "-c:a", "aac", "-ar", "48000", "-ac", "2",
+                OUTPUT_NAME);
     }
 
     private void writeConcatList(Path workDir, int count) throws IOException {
@@ -124,12 +178,12 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
         }
     }
 
-    List<String> concatCommand() {
+    List<String> concatCommand(String output) {
         return List.of(ffmpegPath, "-y", "-f", "concat", "-safe", "0",
-                "-i", "list.txt", "-c", "copy", OUTPUT_NAME);
+                "-i", "list.txt", "-c", "copy", output);
     }
 
-    List<String> xfadeCommand(List<ClipMeta> metas) {
+    List<String> xfadeCommand(List<ClipMeta> metas, String output) {
         List<String> command = new ArrayList<>(List.of(ffmpegPath, "-y"));
         for (int i = 0; i < metas.size(); i++) {
             command.addAll(List.of("-i", "seg" + i + ".mp4"));
@@ -141,7 +195,7 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
                 "-map", lastVideo, "-map", lastAudio,
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
                 "-c:a", "aac", "-ar", "48000", "-ac", "2",
-                OUTPUT_NAME));
+                output));
         return command;
     }
 
@@ -228,7 +282,7 @@ public class FFmpegVideoCompileAdapter implements VideoCompilePort {
                 : String.valueOf(rounded);
     }
 
-    record ClipMeta(Path input, String transition, boolean hasAudio, double durationSeconds) {
+    record ClipMeta(Path input, String transition, boolean hasAudio, double durationSeconds, Path audio) {
     }
 
     private record Probe(boolean hasAudio, double duration) {

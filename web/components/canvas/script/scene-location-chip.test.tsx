@@ -15,16 +15,16 @@ test("空态：地点引用 Popover 触发 chip", () => {
   assert.ok(html.includes('aria-label="添加地点引用"'));
 });
 
-test("已选：显示节点标题 + 清除", () => {
+test("已选：chip 变 Popover 触发器（打开可切「作为画面参考」/清除）", () => {
   const html = renderToStaticMarkup(<SceneLocationChip value="node_scene_1" options={options} onPatch={() => undefined} />);
   assert.ok(html.includes('data-location-chip="node_scene_1"'));
   assert.ok(html.includes("雨夜天台"));
-  assert.ok(html.includes('aria-label="清除地点引用"'));
+  // G7：未接 onPatchReference 时 Popover 内不渲染开关（screenplay-tab 接线后渲染）
+  assert.ok(!html.includes("作为画面参考"));
 });
 
-test("dangling：节点已删 → 「已失效」仍可清", () => {
+test("dangling：节点已删 → 「已失效」chip 仍可打开清除", () => {
   const html = renderToStaticMarkup(<SceneLocationChip value="node_gone" options={options} onPatch={() => undefined} />);
   assert.ok(html.includes('data-location-chip="node_gone"'));
   assert.ok(html.includes("已失效"));
-  assert.ok(html.includes('aria-label="清除地点引用"'));
 });

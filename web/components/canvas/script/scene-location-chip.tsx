@@ -8,25 +8,46 @@ import type { ReferenceOption } from "./style-ref-slot";
 
 /**
  * 场块 locationRef chip：场景头旁选画布 image/scene 节点（地点资产）。
- * 有值显示节点标题缩略；dangling「已失效」；均可清。
+ * 有值显示节点标题缩略（Popover 内可切「作为画面参考」写 locationRefAsReference，
+ * 生成首帧时并入 sourceAssetIds 保持跨镜背景一致）；dangling「已失效」；均可清。
  */
-export function SceneLocationChip({ value, options, onPatch }: {
+export function SceneLocationChip({ value, options, asReference, onPatch, onPatchReference }: {
   value: string | undefined;
   options: ReferenceOption[];
+  /** 地点图片是否作为生成画面参考（G7）。 */
+  asReference?: boolean;
   onPatch: (locationRef: string | undefined) => void;
+  /** 「作为画面参考」回写（screenplay-tab 接线，写 scene.locationRefAsReference）。 */
+  onPatchReference?: (asReference: boolean | undefined) => void;
 }) {
   const [open, setOpen] = useState(false);
   const selected = value ? options.find((o) => o.id === value) : undefined;
 
   if (value) {
     return (
-      <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-400/10 px-1.5 py-px text-[10px] text-emerald-300" data-location-chip={value}>
-        <MapPin className="size-2.5" />
-        <span className="max-w-24 truncate">{selected?.label ?? "已失效"}</span>
-        <button type="button" className="rounded px-0.5 text-emerald-200/70 hover:bg-emerald-400/20 hover:text-emerald-100" onClick={() => onPatch(undefined)} aria-label="清除地点引用">
-          <X className="size-2.5" />
-        </button>
-      </span>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger render={<button type="button" className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-400/10 px-1.5 py-px text-[10px] text-emerald-300 hover:bg-emerald-400/20" data-location-chip={value} />}>
+          <MapPin className="size-2.5" />
+          <span className="max-w-24 truncate">{selected?.label ?? "已失效"}</span>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-52 p-2">
+          {onPatchReference ? (
+            <label className="flex items-center justify-between gap-2 rounded-md px-1 py-1 text-[11px] text-ink-soft" data-location-reference>
+              <span>作为画面参考<span className="block text-[9px] text-ink-floor">生成时并入参考图，保持同一地点</span></span>
+              <input
+                type="checkbox"
+                checked={Boolean(asReference)}
+                onChange={(e) => onPatchReference(e.target.checked || undefined)}
+                className="size-3.5 accent-emerald-400"
+              />
+            </label>
+          ) : null}
+          <button type="button" className="mt-1 flex w-full items-center justify-between rounded-md px-1 py-1 text-[11px] text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={() => { onPatch(undefined); setOpen(false); }}>
+            清除地点引用
+            <X className="size-3" />
+          </button>
+        </PopoverContent>
+      </Popover>
     );
   }
 

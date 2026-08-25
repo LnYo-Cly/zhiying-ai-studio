@@ -70,8 +70,34 @@ class FilmCompileCaseImplTest {
         assertEquals(done.resultAssetId(), filmCompile.get(response.taskId()).resultAssetId());
         // 提交时的两个镜头字节都落过临时目录（fake 编译端口拿到两个片段）
         assertEquals(2, compiler.lastClips.size());
+        // 未指定画幅回落 16:9、无 BGM
+        assertEquals("16:9", compiler.lastOptions.aspectRatio());
+        assertNull(compiler.lastOptions.bgm());
+        assertNull(compiler.lastClips.get(0).audio());
         // 临时目录已清理
         assertFalse(Files.exists(compiler.lastWorkDir));
+    }
+
+    @Test
+    void aspectRatioDubbingAndBgmFlowToCompilePort() throws Exception {
+        assets.add("ast_1", "video", "rustfs://p/ast_1.mp4");
+        assets.add("ast_dub", "audio", "rustfs://p/ast_dub.mp3");
+        assets.add("ast_bgm", "audio", "rustfs://p/ast_bgm.mp3");
+        storage.files.put("rustfs://p/ast_1.mp4", "one".getBytes());
+        storage.files.put("rustfs://p/ast_dub.mp3", "dub".getBytes());
+        storage.files.put("rustfs://p/ast_bgm.mp3", "bgm".getBytes());
+
+        FilmCompileStatusResponseDTO response = filmCompile.create(new FilmCompileRequestDTO(
+                "p1",
+                List.of(new FilmCompileRequestDTO.Shot("ast_1", "cut", null, "ast_dub")),
+                "9:16",
+                "ast_bgm"));
+        assertEquals(FilmCompileStatus.SUCCEEDED, awaitTerminal(response.taskId()).status());
+
+        assertEquals("9:16", compiler.lastOptions.aspectRatio());
+        // 字节内容在 compile 调用内捕获，避免与 run() 的临时目录清理竞态
+        assertEquals("bgm", compiler.lastBgmContent);
+        assertEquals(List.of("dub"), compiler.lastClipAudios);
     }
 
     @Test
@@ -102,6 +128,28 @@ class FilmCompileCaseImplTest {
     }
 
     @Test
+    void nonAudioDubbingOrBgmRejected() {
+        assets.add("ast_1", "video", "rustfs://p/ast_1.mp4");
+        assets.add("ast_img", "reference_image", "rustfs://p/ast_img.png");
+        // 镜配音素材不是 audio
+        ApiProblem dub = assertThrows(ApiProblem.class, () -> filmCompile.create(new FilmCompileRequestDTO(
+                "p1", List.of(new FilmCompileRequestDTO.Shot("ast_1", "cut", null, "ast_img")), null, null)));
+        assertEquals("film_asset_not_audio", dub.code());
+        // BGM 素材不是 audio
+        ApiProblem bgm = assertThrows(ApiProblem.class, () -> filmCompile.create(new FilmCompileRequestDTO(
+                "p1", List.of(new FilmCompileRequestDTO.Shot("ast_1", "cut", null, null)), null, "ast_1")));
+        assertEquals("film_asset_not_audio", bgm.code());
+    }
+
+    @Test
+    void invalidAspectRatioRejected() {
+        assets.add("ast_1", "video", "rustfs://p/ast_1.mp4");
+        ApiProblem problem = assertThrows(ApiProblem.class, () -> filmCompile.create(new FilmCompileRequestDTO(
+                "p1", List.of(new FilmCompileRequestDTO.Shot("ast_1", "cut", null, null)), "21:9", null)));
+        assertEquals("film_compile_invalid", problem.code());
+    }
+
+    @Test
     void getHidesTasksOfOtherUsers() {
         assets.add("ast_1", "video", "rustfs://p/ast_1.mp4");
         storage.files.put("rustfs://p/ast_1.mp4", "one".getBytes());
@@ -116,9 +164,9 @@ class FilmCompileCaseImplTest {
     private static FilmCompileRequestDTO request(String... assetIds) {
         List<FilmCompileRequestDTO.Shot> shots = new ArrayList<>();
         for (String assetId : assetIds) {
-            shots.add(new FilmCompileRequestDTO.Shot(assetId, "cut", null));
+            shots.add(new FilmCompileRequestDTO.Shot(assetId, "cut", null, null));
         }
-        return new FilmCompileRequestDTO("p1", shots);
+        return new FilmCompileRequestDTO("p1", shots, null, null);
     }
 
     private FilmCompileTask awaitTerminal(String taskId) {
@@ -248,6 +296,9 @@ class FilmCompileCaseImplTest {
         volatile boolean available = true;
         volatile Path lastWorkDir;
         volatile List<CompileClip> lastClips = List.of();
+        volatile CompileOptions lastOptions = CompileOptions.defaults();
+        volatile String lastBgmContent;
+        volatile List<String> lastClipAudios = List.of();
 
         @Override
         public boolean ffmpegAvailable() {
@@ -255,9 +306,16 @@ class FilmCompileCaseImplTest {
         }
 
         @Override
-        public Path compile(List<CompileClip> clips, Path workDir) throws Exception {
+        public Path compile(List<CompileClip> clips, Path workDir, CompileOptions options) throws Exception {
             lastWorkDir = workDir;
             lastClips = List.copyOf(clips);
+            lastOptions = options;
+            lastBgmContent = options.bgm() == null ? null : Files.readString(options.bgm());
+            List<String> audios = new ArrayList<>();
+            for (CompileClip clip : clips) {
+                audios.add(clip.audio() == null ? null : Files.readString(clip.audio()));
+            }
+            lastClipAudios = audios;
             Path output = workDir.resolve("compile_out.mp4");
             Files.write(output, "fake-film".getBytes());
             return output;

@@ -141,6 +141,10 @@ export interface StoryboardShot {
   cameraMove: CameraMove;
   /** 画面描述（图像 prompt 素材） */
   visual: string;
+  /** 光线氛围（G18：prompt 组装拼「光线：…」，如「侧逆光，霓虹反光」） */
+  lighting?: string;
+  /** 表演/情绪指令（G18：prompt 组装拼「表演：…」，空镜可省略） */
+  performance?: string;
   /** 台词（可空：音画直出模型并入视频 prompt 音频段） */
   dialogue: string;
   /** 音效（可空，与台词分开成句准确率更高） */
@@ -150,8 +154,16 @@ export interface StoryboardShot {
   characterRefs: string[];
   /** 焦距 mm（可选，prompt 组装时拼 `${mm}mm`） */
   focalLength?: number;
-  /** 构图参考→画布图片节点 id（选中态，LLM 不输出） */
+  /** 构图参考→画布图片节点 id（选中态，LLM 不输出）。旧单选字段：仅读取兼容，不再写新值。 */
   compositionRefNodeId?: string;
+  /** 构图参考（多选，G16）→画布图片节点 id 列表（选中态，LLM 不输出）。 */
+  compositionRefNodeIds?: string[];
+  /** 用户编辑过的完整生成提示词（覆盖自动组装；重拆时清空——visual 已变） */
+  promptOverride?: string;
+  /** 上次生成时使用的源资产快照（角色/构图/场景引用），用于「引用已变，建议重生成」标记 */
+  lastGenAssetIds?: string[];
+  /** 台词配音结果节点（audio kind，result 边回挂） */
+  audioNodeId?: string;
   /** 当前选中的首帧媒体节点（result 边推导候选，此为选中态） */
   firstFrameNodeId?: string;
   /** 与上一镜衔接 */
@@ -168,6 +180,8 @@ export interface SceneSection {
   body: string;
   /** 引用画布 scene 节点（地点资产） */
   locationRef?: string;
+  /** locationRef 节点的图片作为生成画面参考（并入 sourceAssetIds，跨镜背景一致性） */
+  locationRefAsReference?: boolean;
   /** 场级 BGM 描述（并入视频 prompt） */
   music?: string;
   characterRefs: string[];
@@ -187,6 +201,8 @@ export interface ScriptNodeContentV2 {
   screenplay?: Screenplay;
   /** 风格资产引用→画布节点 id（选中态，LLM 不输出） */
   styleRefNodeId?: string;
+  /** 本脚本产出的画幅（全链路继承：首帧/视频/成片规格化）；缺省 16:9 */
+  aspectRatio?: "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
   scenes: SceneSection[];
 }
 

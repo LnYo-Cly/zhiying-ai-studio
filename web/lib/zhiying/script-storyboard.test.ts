@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
-  FOCAL_LENGTH_OPTIONS, mergeBreakdown, shotToImagePrompt, shotToVideoPrompt,
+  FOCAL_LENGTH_OPTIONS, mergeBreakdown, readScriptContent, shotToImagePrompt, shotToVideoPrompt,
 } from "./script-storyboard";
-import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "./workflow-types";
+import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "./workflow-types";
 
 function shot(patch: Partial<StoryboardShot> = {}): StoryboardShot {
   return {
@@ -42,12 +42,30 @@ test("shotToImagePrompt v2：compositionRef 注入构图参考注明", () => {
   assert.ok(!shotToImagePrompt(shot(), scene(), {}).includes("构图与站位"));
 });
 
+test("shotToImagePrompt v2：G18 lighting/performance 在 visual 之后并入，可空省略", () => {
+  const out = shotToImagePrompt(shot({ lighting: "侧逆光，霓虹反光", performance: "压抑克制，手指颤抖" }), scene());
+  assert.ok(out.includes("少女站在天台边缘眺望城市灯火，光线：侧逆光，霓虹反光，表演：压抑克制，手指颤抖，台词「这座城市从不入睡」"));
+  assert.ok(!shotToImagePrompt(shot({ lighting: " ", performance: "" }), scene()).includes("光线："));
+  assert.ok(!shotToImagePrompt(shot(), scene()).includes("表演："));
+});
+
+test("shotToImagePrompt v2：G16 构图多选下 compositionRef 传 boolean（truthy 语义）", () => {
+  assert.ok(shotToImagePrompt(shot(), scene(), { compositionRef: true }).includes("构图与站位参考"));
+  assert.ok(!shotToImagePrompt(shot(), scene(), { compositionRef: false }).includes("构图与站位参考"));
+});
+
 test("shotToImagePrompt v2：styleTitle 注入/清除「风格参考」段", () => {
   const withStyle = shotToImagePrompt(shot(), scene(), { styleTitle: "赛博霓虹" });
   assert.ok(withStyle.endsWith("，风格参考：赛博霓虹"));
   assert.ok(!shotToImagePrompt(shot(), scene(), {}).includes("风格参考"));
   const both = shotToImagePrompt(shot(), scene(), { compositionRef: "node_img_1", styleTitle: "赛博霓虹" });
   assert.ok(both.includes("构图与站位参考所给参考图，保持角色一致性，风格参考：赛博霓虹"));
+});
+
+test("shotToImagePrompt v2：sceneRef 注入场景参考注明（G7）", () => {
+  const out = shotToImagePrompt(shot(), scene(), { sceneRef: true });
+  assert.ok(out.includes("场景背景参考所给参考图，保持同一地点的连续性"));
+  assert.ok(!shotToImagePrompt(shot(), scene(), {}).includes("场景背景参考"));
 });
 
 test("shotToVideoPrompt v2：运镜 + 场级 BGM；无 music 不拼 BGM", () => {
@@ -66,10 +84,11 @@ test("mergeBreakdown keepIds：选中态字段保旧、focalLength/music 按 LLM
     kind: "script",
     styleRefNodeId: "node_style_1",
     scenes: [scene({
-      id: "sc_old", locationRef: "node_loc_1", music: "旧 BGM",
+      id: "sc_old", locationRef: "node_loc_1", locationRefAsReference: true, music: "旧 BGM",
       characterRefs: ["node_char_1"],
       shots: [shot({
         id: "sh_old", compositionRefNodeId: "node_comp_1", firstFrameNodeId: "node_ff_1", focalLength: 85,
+        promptOverride: "旧自定义提示词", lastGenAssetIds: ["asset_1"], audioNodeId: "node_audio_1",
       })],
     })],
   };
@@ -83,11 +102,15 @@ test("mergeBreakdown keepIds：选中态字段保旧、focalLength/music 按 LLM
   const out = merged.scenes[0];
   assert.equal(out.id, "sc_old");
   assert.equal(out.locationRef, "node_loc_1");
+  assert.equal(out.locationRefAsReference, true); // 用户开关保旧
   assert.equal(out.music, "旧 BGM"); // LLM 空 → 保旧
   const outShot = out.shots[0];
   assert.equal(outShot.compositionRefNodeId, "node_comp_1");
   assert.equal(outShot.firstFrameNodeId, "node_ff_1");
   assert.equal(outShot.focalLength, 85); // LLM 0 → 保旧
+  assert.equal(outShot.audioNodeId, "node_audio_1"); // 结果节点保旧
+  assert.deepEqual(outShot.lastGenAssetIds, ["asset_1"]); // 历史事实保旧
+  assert.equal(outShot.promptOverride, undefined); // visual 已变：自定义提示词过期清空（G5）
   assert.equal(outShot.number, 1);
 });
 
@@ -108,4 +131,37 @@ test("mergeBreakdown：新场无旧对应时不炸、不保留引用", () => {
   assert.ok(merged.scenes[0].id);
   assert.equal(merged.scenes[0].shots[0].compositionRefNodeId, undefined);
   assert.equal(merged.scenes[0].shots[0].firstFrameNodeId, undefined);
+});
+
+test("mergeBreakdown keepIds：G18 lighting/performance 同 music 规则（LLM 非空用新否则保旧）", () => {
+  const prev: ScriptNodeContentV2 = { kind: "script", scenes: [scene({ shots: [shot({ lighting: "旧光线", performance: "旧表演" })] })] };
+  const kept = mergeBreakdown(prev, [scene({ shots: [shot({ lighting: "", performance: undefined })] })], { keepIds: true });
+  assert.equal(kept.scenes[0].shots[0].lighting, "旧光线");
+  assert.equal(kept.scenes[0].shots[0].performance, "旧表演");
+  const fresh = mergeBreakdown(prev, [scene({ shots: [shot({ lighting: "新光线", performance: "新表演" })] })], { keepIds: true });
+  assert.equal(fresh.scenes[0].shots[0].lighting, "新光线");
+  assert.equal(fresh.scenes[0].shots[0].performance, "新表演");
+});
+
+test("mergeBreakdown keepIds：G16 compositionRefNodeIds 保旧（数组选中态）", () => {
+  const prev: ScriptNodeContentV2 = { kind: "script", scenes: [scene({ shots: [shot({ compositionRefNodeIds: ["node_c1", "node_c2"] })] })] };
+  const merged = mergeBreakdown(prev, [scene({ shots: [shot()] })], { keepIds: true });
+  assert.deepEqual(merged.scenes[0].shots[0].compositionRefNodeIds, ["node_c1", "node_c2"]);
+});
+
+function nodeWith(content: ScriptNodeContentV2): WorkflowNode {
+  return { id: "node_script", kind: "script", title: "t", subtitle: "", summary: "", detail: "", tags: [], metrics: [], actions: [], preview: { kind: "text" }, box: { x: 0, y: 0, width: 100, height: 100 }, status: "default", config: {}, content };
+}
+
+test("readScriptContent：G16 旧 compositionRefNodeId 读取时并入数组；已有数组不动、无引用不加字段", () => {
+  const legacy = readScriptContent(nodeWith({ kind: "script", scenes: [scene({ shots: [shot({ compositionRefNodeId: "node_comp_old" })] })] }));
+  assert.deepEqual(legacy.scenes[0].shots[0].compositionRefNodeIds, ["node_comp_old"]);
+  assert.equal(legacy.scenes[0].shots[0].compositionRefNodeId, "node_comp_old"); // 旧字段读取兼容
+
+  const multi = readScriptContent(nodeWith({ kind: "script", scenes: [scene({ shots: [shot({ compositionRefNodeIds: ["a", "b"], compositionRefNodeId: "a" })] })] }));
+  assert.deepEqual(multi.scenes[0].shots[0].compositionRefNodeIds, ["a", "b"]);
+
+  const none = readScriptContent(nodeWith({ kind: "script", scenes: [scene({ shots: [shot()] })] }));
+  assert.equal(none.scenes[0].shots[0].compositionRefNodeIds, undefined);
+  assert.equal(none.scenes[0].shots[0].compositionRefNodeId, undefined);
 });

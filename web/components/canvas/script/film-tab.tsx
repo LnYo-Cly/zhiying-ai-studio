@@ -1,20 +1,23 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clapperboard, Download, Play } from "lucide-react";
+import { Clapperboard, Download, Music, Play } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { pollFilmCompile, submitFilmCompile, type FilmCompileShot, type FilmCompileStatus } from "@/lib/zhiying/film-compile-api";
+import { pollFilmCompile, submitFilmCompile, type FilmAspectRatio, type FilmCompileShot, type FilmCompileStatus } from "@/lib/zhiying/film-compile-api";
 import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
 import { FilmPreview } from "./film-preview";
+import { buildSrt, filmAspectRatio } from "./film-tab-rows";
 
 /**
- * 成片 Tab：镜序清单（时间码/转场/就绪态）+ 整片预览 + 合成导出。
+ * 成片 Tab：镜序清单（时间码/转场/就绪态）+ 整片预览 + 合成导出（画幅/配音/BGM）+ 字幕导出。
  * 接线点：script-panel 把 content.scenes 的 shots 摊平成 FilmShotRow[]（ready = 有 result 视频
  * 且可解析 assetId），onPatchTransition 回写 shot.continuityFromPrev，onJumpShot 定位缺镜的脚本/画布节点。
+ * content/audioNodes/title 为第三波接线 prop（缺省容错：无 content 按 16:9、无 audioNodes BGM 空列表）。
  */
 export type FilmTransition = "cut" | "dissolve" | "match-cut";
 
@@ -27,12 +30,19 @@ export type FilmShotRow = {
   videoUrl?: string;
   /** result 视频的项目资产 id（合成提交用；无视频则缺） */
   assetId?: string;
+  /** 该镜配音资产 id（可空：无配音用视频原声） */
+  audioAssetId?: string;
+  /** 台词（srt 导出用，可空串） */
+  dialogue: string;
   /** 秒：实测优先，无视频时用估算（行内标 ~） */
   durationSeconds: number;
   measured: boolean;
   transition: FilmTransition;
   ready: boolean;
 };
+
+/** BGM Popover 候选（画布 audio 节点；assetId 缺失的不可选）。 */
+export type FilmBgmOption = { nodeId: string; label: string; assetId?: string };
 
 /** mm:ss（00:00）时间码，tabular-nums 场景用。 */
 export function formatTimecode(seconds: number): string {
@@ -53,6 +63,7 @@ export function buildCompileShots(rows: FilmShotRow[]): FilmCompileShot[] {
       assetId: row.assetId as string,
       transition: compileTransition(row.transition),
       ...(row.measured ? { durationSeconds: row.durationSeconds } : {}),
+      ...(row.audioAssetId ? { audioAssetId: row.audioAssetId } : {}),
     }));
 }
 
@@ -66,10 +77,16 @@ type ExportState =
   | { phase: "succeeded"; url: string }
   | { phase: "failed"; text: string };
 
-export function FilmTab({ projectId, rows, onPatchTransition, onJumpShot }: {
+export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTransition, onJumpShot }: {
   /** 已保存项目才允许合成导出（本地画布禁用） */
   projectId?: string;
   rows: FilmShotRow[];
+  /** 脚本 content（取画幅；缺省 16:9） */
+  content?: { aspectRatio?: FilmAspectRatio } | null;
+  /** 画布音频节点候选（BGM 选择；缺省无候选） */
+  audioNodes?: FilmBgmOption[];
+  /** 片名（srt 文件名） */
+  title?: string;
   onPatchTransition: (shotNumber: number, transition: "cut" | "dissolve") => void;
   onJumpShot: (row: FilmShotRow) => void;
 }) {
@@ -77,6 +94,10 @@ export function FilmTab({ projectId, rows, onPatchTransition, onJumpShot }: {
   const readyRows = sorted.filter((row) => row.ready && row.videoUrl);
   const missing = sorted.length - readyRows.length;
   const totalSeconds = sorted.reduce((sum, row) => sum + row.durationSeconds, 0);
+  const ratio = filmAspectRatio(content ?? undefined);
+  const bgmChoices = (audioNodes ?? []).filter((option) => option.assetId);
+  const [bgmAssetId, setBgmAssetId] = useState<string | undefined>(undefined);
+  const bgmLabel = bgmChoices.find((option) => option.assetId === bgmAssetId)?.label;
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [exportState, setExportState] = useState<ExportState | null>(null);
@@ -87,7 +108,10 @@ export function FilmTab({ projectId, rows, onPatchTransition, onJumpShot }: {
     if (!projectId || !mounted.current) return;
     setExportState({ phase: "working", label: "提交中…" });
     try {
-      const submitted = await submitFilmCompile(projectId, buildCompileShots(sorted));
+      const submitted = await submitFilmCompile(projectId, buildCompileShots(sorted), {
+        aspectRatio: ratio,
+        bgmAssetId,
+      });
       const final = await pollFilmCompile(submitted.taskId, (status) => {
         if (mounted.current) setExportState({ phase: "working", label: status.status === "running" ? "合成中…" : "排队中…" });
       });
@@ -108,15 +132,59 @@ export function FilmTab({ projectId, rows, onPatchTransition, onJumpShot }: {
     }
   };
 
+  /** 导出 srt（写法参照 screenplay 的 Fountain 导出）。 */
+  const exportSrt = () => {
+    const url = URL.createObjectURL(new Blob([buildSrt(sorted)], { type: "text/plain;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${(title?.trim() || "成片").replace(/[\\/:*?"<>|]/gu, "-").slice(0, 40) || "成片"}.srt`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+  const hasDialogue = readyRows.some((row) => row.dialogue.trim());
+
   let accumulated = 0;
   return (
     <div className="flex size-full min-h-0 flex-col" data-film-tab>
       <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
-        <p className="text-xs text-ink-muted">
+        <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+          <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted" data-film-ratio={ratio}>{ratio}</Badge>
           {sorted.length} 镜 · 约 <span className="tabular-nums">{formatTimecode(totalSeconds)}</span>
           {missing > 0 ? ` · ${missing} 镜缺视频` : ""}
         </p>
         <div className="flex gap-1.5">
+          <Popover>
+            <PopoverTrigger
+              render={<Button type="button" size="sm" variant="outline" className={`max-w-[120px] gap-1 truncate text-xs ${bgmAssetId ? "border-sky-400/40 text-sky-300" : ""}`} aria-label="选择 BGM" />}
+            >
+              <Music className="size-3 shrink-0" /> <span className="truncate">{bgmLabel ?? "BGM"}</span>
+            </PopoverTrigger>
+            <PopoverContent className="w-56 gap-1" align="end">
+              <p className="px-1 pb-1 text-[11px] font-bold text-ink-muted">全片背景音乐</p>
+              {bgmChoices.length === 0 ? (
+                <p className="px-1 py-1.5 text-[11px] text-ink-floor">画布暂无可选音频节点</p>
+              ) : (
+                <>
+                  <Button type="button" size="sm" variant={bgmAssetId ? "ghost" : "secondary"} className="w-full justify-start text-xs" onClick={() => setBgmAssetId(undefined)}>无 BGM</Button>
+                  {bgmChoices.map((option) => (
+                    <Button
+                      key={option.nodeId}
+                      type="button"
+                      size="sm"
+                      variant={option.assetId === bgmAssetId ? "secondary" : "ghost"}
+                      className="w-full justify-start truncate text-xs"
+                      onClick={() => setBgmAssetId(option.assetId)}
+                    >
+                      {option.label}
+                    </Button>
+                  ))}
+                </>
+              )}
+            </PopoverContent>
+          </Popover>
+          <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={!hasDialogue} onClick={exportSrt}>
+            导出字幕
+          </Button>
           <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={missing > 0 || readyRows.length === 0} onClick={() => setPreviewOpen(true)}>
             <Play className="size-3" /> 预览整片
           </Button>
@@ -145,6 +213,9 @@ export function FilmTab({ projectId, rows, onPatchTransition, onJumpShot }: {
               >
                 <span className="w-10 shrink-0 tabular-nums text-ink-floor">{formatTimecode(start)}</span>
                 <span className="min-w-0 flex-1 truncate text-ink">#{row.number} {row.title}</span>
+                {row.audioAssetId ? (
+                  <span className="shrink-0 text-sky-300" data-film-dub aria-label="已配音"><Music className="size-3" /></span>
+                ) : null}
                 <span className={`shrink-0 tabular-nums ${row.measured ? "text-ink-muted" : "text-ink-floor"}`}>
                   {row.measured ? "" : "~"}{row.durationSeconds.toFixed(1)}s
                 </span>

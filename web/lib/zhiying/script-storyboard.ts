@@ -25,10 +25,17 @@ export function newShotId(): string {
   return `sh_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Date.now().toString(36)}`;
 }
 
-/** 读取：节点 content → V2（旧 shots 包默认场；无 content 空结构）。 */
+/** 读取：节点 content → V2（旧 shots 包默认场；无 content 空结构；旧 compositionRefNodeId 并入数组）。 */
 export function readScriptContent(node: WorkflowNode): ScriptNodeContentV2 {
   const c = node.content;
-  if (c && c.kind === "script" && "scenes" in c) return c;
+  if (c && c.kind === "script" && "scenes" in c) {
+    // G16 兼容：旧单选构图引用 → 数组（旧字段保留读取，不再写新值）
+    const needsMigrate = c.scenes.some((s) => s.shots.some((sh) => !sh.compositionRefNodeIds?.length && sh.compositionRefNodeId));
+    if (!needsMigrate) return c;
+    return { ...c, scenes: c.scenes.map((scene) => ({ ...scene, shots: scene.shots.map((shot) => (
+      shot.compositionRefNodeIds?.length || !shot.compositionRefNodeId ? shot : { ...shot, compositionRefNodeIds: [shot.compositionRefNodeId] }
+    )) })) };
+  }
   // 旧格式：平铺 shots → 单默认场（向后兼容）
   if (c && c.kind === "script" && "shots" in c && Array.isArray(c.shots) && c.shots.length) {
     return {
@@ -96,8 +103,12 @@ export function parseHeading(heading: string): { interior: boolean | null; locat
   return { interior: /^(INT|内)/i.test(tag) ? true : /^(EXT|外)/i.test(tag) ? false : null, location: m[2].trim(), time: m[3].trim() };
 }
 
-/** 图像 prompt v2：场景头 + 景别 + 焦距 + 机位 + 画面 + 台词「…」+ SFX（+ 构图/风格注明）。 */
-export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { compositionRef?: string; styleTitle?: string }): string {
+/**
+ * 图像 prompt v2：场景头 + 景别 + 焦距 + 机位 + 画面 + 光线 + 表演 + 台词「…」+ SFX（+ 场景/构图/风格注明）。
+ * opts.compositionRef 语义：truthy = 有构图参考要注明（G16 起构图多选，调用方应传
+ * `shot.compositionRefNodeIds?.length ? true : shot.compositionRefNodeId`——见 use-script-generate 接线）。
+ */
+export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { sceneRef?: boolean; compositionRef?: string | boolean; styleTitle?: string }): string {
   const parts: string[] = [];
   if (scene) {
     const head = parseHeading(scene.heading);
@@ -107,8 +118,11 @@ export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, op
   if (shot.focalLength && shot.focalLength > 0) parts.push(`${shot.focalLength}mm`);
   parts.push(CAMERA_ANGLE_LABELS[shot.cameraAngle] ?? "");
   parts.push(shot.visual);
+  if (shot.lighting?.trim()) parts.push(`光线：${shot.lighting.trim()}`);
+  if (shot.performance?.trim()) parts.push(`表演：${shot.performance.trim()}`);
   if (shot.dialogue?.trim()) parts.push(`台词「${shot.dialogue.trim()}」`);
   if (shot.sfx?.trim()) parts.push(`SFX：${shot.sfx.trim()}`);
+  if (opts?.sceneRef) parts.push("场景背景参考所给参考图，保持同一地点的连续性");
   if (opts?.compositionRef) parts.push("构图与站位参考所给参考图，保持角色一致性");
   // 风格一致性走 prompt 描述注入（风格 asset 不进 sourceAssetIds，避免图片参考污染主体）
   if (opts?.styleTitle) parts.push(`风格参考：${opts.styleTitle}`);
@@ -116,7 +130,7 @@ export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, op
 }
 
 /** 视频 prompt v2：图像 prompt + 运镜指令（+ 场级 BGM）。 */
-export function shotToVideoPrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { compositionRef?: string }): string {
+export function shotToVideoPrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { sceneRef?: boolean; compositionRef?: string | boolean }): string {
   const base = shotToImagePrompt(shot, scene, opts);
   const tail: string[] = [];
   const move = CAMERA_MOVE_LABELS[shot.cameraMove] ?? "";
@@ -134,19 +148,28 @@ export function mergeBreakdown(prev: ScriptNodeContentV2, scenes: SceneSection[]
       ...scene,
       id: old?.id ?? newSceneId(),
       locationRef: old?.locationRef ?? scene.locationRef,
+      locationRefAsReference: old?.locationRefAsReference,
       characterRefs: old?.characterRefs ?? scene.characterRefs ?? [],
       music: scene.music?.trim() ? scene.music : old?.music,
       stale: false,
       shots: scene.shots.map((shot, i) => {
         // ponytail: 同场重拆按位对应旧镜头（LLM 不输出 id，无法精确匹配）
         const oldShot = old?.shots[i];
-        if (!oldShot) return shot;
+        if (!oldShot) return { ...shot, promptOverride: undefined };
         return {
           ...shot,
-          // 选中态字段 LLM 不输出，永远保旧值
+          // 选中态/结果字段 LLM 不输出，永远保旧值；lastGenAssetIds 是历史事实也保旧
+          compositionRefNodeIds: oldShot.compositionRefNodeIds,
           compositionRefNodeId: oldShot.compositionRefNodeId,
           firstFrameNodeId: oldShot.firstFrameNodeId,
+          audioNodeId: oldShot.audioNodeId,
+          lastGenAssetIds: oldShot.lastGenAssetIds,
+          // visual 已变：旧的自定义提示词过期，重拆即清空
+          promptOverride: undefined,
           focalLength: shot.focalLength && shot.focalLength > 0 ? shot.focalLength : oldShot.focalLength,
+          // G18：同 music 规则——LLM 非空用新，否则保旧
+          lighting: shot.lighting?.trim() ? shot.lighting : oldShot.lighting,
+          performance: shot.performance?.trim() ? shot.performance : oldShot.performance,
         };
       }),
     };

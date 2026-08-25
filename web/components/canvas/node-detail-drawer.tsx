@@ -23,6 +23,7 @@ import { NodePlaceholderPanel } from "@/components/canvas/panels/node-placeholde
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 
 /** Expanded node details, opened only from an explicit detail action. */
 export interface NodeDetailDrawerProps {
@@ -30,6 +31,8 @@ export interface NodeDetailDrawerProps {
   workflow: WorkflowDocument;
   /** 分镜批量队列（workspace 层挂载，关抽屉继续）。 */
   shotQueue?: ShotQueueControls;
+  /** 世界书（G8：style/tone 注入 script 生成的风格段与拆镜上下文）。 */
+  worldbook?: WorldbookDocument;
   onClose: () => void;
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void;
   onLocateNode: (nodeId: WorkflowNodeId) => void;
@@ -103,7 +106,7 @@ function referenceOptions(workflow: WorkflowDocument): { id: string; label: stri
     }));
 }
 
-export function NodeDetailDrawer({ node, workflow, shotQueue, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
+export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk }: NodeDetailDrawerProps) {
   const [height, setHeight] = useState(360);
   const dragRef = useRef<{ startY: number; startH: number } | null>(null);
 
@@ -204,7 +207,7 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, onClose, onContent
 
       {/* type-specific panel content */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {renderPanel(node, workflow, shotQueue, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk)}
+        {renderPanel(node, workflow, shotQueue, worldbook, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk)}
       </div>
       </SheetContent>
     </Sheet>
@@ -216,6 +219,7 @@ function renderPanel(
   node: WorkflowNode,
   workflow: WorkflowDocument,
   shotQueue: ShotQueueControls | undefined,
+  worldbook: WorldbookDocument | undefined,
   onContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void,
   mentionItems: MentionItem[],
   upstreamContent: Array<{ kind: string; title: string; content?: NodeContent }>,
@@ -223,6 +227,8 @@ function renderPanel(
   onOpenDirectorDesk: (nodeId: WorkflowNodeId) => void,
 ) {
   const handleChange = (content: NodeContent) => onContentChange(node.id, content);
+  // G8：世界书 style + tone 拼一句风格描述（空世界书不注入）
+  const worldbookStyle = [worldbook?.style, worldbook?.tone].filter(Boolean).join("；") || undefined;
 
   // Check for upstream director node with reference video for video nodes
   const upstream = workflow.edges
@@ -236,7 +242,7 @@ function renderPanel(
     case "text":
       return <TextPanel node={node} onContentChange={handleChange} />;
     case "script":
-      return <ScriptPanel node={node} projectId={workflow.projectId} shotQueue={shotQueue} onContentChange={(c: unknown) => handleChange(c as Parameters<typeof handleChange>[0])} onSpawnMedia={makeScriptSpawn(node.id)} shotMedia={(shotId: string) => scriptShotMedia(workflow, node.id, shotId)} characterNodes={workflow.nodes.filter((n) => n.kind === "character" || (n.kind === "image" && n.content?.kind === "image"))} directorCaptures={directorCaptureOptions(workflow)} referenceOptions={referenceOptions(workflow)} assetIdOfNode={assetIdOfNode(workflow)} />;
+      return <ScriptPanel node={node} projectId={workflow.projectId} shotQueue={shotQueue} worldbookStyle={worldbookStyle} onContentChange={(c: unknown) => handleChange(c as Parameters<typeof handleChange>[0])} onSpawnMedia={makeScriptSpawn(node.id)} shotMedia={(shotId: string) => scriptShotMedia(workflow, node.id, shotId)} characterNodes={workflow.nodes.filter((n) => n.kind === "character" || (n.kind === "image" && n.content?.kind === "image"))} directorCaptures={directorCaptureOptions(workflow)} referenceOptions={referenceOptions(workflow)} assetIdOfNode={assetIdOfNode(workflow)} audioNodes={workflow.nodes.filter((n) => n.kind === "audio").map((n) => ({ nodeId: n.id, label: n.title, assetId: assetIdOfNode(workflow)(n.id) }))} />;
     case "image":
       return <ImagePanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":

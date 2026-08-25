@@ -1,13 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import { Clapperboard, Film, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { Clapperboard, Film, LayoutGrid, List, LoaderCircle, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueControls, ShotQueueStatus, ShotQueueTask } from "@/components/create/hooks/use-shot-queue";
 import { quoteShot } from "./use-script-generate";
 import { ShotCard } from "./shot-card";
+import { ShotsCompactList } from "./shots-compact-list";
+import { ShotsComposeButton } from "./shots-compose-button";
 import { BatchQuoteDialog, type QuoteRow } from "./batch-quote-dialog";
 import type { CompositionImageOption, DirectorCaptureOption } from "./composition-slot";
 
@@ -16,7 +19,8 @@ type BatchItem = { scene: SceneSection; shot: StoryboardShot; kind: "image" | "v
 
 export function ShotsTab({
   content, scriptNodeId, projectId, shotQueue, characterOptions, compositionImages, directorCaptures, pending, shotMedia, onPatchShot, onAddShot,
-  onGenerateFirstFrame, onGenerateVideo, onReroll, onSelectCandidate, onLocalEdit,
+  onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onReroll, onSelectCandidate, onLocalEdit, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots,
+  composeStyleContext, onApplyPrompts,
 }: {
   content: ScriptNodeContentV2;
   scriptNodeId: string;
@@ -31,12 +35,39 @@ export function ShotsTab({
   onAddShot: (sceneId: string) => void;
   onGenerateFirstFrame: (scene: SceneSection, shot: StoryboardShot) => void;
   onGenerateVideo: (scene: SceneSection, shot: StoryboardShot) => void;
+  /** G2 台词配音透传（panel 组装 spawn 输入）。 */
+  onGenerateVoice?: (scene: SceneSection, shot: StoryboardShot) => void;
   onReroll: (scene: SceneSection, shot: StoryboardShot) => void;
   onSelectCandidate: (shotId: string, nodeId: string) => void;
   onLocalEdit: (scene: SceneSection, shot: StoryboardShot, instruction: string) => void;
+  /** G5 卡片高级区「即将发送」完整 prompt（panel spawnInputOf）。 */
+  previewPrompt?: (scene: SceneSection, shot: StoryboardShot) => string;
+  /** G6 当前将用的引用资产（卡片黄点比对）。 */
+  currentAssetIds?: (scene: SceneSection, shot: StoryboardShot) => string[] | undefined;
+  /** G14 删除镜头（panel 带 toast 撤销）。 */
+  onDeleteShot: (sceneId: string, shotId: string) => void;
+  /** G14 清空本场镜头（panel 带 toast 撤销）。 */
+  onClearSceneShots: (sceneId: string) => void;
+  /** G17 风格语境（buildStyleContext 产物，透传 compose-prompts 端点）。 */
+  composeStyleContext?: string;
+  /** G17 全量回写 promptOverride（panel 单次 emit）。 */
+  onApplyPrompts: (updates: Array<{ sceneId: string; shotId: string; promptOverride: string }>) => void;
 }) {
   const [quotePlan, setQuotePlan] = useState<{ rows: QuoteRow[]; tasks: ShotQueueTask[] } | null>(null);
   const [quoting, setQuoting] = useState(false);
+  const [clearOpen, setClearOpen] = useState<string | null>(null);
+  // G9 视图切换：默认卡片，用户切换后记忆（与全屏偏好同 key 前缀）
+  const [view, setView] = useState<"cards" | "list">(() =>
+    typeof window !== "undefined" && window.localStorage.getItem("zhiying.script.view") === "list" ? "list" : "cards");
+  const switchView = (next: "cards" | "list") => {
+    setView(next);
+    try { window.localStorage.setItem("zhiying.script.view", next); } catch { /* 私有模式等 */ }
+  };
+  /** 紧凑行点击 → 切回卡片并滚动定位镜头卡。 */
+  const jumpToCard = (shotId: string) => {
+    switchView("cards");
+    requestAnimationFrame(() => document.querySelector(`[data-shot-card="${shotId}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
+  };
 
   /** G6 批量确认：并行 quoteShot 汇总 → Dialog → 确认才入队。 */
   const quoteBatch = async (items: BatchItem[]) => {
@@ -44,7 +75,8 @@ export function ShotsTab({
     setQuoting(true);
     setQuotePlan({ rows: [], tasks: [] });
     const rows = await Promise.all(items.map(async ({ scene, shot, kind }) => {
-      const prompt = kind === "image" ? shotToImagePrompt(shot, scene) : shotToVideoPrompt(shot, scene);
+      // 与实际发送同一优先级：自定义提示词 > 自动组装
+      const prompt = shot.promptOverride ?? (kind === "image" ? shotToImagePrompt(shot, scene) : shotToVideoPrompt(shot, scene));
       try {
         const quote = await quoteShot(prompt, kind, projectId);
         return { number: shot.number, kind, credits: quote.estimatedCredits };
@@ -73,13 +105,14 @@ export function ShotsTab({
     ({ scene, shot, kind: shot.firstFrameNodeId ? ("video" as const) : ("image" as const) })));
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-3" data-shots-tab>
-      {/* 队列进行条 + 一键全片 */}
+    <div className="min-h-0 flex-1 overflow-y-auto p-3" data-shots-tab data-shots-view={view}>
+      {/* 队列进行条 + 一键全片 + 视图切换 */}
       {activeScenes.length > 0 ? (
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-line-soft bg-surface-node/50 px-2.5 py-1.5" data-shot-queue-bar>
           <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting || wholeFilmItems.length === 0} onClick={() => void quoteBatch(wholeFilmItems)}>
             <Film className="size-3" />一键全片
           </Button>
+          <ShotsComposeButton projectId={projectId} scenes={activeScenes} styleContext={composeStyleContext} onApply={onApplyPrompts} />
           {shotQueue && shotQueue.snapshot.pending.length + shotQueue.snapshot.running.length > 0 ? (
             <>
               <span className="text-[11px] tabular-nums text-ink-muted" data-shot-queue-count>
@@ -90,6 +123,16 @@ export function ShotsTab({
               </Button>
             </>
           ) : null}
+          <div className="min-w-0 flex-1" />
+          <div className="flex shrink-0 rounded-lg bg-surface-hover/50 p-0.5" role="group" aria-label="分镜视图">
+            {([["cards", LayoutGrid, "卡片视图"], ["list", List, "紧凑列表"]] as const).map(([key, Icon, label]) => (
+              <button key={key} type="button" aria-label={label} aria-pressed={view === key}
+                className={`grid size-6 place-items-center rounded-md transition ${view === key ? "bg-surface-card text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
+                onClick={() => switchView(key)} data-shots-view-toggle={key}>
+                <Icon className="size-3.5" />
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
 
@@ -97,6 +140,18 @@ export function ShotsTab({
         <div className="grid h-full place-items-center text-center text-xs text-ink-floor">先在「剧本」Tab 拆出场次，分镜将按场分组展示。</div>
       ) : activeScenes.length === 0 ? (
         <div className="grid h-full place-items-center text-center text-xs text-ink-floor">场次已就绪（{content.scenes.length} 场）。回到「剧本」Tab 点 AI 拆镜生成镜头。</div>
+      ) : view === "list" ? (
+        <ShotsCompactList
+          scenes={activeScenes}
+          pending={pending}
+          shotMedia={shotMedia}
+          queueStatus={queueStatus}
+          currentAssetIds={currentAssetIds}
+          onJump={jumpToCard}
+          onGenerateFirstFrame={onGenerateFirstFrame}
+          onGenerateVoice={onGenerateVoice}
+          onDeleteShot={onDeleteShot}
+        />
       ) : (
         activeScenes.map((scene) => (
           <section key={scene.id} className="mb-4" data-scene-group={scene.id}>
@@ -112,6 +167,19 @@ export function ShotsTab({
                 <Clapperboard className="size-3" />批量转视频
               </Button>
               <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px] text-ink-muted" onClick={() => onAddShot(scene.id)}>+ 镜头</Button>
+              {/* G14 清空本场镜头：Popover 二次确认，删除可撤销 */}
+              <Popover open={clearOpen === scene.id} onOpenChange={(next) => setClearOpen(next ? scene.id : null)}>
+                <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-ink-floor hover:text-rose-300" />}>
+                  <Trash2 className="size-3" />清空
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-56 p-2">
+                  <p className="text-[11px] leading-4 text-ink-muted">清空本场 {scene.shots.length} 个镜头？删除后 8 秒内可在提示条撤销。</p>
+                  <div className="mt-1.5 flex justify-end gap-1.5">
+                    <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px] text-ink-muted" onClick={() => setClearOpen(null)}>取消</Button>
+                    <Button type="button" size="sm" className="h-6 px-2 text-[11px]" onClick={() => { onClearSceneShots(scene.id); setClearOpen(null); }}>清空本场</Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </div>
             {scene.stale ? (
               <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[11px] text-amber-200">
@@ -136,9 +204,12 @@ export function ShotsTab({
                     onPatch={(patch) => onPatchShot(scene.id, shot.id, patch)}
                     onGenerateFirstFrame={() => onGenerateFirstFrame(scene, shot)}
                     onGenerateVideo={() => onGenerateVideo(scene, shot)}
+                    onGenerateVoice={onGenerateVoice ? () => onGenerateVoice(scene, shot) : undefined}
                     onReroll={() => onReroll(scene, shot)}
                     onLocalEdit={(instruction) => onLocalEdit(scene, shot, instruction)}
                     onSelectCandidate={(nodeId) => onSelectCandidate(shot.id, nodeId)}
+                    previewPrompt={previewPrompt ? previewPrompt(scene, shot) : undefined}
+                    currentAssetIds={currentAssetIds ? currentAssetIds(scene, shot) : undefined}
                   />
                 );
               })}

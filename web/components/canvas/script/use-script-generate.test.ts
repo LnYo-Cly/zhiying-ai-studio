@@ -25,3 +25,32 @@ test("buildShotSpawnInput：styleTitle 注入首帧 prompt，风格资产不进 
   assert.ok(input.prompt.endsWith("，风格参考：赛博霓虹"));
   assert.deepEqual(input.sourceAssetIds, ["asset_char_1"]);
 });
+
+test("buildShotSpawnInput：promptOverride 覆盖 image 与 video 的自动组装（G5）", () => {
+  const overridden = { ...shot, promptOverride: "自定义画面提示词" };
+  assert.equal(buildShotSpawnInput(overridden, scene, { kind: "image", assetIdOfNode }).prompt, "自定义画面提示词");
+  assert.equal(buildShotSpawnInput(overridden, scene, { kind: "video", assetIdOfNode }).prompt, "自定义画面提示词");
+  // 无 override 时 video 走 shotToVideoPrompt（含运镜）
+  assert.ok(buildShotSpawnInput(shot, scene, { kind: "video", assetIdOfNode }).prompt.includes("运镜"));
+});
+
+test("buildShotSpawnInput：sceneRef（G7）场景参考资产与 prompt 注明，角色之后构图之前由 spawn 合并", () => {
+  const withLoc: SceneSection = { ...scene, locationRef: "node_loc_1", locationRefAsReference: true };
+  const assetMap: Record<string, string> = { node_char_1: "asset_char_1", node_loc_1: "asset_loc_1" };
+  const input = buildShotSpawnInput({ ...shot, compositionRefNodeId: "node_comp_1" }, withLoc, {
+    kind: "image", assetIdOfNode: (id) => assetMap[id],
+  });
+  assert.equal(input.sceneRefAssetId, "asset_loc_1");
+  assert.deepEqual(input.sourceAssetIds, ["asset_char_1"]); // 角色仍是 sourceAssetIds，场景/构图独立透传
+  assert.ok(input.prompt.includes("场景背景参考所给参考图，保持同一地点的连续性"));
+  // 关闭开关或地点无 assetId 时不并入
+  assert.equal(buildShotSpawnInput(shot, { ...withLoc, locationRefAsReference: false }, { kind: "image", assetIdOfNode }).sceneRefAssetId, undefined);
+  assert.equal(buildShotSpawnInput(shot, scene, { kind: "image", assetIdOfNode }).sceneRefAssetId, undefined);
+});
+
+test("buildShotSpawnInput：audio 形态——prompt=台词、无源资产（G2）", () => {
+  const input = buildShotSpawnInput({ ...shot, dialogue: "这座城市从不入睡" }, scene, { kind: "audio", assetIdOfNode });
+  assert.equal(input.kind, "audio");
+  assert.equal(input.prompt, "这座城市从不入睡");
+  assert.deepEqual(input.sourceAssetIds, []);
+});

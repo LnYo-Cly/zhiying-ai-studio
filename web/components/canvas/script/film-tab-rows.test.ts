@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { buildFilmRows } from "./film-tab-rows";
+import { buildFilmRows, filmAspectRatio } from "./film-tab-rows";
 import type { ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 
 const shot = (n: number, patch: Partial<StoryboardShot> = {}): StoryboardShot => ({
@@ -33,4 +33,32 @@ test("buildFilmRows：全局镜号排序 + result 视频回查 + ready/转场/�
   assert.equal(rows[0].transition, "cut");
   assert.equal(rows[0].durationSeconds, 4);
   assert.equal(rows[0].measured, false);
+});
+
+test("buildFilmRows：配音回查优先 shot.audioNodeId 指定节点，台词透传", () => {
+  const media = (shotId: string) => shotId === "sh_1"
+    ? [
+      { nodeId: "node_a_old", url: "https://storage/old.mp3", kind: "audio", status: "success" },
+      { nodeId: "node_a_picked", url: "https://storage/picked.mp3", kind: "audio", status: "success" },
+      { nodeId: "node_a_gen", url: undefined, kind: "audio", status: "generating" },
+    ]
+    : shotId === "sh_3" ? [{ nodeId: "node_a3", url: "https://storage/a3.mp3", kind: "audio", status: "success" }] : [];
+  const assetIdOfNode = (nodeId: string) => (nodeId === "node_a_picked" || nodeId === "node_a3" ? `asset_${nodeId}` : undefined);
+  const rows = buildFilmRows(
+    { ...content, scenes: [{ ...content.scenes[0], shots: [shot(1, { dialogue: "天台台词", audioNodeId: "node_a_picked" })] }, ...content.scenes.slice(1)] },
+    media,
+    assetIdOfNode,
+  );
+  // audioNodeId 指定优先于候选顺序；未指定（sh_3）取第一个有 url 的候选；未就绪候选跳过
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].audioAssetId, "asset_node_a_picked");
+  assert.equal(rows[0].dialogue, "天台台词");
+  assert.equal(rows[1].audioAssetId, "asset_node_a3");
+});
+
+test("filmAspectRatio：读 content.aspectRatio，缺省 16:9", () => {
+  assert.equal(filmAspectRatio(undefined), "16:9");
+  assert.equal(filmAspectRatio({}), "16:9");
+  assert.equal(filmAspectRatio({ aspectRatio: "9:16" }), "9:16");
+  assert.equal(filmAspectRatio({ aspectRatio: "3:4" }), "3:4");
 });

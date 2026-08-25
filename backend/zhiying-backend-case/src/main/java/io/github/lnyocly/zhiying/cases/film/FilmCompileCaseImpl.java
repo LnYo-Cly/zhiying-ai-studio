@@ -39,6 +39,7 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
 
     private static final Logger log = LoggerFactory.getLogger(FilmCompileCaseImpl.class);
     private static final Set<String> TRANSITIONS = Set.of("cut", "dissolve");
+    private static final Set<String> ASPECT_RATIOS = Set.of("16:9", "9:16", "1:1", "4:3", "3:4");
 
     private final FilmCompileTaskRepository tasks;
     private final VideoCompilePort compiler;
@@ -78,8 +79,17 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
             entries.add(new CompileEntry(
                     resolveVideoUri(request.projectId(), shot.assetId(), userId),
                     normalizeTransition(shot.transition()),
-                    shot.durationSeconds()));
+                    shot.durationSeconds(),
+                    shot.audioAssetId() == null || shot.audioAssetId().isBlank()
+                            ? null
+                            : resolveAudioUri(request.projectId(), shot.audioAssetId(), userId)));
         }
+        String bgmUri = request.bgmAssetId() == null || request.bgmAssetId().isBlank()
+                ? null
+                : resolveAudioUri(request.projectId(), request.bgmAssetId(), userId);
+        String aspectRatio = request.aspectRatio() == null || request.aspectRatio().isBlank()
+                ? "16:9"
+                : request.aspectRatio();
 
         Instant now = Instant.now();
         FilmCompileTask task = tasks.save(new FilmCompileTask(
@@ -93,7 +103,7 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
                 null,
                 now,
                 now));
-        executor.execute(() -> run(task, entries));
+        executor.execute(() -> run(task, entries, aspectRatio, bgmUri));
         return toResponse(task);
     }
 
@@ -107,7 +117,7 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         return toResponse(task);
     }
 
-    private void run(FilmCompileTask task, List<CompileEntry> entries) {
+    private void run(FilmCompileTask task, List<CompileEntry> entries, String aspectRatio, String bgmUri) {
         save(task, FilmCompileStatus.RUNNING, null, null, null, null);
         if (!compiler.ffmpegAvailable()) {
             save(task, FilmCompileStatus.FAILED, "ffmpeg_unavailable",
@@ -122,12 +132,23 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
                 CompileEntry entry = entries.get(i);
                 Path segment = workDir.resolve("shot-" + i + ".mp4");
                 Files.write(segment, storage.read(entry.storageUri()).content());
+                Path audio = null;
+                if (entry.audioStorageUri() != null) {
+                    audio = workDir.resolve("shot-" + i + "-audio");
+                    Files.write(audio, storage.read(entry.audioStorageUri()).content());
+                }
                 clips.add(new VideoCompilePort.CompileClip(
                         segment,
                         entry.transition(),
-                        entry.durationSeconds() == null ? 0 : entry.durationSeconds()));
+                        entry.durationSeconds() == null ? 0 : entry.durationSeconds(),
+                        audio));
             }
-            Path output = compiler.compile(clips, workDir);
+            Path bgm = null;
+            if (bgmUri != null) {
+                bgm = workDir.resolve("bgm");
+                Files.write(bgm, storage.read(bgmUri).content());
+            }
+            Path output = compiler.compile(clips, workDir, new VideoCompilePort.CompileOptions(aspectRatio, bgm));
             StorageService.StoredFile stored = storage.store(
                     task.projectId(),
                     task.taskId(),
@@ -163,6 +184,11 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
                         "durationSeconds 必须为正数");
             }
         }
+        if (request.aspectRatio() != null && !request.aspectRatio().isBlank()
+                && !ASPECT_RATIOS.contains(request.aspectRatio())) {
+            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_compile_invalid",
+                    "aspectRatio 只支持 16:9/9:16/1:1/4:3/3:4");
+        }
     }
 
     private String resolveVideoUri(String projectId, String assetId, String userId) {
@@ -178,6 +204,24 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
             throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_found",
                     "镜头素材没有视频文件: " + assetId);
+        }
+        return asset.getStorageUri();
+    }
+
+    /** 配音/BGM 资产解析：必须为 audio 类型（不存在/无文件复用 not_found 语义）。 */
+    private String resolveAudioUri(String projectId, String assetId, String userId) {
+        AssetEntity asset = assets.findOwned(projectId, assetId, userId);
+        if (asset == null) {
+            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_found",
+                    "音频素材不存在或不属于该项目: " + assetId);
+        }
+        if (!"audio".equals(asset.getType())) {
+            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_audio",
+                    "音频素材不是音频: " + assetId);
+        }
+        if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
+            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "film_asset_not_found",
+                    "音频素材没有文件: " + assetId);
         }
         return asset.getStorageUri();
     }
@@ -230,8 +274,8 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
                 task.updatedAt());
     }
 
-    /** Resolved per-shot input: storage URI + normalized transition + optional trim duration. */
-    private record CompileEntry(String storageUri, String transition, Double durationSeconds) {
+    /** Resolved per-shot input: storage URI + normalized transition + optional trim duration/audio URI. */
+    private record CompileEntry(String storageUri, String transition, Double durationSeconds, String audioStorageUri) {
     }
 
     @PreDestroy

@@ -1,16 +1,21 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 /** 剧本粘贴 + AI 拆镜入口（空态块状 / 底部内联两形态；从 screenplay-tab 拆出控规模）。 */
-export function PasteBreakdown({ busy, onPaste, onBreakdown, inline }: {
+export function PasteBreakdown({ busy, onPaste, onBreakdown, inline, preset, onPresetApplied }: {
   busy: boolean;
   onPaste: (text: string) => void;
   onBreakdown: () => void;
   inline?: boolean;
+  /** G12 示例剧本：填入粘贴框（不自动拆镜，用户自己点 AI 拆镜）。 */
+  preset?: string;
+  /** preset 应用后回调（父层清空，便于重复点击再次填充）。 */
+  onPresetApplied?: () => void;
 }) {
   const [text, setText] = useState("");
+  useEffect(() => { if (preset) { setText(preset); onPresetApplied?.(); } }, [preset, onPresetApplied]);
   return (
     <div className={inline ? "flex min-w-0 flex-1 items-center gap-2" : "flex w-full flex-col gap-2"}>
       <textarea

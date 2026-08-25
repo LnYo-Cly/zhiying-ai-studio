@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -34,21 +35,80 @@ class FFmpegVideoCompileAdapterTest {
 
         Path workDir = Files.createTempDirectory("film-adapter-");
         List<VideoCompilePort.CompileClip> clips = List.of(
-                new VideoCompilePort.CompileClip(workDir.resolve("in0.mp4"), "cut", 3),
-                new VideoCompilePort.CompileClip(workDir.resolve("in1.mp4"), "cut", 4));
+                new VideoCompilePort.CompileClip(workDir.resolve("in0.mp4"), "cut", 3, null),
+                new VideoCompilePort.CompileClip(workDir.resolve("in1.mp4"), "cut", 4, null));
         writeDummy(workDir, "in0.mp4", "in1.mp4");
 
-        Path output = adapter.compile(clips, workDir);
+        Path output = adapter.compile(clips, workDir, VideoCompilePort.CompileOptions.defaults());
         assertEquals(workDir.resolve("compile_out.mp4"), output);
         assertTrue(Files.exists(output));
     }
 
     @Test
+    void portraitRatioAndDubbingShapeNormalizeCommand() {
+        Path input = Path.of("in0.mp4");
+        Path dub = Path.of("dub0.mp3");
+        FFmpegVideoCompileAdapter adapter = new FFmpegVideoCompileAdapter("ffmpeg");
+
+        // 竖屏 + 有原声 + 配音：双输入 amix（配音全量、原声 0.35）
+        List<String> mixed = adapter.normalizeCommand(
+                new FFmpegVideoCompileAdapter.ClipMeta(input, "cut", true, 5, dub),
+                Path.of("seg0.mp4"), 1080, 1920);
+        String mixedLine = String.join(" ", mixed);
+        assertTrue(mixed.containsAll(List.of("-i", input.toString(), "-i", dub.toString())));
+        assertTrue(mixedLine.contains("scale=1080:1920:force_original_aspect_ratio=decrease"));
+        assertTrue(mixedLine.contains("pad=1080:1920:(ow-iw)/2:(oh-ih)/2"));
+        assertTrue(mixedLine.contains("[a0][a1]amix=inputs=2:duration=first:weights='0.35 1':normalize=0[mix]"));
+        assertTrue(mixed.containsAll(List.of("-map", "0:v:0", "[mix]")));
+        assertTrue(mixed.contains("-vf"));
+
+        // 无原声 + 配音：配音 apad 对齐视频长，无 amix
+        List<String> dubOnly = adapter.normalizeCommand(
+                new FFmpegVideoCompileAdapter.ClipMeta(input, "cut", false, 5, dub),
+                Path.of("seg0.mp4"), 1080, 1920);
+        assertTrue(String.join(" ", dubOnly).contains("[1:a]aformat=sample_rates=48000:channel_layouts=stereo,apad[mix]"));
+        assertTrue(dubOnly.contains("-shortest"));
+
+        // 无配音无原声：anullsrc 补静音轨（回归）
+        List<String> silent = adapter.normalizeCommand(
+                new FFmpegVideoCompileAdapter.ClipMeta(input, "cut", false, 5, null),
+                Path.of("seg0.mp4"), 1920, 1080);
+        assertTrue(silent.containsAll(List.of("-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=48000")));
+        assertTrue(silent.containsAll(List.of("-map", "1:a:0", "-shortest")));
+        assertTrue(String.join(" ", silent).contains("scale=1920:1080:force_original_aspect_ratio=decrease"));
+    }
+
+    @Test
+    void aspectRatioMapsToTargetSize() {
+        assertArrayEquals(new int[]{1920, 1080}, FFmpegVideoCompileAdapter.sizeFor(null));
+        assertArrayEquals(new int[]{1920, 1080}, FFmpegVideoCompileAdapter.sizeFor("16:9"));
+        assertArrayEquals(new int[]{1080, 1920}, FFmpegVideoCompileAdapter.sizeFor("9:16"));
+        assertArrayEquals(new int[]{1080, 1080}, FFmpegVideoCompileAdapter.sizeFor("1:1"));
+        assertArrayEquals(new int[]{1440, 1080}, FFmpegVideoCompileAdapter.sizeFor("4:3"));
+        assertArrayEquals(new int[]{1080, 1440}, FFmpegVideoCompileAdapter.sizeFor("3:4"));
+        // 未知值回落横屏
+        assertArrayEquals(new int[]{1920, 1080}, FFmpegVideoCompileAdapter.sizeFor("21:9"));
+    }
+
+    @Test
+    void bgmCommandLoopsBgmAndMixesWholeFilm() {
+        Path bgm = Path.of("bgm");
+        List<String> command = new FFmpegVideoCompileAdapter("ffmpeg").bgmCommand(bgm);
+        assertTrue(command.containsAll(List.of("-i", "joined.mp4")));
+        assertTrue(command.containsAll(List.of("-stream_loop", "-1", "-i", bgm.toString())));
+        assertTrue(String.join(" ", command).contains("[m][b]amix=inputs=2:duration=first:weights='1 0.45':normalize=0[mix]"));
+        assertTrue(command.containsAll(List.of("-map", "0:v:0", "[mix]")));
+        assertTrue(command.contains("-c:v"));
+        assertEquals("copy", command.get(command.indexOf("-c:v") + 1));
+        assertEquals("compile_out.mp4", command.get(command.size() - 1));
+    }
+
+    @Test
     void dissolveFilterChainCarriesCorrectOffsets() {
         List<FFmpegVideoCompileAdapter.ClipMeta> metas = List.of(
-                new FFmpegVideoCompileAdapter.ClipMeta(null, "cut", true, 5),
-                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 5),
-                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 5));
+                new FFmpegVideoCompileAdapter.ClipMeta(null, "cut", true, 5, null),
+                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 5, null),
+                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 5, null));
         String filter = FFmpegVideoCompileAdapter.xfadeFilter(metas);
         assertTrue(filter.contains("[0:v][1:v]xfade=transition=fade:duration=0.5:offset=4.5[v1]"));
         assertTrue(filter.contains("[v1][2:v]xfade=transition=fade:duration=0.5:offset=9[v2]"));
@@ -59,9 +119,9 @@ class FFmpegVideoCompileAdapterTest {
     @Test
     void mixedCutThenDissolveAccumulatesDuration() {
         List<FFmpegVideoCompileAdapter.ClipMeta> metas = List.of(
-                new FFmpegVideoCompileAdapter.ClipMeta(null, null, false, 5),
-                new FFmpegVideoCompileAdapter.ClipMeta(null, "cut", true, 4),
-                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 6));
+                new FFmpegVideoCompileAdapter.ClipMeta(null, null, false, 5, null),
+                new FFmpegVideoCompileAdapter.ClipMeta(null, "cut", true, 4, null),
+                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 6, null));
         String filter = FFmpegVideoCompileAdapter.xfadeFilter(metas);
         assertTrue(filter.contains("[0:v][1:v]concat=n=2:v=1:a=0[v1]"));
         // cut 段不吸收交叉时长：5 + 4 - 0.5 = 8.5
@@ -71,9 +131,9 @@ class FFmpegVideoCompileAdapterTest {
     @Test
     void xfadeCommandMapsFinalLabelsAndOutput() {
         List<FFmpegVideoCompileAdapter.ClipMeta> metas = List.of(
-                new FFmpegVideoCompileAdapter.ClipMeta(null, "cut", true, 5),
-                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 5));
-        List<String> command = new FFmpegVideoCompileAdapter("ffmpeg").xfadeCommand(metas);
+                new FFmpegVideoCompileAdapter.ClipMeta(null, "cut", true, 5, null),
+                new FFmpegVideoCompileAdapter.ClipMeta(null, "dissolve", true, 5, null));
+        List<String> command = new FFmpegVideoCompileAdapter("ffmpeg").xfadeCommand(metas, "compile_out.mp4");
         assertEquals("ffmpeg", command.get(0));
         assertTrue(command.containsAll(List.of("-i", "seg0.mp4")));
         assertTrue(command.containsAll(List.of("-filter_complex", "-map", "[v1]", "[a1]")));
@@ -82,9 +142,9 @@ class FFmpegVideoCompileAdapterTest {
 
     @Test
     void concatCommandStreamCopies() {
-        List<String> command = new FFmpegVideoCompileAdapter("ffmpeg").concatCommand();
+        List<String> command = new FFmpegVideoCompileAdapter("ffmpeg").concatCommand("joined.mp4");
         assertTrue(command.containsAll(List.of("-f", "concat", "-safe", "0", "-c", "copy")));
-        assertEquals("compile_out.mp4", command.get(command.size() - 1));
+        assertEquals("joined.mp4", command.get(command.size() - 1));
     }
 
     @Test

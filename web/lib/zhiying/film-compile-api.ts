@@ -4,11 +4,16 @@ import { api } from "@/lib/auth/auth-client";
 
 export type FilmCompileTransition = "cut" | "dissolve";
 
+/** 成片画幅（后端规格化映射：16:9→1920x1080、9:16→1080x1920、1:1→1080x1080、4:3→1440x1080、3:4→1080x1440）。 */
+export type FilmAspectRatio = "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
+
 export type FilmCompileShot = {
   assetId: string;
   transition: FilmCompileTransition;
   /** 实测秒数才送（估算不送，后端 ffmpeg 探测兜底） */
   durationSeconds?: number;
+  /** 该镜配音资产 id（可空：无配音则用视频原声/静音） */
+  audioAssetId?: string;
 };
 
 export type FilmCompileStatus = {
@@ -24,8 +29,16 @@ export type FilmCompileStatus = {
   updatedAt: string;
 };
 
-export function submitFilmCompile(projectId: string, shots: FilmCompileShot[]) {
-  return api<FilmCompileStatus>("/api/v1/film/compile", { method: "POST", body: { projectId, shots } });
+/** 成片级选项：画幅（缺省 16:9）与全片 BGM 资产（可空）。 */
+export function submitFilmCompile(
+  projectId: string,
+  shots: FilmCompileShot[],
+  options: { aspectRatio?: FilmAspectRatio; bgmAssetId?: string } = {},
+) {
+  return api<FilmCompileStatus>("/api/v1/film/compile", {
+    method: "POST",
+    body: { projectId, shots, aspectRatio: options.aspectRatio, bgmAssetId: options.bgmAssetId },
+  });
 }
 
 export function getFilmCompileStatus(taskId: string) {

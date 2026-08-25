@@ -11,11 +11,13 @@ import { addWorkflowNode, connectWorkflowNodes, type WorkflowDocument, type Work
  * 单独成文件：canvas-node-media-actions.ts 已贴 300 行规模门禁。
  */
 type ScriptSpawnDetail = {
-  kind: "image" | "video";
+  kind: "image" | "video" | "audio";
   prompt?: string;
   sourceAssetIds?: string[];
+  /** 场景参考资产（角色之后、构图之前并入 sourceAssetIds）。 */
+  sceneRefAssetId?: string;
   /** 构图参考资产（并入 sourceAssetIds 之后，独立字段供后端 DTO 识别）。 */
-  compositionRefAssetId?: string;
+  compositionRefAssetIds?: string[];
   firstFrameAssetId?: string;
   generationType?: string;
   clientRequestId: string;
@@ -65,15 +67,20 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
     if (!detail.scriptNodeId || !detail.shotId) { done(null); return; }
     const scriptNode = args.workflow.nodes.find((node) => node.id === detail.scriptNodeId);
     if (!scriptNode) { done(null); return; }
+    // 画幅全链路继承：script content.aspectRatio（G1），缺省 16:9
+    const scriptContent = scriptNode.content?.kind === "script" && "scenes" in scriptNode.content ? scriptNode.content : undefined;
+    const ratio = scriptContent?.aspectRatio ?? "16:9";
     // spawn 位置：script 节点下方两列交错垂直序列，index = 已有 result 边数。
     const index = args.workflow.edges.filter((edge) => edge.source.nodeId === detail.scriptNodeId && edge.kind === "result").length;
     const inserted = addWorkflowNode(args.workflow, detail.kind, {
       x: scriptNode.box.x + (index % 2 === 0 ? -180 : 180),
       y: scriptNode.box.y + scriptNode.box.height + 80 + index * 320,
     }, {
-      title: `镜头 ${detail.shotId.slice(-4)}`,
+      title: `镜头 ${detail.shotId.slice(-4)}${detail.kind === "audio" ? " 配音" : ""}`,
       status: "generating",
-      content: detail.kind === "image" ? { kind: "image", prompt: detail.prompt } : { kind: "video", prompt: detail.prompt },
+      content: detail.kind === "image" ? { kind: "image", prompt: detail.prompt }
+        : detail.kind === "audio" ? { kind: "audio", text: detail.prompt }
+          : { kind: "video", prompt: detail.prompt },
     });
     if (!inserted.nodeId) { done(null); return; }
     const wired = connectWorkflowNodes(inserted.workflow, detail.scriptNodeId as WorkflowNodeId, inserted.nodeId, "result");
@@ -88,8 +95,12 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         const models = await listComposerModels(detail.kind);
         modelId = models.find((model) => model.enabled)?.id;
       } catch { /* 沿用后端默认路由 */ }
-      // 构图参考资产跟在角色 refs 之后并入 sourceAssetIds
-      const sourceAssetIds = [...(detail.sourceAssetIds ?? []), ...(detail.kind === "image" && detail.compositionRefAssetId ? [detail.compositionRefAssetId] : [])];
+      // 源资产合并顺序：角色 refs → 场景参考 → 构图参考（audio 不带资产）
+      const sourceAssetIds = detail.kind === "image"
+        ? [...(detail.sourceAssetIds ?? []),
+          ...(detail.sceneRefAssetId ? [detail.sceneRefAssetId] : []),
+          ...(detail.compositionRefAssetIds ?? [])]
+        : [];
       const draft: ComposerDraft = {
         schemaVersion: "1",
         projectId: args.workflow.projectId || "local-canvas",
@@ -105,8 +116,10 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         parameters: {
           generationType: detail.kind === "video" ? detail.generationType : undefined,
           image: detail.kind === "image"
-            ? { ratio: "16:9", resolution: "1k", count: 1, sourceAssetIds: sourceAssetIds.length ? sourceAssetIds : undefined }
+            ? { ratio, resolution: "1k", count: 1, sourceAssetIds: sourceAssetIds.length ? sourceAssetIds : undefined }
             : undefined,
+          video: detail.kind === "video" ? { ratio } : undefined,
+          audio: detail.kind === "audio" ? {} : undefined,
           autoValidateAssets: true,
           autoLinkReferences: true,
         },
@@ -115,10 +128,12 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
       const quote = await quoteComposer(draft);
       const result = await submitComposer(quote.quoteId, draft);
       args.applyComposerSubmission(inserted.nodeId, result, draft.prompt ?? "");
-      // 首帧成功回写：script.content 里该 shot 的 firstFrameNodeId 指向 spawn 节点
-      // （卡片进度/候选选中态据此点亮）。轮询终态由 workspace poller 接管，
-      // 这里写的是「生成中节点」id，完成后媒体渲染即替换。
-      if (detail.kind === "image") {
+      // 成功回写（G2/G6）：image → firstFrameNodeId + lastGenAssetIds（本次提交的源资产快照，
+      // 卡片「引用已变」标记据此对比）；audio → audioNodeId。轮询终态由 workspace poller 接管。
+      const writeBack = detail.kind === "image"
+        ? { firstFrameNodeId: inserted.nodeId, lastGenAssetIds: sourceAssetIds }
+        : detail.kind === "audio" ? { audioNodeId: inserted.nodeId } : null;
+      if (writeBack) {
         args.setWorkflow((current) => ({
           ...current,
           nodes: current.nodes.map((node) => {
@@ -129,7 +144,7 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
                 ...node.content,
                 scenes: node.content.scenes.map((scene) => ({
                   ...scene,
-                  shots: scene.shots.map((shot) => shot.id === detail.shotId ? { ...shot, firstFrameNodeId: inserted.nodeId } : shot),
+                  shots: scene.shots.map((shot) => shot.id === detail.shotId ? { ...shot, ...writeBack } : shot),
                 })),
               },
             };

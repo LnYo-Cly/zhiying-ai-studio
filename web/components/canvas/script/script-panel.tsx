@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Clapperboard, FileText, Film, Maximize2, Minimize2 } from "lucide-react";
+import { Check, Clapperboard, FileText, Film, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/auth/auth-client";
 import {
   mergeBreakdown, newShotId, readScriptContent, renumberShots, scriptProgress,
@@ -15,8 +16,11 @@ import { FilmTab, type FilmShotRow } from "./film-tab";
 import { buildFilmRows } from "./film-tab-rows";
 import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
-import { quoteShot, useScriptGenerate } from "./use-script-generate";
+import { ScriptAssetReadiness } from "./script-asset-readiness";
+import { emitWithUndo } from "./script-undo";
+import { buildShotSpawnInput, quoteShot, useScriptGenerate } from "./use-script-generate";
 import { shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
+import { buildStyleContext } from "@/lib/zhiying/script-compose-prompts";
 import { toast } from "@/components/ui/toast";
 
 /**
@@ -26,19 +30,26 @@ import { toast } from "@/components/ui/toast";
  * 生成产物 spawn 画布媒体节点 + result 边回挂（onSpawnMedia 回调）。
  */
 
+/** 画幅选项（G1：content.aspectRatio，生成链路全继承）。 */
+const ASPECT_RATIOS: ScriptNodeContentV2["aspectRatio"][] = ["16:9", "9:16", "1:1", "4:3", "3:4"];
+
 type PanelProps = {
   node: WorkflowNode;
   projectId?: string;
   /** 分镜批量队列（workspace 层挂载，关抽屉继续）。 */
   shotQueue?: ShotQueueControls;
+  /** 世界书风格句（G8：style+tone，注入 prompt 风格段与拆镜上下文）。 */
+  worldbookStyle?: string;
   onContentChange: (content: unknown) => void;
   /** 生成提交：spawn 画布节点 + 边 + 轮询接管（drawer 层接线）。 */
   onSpawnMedia: (input: {
-    kind: "image" | "video";
+    kind: "image" | "video" | "audio";
     prompt: string;
     sourceAssetIds?: string[];
+    /** 场景参考资产（角色之后、构图之前并入 sourceAssetIds）。 */
+    sceneRefAssetId?: string;
     /** 构图参考资产（并入 sourceAssetIds 之后，独立透传给后端 DTO）。 */
-    compositionRefAssetId?: string;
+    compositionRefAssetIds?: string[];
     firstFrameAssetId?: string;
     generationType?: string;
     clientRequestId: string;
@@ -55,9 +66,11 @@ type PanelProps = {
   referenceOptions: ReferenceOption[];
   /** 画布节点 → 首个 assetId（生成源图）。 */
   assetIdOfNode: (nodeId: string) => string | undefined;
+  /** 画布 audio 节点（成片 Tab BGM 候选；assetId 缺失不可选）。 */
+  audioNodes?: { nodeId: string; label: string; assetId?: string }[];
 };
 
-export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode }: PanelProps) {
+export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes }: PanelProps) {
   const content = useMemo(() => readScriptContent(node), [node]);
   const [tab, setTab] = useState<"screenplay" | "shots" | "film">("screenplay");
   // 展开工作台形态更适合剧本/分镜编辑（用户偏好）：默认展开，手动切换后记忆。
@@ -79,19 +92,22 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
     onContentChange(next);
   }, [onContentChange]);
 
+  // 风格句（G8）：风格引用节点标题 + 世界书 style/tone，同一「风格参考：…」段注入（G17 compose 链路共用）
   const styleTitle = content.styleRefNodeId ? referenceOptions.find((o) => o.id === content.styleRefNodeId)?.label : undefined;
-  const { pending, generateFirstFrame, generateVideo, reroll, localEdit } = useScriptGenerate({
-    styleTitle,
+  const styleLabel = buildStyleContext(content, worldbookStyle, styleTitle) || undefined;
+  /** 单镜生成组装与批量/预览共用（prompt override 优先、场景/构图参考并入）。 */
+  const spawnInputOf = useCallback((scene: SceneSection | undefined, shot: StoryboardShot, kind: "image" | "video" | "audio") =>
+    buildShotSpawnInput(shot, scene, { kind, assetIdOfNode, styleTitle: styleLabel }), [assetIdOfNode, styleLabel]);
+  const { pending, generateFirstFrame, generateVideo, reroll, localEdit, generateVoice } = useScriptGenerate({
+    styleTitle: styleLabel,
     onSubmit: async (draft) => {
-      const shot = draft as unknown as { prompt: string; sourceAssetIds?: string[]; compositionRefAssetId?: string; imageFirstFrameAssetId?: string; generationType?: string; clientRequestId: string; modelId?: string };
-      // useScriptGenerate 传 nodeKind 在 onSubmit 闭包外——通过 shotId 从 scene 找
-      const found = findShot(content, pendingShotRef.current ?? "");
-      void found;
+      const shot = draft as unknown as { prompt: string; sourceAssetIds?: string[]; sceneRefAssetId?: string; compositionRefAssetIds?: string[]; imageFirstFrameAssetId?: string; generationType?: string; clientRequestId: string; modelId?: string };
       const spawned = await onSpawnMedia({
         kind: spawnKindRef.current ?? "image",
         prompt: shot.prompt,
         sourceAssetIds: shot.sourceAssetIds,
-        compositionRefAssetId: shot.compositionRefAssetId,
+        sceneRefAssetId: shot.sceneRefAssetId,
+        compositionRefAssetIds: shot.compositionRefAssetIds,
         firstFrameAssetId: shot.imageFirstFrameAssetId,
         generationType: shot.generationType,
         clientRequestId: shot.clientRequestId,
@@ -104,7 +120,7 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
   // pending shot/scene 引用（onSubmit 闭包需要）
   const pendingShotRef = useRef<string | null>(null);
   const pendingSceneRef = useRef<string | null>(null);
-  const spawnKindRef = useRef<"image" | "video">("image");
+  const spawnKindRef = useRef<"image" | "video" | "audio">("image");
 
   const patchShot = useCallback((sceneId: string, shotId: string, patch: Partial<StoryboardShot>) => {
     emit({
@@ -125,16 +141,17 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
         .filter((n) => content.scenes.some((s) => s.characterRefs.includes(n.id)))
         .map((n) => `${n.title}（${n.kind === "character" ? "角色" : "参考图"}）`)
         .join("、");
-      // 拆镜注入增强：风格节点（标题+prompt 摘要 60 字）+ 场 locationRef 节点标题
+      // 拆镜注入增强：风格节点（标题+prompt 摘要 60 字）+ 世界书风格句 + 场 locationRef 节点标题
       const styleNode = content.styleRefNodeId ? referenceOptions.find((o) => o.id === content.styleRefNodeId) : undefined;
       const styleCtx = styleNode ? `风格参考（${styleNode.label}${styleNode.prompt ? `：${styleNode.prompt.slice(0, 60)}` : ""}）` : "";
+      const worldbookCtx = worldbookStyle ? `风格：${worldbookStyle}` : "";
       const locationCtx = content.scenes
         .map((s) => (s.locationRef ? referenceOptions.find((o) => o.id === s.locationRef)?.label : undefined))
         .filter(Boolean)
         .map((label) => `场景地点：${label}`);
       const result = await api<{ scenes: SceneSection[] }>("/api/v1/script/generate", {
         method: "POST",
-        body: { context: source, contextAssets: [ctxNodes, styleCtx, ...locationCtx].filter(Boolean).join("；"), structured: true },
+        body: { context: source, contextAssets: [ctxNodes, styleCtx, worldbookCtx, ...locationCtx].filter(Boolean).join("；"), structured: true },
       });
       if (!result.scenes?.length) throw new Error("拆镜返回为空");
       setReview(result.scenes);
@@ -143,7 +160,7 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
     } finally {
       setBreakdownBusy(false);
     }
-  }, [breakdownBusy, characterNodes, content.scenes]);
+  }, [breakdownBusy, characterNodes, content.scenes, referenceOptions, worldbookStyle]);
 
   const confirmReview = useCallback(() => {
     if (!review) return;
@@ -156,7 +173,8 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
    *  其他报价失败（无法报价）放行，后端结算兜底——与批量弹层同一语义。 */
   const preflight = useCallback(async (shot: StoryboardShot, scene: SceneSection, kind: "image" | "video"): Promise<boolean> => {
     if (!projectId) return true;
-    const prompt = kind === "image" ? shotToImagePrompt(shot, scene) : shotToVideoPrompt(shot, scene);
+    // quote 预检与实际发送同一优先级：自定义提示词 > 自动组装
+    const prompt = shot.promptOverride ?? (kind === "image" ? shotToImagePrompt(shot, scene) : shotToVideoPrompt(shot, scene));
     try { await quoteShot(prompt, kind, projectId); return true; }
     catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -177,9 +195,6 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
     .map((n) => n.content?.kind === "image"
       ? { id: n.id, label: n.title, url: n.content.url, hasAsset: Boolean(n.content.assetIds?.length) }
       : { id: n.id, label: n.title, hasAsset: false }), [characterNodes]);
-  /** 构图参考 → 资产 id（生成时并入 sourceAssetIds 之后）。 */
-  const compositionAsset = useCallback((shot: StoryboardShot) =>
-    shot.compositionRefNodeId ? assetIdOfNode(shot.compositionRefNodeId) : undefined, [assetIdOfNode]);
 
   // 成片 Tab：摊平镜序行 + 转场回写 + 缺镜跳转
   const filmRows = useMemo<FilmShotRow[]>(() => buildFilmRows(content, shotMedia, assetIdOfNode), [content, shotMedia, assetIdOfNode]);
@@ -224,9 +239,24 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
 
       {error ? <p role="alert" className="px-3 pt-2 text-xs text-red-300">{error}</p> : null}
 
-      {/* 资产条：风格引用（横贯 Tabs 与内容之间） */}
+      {/* 资产条：风格引用 + 资产就绪 badge + 画幅（横贯 Tabs 与内容之间） */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-1.5" data-script-assets>
         <StyleRefSlot value={content.styleRefNodeId} options={referenceOptions} onPatch={(styleRefNodeId) => emit({ ...content, styleRefNodeId })} />
+        <div className="min-w-0 flex-1" />
+        <ScriptAssetReadiness content={content} characterNodes={characterNodes} referenceOptions={referenceOptions} />
+        <Popover>
+          <PopoverTrigger render={<button type="button" className="shrink-0 rounded-full border border-line-strong bg-surface-hover/50 px-2 py-0.5 text-[11px] font-bold text-ink-soft hover:bg-surface-hover" aria-label="画幅比例" data-aspect-ratio={content.aspectRatio ?? "16:9"} />}>
+            {content.aspectRatio ?? "16:9"}
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-28 p-1.5">
+            {ASPECT_RATIOS.map((ratio) => (
+              <button key={ratio} type="button" className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover ${(content.aspectRatio ?? "16:9") === ratio ? "font-bold text-ink" : "text-ink-soft"}`} onClick={() => emit({ ...content, aspectRatio: ratio })}>
+                {ratio}
+                {(content.aspectRatio ?? "16:9") === ratio ? <Check className="size-3" /> : null}
+              </button>
+            ))}
+          </PopoverContent>
+        </Popover>
       </div>
 
       {/* 预审浮层 */}
@@ -265,7 +295,7 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
       ) : tab === "screenplay" ? (
         <ScreenplayTab content={content} onChange={emit} onBreakdown={(src) => void runBreakdown(src)} breakdownBusy={breakdownBusy} locationOptions={referenceOptions} title={node.title} characterNames={characterNames} />
       ) : tab === "film" ? (
-        <FilmTab projectId={projectId} rows={filmRows} onPatchTransition={onPatchTransition} onJumpShot={onJumpShot} />
+        <FilmTab projectId={projectId} rows={filmRows} content={content} audioNodes={audioNodes} title={node.title} onPatchTransition={onPatchTransition} onJumpShot={onJumpShot} />
       ) : (
         <ShotsTab
           content={content}
@@ -281,9 +311,16 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
           onAddShot={(sceneId) => emit({ ...content, scenes: renumberShots(content.scenes.map((s) => s.id === sceneId ? {
             ...s, shots: [...s.shots, { id: newShotId(), number: 0, shotSize: "MS", cameraAngle: "eye", cameraMove: "static", visual: "", dialogue: "", sfx: "", durationSeconds: 5, characterRefs: [] }],
           } : s)) })}
-          onGenerateFirstFrame={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void generateFirstFrame(shot, scene, shot.characterRefs.map(assetIdOfNode).filter(Boolean) as string[], compositionAsset(shot)); })(); }}
-          onGenerateVideo={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "video"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "video"; const ffAsset = shot.firstFrameNodeId ? assetIdOfNode(shot.firstFrameNodeId) : undefined; void generateVideo(shot, scene, ffAsset); })(); }}
-          onReroll={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void reroll(shot, scene, shot.characterRefs.map(assetIdOfNode).filter(Boolean) as string[], compositionAsset(shot)); })(); }}
+          onGenerateFirstFrame={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void generateFirstFrame(shot, scene, spawnInputOf(scene, shot, "image")); })(); }}
+          onGenerateVideo={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "video"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "video"; void generateVideo(shot, scene, spawnInputOf(scene, shot, "video").firstFrameAssetId); })(); }}
+          onGenerateVoice={(scene, shot) => { pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "audio"; void generateVoice(shot); }}
+          previewPrompt={(scene, shot) => spawnInputOf(scene, shot, "image").prompt}
+          currentAssetIds={(scene, shot) => { const input = spawnInputOf(scene, shot, "image"); return [...input.sourceAssetIds, ...(input.sceneRefAssetId ? [input.sceneRefAssetId] : []), ...(input.compositionRefAssetIds ?? [])]; }}
+          onDeleteShot={(sceneId, shotId) => emitWithUndo(`已删除镜头 #${content.scenes.find((s) => s.id === sceneId)?.shots.find((sh) => sh.id === shotId)?.number ?? ""}`, content, { ...content, scenes: renumberShots(content.scenes.map((s) => s.id === sceneId ? { ...s, shots: s.shots.filter((sh) => sh.id !== shotId) } : s)) }, emit)}
+          onClearSceneShots={(sceneId) => emitWithUndo(`已清空本场镜头（${content.scenes.find((s) => s.id === sceneId)?.shots.length ?? 0} 镜）`, content, { ...content, scenes: content.scenes.map((s) => s.id === sceneId ? { ...s, shots: [], stale: undefined } : s) }, emit)}
+          composeStyleContext={styleLabel}
+          onApplyPrompts={(updates) => emit({ ...content, scenes: content.scenes.map((s) => { const ups = updates.filter((u) => u.sceneId === s.id); return ups.length ? { ...s, shots: s.shots.map((sh) => { const u = ups.find((x) => x.shotId === sh.id); return u ? { ...sh, promptOverride: u.promptOverride } : sh; }) } : s; }) })}
+          onReroll={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void reroll(shot, scene, spawnInputOf(scene, shot, "image")); })(); }}
           onSelectCandidate={(shotId, nodeId) => {
             emit({ ...content, scenes: content.scenes.map((s) => ({ ...s, shots: s.shots.map((sh) => sh.id === shotId ? { ...sh, firstFrameNodeId: nodeId } : sh) })) });
           }}
@@ -300,10 +337,3 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
   );
 }
 
-function findShot(content: ScriptNodeContentV2, shotId: string): { scene?: SceneSection; shot?: StoryboardShot } {
-  for (const scene of content.scenes) {
-    const shot = scene.shots.find((s) => s.id === shotId);
-    if (shot) return { scene, shot };
-  }
-  return {};
-}

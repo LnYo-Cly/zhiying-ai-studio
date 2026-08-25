@@ -15,7 +15,7 @@ import { dispatchScriptSpawn } from "./canvas-script-spawn";
  * 承接上镜：video 任务开始前若 match-cut 且上一镜有终态视频 → 截尾帧为首帧参考。
  */
 
-export type ShotQueueTask = { scriptNodeId: string; sceneId: string; shotId: string; kind: "image" | "video" };
+export type ShotQueueTask = { scriptNodeId: string; sceneId: string; shotId: string; kind: "image" | "video" | "audio" };
 export type ShotQueueSnapshot = { pending: string[]; running: string[]; failed: string[] };
 /** 镜头卡视角的队列态（排队位次/进行中/失败）。 */
 export type ShotQueueStatus = { phase: "queued"; position: number } | { phase: "running" } | { phase: "failed" };
@@ -39,9 +39,10 @@ export function createShotQueue(run: (task: ShotQueueTask) => Promise<void>, opt
   const pump = () => {
     for (;;) {
       const running = tasks.filter((t) => t.state === "running");
-      const imageSlots = maxImage - running.filter((t) => t.kind === "image").length;
+      // audio 便宜且同族：与 image 共享并发上限
+      const imageSlots = maxImage - running.filter((t) => t.kind === "image" || t.kind === "audio").length;
       const videoSlots = maxVideo - running.filter((t) => t.kind === "video").length;
-      const next = tasks.find((t) => t.state === "queued" && (t.kind === "image" ? imageSlots > 0 : videoSlots > 0));
+      const next = tasks.find((t) => t.state === "queued" && (t.kind === "video" ? videoSlots > 0 : imageSlots > 0));
       if (!next) break;
       next.state = "running";
       void run(next).then(
@@ -152,7 +153,7 @@ async function runQueueTask(
   if (!spawned.submissionId) return; // 已提交但无回执：交给 workspace poller
   const final = await (deps?.awaitTerminal ?? awaitSubmission)(spawned.submissionId);
   if (final.status === "failed" || final.status === "cancelled") throw new Error(final.error?.message ?? "生成失败");
-  setBanner(`镜头 #${shot.number} ${task.kind === "image" ? "首帧" : "视频"}生成完成。`);
+  setBanner(`镜头 #${shot.number} ${task.kind === "image" ? "首帧" : task.kind === "video" ? "视频" : "配音"}生成完成。`);
 }
 
 export function useShotQueue({ workflow, setBanner }: { workflow: WorkflowDocument; setBanner: (message: string) => void }): ShotQueueControls {

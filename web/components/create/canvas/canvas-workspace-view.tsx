@@ -254,6 +254,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                   node={detailNode}
                   workflow={workflow}
                   shotQueue={props.shotQueue}
+                  worldbook={worldbook}
                   onClose={() => setDetailNodeId(null)}
                   onContentChange={handleNodeContentChange}
                   onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}

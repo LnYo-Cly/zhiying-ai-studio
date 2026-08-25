@@ -14,6 +14,8 @@ public record StoryboardShotDto(
         String cameraAngle,
         String cameraMove,
         String visual,
+        String lighting,
+        String performance,
         String dialogue,
         String sfx,
         double durationSeconds,
@@ -24,5 +26,7 @@ public record StoryboardShotDto(
 ) {
     public StoryboardShotDto {
         characterRefs = characterRefs == null ? List.of() : characterRefs;
+        lighting = lighting == null ? "" : lighting;
+        performance = performance == null ? "" : performance;
     }
 }

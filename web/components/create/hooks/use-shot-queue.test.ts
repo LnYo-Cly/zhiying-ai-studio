@@ -11,8 +11,23 @@ function deferred() {
 }
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
-const task = (shotId: string, kind: "image" | "video" = "image"): ShotQueueTask =>
+const task = (shotId: string, kind: "image" | "video" | "audio" = "image"): ShotQueueTask =>
   ({ scriptNodeId: "node_script", sceneId: "sc_1", shotId, kind });
+
+test("audio 与 image 共享并发上限 2（G2）", async () => {
+  const gates: Record<string, ReturnType<typeof deferred>> = {};
+  const engine = createShotQueue((t) => { gates[t.shotId] = deferred(); return gates[t.shotId].promise; });
+  engine.enqueue([task("a1", "audio"), task("i1"), task("a2")]);
+  assert.deepEqual(engine.snapshot().running, ["a1", "i1"]);
+  assert.deepEqual(engine.snapshot().pending, ["a2"]);
+  gates.a1.resolve();
+  await tick();
+  assert.deepEqual(engine.snapshot().running, ["i1", "a2"]);
+  gates.i1.resolve();
+  gates.a2.resolve();
+  await tick();
+  assert.deepEqual(engine.snapshot(), { pending: [], running: [], failed: [] });
+});
 
 test("image 并发上限 2：第三个任务等首个完成再启动", async () => {
   const gates: Record<string, ReturnType<typeof deferred>> = {};

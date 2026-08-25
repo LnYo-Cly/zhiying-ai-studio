@@ -8,6 +8,9 @@ import { newSceneId, parseHeading } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, ScriptNodeContentV2 } from "@/lib/zhiying/workflow-types";
 import { PasteBreakdown } from "./screenplay-paste-breakdown";
 import { SceneLocationChip } from "./scene-location-chip";
+import { ScriptExpand } from "./script-expand";
+import { SAMPLE_SCREENPLAY } from "./script-sample";
+import { emitWithUndo } from "./script-undo";
 import type { ReferenceOption } from "./style-ref-slot";
 
 /**
@@ -40,7 +43,13 @@ export function ScreenplayTab({
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
+  const [sample, setSample] = useState("");
   const importInputRef = useRef<HTMLInputElement>(null);
+
+  const flashNotice = useCallback((message: string) => {
+    setNotice(message);
+    window.setTimeout(() => setNotice(null), 4000);
+  }, []);
 
   const scenes = content.scenes;
 
@@ -64,9 +73,11 @@ export function ScreenplayTab({
     setActiveScene(scene.id);
   }, [content, onChange]);
 
+  /** G14 删除场次带撤销：toast 8s 内可恢复整场（含镜头）。 */
   const removeScene = useCallback((id: string) => {
-    onChange({ ...content, scenes: content.scenes.filter((s) => s.id !== id) });
-  }, [content, onChange]);
+    const scene = scenes.find((s) => s.id === id);
+    emitWithUndo(`已删除场次「${scene?.heading ?? ""}」`, content, { ...content, scenes: content.scenes.filter((s) => s.id !== id) }, onChange);
+  }, [scenes, content, onChange]);
 
   /** 导入：.fountain/.txt → 追加为新场次（不覆盖现有场），4 秒 notice 反馈。 */
   const importFountain = useCallback((file: File | undefined) => {
@@ -170,7 +181,11 @@ export function ScreenplayTab({
             <div className="flex max-w-sm flex-col items-center gap-3 text-center">
               <p className="text-sm font-bold text-ink">从剧本开始</p>
               <p className="text-xs leading-5 text-ink-muted">粘贴一段剧本或直接输入故事，AI 拆成场次与镜头（先预审再消耗积分）。也可以手动逐场添加。</p>
-              <PasteBreakdown busy={breakdownBusy} onPaste={pasteAndBreakdown} onBreakdown={() => onBreakdown(fullText)} />
+              <PasteBreakdown busy={breakdownBusy} onPaste={pasteAndBreakdown} onBreakdown={() => onBreakdown(fullText)} preset={sample} onPresetApplied={() => setSample("")} />
+              <div className="flex items-center gap-2">
+                <ScriptExpand onAppend={(added) => onChange({ ...content, scenes: [...content.scenes, ...added] })} onNotice={flashNotice} />
+                <Button type="button" variant="ghost" size="sm" className="text-xs text-ink-muted" onClick={() => setSample(SAMPLE_SCREENPLAY)}>试一试示例</Button>
+              </div>
             </div>
           </div>
         ) : (
@@ -194,6 +209,7 @@ export function ScreenplayTab({
             ))}
             <div className="sticky bottom-0 flex items-center gap-2 border-t border-line-soft bg-surface-panel/95 py-2.5 backdrop-blur">
               <PasteBreakdown inline busy={breakdownBusy} onPaste={pasteAndBreakdown} onBreakdown={() => onBreakdown(fullText)} />
+              <ScriptExpand onAppend={(added) => onChange({ ...content, scenes: [...content.scenes, ...added] })} onNotice={flashNotice} />
               <Button type="button" variant="ghost" size="sm" className="gap-1 text-xs" onClick={addScene}>
                 <Plus className="size-3" /> 手动加场
               </Button>
@@ -235,7 +251,7 @@ function SceneBlock({
         <span className="flex shrink-0 items-center gap-1">
           {head.location ? <span className="rounded bg-sky-400/10 px-1.5 py-px text-[10px] text-sky-300">{head.location}</span> : null}
           {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[10px] text-violet-300">{head.time}</span> : null}
-          <SceneLocationChip value={scene.locationRef} options={locationOptions} onPatch={(locationRef) => onPatch(scene.id, { locationRef })} />
+          <SceneLocationChip value={scene.locationRef} options={locationOptions} asReference={scene.locationRefAsReference} onPatch={(locationRef) => onPatch(scene.id, { locationRef })} onPatchReference={(asReference) => onPatch(scene.id, { locationRefAsReference: asReference })} />
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={onRemove} aria-label="删除场次">
             <Trash2 className="size-3" />
           </button>

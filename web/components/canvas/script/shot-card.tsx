@@ -1,16 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Clapperboard, ImagePlus, MoreHorizontal, RefreshCw, Wand2 } from "lucide-react";
+import { AudioLines, Clapperboard, ImagePlus, MoreHorizontal, RefreshCw, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  CAMERA_ANGLE_LABELS, CAMERA_MOVE_LABELS, FOCAL_LENGTH_OPTIONS, SHOT_SIZE_LABELS,
+  CAMERA_ANGLE_LABELS, CAMERA_MOVE_LABELS, FOCAL_LENGTH_OPTIONS, SHOT_SIZE_LABELS, shotToImagePrompt,
 } from "@/lib/zhiying/script-storyboard";
 import type { CameraAngle, CameraMove, SceneSection, ShotSize, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
-import { CompositionSlot, type CompositionImageOption, type DirectorCaptureOption } from "./composition-slot";
+import type { CompositionImageOption, DirectorCaptureOption } from "./composition-slot";
+import { ShotAdvancedBlock } from "./shot-advanced-block";
+import { ShotRefsBlock } from "./shot-refs-block";
 
 /** SelectValue 显示映射：值 → 触发器文案（50 → 50mm，none → 不设）。 */
 const FOCAL_SELECT_ITEMS: Record<string, string> = {
@@ -19,13 +21,13 @@ const FOCAL_SELECT_ITEMS: Record<string, string> = {
 };
 
 /**
- * 分镜镜头卡片：常显字段（镜号/时长/首帧槽/画面/角色 chips/景别运镜/台词音效）+
- * 折叠高级（参考图/衔接）+ 卡片动作（生成首帧/转视频/重roll/局部修）+ 候选缩略条。
+ * 分镜镜头卡片：常显字段（镜号/时长/首帧槽/画面/参考聚合区/景别运镜/台词音效）+
+ * 折叠高级（提示词/光线/表演/衔接）+ 卡片动作（生成首帧/转视频/重roll/局部修）+ 候选缩略条。
  */
 
 export function ShotCard({
   shot,
-  scene: _scene,
+  scene,
   characterOptions,
   compositionImages,
   directorCaptures,
@@ -36,9 +38,13 @@ export function ShotCard({
   onPatch,
   onGenerateFirstFrame,
   onGenerateVideo,
+  onGenerateVoice,
   onReroll,
   onLocalEdit,
   onSelectCandidate,
+  previewPrompt,
+  currentAssetIds,
+  styleTitle,
 }: {
   shot: StoryboardShot;
   scene: SceneSection | undefined;
@@ -56,25 +62,34 @@ export function ShotCard({
   onPatch: (patch: Partial<StoryboardShot>) => void;
   onGenerateFirstFrame: () => void;
   onGenerateVideo: () => void;
+  /** 台词配音（G2）：dialogue 非空才可用；有 audioNodeId 可重新生成。 */
+  onGenerateVoice?: () => void;
   onReroll: () => void;
   onLocalEdit: (instruction: string) => void;
   onSelectCandidate: (nodeId: string) => void;
+  /** 即将发送的完整 prompt（panel buildShotSpawnInput image 形态；缺省本地近似组装）。 */
+  previewPrompt?: string;
+  /** 当前将用的源资产列表（G6：与 shot.lastGenAssetIds 对比标「引用已变」）。 */
+  currentAssetIds?: string[];
+  /** 风格引用节点标题（参考区风格只读展示；panel/shots-tab 接线可选）。 */
+  styleTitle?: string;
 }) {
   const [advanced, setAdvanced] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editText, setEditText] = useState("");
   const busy = pending != null || queueStatus?.phase === "queued" || queueStatus?.phase === "running";
-
-  const toggleCharacter = (id: string) => {
-    const has = shot.characterRefs.includes(id);
-    onPatch({ characterRefs: has ? shot.characterRefs.filter((c) => c !== id) : [...shot.characterRefs, id] });
-  };
+  // G6：已生成首帧且当前引用资产 ≠ 上次生成快照 → 建议重生成
+  const staleRef = shot.firstFrameNodeId != null && shot.lastGenAssetIds?.length != null && currentAssetIds != null
+    && [...shot.lastGenAssetIds].sort().join() !== [...currentAssetIds].sort().join();
 
   return (
     <article className={`rounded-xl border bg-surface-node/60 p-2.5 transition-colors ${busy ? "border-sky-400/40" : "border-line-soft hover:border-line"}`} data-shot-card={shot.id}>
       {/* 行 1：镜号 + 组合选择器 + 时长 */}
       <div className="mb-2 flex items-center gap-2">
-        <span className="grid size-6 shrink-0 place-items-center rounded-md bg-surface-hover text-[11px] font-black tabular-nums text-ink" aria-label={`镜头 ${shot.number}`}>#{shot.number}</span>
+        <span className="flex shrink-0 items-center gap-1" aria-label={`镜头 ${shot.number}`}>
+          <span className="grid size-6 place-items-center rounded-md bg-surface-hover text-[11px] font-black tabular-nums text-ink">#{shot.number}</span>
+          {staleRef ? <span className="size-2 shrink-0 rounded-full bg-amber-300" title="引用资产已变化，建议重新生成" data-shot-ref-stale /> : null}
+        </span>
         <ShotSelector
           shotSize={shot.shotSize} cameraAngle={shot.cameraAngle} cameraMove={shot.cameraMove}
           onChange={(size, angle, move) => onPatch({ shotSize: size, cameraAngle: angle, cameraMove: move })}
@@ -147,32 +162,16 @@ export function ShotCard({
             placeholder="画面描述（景别构图、动作、氛围…）"
             aria-label={`镜头 ${shot.number} 画面`}
           />
-          {/* 角色 chips */}
-          <div className="flex flex-wrap items-center gap-1" data-shot-characters>
-            {shot.characterRefs.map((id) => {
-              const opt = characterOptions.find((o) => o.id === id);
-              return (
-                <button key={id} type="button" className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-px text-[10px] font-bold text-violet-300 hover:bg-violet-400/20" onClick={() => toggleCharacter(id)} title="点击移除">
-                  @{opt?.label ?? id.slice(0, 8)} ×
-                </button>
-              );
-            })}
-            <Popover>
-              <PopoverTrigger render={<button type="button" className="grid size-5 place-items-center rounded-full border border-dashed border-line-strong text-[12px] leading-none text-ink-floor hover:border-violet-400/50 hover:text-violet-300" aria-label="添加角色引用">+</button>} />
-              <PopoverContent align="start" className="w-52 p-1.5">
-                <div className="max-h-52 overflow-y-auto">
-                  {characterOptions.length === 0 ? <p className="px-2 py-3 text-center text-[11px] text-ink-floor">画布上暂无角色/图片节点</p> : characterOptions.map((o) => (
-                    <button key={o.id} type="button" className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover ${shot.characterRefs.includes(o.id) ? "text-violet-300" : "text-ink-soft"}`} onClick={() => toggleCharacter(o.id)}>
-                      {shot.characterRefs.includes(o.id) ? <Check className="size-3 shrink-0" /> : <span className="size-3 shrink-0" />}
-                      <span className="min-w-0 flex-1 truncate">{o.label}</span>
-                    </button>
-                  ))}
-                </div>
-              </PopoverContent>
-            </Popover>
-          </div>
-          {/* 构图参考槽 */}
-          <CompositionSlot value={shot.compositionRefNodeId} imageOptions={compositionImages} directorCaptures={directorCaptures} onPatch={onPatch} />
+          {/* 参考聚合区（角色/构图/场景/风格） */}
+          <ShotRefsBlock
+            shot={shot}
+            scene={scene}
+            characterOptions={characterOptions}
+            compositionImages={compositionImages}
+            directorCaptures={directorCaptures}
+            styleTitle={styleTitle}
+            onPatch={onPatch}
+          />
           {/* 台词 / 音效 */}
           <div className="flex gap-1.5">
             <input value={shot.dialogue} onChange={(e) => onPatch({ dialogue: e.target.value })} className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-1 text-[11px] text-ink outline-none ring-line-soft placeholder:text-ink-floor hover:bg-surface-hover/40 focus:bg-surface-hover/60 focus:ring-1" placeholder="台词（可空）" aria-label="台词" />
@@ -204,6 +203,11 @@ export function ShotCard({
         <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onReroll}>
           <RefreshCw className="size-3" />重roll
         </Button>
+        {onGenerateVoice ? (
+          <Button type="button" variant="outline" size="sm" className={`h-6 gap-1 border-line px-2 text-[11px] hover:bg-surface-hover hover:text-ink ${shot.audioNodeId ? "text-emerald-300" : "text-ink-muted"}`} disabled={busy || !shot.dialogue.trim()} onClick={onGenerateVoice} title={shot.dialogue.trim() ? (shot.audioNodeId ? "已配音，点击重新生成" : "用台词生成配音") : "先填写台词"} data-shot-voice={shot.audioNodeId ? "done" : "idle"}>
+            {shot.audioNodeId ? <AudioLines className="size-3" /> : <AudioLines className="size-3 opacity-60" />}{shot.audioNodeId ? "已配音" : "配音"}
+          </Button>
+        ) : null}
         <Popover open={editOpen} onOpenChange={setEditOpen}>
           <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !shot.firstFrameNodeId} />}>
             <Wand2 className="size-3" />局部修
@@ -224,17 +228,11 @@ export function ShotCard({
 
       {/* 折叠：高级 */}
       {advanced ? (
-        <div className="mt-1.5 space-y-1.5 rounded-lg bg-surface-deep/60 p-2" data-shot-advanced>
-          <label className="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
-            与上一镜衔接
-            <select value={shot.continuityFromPrev ?? "cut"} onChange={(e) => onPatch({ continuityFromPrev: e.target.value as StoryboardShot["continuityFromPrev"] })} className="rounded bg-surface-input px-1.5 py-0.5 text-[11px] text-ink outline-none">
-              <option value="cut">硬切</option>
-              <option value="dissolve">叠化</option>
-              <option value="match-cut">承接上镜</option>
-            </select>
-          </label>
-          <p className="text-[10px] leading-4 text-ink-floor">首尾帧串联（用上一镜尾帧做本镜首帧参考）在批量生成时按「承接上镜」自动生效。</p>
-        </div>
+        <ShotAdvancedBlock
+          shot={shot}
+          previewPrompt={previewPrompt ?? shotToImagePrompt(shot, scene, { compositionRef: shot.compositionRefNodeIds?.length ? true : shot.compositionRefNodeId })}
+          onPatch={onPatch}
+        />
       ) : null}
     </article>
   );
