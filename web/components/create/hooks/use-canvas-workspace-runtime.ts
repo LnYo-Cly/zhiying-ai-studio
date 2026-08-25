@@ -50,9 +50,9 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     const c = node.content;
     if (!c) return `${node.id}:empty`;
     if (c.kind === "image") return `${node.id}:${c.url || ""}:${c.urls?.join(",") || ""}:${c.ratio || ""}`;
-    if (c.kind === "video") return `${node.id}:${c.videoUrl || ""}:${c.settings?.ratio || ""}`;
-    if (c.kind === "audio") return `${node.id}:${c.audioUrl || ""}`;
-    return node.id;
+    if (c.kind === "video") return `${node.id}:${c.videoUrl || ""}:${c.settings?.ratio || ""}:${node.status}`;
+    if (c.kind === "audio") return `${node.id}:${c.audioUrl || ""}:${node.status}`;
+    return `${node.id}:${node.status}`;
   }).join("|")]);
 
   const onMarqueeHit = useCallback((hit: string[], additive: boolean, base: string[]): void => {
