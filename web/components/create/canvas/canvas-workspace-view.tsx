@@ -77,7 +77,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   const stageMarqueeRect = useMemo(() => marqueeRectFor(canvasViewportRef, marqueeDraft), [marqueeDraft]);
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
   return (
-    <main className="relative h-screen overflow-hidden bg-surface-app text-ink">
+    <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
 
@@ -95,8 +95,12 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           onProjectTitleChange={updateProjectTitle}
           leftOpen={leftOpen}
           agentOpen={agentOpen}
-          onToggleLeft={() => setLeftOpen((current: boolean) => !current)}
-          onToggleAgent={() => setAgentOpen((current: boolean) => !current)}
+          onToggleLeft={() => { setLeftOpen((current: boolean) => !current); setMobileLeftOpen(false); }}
+          onToggleAgent={() => {
+            // <lg dock aside 不渲染，窄屏切移动 Sheet，桌面切 dock（否则 Bot 钮在移动端无反馈）。
+            if (window.matchMedia("(max-width: 1023px)").matches) { setMobileAgentOpen((current: boolean) => !current); return; }
+            setAgentOpen((current: boolean) => !current);
+          }}
           mobileLeftOpen={mobileLeftOpen} mobileAgentOpen={mobileAgentOpen}
           onCloseMobileLeft={() => setMobileLeftOpen(false)} onCloseMobileAgent={() => setMobileAgentOpen(false)}
           persistenceLabel={getPersistenceLabel(persistenceState)}
@@ -214,7 +218,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  miniMapDraggingRef={miniMapDraggingRef}
                  statusLine={statusLine}
                  showStatusLine={showStatusLine}
-                  onToggleLeft={() => { setLeftOpen((current: boolean) => !current); setMobileLeftOpen((current: boolean) => !current); }}
+                  onToggleLeft={() => { setLeftOpen((current: boolean) => !current); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen((current: boolean) => !current); }}
                  onOrganize={organizeCanvas}
                   onToggleMiniMap={() => { setCanvasMiniMapOpen((current: boolean) => !current); setZoomMenuOpen(false); }}
                   onToggleHideEdges={() => setHideEdges((current: boolean) => { const next = !current; setBanner(next ? "已隐藏节点连线。" : "已显示节点连线。"); return next; })}
@@ -228,7 +232,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onSetZoomPreset={setZoomPreset}
                  onOpenAdd={openToolbarMenu}
                   onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
-                 onOpenAssets={() => { setLeftOpen(true); setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
+                 onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
                   onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
                  onShowToolbox={() => setBanner("工具箱功能开发中。")}
                  onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}

@@ -285,7 +285,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
       {error ? <p role="alert" className="px-3 pt-2 text-xs text-red-300">{error}</p> : null}
 
       {/* 资产条：风格引用 + 资产就绪 badge + 画幅（横贯 Tabs 与内容之间） */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-1.5" data-script-assets>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-1.5" data-script-assets>
         <StyleRefSlot value={content.styleRefNodeId} options={referenceOptions} onPatch={(styleRefNodeId) => emit({ ...content, styleRefNodeId })} />
         <div className="min-w-0 flex-1" />
         <ScriptAssetReadiness content={content} characterNodes={characterNodes} referenceOptions={referenceOptions} onOpen={() => setGuideAssetsOpen(true)} />

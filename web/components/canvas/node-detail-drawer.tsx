@@ -23,7 +23,7 @@ import { NodePlaceholderPanel } from "@/components/canvas/panels/node-placeholde
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
+import { collectHardConstraints, type WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 
 /** Expanded node details, opened only from an explicit detail action. */
 export interface NodeDetailDrawerProps {
@@ -161,7 +161,7 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
       <SheetTitle className="sr-only">节点详情 · {node.title}</SheetTitle>
       {/* resize handle */}
       <div
-        className="flex h-1.5 cursor-row-resize items-center justify-center bg-transparent hover:bg-surface-hover"
+        className="flex h-1.5 cursor-row-resize touch-none items-center justify-center bg-transparent hover:bg-surface-hover"
         onPointerDown={onResizeStart}
       >
         <div className="h-0.5 w-10 rounded-full bg-[#3a3d44]" />
@@ -228,7 +228,7 @@ function renderPanel(
 ) {
   const handleChange = (content: NodeContent) => onContentChange(node.id, content);
   // G8：世界书 style + tone 拼一句风格描述（空世界书不注入）
-  const worldbookStyle = [worldbook?.style, worldbook?.tone].filter(Boolean).join("；") || undefined;
+  const worldbookStyle = [worldbook?.style, worldbook?.tone, worldbook ? collectHardConstraints(worldbook) : ""].filter(Boolean).join("；") || undefined;
 
   // Check for upstream director node with reference video for video nodes
   const upstream = workflow.edges

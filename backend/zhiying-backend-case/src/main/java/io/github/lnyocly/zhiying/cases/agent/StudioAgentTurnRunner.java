@@ -324,31 +324,62 @@ class StudioAgentTurnRunner {
     }
 
     /**
-     * 附件（契约 §2.4 attachments：node/asset）转成 agent 可读的引用前缀：
-     * 节点从 workspaceSnapshot 取标题；资产仅带 id（资产名不在快照内）。
+     * 附件（契约 §2.4 attachments：node/asset）与世界书设定转成 agent 可读的 user 附加段：
+     * 节点从 workspaceSnapshot 取标题；资产仅带 id（资产名不在快照内）；
+     * 世界书条目全量拼入（@标题 只是注意力引导，无需特判）。
      */
-    private String withAttachmentContext(SendMessageRequestDTO request) {
-        if (request.attachments() == null || request.attachments().isEmpty()) return request.text();
-        Map<String, String> nodeTitles = new HashMap<>();
-        Object nodes = request.workspaceSnapshot() == null ? null : request.workspaceSnapshot().get("nodes");
-        if (nodes instanceof List<?> list) {
-            for (Object item : list) {
-                if (item instanceof Map<?, ?> node && node.get("id") != null && node.get("title") != null) {
-                    nodeTitles.put(String.valueOf(node.get("id")), String.valueOf(node.get("title")));
+    static String withAttachmentContext(SendMessageRequestDTO request) {
+        StringBuilder sb = new StringBuilder();
+        if (request.attachments() != null && !request.attachments().isEmpty()) {
+            Map<String, String> nodeTitles = new HashMap<>();
+            Object nodes = request.workspaceSnapshot() == null ? null : request.workspaceSnapshot().get("nodes");
+            if (nodes instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof Map<?, ?> node && node.get("id") != null && node.get("title") != null) {
+                        nodeTitles.put(String.valueOf(node.get("id")), String.valueOf(node.get("title")));
+                    }
+                }
+            }
+            for (SendMessageRequestDTO.Attachment attachment : request.attachments()) {
+                if (sb.isEmpty()) sb.append("\n\n[用户引用]\n");
+                if ("node".equals(attachment.kind()) && attachment.nodeId() != null) {
+                    sb.append("- 画布节点「").append(nodeTitles.getOrDefault(attachment.nodeId(), attachment.nodeId()))
+                            .append("」(id=").append(attachment.nodeId()).append(")\n");
+                } else if ("asset".equals(attachment.kind()) && attachment.assetId() != null) {
+                    sb.append("- 资产 id=").append(attachment.assetId()).append("\n");
                 }
             }
         }
-        StringBuilder sb = new StringBuilder();
-        for (SendMessageRequestDTO.Attachment attachment : request.attachments()) {
-            if (sb.isEmpty()) sb.append("\n\n[用户引用]\n");
-            if ("node".equals(attachment.kind()) && attachment.nodeId() != null) {
-                sb.append("- 画布节点「").append(nodeTitles.getOrDefault(attachment.nodeId(), attachment.nodeId()))
-                        .append("」(id=").append(attachment.nodeId()).append(")\n");
-            } else if ("asset".equals(attachment.kind()) && attachment.assetId() != null) {
-                sb.append("- 资产 id=").append(attachment.assetId()).append("\n");
+        appendWorldbookContext(request, sb);
+        return sb.isEmpty() ? request.text() : request.text() + sb;
+    }
+
+    /** 世界书设定段：快照 worldbookEntries 整段拼入；条目数超快照上限时注明截断。 */
+    private static void appendWorldbookContext(SendMessageRequestDTO request, StringBuilder sb) {
+        if (request.workspaceSnapshot() == null
+                || !(request.workspaceSnapshot().get("worldbookEntries") instanceof List<?> entries)
+                || entries.isEmpty()) {
+            return;
+        }
+        if (sb.isEmpty()) sb.append("\n\n");
+        sb.append("[世界书设定] 用户可能用 @标题 指代这些设定：\n");
+        for (Object item : entries) {
+            if (item instanceof Map<?, ?> entry && entry.get("title") != null) {
+                sb.append("- ").append(entry.get("title"))
+                        .append("（").append(text(entry.get("kind"))).append("）：")
+                        .append(text(entry.get("summary"))).append(" ").append(text(entry.get("details")))
+                        .append("\n");
             }
         }
-        return sb.isEmpty() ? request.text() : request.text() + sb;
+        int total = request.workspaceSnapshot().get("worldbookEntryCount") instanceof Number count
+                ? count.intValue() : entries.size();
+        if (total > entries.size()) {
+            sb.append("（世界书共 ").append(total).append(" 条，快照仅含前 ").append(entries.size()).append(" 条）\n");
+        }
+    }
+
+    private static String text(Object value) {
+        return value == null ? "" : String.valueOf(value);
     }
 
     private Map<String, Object> assistantContent(AgentSessionEntity session, String ai4jSessionId,                                                 AgentRuntimePort.AgentResult agentResult, String text) {

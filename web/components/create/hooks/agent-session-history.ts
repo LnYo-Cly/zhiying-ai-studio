@@ -2,6 +2,7 @@
 
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { operationsFromGenerationIntents, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { textFromParts } from "@/components/agent/agent-panel-types";
 
@@ -95,9 +96,37 @@ export function skillIdsOf(skills: SessionSkill[]): string[] {
   return skills.map((skill) => skill.id);
 }
 
+/** 世界书条目快照上限与 details 截断长度（与后端注入段约定一致）。 */
+const WORLDBOOK_SNAPSHOT_MAX_ENTRIES = 20;
+const WORLDBOOK_SNAPSHOT_DETAIL_CHARS = 200;
+
+/** 快照中的世界书条目摘要：后端整段拼进 Agent 上下文，@标题 只是注意力引导。 */
+export type WorldbookSnapshotEntry = {
+  id: string;
+  kind: string;
+  title: string;
+  summary: string;
+  details: string;
+  tags: string[];
+};
+
+export function worldbookSnapshotEntries(worldbook: Pick<WorldbookDocument, "entries"> | undefined): WorldbookSnapshotEntry[] {
+  return (worldbook?.entries ?? []).slice(0, WORLDBOOK_SNAPSHOT_MAX_ENTRIES).map((entry) => ({
+    id: entry.id,
+    kind: entry.kind,
+    title: entry.title,
+    summary: entry.summary,
+    details: entry.details.length > WORLDBOOK_SNAPSHOT_DETAIL_CHARS
+      ? `${entry.details.slice(0, WORLDBOOK_SNAPSHOT_DETAIL_CHARS)}…`
+      : entry.details,
+    tags: entry.tags,
+  }));
+}
+
 export function workspaceSnapshotPayload(
   workflow: { title: string; prompt?: string; nodes: Array<{ id: string; kind: string; title: string; status: string }>; edges: unknown[] },
   selectedNodeId: string | null,
+  worldbook?: Pick<WorldbookDocument, "entries">,
 ) {
   return {
     title: workflow.title,
@@ -106,6 +135,8 @@ export function workspaceSnapshotPayload(
     edgeCount: workflow.edges.length,
     selectedNodeId,
     nodes: workflow.nodes.slice(0, 30).map((node) => ({ id: node.id, kind: node.kind, title: node.title, status: node.status })),
+    worldbookEntryCount: worldbook?.entries.length ?? 0,
+    worldbookEntries: worldbookSnapshotEntries(worldbook),
   };
 }
 

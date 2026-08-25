@@ -9,6 +9,7 @@ import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import {
   askUserDisplayText, loadSessionSnapshot, mergeSessionSkill, pickActiveSessionId, skillIdsOf,
   skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, type SessionListItem, type SessionSkill,
@@ -23,6 +24,7 @@ type Args = {
   initialSessionId: string | null;
   seedWorkflow: WorkflowDocument;
   workflow: WorkflowDocument;
+  worldbook: WorldbookDocument;
   selectedNodeId: WorkflowNodeId | null;
   currentModel: string;
   setCurrentModel: Dispatch<SetStateAction<string>>;
@@ -30,7 +32,7 @@ type Args = {
   setBanner: (value: string) => void;
 };
 
-export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner }: Args) {
+export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, worldbook, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner }: Args) {
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [studioSessionId, setStudioSessionId] = useState<string | null>(initialSessionId);
   const [pendingAskUser, setPendingAskUser] = useState<AskUserPending | null>(null);
@@ -85,7 +87,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       const sent = await studioAgentApi.sendMessage(sessionId, {
         text, attachments,
         selectedSkillIds: boundSkillIds.length ? boundSkillIds : undefined,
-        workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId),
+        workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId, worldbook),
       });
       startRunStream(sent.run.id, sent.streamUrl);
       void refreshSessions(seedWorkflow.projectId || "local-canvas");

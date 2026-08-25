@@ -84,8 +84,8 @@ export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages
       {/* 风格（只读，编辑在剧本 Tab 资产条；@ 形态 chip） */}
       <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="style">
         <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><Palette className="size-2.5" />风格</span>
-        <button type="button" className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-px text-[10px] font-bold ${styleTitle ? "border-sky-400/30 bg-sky-400/10 text-sky-300" : "border-line-soft bg-surface-hover text-ink-floor"}`} title="风格引用在「剧本」Tab 资产条设置" data-shot-ref-style={styleTitle ? "set" : "unset"}>
-          <span className="max-w-32 truncate">@{styleTitle ?? "未设"}</span>
+        <button type="button" className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-px text-[10px] font-bold ${styleTitle ? "border-sky-400/30 bg-sky-400/10 text-sky-300" : "border-line-soft bg-surface-hover text-ink-floor"}`} title="风格来自画布风格引用或世界书；世界书部分在世界书 Tab 编辑" data-shot-ref-style={styleTitle ? "set" : "unset"}>
+          <span className="max-w-48 truncate">@{styleTitle ?? "未设"}</span>
         </button>
       </div>
       {atCapacity ? <p className="text-[9px] leading-3 text-amber-300/80">参考上限 {SHOT_REF_ASSET_LIMIT} 张（角色+场景+构图）</p> : null}
