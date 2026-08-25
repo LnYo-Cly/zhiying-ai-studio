@@ -241,8 +241,14 @@ function renderPanel(
   switch (node.kind) {
     case "text":
       return <TextPanel node={node} onContentChange={handleChange} />;
-    case "script":
-      return <ScriptPanel node={node} projectId={workflow.projectId} shotQueue={shotQueue} worldbookStyle={worldbookStyle} onContentChange={(c: unknown) => handleChange(c as Parameters<typeof handleChange>[0])} onSpawnMedia={makeScriptSpawn(node.id)} shotMedia={(shotId: string) => scriptShotMedia(workflow, node.id, shotId)} characterNodes={workflow.nodes.filter((n) => n.kind === "character" || (n.kind === "image" && n.content?.kind === "image"))} directorCaptures={directorCaptureOptions(workflow)} referenceOptions={referenceOptions(workflow)} assetIdOfNode={assetIdOfNode(workflow)} audioNodes={workflow.nodes.filter((n) => n.kind === "audio").map((n) => ({ nodeId: n.id, label: n.title, assetId: assetIdOfNode(workflow)(n.id) }))} />;
+    case "script": {
+      // 候选污染防御：本 script 已 spawn 的 result 媒体节点不进角色/构图候选
+      // （compositionImages 由 characterNodes 的 image 子集派生，同源排除）。
+      const spawnedIds = new Set(workflow.edges
+        .filter((e) => e.kind === "result" && e.source.nodeId === node.id)
+        .map((e) => e.target.nodeId));
+      return <ScriptPanel node={node} projectId={workflow.projectId} shotQueue={shotQueue} worldbookStyle={worldbookStyle} onContentChange={(c: unknown) => handleChange(c as Parameters<typeof handleChange>[0])} onSpawnMedia={makeScriptSpawn(node.id)} shotMedia={(shotId: string) => scriptShotMedia(workflow, node.id, shotId)} characterNodes={workflow.nodes.filter((n) => (n.kind === "character" || (n.kind === "image" && n.content?.kind === "image")) && !spawnedIds.has(n.id))} directorCaptures={directorCaptureOptions(workflow)} referenceOptions={referenceOptions(workflow)} assetIdOfNode={assetIdOfNode(workflow)} audioNodes={workflow.nodes.filter((n) => n.kind === "audio").map((n) => ({ nodeId: n.id, label: n.title, assetId: assetIdOfNode(workflow)(n.id) }))} />;
+    }
     case "image":
       return <ImagePanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} />;
     case "video":

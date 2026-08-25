@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Check, Clapperboard, FileText, Film, Maximize2, Minimize2 } from "lucide-react";
+import { Clapperboard, FileText, Film, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { api } from "@/lib/auth/auth-client";
 import {
   mergeBreakdown, newShotId, readScriptContent, renumberShots, scriptProgress,
@@ -17,6 +16,9 @@ import { buildFilmRows } from "./film-tab-rows";
 import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
 import { ScriptAssetReadiness } from "./script-asset-readiness";
+import { ScriptGuideBar } from "./script-progress-bar";
+import { AssetsPrepareView, resolveGuideRefs } from "./assets-prepare-view";
+import { AspectRatioPicker } from "./aspect-ratio-picker";
 import { emitWithUndo } from "./script-undo";
 import { buildShotSpawnInput, quoteShot, useScriptGenerate } from "./use-script-generate";
 import { shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
@@ -29,9 +31,6 @@ import { toast } from "@/components/ui/toast";
  * - 分镜：按场分组镜头卡片流 + 批量生成 + 进度总览
  * 生成产物 spawn 画布媒体节点 + result 边回挂（onSpawnMedia 回调）。
  */
-
-/** 画幅选项（G1：content.aspectRatio，生成链路全继承）。 */
-const ASPECT_RATIOS: ScriptNodeContentV2["aspectRatio"][] = ["16:9", "9:16", "1:1", "4:3", "3:4"];
 
 type PanelProps = {
   node: WorkflowNode;
@@ -87,6 +86,10 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   const [breakdownBusy, setBreakdownBusy] = useState(false);
   const [review, setReview] = useState<SceneSection[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 创作引导：六步状态 + 资产准备面板（引导条「资产」步 / 就绪 badge 打开）
+  const [guideAssetsOpen, setGuideAssetsOpen] = useState(false);
+  const { refs: guideRefs, urlOf: guideUrlOf } = resolveGuideRefs(content, characterNodes, referenceOptions);
+  const guideSteps = computeGuideState(content, guideRefs);
 
   const emit = useCallback((next: ScriptNodeContentV2) => {
     onContentChange(next);
@@ -183,7 +186,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
     }
   }, [projectId]);
 
-  const progress = scriptProgress(content);
+  const progress = scriptProgress(content, new Set(characterNodes.map((n) => n.id)));
   const characterOptions = useMemo(() => characterNodes.map((n) => ({
     id: n.id,
     label: n.title,
@@ -214,6 +217,9 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
 
   return (
     <div className={`flex flex-col ${fullscreen ? "fixed inset-4 z-[95] rounded-2xl border border-line-strong bg-surface-panel shadow-pop" : "size-full"}`} data-script-panel>
+      {/* 创作引导条：六步状态 + 当前建议 */}
+      <ScriptGuideBar steps={guideSteps} onSelect={(key) => { const step = guideSteps.find((s) => s.key === key); if (step) setTab(step.tab); if (key === "assets") setGuideAssetsOpen(true); }} />
+
       {/* 头部：双 Tab + 进度 + 全屏 */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-2">
         <div className="flex rounded-lg bg-surface-hover/50 p-0.5" role="tablist" aria-label="剧本分镜">
@@ -243,24 +249,14 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
       <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-1.5" data-script-assets>
         <StyleRefSlot value={content.styleRefNodeId} options={referenceOptions} onPatch={(styleRefNodeId) => emit({ ...content, styleRefNodeId })} />
         <div className="min-w-0 flex-1" />
-        <ScriptAssetReadiness content={content} characterNodes={characterNodes} referenceOptions={referenceOptions} />
-        <Popover>
-          <PopoverTrigger render={<button type="button" className="shrink-0 rounded-full border border-line-strong bg-surface-hover/50 px-2 py-0.5 text-[11px] font-bold text-ink-soft hover:bg-surface-hover" aria-label="画幅比例" data-aspect-ratio={content.aspectRatio ?? "16:9"} />}>
-            {content.aspectRatio ?? "16:9"}
-          </PopoverTrigger>
-          <PopoverContent align="end" className="w-28 p-1.5">
-            {ASPECT_RATIOS.map((ratio) => (
-              <button key={ratio} type="button" className={`flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover ${(content.aspectRatio ?? "16:9") === ratio ? "font-bold text-ink" : "text-ink-soft"}`} onClick={() => emit({ ...content, aspectRatio: ratio })}>
-                {ratio}
-                {(content.aspectRatio ?? "16:9") === ratio ? <Check className="size-3" /> : null}
-              </button>
-            ))}
-          </PopoverContent>
-        </Popover>
+        <ScriptAssetReadiness content={content} characterNodes={characterNodes} referenceOptions={referenceOptions} onOpen={() => setGuideAssetsOpen(true)} />
+        <AspectRatioPicker value={content.aspectRatio ?? "16:9"} onPick={(aspectRatio) => emit({ ...content, aspectRatio })} />
       </div>
 
-      {/* 预审浮层 */}
-      {review ? (
+      {/* 资产准备面板 / 预审浮层 / 三 Tab 内容（互斥视口） */}
+      {guideAssetsOpen ? (
+        <AssetsPrepareView assets={guideRefs.requiredAssets} urlOf={guideUrlOf} onClose={() => setGuideAssetsOpen(false)} onNext={() => { setGuideAssetsOpen(false); setTab("shots"); }} />
+      ) : review ? (
         <div className="flex min-h-0 flex-1 flex-col p-3" data-script-review>
           <div className="mb-2 flex items-center justify-between">
             <p className="text-sm font-bold text-ink">AI 拆镜结果（{review.length} 场 · {review.reduce((n, s) => n + s.shots.length, 0)} 镜）</p>
@@ -302,6 +298,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
           scriptNodeId={node.id}
           projectId={projectId}
           shotQueue={shotQueue}
+          styleTitle={styleLabel}
           characterOptions={characterOptions}
           compositionImages={compositionImages}
           directorCaptures={directorCaptures}

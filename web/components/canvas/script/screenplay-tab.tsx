@@ -1,10 +1,10 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronRight, Download, FileUp, GripVertical, Plus, Trash2, TriangleAlert } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, Download, FileUp, GripVertical, PenLine, Plus, Sparkles, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fountainToScenes, scenesToFountain } from "@/lib/zhiying/fountain";
-import { newSceneId, parseHeading } from "@/lib/zhiying/script-storyboard";
+import { newSceneId, parseHeading, renumberShots } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, ScriptNodeContentV2 } from "@/lib/zhiying/workflow-types";
 import { PasteBreakdown } from "./screenplay-paste-breakdown";
 import { SceneLocationChip } from "./scene-location-chip";
@@ -15,7 +15,7 @@ import type { ReferenceOption } from "./style-ref-slot";
 
 /**
  * 剧本 Tab：左大纲栏（拖拽重排 + 场状态点）+ 右场块流（场景头/正文/synopsis）。
- * 正文改动 → 该场 stale → 卡片黄条「重拆此场」；底部粘贴 + AI 拆镜入口。
+ * 空态三入口卡片（写剧本/AI 扩写/示例）；正文改动 → 该场 stale → 卡片黄条「重拆此场」。
  */
 
 export function ScreenplayTab({
@@ -45,6 +45,7 @@ export function ScreenplayTab({
   const [notice, setNotice] = useState<string | null>(null);
   const [sample, setSample] = useState("");
   const importInputRef = useRef<HTMLInputElement>(null);
+  const pasteInputRef = useRef<HTMLTextAreaElement>(null);
 
   const flashNotice = useCallback((message: string) => {
     setNotice(message);
@@ -105,7 +106,8 @@ export function ScreenplayTab({
     const next = [...scenes];
     const [moved] = next.splice(from, 1);
     next.splice(to, 0, moved);
-    onChange({ ...content, scenes: next });
+    // 场序变化 → 全局镜号按新顺序重编（1..N 连续）
+    onChange({ ...content, scenes: renumberShots(next) });
   }, [scenes, content, onChange]);
 
   const fullText = useMemo(() =>
@@ -177,14 +179,22 @@ export function ScreenplayTab({
       {/* 场块流 */}
       <div className="min-h-0 flex-1 overflow-y-auto p-3" data-screenplay-blocks>
         {scenes.length === 0 ? (
-          <div className="grid h-full place-items-center">
-            <div className="flex max-w-sm flex-col items-center gap-3 text-center">
-              <p className="text-sm font-bold text-ink">从剧本开始</p>
-              <p className="text-xs leading-5 text-ink-muted">粘贴一段剧本或直接输入故事，AI 拆成场次与镜头（先预审再消耗积分）。也可以手动逐场添加。</p>
-              <PasteBreakdown busy={breakdownBusy} onPaste={pasteAndBreakdown} onBreakdown={() => onBreakdown(fullText)} preset={sample} onPresetApplied={() => setSample("")} />
-              <div className="flex items-center gap-2">
-                <ScriptExpand onAppend={(added) => onChange({ ...content, scenes: [...content.scenes, ...added] })} onNotice={flashNotice} />
-                <Button type="button" variant="ghost" size="sm" className="text-xs text-ink-muted" onClick={() => setSample(SAMPLE_SCREENPLAY)}>试一试示例</Button>
+          <div className="grid h-full place-items-center overflow-y-auto p-4" data-screenplay-empty>
+            <div className="w-full max-w-3xl">
+              <p className="mb-3 text-center text-sm font-bold text-ink">三种方式开始你的短剧</p>
+              <div className="grid gap-2.5 md:grid-cols-3">
+                <EmptyEntryCard icon={PenLine} tone="text-sky-300" title="写剧本" subtitle="粘贴一段剧本，或直接写下第一场">
+                  <Button type="button" size="sm" className="w-full gap-1 text-xs" data-empty-entry="write" onClick={() => pasteInputRef.current?.focus()}>开始写作</Button>
+                </EmptyEntryCard>
+                <EmptyEntryCard icon={Sparkles} tone="text-violet-300" title="AI 扩写" subtitle="一句话梗概扩写成完整剧本">
+                  <ScriptExpand primary onAppend={(added) => onChange({ ...content, scenes: [...content.scenes, ...added] })} onNotice={flashNotice} />
+                </EmptyEntryCard>
+                <EmptyEntryCard icon={BookOpen} tone="text-emerald-300" title="试一试示例" subtitle="示例短剧跑通拆镜到成片全流程">
+                  <Button type="button" size="sm" className="w-full gap-1 text-xs" data-empty-entry="sample" onClick={() => { setSample(SAMPLE_SCREENPLAY); pasteInputRef.current?.focus(); }}>填入示例</Button>
+                </EmptyEntryCard>
+              </div>
+              <div className="mx-auto mt-3 max-w-md">
+                <PasteBreakdown busy={breakdownBusy} onPaste={pasteAndBreakdown} onBreakdown={() => onBreakdown(fullText)} preset={sample} onPresetApplied={() => setSample("")} inputRef={pasteInputRef} />
               </div>
             </div>
           </div>
@@ -217,6 +227,24 @@ export function ScreenplayTab({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/** 空态入口卡片（LibTV 三步向导的引导感）：icon+标题+副文案+主按钮，hover 抬升/active 描边。 */
+function EmptyEntryCard({ icon: Icon, tone, title, subtitle, children }: {
+  icon: LucideIcon;
+  tone: string;
+  title: string;
+  subtitle: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col rounded-xl border border-line-soft bg-surface-node p-3 transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop active:border-sky-400/50" data-empty-card={title}>
+      <Icon className={`mb-2 size-4 ${tone}`} aria-hidden />
+      <p className="text-[13px] font-bold text-ink">{title}</p>
+      <p className="mb-2.5 mt-0.5 text-[11px] leading-4 text-ink-muted">{subtitle}</p>
+      <div className="mt-auto">{children}</div>
     </div>
   );
 }

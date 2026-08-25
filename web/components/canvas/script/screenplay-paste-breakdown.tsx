@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { Button } from "@/components/ui/button";
 
 /** 剧本粘贴 + AI 拆镜入口（空态块状 / 底部内联两形态；从 screenplay-tab 拆出控规模）。 */
-export function PasteBreakdown({ busy, onPaste, onBreakdown, inline, preset, onPresetApplied }: {
+export function PasteBreakdown({ busy, onPaste, onBreakdown, inline, preset, onPresetApplied, inputRef }: {
   busy: boolean;
   onPaste: (text: string) => void;
   onBreakdown: () => void;
@@ -13,12 +13,15 @@ export function PasteBreakdown({ busy, onPaste, onBreakdown, inline, preset, onP
   preset?: string;
   /** preset 应用后回调（父层清空，便于重复点击再次填充）。 */
   onPresetApplied?: () => void;
+  /** 空态三入口「写剧本/填入示例」卡片聚焦用。 */
+  inputRef?: Ref<HTMLTextAreaElement>;
 }) {
   const [text, setText] = useState("");
   useEffect(() => { if (preset) { setText(preset); onPresetApplied?.(); } }, [preset, onPresetApplied]);
   return (
     <div className={inline ? "flex min-w-0 flex-1 items-center gap-2" : "flex w-full flex-col gap-2"}>
       <textarea
+        ref={inputRef}
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder="粘贴剧本文本…"

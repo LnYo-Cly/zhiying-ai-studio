@@ -177,8 +177,8 @@ export function mergeBreakdown(prev: ScriptNodeContentV2, scenes: SceneSection[]
   return { kind: "script", screenplay: prev.screenplay, styleRefNodeId: prev.styleRefNodeId, scenes: renumberShots(merged) };
 }
 
-/** 进度统计（画布节点卡 + 抽屉底部总览共用）。 */
-export function scriptProgress(content: ScriptNodeContentV2): {
+/** 进度统计（画布节点卡 + 抽屉底部总览共用）。validNodeIds 传入时只统计实际存在的首帧节点（dangling 不计）。 */
+export function scriptProgress(content: ScriptNodeContentV2, validNodeIds?: ReadonlySet<string>): {
   total: number;
   withFirstFrame: number;
   generating: number;
@@ -190,7 +190,7 @@ export function scriptProgress(content: ScriptNodeContentV2): {
     if (scene.stale) staleScenes += 1;
     for (const shot of scene.shots) {
       total += 1;
-      if (shot.firstFrameNodeId) withFirstFrame += 1;
+      if (shot.firstFrameNodeId && (!validNodeIds || validNodeIds.has(shot.firstFrameNodeId))) withFirstFrame += 1;
     }
   }
   return { total, withFirstFrame, generating, staleScenes };

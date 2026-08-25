@@ -4,8 +4,10 @@ import { useRef, useState } from "react";
 import type { WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { extractLastFrame, uploadFrameAsset } from "@/lib/zhiying/video-frame";
 import { awaitSubmission, buildShotSpawnInput } from "@/components/canvas/script/use-script-generate";
+import { buildStyleContext } from "@/lib/zhiying/script-compose-prompts";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import type { SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
+import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { dispatchScriptSpawn } from "./canvas-script-spawn";
 
 /**
@@ -135,13 +137,19 @@ async function runQueueTask(
   workflowRef: { current: WorkflowDocument },
   task: ShotQueueTask,
   setBanner: (message: string) => void,
+  worldbookStyle?: string,
   deps?: RunDeps,
 ) {
   const wf = workflowRef.current;
   const { scene, shot, styleRefNodeId } = findShot(wf, task.scriptNodeId, task.shotId);
   if (!scene || !shot) throw new Error("镜头不存在或已删除");
   const firstFrameAssetId = task.kind === "video" ? await continuityFirstFrameAsset(wf, task.scriptNodeId, shot) : undefined;
-  const styleTitle = styleRefNodeId ? wf.nodes.find((n) => n.id === styleRefNodeId)?.title : undefined;
+  // 与 panel 的 styleLabel 同源：风格节点标题 + 世界书 style/tone（buildStyleContext 拼接）
+  const styleTitle = buildStyleContext(
+    { styleRefNodeId },
+    worldbookStyle,
+    styleRefNodeId ? wf.nodes.find((n) => n.id === styleRefNodeId)?.title : undefined,
+  ) || undefined;
   const input = buildShotSpawnInput(shot, scene, { kind: task.kind, assetIdOfNode: (id) => assetIdOf(wf, id), firstFrameAssetId, styleTitle });
   const spawned = await (deps?.dispatch ?? dispatchScriptSpawn)(task.scriptNodeId, {
     ...input,
@@ -156,14 +164,16 @@ async function runQueueTask(
   setBanner(`镜头 #${shot.number} ${task.kind === "image" ? "首帧" : task.kind === "video" ? "视频" : "配音"}生成完成。`);
 }
 
-export function useShotQueue({ workflow, setBanner }: { workflow: WorkflowDocument; setBanner: (message: string) => void }): ShotQueueControls {
+export function useShotQueue({ workflow, worldbook, setBanner }: { workflow: WorkflowDocument; worldbook?: WorldbookDocument; setBanner: (message: string) => void }): ShotQueueControls {
   const [snapshot, setSnapshot] = useState<ShotQueueSnapshot>({ pending: [], running: [], failed: [] });
   const workflowRef = useRef(workflow);
   workflowRef.current = workflow;
+  const styleRef = useRef<string | undefined>(undefined);
+  styleRef.current = worldbook ? [worldbook.style, worldbook.tone].filter(Boolean).join("；") || undefined : undefined;
   const engineRef = useRef<ReturnType<typeof createShotQueue> | null>(null);
   if (!engineRef.current) {
     // ponytail: 单引擎实例跨 render 存活；setBanner 为 setState setter 视为稳定
-    engineRef.current = createShotQueue((task) => runQueueTask(workflowRef, task, setBanner), { onChange: setSnapshot });
+    engineRef.current = createShotQueue((task) => runQueueTask(workflowRef, task, setBanner, styleRef.current), { onChange: setSnapshot });
   }
   const engine = engineRef.current;
   return { snapshot, enqueue: (tasks) => engine.enqueue(tasks), cancel: () => engine.cancel(), retry: (shotId) => engine.retry(shotId) };

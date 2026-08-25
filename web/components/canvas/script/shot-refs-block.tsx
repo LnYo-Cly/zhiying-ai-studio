@@ -74,19 +74,17 @@ export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages
         <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><Camera className="size-2.5" />构图 {shot.compositionRefNodeIds?.length || ""}</span>
         <CompositionSlot value={shot.compositionRefNodeIds} imageOptions={compositionImages} directorCaptures={directorCaptures} onPatch={onPatch} atCapacity={atCapacity} />
       </div>
-      {/* 场景（只读，编辑在剧本 Tab 场块） */}
+      {/* 场景（只读，编辑在剧本 Tab 场块；组名/图标只在行标签出现一次） */}
       <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="scene">
         <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><MapPin className="size-2.5" />场景</span>
         <button type="button" className="inline-flex items-center gap-0.5 rounded bg-emerald-400/10 px-1.5 py-px text-[10px] text-emerald-300/90" title="地点引用在「剧本」Tab 场块设置；勾选「作为画面参考」后计入参考上限" data-shot-ref-scene={sceneAsRef ? "reference" : "display"}>
-          <MapPin className="size-2.5" />
-          <span className="max-w-32 truncate">{sceneLabel ?? (sceneAsRef ? "场景参考" : "未设")}</span>
+          <span className="max-w-32 truncate">{sceneLabel ?? (sceneAsRef ? "已挂参考" : "未设")}</span>
         </button>
       </div>
       {/* 风格（只读，编辑在剧本 Tab 资产条） */}
       <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="style">
         <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><Palette className="size-2.5" />风格</span>
         <button type="button" className={`inline-flex items-center gap-0.5 rounded px-1.5 py-px text-[10px] ${styleTitle ? "bg-sky-400/10 text-sky-300/90" : "bg-surface-hover text-ink-floor"}`} title="风格引用在「剧本」Tab 资产条设置" data-shot-ref-style={styleTitle ? "set" : "unset"}>
-          <Palette className="size-2.5" />
           <span className="max-w-32 truncate">{styleTitle ?? "未设"}</span>
         </button>
       </div>

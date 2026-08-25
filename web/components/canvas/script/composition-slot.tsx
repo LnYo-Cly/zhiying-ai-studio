@@ -81,7 +81,7 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
       {atCapacity ? <span className="text-[9px] font-bold text-amber-300" data-shot-composition-full>参考上限 4 张</span> : null}
       <Popover open={open} onOpenChange={(next) => !promoting && setOpen(next)}>
         <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[10px] text-ink-floor transition hover:border-sky-400/50 hover:text-sky-300" aria-label="添加构图参考" />}>
-          <ImagePlus className="size-3" />构图
+          <ImagePlus className="size-3" />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-0">
           <ScrollArea className="max-h-64">

@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { listComposerModels, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
-import { addWorkflowNode, connectWorkflowNodes, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, connectWorkflowNodes, createWorkflowId, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 /**
  * 剧本面板生成事件（zhiying:script-spawn，node-detail-drawer 派发）：
@@ -70,25 +70,35 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
     // 画幅全链路继承：script content.aspectRatio（G1），缺省 16:9
     const scriptContent = scriptNode.content?.kind === "script" && "scenes" in scriptNode.content ? scriptNode.content : undefined;
     const ratio = scriptContent?.aspectRatio ?? "16:9";
-    // spawn 位置：script 节点下方两列交错垂直序列，index = 已有 result 边数。
-    const index = args.workflow.edges.filter((edge) => edge.source.nodeId === detail.scriptNodeId && edge.kind === "result").length;
-    const inserted = addWorkflowNode(args.workflow, detail.kind, {
-      x: scriptNode.box.x + (index % 2 === 0 ? -180 : 180),
-      y: scriptNode.box.y + scriptNode.box.height + 80 + index * 320,
-    }, {
-      title: `镜头 ${detail.shotId.slice(-4)}${detail.kind === "audio" ? " 配音" : ""}`,
-      status: "generating",
-      content: detail.kind === "image" ? { kind: "image", prompt: detail.prompt }
-        : detail.kind === "audio" ? { kind: "audio", text: detail.prompt }
-          : { kind: "video", prompt: detail.prompt },
+    // 图变更（节点创建/连边/index 计算）全部在函数式更新内基于 current：
+    // 并发 spawn（image 并发 2）不再共享过期快照——否则 index 相同同位置、后写覆盖前写丢节点。
+    // nodeId 在块外预生成：quote/submit 链路需要同步持有（函数式更新内不能 await）。
+    const nodeId = createWorkflowId("node") as WorkflowNodeId;
+    args.setWorkflow((current) => {
+      const target = current.nodes.find((node) => node.id === detail.scriptNodeId);
+      if (!target) return current;
+      // spawn 位置：script 节点下方两列交错垂直序列，index = 已有 result 边数。
+      const index = current.edges.filter((edge) => edge.source.nodeId === detail.scriptNodeId && edge.kind === "result").length;
+      const inserted = addWorkflowNode(current, detail.kind, {
+        x: target.box.x + (index % 2 === 0 ? -180 : 180),
+        y: target.box.y + target.box.height + 80 + index * 320,
+      }, {
+        title: `镜头 ${detail.shotId.slice(-4)}${detail.kind === "audio" ? " 配音" : ""}`,
+        status: "generating",
+        content: detail.kind === "image" ? { kind: "image", prompt: detail.prompt }
+          : detail.kind === "audio" ? { kind: "audio", text: detail.prompt }
+            : { kind: "video", prompt: detail.prompt },
+      });
+      if (!inserted.nodeId) return current;
+      // addWorkflowNode 不支持注入 id：追加后覆写为预生成 id（不依赖 updater 执行时机）
+      const renamed = inserted.workflow.nodes.map((node) => node.id === inserted.nodeId ? { ...node, id: nodeId } : node);
+      const wired = connectWorkflowNodes({ ...inserted.workflow, nodes: renamed }, detail.scriptNodeId as WorkflowNodeId, nodeId, "result");
+      // connectWorkflowNodes 无 note 参数：result 边 note 覆写为 shotId（候选回查键）。
+      return wired.edgeId
+        ? { ...wired.workflow, edges: wired.workflow.edges.map((edge) => edge.id === wired.edgeId ? { ...edge, note: detail.shotId } : edge) }
+        : wired.workflow;
     });
-    if (!inserted.nodeId) { done(null); return; }
-    const wired = connectWorkflowNodes(inserted.workflow, detail.scriptNodeId as WorkflowNodeId, inserted.nodeId, "result");
-    // connectWorkflowNodes 无 note 参数：result 边 note 覆写为 shotId（候选回查键）。
-    args.setWorkflow(wired.edgeId
-      ? { ...wired.workflow, edges: wired.workflow.edges.map((edge) => edge.id === wired.edgeId ? { ...edge, note: detail.shotId } : edge) }
-      : wired.workflow);
-    args.setSelectedNodeId(inserted.nodeId);
+    args.setSelectedNodeId(nodeId);
     try {
       let modelId: string | undefined;
       try {
@@ -104,13 +114,13 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
       const draft: ComposerDraft = {
         schemaVersion: "1",
         projectId: args.workflow.projectId || "local-canvas",
-        nodeId: inserted.nodeId,
+        nodeId,
         nodeKind: detail.kind,
         modality: detail.kind,
         operation: "generate",
         prompt: detail.prompt,
         references: detail.kind === "video" && detail.firstFrameAssetId
-          ? [{ referenceId: `${inserted.nodeId}_ff`, sourceNodeId: inserted.nodeId, sourceNodeKind: "image", slot: "first-frame", ordinal: 1, assetId: detail.firstFrameAssetId }]
+          ? [{ referenceId: `${nodeId}_ff`, sourceNodeId: nodeId, sourceNodeKind: "image", slot: "first-frame", ordinal: 1, assetId: detail.firstFrameAssetId }]
           : [],
         modelId,
         parameters: {
@@ -127,12 +137,12 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
       };
       const quote = await quoteComposer(draft);
       const result = await submitComposer(quote.quoteId, draft);
-      args.applyComposerSubmission(inserted.nodeId, result, draft.prompt ?? "");
+      args.applyComposerSubmission(nodeId, result, draft.prompt ?? "");
       // 成功回写（G2/G6）：image → firstFrameNodeId + lastGenAssetIds（本次提交的源资产快照，
       // 卡片「引用已变」标记据此对比）；audio → audioNodeId。轮询终态由 workspace poller 接管。
       const writeBack = detail.kind === "image"
-        ? { firstFrameNodeId: inserted.nodeId, lastGenAssetIds: sourceAssetIds }
-        : detail.kind === "audio" ? { audioNodeId: inserted.nodeId } : null;
+        ? { firstFrameNodeId: nodeId, lastGenAssetIds: sourceAssetIds }
+        : detail.kind === "audio" ? { audioNodeId: nodeId } : null;
       if (writeBack) {
         args.setWorkflow((current) => ({
           ...current,
@@ -151,12 +161,12 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
           }),
         }));
       }
-      done(inserted.nodeId, result.submissionId);
+      done(nodeId, result.submissionId);
     } catch (error) {
       args.setWorkflow((current) => ({
         ...current,
         updatedAt: new Date().toISOString(),
-        nodes: current.nodes.map((node) => node.id === inserted.nodeId ? { ...node, status: "error" as const } : node),
+        nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: "error" as const } : node),
       }));
       args.setBanner("镜头生成提交失败：" + (error instanceof Error ? error.message : "请重试"));
       done(null);

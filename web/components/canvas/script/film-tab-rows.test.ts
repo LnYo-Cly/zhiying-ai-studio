@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { buildFilmRows, filmAspectRatio } from "./film-tab-rows";
+import { buildFilmRows, filmAspectRatio, shotRowTitle } from "./film-tab-rows";
 import type { ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 
 const shot = (n: number, patch: Partial<StoryboardShot> = {}): StoryboardShot => ({
@@ -61,4 +61,11 @@ test("filmAspectRatio：读 content.aspectRatio，缺省 16:9", () => {
   assert.equal(filmAspectRatio({}), "16:9");
   assert.equal(filmAspectRatio({ aspectRatio: "9:16" }), "9:16");
   assert.equal(filmAspectRatio({ aspectRatio: "3:4" }), "3:4");
+});
+
+test("shotRowTitle：visual 首个语义段前 10 字，截断标点后内容，缺省「镜头 N」", () => {
+  assert.equal(shotRowTitle({ number: 1, visual: "少女站在天台边缘，俯瞰城市灯火通明" }), "少女站在天台边缘");
+  assert.equal(shotRowTitle({ number: 2, visual: "very long visual description here" }), "very");
+  assert.equal(shotRowTitle({ number: 3, visual: "" }), "镜头 3");
+  assert.equal(shotRowTitle({ number: 4, visual: "  " }), "镜头 4");
 });

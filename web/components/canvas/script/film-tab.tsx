@@ -93,7 +93,8 @@ export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTr
   const sorted = useMemo(() => [...rows].sort((a, b) => a.number - b.number), [rows]);
   const readyRows = sorted.filter((row) => row.ready && row.videoUrl);
   const missing = sorted.length - readyRows.length;
-  const totalSeconds = sorted.reduce((sum, row) => sum + row.durationSeconds, 0);
+  // 时间轴只累计就绪镜（与 srt/合成一致：缺镜不占时长）
+  const totalSeconds = readyRows.reduce((sum, row) => sum + row.durationSeconds, 0);
   const ratio = filmAspectRatio(content ?? undefined);
   const bgmChoices = (audioNodes ?? []).filter((option) => option.assetId);
   const [bgmAssetId, setBgmAssetId] = useState<string | undefined>(undefined);
@@ -203,7 +204,7 @@ export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTr
             </div>
           ) : sorted.map((row) => {
             const start = accumulated;
-            accumulated += row.durationSeconds;
+            if (row.ready) accumulated += row.durationSeconds; // 未就绪镜不占时间轴
             return (
               <div
                 key={row.number}
@@ -211,7 +212,7 @@ export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTr
                 onClick={row.ready ? undefined : () => onJumpShot(row)}
                 className={`flex items-center gap-2 rounded-lg border border-line-soft px-2.5 py-1.5 text-xs ${row.ready ? "bg-surface-node/60" : "cursor-pointer bg-rose-400/5 hover:bg-rose-400/10"}`}
               >
-                <span className="w-10 shrink-0 tabular-nums text-ink-floor">{formatTimecode(start)}</span>
+                <span className="w-10 shrink-0 tabular-nums text-ink-floor">{row.ready ? formatTimecode(start) : "--:--"}</span>
                 <span className="min-w-0 flex-1 truncate text-ink">#{row.number} {row.title}</span>
                 {row.audioAssetId ? (
                   <span className="shrink-0 text-sky-300" data-film-dub aria-label="已配音"><Music className="size-3" /></span>

@@ -39,6 +39,12 @@ export function buildSrt(rows: FilmShotRow[]): string {
   return blocks.join("\n");
 }
 
+/** 行标题：visual 首个语义段（到首个标点/空白截断）前 10 字，缺省「镜头 N」。 */
+export function shotRowTitle(shot: Pick<StoryboardShot, "number" | "visual">): string {
+  const head = shot.visual?.replace(/[，。,.\s].*$/u, "").trim().slice(0, 10);
+  return head || `镜头 ${shot.number}`;
+}
+
 /** 摊平 scenes → 成片镜序行（全局 number 排序；result 视频/配音回查）。 */
 export function buildFilmRows(
   content: ScriptNodeContentV2,
@@ -57,7 +63,7 @@ export function buildFilmRows(
       const audio = (shot.audioNodeId ? audios.find((m) => m.nodeId === shot.audioNodeId) : undefined) ?? audios[0];
       return {
         number: shot.number,
-        title: `镜头 ${shot.number}`,
+        title: shotRowTitle(shot),
         videoNodeId: video?.nodeId,
         videoUrl: video?.url,
         assetId,

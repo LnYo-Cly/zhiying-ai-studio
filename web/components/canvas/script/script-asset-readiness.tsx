@@ -42,14 +42,23 @@ export function collectMissingRefs(content: ScriptNodeContentV2, characterNodes:
   return list;
 }
 
-export function ScriptAssetReadiness({ content, characterNodes, referenceOptions }: {
+export function ScriptAssetReadiness({ content, characterNodes, referenceOptions, onOpen }: {
   content: ScriptNodeContentV2;
   characterNodes: WorkflowNode[];
   referenceOptions: ReferenceOption[];
+  /** 传入则点击 badge 直接打开资产准备面板（script-panel 接线），不走 Popover。 */
+  onOpen?: () => void;
 }) {
   const missing = useMemo(() => collectMissingRefs(content, characterNodes, referenceOptions), [content, characterNodes, referenceOptions]);
 
   if (missing.length === 0) return null;
+  if (onOpen) {
+    return (
+      <button type="button" onClick={onOpen} className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-400/20" aria-label="打开资产准备面板" data-asset-missing-count={missing.length}>
+        <ImageOff className="size-3" />{missing.length} 引用缺图
+      </button>
+    );
+  }
   return (
     <Popover>
       <PopoverTrigger render={<button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-[11px] font-bold text-amber-300 hover:bg-amber-400/20" aria-label="引用资产缺图清单" data-asset-missing-count={missing.length} />}>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AudioLines, Clapperboard, ImagePlus, MoreHorizontal, RefreshCw, Wand2 } from "lucide-react";
+import { AudioLines, Clapperboard, ImagePlus, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -78,6 +78,9 @@ export function ShotCard({
   const [editOpen, setEditOpen] = useState(false);
   const [editText, setEditText] = useState("");
   const busy = pending != null || queueStatus?.phase === "queued" || queueStatus?.phase === "running";
+  // 首帧 dangling：firstFrameNodeId 指向的节点已不存在（无缩略可回查）——失效槽 + 清除，视频/局部修禁用
+  const frameDangling = shot.firstFrameNodeId != null && !candidateThumbs.some((t) => t.nodeId === shot.firstFrameNodeId);
+  const hasFrame = shot.firstFrameNodeId != null && !frameDangling;
   // G6：已生成首帧且当前引用资产 ≠ 上次生成快照 → 建议重生成
   const staleRef = shot.firstFrameNodeId != null && shot.lastGenAssetIds?.length != null && currentAssetIds != null
     && [...shot.lastGenAssetIds].sort().join() !== [...currentAssetIds].sort().join();
@@ -138,6 +141,15 @@ export function ShotCard({
             <div className="grid aspect-square w-full place-items-center rounded-lg bg-surface-deep" data-shot-frame-loading>
               <span className="size-5 animate-spin rounded-full border-2 border-line border-t-ink-soft" />
             </div>
+          ) : frameDangling ? (
+            <div className="relative grid aspect-square w-full place-items-center gap-1 rounded-lg border border-dashed border-rose-400/40 bg-surface-deep px-1 text-center" data-shot-frame-dangling>
+              <TriangleAlert className="size-4 text-rose-300/80" />
+              <span className="text-[9px] leading-3 text-rose-300">引用已失效</span>
+              <button type="button" className="text-[9px] text-ink-floor underline hover:text-ink" onClick={onGenerateFirstFrame}>重新生成</button>
+              <button type="button" className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink" onClick={() => onPatch({ firstFrameNodeId: undefined })} aria-label="清除失效的首帧引用">
+                <X className="size-2.5" />
+              </button>
+            </div>
           ) : shot.firstFrameNodeId ? (
             <button type="button" className="group relative aspect-square w-full overflow-hidden rounded-lg bg-surface-deep" onClick={onGenerateVideo} title="用此首帧生成视频">
                           <img src={candidateThumbs.find((t) => t.nodeId === shot.firstFrameNodeId)?.url ?? ""} alt={`镜头 ${shot.number} 首帧`} className="size-full object-cover" />
@@ -197,7 +209,7 @@ export function ShotCard({
         <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onGenerateFirstFrame}>
           <ImagePlus className="size-3" />首帧
         </Button>
-        <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !shot.firstFrameNodeId} onClick={onGenerateVideo}>
+        <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !hasFrame} onClick={onGenerateVideo}>
           <Clapperboard className="size-3" />视频
         </Button>
         <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onReroll}>
@@ -209,7 +221,7 @@ export function ShotCard({
           </Button>
         ) : null}
         <Popover open={editOpen} onOpenChange={setEditOpen}>
-          <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !shot.firstFrameNodeId} />}>
+          <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !hasFrame} />}>
             <Wand2 className="size-3" />局部修
           </PopoverTrigger>
           <PopoverContent align="start" className="w-64 p-2">

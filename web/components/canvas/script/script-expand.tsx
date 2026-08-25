@@ -12,11 +12,13 @@ import type { SceneSection } from "@/lib/zhiying/workflow-types";
  * G11 AI 扩写剧本：梗概 → /api/v1/script/generate（structured:false，返回 rawText）
  * → fountain 解析追加为新场次（不覆盖现有场）。busy 态与错误提示都在 Popover 内。
  */
-export function ScriptExpand({ onAppend, onNotice }: {
+export function ScriptExpand({ onAppend, onNotice, primary }: {
   /** 扩写成功：追加的场列表（screenplay-tab 负责合入 content）。 */
   onAppend: (scenes: SceneSection[]) => void;
   /** 成功提示（emerald notice，由 screenplay-tab 显示）。 */
   onNotice: (message: string) => void;
+  /** 空态入口卡片主按钮形态（实心满宽）。 */
+  primary?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [synopsis, setSynopsis] = useState("");
@@ -47,7 +49,7 @@ export function ScriptExpand({ onAppend, onNotice }: {
 
   return (
     <Popover open={open} onOpenChange={(next) => { setOpen(next); if (!next) setError(null); }}>
-      <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="gap-1 text-xs" data-script-expand />}>
+      <PopoverTrigger render={<Button type="button" variant={primary ? "default" : "outline"} size="sm" className={`gap-1 text-xs ${primary ? "w-full" : ""}`} data-script-expand />}>
         <Sparkles className="size-3" />{busy ? "扩写中…" : "AI 扩写剧本"}
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72 p-2">

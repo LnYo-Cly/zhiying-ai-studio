@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Clapperboard, Film, LayoutGrid, List, LoaderCircle, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -20,7 +20,7 @@ type BatchItem = { scene: SceneSection; shot: StoryboardShot; kind: "image" | "v
 export function ShotsTab({
   content, scriptNodeId, projectId, shotQueue, characterOptions, compositionImages, directorCaptures, pending, shotMedia, onPatchShot, onAddShot,
   onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onReroll, onSelectCandidate, onLocalEdit, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots,
-  composeStyleContext, onApplyPrompts,
+  composeStyleContext, onApplyPrompts, styleTitle,
 }: {
   content: ScriptNodeContentV2;
   scriptNodeId: string;
@@ -52,9 +52,13 @@ export function ShotsTab({
   composeStyleContext?: string;
   /** G17 全量回写 promptOverride（panel 单次 emit）。 */
   onApplyPrompts: (updates: Array<{ sceneId: string; shotId: string; promptOverride: string }>) => void;
+  /** 风格引用标题（panel 的 styleLabel 接线；透传卡片参考区只读展示）。 */
+  styleTitle?: string;
 }) {
   const [quotePlan, setQuotePlan] = useState<{ rows: QuoteRow[]; tasks: ShotQueueTask[] } | null>(null);
   const [quoting, setQuoting] = useState(false);
+  // 报价代际：取消/新报价后旧 Promise 的 setQuotePlan 丢弃（弹层不复活）
+  const quoteSeqRef = useRef(0);
   const [clearOpen, setClearOpen] = useState<string | null>(null);
   // G9 视图切换：默认卡片，用户切换后记忆（与全屏偏好同 key 前缀）
   const [view, setView] = useState<"cards" | "list">(() =>
@@ -69,27 +73,34 @@ export function ShotsTab({
     requestAnimationFrame(() => document.querySelector(`[data-shot-card="${shotId}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   };
 
-  /** G6 批量确认：并行 quoteShot 汇总 → Dialog → 确认才入队。 */
+  /** G6 批量确认：并行 quoteShot 汇总 → Dialog → 确认才入队。代际 token：关闭/重开后旧结果丢弃。 */
   const quoteBatch = async (items: BatchItem[]) => {
     if (!shotQueue || !items.length || !projectId) return;
+    const seq = ++quoteSeqRef.current;
     setQuoting(true);
     setQuotePlan({ rows: [], tasks: [] });
-    const rows = await Promise.all(items.map(async ({ scene, shot, kind }) => {
-      // 与实际发送同一优先级：自定义提示词 > 自动组装
-      const prompt = shot.promptOverride ?? (kind === "image" ? shotToImagePrompt(shot, scene) : shotToVideoPrompt(shot, scene));
-      try {
-        const quote = await quoteShot(prompt, kind, projectId);
-        return { number: shot.number, kind, credits: quote.estimatedCredits };
-      } catch {
-        return { number: shot.number, kind, unavailable: true }; // 无法报价：仍可入队，后端结算
-      }
-    }));
-    setQuotePlan({
-      rows,
-      tasks: items.map(({ scene, shot, kind }) => ({ scriptNodeId, sceneId: scene.id, shotId: shot.id, kind })),
-    });
-    setQuoting(false);
+    try {
+      const rows = await Promise.all(items.map(async ({ scene, shot, kind }) => {
+        // 与实际发送同一优先级：自定义提示词 > 自动组装
+        const prompt = shot.promptOverride ?? (kind === "image" ? shotToImagePrompt(shot, scene) : shotToVideoPrompt(shot, scene));
+        try {
+          const quote = await quoteShot(prompt, kind, projectId);
+          return { number: shot.number, kind, credits: quote.estimatedCredits };
+        } catch {
+          return { number: shot.number, kind, unavailable: true }; // 无法报价：仍可入队，后端结算
+        }
+      }));
+      if (seq !== quoteSeqRef.current) return; // 已取消/已被新报价取代
+      setQuotePlan({
+        rows,
+        tasks: items.map(({ scene, shot, kind }) => ({ scriptNodeId, sceneId: scene.id, shotId: shot.id, kind })),
+      });
+    } finally {
+      if (seq === quoteSeqRef.current) setQuoting(false);
+    }
   };
+  /** 关闭报价弹层并作废在途报价（取消/确认共用）。 */
+  const closeQuote = () => { quoteSeqRef.current += 1; setQuotePlan(null); setQuoting(false); };
 
   const queueStatus = (shotId: string): ShotQueueStatus | undefined => {
     if (!shotQueue) return undefined;
@@ -101,8 +112,10 @@ export function ShotsTab({
   };
 
   const activeScenes = content.scenes.filter((s) => s.shots.length > 0);
+  // 首帧 dangling（节点已删/边已断）视为无首帧：一键全片按 image 重新生成
+  const frameAlive = (shot: StoryboardShot) => shot.firstFrameNodeId != null && shotMedia(shot.id).some((m) => m.nodeId === shot.firstFrameNodeId);
   const wholeFilmItems: BatchItem[] = activeScenes.flatMap((scene) => scene.shots.map((shot) =>
-    ({ scene, shot, kind: shot.firstFrameNodeId ? ("video" as const) : ("image" as const) })));
+    ({ scene, shot, kind: frameAlive(shot) ? ("video" as const) : ("image" as const) })));
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto p-3" data-shots-tab data-shots-view={view}>
@@ -160,10 +173,10 @@ export function ShotsTab({
               <span className="text-[13px] font-black text-ink">{scene.heading}</span>
               <span className="text-[10px] text-ink-floor">{scene.shots.length} 镜</span>
               <div className="min-w-0 flex-1" />
-              <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting} onClick={() => void quoteBatch(scene.shots.filter((sh) => !sh.firstFrameNodeId).map((sh) => ({ scene, shot: sh, kind: "image" as const })))}>
+              <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting} onClick={() => void quoteBatch(scene.shots.filter((sh) => !frameAlive(sh)).map((sh) => ({ scene, shot: sh, kind: "image" as const })))}>
                 <LoaderCircle className="size-3" />整场首帧
               </Button>
-              <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-ink-muted" disabled={!shotQueue || quoting} onClick={() => void quoteBatch(scene.shots.filter((sh) => sh.firstFrameNodeId).map((sh) => ({ scene, shot: sh, kind: "video" as const })))}>
+              <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-ink-muted" disabled={!shotQueue || quoting} onClick={() => void quoteBatch(scene.shots.filter(frameAlive).map((sh) => ({ scene, shot: sh, kind: "video" as const })))}>
                 <Clapperboard className="size-3" />批量转视频
               </Button>
               <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px] text-ink-muted" onClick={() => onAddShot(scene.id)}>+ 镜头</Button>
@@ -210,6 +223,7 @@ export function ShotsTab({
                     onSelectCandidate={(nodeId) => onSelectCandidate(shot.id, nodeId)}
                     previewPrompt={previewPrompt ? previewPrompt(scene, shot) : undefined}
                     currentAssetIds={currentAssetIds ? currentAssetIds(scene, shot) : undefined}
+                    styleTitle={styleTitle}
                   />
                 );
               })}
@@ -222,8 +236,8 @@ export function ShotsTab({
         open={quotePlan != null}
         quoting={quoting}
         rows={quotePlan?.rows ?? []}
-        onConfirm={() => { if (quotePlan?.tasks.length && shotQueue) shotQueue.enqueue(quotePlan.tasks); setQuotePlan(null); }}
-        onCancel={() => setQuotePlan(null)}
+        onConfirm={() => { if (quotePlan?.tasks.length && shotQueue) shotQueue.enqueue(quotePlan.tasks); closeQuote(); }}
+        onCancel={closeQuote}
       />
     </div>
   );

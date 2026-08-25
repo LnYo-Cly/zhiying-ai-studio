@@ -111,7 +111,8 @@ export function useScriptGenerate({ onSubmit, styleTitle }: Args) {
       const result = await onSubmit({
         nodeKind: kind,
         prompt,
-        sourceAssetIds: kind === "audio" ? undefined : opts?.sourceAssetIds ?? shot.characterRefs,
+        // video 不带角色源资产（首帧走 references；角色图列表是节点 id 不是资产 id）
+        sourceAssetIds: kind === "audio" ? undefined : opts?.sourceAssetIds ?? (kind === "video" ? [] : shot.characterRefs),
         compositionRefAssetIds: kind === "image" ? opts?.compositionRefAssetIds : undefined,
         sceneRefAssetId: kind === "image" ? opts?.sceneRefAssetId : undefined,
         imageFirstFrameAssetId: kind === "video" ? opts?.firstFrameAssetId : undefined,

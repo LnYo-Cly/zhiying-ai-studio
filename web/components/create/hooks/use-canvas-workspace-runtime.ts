@@ -32,8 +32,8 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
-  // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。
-  const shotQueue = useShotQueue({ workflow, setBanner });
+  // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。worldbook 供队列风格注入与 panel 同源。
+  const shotQueue = useShotQueue({ workflow, worldbook, setBanner });
   useWorkspaceGenerationPoller({
     workflow,
     setBanner,

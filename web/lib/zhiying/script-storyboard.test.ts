@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
-  FOCAL_LENGTH_OPTIONS, mergeBreakdown, readScriptContent, shotToImagePrompt, shotToVideoPrompt,
+  FOCAL_LENGTH_OPTIONS, mergeBreakdown, readScriptContent, scriptProgress, shotToImagePrompt, shotToVideoPrompt,
 } from "./script-storyboard";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "./workflow-types";
 
@@ -23,6 +23,15 @@ function scene(patch: Partial<SceneSection> = {}): SceneSection {
 
 test("FOCAL_LENGTH_OPTIONS 覆盖广角到长焦档位", () => {
   assert.deepEqual(FOCAL_LENGTH_OPTIONS, [18, 24, 28, 35, 50, 65, 85, 135, 600]);
+});
+
+test("scriptProgress：validNodeIds 传入时 dangling 首帧不计（不传行为不变）", () => {
+  const content: ScriptNodeContentV2 = {
+    kind: "script",
+    scenes: [scene({ shots: [shot({ firstFrameNodeId: "node_alive" }), shot({ id: "sh_2", number: 2, firstFrameNodeId: "node_ghost" })] })],
+  };
+  assert.deepEqual(scriptProgress(content), { total: 2, withFirstFrame: 2, generating: 0, staleScenes: 0 });
+  assert.deepEqual(scriptProgress(content, new Set(["node_alive"])), { total: 2, withFirstFrame: 1, generating: 0, staleScenes: 0 });
 });
 
 test("shotToImagePrompt v2：场景头+景别+焦距+机位+画面+台词+SFX", () => {
