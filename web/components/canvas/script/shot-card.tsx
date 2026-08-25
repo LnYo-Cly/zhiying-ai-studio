@@ -28,6 +28,8 @@ export function ShotCard({
   shot,
   scene,
   aspectRatio,
+  projectId,
+  polishStyleContext,
   characterOptions,
   compositionImages,
   directorCaptures,
@@ -49,6 +51,9 @@ export function ShotCard({
 }: {
   shot: StoryboardShot;
   scene: SceneSection | undefined;
+  /** AI 润色入参（透传提示词块）。 */
+  projectId?: string;
+  polishStyleContext?: string;
   /** 画幅（content.aspectRatio，画面框 aspect-ratio 动态）。 */
   aspectRatio?: string;
   /** 画布 character/image 节点（角色 chips 选择器数据源）。 */
@@ -251,6 +256,9 @@ export function ShotCard({
       {/* 展开区：高级（焦距/机位/SFX/光线/表演/衔接/提示词，两列网格紧凑化） */}
       {advanced ? (
         <ShotAdvancedBlock
+          projectId={projectId}
+          sceneHeading={scene?.heading}
+          styleContext={polishStyleContext}
           shot={shot}
           previewPrompt={previewPrompt ?? shotToImagePrompt(shot, scene, { compositionRef: shot.compositionRefNodeIds?.length ? true : shot.compositionRefNodeId })}
           onPatch={onPatch}

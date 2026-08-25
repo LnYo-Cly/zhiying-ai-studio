@@ -152,6 +152,8 @@ export interface StoryboardShot {
   durationSeconds: number;
   /** 一致性关键：引用画布 character/image 节点（非内联外貌文本） */
   characterRefs: string[];
+  /** 本镜出场角色姓名（LLM 拆镜输出，confirmReview 自动匹配/建角色节点用；非画布引用，重拆取 LLM 新值） */
+  castNames?: string[];
   /** 焦距 mm（可选，prompt 组装时拼 `${mm}mm`） */
   focalLength?: number;
   /** 构图参考→画布图片节点 id（选中态，LLM 不输出）。旧单选字段：仅读取兼容，不再写新值。 */

@@ -20,7 +20,7 @@ import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
 import { ScriptAssetReadiness } from "./script-asset-readiness";
 import { ScriptProgressBar } from "./script-progress-bar";
 import { AssetsPrepareView, resolveGuideRefs } from "./assets-prepare-view";
-import { ScriptPanelExtrasContext, buildAtMentionCandidates, buildCharacterOptions, buildCompositionImages, type VideoNodeOption } from "./script-panel-extras";
+import { ScriptPanelExtrasContext, applyCastAutomation, buildAtMentionCandidates, buildCharacterOptions, buildCompositionImages, mapBreakdownScenes, type RawBreakdownScene, type VideoNodeOption } from "./script-panel-extras";
 import { AspectRatioPicker } from "./aspect-ratio-picker";
 import { emitWithUndo } from "./script-undo";
 import { buildShotSpawnInput, quoteShot, useScriptGenerate } from "./use-script-generate";
@@ -179,12 +179,12 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
         .map((s) => (s.locationRef ? referenceOptions.find((o) => o.id === s.locationRef)?.label : undefined))
         .filter(Boolean)
         .map((label) => `场景地点：${label}`);
-      const result = await api<{ scenes: SceneSection[] }>("/api/v1/script/generate", {
+      const result = await api<{ scenes: RawBreakdownScene[] }>("/api/v1/script/generate", {
         method: "POST",
         body: { context: source, contextAssets: [ctxNodes, styleCtx, worldbookCtx, ...locationCtx].filter(Boolean).join("；"), structured: true },
       });
       if (!result.scenes?.length) throw new Error("拆镜返回为空");
-      setReview(result.scenes);
+      setReview(mapBreakdownScenes(result.scenes)); // cast → castNames（LLM 角色名，confirmReview 自动匹配用）
     } catch (e) {
       setError(e instanceof Error ? e.message : "拆镜失败，请重试");
     } finally {
@@ -192,12 +192,14 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
     }
   }, [breakdownBusy, characterNodes, content.scenes, referenceOptions, worldbookStyle]);
 
+  /** Cast 自动化（Boords Cast 模式）：确认拆镜时 castNames 自动匹配画布角色节点并入
+   *  characterRefs；未命中名自动建空 character 节点（不生成图、零积分）再挂引用，最后一次 emit。 */
   const confirmReview = useCallback(() => {
     if (!review) return;
-    emit(mergeBreakdown(content, review, { keepIds: true }));
+    const merged = mergeBreakdown(content, review, { keepIds: true });
     setReview(null);
-    setTab("shots");
-  }, [review, content, emit]);
+    void applyCastAutomation(merged, characterNodes, node.id).then(emit).then(() => setTab("shots"));
+  }, [review, content, emit, characterNodes, node.id]);
 
   /** 单镜提交前积分预检：402（积分不足）直接拦截提示，不 spawn 不留 error 节点；
    *  其他报价失败（无法报价）放行，后端结算兜底——与批量弹层同一语义。 */

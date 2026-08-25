@@ -56,7 +56,7 @@ public class ScriptCaseImpl implements IScriptCase {
     private static final String STRUCTURED_INSTRUCTIONS = """
             你是一个专业的短剧分镜编剧。根据用户提供的剧情方向，生成"场—镜头"两层结构的分镜脚本。
             必须只输出一个 JSON 对象，不要输出任何其他内容：
-            {"scenes":[{"heading":"INT. 地点 - 时间","synopsis":"一句话概要","body":"场正文","music":"低沉电子鼓点","shots":[{"shotSize":"MS","cameraAngle":"eye","cameraMove":"dolly-in","focalLength":35,"visual":"画面描述","lighting":"光线/色调氛围","performance":"表演与情绪要点","dialogue":"台词或旁白","sfx":"音效","durationSeconds":5}]}]}
+            {"scenes":[{"heading":"INT. 地点 - 时间","synopsis":"一句话概要","body":"场正文","music":"低沉电子鼓点","shots":[{"shotSize":"MS","cameraAngle":"eye","cameraMove":"dolly-in","focalLength":35,"visual":"画面描述","lighting":"光线/色调氛围","performance":"表演与情绪要点","dialogue":"台词或旁白","sfx":"音效","cast":["出场角色姓名"],"durationSeconds":5}]}]}
             heading 使用 "INT. 地点 - 时间"（内景）或 "EXT. 地点 - 时间"（外景）格式，时间如 日/夜/黄昏。
             music 为该场背景音乐的一句话氛围描述，如"低沉电子鼓点""舒缓弦乐"，每场必须给出。
             shotSize 只能取以下英文枚举值：ECU(大特写)、CU(特写)、MCU(中近景)、MS(中景)、WS(全景)、EWS(远景)
@@ -66,8 +66,9 @@ public class ScriptCaseImpl implements IScriptCase {
             visual 必须用专业摄影语言描写，每镜包含三要素：画面构图（该景别+视角下主体与前后景的安排）、人物动作、氛围光线。
             lighting 为该镜光线/色调氛围的一句话，如"侧逆光，霓虹反光，冷蓝主调"，每镜必须给出。
             performance 为角色表演与情绪要点，如"压抑克制，手指颤抖"；无人物表演的空镜可省略该字段。
+            cast 为该镜出场角色的姓名数组（用剧中人名，与已知画布资产同名；无人物的空镜用空数组或省略该字段）。
             台词只写进 dialogue，音效只写进 sfx，不要混入 visual。示例镜头（供模仿，不要照抄内容）：
-            {"shotSize":"CU","cameraAngle":"low","cameraMove":"dolly-in","focalLength":85,"visual":"低角度近景，主角立于雨夜巷口，霓虹灯牌在浅景深外晕成红蓝光斑，雨水顺发梢滴落，侧逆光勾勒出半边面部轮廓","lighting":"侧逆光，霓虹红蓝反光，冷蓝主调","performance":"压抑克制，嘴唇微动，手指攥紧衣角","dialogue":"他不会再回来了。","sfx":"雨声渐密，远处闷雷","durationSeconds":6}
+            {"shotSize":"CU","cameraAngle":"low","cameraMove":"dolly-in","focalLength":85,"visual":"低角度近景，主角立于雨夜巷口，霓虹灯牌在浅景深外晕成红蓝光斑，雨水顺发梢滴落，侧逆光勾勒出半边面部轮廓","lighting":"侧逆光，霓虹红蓝反光，冷蓝主调","performance":"压抑克制，嘴唇微动，手指攥紧衣角","dialogue":"他不会再回来了。","sfx":"雨声渐密，远处闷雷","cast":["林晚"],"durationSeconds":6}
             枚举字段只输出英文值，不要输出中文。生成 1-5 个场，每场 3-8 个镜头，durationSeconds 为 3-10。""";
 
     private static final String COMPOSE_INSTRUCTIONS = """
@@ -267,6 +268,7 @@ public class ScriptCaseImpl implements IScriptCase {
                         shotNode.path("sfx").asText(""),
                         shotNode.path("durationSeconds").asDouble(5),
                         stringList(shotNode.get("characterRefs")),
+                        stringList(shotNode.get("cast")),
                         null,
                         null,
                         focalLengthOr(shotNode)));

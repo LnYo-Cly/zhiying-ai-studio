@@ -20,12 +20,14 @@ public record StoryboardShotDto(
         String sfx,
         double durationSeconds,
         List<String> characterRefs,
+        List<String> cast,
         String firstFrameNodeId,
         String continuityFromPrev,
         Integer focalLength
 ) {
     public StoryboardShotDto {
         characterRefs = characterRefs == null ? List.of() : characterRefs;
+        cast = cast == null ? List.of() : cast;
         lighting = lighting == null ? "" : lighting;
         performance = performance == null ? "" : performance;
     }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, CopyPlus, MoreHorizontal, Wand2 } from "lucide-react";
+import { Check, Copy, CopyPlus, Highlighter, MoreHorizontal, Wand2 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -9,12 +9,14 @@ import { toast } from "@/components/ui/toast";
 /**
  * T2 候选缩略条（动作菜单化）：点击缩略 = 选为画面；hover 浮出 ⋯ 菜单——
  * 选为画面 / 做同款（复用当前 prompt+参数再生成）/ 局部重绘（打开指令弹层）
- * / 存为参考：派发 zhiying:canvas-save-reference { sourceNodeId, title }，
+ * / 精修高清（2k 一键精修：zhiying:canvas-upscale-candidate { sourceNodeId }，
+ * canvas 层 headless 提交、结果挂回候选）/ 存为参考：派发
+ * zhiying:canvas-save-reference { sourceNodeId, title }，
  * canvas 层监听后克隆该候选为独立 image 节点并连 reference 边回 script 节点（监听器由主线加）。
  */
 export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelect, onMakeVariant, onRequestEdit }: {
   shotNumber: number;
-  thumbs: { nodeId: string; url: string }[];
+  thumbs: { nodeId: string; url: string; kind?: string }[];
   selectedNodeId?: string;
   onSelect: (nodeId: string) => void;
   /** 做同款：以该候选为源、当前 prompt 再生成。 */
@@ -53,6 +55,14 @@ export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelec
               <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" onClick={() => onRequestEdit(t.nodeId)}>
                 <Wand2 className="size-3" />局部重绘
               </DropdownMenuItem>
+              {t.kind == null || t.kind === "image" ? (
+                <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" data-shot-upscale={t.nodeId} onClick={() => {
+                  window.dispatchEvent(new CustomEvent("zhiying:canvas-upscale-candidate", { detail: { sourceNodeId: t.nodeId } }));
+                  toast.add({ title: "已提交精修高清" });
+                }}>
+                  <Highlighter className="size-3" />精修高清
+                </DropdownMenuItem>
+              ) : null}
               <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" data-shot-save-reference={t.nodeId} onClick={() => {
                 window.dispatchEvent(new CustomEvent("zhiying:canvas-save-reference", { detail: { sourceNodeId: t.nodeId, title: `镜头 ${shotNumber} 参考` } }));
                 toast.add({ title: "已存入画布参考" });

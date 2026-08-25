@@ -5,7 +5,7 @@ import { test, vi } from "vitest";
 import { quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerDraft } from "@/lib/zhiying/studio-agent/types";
 import { addWorkflowNode, createEmptyWorkflow, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
-import { attachQuickAssetListener } from "./canvas-quick-asset";
+import { attachQuickAssetListener, dispatchCastNodeCreate } from "./canvas-quick-asset";
 
 vi.mock("@/lib/zhiying/studio-agent/composer-client", () => ({
   listComposerModels: vi.fn(async () => [{ id: "img_model", enabled: true }]),
@@ -107,5 +107,30 @@ test("提交失败：目标节点置 error + banner 提示，不回写 submissio
 
   assert.equal(store.workflow.nodes.find((n) => n.id === seeded.nodeId)!.status, "error");
   assert.ok(banners[0].includes("资产生成提交失败"));
+  assert.equal(applied.length, 0);
+});
+
+test("createOnly（Cast 自动化）：只建空 character 节点（零 composer 调用），marker 回执 nodeId，锚点左侧错开", async () => {
+  const seeded = addWorkflowNode(createEmptyWorkflow(), "script", { x: 600, y: 300 }, { title: "脚本" });
+  assert.ok(seeded.nodeId);
+  const { store, applied, detach } = harness(seeded.workflow);
+  const quotesBefore = quotedDrafts().length; // mock 调用跨用例累积，取基线
+  let first: string | null = null;
+  let second: string | null = null;
+  try {
+    first = await dispatchCastNodeCreate(seeded.nodeId!, "林晚");
+    second = await dispatchCastNodeCreate(seeded.nodeId!, "陈默");
+  } finally { detach(); }
+
+  assert.ok(first && second && first !== second, "两次回执各自 nodeId");
+  const a = store.workflow.nodes.find((n) => n.id === first)!;
+  const b = store.workflow.nodes.find((n) => n.id === second)!;
+  assert.equal(a.kind, "character");
+  assert.equal(a.title, "林晚");
+  assert.equal(a.status, "default"); // 不生成：无 generating 态
+  assert.equal(b.title, "陈默");
+  assert.ok(a.box.x < 600 && b.box.x < 600, "落在脚本节点左侧");
+  assert.ok(b.box.y > a.box.y, "纵向按已有 character 数错开");
+  assert.equal(quotedDrafts().length, quotesBefore); // 零 composer 调用（零积分）
   assert.equal(applied.length, 0);
 });

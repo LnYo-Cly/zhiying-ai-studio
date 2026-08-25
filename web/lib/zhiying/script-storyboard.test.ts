@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
-  CAMERA_MOVE_GLYPHS, FOCAL_LENGTH_OPTIONS, mergeBreakdown, readScriptContent, scriptProgress, shotReferencedNames, shotToImagePrompt, shotToVideoPrompt,
+  CAMERA_MOVE_GLYPHS, FOCAL_LENGTH_OPTIONS, matchCastToNodes, mergeBreakdown, readScriptContent, scriptProgress, shotReferencedNames, shotToImagePrompt, shotToVideoPrompt,
 } from "./script-storyboard";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "./workflow-types";
 
@@ -180,6 +180,44 @@ test("mergeBreakdown keepIds：G16 compositionRefNodeIds 保旧（数组选中�
   const prev: ScriptNodeContentV2 = { kind: "script", scenes: [scene({ shots: [shot({ compositionRefNodeIds: ["node_c1", "node_c2"] })] })] };
   const merged = mergeBreakdown(prev, [scene({ shots: [shot()] })], { keepIds: true });
   assert.deepEqual(merged.scenes[0].shots[0].compositionRefNodeIds, ["node_c1", "node_c2"]);
+});
+
+test("matchCastToNodes：精确优先于包含、去空白归一、未命中去空去重收集", () => {
+  const nodes = [
+    { id: "node_char_1", title: "林晚" },
+    { id: "node_char_2", title: "陈 默" },
+    { id: "node_img_1", title: "林晚 三视图" },
+  ];
+  const scenes = [scene({ shots: [
+    shot({ id: "sh_a", castNames: ["林晚", "陈默", "神秘人"] }),
+    shot({ id: "sh_b", castNames: ["林 晚", "神秘人", "  "] }),
+    shot({ id: "sh_c" }),
+  ] })];
+  const { byShotId, unmatched } = matchCastToNodes(scenes, nodes);
+  // 「林晚」精确命中 node_char_1（而非包含匹配的「林晚 三视图」）；「陈默」去空白命中「陈 默」
+  assert.deepEqual(byShotId.sh_a, ["node_char_1", "node_char_2"]);
+  assert.deepEqual(byShotId.sh_b, ["node_char_1"]);
+  assert.equal(byShotId.sh_c, undefined);
+  assert.deepEqual(unmatched, ["神秘人"]); // 跨镜同名只收一次；纯空白名丢弃
+});
+
+test("matchCastToNodes：包含匹配双向（标题含名/名含标题），空标题不误命中", () => {
+  const nodes = [
+    { id: "node_a", title: "女主角林晚" },
+    { id: "node_b", title: "" },
+  ];
+  const { byShotId, unmatched } = matchCastToNodes([scene({ shots: [shot({ id: "sh_1", castNames: ["林晚", "女主角林晚 全身", "林晚（少年）"] })] })], nodes);
+  // 「林晚」⊂ 标题、「女主角林晚 全身」⊃ 标题都命中 node_a；互不包含的「林晚（少年）」未命中；空标题永不命中
+  assert.deepEqual(byShotId.sh_1, ["node_a", "node_a"]);
+  assert.deepEqual(unmatched, ["林晚（少年）"]);
+});
+
+test("mergeBreakdown：castNames 每次重拆取 LLM 新值（不保旧）", () => {
+  const prev: ScriptNodeContentV2 = { kind: "script", scenes: [scene({ shots: [shot({ castNames: ["旧名"] })] })] };
+  const fresh = mergeBreakdown(prev, [scene({ shots: [shot({ castNames: ["新名"] })] })], { keepIds: true });
+  assert.deepEqual(fresh.scenes[0].shots[0].castNames, ["新名"]);
+  const gone = mergeBreakdown(prev, [scene({ shots: [shot()] })], { keepIds: true });
+  assert.equal(gone.scenes[0].shots[0].castNames, undefined);
 });
 
 function nodeWith(content: ScriptNodeContentV2): WorkflowNode {

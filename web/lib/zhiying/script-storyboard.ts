@@ -200,6 +200,41 @@ export function mergeBreakdown(prev: ScriptNodeContentV2, scenes: SceneSection[]
   return { kind: "script", screenplay: prev.screenplay, styleRefNodeId: prev.styleRefNodeId, scenes: renumberShots(merged) };
 }
 
+/**
+ * Cast 自动匹配（Boords Cast 模式）：每镜 castNames 与画布 character/image 节点标题
+ * 归一化（去空白）后精确 → 包含匹配；返回每镜命中的节点 id（同镜不去重，落地时 Set 去重）
+ * 与未命中角色名（去空归一化去重，供自动建空 character 节点）。
+ */
+export function matchCastToNodes(
+  scenes: SceneSection[],
+  nodes: { id: string; title: string }[],
+): { byShotId: Record<string, string[]>; unmatched: string[] } {
+  const norm = (s: string) => s.replace(/\s+/g, "");
+  const matchOne = (name: string): string | undefined => {
+    const n = norm(name);
+    if (!n) return undefined;
+    const exact = nodes.find((x) => norm(x.title) === n);
+    if (exact) return exact.id;
+    // ponytail: 包含匹配取首个命中，同名歧义节点多了再上最长标题优先
+    return nodes.find((x) => { const t = norm(x.title); return t.length > 0 && (t.includes(n) || n.includes(t)); })?.id;
+  };
+  const byShotId: Record<string, string[]> = {};
+  const unmatched: string[] = [];
+  const seenMiss = new Set<string>();
+  for (const scene of scenes) {
+    for (const shot of scene.shots) {
+      for (const name of shot.castNames ?? []) {
+        const key = norm(name);
+        if (!key) continue; // 纯空白名丢弃（不匹配也不建节点）
+        const hit = matchOne(name);
+        if (hit) (byShotId[shot.id] ??= []).push(hit);
+        else if (!seenMiss.has(key)) { seenMiss.add(key); unmatched.push(name); }
+      }
+    }
+  }
+  return { byShotId, unmatched };
+}
+
 /** 进度统计（画布节点卡 + 抽屉底部总览共用）。validNodeIds 传入时只统计实际存在的首帧节点（dangling 不计）。 */
 export function scriptProgress(content: ScriptNodeContentV2, validNodeIds?: ReadonlySet<string>): {
   total: number;

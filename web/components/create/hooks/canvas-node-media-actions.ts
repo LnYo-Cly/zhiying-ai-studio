@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/library-asset-api";
 import { submitInpaintGeneration } from "../canvas/run-selection-generation";
 import { attachOutpaintListener } from "./canvas-outpaint-actions";
+import { attachUpscaleCandidateListener } from "./canvas-upscale-actions";
 import {
   addWorkflowNode,
   connectWorkflowNodes,
@@ -192,16 +193,7 @@ export function hydrateSubmissionMedia(
   }).catch(() => undefined);
 }
 
-export type EditIntentDeps = {
-  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument;
-  getNode: (workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument, nodeId: import("@/lib/zhiying/workflow-model").WorkflowNodeId) => import("@/lib/zhiying/workflow-model").WorkflowNode | undefined;
-  pushCanvasSnapshot: () => void;
-  setWorkflow: (updater: (current: import("@/lib/zhiying/workflow-model").WorkflowDocument) => import("@/lib/zhiying/workflow-model").WorkflowDocument) => void;
-  setSelectedNodeId: (id: import("@/lib/zhiying/workflow-model").WorkflowNodeId) => void;
-  setSelectedEdgeId: (id: null) => void;
-  setComposerNodeId: (id: import("@/lib/zhiying/workflow-model").WorkflowNodeId | null) => void;
-  setBanner: (value: string) => void;
-};
+export type EditIntentDeps = Pick<MediaActionDeps, "workflow" | "getNode" | "pushCanvasSnapshot" | "setWorkflow" | "setSelectedNodeId" | "setSelectedEdgeId" | "setComposerNodeId" | "setBanner">;
 
 /** 图片编辑意图（工具栏 高清/变体）：预填编辑提示词 + 源图资产，打开 Composer。 */
 export function attachComposerEditIntentListener(deps: EditIntentDeps) {
@@ -265,9 +257,11 @@ export function attachImageEditListeners(args: {
   };
   window.addEventListener("zhiying:canvas-inpaint", onInpaint);
   const detachOutpaint = attachOutpaintListener(args);
+  const detachUpscale = attachUpscaleCandidateListener(args);
   return () => {
     window.removeEventListener("zhiying:canvas-inpaint", onInpaint);
     detachOutpaint();
+    detachUpscale();
   };
 }
 

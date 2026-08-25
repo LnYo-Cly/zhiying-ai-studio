@@ -104,6 +104,20 @@ class ScriptCaseImplTest {
     }
 
     @Test
+    void castParsedPerShotAndMissingBackfillsEmpty() {
+        ScriptGenerateResponseV2 response = generate("""
+                {"scenes":[{"heading":"INT. 巷口 - 夜","shots":[
+                  {"visual":"林晚回望","durationSeconds":5,"cast":["林晚","陈默"]},
+                  {"visual":"空镜","durationSeconds":4},
+                  {"visual":"路人","durationSeconds":3,"cast":"林晚"}]}]}
+                """);
+        var shots = response.scenes().get(0).shots();
+        assertEquals(List.of("林晚", "陈默"), shots.get(0).cast());
+        assertEquals(List.of(), shots.get(1).cast());
+        assertEquals(List.of(), shots.get(2).cast()); // 非数组（字符串）容错为空
+    }
+
+    @Test
     void composePromptsParsesByNumber() {
         ScriptComposePromptsResponseDTO response = caseWith("""
                 {"prompts":[{"number":1,"prompt":"雨夜巷口，低角度近景……"},{"number":2,"prompt":"天台远景……"}]}

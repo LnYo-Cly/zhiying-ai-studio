@@ -222,6 +222,8 @@ export function ShotsTab({
                     shot={shot}
                     scene={scene}
                     aspectRatio={content.aspectRatio}
+                    projectId={projectId}
+                    polishStyleContext={composeStyleContext}
                     characterOptions={characterOptions}
                     compositionImages={compositionImages}
                     directorCaptures={directorCaptures}

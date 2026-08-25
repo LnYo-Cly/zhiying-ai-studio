@@ -8,17 +8,21 @@ import { ShotPromptBlock } from "./shot-prompt-block";
  * T1 展开区（高级折叠重组）：焦距/机位/SFX/衔接 + 光线/表演，两列网格紧凑化；
  * 提示词块整宽置顶。首尾帧串联按「承接上镜」在生成时自动生效。
  */
-export function ShotAdvancedBlock({ shot, previewPrompt, onPatch }: {
+export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sceneHeading, styleContext }: {
   shot: StoryboardShot;
   /** panel 组装的真实完整 prompt；缺省本地近似组装（含场景头/参考点名）。 */
   previewPrompt?: string;
   onPatch: (patch: Partial<StoryboardShot>) => void;
+  /** AI 润色入参（缺 projectId 时按钮隐藏）。 */
+  projectId?: string;
+  sceneHeading?: string;
+  styleContext?: string;
 }) {
   const selectCls = "rounded bg-surface-input px-1.5 py-0.5 text-[11px] text-ink outline-none ring-line-strong focus:ring-1";
   const labelCls = "flex items-center justify-between gap-2 text-[11px] text-ink-muted";
   return (
     <div className="mt-1.5 space-y-1.5 rounded-lg bg-surface-deep/60 p-2" data-shot-advanced>
-      <ShotPromptBlock shot={shot} previewPrompt={previewPrompt} onPatch={onPatch} />
+      <ShotPromptBlock shot={shot} previewPrompt={previewPrompt} onPatch={onPatch} projectId={projectId} sceneHeading={sceneHeading} styleContext={styleContext} />
       <div className="grid grid-cols-2 gap-x-2 gap-y-1">
         <label className={labelCls}>
           焦距

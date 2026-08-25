@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction, useEffect } from "react";
+import { useCallback, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
   connectWorkflowNodes,
@@ -20,11 +20,9 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
-import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
-import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
-import { attachScriptSpawnListener } from "./canvas-script-spawn";
-import { attachCapturePromoteListener } from "./canvas-capture-promote";
+import { applyLocalMediaFileImpl, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
+import { useCanvasEventListeners } from "./use-canvas-event-listeners";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -255,18 +253,7 @@ export function useCanvasNodeActions({
     else if (action === "create-audio") buildVideoPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView, kind: "audio" });
   }, [beginInlineTextEdit, createComposerOutput, getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
-  useEffect(() => attachComposerEditIntentListener({
-    workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
-  }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
-  useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
-  useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
-  useEffect(() => {
-    const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
-    const offSave = attachSaveReferenceListener({ workflow, setWorkflow, setBanner });
-    return () => { offSpawn(); offSave(); };
-  }, [setBanner, workflow]);
-  useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
-  useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
+  useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, applyComposerSubmission });
 
   const mediaDeps = { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode };
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => applyLocalMediaFileImpl(mediaDeps, nodeId, file), [mediaDeps]);

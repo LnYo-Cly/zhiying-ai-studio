@@ -1,5 +1,7 @@
 import { createContext, useContext } from "react";
-import type { ScriptNodeContentV2, WorkflowNode } from "@/lib/zhiying/workflow-types";
+import { matchCastToNodes } from "@/lib/zhiying/script-storyboard";
+import { dispatchCastNodeCreate } from "@/components/create/hooks/canvas-quick-asset";
+import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "@/lib/zhiying/workflow-types";
 import type { AtMentionCandidate } from "./at-mention-autocomplete";
 import type { CompositionImageOption } from "./composition-slot";
 import type { ReferenceOption } from "./style-ref-slot";
@@ -59,4 +61,45 @@ export function buildCompositionImages(characterNodes: WorkflowNode[]): Composit
   return characterNodes.flatMap((n) => n.content?.kind === "image"
     ? [{ id: n.id, label: n.title, url: n.content.url, hasAsset: Boolean(n.content.assetIds?.length) }]
     : []);
+}
+
+/** 后端拆镜响应镜次：cast 为后端字段名，前端类型为 castNames（runBreakdown 落 review 时映射）。 */
+export type RawBreakdownScene = Omit<SceneSection, "shots"> & {
+  shots: Array<Omit<StoryboardShot, "castNames"> & { cast?: string[] }>;
+};
+
+/** 后端 cast → 前端 castNames（LLM 角色名，confirmReview Cast 自动匹配用）。 */
+export function mapBreakdownScenes(scenes: RawBreakdownScene[]): SceneSection[] {
+  return scenes.map((scene) => ({
+    ...scene,
+    shots: scene.shots.map(({ cast, ...shot }) => ({ ...shot, castNames: cast })),
+  }));
+}
+
+/**
+ * Cast 自动化（Boords Cast 模式）：确认拆镜时 castNames 自动匹配画布角色节点并入 characterRefs；
+ * 未命中名自动建空 character 节点（不生成图、零积分）再挂引用。返回落地用的 content（无 cast 时原样返回）。
+ */
+export async function applyCastAutomation(
+  merged: ScriptNodeContentV2,
+  characterNodes: WorkflowNode[],
+  scriptNodeId: string,
+): Promise<ScriptNodeContentV2> {
+  const { byShotId, unmatched } = matchCastToNodes(merged.scenes, characterNodes);
+  if (!Object.keys(byShotId).length && !unmatched.length) return merged;
+  const createdByName: Record<string, string> = {};
+  for (const name of unmatched) {
+    const nodeId = await dispatchCastNodeCreate(scriptNodeId, name);
+    if (nodeId) createdByName[name] = nodeId;
+  }
+  return {
+    ...merged,
+    scenes: merged.scenes.map((s) => ({ ...s, shots: s.shots.map((sh) => {
+      const castIds = [
+        ...(byShotId[sh.id] ?? []),
+        ...(sh.castNames ?? []).map((n) => createdByName[n]).filter((id): id is string => Boolean(id)),
+      ];
+      return castIds.length ? { ...sh, characterRefs: [...new Set([...sh.characterRefs, ...castIds])] } : sh;
+    }) })),
+  };
 }
