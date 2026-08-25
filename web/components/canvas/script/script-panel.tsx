@@ -20,6 +20,7 @@ import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
 import { ScriptAssetReadiness } from "./script-asset-readiness";
 import { ScriptProgressBar } from "./script-progress-bar";
 import { AssetsPrepareView, resolveGuideRefs } from "./assets-prepare-view";
+import { ScriptPanelExtrasContext, buildAtMentionCandidates, buildCharacterOptions, buildCompositionImages, type VideoNodeOption } from "./script-panel-extras";
 import { AspectRatioPicker } from "./aspect-ratio-picker";
 import { emitWithUndo } from "./script-undo";
 import { buildShotSpawnInput, quoteShot, useScriptGenerate } from "./use-script-generate";
@@ -61,6 +62,8 @@ type PanelProps = {
     motionAssetId?: string;
     generationType?: string;
     clientRequestId: string;
+    /** 镜号（spawn 节点标题「镜头 #N」；缺省回落 uuid 后缀）。 */
+    number?: number;
     shotId: string;
     sceneId: string;
   }) => Promise<string | null>;
@@ -76,9 +79,13 @@ type PanelProps = {
   assetIdOfNode: (nodeId: string) => string | undefined;
   /** 画布 audio 节点（成片 Tab BGM 候选；assetId 缺失不可选）。 */
   audioNodes?: { nodeId: string; label: string; assetId?: string }[];
+  /** 画布视频节点（参考视频模式全量候选；drawer 侧 workflow.nodes 过滤 kind==="video" 且有 videoUrl）。 */
+  videoNodes?: VideoNodeOption[];
+  /** 边感知就绪：character/scene 节点有 reference 边指向的有图 image 子节点（drawer 从 workflow.edges 算）。 */
+  hasDerivedImage?: (nodeId: string) => boolean;
 };
 
-export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes }: PanelProps) {
+export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes, videoNodes, hasDerivedImage }: PanelProps) {
   const content = useMemo(() => readScriptContent(node), [node]);
   const [tab, setTab] = useState<"screenplay" | "shots" | "film">("screenplay");
   // 展开工作台形态更适合剧本/分镜编辑（用户偏好）：默认展开，手动切换后记忆。
@@ -100,7 +107,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   const modalLocked = review != null || quoteModalLock;
   // 资产准备面板（状态条缺图段 / 就绪 badge 打开）
   const [guideAssetsOpen, setGuideAssetsOpen] = useState(false);
-  const { refs: guideRefs, urlOf: guideUrlOf } = resolveGuideRefs(content, characterNodes, referenceOptions);
+  const { refs: guideRefs, urlOf: guideUrlOf } = resolveGuideRefs(content, characterNodes, referenceOptions, hasDerivedImage);
 
   const emit = useCallback((next: ScriptNodeContentV2) => {
     onContentChange(next);
@@ -120,8 +127,10 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
     labelOfNode,
     onSubmit: async (draft) => {
       const shot = draft as unknown as { prompt: string; sourceAssetIds?: string[]; sceneRefAssetId?: string; compositionRefAssetIds?: string[]; firstFrameAssetId?: string; lastFrameAssetId?: string; referenceAssetIds?: string[]; motionAssetId?: string; generationType?: string; clientRequestId: string; modelId?: string };
+      const pendingShot = content.scenes.flatMap((sc) => sc.shots).find((sh) => sh.id === pendingShotRef.current);
       const spawned = await onSpawnMedia({
         kind: spawnKindRef.current ?? "image",
+        number: pendingShot?.number,
         prompt: shot.prompt,
         sourceAssetIds: shot.sourceAssetIds,
         sceneRefAssetId: shot.sceneRefAssetId,
@@ -219,17 +228,11 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   }, [content.scenes, projectId, shotMedia, assetIdOfNode, preflight, generateVideo]);
 
   const progress = scriptProgress(content, new Set(characterNodes.map((n) => n.id)));
-  const characterOptions = useMemo(() => characterNodes.map((n) => ({
-    id: n.id,
-    label: n.title,
-    previewUrl: n.content?.kind === "image" ? n.content.url : undefined,
-  })), [characterNodes]);
+  const characterOptions = useMemo(() => buildCharacterOptions(characterNodes), [characterNodes]);
   // 构图参考候选：画布 image 节点（hasAsset = 可解析为生成源资产）
-  const compositionImages = useMemo(() => characterNodes
-    .filter((n) => n.content?.kind === "image")
-    .map((n) => n.content?.kind === "image"
-      ? { id: n.id, label: n.title, url: n.content.url, hasAsset: Boolean(n.content.assetIds?.length) }
-      : { id: n.id, label: n.title, hasAsset: false }), [characterNodes]);
+  const compositionImages = useMemo(() => buildCompositionImages(characterNodes), [characterNodes]);
+  // 深层组件旁路数据（@ 点名候选 + 参考视频全量候选）：经 extras context 直送 ShotsTab 之下（prop 链并行禁碰）
+  const panelExtras = useMemo(() => ({ atMentionCandidates: buildAtMentionCandidates(content, characterNodes, referenceOptions), videoNodes }), [content, characterNodes, referenceOptions, videoNodes]);
 
   // 成片 Tab：摊平镜序行 + 转场回写 + 缺镜跳转
   const filmRows = useMemo<FilmShotRow[]>(() => buildFilmRows(content, shotMedia, assetIdOfNode), [content, shotMedia, assetIdOfNode]);
@@ -249,6 +252,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   const characterNames = useMemo(() => Object.fromEntries(characterNodes.map((n) => [n.id, n.title])), [characterNodes]);
 
   return (
+    <ScriptPanelExtrasContext.Provider value={panelExtras}>
     <div className={`flex flex-col ${fullscreen ? "fixed inset-4 z-[95] rounded-2xl border border-line-strong bg-surface-panel shadow-pop" : "size-full"}`} data-script-panel>
       {/* 全片进度状态条：计数 + 唯一主动引导（资产缺图） */}
       <ScriptProgressBar
@@ -352,5 +356,6 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
         />
       )}
     </div>
+    </ScriptPanelExtrasContext.Provider>
   );
 }

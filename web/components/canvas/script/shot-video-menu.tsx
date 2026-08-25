@@ -1,11 +1,13 @@
 "use client";
 
+import { useMemo } from "react";
 import { ChevronDown, Clapperboard, Film, Image as ImageIcon, Layers, Link2, Sparkles, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { VIDEO_MODE_ITEMS, type ShotVideoMode } from "./shot-video-mode";
+import { useScriptPanelExtras } from "./script-panel-extras";
 
 const MODE_ICONS: Record<ShotVideoMode, LucideIcon> = {
   "text-to-video": Sparkles,
@@ -18,7 +20,8 @@ const MODE_ICONS: Record<ShotVideoMode, LucideIcon> = {
 /**
  * T2「视频」按钮的模式选择（dropdown 五模式）：
  * 无画面默认文生视频、有画面默认首帧驱动（标「默认」）；
- * 首尾帧需承接上镜；参考视频按候选视频节点二级选择（slot motion）。
+ * 首尾帧需承接上镜；参考视频二级选择全量候选 = 本镜 result 视频 + 画布 video 节点
+ * （panel videoNodes 经 extras context 直送，按 nodeId 去重、本镜在前）。
  */
 export function ShotVideoMenu({ busy, hasFrame, matchCut, hasRefs, videoCandidates, onPick }: {
   busy: boolean;
@@ -31,12 +34,18 @@ export function ShotVideoMenu({ busy, hasFrame, matchCut, hasRefs, videoCandidat
   videoCandidates: { nodeId: string; url?: string }[];
   onPick: (mode: ShotVideoMode, referenceVideoNodeId?: string) => void;
 }) {
+  const extras = useScriptPanelExtras();
+  // 全量视频候选：本镜 result 视频 + 画布 video 节点（panel 的 videoNodes prop，drawer 侧接线）
+  const allVideoCandidates = useMemo(() => {
+    const global = (extras.videoNodes ?? []).filter((v) => !videoCandidates.some((c) => c.nodeId === v.nodeId));
+    return [...videoCandidates, ...global];
+  }, [extras.videoNodes, videoCandidates]);
   const defaultMode: ShotVideoMode = hasFrame ? "first-frame" : "text-to-video";
   const disabledOf = (mode: ShotVideoMode) =>
     mode === "first-frame" ? !hasFrame
       : mode === "first-last-frame" ? !matchCut
         : mode === "multi-reference" ? !hasRefs
-          : mode === "reference-video" ? videoCandidates.length === 0 : false;
+          : mode === "reference-video" ? allVideoCandidates.length === 0 : false;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={(
@@ -69,7 +78,7 @@ export function ShotVideoMenu({ busy, hasFrame, matchCut, hasRefs, videoCandidat
                     {head}
                   </DropdownMenuSubTrigger>
                   <DropdownMenuSubContent className="w-44 p-1">
-                    {videoCandidates.map((c, j) => (
+                    {allVideoCandidates.map((c, j) => (
                       <DropdownMenuItem key={c.nodeId} className="gap-2 py-1 text-[11px]" onClick={() => onPick("reference-video", c.nodeId)}>
                         {c.url ? <img src={c.url} alt="" className="size-7 shrink-0 rounded object-cover" /> : <Film className="size-3.5 shrink-0" />}
                         视频 {j + 1}

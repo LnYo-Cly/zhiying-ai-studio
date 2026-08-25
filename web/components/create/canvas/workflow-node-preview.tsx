@@ -126,27 +126,40 @@ export function renderMiniPreview(
     );
   }
 
-  // script 节点进度缩略带：每镜一个 8px 方格（绿=已有首帧 / 黄=stale 场 /
-  // 蓝=拆镜进行中（节点级 status，单镜生成态不在 content 里）/ 灰=未生成）。
+  // script 节点进度缩略带：每镜一个 8px 方格（黄=stale 场，优先于首帧 /
+  // 绿=已有首帧 / 蓝=拆镜进行中（节点级 status，单镜生成态不在 content 里）/ 灰=未生成）。
   if (node.kind === "script") {
     const script = readScriptContent(node);
-    if (script.scenes.length > 0) {
-      const progress = scriptProgress(script);
+    if (script.scenes.length === 0) {
+      // 0 镜空态：不走模板渐变 fallback，直接引导去写剧本（双击=打开详情抽屉，已是节点卡既有交互）。
+      const ScriptIcon = nodeKindMeta.script.icon;
       return (
-        <div className="size-full overflow-hidden bg-surface-deep p-2.5" data-script-progress-band>
-          <div className="flex flex-wrap gap-1">
-            {script.scenes.flatMap((scene) => scene.shots.map((shot) => (
-              <span
-                key={shot.id}
-                title={`镜 ${shot.number}`}
-                className={`size-2 rounded-[2px] ${shot.firstFrameNodeId ? "bg-emerald-400" : scene.stale ? "bg-amber-400" : node.status === "generating" ? "bg-sky-400/70" : "bg-white/15"}`}
-              />
-            )))}
-          </div>
-          <p className="mt-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{progress.withFirstFrame}/{progress.total}</p>
+        <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-6 py-5 text-center" data-script-empty-preview>
+          <ScriptIcon className="size-8 text-white/10" aria-hidden="true" />
+          <p className="text-[13px] font-medium text-ink-muted">打开编写剧本</p>
+          <p className="text-[11px] text-ink-floor">双击节点开始编写</p>
         </div>
       );
     }
+    const progress = scriptProgress(script);
+    return (
+      <div className="size-full overflow-hidden bg-surface-deep p-2.5" data-script-progress-band>
+        <div className="flex flex-wrap gap-1">
+          {script.scenes.flatMap((scene) => scene.shots.map((shot) => {
+            // stale 场即使已有首帧也显黄：正文已改，旧首帧不再可信。
+            const state = scene.stale ? "正文已改待重拆" : shot.firstFrameNodeId ? "已有首帧" : node.status === "generating" ? "拆镜进行中" : "未生成";
+            return (
+              <span
+                key={shot.id}
+                title={`镜 ${shot.number}：${state}`}
+                className={`size-2 rounded-[2px] ${scene.stale ? "bg-amber-400" : shot.firstFrameNodeId ? "bg-emerald-400" : node.status === "generating" ? "bg-sky-400/70" : "bg-white/15"}`}
+              />
+            );
+          }))}
+        </div>
+        <p className="mt-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{progress.withFirstFrame}/{progress.total}</p>
+      </div>
+    );
   }
 
   if (node.kind === "image" && imageSrcs.length > 0) {

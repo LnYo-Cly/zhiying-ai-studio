@@ -1,12 +1,14 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { BookOpen, ChevronDown, ChevronRight, Download, FileUp, GripVertical, PenLine, Plus, Sparkles, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronDown, ChevronRight, Download, FileUp, PenLine, Plus, Sparkles, Trash2, TriangleAlert, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { fountainToScenes, scenesToFountain } from "@/lib/zhiying/fountain";
 import { newSceneId, parseHeading, renumberShots } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, ScriptNodeContentV2 } from "@/lib/zhiying/workflow-types";
+import { OutlineRow } from "./screenplay-outline-row";
 import { PasteBreakdown } from "./screenplay-paste-breakdown";
+import { formatTotalRuntime, sceneSecondsLabel } from "./screenplay-scene-meta";
 import { SceneLocationChip } from "./scene-location-chip";
 import { ScriptExpand } from "./script-expand";
 import { SAMPLE_SCREENPLAY } from "./script-sample";
@@ -126,28 +128,20 @@ export function ScreenplayTab({
           场序 <span>{scenes.length}</span>
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
-          {scenes.map((scene, i) => {
-            const head = parseHeading(scene.heading);
-            const statusDot = scene.stale ? "bg-amber-400"
-              : scene.shots.some((s) => s.firstFrameNodeId) ? "bg-emerald-400"
-              : scene.shots.length ? "bg-sky-400/60" : "bg-line-strong";
-            return (
-              <div
-                key={scene.id}
-                draggable
-                onDragStart={() => setDragIndex(i)}
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={() => { if (dragIndex != null) reorder(dragIndex, i); setDragIndex(null); }}
-                className={`group mb-0.5 flex cursor-grab items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] transition-colors ${activeScene === scene.id ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover/50"}`}
-                onClick={() => setActiveScene(scene.id)}
-              >
-                <GripVertical className="size-3 shrink-0 text-ink-floor opacity-0 group-hover:opacity-100" aria-hidden />
-                <span className={`size-1.5 shrink-0 rounded-full ${statusDot}`} title={scene.stale ? "已过期，需重拆" : undefined} />
-                <span className="min-w-0 flex-1 truncate">{head.location || scene.heading}</span>
-                <span className="shrink-0 text-[10px] tabular-nums text-ink-floor">{scene.shots.length || ""}</span>
-              </div>
-            );
-          })}
+          {scenes.map((scene, i) => (
+            <OutlineRow
+              key={scene.id}
+              scene={scene}
+              index={i}
+              active={activeScene === scene.id}
+              onDragStart={() => setDragIndex(i)}
+              onDropRow={() => { if (dragIndex != null) reorder(dragIndex, i); setDragIndex(null); }}
+              onSelect={() => setActiveScene(scene.id)}
+            />
+          ))}
+        </div>
+        <div className="border-t border-line-soft px-2.5 py-1.5 text-[10px] tabular-nums text-ink-floor" data-screenplay-outline-stats>
+          {scenes.length} 场 · {formatTotalRuntime(scenes)}
         </div>
         <div className="p-1">
           <Button type="button" variant="ghost" size="sm" className="w-full justify-start gap-1 text-[11px] text-ink-muted" onClick={addScene}>
@@ -279,6 +273,7 @@ function SceneBlock({
         <span className="flex shrink-0 items-center gap-1">
           {head.location ? <span className="rounded bg-sky-400/10 px-1.5 py-px text-[10px] text-sky-300">{head.location}</span> : null}
           {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[10px] text-violet-300">{head.time}</span> : null}
+          <span className="rounded bg-emerald-400/10 px-1.5 py-px text-[10px] tabular-nums text-emerald-300" title="时长预估（有镜头时为镜头时长和）">{sceneSecondsLabel(scene)}</span>
           <SceneLocationChip value={scene.locationRef} options={locationOptions} asReference={scene.locationRefAsReference} onPatch={(locationRef) => onPatch(scene.id, { locationRef })} onPatchReference={(asReference) => onPatch(scene.id, { locationRefAsReference: asReference })} />
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={onRemove} aria-label="删除场次">
             <Trash2 className="size-3" />

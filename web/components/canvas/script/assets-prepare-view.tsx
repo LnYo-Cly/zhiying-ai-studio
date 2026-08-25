@@ -47,8 +47,10 @@ function dispatchQuickAsset(asset: GuideAsset, name?: string, description = "") 
   return detail;
 }
 
-/** panel 接线辅助：collectGuideRefs 的标题/缺图判定从画布节点解析（缩略 url 顺带带回）。 */
-export function resolveGuideRefs(content: ScriptNodeContentV2, characterNodes: WorkflowNode[], referenceOptions: ReferenceOption[]): { refs: GuideRefsStatus; urlOf: (nodeId: string) => string | undefined } {
+/** panel 接线辅助：collectGuideRefs 的标题/缺图判定从画布节点解析（缩略 url 顺带带回）。
+ * hasDerivedImage（可选）：边感知就绪——character/scene 节点若有 reference 边指向它的有图 image 子节点也算就绪；
+ * 由调用方从 workflow.edges 算出「有图派生子节点的节点集」传入（panel 暂传 undefined，行为不变，drawer 接线后启用）。 */
+export function resolveGuideRefs(content: ScriptNodeContentV2, characterNodes: WorkflowNode[], referenceOptions: ReferenceOption[], hasDerivedImage?: (nodeId: string) => boolean): { refs: GuideRefsStatus; urlOf: (nodeId: string) => string | undefined } {
   const optionOf = (id: string) => referenceOptions.find((o) => o.id === id);
   const nodeOf = (id: string) => characterNodes.find((n) => n.id === id);
   const urlOf = (id: string) => {
@@ -60,7 +62,7 @@ export function resolveGuideRefs(content: ScriptNodeContentV2, characterNodes: W
   const refs = collectGuideRefs(
     content,
     (id) => optionOf(id)?.label ?? nodeOf(id)?.title,
-    (id) => Boolean(urlOf(id) || nodeOf(id)?.preview?.assets?.length),
+    (id) => Boolean(urlOf(id) || nodeOf(id)?.preview?.assets?.length || hasDerivedImage?.(id)),
   );
   return { refs, urlOf };
 }

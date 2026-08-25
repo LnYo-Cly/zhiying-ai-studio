@@ -9,7 +9,8 @@ import { toast } from "@/components/ui/toast";
 /**
  * T2 候选缩略条（动作菜单化）：点击缩略 = 选为画面；hover 浮出 ⋯ 菜单——
  * 选为画面 / 做同款（复用当前 prompt+参数再生成）/ 局部重绘（打开指令弹层）
- * / 存为参考（Wave 3，暂 toast「已复制」）。
+ * / 存为参考：派发 zhiying:canvas-save-reference { sourceNodeId, title }，
+ * canvas 层监听后克隆该候选为独立 image 节点并连 reference 边回 script 节点（监听器由主线加）。
  */
 export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelect, onMakeVariant, onRequestEdit }: {
   shotNumber: number;
@@ -52,7 +53,10 @@ export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelec
               <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" onClick={() => onRequestEdit(t.nodeId)}>
                 <Wand2 className="size-3" />局部重绘
               </DropdownMenuItem>
-              <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" onClick={() => toast.add({ title: "已复制" })}>
+              <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" data-shot-save-reference={t.nodeId} onClick={() => {
+                window.dispatchEvent(new CustomEvent("zhiying:canvas-save-reference", { detail: { sourceNodeId: t.nodeId, title: `镜头 ${shotNumber} 参考` } }));
+                toast.add({ title: "已存入画布参考" });
+              }}>
                 <Copy className="size-3" />存为参考
               </DropdownMenuItem>
             </DropdownMenuContent>

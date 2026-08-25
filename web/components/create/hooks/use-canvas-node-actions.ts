@@ -21,7 +21,7 @@ import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
 import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
-import { attachQuickAssetListener } from "./canvas-quick-asset";
+import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
@@ -261,6 +261,7 @@ export function useCanvasNodeActions({
   useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachSaveReferenceListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
   useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
 

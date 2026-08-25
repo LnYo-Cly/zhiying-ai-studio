@@ -118,3 +118,26 @@ async function submitQuickAsset(args: QuickAssetArgs, detail: QuickAssetDetail, 
     args.setBanner(`资产生成提交失败（${detail.name}）：` + (error instanceof Error ? error.message : "请重试"));
   }
 }
+
+/** 候选「存为参考」：克隆候选节点为独立 image 参考图（@ 引用候选自动可见；独立节点不连边——连 result 会污染候选回查）。 */
+export function attachSaveReferenceListener(args: { workflow: WorkflowDocument; setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>; setBanner: (message: string) => void }) {
+  const onSave = (event: Event) => {
+    const detail = (event as CustomEvent<{ sourceNodeId: string; title?: string }>).detail;
+    if (!detail?.sourceNodeId) return;
+    const source = args.workflow.nodes.find((node) => node.id === detail.sourceNodeId);
+    const content = source?.content;
+    if (!source || content?.kind !== "image" || !(content.url || content.assetIds?.length)) {
+      args.setBanner("该候选没有可保存的图片。");
+      return;
+    }
+    const near = { x: source.box.x + source.box.width + 60, y: source.box.y };
+    const inserted = addWorkflowNode(args.workflow, "image", near, {
+      title: detail.title?.trim() || `${source.title} 参考`,
+      status: "success",
+      content: { ...content },
+    });
+    if (inserted.nodeId) args.setBanner(`已存为画布参考：${detail.title?.trim() || source.title}`);
+  };
+  window.addEventListener("zhiying:canvas-save-reference", onSave);
+  return () => window.removeEventListener("zhiying:canvas-save-reference", onSave);
+}

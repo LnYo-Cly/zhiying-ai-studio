@@ -68,7 +68,7 @@ test("selecting a content text node only highlights it and never shows the compo
   });
 
   // Content text node click selects but never shows the Composer. Selection is
-  // observable via the article's aria-pressed attribute, and the content-state
+  // observable via the article's data-selected attribute, and the content-state
   // toolbar is visible above the node.
   expect(container?.querySelector(`[data-node-local-composer][data-node-id="${inserted.nodeId}"]`)).toBeNull();
   expect(container?.querySelector(`[data-text-content-toolbar]`)).not.toBeNull();
@@ -76,7 +76,7 @@ test("selecting a content text node only highlights it and never shows the compo
   expect(container?.querySelector(`[data-rich-text-preview] h1`)).not.toBeNull();
   expect(container?.querySelector(`[data-rich-text-preview] ul li`)).not.toBeNull();
   const articleAfterClick = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${inserted.nodeId}"] article`);
-  expect(articleAfterClick?.getAttribute("aria-pressed")).toBe("true");
+  expect(articleAfterClick?.getAttribute("data-selected")).toBe("true");
 
   // Double-click still enters the inline editor (toolbar + transparent TipTap surface).
   const article = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${inserted.nodeId}"] article`);

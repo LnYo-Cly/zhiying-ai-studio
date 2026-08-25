@@ -20,7 +20,7 @@ import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-e
 function titleMeta(node: WorkflowNode): string | undefined {
   const c = node.content;
   if (!c) return undefined;
-  if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}x${c.height}`;
+  if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}×${c.height}`;
   return undefined;
 }
 
@@ -154,9 +154,10 @@ function WorkflowNodeCardImpl({
       <article
         className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-card hover:border-[#565b64]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
-        role="button"
+        role="group"
         tabIndex={0}
-        aria-pressed={selected}
+        aria-label={node.title}
+        data-selected={selected}
         onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,textarea")) onSelect(node.id); }}
         onDoubleClick={(e) => {
           // LibTV §11.9: double-click enters inline TipTap editing for text

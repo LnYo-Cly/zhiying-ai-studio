@@ -26,6 +26,8 @@ type ScriptSpawnDetail = {
   /** 参考视频模式的 motion 资产。 */
   motionAssetId?: string;
   generationType?: string;
+  /** 镜号（script-panel 侧 shot.number；缺省回落 shotId 尾 4 位旧形态）。 */
+  number?: number;
   clientRequestId: string;
   shotId: string;
   sceneId: string;
@@ -91,6 +93,7 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
     // 并发 spawn（image 并发 2）不再共享过期快照——否则 index 相同同位置、后写覆盖前写丢节点。
     // nodeId 在块外预生成：quote/submit 链路需要同步持有（函数式更新内不能 await）。
     const nodeId = createWorkflowId("node") as WorkflowNodeId;
+    const shotTitle = `镜头 ${detail.number != null ? `#${detail.number}` : detail.shotId.slice(-4)}`;
     args.setWorkflow((current) => {
       const target = current.nodes.find((node) => node.id === detail.scriptNodeId);
       if (!target) return current;
@@ -100,7 +103,7 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         x: target.box.x + (index % 2 === 0 ? -180 : 180),
         y: target.box.y + target.box.height + 80 + index * 320,
       }, {
-        title: `镜头 ${detail.shotId.slice(-4)}${detail.kind === "audio" ? " 配音" : ""}`,
+        title: `${shotTitle}${detail.kind === "audio" ? " 配音" : ""}`,
         status: "generating",
         content: detail.kind === "image" ? { kind: "image", prompt: detail.prompt }
           : detail.kind === "audio" ? { kind: "audio", text: detail.prompt }

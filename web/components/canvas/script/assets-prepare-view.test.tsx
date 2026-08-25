@@ -44,6 +44,13 @@ test("resolveGuideRefs：去重收集、url/preview.assets 判就绪、urlOf 带
   assert.equal(urlOf("sc1"), undefined);
 });
 
+test("resolveGuideRefs 边感知：hasDerivedImage 把 reference 连线派生图的节点判就绪（缺省不启用）", () => {
+  const withDerived = resolveGuideRefs(content, characterNodes, referenceOptions, (id) => id === "c2");
+  assert.equal(withDerived.refs.missingAssets, 1); // 只剩 sc1（场景仍缺图）
+  assert.deepEqual(withDerived.refs.requiredAssets.find((a) => a.nodeId === "c2"), { nodeId: "c2", label: "陈默", kind: "character", hasImage: true });
+  assert.equal(resolveGuideRefs(content, characterNodes, referenceOptions, undefined).refs.missingAssets, 2); // 不传 → 行为不变
+});
+
 test("资产准备面板：混合清单 → 缺图行有生成按钮、就绪行打勾、无下一步", () => {
   const html = renderToStaticMarkup(<AssetsPrepareView assets={refs.requiredAssets} urlOf={urlOf} onClose={() => {}} onNext={() => {}} />);
   assert.equal((html.match(/data-asset-row=/gu) ?? []).length, 5);

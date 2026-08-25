@@ -14,7 +14,8 @@ import { nodeKindMeta } from "./canvas-types";
  * - 资产 tab：缩略图网格（视觉内容用网格呈现，点击预览/拖拽建节点）
  */
 
-const GROUP_ORDER: Exclude<WorkflowNodeKind, "start" | "end">[] = ["image", "text", "video", "audio", "character", "scene", "script", "shot", "smart-clip", "frame-analysis", "director"];
+// shot（分镜）无节点产生：不设分组；若历史数据出现则排到末尾（indexOf -1 → 99）。
+const GROUP_ORDER: Exclude<WorkflowNodeKind, "start" | "end">[] = ["image", "text", "video", "audio", "character", "scene", "script", "smart-clip", "frame-analysis", "director"];
 
 function nodeThumb(node: WorkflowDocument["nodes"][number]): string | null {
   const c = node.content;
