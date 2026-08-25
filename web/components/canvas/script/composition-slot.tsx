@@ -9,7 +9,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 /**
  * 镜头卡「构图参考」多选槽（G16）：选中集合写 shot.compositionRefNodeIds
  * （旧单选 compositionRefNodeId 只读兼容，不再写）。Popover 勾选切换不关闭；
- * 导演台截图懒升级为图片节点后追加引用；引用节点已删显示失效灰 chip。
+ * 导演台截图懒升级为图片节点后追加引用；选中以 @ 形态 chip 展示（T3），dangling 显 @已失效。
  * 角色+场景+构图参考总资产 ≤4，超限（atCapacity）未选项置灰。
  */
 
@@ -65,17 +65,13 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
     <div className="flex flex-wrap items-center gap-1" data-shot-composition={selected.length ? selected.join(",") : "empty"}>
       {selected.map((id) => {
         const opt = imageOptions.find((o) => o.id === id);
+        // T3 @ 形态 chip：名称（节点 title）+ 微缩图；dangling 显 @已失效
         return (
-          <span key={id} className="group relative" title={opt?.label ?? "引用已失效"}>
-            {opt?.url ? (
-              <img src={opt.url} alt="" className="size-8 shrink-0 rounded-md object-cover ring-1 ring-line-strong" />
-            ) : (
-              <span className="grid size-8 shrink-0 place-items-center rounded-md border border-dashed border-line bg-surface-deep text-center text-[8px] leading-2 text-ink-floor">失效</span>
-            )}
-            <button type="button" className="absolute -right-1 -top-1 hidden size-4 place-items-center rounded-full bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink group-hover:grid" onClick={() => toggle(id)} aria-label={`移除构图参考 ${opt?.label ?? id}`}>
-              <X className="size-2.5" />
-            </button>
-          </span>
+          <button key={id} type="button" className="group inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-px text-[10px] font-bold text-sky-300 hover:bg-sky-400/20" onClick={() => toggle(id)} title={`${opt?.label ?? "引用已失效"}（点击移除）`} aria-label={`移除构图参考 ${opt?.label ?? id}`}>
+            {opt?.url ? <img src={opt.url} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" /> : null}
+            <span className="max-w-24 truncate">@{opt?.label ?? "已失效"}</span>
+            <X className="size-2.5 opacity-50 group-hover:opacity-100" />
+          </button>
         );
       })}
       {atCapacity ? <span className="text-[9px] font-bold text-amber-300" data-shot-composition-full>参考上限 4 张</span> : null}

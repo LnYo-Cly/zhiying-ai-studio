@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Clapperboard, Film, LayoutGrid, List, LoaderCircle, Trash2, TriangleAlert, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Clapperboard, Film, ImagePlus, LayoutGrid, List, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
@@ -12,6 +12,7 @@ import { ShotCard } from "./shot-card";
 import { ShotsCompactList } from "./shots-compact-list";
 import { ShotsComposeButton } from "./shots-compose-button";
 import { BatchQuoteDialog, type QuoteRow } from "./batch-quote-dialog";
+import type { ShotVideoMode } from "./shot-video-mode";
 import type { CompositionImageOption, DirectorCaptureOption } from "./composition-slot";
 
 /** 分镜 Tab：按场分组镜头卡片流 + 场级工具条；批量走积分确认（G6）→ 队列。 */
@@ -19,8 +20,8 @@ type BatchItem = { scene: SceneSection; shot: StoryboardShot; kind: "image" | "v
 
 export function ShotsTab({
   content, scriptNodeId, projectId, shotQueue, characterOptions, compositionImages, directorCaptures, pending, shotMedia, onPatchShot, onAddShot,
-  onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onReroll, onSelectCandidate, onLocalEdit, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots,
-  composeStyleContext, onApplyPrompts, styleTitle,
+  onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onSelectCandidate, onLocalEdit, onMakeVariant, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots,
+  composeStyleContext, onApplyPrompts, styleTitle, onModalLockChange,
 }: {
   content: ScriptNodeContentV2;
   scriptNodeId: string;
@@ -34,12 +35,15 @@ export function ShotsTab({
   onPatchShot: (sceneId: string, shotId: string, patch: Partial<StoryboardShot>) => void;
   onAddShot: (sceneId: string) => void;
   onGenerateFirstFrame: (scene: SceneSection, shot: StoryboardShot) => void;
-  onGenerateVideo: (scene: SceneSection, shot: StoryboardShot) => void;
+  /** T2 视频生成：模式 + 参考视频节点（panel 解析资产后提交）。 */
+  onGenerateVideo: (scene: SceneSection, shot: StoryboardShot, mode: ShotVideoMode, referenceVideoNodeId?: string) => void;
   /** G2 台词配音透传（panel 组装 spawn 输入）。 */
   onGenerateVoice?: (scene: SceneSection, shot: StoryboardShot) => void;
-  onReroll: (scene: SceneSection, shot: StoryboardShot) => void;
   onSelectCandidate: (shotId: string, nodeId: string) => void;
-  onLocalEdit: (scene: SceneSection, shot: StoryboardShot, instruction: string) => void;
+  /** 指令式局部修（sourceNodeId 缺省当前画面）。 */
+  onLocalEdit: (scene: SceneSection, shot: StoryboardShot, instruction: string, sourceNodeId?: string) => void;
+  /** T2 做同款：以候选为源、当前 prompt 再生成。 */
+  onMakeVariant: (scene: SceneSection, shot: StoryboardShot, sourceNodeId: string) => void;
   /** G5 卡片高级区「即将发送」完整 prompt（panel spawnInputOf）。 */
   previewPrompt?: (scene: SceneSection, shot: StoryboardShot) => string;
   /** G6 当前将用的引用资产（卡片黄点比对）。 */
@@ -54,6 +58,8 @@ export function ShotsTab({
   onApplyPrompts: (updates: Array<{ sceneId: string; shotId: string; promptOverride: string }>) => void;
   /** 风格引用标题（panel 的 styleLabel 接线；透传卡片参考区只读展示）。 */
   styleTitle?: string;
+  /** T4 报价弹层开着时上报「模态锁定」（panel 据此禁 Tab 切换，与预审浮层共用）。 */
+  onModalLockChange?: (locked: boolean) => void;
 }) {
   const [quotePlan, setQuotePlan] = useState<{ rows: QuoteRow[]; tasks: ShotQueueTask[] } | null>(null);
   const [quoting, setQuoting] = useState(false);
@@ -101,6 +107,13 @@ export function ShotsTab({
   };
   /** 关闭报价弹层并作废在途报价（取消/确认共用）。 */
   const closeQuote = () => { quoteSeqRef.current += 1; setQuotePlan(null); setQuoting(false); };
+
+  // T4 模态锁定上报：报价弹层开 → panel 禁 Tab（卸载复位）
+  const quoteLocked = quotePlan != null;
+  useEffect(() => {
+    onModalLockChange?.(quoteLocked);
+    return () => onModalLockChange?.(false);
+  }, [quoteLocked, onModalLockChange]);
 
   const queueStatus = (shotId: string): ShotQueueStatus | undefined => {
     if (!shotQueue) return undefined;
@@ -174,7 +187,7 @@ export function ShotsTab({
               <span className="text-[10px] text-ink-floor">{scene.shots.length} 镜</span>
               <div className="min-w-0 flex-1" />
               <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting} onClick={() => void quoteBatch(scene.shots.filter((sh) => !frameAlive(sh)).map((sh) => ({ scene, shot: sh, kind: "image" as const })))}>
-                <LoaderCircle className="size-3" />整场首帧
+                <ImagePlus className="size-3" />整场生成画面
               </Button>
               <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-ink-muted" disabled={!shotQueue || quoting} onClick={() => void quoteBatch(scene.shots.filter(frameAlive).map((sh) => ({ scene, shot: sh, kind: "video" as const })))}>
                 <Clapperboard className="size-3" />批量转视频
@@ -202,25 +215,28 @@ export function ShotsTab({
             <div className="space-y-2">
               {scene.shots.map((shot) => {
                 const media = shotMedia(shot.id).filter((m) => m.kind === "image" && m.url);
+                const videos = shotMedia(shot.id).filter((m) => m.kind === "video" && m.url);
                 return (
                   <ShotCard
                     key={shot.id}
                     shot={shot}
                     scene={scene}
+                    aspectRatio={content.aspectRatio}
                     characterOptions={characterOptions}
                     compositionImages={compositionImages}
                     directorCaptures={directorCaptures}
                     candidateThumbs={media.map((m) => ({ nodeId: m.nodeId, url: m.url! }))}
+                    videoCandidates={videos.map((m) => ({ nodeId: m.nodeId, url: m.url! }))}
                     pending={pending[shot.id]}
                     queueStatus={queueStatus(shot.id)}
                     onQueueRetry={shotQueue ? () => shotQueue.retry(shot.id) : undefined}
                     onPatch={(patch) => onPatchShot(scene.id, shot.id, patch)}
                     onGenerateFirstFrame={() => onGenerateFirstFrame(scene, shot)}
-                    onGenerateVideo={() => onGenerateVideo(scene, shot)}
+                    onGenerateVideo={(mode, referenceVideoNodeId) => onGenerateVideo(scene, shot, mode, referenceVideoNodeId)}
                     onGenerateVoice={onGenerateVoice ? () => onGenerateVoice(scene, shot) : undefined}
-                    onReroll={() => onReroll(scene, shot)}
-                    onLocalEdit={(instruction) => onLocalEdit(scene, shot, instruction)}
+                    onLocalEdit={(instruction, sourceNodeId) => onLocalEdit(scene, shot, instruction, sourceNodeId)}
                     onSelectCandidate={(nodeId) => onSelectCandidate(shot.id, nodeId)}
+                    onMakeVariant={(nodeId) => onMakeVariant(scene, shot, nodeId)}
                     previewPrompt={previewPrompt ? previewPrompt(scene, shot) : undefined}
                     currentAssetIds={currentAssetIds ? currentAssetIds(scene, shot) : undefined}
                     styleTitle={styleTitle}

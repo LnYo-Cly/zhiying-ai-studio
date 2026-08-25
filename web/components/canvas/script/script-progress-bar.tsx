@@ -31,7 +31,7 @@ export function ScriptProgressBar({ stats, onJumpImages, onJumpVoices, onOpenFil
         {stats.total > 0 ? (
           <>
             <span className="tabular-nums text-ink-muted"><b className="font-bold text-ink">{stats.total}</b> 镜</span>
-            <button type="button" onClick={onJumpImages} className="text-ink-soft transition hover:text-ink" data-progress-metric="images" title="跳到首个缺首帧镜头">出图 {num(stats.images, stats.images >= stats.total)}</button>
+            <button type="button" onClick={onJumpImages} className="text-ink-soft transition hover:text-ink" data-progress-metric="images" title="跳到首个未生成画面镜头">出图 {num(stats.images, stats.images >= stats.total)}</button>
             <button type="button" onClick={onOpenFilm} className="text-ink-soft transition hover:text-ink" data-progress-metric="videos">出视频 {num(stats.videos, stats.videos >= stats.total)}</button>
             {stats.dialogue > 0 ? (
               <button type="button" onClick={onJumpVoices} className="text-ink-soft transition hover:text-ink" data-progress-metric="voices" title="跳到首个未配音台词镜">配音 {num(stats.voices, stats.voices >= stats.dialogue)}</button>

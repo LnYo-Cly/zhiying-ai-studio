@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect } from "react";
-import { ArrowLeft, ArrowRight, Check, Wand2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowLeft, ArrowRight, Check, Loader2, Wand2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
 import { collectGuideRefs, type GuideRefsStatus } from "@/lib/zhiying/script-guide";
 import type { ScriptNodeContentV2, WorkflowNode } from "@/lib/zhiying/workflow-types";
@@ -21,22 +22,29 @@ const KIND_BADGES: Record<GuideAsset["kind"], { label: string; cls: string }> = 
   style: { label: "风格", cls: "bg-amber-400/10 text-amber-300" },
 };
 
-/** 缺图 → 当场生成的提示词（按类型套模板）。 */
-export function quickAssetPrompt(kind: GuideAsset["kind"], name: string): string {
-  if (kind === "character") return `影视角色设定图：${name}，半身正面像，干净浅色背景，服装发型清晰，写实短剧风格`;
-  if (kind === "scene") return `影视场景概念图：${name}，空镜无人物，光线氛围贴合剧情，写实短剧风格`;
-  return `风格参考图：${name}，最能体现该风格的典型画面，色调与质感统一`;
+const KIND_HINTS: Record<GuideAsset["kind"], string> = {
+  character: "外形 / 服装 / 气质，一句话描述（可留空）",
+  scene: "空间 / 时间 / 光线氛围，一句话描述（可留空）",
+  style: "色调 / 质感 / 题材，一句话描述（可留空）",
+};
+
+/** 缺图 → 当场生成的提示词（按类型套模板，描述可空）。 */
+export function quickAssetPrompt(kind: GuideAsset["kind"], name: string, description = ""): string {
+  const desc = description.trim();
+  if (kind === "character") return ["角色设定图，全身正面，白背景", name, desc].filter(Boolean).join("，");
+  if (kind === "scene") return ["场景概念图", name, desc, "无人物"].filter(Boolean).join("，");
+  return ["风格参考图", name, desc].filter(Boolean).join("，");
 }
 
-/** 全局事件契约：canvas 层监听后生成图片落画布并挂回 nodeId 节点。 */
-// ponytail: TODO 下一波接线 zhiying:script-quick-asset——submitInpaintGeneration 需源图+mask，不适配无图新生成，闭环要走 addWorkflowNode+generate draft，超出本波 30 行预算
-export function quickAssetDetail(asset: GuideAsset): { nodeId: string; name: string; kind: string; prompt: string } {
-  return { nodeId: asset.nodeId, name: asset.label, kind: asset.kind, prompt: quickAssetPrompt(asset.kind, asset.label) };
+/** 全局事件契约：canvas 层（canvas-quick-asset.ts）监听后生成图片落画布并挂回 nodeId 节点。 */
+export function quickAssetDetail(asset: GuideAsset, description = ""): { nodeId: string; name: string; kind: GuideAsset["kind"]; prompt: string } {
+  return { nodeId: asset.nodeId, name: asset.label, kind: asset.kind, prompt: quickAssetPrompt(asset.kind, asset.label, description) };
 }
 
-function dispatchQuickAssets(list: GuideAsset[]) {
-  for (const asset of list) window.dispatchEvent(new CustomEvent("zhiying:script-quick-asset", { detail: quickAssetDetail(asset) }));
-  toast.add({ title: list.length > 1 ? `已发起 ${list.length} 个资产生成` : `已发起生成：${list[0].label}` });
+function dispatchQuickAsset(asset: GuideAsset, name?: string, description = "") {
+  const detail = { ...quickAssetDetail(asset, description), name: name?.trim() || asset.label };
+  window.dispatchEvent(new CustomEvent("zhiying:script-quick-asset", { detail }));
+  return detail;
 }
 
 /** panel 接线辅助：collectGuideRefs 的标题/缺图判定从画布节点解析（缩略 url 顺带带回）。 */
@@ -64,6 +72,22 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
   onNext: () => void;
 }) {
   const missing = assets.filter((a) => !a.hasImage);
+  // 假反馈：dispatch 后行内 spinner 3s，真实完成由节点状态/hasImage 随 workflow 重渲染反映。
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const markPending = (nodeId: string) => {
+    setPending((current) => ({ ...current, [nodeId]: true }));
+    window.setTimeout(() => setPending((current) => ({ ...current, [nodeId]: false })), 3000);
+  };
+  const generateOne = (asset: GuideAsset, name?: string, description?: string) => {
+    const detail = dispatchQuickAsset(asset, name, description);
+    toast.add({ title: `已发起生成：${detail.name}` });
+    markPending(asset.nodeId);
+  };
+  const generateAll = (list: GuideAsset[]) => {
+    for (const asset of list) dispatchQuickAsset(asset);
+    toast.add({ title: list.length > 1 ? `已发起 ${list.length} 个资产生成` : `已发起生成：${list[0].label}` });
+    for (const asset of list) markPending(asset.nodeId);
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
@@ -80,7 +104,7 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
         <p className="text-sm font-bold text-ink">资产准备</p>
         <span className="text-[11px] tabular-nums text-ink-muted" data-assets-ready>{assets.length - missing.length}/{assets.length} 就绪</span>
         <div className="min-w-0 flex-1" />
-        <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-2 text-[11px]" disabled={missing.length === 0} onClick={() => dispatchQuickAssets(missing)}>
+        <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-2 text-[11px]" disabled={missing.length === 0} onClick={() => generateAll(missing)} data-assets-generate-all>
           <Wand2 className="size-3" />一键补全缺失
         </Button>
       </div>
@@ -104,9 +128,13 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
                 <span className={`mt-0.5 inline-block rounded px-1 py-px text-[9px] ${badge.cls}`}>{badge.label}</span>
               </div>
               {!asset.hasImage ? (
-                <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-2 text-[11px]" data-quick-asset={asset.nodeId} onClick={() => dispatchQuickAssets([asset])}>
-                  <Wand2 className="size-3" />生成
-                </Button>
+                pending[asset.nodeId] ? (
+                  <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-2 text-[11px]" disabled data-quick-asset-pending={asset.nodeId}>
+                    <Loader2 className="size-3 animate-spin" />生成中
+                  </Button>
+                ) : (
+                  <QuickAssetButton asset={asset} onGenerate={(name, description) => generateOne(asset, name, description)} />
+                )
               ) : (
                 <span className="flex shrink-0 items-center gap-1 text-[11px] text-emerald-300"><Check className="size-3" />底稿就绪</span>
               )}
@@ -124,5 +152,48 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** 缺图行「生成」：Popover 小表单（名称 + 一句描述）→ 组装 prompt 派发事件。 */
+function QuickAssetButton({ asset, onGenerate }: { asset: GuideAsset; onGenerate: (name: string, description: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState(asset.label);
+  const [description, setDescription] = useState("");
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger render={
+        <Button type="button" size="sm" variant="outline" className="h-6 shrink-0 gap-1 px-2 text-[11px]" data-quick-asset={asset.nodeId} />
+      }>
+        <Wand2 className="size-3" />生成
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-60 p-2" data-quick-asset-form={asset.nodeId}>
+        <label className="block text-[10px] text-ink-floor">名称</label>
+        <input
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          data-quick-asset-name={asset.nodeId}
+          className="mt-0.5 w-full rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none focus:border-emerald-400/50"
+        />
+        <label className="mt-1.5 block text-[10px] text-ink-floor">{KIND_BADGES[asset.kind].label}描述</label>
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder={KIND_HINTS[asset.kind]}
+          rows={2}
+          data-quick-asset-desc={asset.nodeId}
+          className="mt-0.5 w-full resize-none rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-emerald-400/50"
+        />
+        <Button
+          type="button"
+          size="sm"
+          className="mt-1.5 h-6 w-full gap-1 text-[11px]"
+          data-quick-asset-submit={asset.nodeId}
+          onClick={() => { onGenerate(name, description); setOpen(false); }}
+        >
+          <Wand2 className="size-3" />生成底稿
+        </Button>
+      </PopoverContent>
+    </Popover>
   );
 }

@@ -7,7 +7,7 @@ import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
 
 /**
  * G9 紧凑总览：按场分组的单行镜序列表（镜号/32px 缩略/景别·焦距·运镜摘要/时长/状态徽章）。
- * 点击行 → 切回卡片视图并定位对应镜头卡；行内快捷动作：首帧/配音/删除（G14 撤销走 toast）。
+ * 点击行 → 切回卡片视图并定位对应镜头卡；行内快捷动作：画面/配音/删除（G14 撤销走 toast）。
  */
 
 type ShotMediaLookup = (shotId: string) => { nodeId: string; url?: string; kind: string; status: string }[];
@@ -72,13 +72,13 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
   const staleRef = shot.firstFrameNodeId != null && shot.lastGenAssetIds?.length != null && currentAssetIds != null
     && [...shot.lastGenAssetIds].sort().join() !== [...currentAssetIds].sort().join();
   const needVoice = Boolean(shot.dialogue.trim()) && !shot.audioNodeId;
-  // 主状态优先级：生成中 > 引用过期 > 缺首帧 > 就绪；缺配音作附加提示
+  // 主状态优先级：生成中 > 引用过期 > 未生成 > 就绪；缺配音作附加提示
   const main = busy
     ? { cls: "bg-sky-400/10 text-sky-300", text: "生成中" }
     : staleRef
       ? { cls: "bg-amber-400/10 text-amber-300", text: "引用过期" }
       : !shot.firstFrameNodeId
-        ? { cls: "bg-surface-hover text-ink-floor", text: "缺首帧" }
+        ? { cls: "bg-surface-hover text-ink-floor", text: "未生成" }
         : { cls: "bg-emerald-400/10 text-emerald-300", text: "就绪" };
   const summary = [
     SHOT_SIZE_LABELS[shot.shotSize],
@@ -100,7 +100,7 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
       {thumb ? (
         <img src={thumb} alt="" className="size-8 shrink-0 rounded object-cover" />
       ) : (
-        <span className={`grid size-8 shrink-0 place-items-center rounded border border-dashed text-ink-floor ${shot.firstFrameNodeId ? "" : "border-line-strong bg-surface-deep"}`}>
+        <span className={`grid size-8 shrink-0 place-items-center rounded border border-dashed text-ink-floor ${shot.firstFrameNodeId ? "border-amber-400/50 bg-amber-400/5" : "border-line-strong bg-surface-deep"}`}>
           <ImagePlus className="size-3" />
         </span>
       )}
@@ -112,7 +112,7 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
       <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${main.cls}`} data-compact-status={main.text}>{main.text}</span>
       {needVoice ? <span className="shrink-0 rounded-full bg-violet-400/10 px-1.5 py-0.5 text-[10px] font-bold text-violet-300">缺配音</span> : null}
       <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100">
-        <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink disabled:opacity-40" disabled={busy} onClick={(e) => { stop(e); onGenerateFirstFrame(scene, shot); }} title={shot.firstFrameNodeId ? "重新生成首帧" : "生成首帧"} aria-label="生成首帧">
+        <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink disabled:opacity-40" disabled={busy} onClick={(e) => { stop(e); onGenerateFirstFrame(scene, shot); }} title={shot.firstFrameNodeId ? "重新生成画面" : "生成画面"} aria-label="生成画面">
           <ImagePlus className="size-3" />
         </button>
         {onGenerateVoice ? (

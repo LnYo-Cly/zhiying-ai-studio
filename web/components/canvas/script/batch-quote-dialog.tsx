@@ -30,7 +30,7 @@ export function BatchQuoteDialog({ open, quoting, rows, onConfirm, onCancel }: {
           {rows.map((row) => (
             <div key={`${row.number}:${row.kind}`} className="flex items-center gap-2 border-b border-line-soft px-3 py-1.5 text-[12px] last:border-b-0">
               <span className="w-10 shrink-0 font-bold tabular-nums text-ink">#{row.number}</span>
-              <Badge variant="secondary" className="h-4 px-1 text-[9px]">{row.kind === "image" ? "首帧" : "视频"}</Badge>
+              <Badge variant="secondary" className="h-4 px-1 text-[9px]">{row.kind === "image" ? "画面" : "视频"}</Badge>
               <span className="min-w-0 flex-1" />
               {row.unavailable ? <span className="text-[11px] text-ink-floor">无法报价</span>
                 : <span className="tabular-nums text-ink-muted">{row.credits} 积分</span>}

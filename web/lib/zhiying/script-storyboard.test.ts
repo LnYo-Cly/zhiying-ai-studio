@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
-  FOCAL_LENGTH_OPTIONS, mergeBreakdown, readScriptContent, scriptProgress, shotToImagePrompt, shotToVideoPrompt,
+  CAMERA_MOVE_GLYPHS, FOCAL_LENGTH_OPTIONS, mergeBreakdown, readScriptContent, scriptProgress, shotReferencedNames, shotToImagePrompt, shotToVideoPrompt,
 } from "./script-storyboard";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "./workflow-types";
 
@@ -21,8 +21,16 @@ function scene(patch: Partial<SceneSection> = {}): SceneSection {
   };
 }
 
-test("FOCAL_LENGTH_OPTIONS 覆盖广角到长焦档位", () => {
-  assert.deepEqual(FOCAL_LENGTH_OPTIONS, [18, 24, 28, 35, 50, 65, 85, 135, 600]);
+test("FOCAL_LENGTH_OPTIONS 覆盖广角到长焦档位（T4 补 100/200）", () => {
+  assert.deepEqual(FOCAL_LENGTH_OPTIONS, [18, 24, 28, 35, 50, 65, 85, 100, 135, 200, 600]);
+});
+
+const ALL_CAMERA_MOVES = ["static", "pan", "tilt", "dolly-in", "dolly-out", "tracking", "crane", "handheld", "orbit"];
+
+test("CAMERA_MOVE_GLYPHS：每个运镜档都有图形语言", () => {
+  for (const move of ALL_CAMERA_MOVES) {
+    assert.match(CAMERA_MOVE_GLYPHS[move] ?? "", /\S/u, `运镜 ${move} 缺图形符号`);
+  }
 });
 
 test("scriptProgress：validNodeIds 传入时 dangling 首帧不计（不传行为不变）", () => {
@@ -75,6 +83,22 @@ test("shotToImagePrompt v2：sceneRef 注入场景参考注明（G7）", () => {
   const out = shotToImagePrompt(shot(), scene(), { sceneRef: true });
   assert.ok(out.includes("场景背景参考所给参考图，保持同一地点的连续性"));
   assert.ok(!shotToImagePrompt(shot(), scene(), {}).includes("场景背景参考"));
+});
+
+test("T3 点名式参考注入：referencedNames 优先于泛化注明", () => {
+  const out = shotToImagePrompt(shot(), scene(), { referencedNames: ["林晚（角色）", "便利店（场景）"] });
+  assert.ok(out.includes("画面参考：@林晚（角色）、@便利店（场景），保持一致性"));
+  assert.ok(!out.includes("所给参考图"));
+});
+
+test("T3 shotReferencedNames：角色/场景/构图分组点名，解析不到的跳过", () => {
+  const withRefs = shot({ characterRefs: ["node_char_1", "node_ghost"], compositionRefNodeIds: ["node_comp_1"] });
+  const withLoc: SceneSection = scene({ locationRef: "node_loc_1", locationRefAsReference: true });
+  const labelOf = (id: string) => ({ node_char_1: "林晚", node_loc_1: "便利店", node_comp_1: "分镜图A" })[id];
+  assert.deepEqual(shotReferencedNames(withRefs, withLoc, labelOf), ["林晚（角色）", "便利店（场景）", "分镜图A（构图）"]);
+  // locationRefAsReference 关闭 → 场景不点名；无 labelOfNode → 空（回落泛化注明）
+  assert.deepEqual(shotReferencedNames(withRefs, { ...withLoc, locationRefAsReference: false }, labelOf), ["林晚（角色）", "分镜图A（构图）"]);
+  assert.deepEqual(shotReferencedNames(withRefs, withLoc), []);
 });
 
 test("shotToVideoPrompt v2：运镜 + 场级 BGM；无 music 不拼 BGM", () => {

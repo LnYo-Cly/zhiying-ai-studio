@@ -1,23 +1,30 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clapperboard, Download, Music, Play } from "lucide-react";
+import { Clapperboard, Download, Music, Maximize2, Play } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { pollFilmCompile, submitFilmCompile, type FilmAspectRatio, type FilmCompileShot, type FilmCompileStatus } from "@/lib/zhiying/film-compile-api";
 import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
 import { FilmPreview } from "./film-preview";
+import { FilmTrack } from "./film-track";
 import { buildSrt, filmAspectRatio } from "./film-tab-rows";
 
 /**
- * 成片 Tab：镜序清单（时间码/转场/就绪态）+ 整片预览 + 合成导出（画幅/配音/BGM）+ 字幕导出。
+ * 成片 Tab（时间轨道形态，参照即梦故事模式）：上=常驻播放器（整片串播/单镜，可切全屏），
+ * 下=横向镜卡轨道（起始时间码细条 + 场头分隔卡 + 场内镜卡，拖拽重排）。
  * 接线点：script-panel 把 content.scenes 的 shots 摊平成 FilmShotRow[]（ready = 有 result 视频
  * 且可解析 assetId），onPatchTransition 回写 shot.continuityFromPrev，onJumpShot 定位缺镜的脚本/画布节点。
- * content/audioNodes/title 为第三波接线 prop（缺省容错：无 content 按 16:9、无 audioNodes BGM 空列表）。
+ *
+ * 集成注记（script-panel 接线；prop 均可选，未接线时对应交互禁用）：
+ * - onReorderShots(sceneId, fromIdx, toIdx)：该场 shots splice(from,1) 后 splice(to,0,…)，
+ *   再 emit({ ...content, scenes: renumberShots(content.scenes) })（组内下标与 scene.shots 一致）。
+ * - onReorderScenes(fromSceneId, toSceneId)：把 from 场整块移到 to 场下标处，同样 renumberShots 收尾。
+ * - onPatchDuration(shotNumber, seconds)：按 number 找到 scene/shot 后
+ *   patchShot(scene.id, shot.id, { durationSeconds: seconds })。
+ * - content/audioNodes/title 为第三波接线 prop（缺省容错：无 content 按 16:9、无 audioNodes BGM 空列表）。
  */
 export type FilmTransition = "cut" | "dissolve" | "match-cut";
 
@@ -25,6 +32,9 @@ export type FilmShotRow = {
   /** 全局镜号（排序键） */
   number: number;
   title: string;
+  /** 所属场（轨道分组 + 场内重排寻址） */
+  sceneId: string;
+  sceneHeading: string;
   /** 该镜 result 视频画布节点（缺镜跳转用） */
   videoNodeId?: string;
   videoUrl?: string;
@@ -68,7 +78,7 @@ export function buildCompileShots(rows: FilmShotRow[]): FilmCompileShot[] {
 }
 
 export function compileErrorText(status: Pick<FilmCompileStatus, "errorCode" | "errorMessage">): string {
-  if (status.errorCode === "ffmpeg_unavailable") return "本机未安装 ffmpeg：可先预览整片或逐镜下载";
+  if (status.errorCode === "ffmpeg_unavailable") return "本机未安装 ffmpeg：可先预览整片，或安装 ffmpeg 后合成";
   return status.errorMessage || "合成失败，请稍后重试";
 }
 
@@ -77,7 +87,10 @@ type ExportState =
   | { phase: "succeeded"; url: string }
   | { phase: "failed"; text: string };
 
-export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTransition, onJumpShot }: {
+export function FilmTab({
+  projectId, rows, content, audioNodes, title,
+  onPatchTransition, onPatchDuration, onJumpShot, onReorderShots, onReorderScenes,
+}: {
   /** 已保存项目才允许合成导出（本地画布禁用） */
   projectId?: string;
   rows: FilmShotRow[];
@@ -88,7 +101,13 @@ export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTr
   /** 片名（srt 文件名） */
   title?: string;
   onPatchTransition: (shotNumber: number, transition: "cut" | "dissolve") => void;
+  /** 轨道时长 spinbutton 回写（未接线时只读） */
+  onPatchDuration?: (shotNumber: number, seconds: number) => void;
   onJumpShot: (row: FilmShotRow) => void;
+  /** 场内镜序拖拽重排（未接线时禁用拖拽） */
+  onReorderShots?: (sceneId: string, fromIdx: number, toIdx: number) => void;
+  /** 场头卡整场左右移（未接线时禁用拖拽） */
+  onReorderScenes?: (fromSceneId: string, toSceneId: string) => void;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => a.number - b.number), [rows]);
   const readyRows = sorted.filter((row) => row.ready && row.videoUrl);
@@ -100,7 +119,8 @@ export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTr
   const [bgmAssetId, setBgmAssetId] = useState<string | undefined>(undefined);
   const bgmLabel = bgmChoices.find((option) => option.assetId === bgmAssetId)?.label;
 
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [single, setSingle] = useState<FilmShotRow | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
   const [exportState, setExportState] = useState<ExportState | null>(null);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
@@ -143,10 +163,11 @@ export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTr
     URL.revokeObjectURL(url);
   };
   const hasDialogue = readyRows.some((row) => row.dialogue.trim());
+  const hasPreview = readyRows.length > 0;
 
-  let accumulated = 0;
   return (
     <div className="flex size-full min-h-0 flex-col" data-film-tab>
+      {/* 工具条：画幅/计数 + BGM/字幕/全屏/合成 */}
       <div className="flex items-center justify-between gap-2 border-b border-line-soft px-3 py-2">
         <p className="flex items-center gap-1.5 text-xs text-ink-muted">
           <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted" data-film-ratio={ratio}>{ratio}</Badge>
@@ -186,66 +207,53 @@ export function FilmTab({ projectId, rows, content, audioNodes, title, onPatchTr
           <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={!hasDialogue} onClick={exportSrt}>
             导出字幕
           </Button>
-          <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={missing > 0 || readyRows.length === 0} onClick={() => setPreviewOpen(true)}>
-            <Play className="size-3" /> 预览整片
+          <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={!hasPreview} onClick={() => { setSingle(null); setFullscreen(true); }} data-film-fullscreen>
+            <Maximize2 className="size-3" /> 全屏预览
           </Button>
           <Button type="button" size="sm" className="gap-1 text-xs" disabled={readyRows.length < 2 || !projectId} onClick={() => void startCompile()}>
             <Download className="size-3" /> 合成导出
           </Button>
         </div>
       </div>
-      <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-1 p-2">
-          {sorted.length === 0 ? (
-            <div className="grid place-items-center py-10 text-center">
-              <Clapperboard className="mb-2 size-6 text-ink-floor" />
-              <p className="text-sm font-bold text-ink">还没有镜头</p>
-              <p className="mt-1 text-xs text-ink-muted">在分镜 Tab 生成镜头视频后，这里按镜序串成整片。</p>
-            </div>
-          ) : sorted.map((row) => {
-            const start = accumulated;
-            if (row.ready) accumulated += row.durationSeconds; // 未就绪镜不占时间轴
-            return (
-              <div
-                key={row.number}
-                data-film-row={row.number}
-                onClick={row.ready ? undefined : () => onJumpShot(row)}
-                className={`flex items-center gap-2 rounded-lg border border-line-soft px-2.5 py-1.5 text-xs ${row.ready ? "bg-surface-node/60" : "cursor-pointer bg-rose-400/5 hover:bg-rose-400/10"}`}
-              >
-                <span className="w-10 shrink-0 tabular-nums text-ink-floor">{row.ready ? formatTimecode(start) : "--:--"}</span>
-                <span className="min-w-0 flex-1 truncate text-ink">#{row.number} {row.title}</span>
-                {row.audioAssetId ? (
-                  <span className="shrink-0 text-sky-300" data-film-dub aria-label="已配音"><Music className="size-3" /></span>
-                ) : null}
-                <span className={`shrink-0 tabular-nums ${row.measured ? "text-ink-muted" : "text-ink-floor"}`}>
-                  {row.measured ? "" : "~"}{row.durationSeconds.toFixed(1)}s
-                </span>
-                {row.transition === "match-cut" ? (
-                  <Badge variant="outline" className="shrink-0 text-[10px] text-ink-muted">承接上镜</Badge>
-                ) : (
-                  <Select
-                    value={compileTransition(row.transition)}
-                    onValueChange={(next) => { if (next) onPatchTransition(row.number, next as "cut" | "dissolve"); }}
-                  >
-                    <SelectTrigger className="h-6 w-[88px] text-[11px]" aria-label={`第${row.number}镜转场`}>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="cut">硬切</SelectItem>
-                      <SelectItem value="dissolve">叠化</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-                <Badge className={`shrink-0 text-[10px] ${row.ready ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" : "border-rose-400/30 bg-rose-400/10 text-rose-300"}`}>
-                  {row.ready ? "✓ 就绪" : "缺视频"}
-                </Badge>
-              </div>
-            );
-          })}
-        </div>
-      </ScrollArea>
 
-      <FilmPreview open={previewOpen} onClose={() => setPreviewOpen(false)} rows={readyRows} />
+      {/* 播放器主区：无就绪镜给空态引导（跳首镜所在分镜卡） */}
+      {hasPreview ? (
+        <div className="min-h-0 flex-1 p-2">
+          <FilmPreview
+            rows={readyRows}
+            single={single}
+            fullscreen={fullscreen}
+            onToggleFullscreen={() => setFullscreen((value) => !value)}
+            onClearSingle={() => setSingle(null)}
+          />
+        </div>
+      ) : (
+        <div className="grid min-h-0 flex-1 place-items-center p-2" data-film-empty>
+          <div className="flex max-w-sm flex-col items-center text-center">
+            <Clapperboard className="mb-3 size-10 text-ink-floor" aria-hidden />
+            <p className="text-sm font-bold text-ink">还没有可播放的画面</p>
+            <p className="mb-3 mt-1 text-xs leading-5 text-ink-muted">先在分镜 Tab 生成镜头视频，这里会按镜序串成整片并支持合成导出。</p>
+            <Button
+              type="button" size="sm" className="gap-1 text-xs"
+              onClick={() => onJumpShot({ number: 1, title: "", sceneId: "", sceneHeading: "", dialogue: "", durationSeconds: 0, measured: false, transition: "cut", ready: false })}
+            >
+              <Play className="size-3" /> 去分镜 Tab 生成画面
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 时间轨道（卡片条 + 场头分隔 + 拖拽重排） */}
+      <FilmTrack
+        rows={sorted}
+        selectedNumber={single?.number}
+        onPatchTransition={onPatchTransition}
+        onPatchDuration={onPatchDuration}
+        onReorderShots={onReorderShots}
+        onReorderScenes={onReorderScenes}
+        onSelect={(row) => setSingle((prev) => (prev?.number === row.number ? null : row))}
+        onJumpShot={onJumpShot}
+      />
 
       <Dialog open={exportState !== null} onOpenChange={(next) => { if (!next) setExportState(null); }}>
         {exportState ? (

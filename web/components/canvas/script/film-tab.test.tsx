@@ -14,6 +14,8 @@ function row(number: number, patch: Partial<FilmShotRow> = {}): FilmShotRow {
   return {
     number,
     title: `镜头${number}`,
+    sceneId: `sc_${Math.ceil(number / 2)}`,
+    sceneHeading: `INT. 场${Math.ceil(number / 2)} - 夜`,
     videoUrl: "https://storage/shot.mp4",
     assetId: `ast_${number}`,
     dialogue: "",
@@ -109,24 +111,32 @@ test("pollFilmCompile：queued→running→succeeded 序列透传并返回终态
   assert.equal(final.resultVideoUri, "rustfs://film/x.mp4");
 });
 
-test("film-tab 渲染：全部就绪（无缺镜文案、预览可用）", () => {
+test("film-tab 渲染：全部就绪（播放器常驻 + 时间轨道 + 场头分隔卡）", () => {
   const html = renderToStaticMarkup(
     <FilmTab projectId="p1" rows={[row(1), row(2, { durationSeconds: 7, dialogue: "台词", audioAssetId: "aud_2" })]} onPatchTransition={() => undefined} onJumpShot={() => undefined} />,
   );
   assert.ok(html.includes("2 镜"));
   assert.ok(html.includes("00:12"));
   assert.ok(!html.includes("镜缺视频"));
-  assert.ok(!html.includes('disabled=""'));
-  assert.ok(html.includes("✓ 就绪"));
-  assert.ok(html.includes("data-film-row=\"1\""));
-  // 画幅 badge 缺省 16:9；有配音的行带音符；有台词时导出字幕可用（不出现 disabled）
+  // 工具条可用：全屏预览未被禁用（播放器「上一镜」在首镜处本就该禁用；匹配 disabled="" 避开 Tailwind disabled: 类名）
+  assert.ok(!/disabled=""[^>]*data-film-fullscreen|data-film-fullscreen[^>]*disabled=""/.test(html));
+  // 播放器主区（整片模式）+ 轨道卡片条
+  assert.ok(html.includes('data-film-player="full"'));
+  assert.ok(html.includes("data-film-track"));
+  assert.ok(html.includes('data-film-card="1"'));
+  assert.ok(html.includes('data-film-card="2"'));
+  assert.ok(html.includes('src="https://storage/shot.mp4"'));
+  // 起始时间码细条：第二镜 00:05 起；画幅 badge 缺省 16:9
+  assert.ok(html.includes("00:00"));
+  assert.ok(html.includes("00:05"));
   assert.ok(html.includes('data-film-ratio="16:9"'));
+  // 有配音的镜卡带音符；有台词时导出字幕可用（不出现 disabled）
   assert.ok(html.includes("data-film-dub"));
   assert.ok(html.includes("导出字幕"));
   assert.ok(html.includes("BGM"));
 });
 
-test("film-tab 渲染：缺镜态（计数/缺行/预览禁用、match-cut 只读）", () => {
+test("film-tab 渲染：缺镜态（计数/生成画面入口/时间码占位、match-cut 只读）", () => {
   const html = renderToStaticMarkup(
     <FilmTab
       projectId="p1"
@@ -140,10 +150,34 @@ test("film-tab 渲染：缺镜态（计数/缺行/预览禁用、match-cut 只�
     />,
   );
   assert.ok(html.includes("1 镜缺视频"));
-  assert.ok(html.includes("缺视频"));
-  assert.ok(html.includes("data-film-row=\"2\""));
-  assert.ok(html.includes("~4.0s"));
+  // 未就绪卡：空态 + 生成画面按钮 + 时间码占位 + 估算 ~ 标记 + 时长 spinbutton
+  assert.ok(html.includes('data-film-generate="2"'));
+  assert.ok(html.includes("生成画面"));
+  assert.ok(html.includes("--:--"));
+  assert.ok(html.includes("~"));
+  assert.ok(html.includes('data-film-duration="2"'));
   assert.ok(html.includes("承接上镜"));
-  // 预览按钮禁用、合成导出（2 镜就绪）可用：至少出现一个 disabled
+  // 全屏预览禁用（无就绪镜）、合成导出（2 镜就绪）可用：至少出现一个 disabled
   assert.ok(html.includes('disabled=""'));
+});
+
+test("film-tab 渲染：无就绪镜播放器空态引导（跳首镜）", () => {
+  const html = renderToStaticMarkup(
+    <FilmTab projectId="p1" rows={[row(2, { ready: false, videoUrl: undefined, assetId: undefined })]} onPatchTransition={() => undefined} onJumpShot={() => undefined} />,
+  );
+  assert.ok(html.includes("data-film-empty"));
+  assert.ok(html.includes("去分镜 Tab 生成画面"));
+  assert.ok(!html.includes("data-film-player"));
+});
+
+test("film-tab 渲染：拖拽接线容错（缺 onReorder props 时不可拖，接线后开）", () => {
+  const base = { projectId: "p1" as const, rows: [row(1), row(2)], onPatchTransition: () => undefined, onJumpShot: () => undefined };
+  const off = renderToStaticMarkup(<FilmTab {...base} />);
+  assert.ok(!off.includes('draggable="true"'));
+  const on = renderToStaticMarkup(
+    <FilmTab {...base} onReorderShots={() => undefined} onReorderScenes={() => undefined} />,
+  );
+  assert.ok(on.includes('draggable="true"'));
+  // 场头分隔卡在场（两镜同场 sc_1 → 一张场卡）
+  assert.ok(on.includes("场 1"));
 });

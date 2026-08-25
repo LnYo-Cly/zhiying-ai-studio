@@ -15,8 +15,13 @@ export const CAMERA_MOVE_LABELS: Record<string, string> = {
   static: "固定", pan: "横摇", tilt: "纵摇", "dolly-in": "推镜", "dolly-out": "拉镜",
   tracking: "跟拍", crane: "升降", handheld: "手持", orbit: "环绕",
 };
+/** 运镜图形语言（卡片 chips 旁 10px 小箭头，Boords Frame 模式）。 */
+export const CAMERA_MOVE_GLYPHS: Record<string, string> = {
+  static: "·", pan: "↔", tilt: "↕", "dolly-in": "→◉", "dolly-out": "◉→",
+  tracking: "⇉", crane: "↗", handheld: "≈", orbit: "↻",
+};
 /** 焦距档位（mm），「不设」= undefined */
-export const FOCAL_LENGTH_OPTIONS = [18, 24, 28, 35, 50, 65, 85, 135, 600] as const;
+export const FOCAL_LENGTH_OPTIONS = [18, 24, 28, 35, 50, 65, 85, 100, 135, 200, 600] as const;
 
 export function newSceneId(): string {
   return `sc_${typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 8) : Date.now().toString(36)}`;
@@ -104,11 +109,25 @@ export function parseHeading(heading: string): { interior: boolean | null; locat
 }
 
 /**
- * 图像 prompt v2：场景头 + 景别 + 焦距 + 机位 + 画面 + 光线 + 表演 + 台词「…」+ SFX（+ 场景/构图/风格注明）。
- * opts.compositionRef 语义：truthy = 有构图参考要注明（G16 起构图多选，调用方应传
- * `shot.compositionRefNodeIds?.length ? true : shot.compositionRefNodeId`——见 use-script-generate 接线）。
+ * @ 引用点名（T3 Element Library 心智）：角色/场景/构图引用节点 → 「名称（组名）」列表，
+ * 供 shotToImagePrompt 注入「画面参考：@林晚（角色）…」。labelOfNode 解析不到的引用跳过。
  */
-export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { sceneRef?: boolean; compositionRef?: string | boolean; styleTitle?: string }): string {
+export function shotReferencedNames(shot: StoryboardShot, scene: SceneSection | undefined, labelOfNode?: (nodeId: string) => string | undefined): string[] {
+  if (!labelOfNode) return [];
+  const compIds = shot.compositionRefNodeIds ?? (shot.compositionRefNodeId ? [shot.compositionRefNodeId] : []);
+  return [
+    ...shot.characterRefs.map((id) => labelOfNode(id)).filter(Boolean).map((label) => `${label}（角色）`),
+    ...(scene?.locationRefAsReference && scene.locationRef && labelOfNode(scene.locationRef) ? [`${labelOfNode(scene.locationRef)!}（场景）`] : []),
+    ...compIds.map((id) => labelOfNode(id)).filter(Boolean).map((label) => `${label}（构图）`),
+  ];
+}
+
+/**
+ * 图像 prompt v2：场景头 + 景别 + 焦距 + 机位 + 画面 + 光线 + 表演 + 台词「…」+ SFX（+ 参考点名/风格注明）。
+ * opts.referencedNames 非空时注入点名式「画面参考：@林晚（角色）…保持一致性」（T3）；
+ * 否则回落 opts.sceneRef/compositionRef 的泛化注明（名字解析不到时的兜底）。
+ */
+export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, opts?: { sceneRef?: boolean; compositionRef?: string | boolean; styleTitle?: string; referencedNames?: string[] }): string {
   const parts: string[] = [];
   if (scene) {
     const head = parseHeading(scene.heading);
@@ -122,8 +141,12 @@ export function shotToImagePrompt(shot: StoryboardShot, scene?: SceneSection, op
   if (shot.performance?.trim()) parts.push(`表演：${shot.performance.trim()}`);
   if (shot.dialogue?.trim()) parts.push(`台词「${shot.dialogue.trim()}」`);
   if (shot.sfx?.trim()) parts.push(`SFX：${shot.sfx.trim()}`);
-  if (opts?.sceneRef) parts.push("场景背景参考所给参考图，保持同一地点的连续性");
-  if (opts?.compositionRef) parts.push("构图与站位参考所给参考图，保持角色一致性");
+  if (opts?.referencedNames?.length) {
+    parts.push(`画面参考：${opts.referencedNames.map((name) => `@${name}`).join("、")}，保持一致性`);
+  } else {
+    if (opts?.sceneRef) parts.push("场景背景参考所给参考图，保持同一地点的连续性");
+    if (opts?.compositionRef) parts.push("构图与站位参考所给参考图，保持角色一致性");
+  }
   // 风格一致性走 prompt 描述注入（风格 asset 不进 sourceAssetIds，避免图片参考污染主体）
   if (opts?.styleTitle) parts.push(`风格参考：${opts.styleTitle}`);
   return parts.filter(Boolean).join("，");

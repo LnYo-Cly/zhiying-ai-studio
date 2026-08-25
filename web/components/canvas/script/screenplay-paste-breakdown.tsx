@@ -39,7 +39,7 @@ export function PasteBreakdown({ busy, onPaste, onBreakdown, inline, preset, onP
       </Button>
       {!inline ? (
         <Button type="button" variant="outline" size="sm" className="text-xs" disabled={busy} onClick={onBreakdown}>
-          用当前场次拆镜
+          拆全部场次
         </Button>
       ) : null}
     </div>

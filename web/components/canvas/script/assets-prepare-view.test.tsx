@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/components/ui/toast", () => ({ toast: { add: vi.fn() } }));
 
-import { AssetsPrepareView, quickAssetDetail, resolveGuideRefs } from "./assets-prepare-view";
+import { AssetsPrepareView, quickAssetPrompt, resolveGuideRefs } from "./assets-prepare-view";
 import type { GuideRefsStatus } from "@/lib/zhiying/script-guide";
 import type { ScriptNodeContentV2, WorkflowNode } from "@/lib/zhiying/workflow-types";
 
@@ -62,25 +62,71 @@ test("资产准备面板：全就绪 → 主按钮下一步出现、无生成按
   assert.ok(!html.includes("data-quick-asset"));
 });
 
-test("生成/一键补全：dispatch zhiying:script-quick-asset 且 detail 含契约字段", async () => {
+test("生成表单：Popover 补一句描述 → dispatch zhiying:script-quick-asset（描述并入 prompt）", async () => {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const events: unknown[] = [];
   const onEvent = (e: Event) => events.push((e as CustomEvent).detail);
   window.addEventListener("zhiying:script-quick-asset", onEvent);
   const root = createRoot(container);
-  await act(async () => { root.render(<AssetsPrepareView assets={refs.requiredAssets} urlOf={urlOf} onClose={() => {}} onNext={() => {}} />); });
-  await act(async () => { container.querySelector<HTMLButtonElement>('[data-quick-asset="c2"]')?.click(); });
-  assert.equal(events.length, 1);
-  assert.deepEqual(events[0], { nodeId: "c2", name: "陈默", kind: "character", prompt: quickAssetPromptText("陈默") });
-  await act(async () => { root.unmount(); });
-  window.removeEventListener("zhiying:script-quick-asset", onEvent);
-  container.remove();
+  try {
+    await act(async () => { root.render(<AssetsPrepareView assets={refs.requiredAssets} urlOf={urlOf} onClose={() => {}} onNext={() => {}} />); });
+    await act(async () => {
+      const trigger = container.querySelector<HTMLButtonElement>('[data-quick-asset="c2"]')!;
+      const pointerDown = new MouseEvent("pointerdown", { bubbles: true, cancelable: true });
+      trigger.dispatchEvent(pointerDown);
+      if (!pointerDown.defaultPrevented) trigger.focus();
+      trigger.click();
+    });
+    // Popover portal 到 body：表单出现且占位符按类型引导
+    const desc = document.body.querySelector<HTMLTextAreaElement>('[data-quick-asset-desc="c2"]')!;
+    assert.ok(desc.placeholder.includes("外形"));
+    const nameInput = document.body.querySelector<HTMLInputElement>('[data-quick-asset-name="c2"]')!;
+    assert.equal(nameInput.value, "陈默");
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+      setter.call(desc, "白发红瞳，黑色风衣");
+      desc.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { document.body.querySelector<HTMLButtonElement>('[data-quick-asset-submit="c2"]')?.click(); });
+    assert.equal(events.length, 1);
+    assert.deepEqual(events[0], { nodeId: "c2", name: "陈默", kind: "character", prompt: "角色设定图，全身正面，白背景，陈默，白发红瞳，黑色风衣" });
+  } finally {
+    await act(async () => { root.unmount(); });
+    window.removeEventListener("zhiying:script-quick-asset", onEvent);
+    container.remove();
+  }
 });
 
-function quickAssetPromptText(name: string) {
-  return quickAssetDetail({ nodeId: "c2", label: name, kind: "character", hasImage: false }).prompt;
-}
+test("一键补全缺失：缺图行全部 dispatch（空描述模板 prompt）", async () => {
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const events: unknown[] = [];
+  const onEvent = (e: Event) => events.push((e as CustomEvent).detail);
+  window.addEventListener("zhiying:script-quick-asset", onEvent);
+  const root = createRoot(container);
+  try {
+    await act(async () => { root.render(<AssetsPrepareView assets={refs.requiredAssets} urlOf={urlOf} onClose={() => {}} onNext={() => {}} />); });
+    await act(async () => { container.querySelector<HTMLButtonElement>("[data-assets-generate-all]")?.click(); });
+    assert.equal(events.length, 2); // sc1（场景）+ c2（角色），按 collectGuideRefs 收集顺序
+    const kinds = (events as Array<{ name: string; kind: string; prompt: string }>).map((d) => [d.name, d.kind]);
+    assert.deepEqual(kinds, [["便利店", "scene"], ["陈默", "character"]]);
+    for (const detail of events as Array<{ prompt: string }>) assert.ok(detail.prompt.length > 0);
+  } finally {
+    await act(async () => { root.unmount(); });
+    window.removeEventListener("zhiying:script-quick-asset", onEvent);
+    container.remove();
+  }
+});
+
+test("quickAssetPrompt 模板：三类型含名称，描述并入、空描述不残留逗号", () => {
+  assert.equal(quickAssetPrompt("character", "林晚"), "角色设定图，全身正面，白背景，林晚");
+  assert.equal(quickAssetPrompt("character", "林晚", " 白发红瞳 "), "角色设定图，全身正面，白背景，林晚，白发红瞳");
+  assert.equal(quickAssetPrompt("scene", "便利店"), "场景概念图，便利店，无人物");
+  assert.equal(quickAssetPrompt("scene", "便利店", "雨夜霓虹"), "场景概念图，便利店，雨夜霓虹，无人物");
+  assert.equal(quickAssetPrompt("style", "冷色调", "青蓝低饱和"), "风格参考图，冷色调，青蓝低饱和");
+  assert.equal(quickAssetPrompt("style", "冷色调"), "风格参考图，冷色调");
+});
 
 test("Esc 关闭面板", async () => {
   const container = document.createElement("div");

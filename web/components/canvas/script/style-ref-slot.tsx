@@ -8,7 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 /**
  * 资产条「风格引用」槽：content.styleRefNodeId → 画布 image/scene 节点。
  * 空态虚线 chip → Popover 选；有值缩略+标题；dangling「已失效」可清。
- * 风格不进 sourceAssetIds——一致性走首帧 prompt 的「风格参考：{标题}」注入。
+ * 风格不进 sourceAssetIds——一致性走画面 prompt 的「风格参考：{标题}」注入。
  */
 
 export type ReferenceOption = { id: string; label: string; url?: string; prompt?: string };

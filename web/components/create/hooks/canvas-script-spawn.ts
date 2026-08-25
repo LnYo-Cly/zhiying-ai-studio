@@ -19,6 +19,12 @@ type ScriptSpawnDetail = {
   /** 构图参考资产（并入 sourceAssetIds 之后，独立字段供后端 DTO 识别）。 */
   compositionRefAssetIds?: string[];
   firstFrameAssetId?: string;
+  /** 首尾帧模式的尾帧资产（slot last-frame）。 */
+  lastFrameAssetId?: string;
+  /** 多图参考模式的参考资产集合（slot reference）。 */
+  referenceAssetIds?: string[];
+  /** 参考视频模式的 motion 资产。 */
+  motionAssetId?: string;
   generationType?: string;
   clientRequestId: string;
   shotId: string;
@@ -47,6 +53,17 @@ export function dispatchScriptSpawn(scriptNodeId: string, input: ScriptSpawnInpu
     window.dispatchEvent(new CustomEvent("zhiying:script-spawn", { detail: { ...input, scriptNodeId, marker } }));
     setTimeout(() => { window.removeEventListener("zhiying:script-spawn-done", onDone); resolve({ nodeId: null }); }, 90_000);
   });
+}
+
+/** video 模式 references 组装（T2）：首帧/尾帧/多图参考/motion 各按 slot 映射。 */
+function videoReferences(nodeId: string, detail: ScriptSpawnDetail): ComposerDraft["references"] {
+  if (detail.kind !== "video") return [];
+  return [
+    ...(detail.firstFrameAssetId ? [{ referenceId: `${nodeId}_ff`, sourceNodeId: nodeId, sourceNodeKind: "image" as const, slot: "first-frame" as const, ordinal: 1, assetId: detail.firstFrameAssetId }] : []),
+    ...(detail.lastFrameAssetId ? [{ referenceId: `${nodeId}_lf`, sourceNodeId: nodeId, sourceNodeKind: "image" as const, slot: "last-frame" as const, ordinal: 2, assetId: detail.lastFrameAssetId }] : []),
+    ...(detail.referenceAssetIds ?? []).map((assetId, i) => ({ referenceId: `${nodeId}_ref${i}`, sourceNodeId: nodeId, sourceNodeKind: "image" as const, slot: "reference" as const, ordinal: 3 + i, assetId })),
+    ...(detail.motionAssetId ? [{ referenceId: `${nodeId}_motion`, sourceNodeId: nodeId, sourceNodeKind: "video" as const, slot: "motion" as const, ordinal: 9, assetId: detail.motionAssetId }] : []),
+  ];
 }
 
 type ScriptSpawnArgs = {
@@ -119,9 +136,7 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
         modality: detail.kind,
         operation: "generate",
         prompt: detail.prompt,
-        references: detail.kind === "video" && detail.firstFrameAssetId
-          ? [{ referenceId: `${nodeId}_ff`, sourceNodeId: nodeId, sourceNodeKind: "image", slot: "first-frame", ordinal: 1, assetId: detail.firstFrameAssetId }]
-          : [],
+        references: videoReferences(nodeId, detail),
         modelId,
         parameters: {
           generationType: detail.kind === "video" ? detail.generationType : undefined,

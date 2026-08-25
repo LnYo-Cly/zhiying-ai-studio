@@ -1,37 +1,38 @@
 "use client";
 
 import { useState } from "react";
-import { AudioLines, Clapperboard, ImagePlus, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X } from "lucide-react";
+import { AudioLines, ImagePlus, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  CAMERA_ANGLE_LABELS, CAMERA_MOVE_LABELS, FOCAL_LENGTH_OPTIONS, SHOT_SIZE_LABELS, shotToImagePrompt,
+  CAMERA_MOVE_GLYPHS, CAMERA_MOVE_LABELS, SHOT_SIZE_LABELS, shotToImagePrompt,
 } from "@/lib/zhiying/script-storyboard";
-import type { CameraAngle, CameraMove, SceneSection, ShotSize, StoryboardShot } from "@/lib/zhiying/workflow-types";
+import type { CameraMove, SceneSection, ShotSize, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
 import type { CompositionImageOption, DirectorCaptureOption } from "./composition-slot";
 import { ShotAdvancedBlock } from "./shot-advanced-block";
+import { ShotCandidateStrip } from "./shot-candidate-strip";
 import { ShotRefsBlock } from "./shot-refs-block";
-
-/** SelectValue 显示映射：值 → 触发器文案（50 → 50mm，none → 不设）。 */
-const FOCAL_SELECT_ITEMS: Record<string, string> = {
-  none: "不设",
-  ...Object.fromEntries(FOCAL_LENGTH_OPTIONS.map((mm) => [String(mm), `${mm}mm`])),
-};
+import { ShotVideoMenu } from "./shot-video-menu";
+import type { ShotVideoMode } from "./shot-video-mode";
 
 /**
- * 分镜镜头卡片：常显字段（镜号/时长/首帧槽/画面/参考聚合区/景别运镜/台词音效）+
- * 折叠高级（提示词/光线/表演/衔接）+ 卡片动作（生成首帧/转视频/重roll/局部修）+ 候选缩略条。
+ * T1 三级分层（Boords Frame/Panel 模式）：
+ * 面上只留画面框（画幅动态）+ 镜号 + 景别/运镜 chips（含运镜箭头图形语言）
+ * + 台词行（有台词 violet 高亮 + 角色名前缀）+ 时长；
+ * 焦距/机位/SFX/光线/表演/衔接/提示词收进「高级」折叠区（两列网格）。
+ * 动作：生成画面（无画面=生成、有画面=重新生成）/ 视频（五模式菜单）/ 配音。
  */
 
 export function ShotCard({
   shot,
   scene,
+  aspectRatio,
   characterOptions,
   compositionImages,
   directorCaptures,
   candidateThumbs,
+  videoCandidates,
   pending,
   queueStatus,
   onQueueRetry,
@@ -39,15 +40,17 @@ export function ShotCard({
   onGenerateFirstFrame,
   onGenerateVideo,
   onGenerateVoice,
-  onReroll,
   onLocalEdit,
   onSelectCandidate,
+  onMakeVariant,
   previewPrompt,
   currentAssetIds,
   styleTitle,
 }: {
   shot: StoryboardShot;
   scene: SceneSection | undefined;
+  /** 画幅（content.aspectRatio，画面框 aspect-ratio 动态）。 */
+  aspectRatio?: string;
   /** 画布 character/image 节点（角色 chips 选择器数据源）。 */
   characterOptions: { id: string; label: string; previewUrl?: string }[];
   /** 构图参考候选：画布图片节点 + 各导演台截图。 */
@@ -55,18 +58,23 @@ export function ShotCard({
   directorCaptures: DirectorCaptureOption[];
   /** 候选缩略条数据：result 边指向的画布媒体节点 [{nodeId, url}]。 */
   candidateThumbs: { nodeId: string; url: string }[];
+  /** 本镜视频候选（参考视频模式的 motion 参考）。 */
+  videoCandidates: { nodeId: string; url?: string }[];
   pending: "image" | "video" | undefined;
   /** 批量队列态（排队位次/进行中/失败重试）。 */
   queueStatus?: ShotQueueStatus;
   onQueueRetry?: () => void;
   onPatch: (patch: Partial<StoryboardShot>) => void;
   onGenerateFirstFrame: () => void;
-  onGenerateVideo: () => void;
+  /** 视频生成（模式 + 参考视频节点）。 */
+  onGenerateVideo: (mode: ShotVideoMode, referenceVideoNodeId?: string) => void;
   /** 台词配音（G2）：dialogue 非空才可用；有 audioNodeId 可重新生成。 */
   onGenerateVoice?: () => void;
-  onReroll: () => void;
-  onLocalEdit: (instruction: string) => void;
+  /** 指令式局部修（sourceNodeId 缺省当前画面）。 */
+  onLocalEdit: (instruction: string, sourceNodeId?: string) => void;
   onSelectCandidate: (nodeId: string) => void;
+  /** 做同款：以候选为源、当前 prompt 再生成。 */
+  onMakeVariant: (nodeId: string) => void;
   /** 即将发送的完整 prompt（panel buildShotSpawnInput image 形态；缺省本地近似组装）。 */
   previewPrompt?: string;
   /** 当前将用的源资产列表（G6：与 shot.lastGenAssetIds 对比标「引用已变」）。 */
@@ -77,39 +85,33 @@ export function ShotCard({
   const [advanced, setAdvanced] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editText, setEditText] = useState("");
+  const [editSource, setEditSource] = useState<string | undefined>(undefined);
   const busy = pending != null || queueStatus?.phase === "queued" || queueStatus?.phase === "running";
-  // 首帧 dangling：firstFrameNodeId 指向的节点已不存在（无缩略可回查）——失效槽 + 清除，视频/局部修禁用
+  // 画面 dangling：firstFrameNodeId 指向的节点已不存在（无缩略可回查）——失效槽 + 清除，视频/局部修禁用
   const frameDangling = shot.firstFrameNodeId != null && !candidateThumbs.some((t) => t.nodeId === shot.firstFrameNodeId);
   const hasFrame = shot.firstFrameNodeId != null && !frameDangling;
-  // G6：已生成首帧且当前引用资产 ≠ 上次生成快照 → 建议重生成
+  // G6：已生成画面且当前引用资产 ≠ 上次生成快照 → 建议重生成
   const staleRef = shot.firstFrameNodeId != null && shot.lastGenAssetIds?.length != null && currentAssetIds != null
     && [...shot.lastGenAssetIds].sort().join() !== [...currentAssetIds].sort().join();
+  // T1 台词行：有台词高亮；说话人从首个 @角色引用 推断
+  const hasDialogue = Boolean(shot.dialogue.trim());
+  const speaker = characterOptions.find((o) => shot.characterRefs.includes(o.id))?.label;
+  const hasAnyRefs = shot.characterRefs.length > 0 || (shot.compositionRefNodeIds?.length ?? 0) > 0
+    || Boolean(scene?.locationRefAsReference && scene.locationRef);
+  const ratioCss = (aspectRatio ?? "16:9").replace(":", " / ");
 
   return (
     <article className={`rounded-xl border bg-surface-node/60 p-2.5 transition-colors ${busy ? "border-sky-400/40" : "border-line-soft hover:border-line"}`} data-shot-card={shot.id}>
-      {/* 行 1：镜号 + 组合选择器 + 时长 */}
-      <div className="mb-2 flex items-center gap-2">
+      {/* 行 1：镜号 + 景别/运镜 chips + 队列态 + 时长 */}
+      <div className="mb-1.5 flex items-center gap-1.5">
         <span className="flex shrink-0 items-center gap-1" aria-label={`镜头 ${shot.number}`}>
           <span className="grid size-6 place-items-center rounded-md bg-surface-hover text-[11px] font-black tabular-nums text-ink">#{shot.number}</span>
           {staleRef ? <span className="size-2 shrink-0 rounded-full bg-amber-300" title="引用资产已变化，建议重新生成" data-shot-ref-stale /> : null}
         </span>
         <ShotSelector
-          shotSize={shot.shotSize} cameraAngle={shot.cameraAngle} cameraMove={shot.cameraMove}
-          onChange={(size, angle, move) => onPatch({ shotSize: size, cameraAngle: angle, cameraMove: move })}
+          shotSize={shot.shotSize} cameraMove={shot.cameraMove}
+          onChange={(size, move) => onPatch({ shotSize: size, cameraMove: move })}
         />
-        <Select
-          items={FOCAL_SELECT_ITEMS}
-          value={shot.focalLength != null ? String(shot.focalLength) : "none"}
-          onValueChange={(next) => onPatch({ focalLength: !next || next === "none" ? undefined : Number(next) })}
-        >
-          <SelectTrigger size="sm" className="h-6 w-auto shrink-0 rounded-full border-line-strong bg-surface-hover/50 px-2 text-[11px] font-normal text-ink-soft hover:bg-surface-hover dark:bg-transparent dark:hover:bg-surface-hover" aria-label="焦距">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent className="min-w-20">
-            <SelectItem value="none">不设</SelectItem>
-            {FOCAL_LENGTH_OPTIONS.map((mm) => <SelectItem key={mm} value={String(mm)}>{mm}mm</SelectItem>)}
-          </SelectContent>
-        </Select>
         {queueStatus ? (
           queueStatus.phase === "failed" ? (
             <button type="button" className="inline-flex shrink-0 items-center gap-1 rounded-full border border-red-400/30 bg-red-400/10 px-2 py-0.5 text-[10px] font-bold text-red-300 hover:bg-red-400/20" onClick={onQueueRetry} data-shot-queue="failed">
@@ -135,32 +137,32 @@ export function ShotCard({
       </div>
 
       <div className="flex gap-2.5">
-        {/* 首帧槽 */}
+        {/* 画面框（画幅动态：16:9 更矮、9:16 更高） */}
         <div className="w-[72px] shrink-0">
           {busy ? (
-            <div className="grid aspect-square w-full place-items-center rounded-lg bg-surface-deep" data-shot-frame-loading>
+            <div className="grid w-full place-items-center rounded-lg bg-surface-deep" style={{ aspectRatio: ratioCss }} data-shot-frame-loading>
               <span className="size-5 animate-spin rounded-full border-2 border-line border-t-ink-soft" />
             </div>
           ) : frameDangling ? (
-            <div className="relative grid aspect-square w-full place-items-center gap-1 rounded-lg border border-dashed border-rose-400/40 bg-surface-deep px-1 text-center" data-shot-frame-dangling>
+            <div className="relative grid w-full place-items-center gap-1 rounded-lg border border-dashed border-rose-400/40 bg-surface-deep px-1 py-1 text-center" style={{ aspectRatio: ratioCss }} data-shot-frame-dangling>
               <TriangleAlert className="size-4 text-rose-300/80" />
               <span className="text-[9px] leading-3 text-rose-300">引用已失效</span>
               <button type="button" className="text-[9px] text-ink-floor underline hover:text-ink" onClick={onGenerateFirstFrame}>重新生成</button>
-              <button type="button" className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink" onClick={() => onPatch({ firstFrameNodeId: undefined })} aria-label="清除失效的首帧引用">
+              <button type="button" className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink" onClick={() => onPatch({ firstFrameNodeId: undefined })} aria-label="清除失效的画面引用">
                 <X className="size-2.5" />
               </button>
             </div>
           ) : shot.firstFrameNodeId ? (
-            <button type="button" className="group relative aspect-square w-full overflow-hidden rounded-lg bg-surface-deep" onClick={onGenerateVideo} title="用此首帧生成视频">
-                          <img src={candidateThumbs.find((t) => t.nodeId === shot.firstFrameNodeId)?.url ?? ""} alt={`镜头 ${shot.number} 首帧`} className="size-full object-cover" />
+            <button type="button" className="group relative w-full overflow-hidden rounded-lg bg-surface-deep" style={{ aspectRatio: ratioCss }} onClick={() => onGenerateVideo("first-frame")} title="用此画面生成视频（首帧驱动）">
+              <img src={candidateThumbs.find((t) => t.nodeId === shot.firstFrameNodeId)?.url ?? ""} alt={`镜头 ${shot.number} 画面`} className="size-full object-cover" />
               <span className="absolute inset-0 grid place-items-center bg-black/55 opacity-0 transition-opacity group-hover:opacity-100">
-                <Clapperboard className="size-5 text-white" />
+                <span className="text-[9px] font-bold text-white">生成视频</span>
               </span>
             </button>
           ) : (
-            <button type="button" className="grid aspect-square w-full place-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface-deep text-ink-floor transition hover:border-sky-400/50 hover:text-sky-300" onClick={onGenerateFirstFrame} title="生成首帧">
+            <button type="button" className="grid w-full place-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface-deep text-ink-floor transition hover:border-sky-400/50 hover:text-sky-300" style={{ aspectRatio: ratioCss }} onClick={onGenerateFirstFrame} title="生成画面">
               <ImagePlus className="size-4" />
-              <span className="text-[10px]">首帧</span>
+              <span className="text-[10px]">画面</span>
             </button>
           )}
         </div>
@@ -174,7 +176,7 @@ export function ShotCard({
             placeholder="画面描述（景别构图、动作、氛围…）"
             aria-label={`镜头 ${shot.number} 画面`}
           />
-          {/* 参考聚合区（角色/构图/场景/风格） */}
+          {/* 参考聚合区（角色/构图/场景/风格，@ 形态） */}
           <ShotRefsBlock
             shot={shot}
             scene={scene}
@@ -184,61 +186,69 @@ export function ShotCard({
             styleTitle={styleTitle}
             onPatch={onPatch}
           />
-          {/* 台词 / 音效 */}
-          <div className="flex gap-1.5">
-            <input value={shot.dialogue} onChange={(e) => onPatch({ dialogue: e.target.value })} className="min-w-0 flex-1 rounded bg-transparent px-1.5 py-1 text-[11px] text-ink outline-none ring-line-soft placeholder:text-ink-floor hover:bg-surface-hover/40 focus:bg-surface-hover/60 focus:ring-1" placeholder="台词（可空）" aria-label="台词" />
-            <input value={shot.sfx} onChange={(e) => onPatch({ sfx: e.target.value })} className="min-w-0 flex-[0.6] rounded bg-transparent px-1.5 py-1 text-[11px] text-ink-muted outline-none ring-line-soft placeholder:text-ink-floor hover:bg-surface-hover/40 focus:bg-surface-hover/60 focus:ring-1" placeholder="音效（可空）" aria-label="音效" />
+          {/* 台词行（有台词 violet 高亮 + 说话人前缀；SFX 收进高级区） */}
+          <div className={`flex items-center gap-1 rounded px-1.5 ${hasDialogue ? "bg-violet-400/10 ring-1 ring-violet-400/25" : ""}`}>
+            {hasDialogue && speaker ? <span className="shrink-0 text-[11px] font-bold text-violet-300">{speaker}：</span> : null}
+            <input
+              value={shot.dialogue}
+              onChange={(e) => onPatch({ dialogue: e.target.value })}
+              className={`min-w-0 flex-1 rounded bg-transparent py-1 text-[11px] outline-none ring-transparent placeholder:text-ink-floor focus:ring-0 ${hasDialogue ? "text-ink font-medium" : "px-0 text-ink-muted hover:bg-surface-hover/40 focus:bg-surface-hover/60"}`}
+              placeholder="台词（可空）"
+              aria-label="台词"
+            />
           </div>
         </div>
       </div>
 
-      {/* 候选缩略条 */}
-      {candidateThumbs.length > 0 ? (
-        <div className="mt-2 flex items-center gap-1 overflow-x-auto pb-0.5" data-shot-candidates>
-          {candidateThumbs.map((t) => (
-            <button key={t.nodeId} type="button" className={`relative size-9 shrink-0 overflow-hidden rounded-md ring-1 transition ${t.nodeId === shot.firstFrameNodeId ? "ring-2 ring-white/80" : "ring-white/15 hover:ring-white/40"}`} onClick={() => onSelectCandidate(t.nodeId)} title="设为首帧">
-                          <img src={t.url} alt="" className="size-full object-cover" />
-              {t.nodeId === shot.firstFrameNodeId ? <span className="absolute bottom-0 right-0 rounded-tl bg-white px-0.5 text-[7px] font-black text-black">帧</span> : null}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      {/* 候选缩略条（动作菜单化） */}
+      <ShotCandidateStrip
+        shotNumber={shot.number}
+        thumbs={candidateThumbs}
+        selectedNodeId={shot.firstFrameNodeId}
+        onSelect={onSelectCandidate}
+        onMakeVariant={onMakeVariant}
+        onRequestEdit={(nodeId) => { setEditSource(nodeId); setEditText(""); setEditOpen(true); }}
+      />
 
-      {/* 动作行 */}
-      <div className="mt-2 flex items-center gap-1">
-        <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onGenerateFirstFrame}>
-          <ImagePlus className="size-3" />首帧
+      {/* 动作行：生成画面（合并旧「首帧」「重roll」）+ 视频（五模式）+ 配音 + 指令式局部修 + 高级 */}
+      <div className="mt-1.5 flex items-center gap-1">
+        <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onGenerateFirstFrame} title={hasFrame ? "重新生成画面" : "生成画面"} data-shot-generate-image={hasFrame ? "regen" : "new"}>
+          {hasFrame ? <RefreshCw className="size-3" /> : <ImagePlus className="size-3" />}{hasFrame ? "重新生成" : "生成画面"}
         </Button>
-        <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !hasFrame} onClick={onGenerateVideo}>
-          <Clapperboard className="size-3" />视频
-        </Button>
-        <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onReroll}>
-          <RefreshCw className="size-3" />重roll
-        </Button>
+        <ShotVideoMenu
+          busy={busy}
+          hasFrame={hasFrame}
+          matchCut={shot.continuityFromPrev === "match-cut"}
+          hasRefs={hasAnyRefs}
+          videoCandidates={videoCandidates}
+          onPick={onGenerateVideo}
+        />
         {onGenerateVoice ? (
           <Button type="button" variant="outline" size="sm" className={`h-6 gap-1 border-line px-2 text-[11px] hover:bg-surface-hover hover:text-ink ${shot.audioNodeId ? "text-emerald-300" : "text-ink-muted"}`} disabled={busy || !shot.dialogue.trim()} onClick={onGenerateVoice} title={shot.dialogue.trim() ? (shot.audioNodeId ? "已配音，点击重新生成" : "用台词生成配音") : "先填写台词"} data-shot-voice={shot.audioNodeId ? "done" : "idle"}>
-            {shot.audioNodeId ? <AudioLines className="size-3" /> : <AudioLines className="size-3 opacity-60" />}{shot.audioNodeId ? "已配音" : "配音"}
+            <AudioLines className={`size-3 ${shot.audioNodeId ? "" : "opacity-60"}`} />{shot.audioNodeId ? "已配音" : "配音"}
           </Button>
         ) : null}
         <Popover open={editOpen} onOpenChange={setEditOpen}>
-          <PopoverTrigger render={<Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !hasFrame} />}>
+          <PopoverTrigger render={(
+            <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy || !hasFrame} aria-label="指令式局部修改" />
+          )}>
             <Wand2 className="size-3" />局部修
           </PopoverTrigger>
           <PopoverContent align="start" className="w-64 p-2">
             <p className="mb-1.5 text-[11px] font-bold text-ink">指令式修改（保留源图，只改所述部分）</p>
             <textarea value={editText} onChange={(e) => setEditText(e.target.value)} className="h-16 w-full resize-none rounded bg-surface-input px-2 py-1.5 text-[12px] text-ink outline-none ring-line-strong placeholder:text-ink-floor focus:ring-1" placeholder="如：背景换成暖灰色，人物不变" />
             <div className="mt-1.5 flex justify-end">
-              <Button type="button" size="sm" className="h-6 px-2 text-[11px]" disabled={!editText.trim()} onClick={() => { onLocalEdit(editText.trim()); setEditText(""); setEditOpen(false); }}>执行</Button>
+              <Button type="button" size="sm" className="h-6 px-2 text-[11px]" disabled={!editText.trim()} onClick={() => { onLocalEdit(editText.trim(), editSource); setEditText(""); setEditSource(undefined); setEditOpen(false); }}>执行</Button>
             </div>
           </PopoverContent>
         </Popover>
         <div className="min-w-0 flex-1" />
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="高级选项" onClick={() => setAdvanced((v) => !v)}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="高级选项" aria-expanded={advanced} onClick={() => setAdvanced((v) => !v)}>
           <MoreHorizontal className="size-3.5" />
         </Button>
       </div>
 
-      {/* 折叠：高级 */}
+      {/* 展开区：高级（焦距/机位/SFX/光线/表演/衔接/提示词，两列网格紧凑化） */}
       {advanced ? (
         <ShotAdvancedBlock
           shot={shot}
@@ -250,10 +260,10 @@ export function ShotCard({
   );
 }
 
-/** 景别×机位×运镜 三列组合选择器（一个 Popover）。 */
-function ShotSelector({ shotSize, cameraAngle, cameraMove, onChange }: {
-  shotSize: ShotSize; cameraAngle: CameraAngle; cameraMove: CameraMove;
-  onChange: (size: ShotSize, angle: CameraAngle, move: CameraMove) => void;
+/** 景别×运镜 组合 chips（一个 Popover 编辑；运镜带图形语言箭头）。 */
+function ShotSelector({ shotSize, cameraMove, onChange }: {
+  shotSize: ShotSize; cameraMove: CameraMove;
+  onChange: (size: ShotSize, move: CameraMove) => void;
 }) {
   const [open, setOpen] = useState(false);
   const Cell = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) => (
@@ -261,24 +271,32 @@ function ShotSelector({ shotSize, cameraAngle, cameraMove, onChange }: {
   );
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type="button" className="flex items-center gap-1 rounded-full border border-line-strong bg-surface-hover/50 px-2.5 py-0.5 text-[11px] text-ink-soft hover:bg-surface-hover" aria-label="景别机位运镜" />}>
-        {SHOT_SIZE_LABELS[shotSize]}·{CAMERA_ANGLE_LABELS[cameraAngle]}·{CAMERA_MOVE_LABELS[cameraMove]}
+      <PopoverTrigger render={(
+        <button type="button" className="flex shrink-0 items-center gap-1" aria-label="景别运镜" />
+      )}>
+        <span className="rounded-full border border-line-strong bg-surface-hover/50 px-2 py-0.5 text-[11px] text-ink-soft hover:bg-surface-hover">
+          {SHOT_SIZE_LABELS[shotSize]}
+        </span>
+        <span className="flex items-center gap-0.5 rounded-full border border-line-strong bg-surface-hover/50 px-2 py-0.5 text-[11px] text-ink-soft hover:bg-surface-hover">
+          <span className="text-[10px] leading-none text-sky-300" data-shot-move-glyph>{CAMERA_MOVE_GLYPHS[cameraMove] ?? "·"}</span>
+          {CAMERA_MOVE_LABELS[cameraMove]}
+        </span>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-auto p-2">
-        <div className="grid grid-cols-3 gap-3">
-          {([["景别", SHOT_SIZE_LABELS, shotSize], ["机位", CAMERA_ANGLE_LABELS, cameraAngle], ["运镜", CAMERA_MOVE_LABELS, cameraMove]] as const).map(([title, labels, current]) => (
+        <div className="grid grid-cols-2 gap-3">
+          {([["景别", SHOT_SIZE_LABELS, shotSize], ["运镜", CAMERA_MOVE_LABELS, cameraMove]] as const).map(([title, labels, current]) => (
             <div key={title} className="flex flex-col gap-0.5">
               <span className="mb-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor">{title}</span>
               {Object.entries(labels).map(([value, label]) => (
                 <Cell key={value} active={current === value} onClick={() => onChange(
                   (title === "景别" ? value : shotSize) as ShotSize,
-                  (title === "机位" ? value : cameraAngle) as CameraAngle,
                   (title === "运镜" ? value : cameraMove) as CameraMove,
                 )}>{label}</Cell>
               ))}
             </div>
           ))}
         </div>
+        <p className="mt-1 text-[9px] text-ink-floor">机位/焦距在「高级」区设置。</p>
       </PopoverContent>
     </Popover>
   );

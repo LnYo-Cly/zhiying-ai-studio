@@ -47,7 +47,7 @@ export function ShotPromptBlock({ shot, previewPrompt, onPatch }: {
         placeholder={previewPrompt ?? "（无画面描述）"}
         aria-label="生成提示词"
       />
-      <p className="mt-0.5 text-[10px] leading-3.5 text-ink-floor">自定义保存后覆盖自动组装（首帧与视频共用）；重拆镜头会自动清空。</p>
+      <p className="mt-0.5 text-[10px] leading-3.5 text-ink-floor">自定义保存后覆盖自动组装（画面与视频共用）；重拆镜头会自动清空。</p>
     </div>
   );
 }

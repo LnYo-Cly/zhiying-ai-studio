@@ -1,0 +1,64 @@
+"use client";
+
+import { Check, Copy, CopyPlus, MoreHorizontal, Wand2 } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { toast } from "@/components/ui/toast";
+
+/**
+ * T2 候选缩略条（动作菜单化）：点击缩略 = 选为画面；hover 浮出 ⋯ 菜单——
+ * 选为画面 / 做同款（复用当前 prompt+参数再生成）/ 局部重绘（打开指令弹层）
+ * / 存为参考（Wave 3，暂 toast「已复制」）。
+ */
+export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelect, onMakeVariant, onRequestEdit }: {
+  shotNumber: number;
+  thumbs: { nodeId: string; url: string }[];
+  selectedNodeId?: string;
+  onSelect: (nodeId: string) => void;
+  /** 做同款：以该候选为源、当前 prompt 再生成。 */
+  onMakeVariant: (nodeId: string) => void;
+  /** 局部重绘：打开指令弹层（源图 = 该候选）。 */
+  onRequestEdit: (nodeId: string) => void;
+}) {
+  if (!thumbs.length) return null;
+  return (
+    <div className="mt-1.5 flex items-center gap-1 overflow-x-auto pb-0.5" data-shot-candidates>
+      {thumbs.map((t) => (
+        <div key={t.nodeId} className="group relative size-9 shrink-0">
+          <button
+            type="button"
+            className={`size-full overflow-hidden rounded-md ring-1 transition ${t.nodeId === selectedNodeId ? "ring-2 ring-white/80" : "ring-white/15 hover:ring-white/40"}`}
+            onClick={() => onSelect(t.nodeId)}
+            title="选为画面"
+            aria-label={`镜头 ${shotNumber} 候选，选为画面`}
+          >
+            <img src={t.url} alt="" className="size-full object-cover" />
+          </button>
+          {t.nodeId === selectedNodeId ? <span className="pointer-events-none absolute bottom-0 right-0 rounded-tl bg-white px-0.5 text-[7px] font-black text-black">画面</span> : null}
+          <DropdownMenu>
+            <DropdownMenuTrigger render={(
+              <button type="button" className="absolute right-0 top-0 grid size-4 place-items-center rounded bg-black/60 text-white opacity-0 transition group-hover:opacity-100 hover:bg-black/80" aria-label="候选动作菜单" />
+            )}>
+              <MoreHorizontal className="size-2.5" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="w-32 p-1" data-shot-candidate-menu>
+              <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" onClick={() => onSelect(t.nodeId)}>
+                <Check className="size-3" />选为画面
+              </DropdownMenuItem>
+              <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" onClick={() => onMakeVariant(t.nodeId)}>
+                <CopyPlus className="size-3" />做同款
+              </DropdownMenuItem>
+              <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" onClick={() => onRequestEdit(t.nodeId)}>
+                <Wand2 className="size-3" />局部重绘
+              </DropdownMenuItem>
+              <DropdownMenuItem className="gap-1.5 py-1 text-[11px]" onClick={() => toast.add({ title: "已复制" })}>
+                <Copy className="size-3" />存为参考
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      ))}
+    </div>
+  );
+}

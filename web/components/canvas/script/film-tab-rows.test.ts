@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { buildFilmRows, filmAspectRatio, shotRowTitle } from "./film-tab-rows";
+import { buildFilmRows, filmAspectRatio, groupFilmScenes, shotRowTitle } from "./film-tab-rows";
 import type { ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 
 const shot = (n: number, patch: Partial<StoryboardShot> = {}): StoryboardShot => ({
@@ -33,6 +33,20 @@ test("buildFilmRows：全局镜号排序 + result 视频回查 + ready/转场/�
   assert.equal(rows[0].transition, "cut");
   assert.equal(rows[0].durationSeconds, 4);
   assert.equal(rows[0].measured, false);
+  // 场归属随行透传（轨道分组/场内重排寻址用）
+  assert.deepEqual(rows.map((r) => r.sceneId), ["sc_1", "sc_1", "sc_2"]);
+  assert.equal(rows[2].sceneHeading, "INT. 走廊 - 日");
+});
+
+test("groupFilmScenes：按 sceneId 连续段分组，组内下标与 scene.shots 一致", () => {
+  const rows = buildFilmRows(content, () => [], () => undefined);
+  const groups = groupFilmScenes(rows);
+  assert.deepEqual(groups.map((g) => g.sceneId), ["sc_1", "sc_2"]);
+  assert.deepEqual(groups[0].rows.map((r) => r.number), [1, 2]);
+  assert.deepEqual(groups[1].rows.map((r) => r.number), [3]);
+  assert.equal(groups[0].heading, "INT. 天台 - 夜");
+  // 场景注记：sc_1 的 shots 是 [shot(2), shot(1)]，全局排序后组内 [1, 2] 与重排寻址一致（renumber 后同序）
+  assert.equal(content.scenes[0].shots.length, groups[0].rows.length);
 });
 
 test("buildFilmRows：配音回查优先 shot.audioNodeId 指定节点，台词透传", () => {

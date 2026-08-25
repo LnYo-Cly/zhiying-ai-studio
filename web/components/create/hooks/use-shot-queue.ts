@@ -161,7 +161,7 @@ async function runQueueTask(
   if (!spawned.submissionId) return; // 已提交但无回执：交给 workspace poller
   const final = await (deps?.awaitTerminal ?? awaitSubmission)(spawned.submissionId);
   if (final.status === "failed" || final.status === "cancelled") throw new Error(final.error?.message ?? "生成失败");
-  setBanner(`镜头 #${shot.number} ${task.kind === "image" ? "首帧" : task.kind === "video" ? "视频" : "配音"}生成完成。`);
+  setBanner(`镜头 #${shot.number} ${task.kind === "image" ? "画面" : task.kind === "video" ? "视频" : "配音"}生成完成。`);
 }
 
 export function useShotQueue({ workflow, worldbook, setBanner }: { workflow: WorkflowDocument; worldbook?: WorldbookDocument; setBanner: (message: string) => void }): ShotQueueControls {

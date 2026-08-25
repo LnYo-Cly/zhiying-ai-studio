@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { buildLocalEditPrompt, buildShotSpawnInput } from "./use-script-generate";
+import type { ShotVideoModeInput } from "./shot-video-mode";
 import type { SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
 
 const shot: StoryboardShot = {
@@ -53,4 +54,40 @@ test("buildShotSpawnInput：audio 形态——prompt=台词、无源资产（G2�
   assert.equal(input.kind, "audio");
   assert.equal(input.prompt, "这座城市从不入睡");
   assert.deepEqual(input.sourceAssetIds, []);
+});
+
+test("T2 视频模式映射：五模式的 generationType/references 字段", () => {
+  const frameShot = { ...shot, firstFrameNodeId: "node_ff" };
+  const assetMap: Record<string, string> = { node_char_1: "asset_char_1", node_ff: "asset_ff", node_lf: "asset_lf", node_v: "asset_v", node_c: "asset_c" };
+  const of = (id: string) => assetMap[id];
+  const video = (videoMode: ShotVideoModeInput) => buildShotSpawnInput(frameShot, scene, { kind: "video", assetIdOfNode: of, videoMode });
+
+  assert.deepEqual(
+    { g: video({ mode: "text-to-video" }).generationType, ff: video({ mode: "text-to-video" }).firstFrameAssetId },
+    { g: "text-to-video", ff: undefined },
+  );
+  assert.deepEqual(
+    { g: video({ mode: "first-frame" }).generationType, ff: video({ mode: "first-frame" }).firstFrameAssetId },
+    { g: "first-frame", ff: "asset_ff" },
+  );
+  assert.deepEqual(
+    { g: video({ mode: "first-last-frame", firstFrameAssetId: "asset_ff", lastFrameAssetId: "asset_lf" }).generationType, lf: video({ mode: "first-last-frame", lastFrameAssetId: "asset_lf" }).lastFrameAssetId },
+    { g: "first-last-frame", lf: "asset_lf" },
+  );
+  const multi = video({ mode: "multi-reference", referenceAssetIds: ["asset_char_1", "asset_c"] });
+  assert.equal(multi.generationType, "multi-reference");
+  assert.deepEqual(multi.referenceAssetIds, ["asset_char_1", "asset_c"]);
+  const motion = video({ mode: "reference-video", referenceVideoAssetId: "asset_v" });
+  assert.equal(motion.generationType, undefined); // references.motion 路由，无 generationType 档
+  assert.equal(motion.motionAssetId, "asset_v");
+  // 缺省（批量队列旧路径）= first-frame + 本镜画面回落
+  const legacy = buildShotSpawnInput(frameShot, scene, { kind: "video", assetIdOfNode: of });
+  assert.deepEqual({ g: legacy.generationType, ff: legacy.firstFrameAssetId }, { g: "first-frame", ff: "asset_ff" });
+});
+
+test("T3 labelOfNode：image prompt 注入点名式「画面参考：@…」", () => {
+  const labelOfNode = (id: string) => (id === "node_char_1" ? "林晚" : undefined);
+  const input = buildShotSpawnInput(shot, scene, { kind: "image", assetIdOfNode, labelOfNode });
+  assert.ok(input.prompt.includes("画面参考：@林晚（角色），保持一致性"));
+  assert.ok(!input.prompt.includes("所给参考图"));
 });

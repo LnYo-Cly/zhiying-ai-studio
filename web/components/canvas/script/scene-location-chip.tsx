@@ -9,7 +9,7 @@ import type { ReferenceOption } from "./style-ref-slot";
 /**
  * 场块 locationRef chip：场景头旁选画布 image/scene 节点（地点资产）。
  * 有值显示节点标题缩略（Popover 内可切「作为画面参考」写 locationRefAsReference，
- * 生成首帧时并入 sourceAssetIds 保持跨镜背景一致）；dangling「已失效」；均可清。
+ * 生成画面时并入 sourceAssetIds 保持跨镜背景一致）；dangling「已失效」；均可清。
  */
 export function SceneLocationChip({ value, options, asReference, onPatch, onPatchReference }: {
   value: string | undefined;

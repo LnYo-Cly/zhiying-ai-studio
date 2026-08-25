@@ -21,6 +21,7 @@ import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
 import { applyLocalMediaFileImpl, attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
+import { attachQuickAssetListener } from "./canvas-quick-asset";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
@@ -57,8 +58,7 @@ export function useCanvasNodeActions({
   const handleNodeContentChange = useCallback((nodeId: WorkflowNodeId, content: NodeContent) => {
     const normalizedContent = content.kind === "text" && content.document ? createTextNodeContent(content.document) : content;
     setWorkflow((current) => ({
-      ...current,
-      updatedAt: new Date().toISOString(),
+      ...current, updatedAt: new Date().toISOString(),
       nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, content: normalizedContent } : node),
     }));
   }, [setWorkflow]);
@@ -261,6 +261,7 @@ export function useCanvasNodeActions({
   useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
 
   const mediaDeps = { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode };
@@ -310,8 +311,7 @@ export function useCanvasNodeActions({
 
   return {
     adaptMediaNodeBox: adaptImageNodeBox,
-    handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference,
-    addComposerReferenceFromAsset,
+    handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
     createComposerOutput, handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
     expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,
   };
