@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef } from "react";
 import { AudioLines, ImagePlus, Trash2 } from "lucide-react";
 import { CAMERA_MOVE_LABELS, SHOT_SIZE_LABELS } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
@@ -24,8 +25,20 @@ export function ShotsCompactList({ scenes, pending, shotMedia, queueStatus, curr
   onGenerateVoice?: (scene: SceneSection, shot: StoryboardShot) => void;
   onDeleteShot: (sceneId: string, shotId: string) => void;
 }) {
+  // 同款键盘流：↑↓ 在行间移动（焦点在行内按钮时归原生）
+  const rootRef = useRef<HTMLDivElement>(null);
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const rows = Array.from(rootRef.current?.querySelectorAll<HTMLElement>("[data-shot-compact]") ?? []);
+    const index = rows.indexOf(document.activeElement as HTMLElement);
+    if (index < 0) return;
+    e.preventDefault();
+    const next = rows[Math.min(rows.length - 1, Math.max(0, index + (e.key === "ArrowDown" ? 1 : -1)))];
+    next.focus();
+    next.scrollIntoView({ block: "nearest" });
+  };
   return (
-    <div className="space-y-3" data-shots-compact>
+    <div ref={rootRef} onKeyDown={onKeyDown} className="space-y-3" data-shots-compact>
       {scenes.map((scene) => (
         <section key={scene.id} data-scene-compact={scene.id}>
           <p className="mb-1 text-[12px] font-black text-ink">

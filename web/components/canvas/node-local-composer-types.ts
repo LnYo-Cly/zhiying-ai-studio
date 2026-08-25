@@ -11,6 +11,8 @@ export interface ImageSettings {
   ratio: string;
   resolution: "1k" | "2k" | "4k";
   count: 1 | 2 | 4;
+  /** 参考强度（图生图遵循度，即梦式 0~100）；undefined = 渠道默认（不透传）。后端归一为 strength 0~1。 */
+  referenceStrength?: number;
 }
 
 export interface VideoSettings {

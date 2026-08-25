@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Clapperboard, Film, ImagePlus, LayoutGrid, List, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { toast } from "@/components/ui/toast";
 import { shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueControls, ShotQueueStatus, ShotQueueTask } from "@/components/create/hooks/use-shot-queue";
@@ -12,7 +13,7 @@ import { ShotCard } from "./shot-card";
 import { ShotsCompactList } from "./shots-compact-list";
 import { ShotsComposeButton } from "./shots-compose-button";
 import { BatchQuoteDialog, type QuoteRow } from "./batch-quote-dialog";
-import type { ShotVideoMode } from "./shot-video-mode";
+import { FIRST_FRAME_MOTION_HINT, isImageDrivenVideoMode, type ShotVideoMode } from "./shot-video-mode";
 import type { CompositionImageOption, DirectorCaptureOption } from "./composition-slot";
 
 /** 分镜 Tab：按场分组镜头卡片流 + 场级工具条；批量走积分确认（G6）→ 队列。 */
@@ -125,13 +126,33 @@ export function ShotsTab({
   };
 
   const activeScenes = content.scenes.filter((s) => s.shots.length > 0);
+
+  /** 键盘流（StudioBinder/Boords）：↑↓/J/K 在镜头卡间移动焦点；焦点在卡内字段时 ↑↓ 归原生（光标），Esc 回卡片根。 */
+  const cardsRootRef = useRef<HTMLDivElement>(null);
+  const onCardsKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    const items = Array.from(cardsRootRef.current?.querySelectorAll<HTMLElement>("[data-shot-card-item]") ?? []);
+    const active = document.activeElement as HTMLElement | null;
+    if (e.key === "Escape" && active && !items.includes(active)) {
+      const card = active.closest("[data-shot-card-item]") as HTMLElement | null;
+      if (card) { card.focus(); e.preventDefault(); }
+      return;
+    }
+    const delta = e.key === "ArrowDown" || e.key === "k" || e.key === "K" ? 1
+      : e.key === "ArrowUp" || e.key === "j" || e.key === "J" ? -1 : 0;
+    if (!delta || !active || !items.includes(active)) return;
+    e.preventDefault();
+    const next = items[Math.min(items.length - 1, Math.max(0, items.indexOf(active) + delta))];
+    next.focus();
+    next.scrollIntoView({ block: "nearest" });
+  };
+
   // 首帧 dangling（节点已删/边已断）视为无首帧：一键全片按 image 重新生成
   const frameAlive = (shot: StoryboardShot) => shot.firstFrameNodeId != null && shotMedia(shot.id).some((m) => m.nodeId === shot.firstFrameNodeId);
   const wholeFilmItems: BatchItem[] = activeScenes.flatMap((scene) => scene.shots.map((shot) =>
     ({ scene, shot, kind: frameAlive(shot) ? ("video" as const) : ("image" as const) })));
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto p-3" data-shots-tab data-shots-view={view}>
+    <div ref={cardsRootRef} onKeyDown={onCardsKeyDown} className="min-h-0 flex-1 overflow-y-auto p-3" data-shots-tab data-shots-view={view}>
       {/* 队列进行条 + 一键全片 + 视图切换 */}
       {activeScenes.length > 0 ? (
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-line-soft bg-surface-node/50 px-2.5 py-1.5" data-shot-queue-bar>
@@ -150,7 +171,7 @@ export function ShotsTab({
             </>
           ) : null}
           <div className="min-w-0 flex-1" />
-          <div className="flex shrink-0 rounded-lg bg-surface-hover/50 p-0.5" role="group" aria-label="分镜视图">
+          <div className="flex shrink-0 rounded-lg bg-surface-hover/50 p-0.5" role="group" aria-label="分镜视图" title="↑↓ 切换镜头">
             {([["cards", LayoutGrid, "卡片视图"], ["list", List, "紧凑列表"]] as const).map(([key, Icon, label]) => (
               <button key={key} type="button" aria-label={label} aria-pressed={view === key}
                 className={`grid size-6 place-items-center rounded-md transition ${view === key ? "bg-surface-card text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
@@ -217,32 +238,38 @@ export function ShotsTab({
                 const media = shotMedia(shot.id).filter((m) => m.kind === "image" && m.url);
                 const videos = shotMedia(shot.id).filter((m) => m.kind === "video" && m.url);
                 return (
-                  <ShotCard
-                    key={shot.id}
-                    shot={shot}
-                    scene={scene}
-                    aspectRatio={content.aspectRatio}
-                    projectId={projectId}
-                    polishStyleContext={composeStyleContext}
-                    characterOptions={characterOptions}
-                    compositionImages={compositionImages}
-                    directorCaptures={directorCaptures}
-                    candidateThumbs={media.map((m) => ({ nodeId: m.nodeId, url: m.url! }))}
-                    videoCandidates={videos.map((m) => ({ nodeId: m.nodeId, url: m.url! }))}
-                    pending={pending[shot.id]}
-                    queueStatus={queueStatus(shot.id)}
-                    onQueueRetry={shotQueue ? () => shotQueue.retry(shot.id) : undefined}
-                    onPatch={(patch) => onPatchShot(scene.id, shot.id, patch)}
-                    onGenerateFirstFrame={() => onGenerateFirstFrame(scene, shot)}
-                    onGenerateVideo={(mode, referenceVideoNodeId) => onGenerateVideo(scene, shot, mode, referenceVideoNodeId)}
-                    onGenerateVoice={onGenerateVoice ? () => onGenerateVoice(scene, shot) : undefined}
-                    onLocalEdit={(instruction, sourceNodeId) => onLocalEdit(scene, shot, instruction, sourceNodeId)}
-                    onSelectCandidate={(nodeId) => onSelectCandidate(shot.id, nodeId)}
-                    onMakeVariant={(nodeId) => onMakeVariant(scene, shot, nodeId)}
-                    previewPrompt={previewPrompt ? previewPrompt(scene, shot) : undefined}
-                    currentAssetIds={currentAssetIds ? currentAssetIds(scene, shot) : undefined}
-                    styleTitle={styleTitle}
-                  />
+                  // 键盘流卡根：tabIndex=-1 可编程聚焦（ShotCard 本体不动），↑↓ 在此移动
+                  <div key={shot.id} tabIndex={-1} data-shot-card-item className="rounded-xl focus-visible:ring-1 focus-visible:ring-sky-400/70">
+                    <ShotCard
+                      shot={shot}
+                      scene={scene}
+                      aspectRatio={content.aspectRatio}
+                      projectId={projectId}
+                      polishStyleContext={composeStyleContext}
+                      characterOptions={characterOptions}
+                      compositionImages={compositionImages}
+                      directorCaptures={directorCaptures}
+                      candidateThumbs={media.map((m) => ({ nodeId: m.nodeId, url: m.url! }))}
+                      videoCandidates={videos.map((m) => ({ nodeId: m.nodeId, url: m.url! }))}
+                      pending={pending[shot.id]}
+                      queueStatus={queueStatus(shot.id)}
+                      onQueueRetry={shotQueue ? () => shotQueue.retry(shot.id) : undefined}
+                      onPatch={(patch) => onPatchShot(scene.id, shot.id, patch)}
+                      onGenerateFirstFrame={() => onGenerateFirstFrame(scene, shot)}
+                      onGenerateVideo={(mode, referenceVideoNodeId) => {
+                        // Runway Gen-4：首帧类（I2V）提交后引导提示词侧重运动；已自定义提示词则不打扰
+                        if (isImageDrivenVideoMode(mode) && !shot.promptOverride?.trim()) toast.add({ title: FIRST_FRAME_MOTION_HINT });
+                        onGenerateVideo(scene, shot, mode, referenceVideoNodeId);
+                      }}
+                      onGenerateVoice={onGenerateVoice ? () => onGenerateVoice(scene, shot) : undefined}
+                      onLocalEdit={(instruction, sourceNodeId) => onLocalEdit(scene, shot, instruction, sourceNodeId)}
+                      onSelectCandidate={(nodeId) => onSelectCandidate(shot.id, nodeId)}
+                      onMakeVariant={(nodeId) => onMakeVariant(scene, shot, nodeId)}
+                      previewPrompt={previewPrompt ? previewPrompt(scene, shot) : undefined}
+                      currentAssetIds={currentAssetIds ? currentAssetIds(scene, shot) : undefined}
+                      styleTitle={styleTitle}
+                      />
+                  </div>
                 );
               })}
             </div>

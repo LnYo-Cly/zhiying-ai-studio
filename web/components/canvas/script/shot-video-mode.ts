@@ -40,6 +40,14 @@ export const VIDEO_MODE_ITEMS: VideoModeItem[] = [
   { mode: "reference-video", label: "参考视频", hint: "选视频节点做运动参考" },
 ];
 
+/** 首帧类（image→video）模式：画面已定，提示词只需描述运动（Runway Gen-4 官方指导）。 */
+export function isImageDrivenVideoMode(mode: ShotVideoMode): boolean {
+  return mode === "first-frame" || mode === "first-last-frame";
+}
+
+/** I2V 运动提示引导（提交后 toast；仅无自定义提示词时提示，避免噪音）。 */
+export const FIRST_FRAME_MOTION_HINT = "首帧模式提示词建议侧重运动描述，如：她缓缓转头，风吹起头发";
+
 /** 模式 → composer generationType（reference-video 无对应档，由 references.motion 路由）。 */
 export function videoModeGenerationType(mode: ShotVideoMode): string | undefined {
   switch (mode) {

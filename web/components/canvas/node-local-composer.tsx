@@ -111,7 +111,7 @@ export function NodeLocalComposer({
       generationType: isVideo ? genType : undefined,
       image: isImage
         ? {
-            ...(modelIgnoresSize ? { count: imageSettings.count } : imageSettings),
+            ...(modelIgnoresSize ? { count: imageSettings.count, referenceStrength: imageSettings.referenceStrength } : imageSettings),
             // 图生图/编辑源图（edit 路径）：编辑意图优先，否则取引用图片资产
             sourceAssetIds: resolveEditSources(node, pickableNodes, composerReferences),
           }

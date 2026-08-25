@@ -57,6 +57,19 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
       <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <button key={ratio} type="button" disabled={ignoresSize} className={`${optionButtonClass(settings.ratio === ratio)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
       <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
+      {/* 参考强度（图生图遵循度，即梦式 0~100）：默认不传（渠道默认），拖动即启用。 */}
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">参考强度（图生图）</p>
+      <div className="mb-3 flex items-center gap-2">
+        <input
+          type="range" min={0} max={100} step={1} value={settings.referenceStrength ?? 50}
+          onChange={(event) => onChange({ ...settings, referenceStrength: Number(event.target.value) })}
+          aria-label="参考强度" className="flex-1 accent-sky-400"
+        />
+        <span className="w-9 text-right text-[11px] tabular-nums text-ink-soft">{settings.referenceStrength ?? "默认"}</span>
+        {settings.referenceStrength != null ? (
+          <button type="button" className="text-[11px] text-ink-floor underline-offset-2 hover:underline" onClick={() => onChange({ ...settings, referenceStrength: undefined })}>重置</button>
+        ) : null}
+      </div>
       {advanced && onAdvancedChange ? <AdvancedSettingsBlock advanced={advanced} onChange={onAdvancedChange} /> : null}
     </div>
   );
