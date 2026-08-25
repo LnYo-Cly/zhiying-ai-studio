@@ -142,7 +142,7 @@ export function InpaintOverlay({ node, onClose }: { node: WorkflowNode; onClose:
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
-      <DialogContent showCloseButton={false} onWheel={(event) => event.stopPropagation()} className="flex h-[min(92dvh,860px)] w-[min(96vw,1200px)] max-w-none flex-col gap-0 overflow-hidden rounded-2xl border-line-strong bg-surface-deep p-0">
+      <DialogContent showCloseButton={false} onWheel={(event) => event.stopPropagation()} className="flex h-[min(92dvh,860px)] w-[min(96vw,1200px)] max-w-none sm:max-w-none flex-col gap-0 overflow-hidden rounded-2xl border-line-strong bg-surface-deep p-0">
         <DialogTitle className="sr-only">局部重绘 · {node.title}</DialogTitle>
         {/* 头部 */}
         <div className="flex shrink-0 items-center justify-between border-b border-line-soft px-4 py-2.5">

@@ -44,7 +44,7 @@ export function FilmPreview({ open, onClose, rows }: {
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
       {open ? (
-        <DialogContent className="h-dvh w-screen max-w-none border-none bg-black p-0">
+        <DialogContent className="h-dvh w-screen max-w-none sm:max-w-none border-none bg-black p-0">
           <DialogTitle className="sr-only">整片预览</DialogTitle>
           <div className="relative size-full overflow-hidden bg-black">
             {rows.map((row, i) => (

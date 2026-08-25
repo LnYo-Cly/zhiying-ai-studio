@@ -58,7 +58,17 @@ type PanelProps = {
 export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode }: PanelProps) {
   const content = useMemo(() => readScriptContent(node), [node]);
   const [tab, setTab] = useState<"screenplay" | "shots" | "film">("screenplay");
-  const [fullscreen, setFullscreen] = useState(false);
+  // 展开工作台形态更适合剧本/分镜编辑（用户偏好）：默认展开，手动切换后记忆。
+  const [fullscreen, setFullscreen] = useState(() => {
+    if (typeof window === "undefined") return true;
+    return window.localStorage.getItem("zhiying.script.fullscreen") !== "0";
+  });
+  const toggleFullscreen = useCallback(() => {
+    setFullscreen((v) => {
+      try { window.localStorage.setItem("zhiying.script.fullscreen", v ? "0" : "1"); } catch { /* 私有模式等 */ }
+      return !v;
+    });
+  }, []);
   const [breakdownBusy, setBreakdownBusy] = useState(false);
   const [review, setReview] = useState<SceneSection[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -192,7 +202,7 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
             {progress.staleScenes > 0 ? <span className="ml-1 text-amber-300">· {progress.staleScenes} 场待重拆</span> : null}
           </span>
         ) : null}
-        <Button type="button" variant="ghost" size="icon-sm" aria-label={fullscreen ? "退出全屏" : "全屏"} onClick={() => setFullscreen((v) => !v)}>
+        <Button type="button" variant="ghost" size="icon-sm" aria-label={fullscreen ? "退出全屏" : "全屏"} onClick={toggleFullscreen}>
           {fullscreen ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
         </Button>
       </div>

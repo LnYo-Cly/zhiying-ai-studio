@@ -61,7 +61,11 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     receiveDirectorDeskReferenceVideo,
   } = props;
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
-  const handleStageFocusAgent = useCallback((nodeId: string) => focusAgentOnNode(nodeId, false), [focusAgentOnNode]);
+  // 双击节点卡（非 text）= 打开详情抽屉（用户直觉主入口；Agent 引用走侧栏「发送给 Agent」）。
+  const handleStageFocusAgent = useCallback((nodeId: string) => {
+    setSelectedNodeId(nodeId as Parameters<typeof setSelectedNodeId>[0]);
+    setDetailNodeId(nodeId as Parameters<typeof setDetailNodeId>[0]);
+  }, [setDetailNodeId, setSelectedNodeId]);
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
   const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
   const handleStageExpandTextEditor = useCallback((nodeId: Parameters<typeof markTextEditOpened>[1]) => {
