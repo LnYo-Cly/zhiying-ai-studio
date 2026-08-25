@@ -139,7 +139,7 @@ function WorkflowNodeCardImpl({
       <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
         <div
           className="flex items-center gap-1 px-0.5"
-          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `${node.box.width}px` }}
+          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `${Math.round(node.box.width * canvasZoom)}px` }}
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
           <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} meta={titleMeta(node)} />

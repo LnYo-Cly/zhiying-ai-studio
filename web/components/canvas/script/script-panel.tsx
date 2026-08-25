@@ -15,7 +15,9 @@ import { FilmTab, type FilmShotRow } from "./film-tab";
 import { buildFilmRows } from "./film-tab-rows";
 import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
-import { useScriptGenerate } from "./use-script-generate";
+import { quoteShot, useScriptGenerate } from "./use-script-generate";
+import { shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
+import { toast } from "@/components/ui/toast";
 
 /**
  * 分镜脚本抽屉面板（双 Tab）：
@@ -150,6 +152,19 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
     setTab("shots");
   }, [review, content, emit]);
 
+  /** 单镜提交前积分预检：402（积分不足）直接拦截提示，不 spawn 不留 error 节点；
+   *  其他报价失败（无法报价）放行，后端结算兜底——与批量弹层同一语义。 */
+  const preflight = useCallback(async (shot: StoryboardShot, scene: SceneSection, kind: "image" | "video"): Promise<boolean> => {
+    if (!projectId) return true;
+    const prompt = kind === "image" ? shotToImagePrompt(shot, scene) : shotToVideoPrompt(shot, scene);
+    try { await quoteShot(prompt, kind, projectId); return true; }
+    catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message.includes("积分")) { toast.add({ title: `${message}已阻止提交（可充值后重试）` }); return false; }
+      return true;
+    }
+  }, [projectId]);
+
   const progress = scriptProgress(content);
   const characterOptions = useMemo(() => characterNodes.map((n) => ({
     id: n.id,
@@ -266,9 +281,9 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
           onAddShot={(sceneId) => emit({ ...content, scenes: renumberShots(content.scenes.map((s) => s.id === sceneId ? {
             ...s, shots: [...s.shots, { id: newShotId(), number: 0, shotSize: "MS", cameraAngle: "eye", cameraMove: "static", visual: "", dialogue: "", sfx: "", durationSeconds: 5, characterRefs: [] }],
           } : s)) })}
-          onGenerateFirstFrame={(scene, shot) => { pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void generateFirstFrame(shot, scene, shot.characterRefs.map(assetIdOfNode).filter(Boolean) as string[], compositionAsset(shot)); }}
-          onGenerateVideo={(scene, shot) => { pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "video"; const ffAsset = shot.firstFrameNodeId ? assetIdOfNode(shot.firstFrameNodeId) : undefined; void generateVideo(shot, scene, ffAsset); }}
-          onReroll={(scene, shot) => { pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void reroll(shot, scene, shot.characterRefs.map(assetIdOfNode).filter(Boolean) as string[], compositionAsset(shot)); }}
+          onGenerateFirstFrame={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void generateFirstFrame(shot, scene, shot.characterRefs.map(assetIdOfNode).filter(Boolean) as string[], compositionAsset(shot)); })(); }}
+          onGenerateVideo={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "video"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "video"; const ffAsset = shot.firstFrameNodeId ? assetIdOfNode(shot.firstFrameNodeId) : undefined; void generateVideo(shot, scene, ffAsset); })(); }}
+          onReroll={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void reroll(shot, scene, shot.characterRefs.map(assetIdOfNode).filter(Boolean) as string[], compositionAsset(shot)); })(); }}
           onSelectCandidate={(shotId, nodeId) => {
             emit({ ...content, scenes: content.scenes.map((s) => ({ ...s, shots: s.shots.map((sh) => sh.id === shotId ? { ...sh, firstFrameNodeId: nodeId } : sh) })) });
           }}
@@ -277,7 +292,7 @@ export function ScriptPanel({ node, projectId, shotQueue, onContentChange, onSpa
             if (!ffAsset) return;
             pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image";
             // 指令式：prompt 只含指令（不拼全量 visual），G8 优先 gpt-image*
-            void localEdit(shot, [ffAsset], instruction);
+            void (async () => { if (!(await preflight(shot, scene, "image"))) return; void localEdit(shot, [ffAsset], instruction); })();
           }}
         />
       )}
