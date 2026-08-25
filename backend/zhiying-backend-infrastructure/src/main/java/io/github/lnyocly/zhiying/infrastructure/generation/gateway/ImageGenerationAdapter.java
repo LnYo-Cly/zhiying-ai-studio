@@ -158,7 +158,8 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
 
     @Override
     public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
-                                                List<String> sourceImages, String maskImage, String size, int n)
+                                                List<String> sourceImages, String maskImage, String size, int n,
+                                                Double strength)
             throws Exception {
         return withFailover(model, "generate", credentials -> {
             int count = Math.max(1, Math.min(10, n));
@@ -178,6 +179,11 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                 builder.extraBody("image", sourceImages);
                 if (maskImage != null && !maskImage.isBlank()) {
                     builder.extraBody("mask", maskImage);
+                }
+                // 参考图遵循度（图生图）：strength 0.0~1.0，网关忽略该参数则无害。
+                // ai4j 无一等字段，走 extraBody 顶层透传（@JsonAnyGetter）。
+                if (strength != null) {
+                    builder.extraBody("strength", strength);
                 }
                 response = imageService.edit(credentials.baseUrl(), credentials.apiKey(), builder.build());
             } else {

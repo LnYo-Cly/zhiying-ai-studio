@@ -56,7 +56,7 @@ public class ImageGenerationController {
         String size = request.size() == null || request.size().isBlank() ? "1024x1024" : request.size();
 
         try {
-            String url = adapter.edit(request.projectId(), request.model(), request.prompt(), java.util.List.of(request.image()), null, size, 1)
+            String url = adapter.edit(request.projectId(), request.model(), request.prompt(), java.util.List.of(request.image()), null, size, 1, null)
                     .get(0).storageUri();
             List<ImageGenerationResponseDTO.ImageItem> images =
                     List.of(new ImageGenerationResponseDTO.ImageItem(url));

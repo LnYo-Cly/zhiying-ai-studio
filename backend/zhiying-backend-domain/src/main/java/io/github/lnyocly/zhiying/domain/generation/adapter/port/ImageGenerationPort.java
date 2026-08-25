@@ -18,7 +18,12 @@ public interface ImageGenerationPort {
     List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int count)
             throws Exception;
 
+    /**
+     * 图生图编辑。{@code strength} 为参考图遵循度，0.0~1.0（img2img 生态惯例），
+     * null = 不传（渠道默认）；即梦式 0~100 由调用方归一。
+     */
     List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
-                                        List<String> sourceImages, String maskImage, String size, int n)
+                                        List<String> sourceImages, String maskImage, String size, int n,
+                                        Double strength)
             throws Exception;
 }

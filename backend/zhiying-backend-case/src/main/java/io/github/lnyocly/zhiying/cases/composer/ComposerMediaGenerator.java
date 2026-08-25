@@ -116,11 +116,12 @@ public class ComposerMediaGenerator {
                     log.info("edit mask attached (asset={})", maskAssetId);
                 }
                 int wanted = imageCount(draft.parameters());
+                Double strength = imageStrength(draft.parameters());
                 List<StorageService.StoredFile> accumulated = new ArrayList<>();
                 while (accumulated.size() < wanted) {
                     int chunk = Math.min(3, wanted - accumulated.size());
                     List<StorageService.StoredFile> batch =
-                            imageProvider.edit(draft.projectId(), modelId, prompt, sources, mask, imageSize(draft.parameters()), chunk);
+                            imageProvider.edit(draft.projectId(), modelId, prompt, sources, mask, imageSize(draft.parameters()), chunk, strength);
                     if (batch.isEmpty()) break;
                     accumulated.addAll(batch);
                 }
@@ -277,6 +278,19 @@ public class ComposerMediaGenerator {
             return value;
         }
         return null;
+    }
+
+    /**
+     * parameters.image.referenceStrength（参考图遵循度，即梦式 0~100 整数），
+     * 归一为网关 strength 0.0~1.0；缺省/越界夹取，null = 不传（渠道默认）。
+     */
+    static Double imageStrength(Map<String, Object> parameters) {
+        Object image = parameters == null ? null : parameters.get("image");
+        if (!(image instanceof Map<?, ?> map) || !(map.get("referenceStrength") instanceof Number number)) {
+            return null;
+        }
+        int clamped = Math.max(0, Math.min(100, number.intValue()));
+        return clamped / 100.0;
     }
 
     /**

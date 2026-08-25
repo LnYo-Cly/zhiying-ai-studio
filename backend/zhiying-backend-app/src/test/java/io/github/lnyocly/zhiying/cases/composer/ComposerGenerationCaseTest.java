@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -608,6 +609,41 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
+    void imageEditForwardsNormalizedReferenceStrength() {
+        // 即梦式 referenceStrength 0~100 → 网关 strength 0.0~1.0；缺省不传（null）。
+        FakeImageProvider images = new FakeImageProvider();
+        FakeAssets assets = new FakeAssets();
+        FakeAssetFiles assetFiles = new FakeAssetFiles();
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
+                null, json, 300, false);
+
+        ComposerDraftRequestDTO plain = draft("做同款", "image-edit-strength", "image", "generate", List.of());
+        ComposerDraftRequestDTO withStrength = new ComposerDraftRequestDTO(
+                plain.schemaVersion(), plain.projectId(), plain.nodeId(), plain.nodeKind(), plain.modality(),
+                plain.operation(), plain.prompt(), plain.richText(), plain.references(), plain.modelId(),
+                java.util.Map.of("image", java.util.Map.of(
+                        "sourceAssetIds", List.of("ast_source"), "referenceStrength", 65)),
+                plain.clientRequestId());
+        ComposerQuoteResponseDTO quote = service.quote(withStrength);
+        service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), withStrength));
+
+        assertEquals(0.65, images.lastEditStrength, 1e-9);
+
+        ComposerDraftRequestDTO withoutStrength = new ComposerDraftRequestDTO(
+                plain.schemaVersion(), plain.projectId(), plain.nodeId(), plain.nodeKind(), plain.modality(),
+                plain.operation(), plain.prompt(), plain.richText(), plain.references(), plain.modelId(),
+                java.util.Map.of("image", java.util.Map.of("sourceAssetIds", List.of("ast_source"))),
+                plain.clientRequestId() + "-x");
+        ComposerQuoteResponseDTO secondQuote = service.quote(withoutStrength);
+        service.submit(new ComposerSubmissionRequestDTO(secondQuote.quoteId(), withoutStrength));
+
+        assertNull(images.lastEditStrength);
+    }
+
+    @Test
     void imageSubmitFailsAndRefundsWhenProviderUnconfigured() {
         FakeImageProvider images = new FakeImageProvider();
         images.failWith = new IllegalStateException("image generation provider is not configured");
@@ -644,9 +680,12 @@ class ComposerGenerationCaseTest {
         }
 
         private String lastEditSource;
+        private Double lastEditStrength;
         public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
-                                                    List<String> sourceImages, String maskImage, String size, int n) {
+                                                    List<String> sourceImages, String maskImage, String size, int n,
+                                                    Double strength) {
             this.lastEditSource = sourceImages.isEmpty() ? null : sourceImages.get(0);
+            this.lastEditStrength = strength;
             return generate(projectId, model, prompt, size, n);
         }
     }
