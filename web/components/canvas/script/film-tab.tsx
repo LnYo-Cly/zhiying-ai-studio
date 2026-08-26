@@ -179,7 +179,7 @@ export function FilmTab({
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
-      anchor.download = `${(title?.trim() || "成片").replace(/[\/:*?"<>|]/gu, "-").slice(0, 40) || "成片"}.mp4`;
+      anchor.download = `${(title?.trim() || "成片").replace(/[\\/:*?"<>|]/gu, "-").slice(0, 40) || "成片"}.mp4`;
       anchor.click();
       URL.revokeObjectURL(url);
       if (mounted.current) setExportState({ phase: "succeeded", url: "" });
