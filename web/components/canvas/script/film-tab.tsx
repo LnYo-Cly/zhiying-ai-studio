@@ -11,7 +11,8 @@ import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
 import { FilmPreview } from "./film-preview";
 import { FilmTrack } from "./film-track";
 import { buildSrt, filmAspectRatio } from "./film-tab-rows";
-import { TimelineEditor } from "./smart-clip/timeline-ui";
+import { TimelineEditor, type TimelineProject } from "./smart-clip/timeline-ui";
+import { canExportInBrowser, exportTimeline } from "@/lib/zhiying/timeline-export/export-timeline";
 
 /**
  * 成片 Tab（时间轨道形态，参照即梦故事模式）：上=常驻播放器（整片串播/单镜，可切全屏），
@@ -164,6 +165,28 @@ export function FilmTab({
     anchor.click();
     URL.revokeObjectURL(url);
   };
+  /** 纯浏览器导出（WebCodecs 硬件编码，mediabunny）：探测→导出→下载 mp4。 */
+  const exportFromTimeline = async (project: TimelineProject) => {
+    setExportState({ phase: "working", label: "检测浏览器编码能力…" });
+    try {
+      if (!(await canExportInBrowser())) {
+        setExportState({ phase: "failed", text: "当前浏览器不支持 WebCodecs 视频编码（需 Chrome/Edge 94+ 或 Safari 16.4+ 桌面版）。" });
+        return;
+      }
+      const blob = await exportTimeline(project, (p) => {
+        if (mounted.current) setExportState({ phase: "working", label: `${p.phase} ${Math.round(p.percent)}%` });
+      });
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `${(title?.trim() || "成片").replace(/[\/:*?"<>|]/gu, "-").slice(0, 40) || "成片"}.mp4`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      if (mounted.current) setExportState({ phase: "succeeded", url: "" });
+    } catch (error) {
+      if (mounted.current) setExportState({ phase: "failed", text: error instanceof Error ? error.message : "导出失败，请重试" });
+    }
+  };
   const hasDialogue = readyRows.some((row) => row.dialogue.trim());
   const hasPreview = readyRows.length > 0;
 
@@ -175,6 +198,7 @@ export function FilmTab({
         aspectRatio={ratio}
         bgmOptions={bgmChoices}
         onExit={() => setClipMode(false)}
+        onExport={(project: TimelineProject) => { void exportFromTimeline(project); }}
       />
     );
   }
@@ -286,8 +310,8 @@ export function FilmTab({
             ) : exportState.phase === "succeeded" ? (
               <div className="flex flex-col gap-3 py-1">
                 <p className="text-xs font-semibold text-emerald-300">成片已生成</p>
-                <a className="break-all text-xs text-sky-300 underline" href={exportState.url} download="film.mp4">下载成片 mp4</a>
-                <p className="text-[11px] text-ink-floor">已自动存入项目素材库，可在素材面板复用。</p>
+                {exportState.url ? <a className="break-all text-xs text-sky-300 underline" href={exportState.url} download="film.mp4">下载成片 mp4</a> : null}
+                <p className="text-[11px] text-ink-floor">{exportState.url ? "已自动存入项目素材库，可在素材面板复用。" : "浏览器本地导出完成，文件已下载。"}</p>
               </div>
             ) : (
               <p className="py-1 text-xs leading-5 text-rose-300">{exportState.text}</p>

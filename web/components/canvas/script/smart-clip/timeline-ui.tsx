@@ -17,6 +17,8 @@ import { createTimelineFromRows, removeClip, setBgm, timelineDuration, type Time
  * project 从成片镜序行一次性初始化后全程本地编辑（暂不回写镜头数据），导出管线经
  * onExport(project) 消费（未接线时按钮禁用）。播放头由预览 rAF 直写轨道 DOM。
  */
+export type { TimelineProject } from "./timeline-model";
+
 export function TimelineEditor({ rows, aspectRatio, bgmOptions, onExit, onExport }: {
   /** 成片镜序行（进入剪辑视图时初始化时间线） */
   rows: FilmShotRow[];
