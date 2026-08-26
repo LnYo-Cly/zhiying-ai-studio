@@ -1,9 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Camera, Check, MapPin, Palette, Users } from "lucide-react";
+import { Camera, Check, Users } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { parseHeading } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import { CompositionSlot, type CompositionImageOption, type DirectorCaptureOption } from "./composition-slot";
 
@@ -11,18 +10,16 @@ import { CompositionSlot, type CompositionImageOption, type DirectorCaptureOptio
 export const SHOT_REF_ASSET_LIMIT = 4;
 
 /**
- * 镜头卡「参考」聚合区（G16）：角色 / 构图 / 场景 / 风格四组合一区块（data-shot-refs）。
- * 角色 chips 可选可删；构图多选（compositionRefNodeIds）；场景/风格只读展示
- * （编辑入口在「剧本」Tab 的场块/资产条，点击仅提示定位）。参考总资产 ≤4。
+ * 镜头卡「参考」聚合区（G16）：角色 / 构图组合一区块（data-shot-refs）。
+ * 角色 chips 可选可删；构图多选（compositionRefNodeIds）。
+ * 场景作参考仍计入总数（sceneAsRef）；风格归属资产条 StyleRefSlot + 世界书面板。
  */
-export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages, directorCaptures, styleTitle, onPatch }: {
+export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages, directorCaptures, onPatch }: {
   shot: StoryboardShot;
   scene: SceneSection | undefined;
   characterOptions: { id: string; label: string; previewUrl?: string }[];
   compositionImages: CompositionImageOption[];
   directorCaptures: DirectorCaptureOption[];
-  /** 风格引用节点标题（script-panel 资产条解析；未接线时显示「未设」）。 */
-  styleTitle?: string;
   onPatch: (patch: Partial<StoryboardShot>) => void;
 }) {
   const [charOpen, setCharOpen] = useState(false);
@@ -34,9 +31,6 @@ export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages
     const has = shot.characterRefs.includes(id);
     onPatch({ characterRefs: has ? shot.characterRefs.filter((c) => c !== id) : [...shot.characterRefs, id] });
   };
-
-  const head = scene ? parseHeading(scene.heading) : null;
-  const sceneLabel = scene?.locationRef ? null : (head?.location || null); // locationRef 标题在剧本 Tab 场块解析，这里只展示场景头地名兜底
 
   return (
     <div className="space-y-1 rounded-lg border border-line-soft bg-surface-deep/40 p-1.5" data-shot-refs>
@@ -73,20 +67,6 @@ export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages
       <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="compositions">
         <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><Camera className="size-2.5" />构图 {shot.compositionRefNodeIds?.length || ""}</span>
         <CompositionSlot value={shot.compositionRefNodeIds} imageOptions={compositionImages} directorCaptures={directorCaptures} onPatch={onPatch} atCapacity={atCapacity} />
-      </div>
-      {/* 场景（只读，编辑在剧本 Tab 场块；@ 形态 chip） */}
-      <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="scene">
-        <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><MapPin className="size-2.5" />场景</span>
-        <button type="button" className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-px text-[10px] font-bold ${sceneLabel ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-300" : "border-line-soft bg-surface-hover text-ink-floor"}`} title="地点引用在「剧本」Tab 场块设置；勾选「作为画面参考」后计入参考上限" data-shot-ref-scene={sceneAsRef ? "reference" : "display"}>
-          <span className="max-w-32 truncate">@{sceneLabel ?? (sceneAsRef ? "已挂参考" : "未设")}</span>
-        </button>
-      </div>
-      {/* 风格（只读，编辑在剧本 Tab 资产条；@ 形态 chip） */}
-      <div className="flex flex-wrap items-center gap-1" data-shot-ref-group="style">
-        <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><Palette className="size-2.5" />风格</span>
-        <button type="button" className={`inline-flex items-center gap-0.5 rounded-full border px-2 py-px text-[10px] font-bold ${styleTitle ? "border-sky-400/30 bg-sky-400/10 text-sky-300" : "border-line-soft bg-surface-hover text-ink-floor"}`} title="风格来自画布风格引用或世界书；世界书部分在世界书 Tab 编辑" data-shot-ref-style={styleTitle ? "set" : "unset"}>
-          <span className="max-w-48 truncate">@{styleTitle ?? "未设"}</span>
-        </button>
       </div>
       {atCapacity ? <p className="text-[9px] leading-3 text-amber-300/80">参考上限 {SHOT_REF_ASSET_LIMIT} 张（角色+场景+构图）</p> : null}
     </div>

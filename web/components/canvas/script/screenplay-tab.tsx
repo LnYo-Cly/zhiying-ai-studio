@@ -124,9 +124,7 @@ export function ScreenplayTab({
     <div className="flex size-full min-h-0 gap-0">
       {/* 大纲栏 */}
       <aside className="flex w-40 shrink-0 flex-col border-r border-line-soft bg-surface-deep/40" data-screenplay-outline>
-        <div className="flex items-center justify-between px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider text-ink-floor">
-          场序 <span>{scenes.length}</span>
-        </div>
+        <div className="px-2.5 py-2 text-[10px] font-bold uppercase tracking-wider text-ink-floor">场序</div>
         <div className="min-h-0 flex-1 overflow-y-auto p-1">
           {scenes.map((scene, i) => (
             <OutlineRow
@@ -271,8 +269,13 @@ function SceneBlock({
           placeholder="INT. 地点 - 时间"
         />
         <span className="flex shrink-0 items-center gap-1">
-          {head.location ? <span className="rounded bg-sky-400/10 px-1.5 py-px text-[10px] text-sky-300">{head.location}</span> : null}
-          {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[10px] text-violet-300">{head.time}</span> : null}
+          {/* B4：地点引用 chip 未设时才显示场头解析出的文本徽章，避免与 chip 重复 */}
+          {!scene.locationRef ? (
+            <>
+              {head.location ? <span className="rounded bg-sky-400/10 px-1.5 py-px text-[10px] text-sky-300">{head.location}</span> : null}
+              {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[10px] text-violet-300">{head.time}</span> : null}
+            </>
+          ) : null}
           <span className="rounded bg-emerald-400/10 px-1.5 py-px text-[10px] tabular-nums text-emerald-300" title="时长预估（有镜头时为镜头时长和）">{sceneSecondsLabel(scene)}</span>
           <SceneLocationChip value={scene.locationRef} options={locationOptions} asReference={scene.locationRefAsReference} onPatch={(locationRef) => onPatch(scene.id, { locationRef })} onPatchReference={(asReference) => onPatch(scene.id, { locationRefAsReference: asReference })} />
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={onRemove} aria-label="删除场次">

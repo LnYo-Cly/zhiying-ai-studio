@@ -69,4 +69,18 @@ describe("collectGuideRefs", () => {
     expect(refs.missingAssets).toBe(1);
     expect(refs.requiredAssets.find((a) => a.nodeId === "c2")).toMatchObject({ label: "陈默", hasImage: false });
   });
+
+  it("构图引用（多选 + 旧单值回落）计入清单与缺图计数", () => {
+    const content = contentOf({
+      scenes: [{ id: "s1", heading: "h", synopsis: "", body: "b", characterRefs: [], shots: [
+        { id: "a", number: 1, shotSize: "MS", cameraAngle: "eye", cameraMove: "static", visual: "v", dialogue: "", sfx: "", durationSeconds: 4, characterRefs: [], compositionRefNodeIds: ["k1", "k2"] },
+        { id: "b", number: 2, shotSize: "MS", cameraAngle: "eye", cameraMove: "static", visual: "v", dialogue: "", sfx: "", durationSeconds: 4, characterRefs: [], compositionRefNodeId: "k1" },
+      ] }],
+    });
+    const refs = collectGuideRefs(content, (id) => ({ k1: "构图一", k2: "构图二" })[id], (id) => id === "k1");
+    expect(refs.requiredAssets).toHaveLength(2);
+    expect(refs.requiredAssets.find((a) => a.nodeId === "k1")).toMatchObject({ label: "构图一", kind: "composition", hasImage: true });
+    expect(refs.requiredAssets.find((a) => a.nodeId === "k2")).toMatchObject({ label: "构图二", kind: "composition", hasImage: false });
+    expect(refs.missingAssets).toBe(1);
+  });
 });

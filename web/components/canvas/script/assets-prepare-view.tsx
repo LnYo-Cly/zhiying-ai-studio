@@ -20,12 +20,14 @@ const KIND_BADGES: Record<GuideAsset["kind"], { label: string; cls: string }> = 
   character: { label: "角色", cls: "bg-sky-400/10 text-sky-300" },
   scene: { label: "场景", cls: "bg-violet-400/10 text-violet-300" },
   style: { label: "风格", cls: "bg-amber-400/10 text-amber-300" },
+  composition: { label: "构图", cls: "bg-teal-400/10 text-teal-300" },
 };
 
 const KIND_HINTS: Record<GuideAsset["kind"], string> = {
   character: "外形 / 服装 / 气质，一句话描述（可留空）",
   scene: "空间 / 时间 / 光线氛围，一句话描述（可留空）",
   style: "色调 / 质感 / 题材，一句话描述（可留空）",
+  composition: "景别 / 机位 / 画面结构，一句话描述（可留空）",
 };
 
 /** 缺图 → 当场生成的提示词（按类型套模板，描述可空）。 */
@@ -33,6 +35,7 @@ export function quickAssetPrompt(kind: GuideAsset["kind"], name: string, descrip
   const desc = description.trim();
   if (kind === "character") return ["角色设定图，全身正面，白背景", name, desc].filter(Boolean).join("，");
   if (kind === "scene") return ["场景概念图", name, desc, "无人物"].filter(Boolean).join("，");
+  if (kind === "composition") return ["构图参考图", name, desc].filter(Boolean).join("，");
   return ["风格参考图", name, desc].filter(Boolean).join("，");
 }
 

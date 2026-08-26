@@ -24,7 +24,7 @@ export type GuideRefsStatus = {
   /** 引用节点中缺图（无 url/asset）的数量 */
   missingAssets: number;
   /** 全部引用清单（资产准备面板用）：{ nodeId, label, kind, hasImage } */
-  requiredAssets: { nodeId: string; label: string; kind: "character" | "scene" | "style"; hasImage: boolean }[];
+  requiredAssets: { nodeId: string; label: string; kind: "character" | "scene" | "style" | "composition"; hasImage: boolean }[];
 };
 
 export function computeGuideState(content: ScriptNodeContentV2, refs: GuideRefsStatus): GuideStep[] {
@@ -98,6 +98,11 @@ export function collectGuideRefs(content: ScriptNodeContentV2, nodeTitle: (id: s
     for (const shot of scene.shots) {
       for (const id of shot.characterRefs) {
         if (!map.has(id)) map.set(id, { nodeId: id, label: nodeTitle(id) ?? "角色", kind: "character", hasImage: nodeHasImage(id) });
+      }
+      // A3 口径统一：构图引用也计入（多选字段优先，回落旧单值）
+      const comps = shot.compositionRefNodeIds ?? (shot.compositionRefNodeId ? [shot.compositionRefNodeId] : []);
+      for (const id of comps) {
+        if (!map.has(id)) map.set(id, { nodeId: id, label: nodeTitle(id) ?? "构图", kind: "composition", hasImage: nodeHasImage(id) });
       }
     }
   }

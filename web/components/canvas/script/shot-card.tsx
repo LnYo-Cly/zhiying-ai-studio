@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { AudioLines, ImagePlus, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X } from "lucide-react";
+import { AudioLines, ChevronLeft, ChevronRight, ImagePlus, Maximize2, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   CAMERA_MOVE_GLYPHS, CAMERA_MOVE_LABELS, SHOT_SIZE_LABELS, shotToImagePrompt,
@@ -47,7 +48,6 @@ export function ShotCard({
   onMakeVariant,
   previewPrompt,
   currentAssetIds,
-  styleTitle,
 }: {
   shot: StoryboardShot;
   scene: SceneSection | undefined;
@@ -84,10 +84,9 @@ export function ShotCard({
   previewPrompt?: string;
   /** 当前将用的源资产列表（G6：与 shot.lastGenAssetIds 对比标「引用已变」）。 */
   currentAssetIds?: string[];
-  /** 风格引用节点标题（参考区风格只读展示；panel/shots-tab 接线可选）。 */
-  styleTitle?: string;
 }) {
   const [advanced, setAdvanced] = useState(false);
+  const [previewIdx, setPreviewIdx] = useState<number | null>(null);
   const [editOpen, setEditOpen] = useState(false);
   const [editText, setEditText] = useState("");
   const [editSource, setEditSource] = useState<string | undefined>(undefined);
@@ -158,10 +157,10 @@ export function ShotCard({
               </button>
             </div>
           ) : shot.firstFrameNodeId ? (
-            <button type="button" className="group relative w-full overflow-hidden rounded-lg bg-surface-deep" style={{ aspectRatio: ratioCss }} onClick={() => onGenerateVideo("first-frame")} title="用此画面生成视频（首帧驱动）">
+            <button type="button" className="group relative w-full overflow-hidden rounded-lg bg-surface-deep" style={{ aspectRatio: ratioCss }} onClick={() => setPreviewIdx(Math.max(0, candidateThumbs.findIndex((t) => t.nodeId === shot.firstFrameNodeId)))} title="点击放大预览" data-shot-frame-preview>
               <img src={candidateThumbs.find((t) => t.nodeId === shot.firstFrameNodeId)?.url ?? ""} alt={`镜头 ${shot.number} 画面`} className="size-full object-cover" />
               <span className="absolute inset-0 grid place-items-center bg-black/55 opacity-0 transition-opacity group-hover:opacity-100">
-                <span className="text-[9px] font-bold text-white">生成视频</span>
+                <Maximize2 className="size-4 text-white" />
               </span>
             </button>
           ) : (
@@ -181,14 +180,13 @@ export function ShotCard({
             placeholder="画面描述（景别构图、动作、氛围…）"
             aria-label={`镜头 ${shot.number} 画面`}
           />
-          {/* 参考聚合区（角色/构图/场景/风格，@ 形态） */}
+          {/* 参考聚合区（角色/构图，@ 形态） */}
           <ShotRefsBlock
             shot={shot}
             scene={scene}
             characterOptions={characterOptions}
             compositionImages={compositionImages}
             directorCaptures={directorCaptures}
-            styleTitle={styleTitle}
             onPatch={onPatch}
           />
           {/* 台词行（有台词 violet 高亮 + 说话人前缀；SFX 收进高级区） */}
@@ -263,6 +261,22 @@ export function ShotCard({
           previewPrompt={previewPrompt ?? shotToImagePrompt(shot, scene, { compositionRef: shot.compositionRefNodeIds?.length ? true : shot.compositionRefNodeId })}
           onPatch={onPatch}
         />
+      ) : null}
+
+      {/* S4 大图预览：帧点击只查看（浏览≠消费，视频走动作行菜单），左右切候选 */}
+      {previewIdx != null && candidateThumbs[previewIdx] ? (
+        <Dialog open onOpenChange={(open) => { if (!open) setPreviewIdx(null); }}>
+          <DialogContent showCloseButton className="max-h-[92vh] w-auto max-w-[92vw] border-0 bg-transparent p-0 shadow-none sm:max-w-[92vw]">
+            <DialogTitle className="sr-only">镜头 {shot.number} 画面预览</DialogTitle>
+            <div className="relative">
+              <img src={candidateThumbs[previewIdx].url} alt={`镜头 ${shot.number} 候选 ${previewIdx + 1}`} className="max-h-[92vh] max-w-[92vw] rounded-lg object-contain" />
+              {candidateThumbs.length > 1 ? (<>
+                <button type="button" aria-label="上一张候选" className="absolute left-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80" data-shot-preview-prev onClick={() => setPreviewIdx((i) => ((i ?? 0) - 1 + candidateThumbs.length) % candidateThumbs.length)}><ChevronLeft className="size-4" /></button>
+                <button type="button" aria-label="下一张候选" className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80" data-shot-preview-next onClick={() => setPreviewIdx((i) => ((i ?? 0) + 1) % candidateThumbs.length)}><ChevronRight className="size-4" /></button>
+              </>) : null}
+            </div>
+          </DialogContent>
+        </Dialog>
       ) : null}
     </article>
   );

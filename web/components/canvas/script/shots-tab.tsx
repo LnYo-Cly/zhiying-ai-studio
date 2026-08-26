@@ -22,7 +22,7 @@ type BatchItem = { scene: SceneSection; shot: StoryboardShot; kind: "image" | "v
 export function ShotsTab({
   content, scriptNodeId, projectId, shotQueue, characterOptions, compositionImages, directorCaptures, pending, shotMedia, onPatchShot, onAddShot,
   onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onSelectCandidate, onLocalEdit, onMakeVariant, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots,
-  composeStyleContext, onApplyPrompts, styleTitle, onModalLockChange,
+  composeStyleContext, onApplyPrompts, onModalLockChange,
 }: {
   content: ScriptNodeContentV2;
   scriptNodeId: string;
@@ -57,8 +57,6 @@ export function ShotsTab({
   composeStyleContext?: string;
   /** G17 全量回写 promptOverride（panel 单次 emit）。 */
   onApplyPrompts: (updates: Array<{ sceneId: string; shotId: string; promptOverride: string }>) => void;
-  /** 风格引用标题（panel 的 styleLabel 接线；透传卡片参考区只读展示）。 */
-  styleTitle?: string;
   /** T4 报价弹层开着时上报「模态锁定」（panel 据此禁 Tab 切换，与预审浮层共用）。 */
   onModalLockChange?: (locked: boolean) => void;
 }) {
@@ -267,7 +265,6 @@ export function ShotsTab({
                       onMakeVariant={(nodeId) => onMakeVariant(scene, shot, nodeId)}
                       previewPrompt={previewPrompt ? previewPrompt(scene, shot) : undefined}
                       currentAssetIds={currentAssetIds ? currentAssetIds(scene, shot) : undefined}
-                      styleTitle={styleTitle}
                       />
                   </div>
                 );

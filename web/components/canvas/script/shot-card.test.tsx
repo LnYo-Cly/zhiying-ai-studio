@@ -40,6 +40,8 @@ test("T1 面上分层：镜号/景别/运镜箭头/时长在面上，焦距机�
   assert.ok(!html.includes("焦距"));
   assert.ok(!html.includes("机位"));
   assert.ok(!html.includes("音效"));
+  assert.ok(!html.includes('data-shot-ref-group="scene"')); // A2 场景行已删（场地点只在 shots-tab 场工具条）
+  assert.ok(!html.includes('data-shot-ref-group="style"')); // A1 风格行已删（归属资产条 StyleRefSlot + 世界书）
 });
 
 test("T1 画面框画幅动态 + 空态「画面」按钮", () => {
@@ -49,13 +51,15 @@ test("T1 画面框画幅动态 + 空态「画面」按钮", () => {
   assert.ok(html.includes('data-shot-generate-image="new"'));
 });
 
-test("T2 有画面 → 单按钮「重新生成」（旧首帧/重roll 合并），帧点击走首帧驱动", () => {
+test("T2/S4 有画面 → 单按钮「重新生成」；帧点击开大图预览（不再触发生成视频）", () => {
   const html = renderToStaticMarkup(
     <ShotCard {...baseProps} candidateThumbs={[{ nodeId: "n_ff", url: "http://x/f.png" }]} shot={{ ...baseShot, firstFrameNodeId: "n_ff" }} />,
   );
   assert.ok(html.includes('data-shot-generate-image="regen"'));
   assert.ok(html.includes("重新生成"));
-  assert.ok(!html.includes("重roll"));
+  assert.ok(html.includes('data-shot-frame-preview')); // 帧按钮 = 预览
+  assert.ok(!html.includes("生成视频")); // 旧 hover「生成视频」消费语义已删
+  assert.ok(!html.includes("上一张候选")); // 预览 Dialog 点击后才挂载
 });
 
 test("T1 台词行：有台词 violet 高亮 + 角色名前缀", () => {

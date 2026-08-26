@@ -17,7 +17,6 @@ import { buildFilmRows } from "./film-tab-rows";
 import { useFilmReorders } from "./film-reorders";
 import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
-import { ScriptAssetReadiness } from "./script-asset-readiness";
 import { ScriptProgressBar } from "./script-progress-bar";
 import { AssetsPrepareView, resolveGuideRefs } from "./assets-prepare-view";
 import { ScriptPanelExtrasContext, applyCastAutomation, buildAtMentionCandidates, buildCharacterOptions, buildCompositionImages, mapBreakdownScenes, type RawBreakdownScene, type VideoNodeOption } from "./script-panel-extras";
@@ -288,7 +287,6 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line-soft px-3 py-1.5" data-script-assets>
         <StyleRefSlot value={content.styleRefNodeId} options={referenceOptions} onPatch={(styleRefNodeId) => emit({ ...content, styleRefNodeId })} />
         <div className="min-w-0 flex-1" />
-        <ScriptAssetReadiness content={content} characterNodes={characterNodes} referenceOptions={referenceOptions} onOpen={() => setGuideAssetsOpen(true)} />
         <AspectRatioPicker value={content.aspectRatio ?? "16:9"} onPick={(aspectRatio) => emit({ ...content, aspectRatio })} />
       </div>
 
@@ -316,7 +314,6 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
           scriptNodeId={node.id}
           projectId={projectId}
           shotQueue={shotQueue}
-          styleTitle={styleLabel}
           characterOptions={characterOptions}
           compositionImages={compositionImages}
           directorCaptures={directorCaptures}
