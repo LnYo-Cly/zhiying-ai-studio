@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useCallback, type Dispatch, SetStateAction } from "react";
 import {
   appendDirectorVideoExport,
   getWorkflowNode,
@@ -46,7 +46,8 @@ export function useDirectorDesk({
   exportPromises,
   buildContext,
 }: Args) {
-  function openDirectorDesk(nodeId: WorkflowNodeId) {
+  // 千节点性能 L0：onOpenDirector 直通 WorkflowNodeCard memo 链。
+  const openDirectorDesk = useCallback((nodeId: WorkflowNodeId) => {
     const context = buildContext(workflow, nodeId);
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
@@ -54,7 +55,7 @@ export function useDirectorDesk({
     setConnectionDraft(null);
     setDirectorDesk({ nodeId });
     setBanner(`已进入 3D 导演台，已准备 ${context.inputs.length} 个上游资产。`);
-  }
+  }, [workflow, buildContext, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
 
   function closeDirectorDesk() {
     setDirectorDesk(null);

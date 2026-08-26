@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Clapperboard, Download, Music, Maximize2, Play } from "lucide-react";
+import { Clapperboard, Download, Music, Maximize2, Play, Scissors } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +11,7 @@ import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
 import { FilmPreview } from "./film-preview";
 import { FilmTrack } from "./film-track";
 import { buildSrt, filmAspectRatio } from "./film-tab-rows";
+import { TimelineEditor } from "./smart-clip/timeline-ui";
 
 /**
  * 成片 Tab（时间轨道形态，参照即梦故事模式）：上=常驻播放器（整片串播/单镜，可切全屏），
@@ -121,6 +122,7 @@ export function FilmTab({
 
   const [single, setSingle] = useState<FilmShotRow | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
+  const [clipMode, setClipMode] = useState(false);
   const [exportState, setExportState] = useState<ExportState | null>(null);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
@@ -165,6 +167,18 @@ export function FilmTab({
   const hasDialogue = readyRows.some((row) => row.dialogue.trim());
   const hasPreview = readyRows.length > 0;
 
+  // 剪辑视图（浏览器剪辑器）：自带工具条/预览/轨道/检查器，替换本 Tab 主体；返回回轨道视图
+  if (clipMode) {
+    return (
+      <TimelineEditor
+        rows={sorted}
+        aspectRatio={ratio}
+        bgmOptions={bgmChoices}
+        onExit={() => setClipMode(false)}
+      />
+    );
+  }
+
   return (
     <div className="flex size-full min-h-0 flex-col" data-film-tab>
       {/* 工具条：画幅/计数 + BGM/字幕/全屏/合成 */}
@@ -175,6 +189,9 @@ export function FilmTab({
           {missing > 0 ? ` · ${missing} 镜缺视频` : ""}
         </p>
         <div className="flex gap-1.5">
+          <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={!hasPreview} onClick={() => setClipMode(true)} data-film-clip-edit>
+            <Scissors className="size-3" /> 剪辑
+          </Button>
           <Popover>
             <PopoverTrigger
               render={<Button type="button" size="sm" variant="outline" className={`max-w-[120px] gap-1 truncate text-xs ${bgmAssetId ? "border-sky-400/40 text-sky-300" : ""}`} aria-label="选择 BGM" />}

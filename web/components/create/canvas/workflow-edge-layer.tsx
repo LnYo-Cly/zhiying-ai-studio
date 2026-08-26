@@ -1,10 +1,12 @@
 "use client";
 
+import { memo } from "react";
+
 import { edgeKindMeta } from "./canvas-types";
 import { buildCurve, getPortPoint } from "./canvas-utils";
 import type { WorkflowEdge, WorkflowEdgeId, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
-export function WorkflowEdgeLayer({
+function WorkflowEdgeLayerImpl({
   edges,
   nodesById,
   selectedEdgeId,
@@ -69,3 +71,8 @@ export function WorkflowEdgeLayer({
     </g>
   );
 }
+
+/** 千节点性能 L0：memo 边界。edges/nodesById 由 commands 层 useMemo 供给，
+ * onSelectEdge 由 selection 层 useCallback 供给——三者稳住后 banner 消退等
+ * 无关 state 更新不再重渲全部边路径（千边时是最大单项渲染成本）。 */
+export const WorkflowEdgeLayer = memo(WorkflowEdgeLayerImpl);

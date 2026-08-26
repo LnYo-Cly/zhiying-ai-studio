@@ -1,4 +1,4 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { useCallback, type Dispatch, MutableRefObject, SetStateAction } from "react";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { isBlankCanvasEvent, isInteractiveElement, isRenderableNode } from "../canvas/canvas-utils";
 import type { DragDraft, MarqueeDraft, MultiDragDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
@@ -31,7 +31,9 @@ export function useCanvasInteractions({
   setDragDraft, setMultiDragDraft, setMarqueeDraft, setResizeDraft, setPanDraft, selectedNodeIds, setSelectedNodeIds, canvasViewportRef,
   canvasPanRef, moveToolActive, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
 }: Args) {
-  function startNodeDrag(nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) {
+  // 千节点性能 L0：onDragStart/onResizeStart 直通 WorkflowNodeCard 的 memo 比较，
+  // useCallback 化（deps 只有 workflow/选中态/工具态与稳定 setter）。
+  const startNodeDrag = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0 || isInteractiveElement(event.target)) return;
     // 抓手工具：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
     if (moveToolActive && event.pointerType === "mouse") return;
@@ -50,9 +52,9 @@ export function useCanvasInteractions({
     if (!node || !isRenderableNode(node)) return;
     setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
     setDragDraft({ nodeId, title: node.title, startClientX: event.clientX, startClientY: event.clientY, startX: node.box.x, startY: node.box.y, moved: false });
-  }
+  }, [workflow, selectedNodeIds, moveToolActive, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDragDraft, setMultiDragDraft]);
 
-  function startNodeResize(nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) {
+  const startNodeResize = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     const node = workflow.nodes.find((item) => item.id === nodeId);
     if (!node || node.kind !== "text") return;
@@ -60,9 +62,9 @@ export function useCanvasInteractions({
     try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* noop */ }
     setSelectedNodeId(nodeId); setSelectedEdgeId(null); setConnectionDraft(null);
     setResizeDraft({ nodeId, title: node.title, startClientX: event.clientX, startClientY: event.clientY, startWidth: node.box.width, startHeight: node.box.height, moved: false });
-  }
+  }, [workflow, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setResizeDraft]);
 
-  function startCanvasPan(event: React.PointerEvent<HTMLElement>) {
+  const startCanvasPan = useCallback((event: React.PointerEvent<HTMLElement>) => {
     // 抓手工具下放宽命中：非交互元素（含节点卡片本体）皆可起平移
     if (!isBlankCanvasEvent(event) && !(moveToolActive && event.pointerType === "mouse" && event.button === 0 && !isInteractiveElement(event.target))) return;
     const isMouseMiddlePan = event.pointerType === "mouse" && event.button === 1;
@@ -78,11 +80,11 @@ export function useCanvasInteractions({
       window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
     }
     setPanDraft({ startClientX: event.clientX, startClientY: event.clientY, startPanX: canvasPanRef.current.x, startPanY: canvasPanRef.current.y, moved: false });
-  }
+  }, [moveToolActive, canvasViewportRef, canvasPanRef, spacePressedRef, panMovedRef, suppressCanvasClickRef, suppressNodeClickRef, cancelCanvasAnimation, setPanDraft]);
 
   /** 组框整体拖动：直接以成员集合起多选拖拽。
    *  不能走 startNodeDrag(首个成员)——那要求选中态已含该集合，而选中态是异步 setState。 */
-  function startGroupDrag(nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) {
+  const startGroupDrag = useCallback((nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0) return;
     const startBoxes = workflow.nodes
       .filter((item) => nodeIds.includes(item.id) && isRenderableNode(item))
@@ -93,10 +95,10 @@ export function useCanvasInteractions({
     setSelectedNodeIds(new Set(nodeIds));
     setSelectedNodeId(startBoxes[0].id); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
     setMultiDragDraft({ nodeIds: startBoxes.map((box) => box.id), startClientX: event.clientX, startClientY: event.clientY, startBoxes, moved: false });
-  }
+  }, [workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setSelectedNodeIds, setMultiDragDraft]);
 
   // 框选：选择工具下鼠标左键按空白起选框（触控仍走平移；Shift 加选）
-  function startMarquee(event: React.PointerEvent<HTMLElement>, additive: boolean) {
+  const startMarquee = useCallback((event: React.PointerEvent<HTMLElement>, additive: boolean) => {
     if (!isBlankCanvasEvent(event) || event.pointerType !== "mouse" || event.button !== 0) return;
     if (moveToolActive || spacePressedRef.current) return;
     if (!canvasViewportRef.current) return;
@@ -109,7 +111,7 @@ export function useCanvasInteractions({
       base: additive ? [...selectedNodeIds] : [],
       additive,
     });
-  }
+  }, [moveToolActive, spacePressedRef, canvasViewportRef, selectedNodeIds, setMarqueeDraft]);
 
   return { startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
 }

@@ -1,4 +1,4 @@
-import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import {
   getTextContentPlainText,
   type WorkflowDocument,
@@ -81,7 +81,10 @@ export function useCanvasSelection({
   onRedo,
   readOnly,
 }: Args) {
-  function clearWorkspaceSelection() {
+  // 千节点性能 L0：进入 CanvasStage/WorkflowNodeCard memo 比较路径的回调一律
+  // useCallback——裸函数每渲染换身份，等于给所有 memo 判死刑。deps 只含
+  // workflow/选中态（真实数据变化）与稳定 setter，banner 消退不再牵连全树。
+  const clearWorkspaceSelection = useCallback(() => {
     setSelectedNodeId(null);
     setSelectedNodeIds(new Set());
     setSelectedEdgeId(null);
@@ -96,9 +99,9 @@ export function useCanvasSelection({
     setEditingTextNodeId(null);
     setRichTextReturnMode(null);
     setComposerNodeId(null);
-  }
+  }, [setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setQuickConnect, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setRichTextReturnMode, setComposerNodeId]);
 
-  function openMenu(anchorNodeId?: WorkflowNodeId | null, position?: WorkflowPoint | null) {
+  const openMenu = useCallback((anchorNodeId?: WorkflowNodeId | null, position?: WorkflowPoint | null) => {
     if (readOnly) return; // 只读模式：不打开添加节点菜单（双击/工具栏/右键-add 全由此锁）
     const anchor = anchorNodeId === undefined ? selectedNodeId : anchorNodeId;
     const anchorNode = anchor ? workflow.nodes.find((node) => node.id === anchor) : undefined;
@@ -129,9 +132,9 @@ export function useCanvasSelection({
       setSelectedNodeId(anchor);
       setSelectedEdgeId(null);
     }
-  }
+  }, [readOnly, workflow, selectedNodeId, canvasViewportRef, canvasZoomRef, canvasPanRef, setMenuAnchorNodeId, setMenuPosition, setMenuOpen, setSelectedNodeId, setSelectedEdgeId]);
 
-  function selectNode(nodeId: WorkflowNodeId) {
+  const selectNode = useCallback((nodeId: WorkflowNodeId) => {
     if (suppressNodeClickRef.current) {
       suppressNodeClickRef.current = false;
       return;
@@ -160,32 +163,32 @@ export function useCanvasSelection({
       : false;
     const shouldShowComposer = Boolean(node && node.status !== "generating" && isLocalComposerNode(node) && !nodeHasContent);
     setComposerNodeId(shouldShowComposer ? nodeId : null);
-  }
+  }, [workflow, followNodeId, suppressNodeClickRef, setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setMenuOpen, setEditingTextNodeId, setComposerNodeId, setFollowNodeId]);
 
-  function selectEdge(edgeId: WorkflowEdgeId) {
+  const selectEdge = useCallback((edgeId: WorkflowEdgeId) => {
     setSelectedEdgeId(edgeId);
     setSelectedNodeId(null);
     setSelectedNodeIds(new Set());
     setMenuOpen(false);
-  }
+  }, [setSelectedEdgeId, setSelectedNodeId, setSelectedNodeIds, setMenuOpen]);
 
-  function handleBackgroundClick(event: React.MouseEvent<HTMLElement>) {
+  const handleBackgroundClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
     if (suppressCanvasClickRef.current) {
       suppressCanvasClickRef.current = false;
       return;
     }
     if (!isBlankCanvasEvent(event)) return;
     clearWorkspaceSelection();
-  }
+  }, [suppressCanvasClickRef, clearWorkspaceSelection]);
 
-  function handleCanvasContextMenu(event: React.MouseEvent<HTMLElement>) {
+  const handleCanvasContextMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault();
     const nodeEl = (event.target as HTMLElement).closest("[data-node-card]");
     const nodeId = nodeEl?.getAttribute("data-node-id") as WorkflowNodeId | null;
     setContextMenu({ x: event.clientX, y: event.clientY, nodeId });
-  }
+  }, [setContextMenu]);
 
-  function handleCanvasDoubleClick(event: React.MouseEvent<HTMLElement>) {
+  const handleCanvasDoubleClick = useCallback((event: React.MouseEvent<HTMLElement>) => {
     if (!isBlankCanvasEvent(event)) return;
     setSelectedNodeId(null);
     setSelectedEdgeId(null);
@@ -193,12 +196,12 @@ export function useCanvasSelection({
     setConnectionPreview(null);
     openMenu(null, getCanvasPoint(event.clientX, event.clientY));
     setBanner("已从空白画布打开节点菜单。");
-  }
+  }, [clearWorkspaceSelection, openMenu, setConnectionDraft, setConnectionPreview, setBanner, setSelectedNodeId, setSelectedEdgeId, getCanvasPoint]);
 
-  function openToolbarMenu(event: React.MouseEvent<HTMLButtonElement>) {
+  const openToolbarMenu = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     openMenu(selectedNodeId, getCanvasPoint(rect.left, rect.top - NODE_MENU_VISUAL_HEIGHT - 8));
-  }
+  }, [openMenu, selectedNodeId, getCanvasPoint]);
 
   function handleContextAction(action: string, nodeId: WorkflowNodeId | null) {
     if (action === "fit") return onOrganize();

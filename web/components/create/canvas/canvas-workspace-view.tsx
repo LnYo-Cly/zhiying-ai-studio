@@ -16,14 +16,14 @@ import { CanvasStage } from "./canvas-stage";
 import { FollowPill } from "./follow-pill";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
-import { marqueeRectFor } from "./canvas-viewport-utils";
+import { useStageStabilizedProps } from "./use-stage-stabilized-props";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasMediaUploadHost } from "./canvas-media-upload-host";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
   const {
-    persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee,
+    persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft,
     workflow, updateProjectTitle, leftOpen, agentOpen,
     setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
@@ -74,7 +74,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   }, [setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setWorkflow]);
   const handleStageComposerClose = useCallback(() => setComposerNodeId(null), [setComposerNodeId]);
   const handleStageMenuResource = useMemo(() => makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel }), [selectedNodeId, setBanner, setMenuOpen, setCanvasPanel]);
-  const stageMarqueeRect = useMemo(() => marqueeRectFor(canvasViewportRef, marqueeDraft), [marqueeDraft]);
+  const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, setConnectionDraft, setConnectionPreview, setBanner });
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
   return (
     <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
@@ -155,7 +155,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  menuPosition={menuPosition}
                  quickConnect={quickConnect}
                  quickConnectOptions={quickConnectOptions}
-                 groups={workflow.groups ?? []}
+                 groups={stageGroups}
                  {...multiSelectProps}
                  onBackgroundClick={handleBackgroundClick}
                  onDoubleClick={handleCanvasDoubleClick}
@@ -186,15 +186,16 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onAddComposerReferenceFromAsset={addComposerReferenceFromAsset}
                  assetLibrary={assetLibrary}
                  onComposerSubmission={applyComposerSubmission}
-                 onCloseMenu={() => setMenuOpen(false)}
+                 onCloseMenu={handleCloseMenu}
                  onPickMenu={insertNode}
                  onPickMenuResource={handleStageMenuResource}
-                 getNodeTitle={(nodeId) => getNodeTitle(workflow, nodeId)}
-                 onCloseQuickConnect={() => { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); setBanner("已取消快速连接。"); }}
+                 getNodeTitle={stageGetNodeTitle}
+                 onCloseQuickConnect={handleCloseQuickConnect}
                  onPickQuickConnect={handleQuickConnectPick}
                  isLegalConnectionTarget={isLegalConnectionTarget}
                  onEnsureComposerInView={ensureComposerInView}
                  onMediaDimensions={adaptMediaNodeBox}
+                 dragExemptNodeIds={stageDragExemptIds}
                />{isCanvasEmpty && !menuOpen ? (
                 <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden><span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span></div>
               ) : null}

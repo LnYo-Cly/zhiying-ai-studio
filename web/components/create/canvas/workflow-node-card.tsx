@@ -354,5 +354,11 @@ function WorkflowNodeCardImpl({
 /**
  * 节点级 memo 边界：回调签名全部带 nodeId（Stage 传稳定 handler），node 引用
  * 未变的节点在画布任何重渲时跳过——轮询/流式/banner 不再 O(N) 重渲全部卡片。
+ *
+ * 裁剪豁免约定（千节点性能 L1）：Stage 按视口 AABB 裁剪渲染列表，但拖拽/
+ * 多选拖/resize 中的节点（dragExemptNodeIds）必须保持挂载——拖拽帧路径是
+ * use-canvas-gestures 的 DOM 直写（卡片 transform + 邻接边 d 属性），卡片被
+ * 裁剪卸载后直写目标消失，拖拽预览会断裂。新加入“写卡片 DOM”的帧路径时
+ * 同步维护该豁免集（canvas-workspace-view 的 stageDragExemptIds）。
  */
 export const WorkflowNodeCard = memo(WorkflowNodeCardImpl);

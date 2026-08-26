@@ -1,38 +1,53 @@
 "use client";
 
 import { useEffect, type Dispatch, type SetStateAction } from "react";
-import type { WorkflowDocument, WorkflowNode, WorkflowNodeId, WorkflowPoint } from "@/lib/zhiying/workflow-model";
+import { buildEdgeIndex, buildNodeIndex, type WorkflowDocument, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
 import { marqueeHitNodes } from "../canvas/canvas-utils";
 import { buildCurve, getPortPoint, moveWorkflowNode, resizeWorkflowNode } from "../canvas/canvas-utils";
 
-function findNodeCard(nodeId: WorkflowNodeId) {
-  return Array.from(document.querySelectorAll<HTMLElement>("[data-node-card]")).find((element) => element.dataset.nodeId === nodeId);
+type NodeIndex = ReturnType<typeof buildNodeIndex>;
+type EdgeIndex = ReturnType<typeof buildEdgeIndex>;
+
+function findNodeCard(scope: ParentNode, nodeId: WorkflowNodeId) {
+  return Array.from(scope.querySelectorAll<HTMLElement>("[data-node-card]")).find((element) => element.dataset.nodeId === nodeId);
 }
 
-function updateDragDom(workflow: WorkflowDocument | undefined, nodeId: WorkflowNodeId, position: WorkflowPoint) {
-  const card = findNodeCard(nodeId);
+/** 千节点性能 L2：拖拽帧 DOM 直写改走索引（O(1) 查节点/邻接边）+ viewport scope
+ *  查询（此前 document 全局扫，且每条邻接边全量扫一遍路径元素，O(E²)）。
+ *  独立导出供查找次数断言测试（不再触发 nodes.find 线性扫）。 */
+export function updateDragDom(scope: ParentNode, nodeId: WorkflowNodeId, position: WorkflowPoint, nodeIndex: NodeIndex, edgeIndex: EdgeIndex) {
+  const card = findNodeCard(scope, nodeId);
   if (card) card.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
-  if (!workflow) return;
-  const movedNode = workflow.nodes.find((node) => node.id === nodeId);
-  if (!movedNode) return;
-  const previewNode: WorkflowNode = { ...movedNode, box: { ...movedNode.box, x: position.x, y: position.y } };
-  workflow.edges.forEach((edge) => {
-    if (edge.source.nodeId !== nodeId && edge.target.nodeId !== nodeId) return;
-    const source = edge.source.nodeId === nodeId ? previewNode : workflow.nodes.find((node) => node.id === edge.source.nodeId);
-    const target = edge.target.nodeId === nodeId ? previewNode : workflow.nodes.find((node) => node.id === edge.target.nodeId);
-    if (!source || !target) return;
+  const movedNode = nodeIndex.get(nodeId);
+  const adjacency = edgeIndex.get(nodeId);
+  if (!movedNode || !adjacency) return;
+  const previewNode = { ...movedNode, box: { ...movedNode.box, x: position.x, y: position.y } };
+  const pathsByEdge = new Map<string, SVGPathElement[]>();
+  for (const element of Array.from(scope.querySelectorAll<SVGPathElement>("[data-workflow-edge-path]"))) {
+    const edgeId = element.getAttribute("data-workflow-edge-path");
+    if (!edgeId) continue;
+    const bucket = pathsByEdge.get(edgeId);
+    if (bucket) bucket.push(element);
+    else pathsByEdge.set(edgeId, [element]);
+  }
+  for (const edge of adjacency.in.length ? [...adjacency.out, ...adjacency.in] : adjacency.out) {
+    const source = edge.source.nodeId === nodeId ? previewNode : nodeIndex.get(edge.source.nodeId);
+    const target = edge.target.nodeId === nodeId ? previewNode : nodeIndex.get(edge.target.nodeId);
+    if (!source || !target) continue;
     const path = buildCurve(getPortPoint(source, "output"), getPortPoint(target, "input"));
-    document.querySelectorAll<SVGPathElement>("[data-workflow-edge-path]").forEach((element) => {
-      if (element.getAttribute("data-workflow-edge-path") === edge.id) element.setAttribute("d", path);
-    });
-  });
+    for (const element of pathsByEdge.get(edge.id) ?? []) element.setAttribute("d", path);
+  }
 }
 
 export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, multiDragDraft, setMultiDragDraft, marqueeDraft, setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame, pushCanvasSnapshot, suppressCanvasClickRef, suppressNodeClickRef, setBanner }: { workflow?: WorkflowDocument; setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>; dragDraft: DragDraft | null; setDragDraft: Dispatch<SetStateAction<DragDraft | null>>; multiDragDraft: MultiDragDraft | null; setMultiDragDraft: Dispatch<SetStateAction<MultiDragDraft | null>>; marqueeDraft: MarqueeDraft | null; setMarqueeDraft: Dispatch<SetStateAction<MarqueeDraft | null>>; onMarqueeHit: (hit: string[], additive: boolean, base: string[]) => void; resizeDraft: ResizeDraft | null; setResizeDraft: Dispatch<SetStateAction<ResizeDraft | null>>; panDraft: PanDraft | null; setPanDraft: Dispatch<SetStateAction<PanDraft | null>>; canvasZoomRef: { current: number }; canvasPanRef: { current: { x: number; y: number } }; canvasViewportRef: { current: HTMLDivElement | null }; gridSnapRef: { current: boolean }; panMovedRef: { current: boolean }; setCanvasPanPosition: (next: { x: number; y: number }) => void; applyPanFrame: (next: { x: number; y: number }) => void; pushCanvasSnapshot: () => void; suppressCanvasClickRef: { current: boolean }; suppressNodeClickRef: { current: boolean }; setBanner: (value: string) => void }) {
   useEffect(() => {
     if (!dragDraft) return;
     const draft = dragDraft;
+    // 千节点性能 L2：索引按 effect 生命周期建一次（workflow 变化时 effect 重跑重建），
+    // 拖拽每帧 O(1) 查找，不再 O(n) 扫 nodes/edges。workflow 缺席时空索引＝只写卡片 transform。
+    const nodeIndex: NodeIndex = workflow ? buildNodeIndex(workflow) : new Map();
+    const edgeIndex: EdgeIndex = workflow ? buildEdgeIndex(workflow) : new Map();
     let didMove = draft.moved;
     let frame = 0;
     let pending: { x: number; y: number } | null = null;
@@ -43,7 +58,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       const position = pending;
       pending = null;
       latestPosition = position;
-      updateDragDom(workflow, draft.nodeId, position);
+      updateDragDom(canvasViewportRef.current ?? document, draft.nodeId, position, nodeIndex, edgeIndex);
     }
     function move(event: PointerEvent) {
       const zoom = canvasZoomRef.current || 1;
@@ -92,7 +107,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       pending = null;
       // DOM 直写：拖动期间只写卡宽高（外层定位 div + 内层 article 同步），
       // up 时一次性 setWorkflow 提交。
-      const card = findNodeCard(draft.nodeId);
+      const card = findNodeCard(canvasViewportRef.current ?? document, draft.nodeId);
       if (card) {
         card.style.width = `${latestSize.width}px`;
         card.style.height = `${latestSize.height}px`;
@@ -157,8 +172,9 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       pending = null;
       // DOM 直写（与单节点 updateDragDom 同族）：拖动期间只写 transform，
       // up 时一次性 setWorkflow 提交——多选拖拽不再每帧整树重渲。
+      const scope = canvasViewportRef.current ?? document;
       for (const box of draft.startBoxes) {
-        const card = findNodeCard(box.id);
+        const card = findNodeCard(scope, box.id);
         if (card) card.style.transform = `translate3d(${box.x + latestDelta.x}px, ${box.y + latestDelta.y}px, 0)`;
       }
     }

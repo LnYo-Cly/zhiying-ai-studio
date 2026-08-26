@@ -23,6 +23,8 @@ import { WorkflowNodeMenu } from "./workflow-node-menu";
 import { WorkflowNodeCard } from "./workflow-node-card";
 import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { buildCurve, getPortPoint } from "./canvas-utils";
+
+import { applyCanvasPatternAttributes, cullEdges, cullNodes, worldViewportRect } from "./canvas-viewport-utils";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
 function CanvasStageImpl({
@@ -110,6 +112,7 @@ function CanvasStageImpl({
   onPickQuickConnect,
   isLegalConnectionTarget,
   onEnsureComposerInView,
+  dragExemptNodeIds,
 }: {
   viewportRef: RefObject<HTMLDivElement | null>;
   rootRef: RefObject<HTMLDivElement | null>;
@@ -201,9 +204,29 @@ function CanvasStageImpl({
   onPickQuickConnect: (kind: QuickConnectOption["kind"]) => void;
   isLegalConnectionTarget: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => boolean;
   onEnsureComposerInView?: (node: WorkflowNode) => void;
+  /** 千节点性能 L1 拖拽豁免：正在拖拽/多选拖拽/resize 的节点 id 集合。
+   *  这些节点及其邻接边必须留在渲染列表内——拖拽帧是 DOM 直写（transform/路径 d），
+   *  节点一旦被裁剪卸载，直写找不到目标，拖拽预览断裂。 */
+  dragExemptNodeIds?: Set<WorkflowNodeId>;
 }) {
   const [referencePickActive, setReferencePickActive] = useState(false);
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
+  // 千节点性能 L1：视口裁剪。世界坐标 AABB（屏幕视口逆变换 + buffer 环）内的
+  // 节点/边才渲染；视口未测量（SSR/测试环境 0×0）退化为全量，行为不变。
+  const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    const viewport = viewportRef.current;
+    if (!viewport) return;
+    const measure = () => setViewportSize({ width: viewport.clientWidth, height: viewport.clientHeight });
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, [viewportRef]);
+  const worldViewport = useMemo(() => worldViewportRect(canvasPan, canvasZoom, viewportSize), [canvasPan, canvasZoom, viewportSize]);
+  const stageNodes = useMemo(() => cullNodes(visibleNodes, worldViewport, dragExemptNodeIds), [visibleNodes, worldViewport, dragExemptNodeIds]);
+  const stageEdges = useMemo(() => cullEdges(displayedEdges, nodeMap, worldViewport, dragExemptNodeIds), [displayedEdges, nodeMap, worldViewport, dragExemptNodeIds]);
 
   // 连线合法性集合：拖拽期间每节点 O(1) 查表（此前每节点每渲染两次扫全边）。
   const legalInputIds = useMemo(() => {
@@ -243,12 +266,14 @@ function CanvasStageImpl({
   }, [composerTargetId, selectedNode, onEnsureComposerInView]);
   // 每次渲染后以 ref 重申 transform：滚轮/动画/小地图是命令式直写 DOM 的快路径，
   // ref 是事实源；否则任何无关重渲染（poller/自动保存）会拿过期 state 把画布拉回。
+  // 网格 pattern 属性同理（滚轮缩放帧直写 pattern/dot，state 提交前是旧值）。
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const pan = canvasPanRef.current;
     const zoom = canvasZoomRef.current || 1;
     root.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`;
+    applyCanvasPatternAttributes(patternRef.current, dotRef.current, pan, zoom);
   });
 
   return (
@@ -264,10 +289,10 @@ function CanvasStageImpl({
         ) : null}
       <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
             <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
-        <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={displayedEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
+        <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
         <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
-        {visibleNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={legalInputIds.has(node.id)} outputConnectable={legalOutputIds.has(node.id)} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={handleCardSelect} onFocusAgent={handleCardFocusAgent} onOpenDirector={onOpenDirector} onDownloadText={onDownloadText} onPortClick={handleCardPortClick} onPortPointerDown={handleCardPortPointerDown} onDragStart={handleCardDragStart} onResizeStart={handleCardResizeStart} onTryAction={handleCardTryAction} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={onOpenTextEditor} onInlineContentChange={handleCardInlineChange} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={onExpandInlineEdit} />)}
+        {stageNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={legalInputIds.has(node.id)} outputConnectable={legalOutputIds.has(node.id)} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={handleCardSelect} onFocusAgent={handleCardFocusAgent} onOpenDirector={onOpenDirector} onDownloadText={onDownloadText} onPortClick={handleCardPortClick} onPortPointerDown={handleCardPortPointerDown} onDragStart={handleCardDragStart} onResizeStart={handleCardResizeStart} onTryAction={handleCardTryAction} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={onOpenTextEditor} onInlineContentChange={handleCardInlineChange} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={onExpandInlineEdit} />)}
         {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
         <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} onGroupDragStart={(event) => { const first = multiSelectNodes[0]; if (first) onDragStart(first.id, event); }} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} onRunSelection={onRunSelection} runnableCount={runnableSelectionCount} />
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}

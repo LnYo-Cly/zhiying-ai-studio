@@ -15,8 +15,11 @@ import type { CanvasWorkspaceSetup } from "./use-canvas-workspace-setup";
 export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime: CanvasWorkspaceRuntime, agent: AgentWorkspace) {
   const { workflow, worldbook, selectedNodeId, selectedEdgeId, selectedNodeIds, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setSelectedNodeIds, setConnectionDraft, setConnectionPreview, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setQuickConnect, setContextMenu, setBanner, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setWorldbookSelectedId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, connectionDraft, connectionPreview, menuOpen, zoomMenuOpen, canvasPanel, richTextNodeId, editingTextNodeId, detailNodeId, composerNodeId, worldbookSelectedId } = setup;
   const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
-  const visibleNodes = getWorkflowVisibleNodes(workflow);
-  const visibleEdges = getWorkflowVisibleEdges(workflow);
+  // 千节点性能 L0：派生集合必须 useMemo——裸调用每渲染产新数组，下游全部 memo
+  // （nodeMap/agentMentionItems/边层/节点卡）跟着失效，banner 消退也全树重渲。
+  const visibleNodes = useMemo(() => getWorkflowVisibleNodes(workflow), [workflow]);
+  const visibleEdges = useMemo(() => getWorkflowVisibleEdges(workflow), [workflow]);
+  const nodeMap = useMemo(() => new Map(visibleNodes.map((node) => [node.id, node] as const)), [visibleNodes]);
   const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
   const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
   const richTextNode = richTextNodeId ? getWorkflowNode(workflow, richTextNodeId) : null;
@@ -24,7 +27,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const agentTargetTitle = selectedNode?.title ?? selectedWorldbookEntry?.title ?? null;
   const canvasGridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * setup.canvasZoom);
   const canvasDotRadius = CANVAS_DOT_RADIUS_BASE * setup.canvasZoom;
-  const displayedEdges = setup.hideEdges ? [] : visibleEdges;
+  const displayedEdges = useMemo(() => (setup.hideEdges ? [] : visibleEdges), [setup.hideEdges, visibleEdges]);
   const displayedConnectionPreview = setup.hideEdges ? null : connectionPreview;
   const statusLine = connectionDraft ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}` : setup.banner;
   const showStatusLine = Boolean(statusLine) && statusLine !== canvasHelp;
@@ -79,7 +82,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     return false;
   }
 
-  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, canvasGridSize, canvasDotRadius, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap: new Map(visibleNodes.map((node) => [node.id, node] as const)) };
+  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, canvasGridSize, canvasDotRadius, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap };
 }
 
 export type CanvasWorkspaceCommands = ReturnType<typeof useCanvasWorkspaceCommands>;

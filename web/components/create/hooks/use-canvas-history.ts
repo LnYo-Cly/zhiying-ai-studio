@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useState, type Dispatch, type SetStateAction } from "react";
 import type { WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import type { WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
@@ -9,10 +9,11 @@ export function useCanvasHistory({ workflow, worldbook, setWorkflow, setWorldboo
   const [canvasUndoStack, setCanvasUndoStack] = useState<WorkspaceSnapshot[]>([]);
   const [canvasRedoStack, setCanvasRedoStack] = useState<WorkspaceSnapshot[]>([]);
 
-  function pushCanvasSnapshot() {
+  // 千节点性能 L0：进 completeConnection 等 useCallback 依赖链。
+  const pushCanvasSnapshot = useCallback(() => {
     setCanvasUndoStack((current) => [...current, { workflow, worldbook }].slice(-20));
     setCanvasRedoStack([]);
-  }
+  }, [workflow, worldbook, setCanvasUndoStack, setCanvasRedoStack]);
 
   function undoCanvasOp() {
     const previous = canvasUndoStack.at(-1);

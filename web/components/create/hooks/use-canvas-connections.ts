@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { addWorkflowNode, connectWorkflowNodes, getWorkflowNode, getWorkflowNodeTemplate, removeWorkflowEdge, type WorkflowDocument, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
 import type { QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
@@ -31,18 +31,19 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
   const suppressPortClickRef = useRef(false);
   const connectionPointerHadDraftRef = useRef(false);
 
-  function beginConnectionDraft(nodeId: WorkflowNodeId, side: WorkflowPortSide) {
+  // 千节点性能 L0：端口回调进 WorkflowNodeCard memo 链，useCallback 化。
+  const beginConnectionDraft = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide) => {
     setConnectionDraft((current) => current ?? { nodeId, side }); setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false);
-  }
+  }, [setConnectionDraft, setSelectedNodeId, setSelectedEdgeId, setMenuOpen]);
 
-  function isLegalConnectionTarget(nodeId: WorkflowNodeId, side: WorkflowPortSide) {
+  const isLegalConnectionTarget = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide) => {
     if (!connectionDraft || connectionDraft.nodeId === nodeId || connectionDraft.side === side) return false;
     const sourceNodeId = connectionDraft.side === "output" ? connectionDraft.nodeId : nodeId;
     const targetNodeId = connectionDraft.side === "input" ? connectionDraft.nodeId : nodeId;
     return !workflow.edges.some((edge) => edge.source.nodeId === sourceNodeId && edge.target.nodeId === targetNodeId);
-  }
+  }, [connectionDraft, workflow]);
 
-  function completeConnection(draft: ConnectionDraft, nodeId: WorkflowNodeId, side: WorkflowPortSide) {
+  const completeConnection = useCallback((draft: ConnectionDraft, nodeId: WorkflowNodeId, side: WorkflowPortSide) => {
     if (draft.nodeId === nodeId && draft.side === side) { setConnectionDraft(null); setConnectionPreview(null); setBanner("已取消连线。"); return; }
     if (draft.side === side) { setConnectionDraft({ nodeId, side, replaceEdgeId: draft.replaceEdgeId }); setConnectionPreview(null); setBanner(side === "output" ? "已切换源输出口。" : "已切换目标输入口。"); return; }
     const source = draft.side === "output" ? draft : { nodeId, side }; const target = draft.side === "input" ? draft : { nodeId, side };
@@ -52,13 +53,13 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     if (result.edgeId && !duplicate) pushCanvasSnapshot();
     setWorkflow(result.workflow); setConnectionDraft(null); setConnectionPreview(null); setSelectedNodeId(result.edgeId ? null : target.nodeId); setSelectedEdgeId(result.edgeId ?? null);
     setBanner(!result.edgeId ? "连接失败，请重试。" : duplicate ? "这两个节点已经连接，无需重复添加。" : `已连接 ${getNodeTitle(result.workflow, source.nodeId)} → ${getNodeTitle(result.workflow, target.nodeId)}。`);
-  }
+  }, [workflow, pushCanvasSnapshot, setWorkflow, setConnectionDraft, setConnectionPreview, setSelectedNodeId, setSelectedEdgeId, setBanner, getNodeTitle]);
 
-  function handlePortClick(nodeId: WorkflowNodeId, side: WorkflowPortSide) {
+  const handlePortClick = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide) => {
     if (suppressPortClickRef.current) { suppressPortClickRef.current = false; return; }
     if (!connectionDraft) { beginConnectionDraft(nodeId, side); setConnectionPreview(null); setBanner(side === "output" ? "已选输出口，请再点一个输入口。" : "已选输入口，请再点一个输出口。"); return; }
     completeConnection(connectionDraft, nodeId, side);
-  }
+  }, [suppressPortClickRef, connectionDraft, beginConnectionDraft, completeConnection, setConnectionPreview, setBanner]);
 
   const quickConnectOptions: QuickConnectOption[] = useMemo(() => (["text", "image", "video", "audio", "director", "script", "shot", "smart-clip", "frame-analysis"] as Exclude<WorkflowNodeKind, "start" | "end">[]).map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon, accent: meta.port }; }), []);
 
@@ -76,12 +77,12 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null);
   }
 
-  function handlePortPointerDown(nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) {
+  const handlePortPointerDown = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     event.preventDefault(); event.stopPropagation(); connectionPointerHadDraftRef.current = Boolean(connectionDraft);
     if (connectionDraft) { setConnectionPreview({ nodeId: connectionDraft.nodeId, side: connectionDraft.side, ...toCanvasPoint(event.clientX, event.clientY) }); return; }
     setPendingPortDraft({ nodeId, side, startX: event.clientX, startY: event.clientY });
-  }
+  }, [connectionDraft, toCanvasPoint, setConnectionPreview, setPendingPortDraft]);
 
   useConnectionPointerEffects({ pendingPortDraft, connectionPreview, connectionDraft, setPendingPortDraft, setConnectionPreview, setConnectionDraft, setQuickConnect, beginConnectionDraft, completeConnection, isLegalConnectionTarget, toCanvasPoint, setBanner, connectionPointerHadDraftRef });
   return { connectionDraft, setConnectionDraft, connectionPreview, setConnectionPreview, quickConnect, setQuickConnect, quickConnectOptions, beginConnectionDraft, isLegalConnectionTarget, handlePortClick, handlePortPointerDown, handleQuickConnectPick };
