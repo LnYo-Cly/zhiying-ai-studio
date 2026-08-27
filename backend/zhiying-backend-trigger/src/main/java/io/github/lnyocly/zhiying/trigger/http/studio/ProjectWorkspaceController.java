@@ -25,6 +25,11 @@ public class ProjectWorkspaceController {
         return workspaces.get(projectId);
     }
 
+    @GetMapping("/revision")
+    public WorkspaceRevisionResponseDTO revision(@PathVariable String projectId) {
+        return workspaces.revision(projectId);
+    }
+
     @PutMapping
     public ProjectWorkspaceResponseDTO save(
             @PathVariable String projectId,

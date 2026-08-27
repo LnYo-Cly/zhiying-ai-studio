@@ -24,15 +24,18 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
 
     private final ProjectWorkspaceRepository workspaces;
     private final ProjectAccessGuard accessGuard;
+    private final io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser;
     private final ObjectMapper objectMapper;
 
     public ProjectWorkspaceCaseImpl(
             ProjectWorkspaceRepository workspaces,
             ProjectAccessGuard accessGuard,
+            io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser,
             ObjectMapper objectMapper
     ) {
         this.workspaces = workspaces;
         this.accessGuard = accessGuard;
+        this.currentUser = currentUser;
         this.objectMapper = objectMapper;
     }
 
@@ -43,6 +46,18 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
             throw problem(HttpStatus.NOT_FOUND, "workspace_not_found", "项目尚未保存工作区", false);
         }
         return toResponse(workspace);
+    }
+
+    @Override
+    public io.github.lnyocly.zhiying.api.studio.dto.WorkspaceRevisionResponseDTO revision(String projectId) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_VIEWER);
+        io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository.LastEditor editor =
+                workspaces.findLastEditor(projectId);
+        if (editor == null) {
+            return new io.github.lnyocly.zhiying.api.studio.dto.WorkspaceRevisionResponseDTO(projectId, 0L, null, null);
+        }
+        return new io.github.lnyocly.zhiying.api.studio.dto.WorkspaceRevisionResponseDTO(
+                projectId, editor.revision(), editor.updatedBy(), editor.updatedByName());
     }
 
     @Transactional
@@ -58,7 +73,9 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
                 throw conflict();
             }
             try {
-                workspaces.insert(new ProjectWorkspaceEntity(projectId, documentJson, 1, now));
+                ProjectWorkspaceEntity created = new ProjectWorkspaceEntity(projectId, documentJson, 1, now);
+                created.setUpdatedBy(currentUser.userId());
+                workspaces.insert(created);
             } catch (DuplicateKeyException exception) {
                 throw conflict();
             }
@@ -73,7 +90,7 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
         }
 
         if (existing.getRevision() != request.expectedRevision()
-                || workspaces.updateIfRevision(projectId, request.expectedRevision(), documentJson, now) != 1) {
+                || workspaces.updateIfRevision(projectId, request.expectedRevision(), documentJson, now, currentUser.userId()) != 1) {
             throw conflict();
         }
         return new ProjectWorkspaceResponseDTO(

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 
 import { createEmptyWorkflow, loadWorkflow, migrateWorkflowCanvasLayout, saveWorkflow, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument } from "@/lib/zhiying/worldbook-model";
-import { isWorkspaceConflict, isWorkspaceMissing, loadProjectWorkspace, saveProjectWorkspace } from "@/lib/zhiying/project-workspace-api";
+import { isWorkspaceConflict, isWorkspaceMissing, loadProjectWorkspace, loadWorkspaceRevision, saveProjectWorkspace } from "@/lib/zhiying/project-workspace-api";
 import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { CanvasLaunchParams } from "@/lib/zhiying/launch-params";
 import { rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist } from "@/lib/zhiying/canvas-media-persist";
@@ -23,10 +23,15 @@ type Args = {
   cancelCanvasAnimation: (commitState?: boolean) => void;
 };
 
+/** 「他人正在编辑」探测间隔：P0 无实时通道，轻量轮询版本号。 */
+const REMOTE_EDIT_POLL_INTERVAL_MS = 15_000;
+
 export function useWorkspacePersistence({
   launch, seedWorkflow, seedWorldbook, workflow, worldbook,
   setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation,
 }: Args) {
+  // 协作 P0：viewer（或 URL readonly）不回写远端——只读会话不该产生 PUT。
+  const remoteWriteBlocked = launch.readOnly === true;
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
   const [remoteWorkspaceRevision, setRemoteWorkspaceRevision] = useState<number | null>(null);
   const [workspaceConflict, setWorkspaceConflict] = useState(false);
@@ -120,7 +125,7 @@ export function useWorkspacePersistence({
   }, [workflow, worldbook]);
 
   useEffect(() => {
-    if (!workflowLoadedRef.current || remoteWorkspaceRevision === null || workspaceConflict) return;
+    if (remoteWriteBlocked || !workflowLoadedRef.current || remoteWorkspaceRevision === null || workspaceConflict) return;
     const remote = remoteWorkspaceRef.current;
     if (!remote || remote.projectId !== workflow.projectId) return;
     if (remoteSaveTimerRef.current) window.clearTimeout(remoteSaveTimerRef.current);
@@ -166,6 +171,28 @@ export function useWorkspacePersistence({
       remoteWorkspaceRef.current = { projectId: saved.projectId, revision: saved.revision }; remoteSavedFingerprintRef.current = savedFingerprint; setRemoteWorkspaceRevision(saved.revision); updateConflict(false); setPersistenceState(workspaceFingerprintOf(workflowRef.current, worldbookRef.current) === savedFingerprint ? "saved" : "saving"); setBanner("已用当前编辑覆盖远端工作区版本。");
     } catch (error) { if (isWorkspaceConflict(error)) { updateConflict(true); setPersistenceState("conflict"); return; } setPersistenceState(isWorkspaceTransportError(error) ? "offline" : "error"); }
   }
+
+  // 协作 P0：轻量轮询远端版本号——队友保存推进 revision 且非自己已知基线时提示。
+  // 只提示不自动加载（自己的下一次保存会走 409 冲突流程，语义正确）。
+  useEffect(() => {
+    if (remoteWriteBlocked) return;
+    const projectId = workflow.projectId;
+    const timer = window.setInterval(() => {
+      void loadWorkspaceRevision(projectId)
+        .then(({ revision, updatedByName }) => {
+          const remote = remoteWorkspaceRef.current;
+          if (!remote || remote.projectId !== projectId) return;
+          if (revision > remote.revision) {
+            remote.revision = revision;
+            setRemoteWorkspaceRevision(revision);
+            const who = updatedByName ?? "其他成员";
+            setBanner(`${who} 刚刚保存了新的画布版本；你继续编辑后保存会提示版本冲突，可先刷新加载最新。`);
+          }
+        })
+        .catch(() => undefined);
+    }, REMOTE_EDIT_POLL_INTERVAL_MS);
+    return () => window.clearInterval(timer);
+  }, [workflow.projectId, remoteWriteBlocked, setBanner]);
 
   return { workflowRef, workflowLoadedRef, persistenceState, remoteWorkspaceRevision, workspaceConflict, resolveWorkspaceConflict };
 }

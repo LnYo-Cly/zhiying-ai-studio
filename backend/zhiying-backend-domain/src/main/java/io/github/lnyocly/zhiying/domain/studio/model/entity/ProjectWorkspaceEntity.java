@@ -7,6 +7,7 @@ public class ProjectWorkspaceEntity {
     private String projectId;
     private String documentJson;
     private long revision;
+    private String updatedBy;
     private Instant updatedAt;
 
     public ProjectWorkspaceEntity() {
@@ -26,6 +27,10 @@ public class ProjectWorkspaceEntity {
     public void setProjectId(String projectId) {
         this.projectId = projectId;
     }
+
+    public String getUpdatedBy() { return updatedBy; }
+
+    public void setUpdatedBy(String updatedBy) { this.updatedBy = updatedBy; }
 
     public String getDocumentJson() {
         return documentJson;

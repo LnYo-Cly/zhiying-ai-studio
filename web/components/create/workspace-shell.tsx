@@ -35,6 +35,7 @@ export function WorkspaceShell({
   onCloseMobileLeft,
   onCloseMobileAgent,
   persistenceLabel,
+  projectId,
   onExportWorkflow,
   onClearCanvas,
 }: {
@@ -55,6 +56,8 @@ export function WorkspaceShell({
   onCloseMobileLeft: () => void;
   onCloseMobileAgent: () => void;
   persistenceLabel: string;
+  /** 协作 P0：成员菜单挂顶栏需要。 */
+  projectId: string;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
 }) {
@@ -115,6 +118,7 @@ export function WorkspaceShell({
           projectTitle={projectTitle}
           onProjectTitleChange={onProjectTitleChange}
           persistenceLabel={persistenceLabel}
+          projectId={projectId}
           agentOpen={agentOpen}
           onToggleAgent={onToggleAgent}
           onExportWorkflow={onExportWorkflow}

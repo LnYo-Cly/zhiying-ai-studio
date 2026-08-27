@@ -103,7 +103,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           }}
           mobileLeftOpen={mobileLeftOpen} mobileAgentOpen={mobileAgentOpen}
           onCloseMobileLeft={() => setMobileLeftOpen(false)} onCloseMobileAgent={() => setMobileAgentOpen(false)}
-          persistenceLabel={getPersistenceLabel(persistenceState)}
+          persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
@@ -282,7 +282,6 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
         />
       </section>
-
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
 
       {persistenceState === "conflict" ? (

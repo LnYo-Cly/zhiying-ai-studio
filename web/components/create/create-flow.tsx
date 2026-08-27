@@ -5,6 +5,7 @@ import { createCanvasProject } from "@/lib/zhiying/project-workspace-api";
 import type { CanvasLaunchParams } from "@/lib/zhiying/launch-params";
 import { canvasProjectTitle } from "./canvas/canvas-types";
 import { CanvasWorkspace } from "./canvas/canvas-workspace";
+import { useCollabRole } from "./hooks/use-collab-role";
 
 export { DirectorDeskHost } from "./canvas/director-desk-host";
 export { getMutableDownstreamVideoNodeIds } from "./canvas/director-desk-utils";
@@ -16,6 +17,8 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const [creationAttempt, setCreationAttempt] = useState(0);
   const projectCreationRef = useRef<{ key: string; promise: ReturnType<typeof createCanvasProject> } | null>(null);
   const projectId = resolvedProject.key === requestKey ? resolvedProject.projectId : null;
+  // 协作 P0：viewer 角色并入只读管道（launch.readOnly 全下游生效——连线/建节点/命令）。
+  const { role: collabRole } = useCollabRole(projectId);
 
   useEffect(() => {
     if (launch.projectId) {
@@ -70,6 +73,6 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     );
   }
 
-  return <CanvasWorkspace key={projectId} launch={{ ...launch, projectId }} />;
+  return <CanvasWorkspace key={projectId} launch={{ ...launch, projectId, readOnly: launch.readOnly || collabRole === "viewer" }} />;
 }
 

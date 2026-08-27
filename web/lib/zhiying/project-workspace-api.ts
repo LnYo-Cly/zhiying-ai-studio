@@ -37,6 +37,22 @@ export async function loadProjectWorkspace(projectId: string): Promise<ProjectWo
   return parseProjectWorkspace(value);
 }
 
+/** 协作 P0：轻量版本号探测（不拉文档），「他人正在编辑」提示的轮询源。 */
+export type WorkspaceRevision = {
+  revision: number;
+  updatedByName: string | null;
+};
+
+export async function loadWorkspaceRevision(projectId: string): Promise<WorkspaceRevision> {
+  const value = await api<unknown>(`/api/v1/projects/${encodeURIComponent(projectId)}/workspace/revision`);
+  const raw = value as { revision?: unknown; updatedByName?: unknown };
+  if (typeof raw.revision !== "number") throw new Error("版本号响应格式不正确");
+  return {
+    revision: raw.revision,
+    updatedByName: typeof raw.updatedByName === "string" && raw.updatedByName ? raw.updatedByName : null,
+  };
+}
+
 export async function saveProjectWorkspace(
   projectId: string,
   expectedRevision: number,
