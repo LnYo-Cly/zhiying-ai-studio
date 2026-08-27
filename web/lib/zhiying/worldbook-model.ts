@@ -1,6 +1,12 @@
 export const WORLD_BOOK_SCHEMA_VERSION = 1 as const;
 export const WORLD_BOOK_STORAGE_KEY = "zhiying:workspace:worldbook:v1";
 
+import { storageScope } from "./local-storage-scope";
+
+function worldbookStorageKey(projectId: string) {
+  return `${WORLD_BOOK_STORAGE_KEY}:${storageScope()}:${projectId}`;
+}
+
 export type WorldbookEntryKind = "character" | "scene" | "relationship" | "rule" | "timeline";
 
 export interface WorldbookEntry {
@@ -56,7 +62,7 @@ export function createDefaultWorldbook(projectId: string): WorldbookDocument {
 
 export function loadWorldbook(storage: Pick<Storage, "getItem" | "setItem">, fallback: WorldbookDocument) {
   try {
-    const parsed = parseWorldbook(storage.getItem(`${WORLD_BOOK_STORAGE_KEY}:${fallback.projectId}`));
+    const parsed = parseWorldbook(storage.getItem(worldbookStorageKey(fallback.projectId)));
     return parsed?.projectId === fallback.projectId ? parsed : fallback;
   } catch {
     return fallback;
@@ -64,7 +70,7 @@ export function loadWorldbook(storage: Pick<Storage, "getItem" | "setItem">, fal
 }
 
 export function saveWorldbook(storage: Pick<Storage, "getItem" | "setItem">, document: WorldbookDocument) {
-  storage.setItem(`${WORLD_BOOK_STORAGE_KEY}:${document.projectId}`, serializeWorldbook({ ...document, updatedAt: new Date().toISOString() }));
+  storage.setItem(worldbookStorageKey(document.projectId), serializeWorldbook({ ...document, updatedAt: new Date().toISOString() }));
 }
 
 export function serializeWorldbook(document: WorldbookDocument) {
