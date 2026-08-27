@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.config.OpenAiConfig;
 import io.github.lnyocly.ai4j.platform.grok.video.GrokVideoService;
 import io.github.lnyocly.ai4j.platform.minimax.video.MinimaxVideoService;
+import io.github.lnyocly.ai4j.platform.doubao.video.SeedanceVideoService;
 import io.github.lnyocly.ai4j.platform.openai.video.OpenAiVideoService;
 import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoCreateRequest;
 import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoResponse;
@@ -51,6 +52,7 @@ public class VideoGenerationAdapter {
     private final IVideoService openAiVideoService;
     private final IVideoService grokVideoService;
     private final IVideoService minimaxVideoService;
+    private final IVideoService seedanceVideoService;
     private final ObjectMapper objectMapper;
     private final ProviderResolver providerResolver;
 
@@ -66,13 +68,14 @@ public class VideoGenerationAdapter {
     @Autowired
     public VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver) {
         this(objectMapper, providerResolver, new OpenAiVideoService(configuration()),
-                new GrokVideoService(configuration()), new MinimaxVideoService(configuration()));
+                new GrokVideoService(configuration()), new MinimaxVideoService(configuration()), new SeedanceVideoService(configuration()));
     }
 
     private static Configuration configuration() {
         Configuration configuration = new Configuration();
         configuration.setOpenAiConfig(new OpenAiConfig());
         configuration.setMinimaxConfig(new io.github.lnyocly.ai4j.config.MinimaxConfig());
+        configuration.setDoubaoConfig(new io.github.lnyocly.ai4j.config.DoubaoConfig());
         return configuration;
     }
 
@@ -80,11 +83,19 @@ public class VideoGenerationAdapter {
     VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver,
                            IVideoService openAiVideoService, IVideoService grokVideoService,
                            IVideoService minimaxVideoService) {
+        this(objectMapper, providerResolver, openAiVideoService, grokVideoService, minimaxVideoService,
+                new SeedanceVideoService(configuration()));
+    }
+
+    VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver,
+                           IVideoService openAiVideoService, IVideoService grokVideoService,
+                           IVideoService minimaxVideoService, IVideoService seedanceVideoService) {
         this.objectMapper = objectMapper;
         this.providerResolver = providerResolver;
         this.openAiVideoService = openAiVideoService;
         this.grokVideoService = grokVideoService;
         this.minimaxVideoService = minimaxVideoService;
+        this.seedanceVideoService = seedanceVideoService;
     }
 
     public boolean supports(String adapterModel) {
@@ -198,6 +209,9 @@ public class VideoGenerationAdapter {
         }
         if (MINIMAX_VIDEO_INSTANCE.equalsIgnoreCase(instanceId)) {
             return minimaxVideoService;
+        }
+        if ("notoken-seedance".equalsIgnoreCase(instanceId)) {
+            return seedanceVideoService;
         }
         return openAiVideoService;
     }

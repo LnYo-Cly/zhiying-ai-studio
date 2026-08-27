@@ -50,6 +50,7 @@ public class ProviderSeeder implements CommandLineRunner {
         // Same for MiniMax video (V39 registers instance + models): the video key is
         // separate from any chat key, so it gets its own env pair.
         ensureCredential("minimax-video", "MiniMax Hailuo 视频", "ZY_MINIMAX_VIDEO_BASE_URL", "ZY_MINIMAX_VIDEO_API_KEY", 20, "video");
+        ensureCredential("notoken-seedance", "Seedance (notoken)", "ZY_SEEDANCE_VIDEO_BASE_URL", "ZY_SEEDANCE_VIDEO_API_KEY", 21, "video");
     }
 
     private void seedAllFromEnv() {
@@ -128,6 +129,7 @@ public class ProviderSeeder implements CommandLineRunner {
         return switch (providerId) {
             case "openai", "chatfire", "happyapi", "happyapi-image", "grok" -> "openai";
             case "minimax-video" -> "minimax";
+            case "notoken-seedance" -> "doubao";
             default -> providerId;
         };
     }
