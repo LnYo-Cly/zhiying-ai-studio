@@ -47,6 +47,9 @@ public class ProviderSeeder implements CommandLineRunner {
         // instance and models, but the credential is operator config and must arrive from
         // env (or Admin) and be stored encrypted before any Grok call can resolve.
         ensureCredential("grok", "Grok 官方网关", "ZY_LLM_GROK_BASE_URL", "ZY_LLM_GROK_API_KEY", 10);
+        // Same for MiniMax video (V39 registers instance + models): the video key is
+        // separate from any chat key, so it gets its own env pair.
+        ensureCredential("minimax-video", "MiniMax Hailuo 视频", "ZY_MINIMAX_VIDEO_BASE_URL", "ZY_MINIMAX_VIDEO_API_KEY", 20, "video");
     }
 
     private void seedAllFromEnv() {
@@ -91,6 +94,10 @@ public class ProviderSeeder implements CommandLineRunner {
      * by {@code ProviderCaseImpl.save}; nothing plaintext is logged or persisted.
      */
     private void ensureCredential(String id, String displayName, String baseUrlEnv, String apiKeyEnv, int order) {
+        ensureCredential(id, displayName, baseUrlEnv, apiKeyEnv, order, "general");
+    }
+
+    private void ensureCredential(String id, String displayName, String baseUrlEnv, String apiKeyEnv, int order, String purpose) {
         String apiKey = env.getProperty(apiKeyEnv, "");
         if (apiKey.isBlank()) {
             log.info("provider seeder: {} credential not set ({} missing); configure it in Admin", id, apiKeyEnv);
@@ -108,7 +115,7 @@ public class ProviderSeeder implements CommandLineRunner {
             log.warn("provider seeder: {} has no base url ({} missing and no DB row)", id, baseUrlEnv);
             return;
         }
-        providerService.save(id, platformCode(id), displayName, baseUrl, apiKey, "default", "general", true, order);
+        providerService.save(id, platformCode(id), displayName, baseUrl, apiKey, "default", purpose, true, order);
         providerService.invalidateCache();
         log.info("provider seeder: {} credential stored from {}", id, apiKeyEnv);
     }
@@ -120,6 +127,7 @@ public class ProviderSeeder implements CommandLineRunner {
     private static String platformCode(String providerId) {
         return switch (providerId) {
             case "openai", "chatfire", "happyapi", "happyapi-image", "grok" -> "openai";
+            case "minimax-video" -> "minimax";
             default -> providerId;
         };
     }

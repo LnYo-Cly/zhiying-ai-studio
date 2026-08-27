@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.config.OpenAiConfig;
 import io.github.lnyocly.ai4j.platform.grok.video.GrokVideoService;
+import io.github.lnyocly.ai4j.platform.minimax.video.MinimaxVideoService;
 import io.github.lnyocly.ai4j.platform.openai.video.OpenAiVideoService;
 import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoCreateRequest;
 import io.github.lnyocly.ai4j.platform.openai.video.entity.VideoResponse;
@@ -12,6 +13,7 @@ import io.github.lnyocly.ai4j.service.IVideoService;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -29,6 +31,10 @@ import java.util.Locale;
  *   <li>{@code grok} → {@link GrokVideoService}: {@code POST v1/videos/generations},
  *       poll {@code GET v1/videos/{request_id}} (verified live 2026-08-19; create returns
  *       only {@code request_id} and failures arrive with HTTP 200 + {@code error}).</li>
+ *   <li>{@code minimax-video} → {@link MinimaxVideoService}: {@code POST v1/video_generation},
+ *       poll {@code GET v1/query/video_generation?task_id=...}; ai4j maps MiniMax
+ *       {@code Success}/{@code Fail} to {@code succeeded}/{@code failed} and exchanges
+ *       {@code file_id} for a pre-signed {@code download_url} on success.</li>
  *   <li>otherwise → {@link OpenAiVideoService}: {@code POST v1/videos}.</li>
  * </ul>
  */
@@ -39,10 +45,12 @@ public class VideoGenerationAdapter {
     }
 
     private static final String GROK_INSTANCE = "grok";
+    private static final String MINIMAX_VIDEO_INSTANCE = "minimax-video";
     private static final String LEGACY_INSTANCE = "chatfire";
 
     private final IVideoService openAiVideoService;
     private final IVideoService grokVideoService;
+    private final IVideoService minimaxVideoService;
     private final ObjectMapper objectMapper;
     private final ProviderResolver providerResolver;
 
@@ -55,13 +63,28 @@ public class VideoGenerationAdapter {
     @Value("${zhiying.generation.providers.chatfire.video-model:${ZY_GEN_CHATFIRE_VIDEO_MODEL:doubao-seedance-1-5-pro_480p}}")
     private String defaultVideoModel;
 
+    @Autowired
     public VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver) {
-        this.objectMapper = objectMapper;
-        this.providerResolver = providerResolver;
+        this(objectMapper, providerResolver, new OpenAiVideoService(configuration()),
+                new GrokVideoService(configuration()), new MinimaxVideoService(configuration()));
+    }
+
+    private static Configuration configuration() {
         Configuration configuration = new Configuration();
         configuration.setOpenAiConfig(new OpenAiConfig());
-        this.openAiVideoService = new OpenAiVideoService(configuration);
-        this.grokVideoService = new GrokVideoService(configuration);
+        configuration.setMinimaxConfig(new io.github.lnyocly.ai4j.config.MinimaxConfig());
+        return configuration;
+    }
+
+    /** Test seam: dialect services are injectable so routing can be asserted without HTTP. */
+    VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver,
+                           IVideoService openAiVideoService, IVideoService grokVideoService,
+                           IVideoService minimaxVideoService) {
+        this.objectMapper = objectMapper;
+        this.providerResolver = providerResolver;
+        this.openAiVideoService = openAiVideoService;
+        this.grokVideoService = grokVideoService;
+        this.minimaxVideoService = minimaxVideoService;
     }
 
     public boolean supports(String adapterModel) {
@@ -128,12 +151,16 @@ public class VideoGenerationAdapter {
 
     /**
      * Upstream model name. Routed instances use the catalog model id verbatim; the legacy
-     * relay keeps its env-configured default because its ids differ from ours.
+     * relay keeps its env-configured default because its ids differ from ours. MiniMax is
+     * the one direct API that names models differently from our catalog ids.
      */
     private String upstreamModel(GenerationTask task, Resolved resolved) {
         String model = task.model();
         if (resolved.routed() && model != null && !model.isBlank()) {
-            return model;
+            return MINIMAX_VIDEO_INSTANCE.equalsIgnoreCase(resolved.instanceId())
+                    && "minimax-hailuo-2.3".equals(model)
+                    ? "MiniMax-Hailuo-2.3"
+                    : model;
         }
         return defaultVideoModel;
     }
@@ -166,7 +193,13 @@ public class VideoGenerationAdapter {
     }
 
     private IVideoService serviceFor(String instanceId) {
-        return GROK_INSTANCE.equalsIgnoreCase(instanceId) ? grokVideoService : openAiVideoService;
+        if (GROK_INSTANCE.equalsIgnoreCase(instanceId)) {
+            return grokVideoService;
+        }
+        if (MINIMAX_VIDEO_INSTANCE.equalsIgnoreCase(instanceId)) {
+            return minimaxVideoService;
+        }
+        return openAiVideoService;
     }
 
     private record Resolved(String instanceId, String baseUrl, String apiKey,
