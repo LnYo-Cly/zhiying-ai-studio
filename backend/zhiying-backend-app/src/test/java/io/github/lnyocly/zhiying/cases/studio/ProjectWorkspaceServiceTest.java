@@ -206,6 +206,14 @@ class ProjectWorkspaceServiceTest {
             return null;
         }
 
+        public io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository.WorkspaceSnapshot findSnapshot(String projectId) {
+            return null;
+        }
+
+        public int flushDocument(String projectId, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) {
+            return 1;
+        }
+
         public int updateIfRevision(String projectId, long expectedRevision, String documentJson, Instant updatedAt, String updatedBy) {
             ProjectWorkspaceEntity current = values.get(projectId);
             if (current == null || current.getRevision() != expectedRevision) return 0;

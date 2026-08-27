@@ -22,4 +22,14 @@ public class ProjectWorkspaceRepositoryAdapter implements ProjectWorkspaceReposi
     }
     @Override
     public Long findRevision(String projectId) { return dao.findRevision(projectId); }
+
+    @Override
+    public int flushDocument(String projectId, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) {
+        return dao.flushDocument(projectId, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+    }
+
+    @Override
+    public io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository.WorkspaceSnapshot findSnapshot(String projectId) {
+        return dao.findSnapshot(projectId);
+    }
 }
