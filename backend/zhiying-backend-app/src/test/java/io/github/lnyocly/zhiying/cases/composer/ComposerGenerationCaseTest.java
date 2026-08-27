@@ -71,6 +71,25 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
+    void submitDeduplicatesActiveGenerationForSameShotAcrossUsers() {
+        // 协作 P0：队友（user-2）已对同一镜 node-1 有活跃生成——本次提交直接复用，不新建不冻结
+        submissions.values.put("sub-mate", new ComposerSubmission(
+                "sub-mate", "user-2", "mate-request", "quote-x", "fp",
+                "{\"projectId\":\"project-1\",\"nodeId\":\"node-1\"}",
+                "queued", "image", null, 1, 0, 0, "{}", null, null, Instant.now(), Instant.now()));
+
+        ComposerDraftRequestDTO draft = draft("画一张定妆照", "request-dup", "image", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerSubmissionResponseDTO response =
+                service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        assertEquals("sub-mate", response.submissionId());
+        assertEquals("queued", response.status());
+        assertEquals(0, accounts.freezeCalls);
+        assertEquals(1, submissions.values.size());
+    }
+
+    @Test
     void quoteAndSubmitReplayReserveOnce() {
         ComposerDraftRequestDTO draft = draft("写一段 Markdown", "request-1", "text", "generate", List.of());
 
@@ -357,6 +376,9 @@ class ComposerGenerationCaseTest {
         public ProjectEntity findOwned(String id, String ownerUserId) {
             return project.getId().equals(id) && project.getOwnerUserId().equals(ownerUserId) ? project : null;
         }
+        public String findRole(String projectId, String userId) {
+            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
+        }
         public int insert(ProjectEntity value) { return 1; }
         public int updateOwned(ProjectEntity value) { return 1; }
         public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
@@ -495,6 +517,24 @@ class ComposerGenerationCaseTest {
             values.put(value.submissionId(), value); return true;
         }
         public int update(ComposerSubmission value) { values.put(value.submissionId(), value); return 1; }
+
+        public Optional<ComposerSubmission> findActiveByShot(String projectId, String nodeId) {
+            return values.values().stream().filter(s -> isActiveInProject(s, projectId)
+                    && draftJsonOf(s).contains("\"nodeId\":\"" + nodeId + "\"")).findFirst();
+        }
+
+        public int countActiveByProject(String projectId) {
+            return (int) values.values().stream().filter(s -> isActiveInProject(s, projectId)).count();
+        }
+
+        private static boolean isActiveInProject(ComposerSubmission s, String projectId) {
+            return ("queued".equals(s.status()) || "running".equals(s.status()))
+                    && draftJsonOf(s).contains("\"projectId\":\"" + projectId + "\"");
+        }
+
+        private static String draftJsonOf(ComposerSubmission s) {
+            return s.draftJson() == null ? "" : s.draftJson();
+        }
 
         public int updateTerminalIfActive(ComposerSubmission value) {
             ComposerSubmission current = values.get(value.submissionId());

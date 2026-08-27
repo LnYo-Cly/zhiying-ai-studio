@@ -189,6 +189,9 @@ class PortalCaseTest {
                     .filter(project -> ownerUserId.equals(project.getOwnerUserId()))
                     .findFirst().orElse(null);
         }
+        public String findRole(String projectId, String userId) {
+            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
+        }
 
         @Override
         public int insert(ProjectEntity project) {

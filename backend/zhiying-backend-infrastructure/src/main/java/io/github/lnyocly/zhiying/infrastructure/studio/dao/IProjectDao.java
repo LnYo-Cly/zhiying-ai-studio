@@ -17,8 +17,11 @@ public interface IProjectDao {
     @Select("""
             select id, owner_user_id, title, description, status, deleted_at, created_at, updated_at
             from studio_project
-            where owner_user_id = #{ownerUserId}
-              and deleted_at is null
+            where deleted_at is null
+              and (owner_user_id = #{ownerUserId}
+                   or exists (select 1 from studio_project_member m
+                              where m.project_id = studio_project.id
+                                and m.user_id = #{ownerUserId}))
             order by updated_at desc
             """)
     List<ProjectEntity> listByOwner(@Param("ownerUserId") String ownerUserId);
@@ -27,10 +30,19 @@ public interface IProjectDao {
             select id, owner_user_id, title, description, status, deleted_at, created_at, updated_at
             from studio_project
             where id = #{id}
-              and owner_user_id = #{ownerUserId}
               and deleted_at is null
+              and (owner_user_id = #{ownerUserId}
+                   or exists (select 1 from studio_project_member m
+                              where m.project_id = studio_project.id
+                                and m.user_id = #{ownerUserId}))
             """)
     ProjectEntity findOwned(@Param("id") String id, @Param("ownerUserId") String ownerUserId);
+
+    @Select("""
+            select role from v_project_access
+            where project_id = #{projectId} and user_id = #{userId}
+            """)
+    String findRole(@Param("projectId") String projectId, @Param("userId") String userId);
 
     @Insert("""
             insert into studio_project (id, owner_user_id, title, description, status, deleted_at, created_at, updated_at)

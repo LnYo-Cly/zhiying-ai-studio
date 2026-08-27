@@ -56,7 +56,7 @@ class AssetServiceTest {
     @BeforeEach
     void setUp() {
         currentUser.userId = "usr_owner";
-        service = new AssetCaseImpl(projects, assets, files, currentUser, storage, deliverySigner, objectMapper, featureFlags(), audit());
+        service = new AssetCaseImpl(projects, assets, files, currentUser, storage, deliverySigner, objectMapper, featureFlags(), audit(), new io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard(projects, currentUser));
         projects.insert(new ProjectEntity("prj_owner", "usr_owner", "项目", null, "active", null, Instant.now(), Instant.now()));
         projects.insert(new ProjectEntity("prj_other", "usr_other", "别人的项目", null, "active", null, Instant.now(), Instant.now()));
     }
@@ -229,6 +229,9 @@ class AssetServiceTest {
                 return null;
             }
             return project;
+        }
+        public String findRole(String projectId, String userId) {
+            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
         }
 
         @Override

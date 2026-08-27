@@ -54,6 +54,7 @@ public class AssetCaseImpl implements IAssetCase {
     private final ObjectMapper objectMapper;
     private final FeatureFlagCaseImpl featureFlags;
     private final AuditLogCaseImpl audit;
+    private final io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard;
 
     public AssetCaseImpl(
             ProjectRepository projects,
@@ -64,10 +65,12 @@ public class AssetCaseImpl implements IAssetCase {
             AssetDeliverySigner deliverySigner,
             ObjectMapper objectMapper,
             FeatureFlagCaseImpl featureFlags,
-            AuditLogCaseImpl audit
+            AuditLogCaseImpl audit,
+            io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard
     ) {
         this.projects = projects;
         this.assets = assets;
+        this.accessGuard = accessGuard;
         this.files = files;
         this.currentUser = currentUser;
         this.storage = storage;
@@ -78,7 +81,7 @@ public class AssetCaseImpl implements IAssetCase {
     }
 
     public AssetListResponseDTO list(String projectId, String type, String status) {
-        requireProject(projectId);
+        requireProject(projectId, ProjectRepository.ROLE_VIEWER);
         String typeFilter = type == null || type.isBlank() ? null : supportedType(type);
         String statusFilter = status == null || status.isBlank() ? null : supportedStatus(status);
         List<AssetResponseDTO> items = assets.listByProject(projectId, currentUser.userId()).stream()
@@ -91,7 +94,7 @@ public class AssetCaseImpl implements IAssetCase {
 
     @Transactional
     public AssetResponseDTO create(String projectId, CreateAssetRequestDTO request) {
-        requireProject(projectId);
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(projectId);
         Instant now = Instant.now();
         AssetEntity asset = new AssetEntity(
@@ -115,13 +118,13 @@ public class AssetCaseImpl implements IAssetCase {
     }
 
     public AssetResponseDTO get(String projectId, String assetId) {
-        requireProject(projectId);
+        requireProject(projectId, ProjectRepository.ROLE_VIEWER);
         return toResponse(requireAsset(projectId, assetId));
     }
 
     @Transactional
     public AssetResponseDTO update(String projectId, String assetId, UpdateAssetRequestDTO request) {
-        requireProject(projectId);
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
         AssetEntity asset = requireAsset(projectId, assetId);
         asset.setName(request.name() == null ? asset.getName() : requiredName(request.name()));
@@ -138,7 +141,7 @@ public class AssetCaseImpl implements IAssetCase {
 
     @Transactional
     public AssetFileResponseDTO upload(String projectId, String assetId, String kind, MultipartFile file) {
-        requireProject(projectId);
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
         AssetEntity asset = requireAsset(projectId, assetId);
         String fileKind = supportedFileKind(kind);
@@ -180,7 +183,7 @@ public class AssetCaseImpl implements IAssetCase {
 
     @Transactional
     public void delete(String projectId, String assetId) {
-        requireProject(projectId);
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
         if (assets.softDeleteOwned(projectId, assetId, currentUser.userId(), Instant.now(), Instant.now()) != 1) {
             throw assetNotFound();
@@ -222,10 +225,8 @@ public class AssetCaseImpl implements IAssetCase {
         return new AssetDeliveryResponseDTO(content.content(), contentType, file.getOriginalFilename());
     }
 
-    private void requireProject(String projectId) {
-        if (projects.findOwned(projectId, currentUser.userId()) == null) {
-            throw new ApiProblem(HttpStatus.NOT_FOUND, "project_not_found", "项目不存在或无权访问", false);
-        }
+    private void requireProject(String projectId, String minRole) {
+        accessGuard.requireAccess(projectId, minRole);
     }
 
     private AssetEntity requireAsset(String projectId, String assetId) {

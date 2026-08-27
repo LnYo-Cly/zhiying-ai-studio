@@ -84,6 +84,17 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
         return dao.requeue(submissionId, nextAttemptAt, now);
     }
 
+    @Override
+    public Optional<ComposerSubmission> findActiveByShot(String projectId, String nodeId) {
+        return Optional.ofNullable(dao.findActiveByShot(projectId, nodeId))
+                .map(ComposerSubmissionRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    public int countActiveByProject(String projectId) {
+        return dao.countActiveByProject(projectId);
+    }
+
     private static ComposerSubmission toDomain(ComposerSubmissionPO po) {
         return new ComposerSubmission(po.getSubmissionId(), po.getUserId(), po.getClientRequestId(), po.getQuoteId(),
                 po.getDraftFingerprint(), po.getDraftJson(), po.getStatus(), po.getModality(), po.getTaskId(),

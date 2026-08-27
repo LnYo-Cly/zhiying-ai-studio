@@ -47,9 +47,18 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     private final ComposerDraftMapper drafts;
     private final ComposerModelPolicy models;
     private final ComposerPayloadMapper payloads;
+    private final ObjectMapper objectMapper;
     private final ComposerSubmissionTerminalWriter terminals;
     private final long quoteTtlSeconds;
     private final boolean asyncEnabled;
+    /** 协作 P0：项目级并发闸门（服务端权威，前端 per-client 队列在多人下不够）。 */
+    private final int projectImageConcurrency;
+    private final int projectVideoConcurrency;
+
+    /** 闸门默认值与下限（@Value 默认走配置文件，这两个常量供 test 重载与钳制用）。 */
+    private static final int DEFAULT_PROJECT_IMAGE_CONCURRENCY = 4;
+    private static final int DEFAULT_PROJECT_VIDEO_CONCURRENCY = 2;
+    private static final int MIN_PROJECT_CONCURRENCY = 1;
 
     @Autowired
     public ComposerGenerationCaseImpl(
@@ -66,7 +75,9 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             ObjectMapper objectMapper,
             PlatformTransactionManager transactionManager,
             @Value("${zhiying.composer.quote-ttl-seconds:300}") long quoteTtlSeconds,
-            @Value("${zhiying.composer.async:true}") boolean asyncEnabled
+            @Value("${zhiying.composer.async:true}") boolean asyncEnabled,
+            @Value("${zhiying.composer.project-image-concurrency:4}") int projectImageConcurrency,
+            @Value("${zhiying.composer.project-video-concurrency:2}") int projectVideoConcurrency
     ) {
         this.currentUser = currentUser;
         this.projects = projects;
@@ -80,10 +91,13 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         this.drafts = new ComposerDraftMapper(objectMapper);
         this.models = new ComposerModelPolicy(modelCatalog, textProvider, objectMapper);
         this.payloads = new ComposerPayloadMapper(objectMapper);
+        this.objectMapper = objectMapper;
         this.terminals = new ComposerSubmissionTerminalWriter(submissions, credits, this.drafts, this.payloads,
                 transactionManager);
         this.quoteTtlSeconds = Math.max(30, quoteTtlSeconds);
         this.asyncEnabled = asyncEnabled;
+        this.projectImageConcurrency = Math.max(MIN_PROJECT_CONCURRENCY, projectImageConcurrency);
+        this.projectVideoConcurrency = Math.max(MIN_PROJECT_CONCURRENCY, projectVideoConcurrency);
     }
 
     /** Test-facing overload: no external transaction manager. */
@@ -103,7 +117,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             boolean asyncEnabled
     ) {
         this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
-                textProvider, media, video, objectMapper, null, quoteTtlSeconds, asyncEnabled);
+                textProvider, media, video, objectMapper, null, quoteTtlSeconds, asyncEnabled,
+                DEFAULT_PROJECT_IMAGE_CONCURRENCY, DEFAULT_PROJECT_VIDEO_CONCURRENCY);
     }
 
     @Override
@@ -166,6 +181,19 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         String userId = currentUser.userId();
         ComposerDraft draft = drafts.map(request.draft());
         requireOwnedProject(draft.projectId(), userId);
+        // 协作 P0：同镜活跃生成去重（唯一索引兜竞态），防两人对同一镜各点一次双倍扣费。
+        if (draft.nodeId() != null && !draft.nodeId().isBlank()) {
+            ComposerSubmission active = submissions.findActiveByShot(draft.projectId(), draft.nodeId()).orElse(null);
+            if (active != null) {
+                return payloads.submission(active);
+            }
+        }
+        // 协作 P0：项目级并发闸门（前端 per-client 队列在多人下不构成上限）。
+        int concurrencyCap = "video".equals(draft.modality()) ? projectVideoConcurrency : projectImageConcurrency;
+        if (submissions.countActiveByProject(draft.projectId()) >= concurrencyCap) {
+            throw new ComposerProblem(HttpStatus.TOO_MANY_REQUESTS, "project_generation_busy",
+                    "项目内生成任务已达并发上限，请等待进行中的任务完成后再试。", true);
+        }
         ComposerReferenceSupport.validateReferences(draft);
         List<io.github.lnyocly.zhiying.domain.composer.model.ComposerReference> linked =
                 ComposerReferenceSupport.autoLinkReferences(draft);
@@ -229,9 +257,25 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     @Override
     public ComposerSubmissionResponseDTO get(String submissionId) {
         if (submissionId == null || submissionId.isBlank()) throw notFound();
-        return submissions.findById(submissionId, currentUser.userId())
+        ComposerSubmission own = submissions.findById(submissionId, currentUser.userId()).orElse(null);
+        if (own != null) {
+            return payloads.submission(own);
+        }
+        // 协作 P0：队友的 submission（随画布同步）项目成员可读，轮询不再跨用户 404。
+        return submissions.findByIdForWorker(submissionId)
+                .filter(this::canReadSubmissionProject)
                 .map(payloads::submission)
                 .orElseThrow(ComposerGenerationCaseImpl::notFound);
+    }
+
+    private boolean canReadSubmissionProject(ComposerSubmission submission) {
+        try {
+            String projectId = objectMapper.readTree(submission.draftJson()).path("projectId").asText(null);
+            if (projectId == null || projectId.isBlank()) return false;
+            return projects.findRole(projectId, currentUser.userId()) != null;
+        } catch (Exception exception) {
+            return false;
+        }
     }
 
     @Override
@@ -245,8 +289,12 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     }
 
     private void requireOwnedProject(String projectId, String userId) {
-        if (projects.findOwned(projectId, userId) == null) {
+        String role = projects.findRole(projectId, userId);
+        if (role == null) {
             throw invalid("项目不存在或无权访问。");
+        }
+        if (ProjectRepository.ROLE_VIEWER.equals(role)) {
+            throw invalid("当前角色为只读，无权执行生成操作。");
         }
     }
 

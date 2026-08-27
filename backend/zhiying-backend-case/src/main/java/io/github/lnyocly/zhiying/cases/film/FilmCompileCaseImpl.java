@@ -47,6 +47,7 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
     private final AssetRepository assets;
     private final CurrentUserPort currentUser;
     private final GeneratedAssetRegistrar assetRegistrar;
+    private final io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard;
 
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "film-compile");
@@ -60,7 +61,8 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
             StorageService storage,
             AssetRepository assets,
             CurrentUserPort currentUser,
-            GeneratedAssetRegistrar assetRegistrar
+            GeneratedAssetRegistrar assetRegistrar,
+            io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard accessGuard
     ) {
         this.tasks = tasks;
         this.compiler = compiler;
@@ -68,11 +70,14 @@ public class FilmCompileCaseImpl implements IFilmCompileCase {
         this.assets = assets;
         this.currentUser = currentUser;
         this.assetRegistrar = assetRegistrar;
+        this.accessGuard = accessGuard;
     }
 
     @Override
     public FilmCompileStatusResponseDTO create(FilmCompileRequestDTO request) {
         validate(request);
+        accessGuard.requireAccess(request.projectId(),
+                io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository.ROLE_EDITOR);
         String userId = currentUser.userId();
         List<CompileEntry> entries = new ArrayList<>();
         for (FilmCompileRequestDTO.Shot shot : request.shots()) {

@@ -208,6 +208,9 @@ class ComposerAudioSubmissionTest {
         public ProjectEntity findOwned(String id, String ownerUserId) {
             return project.getId().equals(id) && project.getOwnerUserId().equals(ownerUserId) ? project : null;
         }
+        public String findRole(String projectId, String userId) {
+            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
+        }
         public int insert(ProjectEntity value) { return 1; }
         public int updateOwned(ProjectEntity value) { return 1; }
         public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }

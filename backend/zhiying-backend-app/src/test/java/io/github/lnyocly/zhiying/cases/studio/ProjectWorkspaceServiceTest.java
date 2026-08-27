@@ -38,7 +38,7 @@ class ProjectWorkspaceServiceTest {
     void setUp() {
         currentUser.userId = "usr_owner";
         projects.insert(new ProjectEntity(PROJECT_ID, currentUser.userId, "项目", null, "active", null, Instant.now(), Instant.now()));
-        service = new ProjectWorkspaceCaseImpl(workspaces, projects, currentUser, json);
+        service = new ProjectWorkspaceCaseImpl(workspaces, new ProjectAccessGuard(projects, currentUser), json);
     }
 
     @Test
@@ -148,6 +148,9 @@ class ProjectWorkspaceServiceTest {
         public ProjectEntity findOwned(String id, String ownerUserId) {
             ProjectEntity project = projects.get(id);
             return project != null && project.getDeletedAt() == null && ownerUserId.equals(project.getOwnerUserId()) ? project : null;
+        }
+        public String findRole(String projectId, String userId) {
+            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
         }
 
         @Override

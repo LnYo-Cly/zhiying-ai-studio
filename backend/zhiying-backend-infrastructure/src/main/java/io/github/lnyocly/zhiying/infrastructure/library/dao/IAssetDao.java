@@ -18,7 +18,9 @@ public interface IAssetDao {
                    storage_uri, preview_uri, deleted_at, created_at, updated_at
             from library_asset
             where project_id = #{projectId}
-              and owner_user_id = #{ownerUserId}
+              and exists (select 1 from v_project_access a
+                          where a.project_id = library_asset.project_id
+                            and a.user_id = #{ownerUserId})
               and deleted_at is null
             order by updated_at desc
             """)
@@ -33,7 +35,9 @@ public interface IAssetDao {
             from library_asset
             where id = #{assetId}
               and project_id = #{projectId}
-              and owner_user_id = #{ownerUserId}
+              and exists (select 1 from v_project_access a
+                          where a.project_id = library_asset.project_id
+                            and a.user_id = #{ownerUserId})
               and deleted_at is null
             """)
     AssetPO findOwned(

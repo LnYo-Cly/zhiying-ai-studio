@@ -16,4 +16,5 @@ public class ProjectRepositoryAdapter implements ProjectRepository {
     public int insert(ProjectEntity project) { return dao.insert(project); }
     public int updateOwned(ProjectEntity project) { return dao.updateOwned(project); }
     public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return dao.softDeleteOwned(id, ownerUserId, deletedAt, updatedAt); }
+    public String findRole(String projectId, String userId) { return dao.findRole(projectId, userId); }
 }

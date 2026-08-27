@@ -1,0 +1,128 @@
+package io.github.lnyocly.zhiying.cases.studio;
+
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.AddProjectMemberRequestDTO;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.Item;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.ProjectMemberListResponseDTO;
+import io.github.lnyocly.zhiying.api.studio.dto.ProjectMemberDTOs.UpdateProjectMemberRoleRequestDTO;
+import io.github.lnyocly.zhiying.domain.identity.adapter.repository.UserRepository;
+import io.github.lnyocly.zhiying.domain.identity.model.entity.UserEntity;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectMemberRepository;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectMemberEntity;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * 协作 P0：成员管理（owner 专属写操作；成员列表对 viewer 可见）。
+ * 邀请形态 = 按已注册账号邮箱直接添加（邮件邀请令牌后置）。
+ */
+@Service
+public class ProjectMemberCaseImpl implements IProjectMemberCase {
+
+    private final ProjectMemberRepository members;
+    private final ProjectRepository projects;
+    private final UserRepository users;
+    private final ProjectAccessGuard accessGuard;
+    private final io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser;
+
+    public ProjectMemberCaseImpl(ProjectMemberRepository members, ProjectRepository projects,
+                                 UserRepository users, ProjectAccessGuard accessGuard,
+                                 io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser) {
+        this.members = members;
+        this.projects = projects;
+        this.users = users;
+        this.accessGuard = accessGuard;
+        this.currentUser = currentUser;
+    }
+
+    public ProjectMemberListResponseDTO list(String projectId) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_VIEWER);
+        List<Item> items = members.listByProject(projectId).stream()
+                .map(this::toItem)
+                .toList();
+        return new ProjectMemberListResponseDTO(ProjectMemberListResponseDTO.SCHEMA, projectId, items);
+    }
+
+    @Transactional
+    public Item add(String projectId, AddProjectMemberRequestDTO request) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
+        String email = normalizedEmail(request.email());
+        String role = supportedRole(request.role());
+        UserEntity user = users.findByEmailNormalized(email.toLowerCase(Locale.ROOT));
+        if (user == null) {
+            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "member_user_not_found",
+                    "该邮箱尚未注册，请对方先注册账号", false);
+        }
+        if (isOwner(projectId, user.getId())) {
+            throw problem(HttpStatus.CONFLICT, "member_already_owner", "项目所有者无需添加为成员", false);
+        }
+        ProjectMemberEntity existing = members.find(projectId, user.getId());
+        if (existing != null) {
+            // 幂等：重复邀请等价于改角色
+            members.updateRole(projectId, user.getId(), role);
+            existing.setRole(role);
+            return toItem(existing);
+        }
+        ProjectMemberEntity member = new ProjectMemberEntity(projectId, user.getId(), role, null);
+        members.insert(member, currentUser.userId());
+        return toItem(members.find(projectId, user.getId()));
+    }
+
+    @Transactional
+    public Item updateRole(String projectId, String userId, UpdateProjectMemberRoleRequestDTO request) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
+        String role = supportedRole(request.role());
+        if (isOwner(projectId, userId)) {
+            throw problem(HttpStatus.CONFLICT, "member_already_owner", "项目所有者角色不可修改", false);
+        }
+        if (members.updateRole(projectId, userId, role) != 1) {
+            throw problem(HttpStatus.NOT_FOUND, "member_not_found", "成员不存在", false);
+        }
+        return toItem(members.find(projectId, userId));
+    }
+
+    @Transactional
+    public void remove(String projectId, String userId) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
+        if (isOwner(projectId, userId)) {
+            throw problem(HttpStatus.CONFLICT, "member_already_owner", "项目所有者不可移除", false);
+        }
+        if (members.delete(projectId, userId) != 1) {
+            throw problem(HttpStatus.NOT_FOUND, "member_not_found", "成员不存在", false);
+        }
+    }
+
+    private boolean isOwner(String projectId, String userId) {
+        return ProjectRepository.ROLE_OWNER.equals(projects.findRole(projectId, userId));
+    }
+
+    private Item toItem(ProjectMemberEntity member) {
+        return new Item(member.getUserId(), member.getUserEmail(), member.getUserDisplayName(),
+                member.getRole(), member.getCreatedAt());
+    }
+
+    private String normalizedEmail(String email) {
+        String value = email == null ? "" : email.trim();
+        if (value.isBlank() || !value.contains("@")) {
+            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "成员邮箱格式不正确", false);
+        }
+        return value;
+    }
+
+    private String supportedRole(String role) {
+        String value = role == null ? "" : role.trim().toLowerCase(Locale.ROOT);
+        if (ProjectRepository.ROLE_EDITOR.equals(value) || ProjectRepository.ROLE_VIEWER.equals(value)) {
+            return value;
+        }
+        throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "成员角色仅支持 editor 或 viewer", false);
+    }
+
+    private ApiProblem problem(HttpStatus status, String code, String message, boolean retryable) {
+        return new ApiProblem(status, code, message, retryable);
+    }
+}

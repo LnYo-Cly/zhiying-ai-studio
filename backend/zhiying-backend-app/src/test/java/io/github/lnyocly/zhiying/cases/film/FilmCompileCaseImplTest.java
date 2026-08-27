@@ -14,6 +14,9 @@ import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetReposito
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
+import io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
+import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
@@ -35,6 +38,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FilmCompileCaseImplTest {
 
+    /** 终态先于 finally 清理到达：轮询等待临时目录消失的上限与间隔。 */
+    private static final int CLEANUP_POLL_ROUNDS = 50;
+    private static final long CLEANUP_POLL_INTERVAL_MS = 20L;
+
+    /** 协作 P0：合成入口走 guard 校验，测试里恒为 owner。 */
+    private static final class AlwaysOwnerProjects implements ProjectRepository {
+        public List<ProjectEntity> listByOwner(String ownerUserId) { return List.of(); }
+        public ProjectEntity findOwned(String id, String ownerUserId) { return null; }
+        public int insert(ProjectEntity project) { return 1; }
+        public int updateOwned(ProjectEntity project) { return 1; }
+        public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
+        public String findRole(String projectId, String userId) { return ROLE_OWNER; }
+    }
+
     private final InMemoryTasks tasks = new InMemoryTasks();
     private final FakeStorage storage = new FakeStorage();
     private final FakeAssets assets = new FakeAssets();
@@ -42,7 +59,8 @@ class FilmCompileCaseImplTest {
     private final FakeCompilePort compiler = new FakeCompilePort();
     private final FilmCompileCaseImpl filmCompile = new FilmCompileCaseImpl(
             tasks, compiler, storage, assets, (CurrentUserPort) () -> "u1",
-            new GeneratedAssetRegistrar(assets, files));
+            new GeneratedAssetRegistrar(assets, files),
+            new ProjectAccessGuard(new AlwaysOwnerProjects(), () -> "u1"));
 
     @Test
     void submitAdvancesQueuedRunningSucceededAndStoresResult() throws Exception {
@@ -74,7 +92,10 @@ class FilmCompileCaseImplTest {
         assertEquals("16:9", compiler.lastOptions.aspectRatio());
         assertNull(compiler.lastOptions.bgm());
         assertNull(compiler.lastClips.get(0).audio());
-        // 临时目录已清理
+        // 临时目录已清理（终态先于 finally 清理到达，短暂轮询）
+        for (int round = 0; round < CLEANUP_POLL_ROUNDS && Files.exists(compiler.lastWorkDir); round++) {
+            Thread.sleep(CLEANUP_POLL_INTERVAL_MS);
+        }
         assertFalse(Files.exists(compiler.lastWorkDir));
     }
 
