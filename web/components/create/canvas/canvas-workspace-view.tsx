@@ -22,6 +22,7 @@ import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
 import { useCollabPresenceSend } from "../hooks/use-collab-presence-send";
 import { useCollabFollow } from "../hooks/use-collab-follow";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
+import { WorkspaceHistoryDialog } from "./workspace-history-dialog";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
@@ -55,8 +56,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
   // 双击节点卡（非 text）= 打开详情抽屉（用户直觉主入口；Agent 引用走侧栏「发送给 Agent」）。
   const handleStageFocusAgent = useCallback((nodeId: string) => {
-    setSelectedNodeId(nodeId as Parameters<typeof setSelectedNodeId>[0]);
-    setDetailNodeId(nodeId as Parameters<typeof setDetailNodeId>[0]);
+    setSelectedNodeId(nodeId as Parameters<typeof setSelectedNodeId>[0]);    setDetailNodeId(nodeId as Parameters<typeof setDetailNodeId>[0]);
   }, [setDetailNodeId, setSelectedNodeId]);
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
   const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
@@ -71,7 +71,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
 
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
   useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
-  const [followActorId, setFollowActorId] = useState(null as string | null);
+  const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);
   const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => { canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom); }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
   useCollabFollow({ presences: remotePresences, followActorId, setFollowActorId, writeCamera: writeFollowCamera });
   return (
@@ -103,17 +103,14 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           onCloseMobileLeft={() => setMobileLeftOpen(false)} onCloseMobileAgent={() => setMobileAgentOpen(false)}
           persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
           presenceAvatars={<CollabPresenceAvatars presences={remotePresences} followActorId={followActorId} onFollow={setFollowActorId} />}
-          onExportWorkflow={exportWorkflow}
-          onClearCanvas={clearCanvas}
+          onExportWorkflow={exportWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)}
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
             agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions,
             attachableNode: selectedNodeId && agentTargetTitle ? { id: selectedNodeId, label: agentTargetTitle } : null,
-            selectedSessionId: studioSessionId,
-            sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
-            onClose: () => setAgentOpen(false),
-            onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
+            selectedSessionId: studioSessionId,            sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
+            onClose: () => setAgentOpen(false),            onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
             setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
             handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
           }} />}
@@ -284,6 +281,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
         />
       </section>
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
+      <WorkspaceHistoryDialog projectId={workflow.projectId} open={historyOpen} onOpenChange={setHistoryOpen} />
 
       {persistenceState === "conflict" ? (
         <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-amber-300/35 bg-[#25211a]/95 px-3 py-2 text-xs text-amber-100 shadow-pop backdrop-blur-xl" role="alert">

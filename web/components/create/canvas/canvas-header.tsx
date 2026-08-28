@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { History as HistoryIcon } from "lucide-react";
 import {
   Bot,
   ChevronDown,
@@ -36,6 +37,7 @@ export function CanvasHeader({
   onToggleAgent,
   onExportWorkflow,
   onClearCanvas,
+  onOpenHistory,
 }: {
   view: WorkspaceView;
   onViewChange: (view: WorkspaceView) => void;
@@ -50,6 +52,8 @@ export function CanvasHeader({
   onToggleAgent: () => void;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
+  /** P2 版本历史入口。 */
+  onOpenHistory: () => void;
 }) {
   const user = useOptionalAuthUser();
   const [balance, setBalance] = useState<number | null>(null);
@@ -92,6 +96,7 @@ export function CanvasHeader({
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-44">
+              <DropdownMenuItem onClick={onOpenHistory}><HistoryIcon className="size-4" />版本历史</DropdownMenuItem>
               <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
             </DropdownMenuContent>

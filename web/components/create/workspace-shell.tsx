@@ -39,6 +39,7 @@ export function WorkspaceShell({
   presenceAvatars,
   onExportWorkflow,
   onClearCanvas,
+  onOpenHistory,
 }: {
   view: WorkspaceView;
   onViewChange: (view: WorkspaceView) => void;
@@ -63,6 +64,7 @@ export function WorkspaceShell({
   presenceAvatars?: ReactNode;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
+  onOpenHistory: () => void;
 }) {
   const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
   const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
@@ -127,6 +129,7 @@ export function WorkspaceShell({
           onToggleAgent={onToggleAgent}
           onExportWorkflow={onExportWorkflow}
           onClearCanvas={onClearCanvas}
+          onOpenHistory={onOpenHistory}
         />
       </div>
 
