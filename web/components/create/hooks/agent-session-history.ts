@@ -124,20 +124,46 @@ export function worldbookSnapshotEntries(worldbook: Pick<WorldbookDocument, "ent
 }
 
 export function workspaceSnapshotPayload(
-  workflow: { title: string; prompt?: string; nodes: Array<{ id: string; kind: string; title: string; status: string }>; edges: unknown[] },
+  workflow: { title: string; prompt?: string; nodes: Array<{ id: string; kind: string; title: string; status: string; content?: unknown }>; edges: unknown[] },
   selectedNodeId: string | null,
   worldbook?: Pick<WorldbookDocument, "entries">,
 ) {
+  const selected = selectedNodeId ? workflow.nodes.find((node) => node.id === selectedNodeId) : undefined;
   return {
     title: workflow.title,
     prompt: workflow.prompt,
     nodeCount: workflow.nodes.length,
     edgeCount: workflow.edges.length,
     selectedNodeId,
+    // Agent 感知选中节点（Octo 方向）：详情注入让「改改这个」有真上下文
+    selectedNode: selected ? { id: selected.id, kind: selected.kind, title: selected.title, status: selected.status, detail: nodeDetailSummary(selected) } : null,
     nodes: workflow.nodes.slice(0, 30).map((node) => ({ id: node.id, kind: node.kind, title: node.title, status: node.status })),
     worldbookEntryCount: worldbook?.entries.length ?? 0,
     worldbookEntries: worldbookSnapshotEntries(worldbook),
   };
+}
+
+/** 选中节点内容摘要（限长）——按 kind 提取用户最可能指涉的字段。 */
+function nodeDetailSummary(node: { kind: string; title: string; content?: unknown }): string {
+  const content = node.content as Record<string, unknown> | undefined;
+  if (!content || typeof content !== "object") return "";
+  const clip = (value: unknown, max = 400): string => {
+    const text = typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
+    return text.length > max ? text.slice(0, max) + "…" : text;
+  };
+  if (content.kind === "image" || content.kind === "video") return clip(content.prompt);
+  if (content.kind === "text") return clip(typeof content.body === "string" ? content.body : "");
+  if (content.kind === "audio") return clip(content.text);
+  if (content.kind === "character") {
+    const profile = content.profile as Record<string, unknown> | undefined;
+    return profile ? clip([profile.name, profile.appearance, profile.personality].filter(Boolean).join("；")) : "";
+  }
+  if (content.kind === "script" && Array.isArray(content.scenes)) {
+    const shots = (content.scenes as Array<Record<string, unknown>>).flatMap((scene) =>
+      Array.isArray(scene.shots) ? (scene.shots as Array<Record<string, unknown>>).slice(0, 3) : []);
+    return clip(shots.map((shot) => `#${shot.number ?? "?"} ${shot.visual ?? ""}`).join(" / "));
+  }
+  return "";
 }
 
 export function askUserDisplayText(
