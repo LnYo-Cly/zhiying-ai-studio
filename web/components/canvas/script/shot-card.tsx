@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { AudioLines, ChevronLeft, ChevronRight, ImagePlus, Maximize2, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X } from "lucide-react";
+import { AudioLines, ChevronLeft, ChevronRight, ImagePlus, Maximize2, MoreHorizontal, RefreshCw, TriangleAlert, Wand2, X, Grid2x2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -41,6 +41,7 @@ export function ShotCard({
   onQueueRetry,
   onPatch,
   onGenerateFirstFrame,
+  onGenerateBlocking,
   onGenerateVideo,
   onGenerateVoice,
   onLocalEdit,
@@ -71,6 +72,8 @@ export function ShotCard({
   onQueueRetry?: () => void;
   onPatch: (patch: Partial<StoryboardShot>) => void;
   onGenerateFirstFrame: () => void;
+  /** 天工式站位图（P-backlog）：构图稿先行——产物为普通 image 候选，选为首帧即成强约束。 */
+  onGenerateBlocking?: () => void;
   /** 视频生成（模式 + 参考视频节点）。 */
   onGenerateVideo: (mode: ShotVideoMode, referenceVideoNodeId?: string) => void;
   /** 台词配音（G2）：dialogue 非空才可用；有 audioNodeId 可重新生成。 */
@@ -218,6 +221,11 @@ export function ShotCard({
         <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onGenerateFirstFrame} title={hasFrame ? "重新生成画面" : "生成画面"} data-shot-generate-image={hasFrame ? "regen" : "new"}>
           {hasFrame ? <RefreshCw className="size-3" /> : <ImagePlus className="size-3" />}{hasFrame ? "重新生成" : "生成画面"}
         </Button>
+        {onGenerateBlocking ? (
+          <Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={busy} onClick={onGenerateBlocking} title="先生成站位/构图稿（治角色漂移），满意后选为首帧再转视频" data-shot-blocking>
+            <Grid2x2 className="size-3" />站位图
+          </Button>
+        ) : null}
         <ShotVideoMenu
           busy={busy}
           hasFrame={hasFrame}

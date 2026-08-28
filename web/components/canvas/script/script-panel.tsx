@@ -84,6 +84,9 @@ type PanelProps = {
   hasDerivedImage?: (nodeId: string) => boolean;
 };
 
+/** 天工式站位图前缀：先出构图稿（角色站位/空间关系），定稿选为首帧再转视频——治角色漂移。 */
+const BLOCKING_PROMPT_PREFIX = "电影分镜构图稿（blocking draft）：清晰展示角色站位、朝向与空间关系，低细节占位风格，不追求最终画质。";
+
 export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes, videoNodes, hasDerivedImage }: PanelProps) {
   const content = useMemo(() => readScriptContent(node), [node]);
   const [tab, setTab] = useState<"screenplay" | "shots" | "film">("screenplay");
@@ -324,6 +327,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
             ...s, shots: [...s.shots, { id: newShotId(), number: 0, shotSize: "MS", cameraAngle: "eye", cameraMove: "static", visual: "", dialogue: "", sfx: "", durationSeconds: 5, characterRefs: [] }],
           } : s)) })}
           onGenerateFirstFrame={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; void generateFirstFrame(shot, scene, spawnInputOf(scene, shot, "image")); })(); }}
+          onGenerateBlocking={(scene, shot) => { void (async () => { if (!(await preflight(shot, scene, "image"))) return; pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "image"; const input = spawnInputOf(scene, shot, "image"); void generateFirstFrame(shot, scene, { ...input, promptOverride: BLOCKING_PROMPT_PREFIX + (shot.promptOverride ?? input.prompt) }); })(); }}
           onGenerateVideo={submitVideoMode}
           onGenerateVoice={(scene, shot) => { pendingShotRef.current = shot.id; pendingSceneRef.current = scene.id; spawnKindRef.current = "audio"; void generateVoice(shot); }}
           previewPrompt={(scene, shot) => spawnInputOf(scene, shot, "image").prompt}

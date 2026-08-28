@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef } from "react";
-import { AudioLines, ImagePlus, Trash2 } from "lucide-react";
+import { AudioLines, ImagePlus, Trash2, Grid2x2 } from "lucide-react";
 import { CAMERA_MOVE_LABELS, SHOT_SIZE_LABELS } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
@@ -13,7 +13,7 @@ import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
 
 type ShotMediaLookup = (shotId: string) => { nodeId: string; url?: string; kind: string; status: string }[];
 
-export function ShotsCompactList({ scenes, pending, shotMedia, queueStatus, currentAssetIds, onJump, onGenerateFirstFrame, onGenerateVoice, onDeleteShot }: {
+export function ShotsCompactList({ scenes, pending, shotMedia, queueStatus, currentAssetIds, onJump, onGenerateFirstFrame, onGenerateBlocking, onGenerateVoice, onDeleteShot }: {
   scenes: SceneSection[];
   pending: Record<string, "image" | "video">;
   shotMedia: ShotMediaLookup;
@@ -22,6 +22,7 @@ export function ShotsCompactList({ scenes, pending, shotMedia, queueStatus, curr
   currentAssetIds?: (scene: SceneSection, shot: StoryboardShot) => string[] | undefined;
   onJump: (shotId: string) => void;
   onGenerateFirstFrame: (scene: SceneSection, shot: StoryboardShot) => void;
+  onGenerateBlocking?: (scene: SceneSection, shot: StoryboardShot) => void;
   onGenerateVoice?: (scene: SceneSection, shot: StoryboardShot) => void;
   onDeleteShot: (sceneId: string, shotId: string) => void;
 }) {
@@ -57,6 +58,7 @@ export function ShotsCompactList({ scenes, pending, shotMedia, queueStatus, curr
                 currentAssetIds={currentAssetIds?.(scene, shot)}
                 onJump={onJump}
                 onGenerateFirstFrame={onGenerateFirstFrame}
+                onGenerateBlocking={onGenerateBlocking ? () => onGenerateBlocking(scene, shot) : undefined}
                 onGenerateVoice={onGenerateVoice}
                 onDeleteShot={onDeleteShot}
               />
@@ -68,7 +70,7 @@ export function ShotsCompactList({ scenes, pending, shotMedia, queueStatus, curr
   );
 }
 
-function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds, onJump, onGenerateFirstFrame, onGenerateVoice, onDeleteShot }: {
+function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds, onJump, onGenerateFirstFrame, onGenerateBlocking, onGenerateVoice, onDeleteShot }: {
   scene: SceneSection;
   shot: StoryboardShot;
   pending?: "image" | "video";
@@ -77,6 +79,7 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
   currentAssetIds?: string[];
   onJump: (shotId: string) => void;
   onGenerateFirstFrame: (scene: SceneSection, shot: StoryboardShot) => void;
+  onGenerateBlocking?: (scene: SceneSection, shot: StoryboardShot) => void;
   onGenerateVoice?: (scene: SceneSection, shot: StoryboardShot) => void;
   onDeleteShot: (sceneId: string, shotId: string) => void;
 }) {
@@ -128,6 +131,11 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
         <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink disabled:opacity-40" disabled={busy} onClick={(e) => { stop(e); onGenerateFirstFrame(scene, shot); }} title={shot.firstFrameNodeId ? "重新生成画面" : "生成画面"} aria-label="生成画面">
           <ImagePlus className="size-3" />
         </button>
+        {onGenerateBlocking ? (
+          <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink disabled:opacity-40" disabled={busy} onClick={(e) => { stop(e); onGenerateBlocking(scene, shot); }} title="生成站位/构图稿" aria-label="生成站位图">
+            <Grid2x2 className="size-3" />
+          </button>
+        ) : null}
         {onGenerateVoice ? (
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink disabled:opacity-40" disabled={busy || !shot.dialogue.trim()} onClick={(e) => { stop(e); onGenerateVoice(scene, shot); }} title={shot.dialogue.trim() ? (shot.audioNodeId ? "已配音，重新生成" : "生成配音") : "先填写台词"} aria-label="生成配音">
             <AudioLines className={`size-3 ${shot.audioNodeId ? "text-emerald-300" : ""}`} />

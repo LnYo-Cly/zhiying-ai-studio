@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Clapperboard, Film, ImagePlus, LayoutGrid, List, Trash2, TriangleAlert, X } from "lucide-react";
+import { Clapperboard, Film, ImagePlus, LayoutGrid, List, RefreshCw, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
@@ -21,7 +21,7 @@ type BatchItem = { scene: SceneSection; shot: StoryboardShot; kind: "image" | "v
 
 export function ShotsTab({
   content, scriptNodeId, projectId, shotQueue, characterOptions, compositionImages, directorCaptures, pending, shotMedia, onPatchShot, onAddShot,
-  onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onSelectCandidate, onLocalEdit, onMakeVariant, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots,
+  onGenerateFirstFrame, onGenerateVideo, onGenerateVoice, onSelectCandidate, onLocalEdit, onMakeVariant, previewPrompt, currentAssetIds, onDeleteShot, onClearSceneShots, onGenerateBlocking,
   composeStyleContext, onApplyPrompts, onModalLockChange,
 }: {
   content: ScriptNodeContentV2;
@@ -36,6 +36,8 @@ export function ShotsTab({
   onPatchShot: (sceneId: string, shotId: string, patch: Partial<StoryboardShot>) => void;
   onAddShot: (sceneId: string) => void;
   onGenerateFirstFrame: (scene: SceneSection, shot: StoryboardShot) => void;
+  /** 站位图（构图稿）生成——天工 blocking 前置。 */
+  onGenerateBlocking?: (scene: SceneSection, shot: StoryboardShot) => void;
   /** T2 视频生成：模式 + 参考视频节点（panel 解析资产后提交）。 */
   onGenerateVideo: (scene: SceneSection, shot: StoryboardShot, mode: ShotVideoMode, referenceVideoNodeId?: string) => void;
   /** G2 台词配音透传（panel 组装 spawn 输入）。 */
@@ -148,6 +150,14 @@ export function ShotsTab({
   const frameAlive = (shot: StoryboardShot) => shot.firstFrameNodeId != null && shotMedia(shot.id).some((m) => m.nodeId === shot.firstFrameNodeId);
   const wholeFilmItems: BatchItem[] = activeScenes.flatMap((scene) => scene.shots.map((shot) =>
     ({ scene, shot, kind: frameAlive(shot) ? ("video" as const) : ("image" as const) })));
+  /** 资产实体化改动传播：引用资产已变（lastGenAssetIds ≠ 当前解析）→ 一键重生成（LTX Elements 语义）。 */
+  const staleRefShots = currentAssetIds
+    ? activeScenes.flatMap((scene) => scene.shots.filter((shot) => {
+        if (!shot.firstFrameNodeId || !shot.lastGenAssetIds?.length) return false;
+        const current = currentAssetIds(scene, shot);
+        return current != null && current.length > 0 && [...shot.lastGenAssetIds].sort().join() !== [...current].sort().join();
+      }).map((shot) => ({ scene, shot, kind: "image" as const })))
+    : [];
 
   return (
     <div ref={cardsRootRef} onKeyDown={onCardsKeyDown} className="min-h-0 flex-1 overflow-y-auto p-3" data-shots-tab data-shots-view={view}>
@@ -156,6 +166,9 @@ export function ShotsTab({
         <div className="mb-3 flex items-center gap-2 rounded-lg border border-line-soft bg-surface-node/50 px-2.5 py-1.5" data-shot-queue-bar>
           <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting || wholeFilmItems.length === 0} onClick={() => void quoteBatch(wholeFilmItems)}>
             <Film className="size-3" />一键全片
+          </Button>
+          <Button type="button" variant="outline" size="sm" className="h-6 gap-1 border-line px-2 text-[11px] text-ink-muted hover:bg-surface-hover hover:text-ink" disabled={!shotQueue || quoting || staleRefShots.length === 0} data-stale-regen onClick={() => void quoteBatch(staleRefShots)}>
+            <RefreshCw className="size-3" />重生成过期{staleRefShots.length > 0 ? ` (${staleRefShots.length})` : ""}
           </Button>
           <ShotsComposeButton projectId={projectId} scenes={activeScenes} styleContext={composeStyleContext} onApply={onApplyPrompts} />
           {shotQueue && shotQueue.snapshot.pending.length + shotQueue.snapshot.running.length > 0 ? (
@@ -194,6 +207,7 @@ export function ShotsTab({
           currentAssetIds={currentAssetIds}
           onJump={jumpToCard}
           onGenerateFirstFrame={onGenerateFirstFrame}
+          onGenerateBlocking={onGenerateBlocking}
           onGenerateVoice={onGenerateVoice}
           onDeleteShot={onDeleteShot}
         />
@@ -254,6 +268,7 @@ export function ShotsTab({
                       onQueueRetry={shotQueue ? () => shotQueue.retry(shot.id) : undefined}
                       onPatch={(patch) => onPatchShot(scene.id, shot.id, patch)}
                       onGenerateFirstFrame={() => onGenerateFirstFrame(scene, shot)}
+                      onGenerateBlocking={onGenerateBlocking ? () => onGenerateBlocking(scene, shot) : undefined}
                       onGenerateVideo={(mode, referenceVideoNodeId) => {
                         // Runway Gen-4：首帧类（I2V）提交后引导提示词侧重运动；已自定义提示词则不打扰
                         if (isImageDrivenVideoMode(mode) && !shot.promptOverride?.trim()) toast.add({ title: FIRST_FRAME_MOTION_HINT });
