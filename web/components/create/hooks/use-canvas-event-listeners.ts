@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener } from "./canvas-node-media-actions";
+import { attachVideoFrameExtractListener } from "./canvas-video-frame-extract";
 import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
@@ -25,6 +26,7 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
     workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
   useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachVideoFrameExtractListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, projectId: workflow.projectId }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => {
     const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
