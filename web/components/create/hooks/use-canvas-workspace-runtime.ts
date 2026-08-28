@@ -19,7 +19,7 @@ type LocalWorkspaceLoadedHandler = (workflow: CanvasWorkspaceSetup["workflow"], 
 
 export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { setup: CanvasWorkspaceSetup; onLocalWorkspaceLoaded: LocalWorkspaceLoadedHandler }) {
   const { workflow, worldbook, seedWorkflow, seedWorldbook, launch, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, setCanvasPanPosition, cancelCanvasAnimation, fitCanvas, setCanvasZoom } = setup;
-  const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation });
+  const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation, collabActive: setup.collabActive });
   const projectId = workflow.projectId;
   const [assetLibrary, setAssetLibrary] = useState<AssetLibrary>(() => emptyAssetLibrary(projectId));
   useEffect(() => {
@@ -32,7 +32,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   }, [projectId]);
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
-  const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
+  const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, dispatchCollabOp: setup.dispatch, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
   // Agent「创建分镜脚本」落画布（zhiying:agent-to-script）：建 script 节点预填剧本 + 打开详情抽屉。
   useEffect(() => attachAgentToScriptListener({ workflow, setWorkflow, setSelectedNodeId, setDetailNodeId: setup.setDetailNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setup.setDetailNodeId, setBanner]);
   // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。worldbook 供队列风格注入与 panel 同源。

@@ -10,6 +10,7 @@ import { useCanvasInteractions } from "./use-canvas-interactions";
 import { useCanvasNavigation } from "./use-canvas-navigation";
 import { useCanvasViewport } from "./use-canvas-viewport";
 import { useCanvasWorkspaceState } from "./use-canvas-workspace-state";
+import { useCollabSync } from "./use-collab-sync";
 import { getNodeTitle } from "../canvas/director-desk-utils";
 
 export function useCanvasWorkspaceSetup(launch: CanvasLaunchParams) {
@@ -41,7 +42,9 @@ export function useCanvasWorkspaceSetup(launch: CanvasLaunchParams) {
   const connections = useCanvasConnections({ workflow: state.workflow, setWorkflow: state.setWorkflow, setSelectedNodeId: state.setSelectedNodeId, setSelectedEdgeId: state.setSelectedEdgeId, setMenuOpen: state.setMenuOpen, setComposerNodeId: state.setComposerNodeId, pushCanvasSnapshot: history.pushCanvasSnapshot, setBanner: state.setBanner, getNodeTitle, toCanvasPoint: navigation.toCanvasPoint, scrollNodesIntoView: navigation.scrollNodesIntoView, readOnly: launch.readOnly });
   const interactions = useCanvasInteractions({ workflow: state.workflow, setSelectedNodeId: state.setSelectedNodeId, setSelectedEdgeId: state.setSelectedEdgeId, setMenuOpen: state.setMenuOpen, setConnectionDraft: connections.setConnectionDraft, setDragDraft: state.setDragDraft, setResizeDraft: state.setResizeDraft, setPanDraft: state.setPanDraft, canvasViewportRef: viewport.canvasViewportRef, canvasPanRef: viewport.canvasPanRef, moveToolActive: state.moveToolActive, selectedNodeIds: state.selectedNodeIds, setSelectedNodeIds: state.setSelectedNodeIds, setMultiDragDraft: state.setMultiDragDraft, setMarqueeDraft: state.setMarqueeDraft, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef: viewport.spacePressedRef, panMovedRef: viewport.panMovedRef, cancelCanvasAnimation: viewport.cancelCanvasAnimation });
   const { startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee } = interactions;
-  return { launch, launchBanner, launchAgentNote, seedWorkflow, seedWorldbook, suppressCanvasClickRef, suppressNodeClickRef, ...state, ...history, ...viewport, ...navigation, ...connections, startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
+  // 协作 P1-3：dispatch = 本地乐观 apply + WS 发送；连不上回落 PUT（collabActive=false）
+  const collab = useCollabSync({ projectId: state.workflow.projectId, workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook });
+  return { launch, launchBanner, launchAgentNote, seedWorkflow, seedWorldbook, suppressCanvasClickRef, suppressNodeClickRef, ...state, ...history, ...viewport, ...navigation, ...connections, ...collab, startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
 }
 
 export type CanvasWorkspaceSetup = ReturnType<typeof useCanvasWorkspaceSetup>;

@@ -39,6 +39,7 @@ public final class CollabOpApplier {
             case "edge-delete" -> applyById(document, op, "edgeId", "workflow", "edges");
             case "group-upsert" -> applyById(document, op, "group", "workflow", "groups");
             case "worldbook-upsert" -> applyById(document, op, "entry", "worldbook", "entries");
+            case "doc-patch" -> applyDocPatch(document, op, opIndex);
             case "worldbook-delete" -> applyWorldbookDelete(document, op);
             default -> throw new CollabOpRejectedException(opIndex,
                     "不支持的协作操作类型: " + type + "（replace-workspace 必须先在服务端拆分为增量 ops）");
@@ -109,6 +110,19 @@ public final class CollabOpApplier {
             return; // 引用悬空：忽略（节点 op 可能还在同一批的后面）
         }
         upsertById((ArrayNode) workflow(document).withArray("edges"), edge.deepCopy());
+    }
+
+    /** 文档级字段（workflow.title 等根 meta）：白名单限定，防止 pointer 逃逸改 nodes/edges 本体。 */
+    private static void applyDocPatch(ObjectNode document, JsonNode op, int opIndex) {
+        String field = op.path("field").asText("");
+        if (!"title".equals(field) && !"prompt".equals(field)) {
+            throw new CollabOpRejectedException(opIndex, "doc-patch 仅支持 title/prompt: " + field);
+        }
+        JsonNode value = op.path("value");
+        if (!value.isTextual()) {
+            throw new CollabOpRejectedException(opIndex, "doc-patch 值必须是文本");
+        }
+        workflow(document).set(field, value);
     }
 
     private static void applyWorldbookDelete(ObjectNode document, JsonNode op) {

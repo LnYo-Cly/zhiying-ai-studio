@@ -21,6 +21,8 @@ type Args = {
   setBanner: (value: string) => void;
   onLocalWorkspaceLoaded: (workflow: WorkflowDocument, worldbook: WorldbookDocument, snapshots: WorkspaceSnapshot[]) => void;
   cancelCanvasAnimation: (commitState?: boolean) => void;
+  /** 协作 P1：WS 房间是权威写者时停用 PUT 通道（断线回落由 false 恢复）。 */
+  collabActive?: boolean;
 };
 
 /** 「他人正在编辑」探测间隔：P0 无实时通道，轻量轮询版本号。 */
@@ -28,10 +30,11 @@ const REMOTE_EDIT_POLL_INTERVAL_MS = 15_000;
 
 export function useWorkspacePersistence({
   launch, seedWorkflow, seedWorldbook, workflow, worldbook,
-  setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation,
+  setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation, collabActive,
 }: Args) {
   // 协作 P0：viewer（或 URL readonly）不回写远端——只读会话不该产生 PUT。
-  const remoteWriteBlocked = launch.readOnly === true;
+  // 协作 P1：WS 活跃时房间是权威写者，PUT 停用（revision 语义由 flush 接管）。
+  const remoteWriteBlocked = launch.readOnly === true || collabActive === true;
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
   const [remoteWorkspaceRevision, setRemoteWorkspaceRevision] = useState<number | null>(null);
   const [workspaceConflict, setWorkspaceConflict] = useState(false);

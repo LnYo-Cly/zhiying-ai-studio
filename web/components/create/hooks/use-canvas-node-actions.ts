@@ -27,6 +27,8 @@ import { useCanvasEventListeners } from "./use-canvas-event-listeners";
 type Args = {
   workflow: WorkflowDocument;
   setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  /** 协作 P1：本地乐观 apply + WS 广播。 */
+  dispatchCollabOp?: (ops: readonly import("@/lib/zhiying/collab/collab-ops").CollabOp[]) => void;
   setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setSelectedEdgeId: (value: null) => void;
   setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
@@ -42,6 +44,7 @@ type Args = {
 export function useCanvasNodeActions({
   workflow,
   setWorkflow,
+  dispatchCollabOp,
   setSelectedNodeId,
   setSelectedEdgeId,
   setComposerNodeId,
@@ -266,9 +269,13 @@ export function useCanvasNodeActions({
   const handleTitleRename = useCallback((nodeId: WorkflowNodeId, title: string) => {
     const trimmed = title.trim();
     if (!trimmed) return;
-    setWorkflow((current) => ({ ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, title: trimmed } : node) }));
+    if (dispatchCollabOp && workflow.nodes.some((node) => node.id === nodeId && node.title !== trimmed)) {
+      dispatchCollabOp([{ op: "prop-patch", nodeId, pointer: "/title", value: trimmed }]);
+    } else {
+      setWorkflow((current) => ({ ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, title: trimmed } : node) }));
+    }
     setBanner(`已将节点重命名为 ${trimmed}。`);
-  }, [setBanner, setWorkflow]);
+  }, [dispatchCollabOp, workflow.nodes, setBanner, setWorkflow]);
   const downloadTextNode = useCallback((node: WorkflowNode) => {
     if (node.kind !== "text") return;
     const markdown = serializeRichTextMarkdown(getRichTextDocument(node.content?.kind === "text" ? node.content : undefined));
