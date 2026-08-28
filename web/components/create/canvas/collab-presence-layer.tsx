@@ -41,3 +41,30 @@ export function CollabPresenceLayer({ presences, canvasZoom, canvasPan }: {
     </div>
   );
 }
+
+/** 顶栏 presence 头像列（P2）：点头像 = follow 跟随其视口（再点取消）。 */
+export function CollabPresenceAvatars({ presences, followActorId, onFollow }: {
+  presences: Map<string, RemotePresence>;
+  followActorId: string | null;
+  onFollow: (actorId: string | null) => void;
+}) {
+  const visible = useMemo(() => collapseTabs(presences), [presences]);
+  if (!visible.length) return null;
+  return (
+    <div className="hidden items-center gap-0.5 md:flex" data-collab-avatars>
+      {visible.map((presence) => (
+        <button
+          key={presence.tabId}
+          type="button"
+          onClick={() => onFollow(followActorId === presence.actorId ? null : presence.actorId)}
+          title={followActorId === presence.actorId ? `取消跟随 ${presence.name}` : `跟随 ${presence.name} 的视口`}
+          aria-label={followActorId === presence.actorId ? `取消跟随 ${presence.name}` : `跟随 ${presence.name}`}
+          className={`grid size-7 place-items-center rounded-full border text-[10px] font-black text-[#0f1011] transition-transform hover:scale-110 ${followActorId === presence.actorId ? "border-ink-bright ring-2 ring-white/40" : "border-transparent"}`}
+          style={{ backgroundColor: presence.color }}
+        >
+          {presence.name.slice(0, 1).toUpperCase()}
+        </button>
+      ))}
+    </div>
+  );
+}

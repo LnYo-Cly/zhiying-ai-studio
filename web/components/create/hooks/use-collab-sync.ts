@@ -34,7 +34,7 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
   const myTabIdRef = useRef(`t_${Math.random().toString(36).slice(2, 10)}`);
 
   /** presence 发送（100ms trailing 节流；awareness 心跳语义——15s 重播由调用方的周期发送覆盖）。 */
-  const sendPresence = useCallback((state: { cursor: { x: number; y: number } | null; selectedNodeIds: string[] }) => {
+  const sendPresence = useCallback((state: { cursor: { x: number; y: number } | null; selectedNodeIds: string[]; camera?: { x: number; y: number; zoom: number } | null }) => {
     const client = clientRef.current;
     if (!client) return;
     const now = Date.now();
@@ -118,7 +118,7 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
           return;
         }
         if (message.type === "presence" && message.actorId !== user.userId) {
-          const state = message.state as { tabId?: string; name?: string; cursor?: { x: number; y: number } | null; selectedNodeIds?: string[] };
+          const state = message.state as { tabId?: string; name?: string; cursor?: { x: number; y: number } | null; camera?: { x: number; y: number; zoom: number } | null; selectedNodeIds?: string[] };
           const tabId = state?.tabId;
           if (!tabId) return;
           setRemotePresences((current) => {
@@ -129,6 +129,7 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
               name: state.name ?? "协作者",
               color: presenceColor(message.actorId),
               cursor: state.cursor ?? null,
+              camera: state.camera ?? null,
               selectedNodeIds: state.selectedNodeIds ?? [],
               lastSeen: Date.now(),
             });

@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { CanvasAgentPanel } from "./canvas-agent-panel";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
@@ -13,20 +13,21 @@ const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) =
 import { WorkflowSidebar } from "./workflow-sidebar";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
-import { CollabPresenceLayer } from "./collab-presence-layer";
+import { CollabPresenceLayer, CollabPresenceAvatars } from "./collab-presence-layer";
 import { FollowPill } from "./follow-pill";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { useStageStabilizedProps } from "./use-stage-stabilized-props";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
-import { useCollabPresenceSend } from "../hooks/use-collab-presence-send";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
+import { useCollabPresenceSend } from "../hooks/use-collab-presence-send";
+import { useCollabFollow } from "../hooks/use-collab-follow";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
   const {
     persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft,
-    remotePresences, sendPresence, workflow, updateProjectTitle, leftOpen, agentOpen, setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
+    remotePresences, sendPresence, setCanvasPanPosition, setCanvasZoom, workflow, updateProjectTitle, leftOpen, agentOpen, setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind, createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
     agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, liveRun,
@@ -44,15 +45,11 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
-    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, organizeCanvas, changeCanvasZoom,
-    commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
-    undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown,
-    handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
+    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, organizeCanvas, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
+    undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
-    setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel,
-    selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
-    handleContextAction, resolveWorkspaceConflict, directorDesk, buildDirectorDeskContext,
-    closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
+    setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
+    handleContextAction, resolveWorkspaceConflict, directorDesk, buildDirectorDeskContext, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
@@ -72,8 +69,13 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, setConnectionDraft, setConnectionPreview, setBanner });
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
 
-  // 协作 P1-4：presence 发送（光标/选区）
-  useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds });
+  // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
+  useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
+  const [followActorId, setFollowActorId] = useState(null as string | null);
+  const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => {
+    canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom);
+  }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
+  useCollabFollow({ presences: remotePresences, followActorId, setFollowActorId, writeCamera: writeFollowCamera });
   return (
     <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />
@@ -102,6 +104,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           mobileLeftOpen={mobileLeftOpen} mobileAgentOpen={mobileAgentOpen}
           onCloseMobileLeft={() => setMobileLeftOpen(false)} onCloseMobileAgent={() => setMobileAgentOpen(false)}
           persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
+          presenceAvatars={<CollabPresenceAvatars presences={remotePresences} followActorId={followActorId} onFollow={setFollowActorId} />}
           onExportWorkflow={exportWorkflow}
           onClearCanvas={clearCanvas}
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}

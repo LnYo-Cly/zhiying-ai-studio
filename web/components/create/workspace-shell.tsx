@@ -36,6 +36,7 @@ export function WorkspaceShell({
   onCloseMobileAgent,
   persistenceLabel,
   projectId,
+  presenceAvatars,
   onExportWorkflow,
   onClearCanvas,
 }: {
@@ -58,6 +59,8 @@ export function WorkspaceShell({
   persistenceLabel: string;
   /** 协作 P0：成员菜单挂顶栏需要。 */
   projectId: string;
+  /** 协作 P2：presence 头像列（follow 入口）。 */
+  presenceAvatars?: ReactNode;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
 }) {
@@ -119,6 +122,7 @@ export function WorkspaceShell({
           onProjectTitleChange={onProjectTitleChange}
           persistenceLabel={persistenceLabel}
           projectId={projectId}
+          presenceAvatars={presenceAvatars}
           agentOpen={agentOpen}
           onToggleAgent={onToggleAgent}
           onExportWorkflow={onExportWorkflow}

@@ -30,6 +30,7 @@ export function CanvasHeader({
   onProjectTitleChange,
   persistenceLabel,
   projectId,
+  presenceAvatars,
   agentOpen,
   onToggleAgent,
   onExportWorkflow,
@@ -42,6 +43,8 @@ export function CanvasHeader({
   persistenceLabel: string;
   /** 协作 P0：成员菜单数据源。 */
   projectId: string;
+  /** 协作 P2：presence 头像（follow 入口）。 */
+  presenceAvatars?: ReactNode;
   agentOpen: boolean;
   onToggleAgent: () => void;
   onExportWorkflow: () => void;
@@ -100,6 +103,7 @@ export function CanvasHeader({
       </div>
 
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
+        {presenceAvatars}
         <CanvasMemberMenu projectId={projectId} />
         <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>

@@ -8,6 +8,7 @@ export type RemotePresence = {
   name: string;
   color: string;
   cursor: { x: number; y: number } | null;
+  camera: { x: number; y: number; zoom: number } | null;
   selectedNodeIds: string[];
   lastSeen: number;
 };
