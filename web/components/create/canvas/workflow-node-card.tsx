@@ -143,6 +143,7 @@ function WorkflowNodeCardImpl({
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
           <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} meta={titleMeta(node)} />
+          {node.locked ? <span className="ml-0.5 shrink-0 self-center text-[10px]" title="已锁定（右键解锁）" aria-label="已锁定">🔒</span> : null}
           {isGenerating && (
             <span className="size-2.5 shrink-0 animate-spin rounded-full border border-line border-t-ink-soft" />
           )}

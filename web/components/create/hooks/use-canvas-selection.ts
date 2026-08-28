@@ -39,6 +39,8 @@ type Args = {
   getCanvasPoint: (clientX: number, clientY: number) => WorkflowPoint;
   onClearCanvas: () => void;
   onDuplicateNode: (nodeId: WorkflowNodeId) => void;
+  /** 协作 P2：锁定/解锁走 diff 桥广播。 */
+  setWorkflowSynced?: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-types").WorkflowDocument>>;
   onDeleteNode: (nodeId: WorkflowNodeId) => void;
   onOrganize: () => void;
   onUndo: () => void;
@@ -75,6 +77,7 @@ export function useCanvasSelection({
   getCanvasPoint,
   onClearCanvas,
   onDuplicateNode,
+  setWorkflowSynced,
   onDeleteNode,
   onOrganize,
   onUndo,
@@ -207,6 +210,12 @@ export function useCanvasSelection({
     if (action === "fit") return onOrganize();
     if (action === "clear") return onClearCanvas();
     if (action === "duplicate" && nodeId) return onDuplicateNode(nodeId);
+    if (action === "lock" && nodeId && setWorkflowSynced) {
+      const locked = workflow.nodes.find((node) => node.id === nodeId)?.locked ?? false;
+      setWorkflowSynced((current) => ({ ...current, updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, locked: !locked } : node) }));
+      return;
+    }
     if (action === "delete" && nodeId) return onDeleteNode(nodeId);
     if (action === "undo") return onUndo();
     if (action === "redo") return onRedo();

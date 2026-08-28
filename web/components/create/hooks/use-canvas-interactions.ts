@@ -35,6 +35,8 @@ export function useCanvasInteractions({
   // useCallback 化（deps 只有 workflow/选中态/工具态与稳定 setter）。
   const startNodeDrag = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0 || isInteractiveElement(event.target)) return;
+    // 协作 P2：锁定节点不可拖动（防误拖定稿；菜单里解锁）
+    if (workflow.nodes.some((node) => node.id === nodeId && node.locked)) return;
     // 抓手工具：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
     if (moveToolActive && event.pointerType === "mouse") return;
     // 多选拖动：按下的节点属于当前选择集且集合 >1 → 整组一起拖（Figma 惯例）

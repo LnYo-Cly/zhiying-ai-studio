@@ -99,6 +99,8 @@ export interface WorkflowNode {
   box: WorkflowBox;
   status: WorkflowNodeStatus;
   visible?: boolean;
+  /** 协作 P2：锁定节点不可拖动/编辑/删除（任何 editor 可解——防误拖，非权限系统）。 */
+  locked?: boolean;
   config: Record<string, string | number | boolean | string[]>;
   /** Type-specific content set by the node work panel (generation result, edited data, etc.). */
   content?: NodeContent;

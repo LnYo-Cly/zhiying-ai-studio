@@ -72,9 +72,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
   useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
   const [followActorId, setFollowActorId] = useState(null as string | null);
-  const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => {
-    canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom);
-  }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
+  const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => { canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom); }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
   useCollabFollow({ presences: remotePresences, followActorId, setFollowActorId, writeCamera: writeFollowCamera });
   return (
     <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
@@ -279,6 +277,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                 onUpload={() => window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { createIfMissing: true } }))}
                 onContextAction={handleContextAction}
                 onClose={() => setContextMenu(null)}
+                nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}
               />
             </div>
           ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}

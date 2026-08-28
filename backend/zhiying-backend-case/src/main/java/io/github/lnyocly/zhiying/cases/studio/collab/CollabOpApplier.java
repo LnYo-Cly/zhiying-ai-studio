@@ -63,6 +63,10 @@ public final class CollabOpApplier {
 
     private static void applyNodeDelete(ObjectNode document, JsonNode op) {
         String nodeId = requiredText(op, "nodeId");
+        JsonNode existing = findById(workflowNodes(document), nodeId);
+        if (existing != null && existing.path("locked").asBoolean(false)) {
+            return; // 锁定节点删除静默忽略（与前端本地拦截同语义）
+        }
         ArrayNode nodes = workflowNodes(document);
         if (removeById(nodes, nodeId) == null) {
             return; // 幂等：并发双删时第二次无操作
@@ -93,6 +97,9 @@ public final class CollabOpApplier {
         JsonNode node = findById(workflowNodes(document), nodeId);
         if (node == null || !node.isObject()) {
             throw new CollabOpRejectedException(opIndex, "prop-patch 目标节点不存在: " + nodeId);
+        }
+        if (node.path("locked").asBoolean(false) && !"/locked".equals(op.path("pointer").asText())) {
+            throw new CollabOpRejectedException(opIndex, "节点已锁定: " + nodeId);
         }
         // 字段级 LWW：末段定位成功后直接 set（后到服务器者胜，无时间戳——服务器定序）
         navigateForSet((ObjectNode) node, pointer.asText(), op.path("value"), opIndex);

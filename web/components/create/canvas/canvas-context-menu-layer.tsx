@@ -4,7 +4,7 @@ import { CanvasContextMenu } from "@/components/canvas/canvas-context-menu";
 import { canvasContextMenuItems } from "./canvas-context-menu-items";
 
 /** 画布右键菜单浮层（从 canvas-workspace-view 拆出：视图贴 300 行门禁）。 */
-export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, onRedo, onAdd, onUpload, onContextAction, onClose }: {
+export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, onRedo, onAdd, onUpload, onContextAction, onClose, nodeLocked }: {
   contextMenu: { x: number; y: number; nodeId: string | null } | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -14,13 +14,15 @@ export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, 
   onUpload: () => void;
   onContextAction: (action: string, nodeId: string | null) => void;
   onClose: () => void;
+  /** 协作 P2：目标节点是否锁定（锁定/解锁菜单项文案）。 */
+  nodeLocked: (nodeId: string) => boolean | undefined;
 }) {
   if (!contextMenu) return null;
   return (
     <CanvasContextMenu
       x={contextMenu.x}
       y={contextMenu.y}
-      items={canvasContextMenuItems({ nodeId: contextMenu.nodeId, canUndo, canRedo })}
+      items={canvasContextMenuItems({ nodeId: contextMenu.nodeId, canUndo, canRedo, nodeLocked: contextMenu.nodeId ? nodeLocked(contextMenu.nodeId) : false })}
       onSelect={(action) => {
         if (action === "undo") onUndo();
         else if (action === "redo") onRedo();
