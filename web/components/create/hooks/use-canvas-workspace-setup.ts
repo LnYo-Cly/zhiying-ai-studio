@@ -34,16 +34,16 @@ export function useCanvasWorkspaceSetup(launch: CanvasLaunchParams) {
     ? `已展开「AI 图片素材 · ${imageAssetPreset.title}」流程：每个图片节点都带提示词，选中即可生成。`
     : "";
   const state = useCanvasWorkspaceState(seedWorkflow, seedWorldbook, imageFlowBanner || launchBanner || "");
+  // 协作 P1-3：先于其余 hook 声明——connections 等要接 setWorkflowSynced（diff 桥）
+  const collab = useCollabSync({ projectId: state.workflow.projectId, workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook });
   const suppressCanvasClickRef = useRef(false);
   const suppressNodeClickRef = useRef(false);
   const history = useCanvasHistory({ workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook, setBanner: state.setBanner });
   const viewport = useCanvasViewport({ workflow: state.workflow, gridSnap: state.gridSnap, setWorkflow: state.setWorkflow, setBanner: state.setBanner, onPushSnapshot: history.pushCanvasSnapshot });
   const navigation = useCanvasNavigation({ canvasViewportRef: viewport.canvasViewportRef, canvasZoomRef: viewport.canvasZoomRef, canvasPanRef: viewport.canvasPanRef, setCanvasPanPosition: viewport.setCanvasPanPosition });
-  const connections = useCanvasConnections({ workflow: state.workflow, setWorkflow: state.setWorkflow, setSelectedNodeId: state.setSelectedNodeId, setSelectedEdgeId: state.setSelectedEdgeId, setMenuOpen: state.setMenuOpen, setComposerNodeId: state.setComposerNodeId, pushCanvasSnapshot: history.pushCanvasSnapshot, setBanner: state.setBanner, getNodeTitle, toCanvasPoint: navigation.toCanvasPoint, scrollNodesIntoView: navigation.scrollNodesIntoView, readOnly: launch.readOnly });
+  const connections = useCanvasConnections({ workflow: state.workflow, setWorkflow: collab.setWorkflowSynced, setSelectedNodeId: state.setSelectedNodeId, setSelectedEdgeId: state.setSelectedEdgeId, setMenuOpen: state.setMenuOpen, setComposerNodeId: state.setComposerNodeId, pushCanvasSnapshot: history.pushCanvasSnapshot, setBanner: state.setBanner, getNodeTitle, toCanvasPoint: navigation.toCanvasPoint, scrollNodesIntoView: navigation.scrollNodesIntoView, readOnly: launch.readOnly });
   const interactions = useCanvasInteractions({ workflow: state.workflow, setSelectedNodeId: state.setSelectedNodeId, setSelectedEdgeId: state.setSelectedEdgeId, setMenuOpen: state.setMenuOpen, setConnectionDraft: connections.setConnectionDraft, setDragDraft: state.setDragDraft, setResizeDraft: state.setResizeDraft, setPanDraft: state.setPanDraft, canvasViewportRef: viewport.canvasViewportRef, canvasPanRef: viewport.canvasPanRef, moveToolActive: state.moveToolActive, selectedNodeIds: state.selectedNodeIds, setSelectedNodeIds: state.setSelectedNodeIds, setMultiDragDraft: state.setMultiDragDraft, setMarqueeDraft: state.setMarqueeDraft, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef: viewport.spacePressedRef, panMovedRef: viewport.panMovedRef, cancelCanvasAnimation: viewport.cancelCanvasAnimation });
   const { startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee } = interactions;
-  // 协作 P1-3：dispatch = 本地乐观 apply + WS 发送；连不上回落 PUT（collabActive=false）
-  const collab = useCollabSync({ projectId: state.workflow.projectId, workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook });
   return { launch, launchBanner, launchAgentNote, seedWorkflow, seedWorldbook, suppressCanvasClickRef, suppressNodeClickRef, ...state, ...history, ...viewport, ...navigation, ...connections, ...collab, startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
 }
 

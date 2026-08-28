@@ -27,8 +27,8 @@ public class CanvasCollabWebSocketHandler extends TextWebSocketHandler {
 
     private static final Logger log = LoggerFactory.getLogger(CanvasCollabWebSocketHandler.class);
 
-    /** 单消息上限（64KiB）与每秒消息数上限；超限断开。 */
-    private static final int MAX_MESSAGE_BYTES = 64 * 1024;
+    /** 单消息上限（1MiB：content 全量 patch 需要余量，文档本体 ≤2MiB）与每秒消息数上限。 */
+    private static final int MAX_MESSAGE_BYTES = 1024 * 1024;
     private static final int MAX_MESSAGES_PER_SECOND = 60;
 
     private final CanvasCollabCase collab;

@@ -14,6 +14,7 @@ export type CollabOp =
   | { op: "edge-upsert"; edge: WorkflowEdge }
   | { op: "edge-delete"; edgeId: string }
   | { op: "group-upsert"; group: import("@/lib/zhiying/workflow-types").NodeGroup }
+  | { op: "group-delete"; groupId: string }
   | { op: "worldbook-upsert"; entry: WorldbookEntry }
   | { op: "worldbook-delete"; entryId: string }
   | { op: "doc-patch"; field: "title" | "prompt"; value: string };
@@ -58,6 +59,11 @@ export function applyCollabOps(pair: CollabDocumentPair, ops: readonly CollabOp[
         const groups = workflow.groups ?? [];
         const next = groups.filter((group) => group.id !== op.group.id);
         workflow = { ...workflow, groups: [...next, op.group] };
+        break;
+      }
+      case "group-delete": {
+        const groups = workflow.groups ?? [];
+        workflow = { ...workflow, groups: groups.filter((group) => group.id !== op.groupId) };
         break;
       }
       case "worldbook-upsert": {

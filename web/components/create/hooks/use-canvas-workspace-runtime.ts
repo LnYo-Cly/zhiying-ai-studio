@@ -63,7 +63,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     setup.setSelectedNodeIds(new Set(ids as Parameters<typeof setup.setSelectedNodeIds>[0] extends Set<infer T> ? T[] : never));
     setup.setSelectedNodeId((ids.length ? ids[ids.length - 1] : null) as Parameters<typeof setup.setSelectedNodeId>[0]);
   }, [setup.setSelectedNodeIds, setup.setSelectedNodeId]);
-  useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame: setup.panFrame, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
+  useCanvasGestures({ workflow, setWorkflow: setup.setWorkflowSynced, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame: setup.panFrame, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
 
   useEffect(() => {
     const initialZoom = window.matchMedia("(max-width: 767px)").matches ? 1 : CANVAS_DESKTOP_FIT_ZOOM;

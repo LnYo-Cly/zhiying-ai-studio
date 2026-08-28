@@ -11,16 +11,16 @@ describe("applyCollabOps", () => {
     const patched = applyCollabOps(pair, [
       { op: "prop-patch", nodeId: "n_script", pointer: "/content/scenes/id:sc_1/shots/id:sh_1/visual", value: "夜巷追逐" },
     ]);
-    expect(patched.workflow.nodes[0].content?.scenes?.[0].shots[0].visual).toBe("夜巷追逐");
+    expect((patched.workflow.nodes[0].content as unknown as { scenes: { shots: { visual: string }[] }[] }).scenes[0].shots[0].visual).toBe("夜巷追逐");
     // 原对象不被修改（不可变）
-    expect(pair.workflow.nodes[0].content?.scenes?.[0].shots[0].visual).toBe("旧画面");
+    expect((pair.workflow.nodes[0].content as unknown as { scenes: { shots: { visual: string }[] }[] }).scenes[0].shots[0].visual).toBe("旧画面");
 
     // 删掉 sh_1（整组重写）后，sh_2 的 id 寻址依然准确
     const removed = applyCollabOps(patched, [
       { op: "prop-patch", nodeId: "n_script", pointer: "/content/scenes/id:sc_1/shots", value: [{ id: "sh_2", visual: "保留" }] },
       { op: "prop-patch", nodeId: "n_script", pointer: "/content/scenes/id:sc_1/shots/id:sh_2/visual", value: "天台对峙" },
     ]);
-    const shots = removed.workflow.nodes[0].content?.scenes?.[0].shots ?? [];
+    const shots = (removed.workflow.nodes[0].content as unknown as { scenes: { shots: { id: string; visual: string }[] }[] }).scenes[0].shots ?? [];
     expect(shots).toHaveLength(1);
     expect(shots[0].id).toBe("sh_2");
     expect(shots[0].visual).toBe("天台对峙");
@@ -38,7 +38,7 @@ describe("applyCollabOps", () => {
   test("edge-upsert 悬空端点忽略；doc-patch 改根 title", () => {
     const pair = fixture();
     const next = applyCollabOps(pair, [
-      { op: "edge-upsert", edge: { id: "e2", kind: "reference", source: { nodeId: "n_ghost", side: "output" }, target: { nodeId: "n_script", side: "input" } } },
+      { op: "edge-upsert", edge: { id: "edge_e2", kind: "reference", source: { nodeId: "node_ghost" as never, side: "output" }, target: { nodeId: "node_script" as never, side: "input" } } as never },
       { op: "doc-patch", field: "title", value: "新标题" },
     ]);
     expect(next.workflow.edges).toHaveLength(1);
@@ -60,8 +60,8 @@ describe("applyCollabOps", () => {
   test("数字下标与未知节点为 no-op（服务器侧同款 op 会被拒绝，客户端静默忽略）", () => {
     const pair = fixture();
     const ops: CollabOp[] = [
-      { op: "prop-patch", nodeId: "n_script", pointer: "/content/scenes/0/shots/0/visual", value: "x" },
-      { op: "prop-patch", nodeId: "n_ghost", pointer: "/title", value: "x" },
+      { op: "prop-patch", nodeId: "node_script", pointer: "/content/scenes/0/shots/0/visual", value: "x" },
+      { op: "prop-patch", nodeId: "node_ghost", pointer: "/title", value: "x" },
     ];
     expect(applyCollabOps(pair, ops).workflow).toEqual(pair.workflow);
   });

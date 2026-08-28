@@ -8,6 +8,7 @@ import { migrateWorkflowCanvasLayout } from "@/lib/zhiying/workflow-model";
 import type { WorkflowDocument } from "@/lib/zhiying/workflow-types";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { applyCollabOps, type CollabOp } from "@/lib/zhiying/collab/collab-ops";
+import { diffWorkflowToOps, diffWorldbookToOps } from "@/lib/zhiying/collab/workflow-diff";
 import { CollabClient, type CollabInbound } from "@/lib/zhiying/collab/collab-client";
 
 /**
@@ -37,6 +38,27 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
     setWorldbook(() => next.worldbook);
     clientRef.current?.sendOps(ops);
   }, [setWorkflow, setWorldbook]);
+
+  /**
+   * diff 桥（P1-3 批 2）：函数式更新 → 结构 diff → ops 广播。
+   * 本地状态直接采用 updater 结果（真值），远端靠等价 ops 收敛——updatedAt 等
+   * 跳过字段造成的偏差不影响展示。协作未激活时退化为普通 setWorkflow。
+   */
+  const setWorkflowSynced = useCallback((valueOrUpdater: import("react").SetStateAction<WorkflowDocument>) => {
+    const before = stateRef.current.workflow;
+    const after = typeof valueOrUpdater === "function" ? valueOrUpdater(before) : valueOrUpdater;
+    setWorkflow(() => after);
+    const ops = diffWorkflowToOps(before, after);
+    if (ops.length) clientRef.current?.sendOps(ops);
+  }, [setWorkflow]);
+
+  const setWorldbookSynced = useCallback((valueOrUpdater: import("react").SetStateAction<WorldbookDocument>) => {
+    const before = stateRef.current.worldbook;
+    const after = typeof valueOrUpdater === "function" ? valueOrUpdater(before) : valueOrUpdater;
+    setWorldbook(() => after);
+    const ops = diffWorldbookToOps(before, after);
+    if (ops.length) clientRef.current?.sendOps(ops);
+  }, [setWorldbook]);
 
   useEffect(() => {
     if (!projectId || !user?.userId) return;
@@ -77,5 +99,5 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
     };
   }, [projectId, user?.userId, setWorkflow, setWorldbook]);
 
-  return useMemo(() => ({ dispatch, collabActive }), [dispatch, collabActive]);
+  return useMemo(() => ({ dispatch, setWorkflowSynced, setWorldbookSynced, collabActive }), [dispatch, setWorkflowSynced, setWorldbookSynced, collabActive]);
 }

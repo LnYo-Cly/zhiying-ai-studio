@@ -38,6 +38,7 @@ public final class CollabOpApplier {
             case "edge-upsert" -> applyEdgeUpsert(document, op);
             case "edge-delete" -> applyById(document, op, "edgeId", "workflow", "edges");
             case "group-upsert" -> applyById(document, op, "group", "workflow", "groups");
+            case "group-delete" -> applyGroupDelete(document, op);
             case "worldbook-upsert" -> applyById(document, op, "entry", "worldbook", "entries");
             case "doc-patch" -> applyDocPatch(document, op, opIndex);
             case "worldbook-delete" -> applyWorldbookDelete(document, op);
@@ -123,6 +124,13 @@ public final class CollabOpApplier {
             throw new CollabOpRejectedException(opIndex, "doc-patch 值必须是文本");
         }
         workflow(document).set(field, value);
+    }
+
+    private static void applyGroupDelete(ObjectNode document, JsonNode op) {
+        JsonNode groups = document.path("workflow").path("groups");
+        if (groups instanceof ArrayNode array) {
+            removeById(array, op.path("groupId").asText(""));
+        }
     }
 
     private static void applyWorldbookDelete(ObjectNode document, JsonNode op) {
