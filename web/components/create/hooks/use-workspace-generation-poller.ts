@@ -117,9 +117,21 @@ export function useWorkspaceGenerationPoller({ workflow, setBanner, setComposerN
       setComposerNodeId(nodeId);
       setBanner("已重新打开生成面板，可修改后再次发送。");
     };
+    // 生成终态事件（P1-5 Finalizer 回写）：即时拉终态替代下一轮 900ms 轮询
+    const onGenDone = (event: Event) => {
+      const detail = (event as CustomEvent<{ submissionId?: string }>).detail;
+      if (!detail?.submissionId) return;
+      const node = workflow.nodes.find((item) => submissionIdOf(item) === detail.submissionId);
+      if (!node) return;
+      void getComposerSubmission(detail.submissionId)
+        .then((next) => { applyRef.current(node.id, next, promptOf(node)); })
+        .catch(() => undefined); // 失败回落常规轮询
+    };
+    window.addEventListener("zhiying:collab-gen-done", onGenDone);
     window.addEventListener("zhiying:canvas-cancel-generation", onCancel);
     window.addEventListener("zhiying:canvas-retry-generation", onRetry);
     return () => {
+      window.removeEventListener("zhiying:collab-gen-done", onGenDone);
       window.removeEventListener("zhiying:canvas-cancel-generation", onCancel);
       window.removeEventListener("zhiying:canvas-retry-generation", onRetry);
     };

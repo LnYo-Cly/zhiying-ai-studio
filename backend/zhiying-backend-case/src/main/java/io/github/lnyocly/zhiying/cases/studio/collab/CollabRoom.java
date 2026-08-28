@@ -182,6 +182,11 @@ final class CollabRoom {
         this.dirty = false;
     }
 
+    /** 一次性事件广播（P1-5 Finalizer 回写）：不落 op_log、不参与重放——收不到就回落轮询。 */
+    void broadcastEvent(String json) {
+        broadcast(json);
+    }
+
     /** presence 纯转发（不落库不重放）：awareness 语义（超时移除/断开 removal）由客户端实现。 */
     void broadcastPresence(CollabSession from, JsonNode state) {
         ObjectNode envelope = mapper.createObjectNode();

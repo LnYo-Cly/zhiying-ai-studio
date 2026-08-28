@@ -28,22 +28,31 @@ public class ComposerSubmissionFinalizer implements ComposerSubmissionFinalizerP
     private final ComposerGenerationCaseImpl composer;
     private final ObjectMapper objectMapper;
     private final io.github.lnyocly.zhiying.cases.identity.NotificationCaseImpl notifications;
+    private final io.github.lnyocly.zhiying.cases.studio.collab.CanvasCollabCase collab;
 
     /** Test-facing overload：无通知依赖。 */
     public ComposerSubmissionFinalizer(ComposerSubmissionRepository submissions, GeneratedAssetRegistrar assets,
                                        ComposerGenerationCaseImpl composer, ObjectMapper objectMapper) {
-        this(submissions, assets, composer, objectMapper, null);
+        this(submissions, assets, composer, objectMapper, null, null);
+    }
+
+    public ComposerSubmissionFinalizer(ComposerSubmissionRepository submissions, GeneratedAssetRegistrar assets,
+                                       ComposerGenerationCaseImpl composer, ObjectMapper objectMapper,
+                                       io.github.lnyocly.zhiying.cases.identity.NotificationCaseImpl notifications) {
+        this(submissions, assets, composer, objectMapper, notifications, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public ComposerSubmissionFinalizer(ComposerSubmissionRepository submissions, GeneratedAssetRegistrar assets,
                                        ComposerGenerationCaseImpl composer, ObjectMapper objectMapper,
-                                       io.github.lnyocly.zhiying.cases.identity.NotificationCaseImpl notifications) {
+                                       io.github.lnyocly.zhiying.cases.identity.NotificationCaseImpl notifications,
+                                       io.github.lnyocly.zhiying.cases.studio.collab.CanvasCollabCase collab) {
         this.submissions = submissions;
         this.assets = assets;
         this.composer = composer;
         this.objectMapper = objectMapper;
         this.notifications = notifications;
+        this.collab = collab;
     }
 
     @Override
@@ -63,6 +72,7 @@ public class ComposerSubmissionFinalizer implements ComposerSubmissionFinalizerP
         composer.completeSuccess(current, Map.of("assetIds", List.of(assetId)));
         if (notifications != null) notifications.trySend(current.userId(), "generation_succeeded", "生成完成",
                 "你的生成任务已完成，结果已存入项目资产。", projectIdOf(current));
+        if (collab != null) collab.notifyGenerationDone(projectIdOf(current), submissionId, "succeeded");
     }
 
     @Override
@@ -74,6 +84,7 @@ public class ComposerSubmissionFinalizer implements ComposerSubmissionFinalizerP
                 errorMessage == null || errorMessage.isBlank() ? "视频生成失败。" : errorMessage);
         if (notifications != null) notifications.trySend(current.userId(), "generation_failed", "生成失败",
                 errorMessage == null || errorMessage.isBlank() ? "视频生成失败。" : errorMessage, projectIdOf(current));
+        if (collab != null) collab.notifyGenerationDone(projectIdOf(current), submissionId, "failed");
     }
 
     private ComposerSubmission find(String submissionId) {

@@ -129,6 +129,11 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
           }
           return;
         }
+        if (message.type === "gen-done") {
+          // 生成终态（P1-5 Finalizer 回写）：poller 监听后即时拉终态，停轮询
+          window.dispatchEvent(new CustomEvent("zhiying:collab-gen-done", { detail: { submissionId: message.submissionId, status: message.status } }));
+          return;
+        }
         if (message.type === "presence" && message.actorId !== user.userId) {
           const state = message.state as { tabId?: string; name?: string; cursor?: { x: number; y: number } | null; camera?: { x: number; y: number; zoom: number } | null; selectedNodeIds?: string[] };
           const tabId = state?.tabId;

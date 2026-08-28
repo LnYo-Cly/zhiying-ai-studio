@@ -121,6 +121,16 @@ public class CanvasCollabCase {
         }
     }
 
+    /** 生成终态事件（P1-5）：Finalizer 回调 → 房间全员即时推送，客户端停轮询精确拉终态。 */
+    public void notifyGenerationDone(String projectId, String submissionId, String status) {
+        CollabRoom room = rooms.get(projectId);
+        if (room == null) {
+            return; // 房间不在（无人在线）：轮询兜底，无需推送
+        }
+        room.broadcastEvent("{\"type\":\"gen-done\",\"submissionId\":\"" + submissionId
+                + "\",\"status\":\"" + status + "\"}");
+    }
+
     public void handlePresence(String projectId, CollabSession session, JsonNode state) {
         CollabRoom room = rooms.get(projectId);
         if (room != null) {

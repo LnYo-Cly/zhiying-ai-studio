@@ -13,6 +13,7 @@ export type CollabInbound =
   | { type: "ops"; seq: number; actorId: string; ts: number; ops: CollabOp[] }
   | { type: "ack"; clientSeq: number; seq: number }
   | { type: "presence"; actorId: string; state: Record<string, unknown> }
+  | { type: "gen-done"; submissionId: string; status: string }
   | { type: "rejected"; code: string; message: string };
 
 export type CollabClientHandlers = {
