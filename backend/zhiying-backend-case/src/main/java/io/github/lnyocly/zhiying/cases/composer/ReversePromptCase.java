@@ -21,7 +21,8 @@ import java.util.Locale;
 /**
  * 反推提示词（P-backlog）：媒体（图/视频）→ 多模态 LLM → AI 绘画提示词。
  * 走 unorouter 的 OpenAI 兼容 chat（vision/video_url）；模型免费档，key 走 env。
- * 素材必须内联（本地 RustFS 的 HMAC URL 外网不可达）→ base64 data URL。
+ * 素材走模型可直接拉取的 URL：storage_uri → RustFS 公网 presigned（S3StorageService），
+ * 公网直链原样透传；仅 presigner 异常时回落 base64 内联。
  */
 @Service
 public class ReversePromptCase {
@@ -60,12 +61,17 @@ public class ReversePromptCase {
         String dataUrl;
         try {
             if (request.storageUri() != null && !request.storageUri().isBlank()) {
-                byte[] bytes = storage.read(request.storageUri()).content();
-                dataUrl = toDataUrl(bytes, kind);
+                // 公网部署的 RustFS 有 presigned GET：直传 URL 省 base64 33% 膨胀（视频尤其）；
+                // 本地/无公网实现返回 null → 回落内联 data URL
+                String presigned = storage.presignGetUrl(request.storageUri(), Duration.ofMinutes(15));
+                if (presigned != null) {
+                    dataUrl = presigned;
+                } else {
+                    byte[] bytes = storage.read(request.storageUri()).content();
+                    dataUrl = toDataUrl(bytes, kind);
+                }
             } else if (request.url() != null && request.url().startsWith("http")) {
-                byte[] bytes = http.send(HttpRequest.newBuilder(URI.create(request.url())).GET().build(),
-                        HttpResponse.BodyHandlers.ofByteArray()).body();
-                dataUrl = toDataUrl(bytes, kind);
+                dataUrl = request.url(); // 公网直链直接给模型拉取，后端不中转不内联
             } else {
                 throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "缺少素材地址", false);
             }
