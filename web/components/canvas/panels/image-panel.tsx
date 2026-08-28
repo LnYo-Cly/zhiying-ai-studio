@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
 import { api } from "@/lib/auth/auth-client";
+import { ReversePromptButton } from "./reverse-prompt-button";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { MentionInput, type MentionItem, type NodeRef } from "@/components/canvas/mention-input";
@@ -236,7 +237,7 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
           items={mentionItems ?? []}
           refs={refs}
           placeholder="描述你想生成的画面… 输入 @ 引用画布节点"
-        />
+        />{currentImageRef() && !currentImageRef()!.startsWith("data:") ? <ReversePromptButton mediaUrl={currentImageRef()!} kind="image" onResult={setPrompt} /> : null}
       </div>
 
       {/* model + size */}
