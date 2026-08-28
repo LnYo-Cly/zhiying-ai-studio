@@ -10,6 +10,7 @@ import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { applyCollabOps, type CollabOp } from "@/lib/zhiying/collab/collab-ops";
 import { diffWorkflowToOps, diffWorldbookToOps } from "@/lib/zhiying/collab/workflow-diff";
 import { CollabClient, type CollabInbound } from "@/lib/zhiying/collab/collab-client";
+import { evictStale, presenceColor, type RemotePresence } from "@/lib/zhiying/collab/presence-store";
 
 /**
  * 协作同步（P1-3）：本地 dispatch（乐观 apply + WS 发送）与远端 ops 应用。
@@ -25,9 +26,37 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
 }) {
   const user = useOptionalAuthUser();
   const [collabActive, setCollabActive] = useState(false);
+  const [remotePresences, setRemotePresences] = useState<Map<string, RemotePresence>>(new Map());
   const stateRef = useRef({ workflow, worldbook });
   stateRef.current = { workflow, worldbook };
   const clientRef = useRef<CollabClient | null>(null);
+  const presenceThrottleRef = useRef(0);
+  const myTabIdRef = useRef(`t_${Math.random().toString(36).slice(2, 10)}`);
+
+  /** presence 发送（100ms trailing 节流；awareness 心跳语义——15s 重播由调用方的周期发送覆盖）。 */
+  const sendPresence = useCallback((state: { cursor: { x: number; y: number } | null; selectedNodeIds: string[] }) => {
+    const client = clientRef.current;
+    if (!client) return;
+    const now = Date.now();
+    if (now - presenceThrottleRef.current < 100) return;
+    presenceThrottleRef.current = now;
+    client.sendPresence({
+      tabId: myTabIdRef.current,
+      name: user?.displayName || user?.email || "协作者",
+      ...state,
+    });
+  }, [user?.displayName, user?.email]);
+
+  /** 30s 超时清理（evictStale 有删除才重渲）。 */
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setRemotePresences((current) => {
+        const next = new Map(current);
+        return evictStale(next) ? next : current;
+      });
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   /** 本地 op：乐观 apply + WS 发送（WS 未连时不发——PUT 通道兜底持久化）。 */
   const dispatch = useCallback((ops: readonly CollabOp[]) => {
@@ -86,6 +115,25 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
           const next = applyCollabOps(current, message.ops);
           setWorkflow(() => next.workflow);
           setWorldbook(() => next.worldbook);
+          return;
+        }
+        if (message.type === "presence" && message.actorId !== user.userId) {
+          const state = message.state as { tabId?: string; name?: string; cursor?: { x: number; y: number } | null; selectedNodeIds?: string[] };
+          const tabId = state?.tabId;
+          if (!tabId) return;
+          setRemotePresences((current) => {
+            const next = new Map(current);
+            next.set(tabId, {
+              actorId: message.actorId,
+              tabId,
+              name: state.name ?? "协作者",
+              color: presenceColor(message.actorId),
+              cursor: state.cursor ?? null,
+              selectedNodeIds: state.selectedNodeIds ?? [],
+              lastSeen: Date.now(),
+            });
+            return next;
+          });
         }
       },
     });
@@ -99,5 +147,8 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
     };
   }, [projectId, user?.userId, setWorkflow, setWorldbook]);
 
-  return useMemo(() => ({ dispatch, setWorkflowSynced, setWorldbookSynced, collabActive }), [dispatch, setWorkflowSynced, setWorldbookSynced, collabActive]);
+  return useMemo(
+    () => ({ dispatch, setWorkflowSynced, setWorldbookSynced, collabActive, remotePresences, sendPresence }),
+    [dispatch, setWorkflowSynced, setWorldbookSynced, collabActive, remotePresences, sendPresence],
+  );
 }

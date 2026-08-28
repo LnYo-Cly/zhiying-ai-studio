@@ -13,44 +13,39 @@ const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) =
 import { WorkflowSidebar } from "./workflow-sidebar";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
+import { CollabPresenceLayer } from "./collab-presence-layer";
 import { FollowPill } from "./follow-pill";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { useStageStabilizedProps } from "./use-stage-stabilized-props";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
-import { CanvasMediaUploadHost } from "./canvas-media-upload-host";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
+import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
+import { useCollabPresenceSend } from "../hooks/use-collab-presence-send";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
   const {
     persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft,
-    workflow, updateProjectTitle, leftOpen, agentOpen,
-    setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
+    remotePresences, sendPresence, workflow, updateProjectTitle, leftOpen, agentOpen, setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
-    worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind,
-    createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
+    worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind, createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
     agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, liveRun,
-    studioSessionId,
-    followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
+    studioSessionId, followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
     handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, handleNewSession,
     undoAgentOperation, agentSessions, handleSelectSession, handleArchiveSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, handleRestoreSession, canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
     moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
-    nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft,
-    displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
-    menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick,
-    handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
+    nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
+    menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
-    handlePortPointerDown, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename,
-    handleNodeContentChange, endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
+    handlePortPointerDown, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
+    endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
-    insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft,
-    setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
-    isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap,
-    zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
-    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, organizeCanvas,
-    changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
+    insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
+    isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
+    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, organizeCanvas, changeCanvasZoom,
+    commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown,
     handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
@@ -76,6 +71,9 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   const handleStageMenuResource = useMemo(() => makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel }), [selectedNodeId, setBanner, setMenuOpen, setCanvasPanel]);
   const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, setConnectionDraft, setConnectionPreview, setBanner });
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
+
+  // 协作 P1-4：presence 发送（光标/选区）
+  useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds });
   return (
     <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />
@@ -120,6 +118,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           }} />}
           canvas={workspaceView === "workflow" ? (
             <div className="absolute inset-0">
+               <CollabPresenceLayer presences={remotePresences} canvasZoom={canvasZoom} canvasPan={canvasPan} />
                <CanvasStage
                  viewportRef={canvasViewportRef}
                  marqueeRect={stageMarqueeRect}
