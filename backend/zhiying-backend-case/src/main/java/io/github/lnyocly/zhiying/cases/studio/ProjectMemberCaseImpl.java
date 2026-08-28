@@ -29,15 +29,25 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
     private final UserRepository users;
     private final ProjectAccessGuard accessGuard;
     private final io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser;
+    private final io.github.lnyocly.zhiying.cases.identity.NotificationCaseImpl notifications;
 
     public ProjectMemberCaseImpl(ProjectMemberRepository members, ProjectRepository projects,
                                  UserRepository users, ProjectAccessGuard accessGuard,
                                  io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser) {
+        this(members, projects, users, accessGuard, currentUser, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public ProjectMemberCaseImpl(ProjectMemberRepository members, ProjectRepository projects,
+                                 UserRepository users, ProjectAccessGuard accessGuard,
+                                 io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser,
+                                 io.github.lnyocly.zhiying.cases.identity.NotificationCaseImpl notifications) {
         this.members = members;
         this.projects = projects;
         this.users = users;
         this.accessGuard = accessGuard;
         this.currentUser = currentUser;
+        this.notifications = notifications;
     }
 
     public ProjectMemberListResponseDTO list(String projectId) {
@@ -70,6 +80,8 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
         }
         ProjectMemberEntity member = new ProjectMemberEntity(projectId, user.getId(), role, null);
         members.insert(member, currentUser.userId());
+        if (notifications != null) notifications.trySend(user.getId(), "member_added", "你已被邀请加入协作项目",
+                String.format("角色：%s。打开项目即可与团队共同编辑画布。", "editor".equals(role) ? "可编辑" : "只读"), projectId);
         return toItem(members.find(projectId, user.getId()));
     }
 
@@ -95,6 +107,7 @@ public class ProjectMemberCaseImpl implements IProjectMemberCase {
         if (members.delete(projectId, userId) != 1) {
             throw problem(HttpStatus.NOT_FOUND, "member_not_found", "成员不存在", false);
         }
+        if (notifications != null) notifications.trySend(userId, "member_removed", "你已从一个协作项目中移除", null, projectId);
     }
 
     private boolean isOwner(String projectId, String userId) {
