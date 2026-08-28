@@ -15,6 +15,20 @@ export const CAMERA_MOVE_LABELS: Record<string, string> = {
   static: "固定", pan: "横摇", tilt: "纵摇", "dolly-in": "推镜", "dolly-out": "拉镜",
   tracking: "跟拍", crane: "升降", handheld: "手持", orbit: "环绕",
 };
+/** 运镜预设词汇表（Higgsfield 式具名电影感运镜）：点选即组合基础运镜 + prompt 运动段增强描述。 */
+export const CAMERA_MOVE_PRESETS: { id: string; label: string; move: keyof typeof CAMERA_MOVE_LABELS; intensity: 1 | 2 | 3; promptFragment: string }[] = [
+  { id: "crash-zoom", label: "急推", move: "dolly-in", intensity: 3, promptFragment: "crash zoom，极速逼近主体，冲击感强烈" },
+  { id: "slow-push", label: "缓推", move: "dolly-in", intensity: 1, promptFragment: "缓慢平稳向主体推近，情绪渐强" },
+  { id: "reveal-pull", label: "揭示拉镜", move: "dolly-out", intensity: 2, promptFragment: "从主体缓拉揭示环境全貌" },
+  { id: "fpv-dive", label: "FPV 俯冲", move: "tracking", intensity: 3, promptFragment: "FPV 无人机视角高速穿越俯冲" },
+  { id: "bullet-time", label: "子弹时间", move: "orbit", intensity: 3, promptFragment: "子弹时间环绕，时间冻结感旋转" },
+  { id: "steady-track", label: "稳定跟拍", move: "tracking", intensity: 1, promptFragment: "斯坦尼康稳定跟拍主体移动" },
+  { id: "doc-handheld", label: "纪实手持", move: "handheld", intensity: 2, promptFragment: "纪实感手持晃动，呼吸感镜头" },
+  { id: "crane-rise", label: "升起", move: "crane", intensity: 2, promptFragment: "摇臂缓缓升起俯瞰全局" },
+  { id: "whip-pan", label: "甩镜", move: "pan", intensity: 3, promptFragment: "快速甩镜转场，动感强烈" },
+  { id: "locked-off", label: "锁机位", move: "static", intensity: 1, promptFragment: "固定机位锁死，舞台感构图" },
+];
+
 /** 运镜图形语言（卡片 chips 旁 10px 小箭头，Boords Frame 模式）。 */
 export const CAMERA_MOVE_GLYPHS: Record<string, string> = {
   static: "·", pan: "↔", tilt: "↕", "dolly-in": "→◉", "dolly-out": "◉→",

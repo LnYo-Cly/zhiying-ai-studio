@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
-  CAMERA_MOVE_GLYPHS, CAMERA_MOVE_LABELS, SHOT_SIZE_LABELS, shotToImagePrompt,
+  CAMERA_MOVE_GLYPHS, CAMERA_MOVE_LABELS, CAMERA_MOVE_PRESETS, SHOT_SIZE_LABELS, shotToImagePrompt,
 } from "@/lib/zhiying/script-storyboard";
 import type { CameraMove, SceneSection, ShotSize, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
@@ -26,32 +26,20 @@ import type { ShotVideoMode } from "./shot-video-mode";
  */
 
 export function ShotCard({
-  shot,
-  scene,
-  aspectRatio,
-  projectId,
-  polishStyleContext,
-  characterOptions,
-  compositionImages,
-  directorCaptures,
-  candidateThumbs,
-  videoCandidates,
-  pending,
-  queueStatus,
-  onQueueRetry,
-  onPatch,
-  onGenerateFirstFrame,
-  onGenerateBlocking,
-  onGenerateVideo,
-  onGenerateVoice,
-  onLocalEdit,
-  onSelectCandidate,
-  onMakeVariant,
-  previewPrompt,
+  shot,  scene,
+  aspectRatio,  projectId,
+  polishStyleContext,  characterOptions,
+  compositionImages,  directorCaptures,
+  candidateThumbs,  videoCandidates,
+  pending,  queueStatus,
+  onQueueRetry,  onPatch,
+  onGenerateFirstFrame,  onGenerateBlocking,
+  onGenerateVideo,  onGenerateVoice,
+  onLocalEdit,  onSelectCandidate,
+  onMakeVariant,  previewPrompt,
   currentAssetIds,
 }: {
-  shot: StoryboardShot;
-  scene: SceneSection | undefined;
+  shot: StoryboardShot;  scene: SceneSection | undefined;
   /** AI 润色入参（透传提示词块）。 */
   projectId?: string;
   polishStyleContext?: string;
@@ -118,6 +106,10 @@ export function ShotCard({
         <ShotSelector
           shotSize={shot.shotSize} cameraMove={shot.cameraMove}
           onChange={(size, move) => onPatch({ shotSize: size, cameraMove: move })}
+          onPreset={(preset) => onPatch({
+            cameraMove: preset.move as CameraMove,
+            performance: [shot.performance, preset.promptFragment].filter(Boolean).join("；") || undefined,
+          })}
         />
         {queueStatus ? (
           queueStatus.phase === "failed" ? (
@@ -291,14 +283,13 @@ export function ShotCard({
 }
 
 /** 景别×运镜 组合 chips（一个 Popover 编辑；运镜带图形语言箭头）。 */
-function ShotSelector({ shotSize, cameraMove, onChange }: {
+function ShotSelector({ shotSize, cameraMove, onChange, onPreset }: {
   shotSize: ShotSize; cameraMove: CameraMove;
   onChange: (size: ShotSize, move: CameraMove) => void;
+  onPreset: (preset: (typeof CAMERA_MOVE_PRESETS)[number]) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const Cell = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) => (
-    <button type="button" className={`rounded px-1.5 py-1 text-[11px] transition ${active ? "bg-primary text-primary-foreground font-bold" : "text-ink-soft hover:bg-surface-hover"}`} onClick={onClick}>{children}</button>
-  );
+  const Cell = ({ active, onClick, children }: { active: boolean; onClick: () => void; children: string }) => <button type="button" className={`rounded px-1.5 py-1 text-[11px] transition ${active ? "bg-primary text-primary-foreground font-bold" : "text-ink-soft hover:bg-surface-hover"}`} onClick={onClick}>{children}</button>;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={(
@@ -325,6 +316,16 @@ function ShotSelector({ shotSize, cameraMove, onChange }: {
               ))}
             </div>
           ))}
+        </div>
+        <div className="mt-2 border-t border-line-soft pt-1.5">
+          <span className="mb-0.5 block text-[9px] font-bold uppercase tracking-wider text-ink-floor">电影感运镜预设（点选 = 运镜 + 运动描述）</span>
+          <div className="grid grid-cols-3 gap-0.5">
+            {CAMERA_MOVE_PRESETS.map((preset) => (
+              <button key={preset.id} type="button" className="rounded px-1.5 py-1 text-left text-[11px] text-ink-soft transition hover:bg-surface-hover" onClick={() => onPreset(preset)} title={preset.promptFragment}>
+                {preset.label}<span className="ml-1 text-[9px] text-ink-floor">{"●".repeat(preset.intensity)}</span>
+              </button>
+            ))}
+          </div>
         </div>
         <p className="mt-1 text-[9px] text-ink-floor">机位/焦距在「高级」区设置。</p>
       </PopoverContent>
