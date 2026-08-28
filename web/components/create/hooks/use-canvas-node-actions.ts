@@ -29,6 +29,8 @@ type Args = {
   setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
   /** 协作 P1：本地乐观 apply + WS 广播。 */
   dispatchCollabOp?: (ops: readonly import("@/lib/zhiying/collab/collab-ops").CollabOp[]) => void;
+  /** 协作 P1（批 2b）：listener 家族（spawn/编辑/资产生成）走 diff 桥实时化。 */
+  setWorkflowSynced?: import("react").Dispatch<import("react").SetStateAction<WorkflowDocument>>;
   setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setSelectedEdgeId: (value: null) => void;
   setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
@@ -45,6 +47,7 @@ export function useCanvasNodeActions({
   workflow,
   setWorkflow,
   dispatchCollabOp,
+  setWorkflowSynced,
   setSelectedNodeId,
   setSelectedEdgeId,
   setComposerNodeId,
@@ -56,13 +59,16 @@ export function useCanvasNodeActions({
   getNode,
   scrollNodesIntoView,
 }: Args) {
+  // 协作 P1 批 4：全部 content 编辑的统一漏斗走 diff 桥（content 整块 prop-patch 广播；
+  // 分镜卡 shot 级 id: 寻址的细粒度化留 script-panel 专项）。生成态 echo 不经此路。
   const handleNodeContentChange = useCallback((nodeId: WorkflowNodeId, content: NodeContent) => {
     const normalizedContent = content.kind === "text" && content.document ? createTextNodeContent(content.document) : content;
-    setWorkflow((current) => ({
+    const setter = setWorkflowSynced ?? setWorkflow;
+    setter((current) => ({
       ...current, updatedAt: new Date().toISOString(),
       nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, content: normalizedContent } : node),
     }));
-  }, [setWorkflow]);
+  }, [setWorkflow, setWorkflowSynced]);
   const handleComposerPromptCommit = useCallback((nodeId: WorkflowNodeId, prompt: string) => {
     setWorkflow((current) => {
       let changed = false;
@@ -256,7 +262,7 @@ export function useCanvasNodeActions({
     else if (action === "create-audio") buildVideoPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView, kind: "audio" });
   }, [beginInlineTextEdit, createComposerOutput, getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
-  useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, applyComposerSubmission });
+  useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot, setWorkflow: setWorkflowSynced ?? setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, applyComposerSubmission });
 
   const mediaDeps = { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode };
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => applyLocalMediaFileImpl(mediaDeps, nodeId, file), [mediaDeps]);
