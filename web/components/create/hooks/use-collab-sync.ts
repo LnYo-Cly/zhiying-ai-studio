@@ -31,6 +31,8 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
   stateRef.current = { workflow, worldbook };
   const clientRef = useRef<CollabClient | null>(null);
   const presenceThrottleRef = useRef(0);
+  const pendingOpsRef = useRef<CollabOp[]>([]);
+  const flushTimerRef = useRef<number | null>(null);
   const myTabIdRef = useRef(`t_${Math.random().toString(36).slice(2, 10)}`);
 
   /** presence 发送（100ms trailing 节流；awareness 心跳语义——15s 重播由调用方的周期发送覆盖）。 */
@@ -111,10 +113,20 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
         }
         if (message.type === "ops") {
           if (message.actorId === user.userId) return; // 自己的回声（广播含发送者）
-          const current = stateRef.current;
-          const next = applyCollabOps(current, message.ops);
-          setWorkflow(() => next.workflow);
-          setWorldbook(() => next.worldbook);
+          // 千节点性能（P1-5）：远端 op 合帧——50ms 窗口内多条消息一次 apply，
+          // 避免高频 op 每条触发整条 hooks 链重算
+          pendingOpsRef.current.push(...message.ops);
+          if (flushTimerRef.current === null) {
+            flushTimerRef.current = window.setTimeout(() => {
+              flushTimerRef.current = null;
+              const batch = pendingOpsRef.current;
+              pendingOpsRef.current = [];
+              if (!batch.length) return;
+              const next = applyCollabOps(stateRef.current, batch);
+              setWorkflow(() => next.workflow);
+              setWorldbook(() => next.worldbook);
+            }, 50);
+          }
           return;
         }
         if (message.type === "presence" && message.actorId !== user.userId) {
@@ -142,6 +154,8 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
     client.connect();
     return () => {
       disposed = true;
+      if (flushTimerRef.current !== null) { window.clearTimeout(flushTimerRef.current); flushTimerRef.current = null; }
+      pendingOpsRef.current = [];
       client.close();
       clientRef.current = null;
       setCollabActive(false);

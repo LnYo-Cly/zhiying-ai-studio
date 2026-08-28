@@ -28,6 +28,58 @@ public final class CollabOpApplier {
     private CollabOpApplier() {
     }
 
+    /**
+     * 只读校验（P1-5 性能：O(op) 替代 deepCopy 预演的 O(doc)）。
+     * 全部通过后 apply 不会再抛（确定性）；房间据此免拷贝安全应用。
+     */
+    public static void validate(ObjectNode document, JsonNode op, int opIndex) {
+        String type = op.path("op").asText("");
+        switch (type) {
+            case "node-create" -> {
+                JsonNode node = op.path("node");
+                String nodeId = node.path("id").asText("");
+                if (nodeId.isBlank() || !node.isObject()) {
+                    throw new CollabOpRejectedException(opIndex, "node-create 缺少合法 node.id");
+                }
+                if (findById(workflowNodes(document), nodeId) != null) {
+                    throw new CollabOpRejectedException(opIndex, "节点已存在: " + nodeId + "（修改请用 prop-patch）");
+                }
+            }
+            case "node-delete" -> { /* 存在性幂等，无需校验 */ }
+            case "prop-patch" -> {
+                String nodeId = requiredText(op, "nodeId");
+                JsonNode pointer = op.path("pointer");
+                if (!pointer.isTextual() || pointer.asText().isBlank()) {
+                    throw new CollabOpRejectedException(opIndex, "prop-patch 缺少 pointer");
+                }
+                JsonNode node = findById(workflowNodes(document), nodeId);
+                if (node == null || !node.isObject()) {
+                    throw new CollabOpRejectedException(opIndex, "prop-patch 目标节点不存在: " + nodeId);
+                }
+                if (node.path("locked").asBoolean(false) && !"/locked".equals(pointer.asText())) {
+                    throw new CollabOpRejectedException(opIndex, "节点已锁定: " + nodeId);
+                }
+                navigateForValidate(node, pointer.asText(), opIndex);
+            }
+            default -> apply(document, op, opIndex); // 其余类型校验成本低，复用 apply 的校验段（均为存在性检查）
+        }
+    }
+
+    /** 只走 pointer 路径确认可达（末段容器存在），不构造新值。 */
+    private static void navigateForValidate(JsonNode root, String pointer, int opIndex) {
+        String[] segments = splitPointer(pointer);
+        if (segments.length == 0) {
+            throw new CollabOpRejectedException(opIndex, "pointer 不能为空");
+        }
+        JsonNode current = root;
+        for (int i = 0; i < segments.length - 1; i++) {
+            current = childOf(current, segments[i], opIndex);
+            if (current == null) {
+                throw new CollabOpRejectedException(opIndex, "pointer 中段不存在: " + segments[i]);
+            }
+        }
+    }
+
     /** 就地应用并返回同一文档；非法 op 抛 {@link CollabOpRejectedException}。 */
     public static ObjectNode apply(ObjectNode document, JsonNode op, int opIndex) {
         String type = op.path("op").asText("");

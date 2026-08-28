@@ -8,8 +8,10 @@ import { genThousandNodeWorkflow } from "@/components/create/canvas/canvas-perf-
 
 /** 千节点性能压测页（dev-only，不进生产构建）：无鉴权，localStorage 预置
  *  genThousandNodeWorkflow() 夹具后直接挂 CanvasWorkspace。
- *  用法：npm run dev 后访问 /canvas-perf，DevTools 看 DOM 计数/滚动帧率。 */
-const PERF_PROJECT_ID = "perf-fixture";
+ *  用法：npm run dev 后访问 /canvas-perf（本地夹具）或 /canvas-perf?projectId=xx
+ *  （真实项目：连协作 WS，P1-5 千节点+双端 op 帧率验收）。 */
+/** 默认本地夹具（不连远端）；带 ?projectId= 时压测真实项目（协作 WS + PUT 全链，P1-5 验收用）。 */
+const PERF_PROJECT_ID = typeof window !== "undefined" && new URLSearchParams(window.location.search).get("projectId") || "perf-fixture";
 
 const PERF_LAUNCH: CanvasLaunchParams = {
   prompt: "",

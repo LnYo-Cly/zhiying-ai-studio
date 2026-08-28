@@ -118,14 +118,17 @@ export function useWorkspacePersistence({
 
   useEffect(() => {
     if (!workflowLoadedRef.current) return;
+    // 千节点性能（P1-5）：WS 活跃时远端 op_log 已持久化，本地副本只是断线兜底——
+    // 防抖 180ms→2s，避免高频 op 每 180ms 全量序列化卡死主线程
+    const delay = collabActive ? 2000 : 180;
     const timer = window.setTimeout(() => {
       try {
         saveWorkflow(window.localStorage, sanitizeWorkflowMediaForPersist(workflowRef.current));
         saveWorldbook(window.localStorage, worldbookRef.current);
       } catch { setPersistenceState("error"); setBanner("本地恢复副本保存失败，当前内容仍保留在页面中。"); }
-    }, 180);
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [workflow, worldbook]);
+  }, [workflow, worldbook, collabActive]);
 
   useEffect(() => {
     if (remoteWriteBlocked || !workflowLoadedRef.current || remoteWorkspaceRevision === null || workspaceConflict) return;

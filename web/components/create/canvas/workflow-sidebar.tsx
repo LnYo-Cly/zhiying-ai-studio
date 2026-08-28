@@ -22,7 +22,7 @@ function nodeThumb(node: WorkflowDocument["nodes"][number]): string | null {
   if (c?.kind === "image") return c.url ?? c.urls?.[0] ?? c.base64 ?? null;
   if (c?.kind === "video") return c.thumbnailUrl ?? null;
   if (c?.kind === "audio") return null;
-  return node.preview.assets?.[0] ?? null;
+  return node.preview?.assets?.[0] ?? null;
 }
 
 function nodeMeta(node: WorkflowDocument["nodes"][number]): string | null {

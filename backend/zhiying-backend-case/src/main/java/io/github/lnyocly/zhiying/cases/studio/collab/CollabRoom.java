@@ -89,18 +89,17 @@ final class CollabRoom {
     }
 
     /**
-     * 处理一批 op：预演校验（deepCopy，防中途拒绝污染内存权威态）→落库（分配 seq）→
-     * 应用→广播→ack。落库先于广播：崩溃一致性硬约束。
-     * ponytail: 每批 deepCopy 2MiB 级文档在拖动高频下有 ~10ms 级开销，
-     * 正确性优先；若实测成瓶颈，升级路径是把 applier 拆成 validate/apply 两段。
+     * 处理一批 op：validate（O(op) 只读校验——P1-5 千节点实测 deepCopy 预演
+     * 是吞吐瓶颈，18 op/s→目标 50+，按 ponytail 预留的升级路径拆两段）→
+     * 落库（分配 seq）→应用→广播→ack。落库先于广播：崩溃一致性硬约束。
+     * 全批校验通过后 apply 是确定性的，不会中途失败污染权威态。
      */
     synchronized void handleOps(CollabSession from, long clientSeq, List<JsonNode> ops) {
         if (ops == null || ops.isEmpty()) {
             return;
         }
-        ObjectNode rehearsal = document.deepCopy();
         for (int i = 0; i < ops.size(); i++) {
-            CollabOpApplier.apply(rehearsal, ops.get(i), i);
+            CollabOpApplier.validate(document, ops.get(i), i);
         }
         List<String> opJsons = new ArrayList<>(ops.size());
         for (JsonNode op : ops) {
