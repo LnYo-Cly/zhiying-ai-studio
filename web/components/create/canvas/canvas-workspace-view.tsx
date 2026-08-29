@@ -43,7 +43,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
-    handlePortPointerDown, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
+    handlePortPointerDown, beginEdgeReconnect, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
     endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
@@ -168,6 +168,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onDrop={handleCanvasDrop}
                  onSelectEdge={selectEdge}
                  onDeleteEdge={(edgeId) => { selectEdge(edgeId); deleteSelection(); }}
+                 onReconnectEdge={props.launch?.readOnly ? undefined : beginEdgeReconnect}
                  onSelectNode={selectNode}
                  onFocusAgent={handleStageFocusAgent}
                  onOpenDirector={openDirectorDesk}
@@ -212,7 +213,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                     <div className="flex gap-2" data-canvas-empty-templates>
                       {[
                         { label: "剧本→分镜→视频", flow: "opening" },
-                        { label: "AI 图片素材", flow: "image-assets:product" },
+                        { label: "AI 图片素材", flow: "image-assets:character-portrait" },
                         { label: "智能剪辑", flow: "clip" },
                       ].map((tpl) => (
                         <button key={tpl.flow} type="button"
