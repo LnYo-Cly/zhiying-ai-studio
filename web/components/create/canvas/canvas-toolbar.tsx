@@ -1,7 +1,6 @@
 "use client";
 
-import {
-  Check,
+import {Check,
   ChevronUp,
   EyeOff,
   FolderArchive,
@@ -17,8 +16,7 @@ import {
   Users,
   Wrench,
   ZoomIn,
-  ZoomOut,
-} from "lucide-react";
+  ZoomOut, Minus } from "lucide-react";
 import type { ComponentType, ReactElement, RefObject } from "react";
 
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
@@ -47,6 +45,13 @@ type MiniMapProjection = {
   maskPath: string;
 };
 
+/** 小地图节点着色（P-ux）：按 kind 的端口色 hex（nodeKindMeta.port 同源）。 */
+const MINIMAP_KIND_HEX: Record<string, string> = {
+  character: "#35c6d8", scene: "#4ac994", shot: "#9a7cf5", image: "#e7ad3c",
+  video: "#fb7185", script: "#9298a3", text: "#7dd3fc", audio: "#f472b6",
+  director: "#9ca3af", "smart-clip": "#a3e635", "frame-analysis": "#818cf8",
+};
+
 export function CanvasToolbar({
   visibleNodes,
   selectedNodeId,
@@ -59,6 +64,8 @@ export function CanvasToolbar({
   moveToolActive,
   zoom,
   zoomInputValue,
+  onZoomStep,
+  onFitCanvas,
   miniMapWidth,
   miniMapHeight,
   projection,
@@ -106,6 +113,8 @@ export function CanvasToolbar({
   moveToolActive: boolean;
   zoom: number;
   zoomInputValue: string;
+  onZoomStep: (direction: number) => void;
+  onFitCanvas: () => void;
   miniMapWidth: number;
   miniMapHeight: number;
   projection: MiniMapProjection;
@@ -152,7 +161,12 @@ export function CanvasToolbar({
         <Tip label="切换小地图"><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-surface-hover ${miniMapOpen ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMiniMap} aria-label="切换小地图" aria-pressed={miniMapOpen}><MapIcon className="size-3.5" /></button></Tip>
         <Tip label={hideEdges ? "显示节点连线" : "隐藏节点连线"}><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-surface-hover ${hideEdges ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleHideEdges} aria-label={hideEdges ? "显示节点连线" : "隐藏节点连线"} aria-pressed={hideEdges}><EyeOff className="size-3.5" /></button></Tip>
         <Tip label={gridSnap ? "关闭网格吸附" : "开启网格吸附"}><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-surface-hover ${gridSnap ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleGridSnap} aria-label={gridSnap ? "关闭网格吸附" : "开启网格吸附"} aria-pressed={gridSnap}><Grid3X3 className="size-3.5" /></button></Tip>
-              <Popover open={zoomMenuOpen} onOpenChange={(open) => { if (open !== zoomMenuOpen) onToggleZoomMenu(); }}>
+              <div className="flex items-center rounded-lg border border-line-soft" data-zoom-pill>
+          <Tip label="缩小"><button type="button" aria-label="缩小" className="grid h-7 w-7 place-items-center text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => onZoomStep(-1)}><Minus className="size-3.5" /></button></Tip>
+          <Tip label="缩放适配（Shift+1）"><button type="button" aria-label="缩放适配" data-zoom-fit className="grid h-7 w-7 place-items-center text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={onFitCanvas}><Maximize2 className="size-3.5" /></button></Tip>
+          <Tip label="放大"><button type="button" aria-label="放大" className="grid h-7 w-7 place-items-center text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => onZoomStep(1)}><Plus className="size-3.5" /></button></Tip>
+        </div>
+        <Popover open={zoomMenuOpen} onOpenChange={(open) => { if (open !== zoomMenuOpen) onToggleZoomMenu(); }}>
         <Tip label="缩放"><PopoverTrigger render={<button type="button" className="flex h-7 items-center gap-1 rounded-lg px-2 text-[12px] text-ink-soft transition hover:bg-surface-hover" aria-label="缩放"><span className="tabular-nums">{Math.round(zoom * 100)}%</span><ChevronUp className="size-3" /></button>} /></Tip>
         <PopoverContent side="top" align="start" className="w-[180px] rounded-[12px] p-1 text-ink-soft" data-zoom-menu-panel>
           <label className="flex h-9 items-center gap-2 rounded-lg px-2 text-[12px] text-ink-muted"><span className="shrink-0">缩放比例</span><input type="text" inputMode="numeric" value={zoomInputValue} onChange={(event) => onZoomInputChange(event.target.value)} onBlur={onCommitZoomInput} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); onCommitZoomInput(); onToggleZoomMenu(); } }} className="min-w-0 flex-1 rounded-md border border-line-strong bg-surface-app px-2 py-1 text-right text-[12px] text-ink-bright outline-none focus:border-line-strong" aria-label="缩放比例" /></label>
@@ -170,7 +184,7 @@ export function CanvasToolbar({
         <div className="absolute bottom-[120px] left-[45px] z-30 overflow-hidden rounded-xl border border-line bg-surface-toolbar/95 p-0 text-ink-soft shadow-card backdrop-blur-md md:bottom-[60px]" style={{ width: miniMapWidth, height: miniMapHeight }} aria-label="画布小地图">
           <button type="button" className={`absolute inset-0 touch-none overflow-hidden p-0 text-left ${miniMapDraggingRef.current ? "cursor-grabbing" : "cursor-crosshair"}`} aria-label="在小地图中定位画布" onPointerDown={onMiniMapPointerDown} onPointerMove={onMiniMapPointerMove} onPointerUp={onMiniMapPointerUp} onPointerCancel={onMiniMapPointerUp}>
             <svg ref={miniMapSvgRef} width={miniMapWidth} height={miniMapHeight} viewBox={`${projection.worldLeft} ${projection.worldTop} ${projection.worldWidth} ${projection.worldHeight}`} preserveAspectRatio="none" style={{ display: "block", userSelect: "none", pointerEvents: "none" }}>
-              {visibleNodes.map((node) => <rect key={node.id} className="react-flow__minimap-node" x={node.box.x} y={node.box.y} width={node.box.width} height={node.box.height} rx={2} ry={2} fill={selectedNodeId === node.id ? "#d2d4d8" : "#4b4f57"} shapeRendering="crispEdges" />)}
+              {visibleNodes.map((node) => <rect key={node.id} className="react-flow__minimap-node" x={node.box.x} y={node.box.y} width={node.box.width} height={node.box.height} rx={2} ry={2} fill={selectedNodeId === node.id ? "#f2f2f3" : MINIMAP_KIND_HEX[node.kind] ?? "#4b4f57"} shapeRendering="crispEdges" />)}
               <path ref={miniMapMaskRef} className="react-flow__minimap-mask" d={projection.maskPath} fill="rgba(255, 255, 255, 0.04)" fillRule="evenodd" pointerEvents="none" />
             </svg>
           </button>

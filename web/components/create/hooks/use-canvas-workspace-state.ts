@@ -34,7 +34,7 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [hideEdges, setHideEdges] = useState(false);
   const [gridSnap, setGridSnap] = useState(false);
   const [uiPrefsReady, setUiPrefsReady] = useState(false);
-  const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(false);
+  const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(true); // P-ux：默认开（Figma/可灵基线）
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [canvasPanel, setCanvasPanel] = useState<null | "shortcuts" | "history" | "characters">(null);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);

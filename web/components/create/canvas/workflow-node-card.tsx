@@ -25,9 +25,7 @@ function titleMeta(node: WorkflowNode): string | undefined {
 }
 
 function WorkflowNodeCardImpl({
-  node,   dragDraft,
-  dragDraft,   multiDragDraft,
-  multiDragDraft,
+  node, dragDraft, multiDragDraft,
   selected,
   highlighted,
   connectionDraft,

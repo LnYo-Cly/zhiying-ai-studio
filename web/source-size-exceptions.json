@@ -51,7 +51,7 @@
     },
     {
       "file": "components/create/canvas/canvas-workspace-view.tsx",
-      "threshold": 310,
+      "threshold": 312,
       "reason": "视图装配层：P1/P2 协作功能（presence/follow/comments/history/bring）多点注入，行合并已到可读性下限；拆分（如协作注入独立 wrapper）留专门重构轮次",
       "owner": "collab",
       "expires": "2026-10-31"

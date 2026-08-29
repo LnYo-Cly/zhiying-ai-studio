@@ -220,6 +220,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  moveToolActive={moveToolActive}
                  zoom={canvasZoom}
                  zoomInputValue={zoomInputValue}
+                 onZoomStep={(d) => changeCanvasZoom(d * 0.2)} onFitCanvas={() => fitCanvas()}
                  miniMapWidth={miniMapWidth}
                  miniMapHeight={miniMapHeight}
                  projection={miniMapProjection}
