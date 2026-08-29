@@ -28,7 +28,7 @@ import { CanvasCommentsLayer } from "./canvas-comments-layer";
 import { useCommentMode } from "../hooks/use-comment-mode";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
-export function CanvasWorkspaceView(props: Record<string, any>) {
+export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTemplate?: (flow: string) => void }) {
   const {
     persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft,
     remotePresences, sendPresence, setCanvasPanPosition, setCanvasZoom, workflow, updateProjectTitle, leftOpen, agentOpen, setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
@@ -56,6 +56,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     handleContextAction, resolveWorkspaceConflict, deleteSelection, directorDesk, buildDirectorDeskContext, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
+  const onEmptyTemplate = props.onEmptyTemplate;
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
   // 双击节点卡（非 text）= 打开详情抽屉（用户直觉主入口；Agent 引用走侧栏「发送给 Agent」）。
   const handleStageFocusAgent = useCallback((nodeId: string) => {
@@ -202,11 +203,26 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  dragExemptNodeIds={stageDragExemptIds}
                />{isCanvasEmpty && !menuOpen ? (
                 <div className="absolute inset-0 z-10 grid place-items-center px-6" aria-hidden={false} data-canvas-empty-guide>
-                  <button type="button" onClick={handleCanvasDoubleClick} className="pointer-events-auto group flex max-w-xs flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-node/60 px-8 py-6 text-center shadow-pop transition hover:border-accent-info/60 hover:bg-surface-node">
-                    <Plus className="size-5 text-ink-floor transition group-hover:text-accent-info" aria-hidden />
-                    <span className="text-sm font-bold text-ink-soft">双击画布添加节点</span>
-                    <span className="text-[11px] leading-4 text-ink-muted">或从右侧 Agent 用一句话开始创作</span>
-                  </button>
+                  <div className="pointer-events-auto flex flex-col items-center gap-3">
+                    <button type="button" onClick={handleCanvasDoubleClick} className="group flex max-w-xs flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-node/60 px-8 py-6 text-center shadow-pop transition hover:border-accent-info/60 hover:bg-surface-node">
+                      <Plus className="size-5 text-ink-floor transition group-hover:text-accent-info" aria-hidden />
+                      <span className="text-sm font-bold text-ink-soft">双击画布添加节点</span>
+                      <span className="text-[11px] leading-4 text-ink-muted">或从右侧 Agent 用一句话开始创作</span>
+                    </button>
+                    <div className="flex gap-2" data-canvas-empty-templates>
+                      {[
+                        { label: "剧本→分镜→视频", flow: "opening" },
+                        { label: "AI 图片素材", flow: "image-assets:product" },
+                        { label: "智能剪辑", flow: "clip" },
+                      ].map((tpl) => (
+                        <button key={tpl.flow} type="button"
+                          onClick={() => onEmptyTemplate?.(tpl.flow)}
+                          className="rounded-lg border border-line-soft bg-surface-node/70 px-3 py-1.5 text-[11px] font-semibold text-ink-muted transition hover:border-accent-info/50 hover:text-ink">
+                          {tpl.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               ) : null}
                <CanvasToolbar
