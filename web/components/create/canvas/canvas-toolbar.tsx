@@ -73,6 +73,7 @@ export function CanvasToolbar({
   miniMapMaskRef,
   miniMapDraggingRef,
   statusLine,
+  bannerAction,
   showStatusLine,
   onToggleLeft,
   onOrganize,
@@ -122,6 +123,7 @@ export function CanvasToolbar({
   miniMapMaskRef: RefObject<SVGPathElement | null>;
   miniMapDraggingRef: RefObject<boolean | null>;
   statusLine: string;
+  bannerAction: null | { kind: "redo"; label: string };
   showStatusLine: boolean;
   onToggleLeft: () => void;
   onOrganize: () => void;
@@ -228,7 +230,7 @@ export function CanvasToolbar({
         <Divider /><Tip label="教程"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowTutorial} aria-label="教程"><GraduationCap className="size-4" /></button></Tip>
       </div>
 
-      {showStatusLine ? <div className="pointer-events-none absolute bottom-[120px] left-1/2 z-20 max-w-[calc(100%-2rem)] -translate-x-1/2 truncate rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite">{statusLine}</div> : null}
+      {showStatusLine ? <div className="absolute bottom-[120px] left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite"><span className="truncate">{statusLine}</span>{bannerAction ? <button type="button" onClick={onRedo} className="pointer-events-auto shrink-0 rounded bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink transition hover:bg-line-soft" data-banner-redo>{bannerAction.label}</button> : null}</div> : null}
     </>
   );
 }

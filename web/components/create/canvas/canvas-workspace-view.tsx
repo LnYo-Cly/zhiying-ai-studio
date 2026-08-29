@@ -49,7 +49,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
-    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, organizeCanvas, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
+    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
@@ -230,6 +230,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  miniMapDraggingRef={miniMapDraggingRef}
                  statusLine={statusLine}
                  showStatusLine={showStatusLine}
+                 bannerAction={bannerAction}
                   onToggleLeft={() => { setLeftOpen((current: boolean) => !current); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen((current: boolean) => !current); }}
                  onOrganize={organizeCanvas}
                   onToggleMiniMap={() => { setCanvasMiniMapOpen((current: boolean) => !current); setZoomMenuOpen(false); }}

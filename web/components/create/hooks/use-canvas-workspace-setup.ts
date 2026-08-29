@@ -38,7 +38,7 @@ export function useCanvasWorkspaceSetup(launch: CanvasLaunchParams) {
   const collab = useCollabSync({ projectId: state.workflow.projectId, workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook });
   const suppressCanvasClickRef = useRef(false);
   const suppressNodeClickRef = useRef(false);
-  const history = useCanvasHistory({ workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook, setBanner: state.setBanner });
+  const history = useCanvasHistory({ workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook, setBanner: state.setBanner, setBannerAction: state.setBannerAction });
   const viewport = useCanvasViewport({ workflow: state.workflow, gridSnap: state.gridSnap, setWorkflow: state.setWorkflow, setBanner: state.setBanner, onPushSnapshot: history.pushCanvasSnapshot });
   const navigation = useCanvasNavigation({ canvasViewportRef: viewport.canvasViewportRef, canvasZoomRef: viewport.canvasZoomRef, canvasPanRef: viewport.canvasPanRef, setCanvasPanPosition: viewport.setCanvasPanPosition });
   const connections = useCanvasConnections({ workflow: state.workflow, setWorkflow: collab.setWorkflowSynced, setSelectedNodeId: state.setSelectedNodeId, setSelectedEdgeId: state.setSelectedEdgeId, setMenuOpen: state.setMenuOpen, setComposerNodeId: state.setComposerNodeId, pushCanvasSnapshot: history.pushCanvasSnapshot, setBanner: state.setBanner, getNodeTitle, toCanvasPoint: navigation.toCanvasPoint, scrollNodesIntoView: navigation.scrollNodesIntoView, readOnly: launch.readOnly });
