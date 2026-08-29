@@ -23,6 +23,7 @@ const PERF_LAUNCH: CanvasLaunchParams = {
   sessionId: null,
   hasPrompt: false,
   readOnly: false,
+  share: null,
 };
 
 export default function CanvasPerfPage() {

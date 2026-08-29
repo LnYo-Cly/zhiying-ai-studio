@@ -19,6 +19,8 @@ export type CanvasLaunchInput = {
   projectId?: string | null;
   sessionId?: string | null;
   readonly?: string | null;
+  /** P2 分享链接 token（持链者兑换 viewer 成员）。 */
+  share?: string | null;
 };
 
 export type CanvasLaunchParams = {
@@ -32,6 +34,8 @@ export type CanvasLaunchParams = {
   hasPrompt: boolean;
   /** 只读模式（画廊"查看创作过程"）：锁编辑入口，仅可浏览/平移/缩放。 */
   readOnly: boolean;
+  /** P2 分享链接 token（持链者兑换 viewer 成员）。 */
+  share: string | null;
 };
 
 export const DEFAULT_LAUNCH_MODEL: LaunchModel = "auto";
@@ -55,6 +59,7 @@ export function parseCanvasLaunchParams(input: CanvasLaunchInput = {}): CanvasLa
     sessionId: normalizeProjectId(input.sessionId),
     hasPrompt: prompt.length > 0,
     readOnly: isTruthyFlag(input.readonly),
+    share: typeof input.share === "string" && input.share ? input.share : null,
   };
 }
 

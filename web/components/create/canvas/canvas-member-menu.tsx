@@ -14,6 +14,7 @@ import {
   type ProjectMember,
   type ProjectRole,
 } from "@/lib/zhiying/project-members-api";
+import { disableProjectShare, enableProjectShare } from "@/lib/zhiying/project-share-api";
 
 /**
  * 协作 P0 成员菜单（画布顶栏）：成员列表 + 邀请（按已注册邮箱）+ 角色/移除。
@@ -132,6 +133,18 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
             ))}
           </ul>
         )}
+        {isOwner ? (
+          <div className="flex items-center gap-1 border-t border-line-soft pt-1">
+            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-sky-300 hover:bg-surface-hover" data-share-enable
+              onClick={() => { void enableProjectShare(projectId).then((token) => { void navigator.clipboard.writeText(`${window.location.origin}/canvas?projectId=${projectId}&share=${token}`).catch(() => undefined); setNotice("分享链接已复制（持链者登录后自动成为只读成员）"); }).catch((e) => setNotice(e instanceof Error ? e.message : "分享开启失败")); }}>
+              生成分享链接（只读）
+            </button>
+            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-ink-floor hover:text-rose-300" data-share-disable
+              onClick={() => { void disableProjectShare(projectId).then(() => setNotice("已关闭分享（链接作废，已加入的成员保留）")).catch(() => setNotice("关闭失败")); }}>
+              关闭分享
+            </button>
+          </div>
+        ) : null}
         {isOwner ? (
           <div className="flex items-center gap-1 border-t border-line-soft pt-2">
             <input
