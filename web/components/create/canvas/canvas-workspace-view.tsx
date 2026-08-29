@@ -23,6 +23,8 @@ import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
 import { useCollabPresenceSend } from "../hooks/use-collab-presence-send";
 import { useCollabBring, useCollabFollow } from "../hooks/use-collab-follow";import { CanvasContextMenuLayer } from "./canvas-context-menu-layer";
 import { WorkspaceHistoryDialog } from "./workspace-history-dialog";
+import { CanvasCommentsLayer } from "./canvas-comments-layer";
+import { useCommentMode } from "../hooks/use-comment-mode";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 
 export function CanvasWorkspaceView(props: Record<string, any>) {
@@ -72,6 +74,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
   useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
   const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);
+  const { commentMode, setCommentMode, pendingAnchor, setPendingAnchor, onStageBackgroundClick } = useCommentMode(toCanvasPoint, (selectedNodeId as string | null) ?? null, handleBackgroundClick);
   useCollabBring({ setFollowActorId, setBanner });
   const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => { canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom); }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
   useCollabFollow({ presences: remotePresences, followActorId, setFollowActorId, writeCamera: writeFollowCamera });
@@ -104,7 +107,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
           onCloseMobileLeft={() => setMobileLeftOpen(false)} onCloseMobileAgent={() => setMobileAgentOpen(false)}
           persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
           presenceAvatars={<CollabPresenceAvatars presences={remotePresences} followActorId={followActorId} onFollow={setFollowActorId} onBringEveryone={() => sendPresence({ cursor: null, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom }, bring: Date.now() })} />}
-          onExportWorkflow={exportWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)}
+          onExportWorkflow={exportWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)} commentMode={commentMode} onToggleCommentMode={() => setCommentMode((v) => !v)}
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
@@ -155,7 +158,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  quickConnectOptions={quickConnectOptions}
                  groups={stageGroups}
                  {...multiSelectProps}
-                 onBackgroundClick={handleBackgroundClick}
+                 onBackgroundClick={onStageBackgroundClick}
                  onDoubleClick={handleCanvasDoubleClick}
                  onContextMenu={handleCanvasContextMenu}
                  onPointerDown={handleStagePointerDown}
@@ -283,6 +286,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
       </section>
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
       <WorkspaceHistoryDialog projectId={workflow.projectId} open={historyOpen} onOpenChange={setHistoryOpen} />
+      <CanvasCommentsLayer projectId={workflow.projectId} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />
 
       {persistenceState === "conflict" ? (
         <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-amber-300/35 bg-[#25211a]/95 px-3 py-2 text-xs text-amber-100 shadow-pop backdrop-blur-xl" role="alert">

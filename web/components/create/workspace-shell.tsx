@@ -40,6 +40,8 @@ export function WorkspaceShell({
   onExportWorkflow,
   onClearCanvas,
   onOpenHistory,
+  commentMode,
+  onToggleCommentMode,
 }: {
   view: WorkspaceView;
   onViewChange: (view: WorkspaceView) => void;
@@ -65,6 +67,8 @@ export function WorkspaceShell({
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
   onOpenHistory: () => void;
+  commentMode: boolean;
+  onToggleCommentMode: () => void;
 }) {
   const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
   const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
@@ -130,6 +134,8 @@ export function WorkspaceShell({
           onExportWorkflow={onExportWorkflow}
           onClearCanvas={onClearCanvas}
           onOpenHistory={onOpenHistory}
+          commentMode={commentMode}
+          onToggleCommentMode={onToggleCommentMode}
         />
       </div>
 

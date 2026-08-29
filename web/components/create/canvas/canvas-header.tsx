@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { History as HistoryIcon } from "lucide-react";
+import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import {
   Bot,
   ChevronDown,
@@ -38,6 +38,8 @@ export function CanvasHeader({
   onExportWorkflow,
   onClearCanvas,
   onOpenHistory,
+  commentMode,
+  onToggleCommentMode,
 }: {
   view: WorkspaceView;
   onViewChange: (view: WorkspaceView) => void;
@@ -54,6 +56,9 @@ export function CanvasHeader({
   onClearCanvas: () => void;
   /** P2 版本历史入口。 */
   onOpenHistory: () => void;
+  /** P2 评论模式：点画布留评。 */
+  commentMode: boolean;
+  onToggleCommentMode: () => void;
 }) {
   const user = useOptionalAuthUser();
   const [balance, setBalance] = useState<number | null>(null);
@@ -111,6 +116,17 @@ export function CanvasHeader({
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
         {presenceAvatars}
         <NotificationBell />
+        <button
+          type="button"
+          onClick={onToggleCommentMode}
+          aria-pressed={commentMode}
+          aria-label={commentMode ? "退出评论模式" : "评论模式：点画布留评"}
+          title={commentMode ? "退出评论模式" : "评论模式：点画布留评"}
+          data-comment-mode={commentMode ? "on" : "off"}
+          className={`relative grid size-9 place-items-center rounded-lg transition-colors ${commentMode ? "bg-surface-hover text-amber-300" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}
+        >
+          <MessageSquare className="size-4" />
+        </button>
         <CanvasMemberMenu projectId={projectId} />
         <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>

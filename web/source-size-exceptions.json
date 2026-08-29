@@ -48,6 +48,13 @@
       "reason": "shadcn 官方 vendored 组件（npx shadcn add questionnaire 单件安装，306 行），保持上游原样以便 add --diff 同步，不在其上堆业务逻辑",
       "owner": "LnYo-Cly",
       "expires": "2027-02-14"
+    },
+    {
+      "file": "components/create/canvas/canvas-workspace-view.tsx",
+      "threshold": 310,
+      "reason": "视图装配层：P1/P2 协作功能（presence/follow/comments/history/bring）多点注入，行合并已到可读性下限；拆分（如协作注入独立 wrapper）留专门重构轮次",
+      "owner": "collab",
+      "expires": "2026-10-31"
     }
   ]
 }
