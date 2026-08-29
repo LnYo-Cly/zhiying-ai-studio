@@ -43,10 +43,12 @@ export function CollabPresenceLayer({ presences, canvasZoom, canvasPan }: {
 }
 
 /** 顶栏 presence 头像列（P2）：点头像 = follow 跟随其视口（再点取消）。 */
-export function CollabPresenceAvatars({ presences, followActorId, onFollow }: {
+export function CollabPresenceAvatars({ presences, followActorId, onFollow, onBringEveryone }: {
   presences: Map<string, RemotePresence>;
   followActorId: string | null;
   onFollow: (actorId: string | null) => void;
+  /** bring-everyone-to-me：请求全员跟随我的视口（Miro 评审形态）。 */
+  onBringEveryone?: () => void;
 }) {
   const visible = useMemo(() => collapseTabs(presences), [presences]);
   if (!visible.length) return null;
@@ -65,6 +67,18 @@ export function CollabPresenceAvatars({ presences, followActorId, onFollow }: {
           {presence.name.slice(0, 1).toUpperCase()}
         </button>
       ))}
+      {onBringEveryone && visible.length > 0 ? (
+        <button
+          type="button"
+          onClick={onBringEveryone}
+          title="把大家带到我这里（全员跟随你的视口，各自移动即退出）"
+          aria-label="把大家带到我这里"
+          data-collab-bring
+          className="grid size-7 place-items-center rounded-full border border-dashed border-ink-floor/50 text-[10px] text-ink-muted transition hover:border-ink-bright hover:text-ink"
+        >
+          ⊕
+        </button>
+      ) : null}
     </div>
   );
 }

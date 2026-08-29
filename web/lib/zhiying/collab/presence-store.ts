@@ -9,6 +9,8 @@ export type RemotePresence = {
   color: string;
   cursor: { x: number; y: number } | null;
   camera: { x: number; y: number; zoom: number } | null;
+  /** bring-everyone-to-me 一次性令牌（时间戳）：接收端据此进入跟随态。 */
+  bring?: number;
   selectedNodeIds: string[];
   lastSeen: number;
 };

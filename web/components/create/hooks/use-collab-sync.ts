@@ -32,11 +32,12 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
   const clientRef = useRef<CollabClient | null>(null);
   const presenceThrottleRef = useRef(0);
   const pendingOpsRef = useRef<CollabOp[]>([]);
+  const lastBringRef = useRef(0);
   const flushTimerRef = useRef<number | null>(null);
   const myTabIdRef = useRef(`t_${Math.random().toString(36).slice(2, 10)}`);
 
   /** presence 发送（100ms trailing 节流；awareness 心跳语义——15s 重播由调用方的周期发送覆盖）。 */
-  const sendPresence = useCallback((state: { cursor: { x: number; y: number } | null; selectedNodeIds: string[]; camera?: { x: number; y: number; zoom: number } | null }) => {
+  const sendPresence = useCallback((state: { cursor: { x: number; y: number } | null; selectedNodeIds: string[]; camera?: { x: number; y: number; zoom: number } | null; bring?: number }) => {
     const client = clientRef.current;
     if (!client) return;
     const now = Date.now();
@@ -135,9 +136,14 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
           return;
         }
         if (message.type === "presence" && message.actorId !== user.userId) {
-          const state = message.state as { tabId?: string; name?: string; cursor?: { x: number; y: number } | null; camera?: { x: number; y: number; zoom: number } | null; selectedNodeIds?: string[] };
+          const state = message.state as { tabId?: string; name?: string; cursor?: { x: number; y: number } | null; camera?: { x: number; y: number; zoom: number } | null; bring?: number; selectedNodeIds?: string[] };
           const tabId = state?.tabId;
           if (!tabId) return;
+          // bring-everyone-to-me：一次性令牌（时间戳去重）→ 全员跟随发起者
+          if (state.bring && state.bring > lastBringRef.current) {
+            lastBringRef.current = state.bring;
+            window.dispatchEvent(new CustomEvent("zhiying:collab-bring", { detail: { actorId: message.actorId, name: state.name } }));
+          }
           setRemotePresences((current) => {
             const next = new Map(current);
             next.set(tabId, {
