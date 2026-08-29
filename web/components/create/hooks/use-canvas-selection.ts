@@ -38,6 +38,9 @@ type Args = {
   setContextMenu: Dispatch<SetStateAction<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>>;
   getCanvasPoint: (clientX: number, clientY: number) => WorkflowPoint;
   onClearCanvas: () => void;
+  /** #11：缩放适配/定位（右键菜单扩容）。 */
+  onFitCanvas?: () => void;
+  onLocateNode?: (nodeId: WorkflowNodeId) => void;
   onDuplicateNode: (nodeId: WorkflowNodeId) => void;
   /** 协作 P2：锁定/解锁走 diff 桥广播。 */
   setWorkflowSynced?: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-types").WorkflowDocument>>;
@@ -80,6 +83,8 @@ export function useCanvasSelection({
   setWorkflowSynced,
   onDeleteNode,
   onOrganize,
+  onFitCanvas,
+  onLocateNode,
   onUndo,
   onRedo,
   readOnly,
@@ -220,6 +225,8 @@ export function useCanvasSelection({
 
   function handleContextAction(action: string, nodeId: WorkflowNodeId | null) {
     if (action === "fit") return onOrganize();
+    if (action === "zoomfit") return onFitCanvas?.();
+    if (action === "locate" && nodeId) { setSelectedNodeId(nodeId); onLocateNode?.(nodeId); return; }
     if (action === "clear") return onClearCanvas();
     if (action === "duplicate" && nodeId) return onDuplicateNode(nodeId);
     if (action === "lock" && nodeId && setWorkflowSynced) {

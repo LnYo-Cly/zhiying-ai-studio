@@ -1,4 +1,4 @@
-import { Copy, Lock, LockOpen, Pencil, Plus, Redo2, Trash2, Undo2, Upload, type LucideIcon } from "lucide-react";
+import { Copy, Crosshair, Lock, LockOpen, Maximize2, Pencil, Plus, Redo2, Trash2, Undo2, Upload, Wand2, type LucideIcon } from "lucide-react";
 
 const SEP = { label: "", separator: true } as const;
 
@@ -13,6 +13,7 @@ export function canvasContextMenuItems(input: {
       { id: "expand", label: "打开详细编辑", icon: Pencil },
       { id: "duplicate", label: "复制节点", icon: Copy },
       { id: "lock", label: input.nodeLocked ? "解锁节点" : "锁定节点", icon: input.nodeLocked ? LockOpen : Lock },
+      { id: "locate", label: "定位到此节点", icon: Crosshair },
       { ...SEP, id: "sep1" },
       { id: "delete", label: "删除节点", icon: Trash2, destructive: true },
     ];
@@ -24,6 +25,9 @@ export function canvasContextMenuItems(input: {
     { id: "undo", label: "撤销", icon: Undo2, hint: "⌘Z", disabled: !input.canUndo },
     { id: "redo", label: "重做", icon: Redo2, hint: "⇧⌘Z", disabled: !input.canRedo },
     { ...SEP, id: "sep1" },
+    { id: "fit", label: "整理画布", icon: Wand2, hint: "0" },
+    { id: "zoomfit", label: "缩放适配", icon: Maximize2, hint: "⇧1" },
+    { ...SEP, id: "sep2" },
     { id: "clear", label: "清空画布", icon: Trash2, destructive: true },
   ];
 }
