@@ -114,7 +114,7 @@ function ReferenceThumb({
 
   return (
     <div
-      className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-[#858585] focus-within:border-[#a8a8a8] ${markMode ? "cursor-crosshair ring-1 ring-sky-400/50" : ""}`}
+      className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-[#858585] focus-within:border-[#a8a8a8] ${markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : ""}`}
       title={`${reference.ordinal}. ${reference.sourceTitle}`}
       data-reference-card={reference.referenceId}
     >
@@ -130,7 +130,7 @@ function ReferenceThumb({
         {marks.map((mark) => (
           <span
             key={mark.id}
-            className="absolute border border-sky-300/90 bg-sky-400/20"
+            className="absolute border border-accent-info/90 bg-accent-info/20"
             style={{ left: `${mark.x * 100}%`, top: `${mark.y * 100}%`, width: `${mark.w * 100}%`, height: `${mark.h * 100}%` }}
           >
             {onMarksChange ? (
@@ -150,7 +150,7 @@ function ReferenceThumb({
         ))}
         {draft ? (
           <span
-            className="pointer-events-none absolute border border-dashed border-sky-200/90 bg-sky-300/15"
+            className="pointer-events-none absolute border border-dashed border-accent-info/70 bg-accent-info/15"
             style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%`, width: `${draft.w * 100}%`, height: `${draft.h * 100}%` }}
           />
         ) : null}

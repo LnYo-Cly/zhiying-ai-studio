@@ -96,12 +96,12 @@ export function ShotCard({
   const ratioCss = (aspectRatio ?? "16:9").replace(":", " / ");
 
   return (
-    <article className={`rounded-xl border bg-surface-node/60 p-2.5 transition-colors ${busy ? "border-sky-400/40" : "border-line-soft hover:border-line"}`} data-shot-card={shot.id}>
+    <article className={`rounded-xl border bg-surface-node/60 p-2.5 transition-colors ${busy ? "border-accent-info/40" : "border-line-soft hover:border-line"}`} data-shot-card={shot.id}>
       {/* 行 1：镜号 + 景别/运镜 chips + 队列态 + 时长 */}
       <div className="mb-1.5 flex items-center gap-1.5">
         <span className="flex shrink-0 items-center gap-1" aria-label={`镜头 ${shot.number}`}>
           <span className="grid size-6 place-items-center rounded-md bg-surface-hover text-[11px] font-black tabular-nums text-ink">#{shot.number}</span>
-          {staleRef ? <span className="size-2 shrink-0 rounded-full bg-amber-300" title="引用资产已变化，建议重新生成" data-shot-ref-stale /> : null}
+          {staleRef ? <span className="size-2 shrink-0 rounded-full bg-accent-warning" title="引用资产已变化，建议重新生成" data-shot-ref-stale /> : null}
         </span>
         <ShotSelector
           shotSize={shot.shotSize} cameraMove={shot.cameraMove}
@@ -117,9 +117,9 @@ export function ShotCard({
               失败·重试
             </button>
           ) : (
-            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${queueStatus.phase === "running" ? "bg-sky-400/10 text-sky-300" : "bg-surface-hover text-ink-muted"}`} data-shot-queue={queueStatus.phase}>
+            <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${queueStatus.phase === "running" ? "bg-accent-info/10 text-accent-info" : "bg-surface-hover text-ink-muted"}`} data-shot-queue={queueStatus.phase}>
               {queueStatus.phase === "running"
-                ? <><span className="size-2.5 animate-spin rounded-full border-2 border-line border-t-sky-300" />生成中</>
+                ? <><span className="size-2.5 animate-spin rounded-full border-2 border-line border-t-accent-info" />生成中</>
                 : <>排队 #{queueStatus.position}</>}
             </span>
           )
@@ -143,9 +143,9 @@ export function ShotCard({
               <span className="size-5 animate-spin rounded-full border-2 border-line border-t-ink-soft" />
             </div>
           ) : frameDangling ? (
-            <div className="relative grid w-full place-items-center gap-1 rounded-lg border border-dashed border-rose-400/40 bg-surface-deep px-1 py-1 text-center" style={{ aspectRatio: ratioCss }} data-shot-frame-dangling>
-              <TriangleAlert className="size-4 text-rose-300/80" />
-              <span className="text-[9px] leading-3 text-rose-300">引用已失效</span>
+            <div className="relative grid w-full place-items-center gap-1 rounded-lg border border-dashed border-accent-danger/40 bg-surface-deep px-1 py-1 text-center" style={{ aspectRatio: ratioCss }} data-shot-frame-dangling>
+              <TriangleAlert className="size-4 text-accent-danger/80" />
+              <span className="text-[9px] leading-3 text-accent-danger">引用已失效</span>
               <button type="button" className="text-[9px] text-ink-floor underline hover:text-ink" onClick={onGenerateFirstFrame}>重新生成</button>
               <button type="button" className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink" onClick={() => onPatch({ firstFrameNodeId: undefined })} aria-label="清除失效的画面引用">
                 <X className="size-2.5" />
@@ -159,7 +159,7 @@ export function ShotCard({
               </span>
             </button>
           ) : (
-            <button type="button" className="grid w-full place-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface-deep text-ink-floor transition hover:border-sky-400/50 hover:text-sky-300" style={{ aspectRatio: ratioCss }} onClick={onGenerateFirstFrame} title="生成画面">
+            <button type="button" className="grid w-full place-items-center gap-1 rounded-lg border border-dashed border-line-strong bg-surface-deep text-ink-floor transition hover:border-accent-info/50 hover:text-accent-info" style={{ aspectRatio: ratioCss }} onClick={onGenerateFirstFrame} title="生成画面">
               <ImagePlus className="size-4" />
               <span className="text-[10px]">画面</span>
             </button>
@@ -227,7 +227,7 @@ export function ShotCard({
           onPick={onGenerateVideo}
         />
         {onGenerateVoice ? (
-          <Button type="button" variant="outline" size="sm" className={`h-6 gap-1 border-line px-2 text-[11px] hover:bg-surface-hover hover:text-ink ${shot.audioNodeId ? "text-emerald-300" : "text-ink-muted"}`} disabled={busy || !shot.dialogue.trim()} onClick={onGenerateVoice} title={shot.dialogue.trim() ? (shot.audioNodeId ? "已配音，点击重新生成" : "用台词生成配音") : "先填写台词"} data-shot-voice={shot.audioNodeId ? "done" : "idle"}>
+          <Button type="button" variant="outline" size="sm" className={`h-6 gap-1 border-line px-2 text-[11px] hover:bg-surface-hover hover:text-ink ${shot.audioNodeId ? "text-accent-success" : "text-ink-muted"}`} disabled={busy || !shot.dialogue.trim()} onClick={onGenerateVoice} title={shot.dialogue.trim() ? (shot.audioNodeId ? "已配音，点击重新生成" : "用台词生成配音") : "先填写台词"} data-shot-voice={shot.audioNodeId ? "done" : "idle"}>
             <AudioLines className={`size-3 ${shot.audioNodeId ? "" : "opacity-60"}`} />{shot.audioNodeId ? "已配音" : "配音"}
           </Button>
         ) : null}
@@ -299,7 +299,7 @@ function ShotSelector({ shotSize, cameraMove, onChange, onPreset }: {
           {SHOT_SIZE_LABELS[shotSize]}
         </span>
         <span className="flex items-center gap-0.5 rounded-full border border-line-strong bg-surface-hover/50 px-2 py-0.5 text-[11px] text-ink-soft hover:bg-surface-hover">
-          <span className="text-[10px] leading-none text-sky-300" data-shot-move-glyph>{CAMERA_MOVE_GLYPHS[cameraMove] ?? "·"}</span>
+          <span className="text-[10px] leading-none text-accent-info" data-shot-move-glyph>{CAMERA_MOVE_GLYPHS[cameraMove] ?? "·"}</span>
           {CAMERA_MOVE_LABELS[cameraMove]}
         </span>
       </PopoverTrigger>

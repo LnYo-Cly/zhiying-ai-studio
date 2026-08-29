@@ -103,8 +103,8 @@ export function ShotPromptBlock({ shot, previewPrompt, onPatch, projectId, scene
       <div className="flex items-center justify-between gap-2">
         <span className="flex items-center gap-1 text-[11px] font-bold text-ink-muted">
           生成提示词
-          {dirty ? <span className="size-1.5 rounded-full bg-amber-300" title="有未保存的编辑" data-shot-prompt-dirty /> : null}
-          {shot.promptOverride ? <span className="rounded bg-amber-400/15 px-1 text-[9px] font-bold text-amber-300">自定义</span> : null}
+          {dirty ? <span className="size-1.5 rounded-full bg-accent-warning" title="有未保存的编辑" data-shot-prompt-dirty /> : null}
+          {shot.promptOverride ? <span className="rounded bg-accent-warning/15 px-1 text-[9px] font-bold text-accent-warning">自定义</span> : null}
         </span>
         <span className="flex items-center gap-1">
           {projectId ? (

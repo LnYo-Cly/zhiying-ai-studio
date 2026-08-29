@@ -63,7 +63,7 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
         <input
           type="range" min={0} max={100} step={1} value={settings.referenceStrength ?? 50}
           onChange={(event) => onChange({ ...settings, referenceStrength: Number(event.target.value) })}
-          aria-label="参考强度" className="flex-1 accent-sky-400"
+          aria-label="参考强度" className="flex-1 accent-accent-info"
         />
         <span className="w-9 text-right text-[11px] tabular-nums text-ink-soft">{settings.referenceStrength ?? "默认"}</span>
         {settings.referenceStrength != null ? (
@@ -88,7 +88,7 @@ export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedCha
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">清晰度</p>
       <div className="mb-3 flex gap-1.5">{VIDEO_QUALITIES.map((quality) => <button key={quality} type="button" className={optionButtonClass(settings.quality === quality)} onClick={() => onChange({ ...settings, quality })}>{quality.toUpperCase()}</button>)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">视频时长</p>
-      <div className="mb-3 flex items-center gap-3"><input type="range" min={1} max={10} step={1} value={settings.durationSeconds} onChange={(event) => onChange({ ...settings, durationSeconds: Number(event.target.value) })} className="flex-1 accent-sky-400" /><span className="w-7 text-right text-[11px] text-ink-soft">{settings.durationSeconds}s</span></div>
+      <div className="mb-3 flex items-center gap-3"><input type="range" min={1} max={10} step={1} value={settings.durationSeconds} onChange={(event) => onChange({ ...settings, durationSeconds: Number(event.target.value) })} className="flex-1 accent-accent-info" /><span className="w-7 text-right text-[11px] text-ink-soft">{settings.durationSeconds}s</span></div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成音频</p>
       <div className="mb-3 flex gap-1.5"><button type="button" className={optionButtonClass(settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: true })}>开启</button><button type="button" className={optionButtonClass(!settings.generateAudio)} onClick={() => onChange({ ...settings, generateAudio: false })}>关闭</button></div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
@@ -107,11 +107,11 @@ function AdvancedSettingsBlock({ advanced, onChange }: {
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">高级设置</p>
       <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 text-[12px] text-ink-soft">
         <span>自动校验素材</span>
-        <input type="checkbox" className="size-3.5 accent-sky-400" checked={advanced.autoValidateAssets} onChange={(event) => onChange({ ...advanced, autoValidateAssets: event.target.checked })} />
+        <input type="checkbox" className="size-3.5 accent-accent-info" checked={advanced.autoValidateAssets} onChange={(event) => onChange({ ...advanced, autoValidateAssets: event.target.checked })} />
       </label>
       <label className="flex cursor-pointer items-center justify-between gap-2 text-[12px] text-ink-soft">
         <span>智能引用 AutoLink</span>
-        <input type="checkbox" className="size-3.5 accent-sky-400" checked={advanced.autoLinkReferences} onChange={(event) => onChange({ ...advanced, autoLinkReferences: event.target.checked })} />
+        <input type="checkbox" className="size-3.5 accent-accent-info" checked={advanced.autoLinkReferences} onChange={(event) => onChange({ ...advanced, autoLinkReferences: event.target.checked })} />
       </label>
     </div>
   );

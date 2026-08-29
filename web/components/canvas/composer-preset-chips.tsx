@@ -24,7 +24,7 @@ export function ComposerPresetChips({ prompt, onPrefill }: {
         <button
           key={preset.label}
           type="button"
-          className="rounded-full border border-line-strong bg-surface-hover/50 px-2 py-px text-[10px] text-ink-soft transition hover:border-sky-400/50 hover:text-sky-300"
+          className="rounded-full border border-line-strong bg-surface-hover/50 px-2 py-px text-[10px] text-ink-soft transition hover:border-accent-info/50 hover:text-accent-info"
           onClick={() => {
             if (prompt.trim()) { toast.add({ title: "输入框已有内容" }); return; }
             onPrefill(preset.prompt);

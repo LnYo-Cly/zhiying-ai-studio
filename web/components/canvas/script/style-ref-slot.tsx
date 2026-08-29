@@ -27,7 +27,7 @@ export function StyleRefSlot({ value, options, onPatch }: {
         {selected?.url ? (
           <img src={selected.url} alt="" className="size-5 shrink-0 rounded object-cover ring-1 ring-line-strong" />
         ) : selected ? (
-          <span className="size-5 shrink-0 rounded bg-sky-400/15 text-center text-[10px] leading-5 text-sky-300">风</span>
+          <span className="size-5 shrink-0 rounded bg-sky-400/15 text-center text-[10px] leading-5 text-accent-info">风</span>
         ) : (
           <span className="grid size-5 shrink-0 place-items-center rounded border border-dashed border-line bg-surface-deep text-[8px] text-ink-floor">失效</span>
         )}
@@ -41,7 +41,7 @@ export function StyleRefSlot({ value, options, onPatch }: {
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[10px] text-ink-floor transition hover:border-sky-400/50 hover:text-sky-300" aria-label="添加风格引用" />}>
+      <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[10px] text-ink-floor transition hover:border-accent-info/50 hover:text-accent-info" aria-label="添加风格引用" />}>
         <ImagePlus className="size-3" />风格引用
       </PopoverTrigger>
       <PopoverContent align="start" className="w-56 p-0">

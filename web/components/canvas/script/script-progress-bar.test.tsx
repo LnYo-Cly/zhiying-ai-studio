@@ -24,7 +24,7 @@ test("状态条：计数渲染 + 缺图引导段 + 待重拆；缺项数字弱�
   assert.ok(html.includes("2 个资产缺图"));
   assert.ok(html.includes("去准备"));
   assert.ok(html.includes("1 场待重拆"));
-  assert.ok(html.includes("text-emerald-300"));
+  assert.ok(html.includes("text-accent-success"));
   assert.ok(html.includes("text-ink-floor"));
 });
 

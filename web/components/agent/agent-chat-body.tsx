@@ -124,7 +124,7 @@ function LiveRunRow({ liveRun, onCancelRun }: { liveRun: AgentLiveRun; onCancelR
   return <Message from="assistant"><MessageContent className="w-full">
     <AgentMessageParts parts={state.parts} />
     {reconnecting ? (
-      <span className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-200/90">
+      <span className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 dark:text-accent-warning">
         <span className="size-1.5 animate-pulse rounded-full bg-current" />
         {reconnectingAttempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${reconnectingAttempt} 次重连…`}
       </span>

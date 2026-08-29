@@ -20,9 +20,9 @@ export function OutlineRow({ scene, index, active, onDragStart, onDropRow, onSel
 }) {
   const head = parseHeading(scene.heading);
   const meta = formatSceneMeta(scene, index);
-  const statusDot = scene.stale ? "bg-amber-400"
-    : scene.shots.some((s) => s.firstFrameNodeId) ? "bg-emerald-400"
-    : scene.shots.length ? "bg-sky-400/60" : "bg-line-strong";
+  const statusDot = scene.stale ? "bg-accent-warning"
+    : scene.shots.some((s) => s.firstFrameNodeId) ? "bg-accent-success"
+    : scene.shots.length ? "bg-accent-info/60" : "bg-line-strong";
   return (
     <div
       draggable
@@ -40,7 +40,7 @@ export function OutlineRow({ scene, index, active, onDragStart, onDropRow, onSel
           <span className="min-w-0 flex-1 truncate">{head.location || scene.heading}</span>
         </div>
         <div className="mt-0.5 flex items-center gap-1 text-[9px] text-ink-floor">
-          {meta.intExt ? <span className="shrink-0 rounded bg-sky-400/10 px-1 py-px text-[8px] font-bold tracking-wide text-sky-300/90">{meta.intExt}</span> : null}
+          {meta.intExt ? <span className="shrink-0 rounded bg-accent-info/10 px-1 py-px text-[8px] font-bold tracking-wide text-accent-info/90">{meta.intExt}</span> : null}
           {meta.time ? <span className="min-w-0 truncate">{meta.time}</span> : null}
           <span className="ml-auto shrink-0 tabular-nums">{meta.secondsLabel}</span>
         </div>

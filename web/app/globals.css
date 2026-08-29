@@ -26,6 +26,16 @@
   --color-ink-soft: var(--ik-soft);
   --color-ink-muted: var(--ik-muted);
   --color-ink-floor: var(--ik-floor);
+
+  /* —— 语义色阶（LibTV 基准对齐：青主强调 / 橙活动 / 绿成功 / 玫红危险；暗房单色系的功能性补充）—— */
+  --color-accent-info: var(--ac-info);
+  --color-accent-info-tint: var(--ac-info-tint);
+  --color-accent-success: var(--ac-success);
+  --color-accent-success-tint: var(--ac-success-tint);
+  --color-accent-warning: var(--ac-warning);
+  --color-accent-warning-tint: var(--ac-warning-tint);
+  --color-accent-danger: var(--ac-danger);
+  --color-accent-danger-tint: var(--ac-danger-tint);
   /* —— 认证页暖纸色阶（独立浅色世界：与 :root 冷灰浅色不同族，值原样收敛自 auth 三页 hex）—— */
   --color-auth-paper: var(--auth-paper);
   --color-auth-paper-soft: var(--auth-paper-soft);
@@ -127,6 +137,15 @@
   --ik-soft: #35373c;
   --ik-muted: #62666e;
   --ik-floor: #7c8189;
+  /* 语义色 · 浅色（文字色可读、tint 为同族 8-12% 底） */
+  --ac-info: #0784b8;
+  --ac-info-tint: oklch(0.72 0.11 220 / 0.12);
+  --ac-success: #0f8a4d;
+  --ac-success-tint: oklch(0.7 0.12 155 / 0.12);
+  --ac-warning: #b97414;
+  --ac-warning-tint: oklch(0.75 0.12 70 / 0.14);
+  --ac-danger: #cf3753;
+  --ac-danger-tint: oklch(0.62 0.19 15 / 0.12);
   /* 品牌：高级黑单色系，无饱和强调色。深色模式主按钮白底黑字；浅色模式主按钮黑底白字——
      primary 始终是与背景对比的极色，使 --ring(=--brand)/--primary 在浅色页（登录页）也可见。 */
   --brand: oklch(0.18 0 0);
@@ -190,6 +209,15 @@
   --ik-soft: #d2d4d8;
   --ik-muted: #9ca0a8;
   --ik-floor: #8f95a0;
+  /* 语义色 · 深色（暗房上的亮文字 + 深微光底；青对齐 LibTV #04CAF6） */
+  --ac-info: #35c3ec;
+  --ac-info-tint: oklch(0.78 0.11 220 / 0.12);
+  --ac-success: #4ade80;
+  --ac-success-tint: oklch(0.72 0.14 155 / 0.12);
+  --ac-warning: #f2a93a;
+  --ac-warning-tint: oklch(0.78 0.13 70 / 0.14);
+  --ac-danger: #fb7185;
+  --ac-danger-tint: oklch(0.68 0.19 15 / 0.12);
   color-scheme: dark;
   /* 知影高级黑：深邃黑底 / 字 #F7F7F7 / 卡 #1c1c1c / 主按钮白底黑字（单色系） */
   --brand: oklch(1 0 0);

@@ -109,7 +109,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
                   <span className="block truncate text-[10px] text-ink-floor">{member.email}</span>
                 </span>
                 {member.role === "owner" ? (
-                  <span className="shrink-0 text-[10px] font-bold text-amber-200/80">所有者</span>
+                  <span className="shrink-0 text-[10px] font-bold text-accent-warning/80">所有者</span>
                 ) : isOwner ? (
                   <span className="flex shrink-0 items-center gap-0.5">
                     <Button
@@ -135,11 +135,11 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
         )}
         {isOwner ? (
           <div className="flex items-center gap-1 border-t border-line-soft pt-1">
-            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-sky-300 hover:bg-surface-hover" data-share-enable
+            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-accent-info hover:bg-surface-hover" data-share-enable
               onClick={() => { void enableProjectShare(projectId).then((token) => { void navigator.clipboard.writeText(`${window.location.origin}/canvas?projectId=${projectId}&share=${token}`).catch(() => undefined); setNotice("分享链接已复制（持链者登录后自动成为只读成员）"); }).catch((e) => setNotice(e instanceof Error ? e.message : "分享开启失败")); }}>
               生成分享链接（只读）
             </button>
-            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-ink-floor hover:text-rose-300" data-share-disable
+            <button type="button" className="w-full rounded px-1 py-1 text-[10px] text-ink-floor hover:text-accent-danger" data-share-disable
               onClick={() => { void disableProjectShare(projectId).then(() => setNotice("已关闭分享（链接作废，已加入的成员保留）")).catch(() => setNotice("关闭失败")); }}>
               关闭分享
             </button>
@@ -166,7 +166,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
             </Button>
           </div>
         ) : null}
-        {notice ? <p className="px-1 text-[10px] text-sky-300" data-member-notice>{notice}</p> : null}
+        {notice ? <p className="px-1 text-[10px] text-accent-info" data-member-notice>{notice}</p> : null}
       </PopoverContent>
     </Popover>
   );

@@ -110,7 +110,7 @@ function ClipBlockImpl({
       ref={rootRef}
       data-timeline-clip={clip.id}
       className={`relative flex shrink-0 touch-none select-none flex-col overflow-hidden rounded-md border bg-surface-node/70 text-xs transition-colors ${
-        selected ? "border-sky-400/70 ring-1 ring-sky-400/50" : "border-line-soft hover:border-line-strong"
+        selected ? "border-sky-400/70 ring-1 ring-accent-info/50" : "border-line-soft hover:border-line-strong"
       }`}
       style={{ width, ...(marginLeft ? { marginLeft } : {}) }}
       onPointerDown={onPointerDown}
@@ -125,11 +125,11 @@ function ClipBlockImpl({
           {clipDuration(clip).toFixed(1)}s
         </span>
         {clip.transitionOut === "dissolve" ? (
-          <span className="shrink-0 rounded-sm bg-sky-400/20 px-1 text-[9px] text-sky-300" title={`叠化出 ${clip.transitionMs}ms`}>叠化</span>
+          <span className="shrink-0 rounded-sm bg-accent-info/20 px-1 text-[9px] text-accent-info" title={`叠化出 ${clip.transitionMs}ms`}>叠化</span>
         ) : null}
       </div>
-      <div data-handle="in" className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize bg-sky-400/0 hover:bg-sky-400/50" aria-hidden />
-      <div data-handle="out" className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-ew-resize bg-sky-400/0 hover:bg-sky-400/50" aria-hidden />
+      <div data-handle="in" className="absolute inset-y-0 left-0 z-10 w-1.5 cursor-ew-resize bg-accent-info/0 hover:bg-accent-info/50" aria-hidden />
+      <div data-handle="out" className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-ew-resize bg-accent-info/0 hover:bg-accent-info/50" aria-hidden />
     </div>
   );
 }

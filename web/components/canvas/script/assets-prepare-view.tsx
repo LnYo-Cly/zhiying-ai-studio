@@ -17,9 +17,9 @@ import type { ReferenceOption } from "./style-ref-slot";
 type GuideAsset = GuideRefsStatus["requiredAssets"][number];
 
 const KIND_BADGES: Record<GuideAsset["kind"], { label: string; cls: string }> = {
-  character: { label: "角色", cls: "bg-sky-400/10 text-sky-300" },
+  character: { label: "角色", cls: "bg-accent-info/10 text-accent-info" },
   scene: { label: "场景", cls: "bg-violet-400/10 text-violet-300" },
-  style: { label: "风格", cls: "bg-amber-400/10 text-amber-300" },
+  style: { label: "风格", cls: "bg-accent-warning/10 text-accent-warning" },
   composition: { label: "构图", cls: "bg-teal-400/10 text-teal-300" },
 };
 
@@ -141,7 +141,7 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
                   <QuickAssetButton asset={asset} onGenerate={(name, description) => generateOne(asset, name, description)} />
                 )
               ) : (
-                <span className="flex shrink-0 items-center gap-1 text-[11px] text-emerald-300"><Check className="size-3" />底稿就绪</span>
+                <span className="flex shrink-0 items-center gap-1 text-[11px] text-accent-success"><Check className="size-3" />底稿就绪</span>
               )}
             </div>
           );
@@ -178,7 +178,7 @@ function QuickAssetButton({ asset, onGenerate }: { asset: GuideAsset; onGenerate
           value={name}
           onChange={(e) => setName(e.target.value)}
           data-quick-asset-name={asset.nodeId}
-          className="mt-0.5 w-full rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none focus:border-emerald-400/50"
+          className="mt-0.5 w-full rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none focus:border-accent-success/50"
         />
         <label className="mt-1.5 block text-[10px] text-ink-floor">{KIND_BADGES[asset.kind].label}描述</label>
         <textarea
@@ -187,7 +187,7 @@ function QuickAssetButton({ asset, onGenerate }: { asset: GuideAsset; onGenerate
           placeholder={KIND_HINTS[asset.kind]}
           rows={2}
           data-quick-asset-desc={asset.nodeId}
-          className="mt-0.5 w-full resize-none rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-emerald-400/50"
+          className="mt-0.5 w-full resize-none rounded border border-line-soft bg-surface-deep px-1.5 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-accent-success/50"
         />
         <Button
           type="button"

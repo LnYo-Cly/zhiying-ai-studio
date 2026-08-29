@@ -228,7 +228,7 @@ export function ShotsTab({
               <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[11px] text-ink-muted" onClick={() => onAddShot(scene.id)}>+ 镜头</Button>
               {/* G14 清空本场镜头：Popover 二次确认，删除可撤销 */}
               <Popover open={clearOpen === scene.id} onOpenChange={(next) => setClearOpen(next ? scene.id : null)}>
-                <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-ink-floor hover:text-rose-300" />}>
+                <PopoverTrigger render={<Button type="button" variant="ghost" size="sm" className="h-6 gap-1 px-2 text-[11px] text-ink-floor hover:text-accent-danger" />}>
                   <Trash2 className="size-3" />清空
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-56 p-2">
@@ -241,7 +241,7 @@ export function ShotsTab({
               </Popover>
             </div>
             {scene.stale ? (
-              <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 py-1.5 text-[11px] text-amber-200">
+              <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-amber-400/25 bg-accent-warning/10 px-2.5 py-1.5 text-[11px] text-accent-warning">
                 <TriangleAlert className="size-3" />本场正文已修改，镜头可能过期——回「剧本」Tab 重拆此场。
               </div>
             ) : null}
@@ -251,7 +251,7 @@ export function ShotsTab({
                 const videos = shotMedia(shot.id).filter((m) => m.kind === "video" && m.url);
                 return (
                   // 键盘流卡根：tabIndex=-1 可编程聚焦（ShotCard 本体不动），↑↓ 在此移动
-                  <div key={shot.id} tabIndex={-1} data-shot-card-item className="rounded-xl focus-visible:ring-1 focus-visible:ring-sky-400/70">
+                  <div key={shot.id} tabIndex={-1} data-shot-card-item className="rounded-xl focus-visible:ring-1 focus-visible:ring-accent-info/70">
                     <ShotCard
                       shot={shot}
                       scene={scene}

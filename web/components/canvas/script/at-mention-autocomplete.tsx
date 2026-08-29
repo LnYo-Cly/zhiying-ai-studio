@@ -15,10 +15,10 @@ export type AtMentionCandidate = {
 };
 
 const KIND_BADGES: Record<AtMentionCandidate["kind"], { label: string; cls: string }> = {
-  character: { label: "角色", cls: "bg-sky-400/10 text-sky-300" },
+  character: { label: "角色", cls: "bg-accent-info/10 text-accent-info" },
   scene: { label: "场景", cls: "bg-violet-400/10 text-violet-300" },
-  style: { label: "风格", cls: "bg-amber-400/10 text-amber-300" },
-  composition: { label: "构图", cls: "bg-emerald-400/10 text-emerald-300" },
+  style: { label: "风格", cls: "bg-accent-warning/10 text-accent-warning" },
+  composition: { label: "构图", cls: "bg-accent-success/10 text-accent-success" },
 };
 
 /** 光标处的 @ 查询词：光标前最近一个 @ 到光标间的连续词（遇空白/第二个 @ 作废）→ query，否则 null。 */

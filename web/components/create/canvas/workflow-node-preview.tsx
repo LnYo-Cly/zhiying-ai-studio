@@ -152,7 +152,7 @@ export function renderMiniPreview(
               <span
                 key={shot.id}
                 title={`镜 ${shot.number}：${state}`}
-                className={`size-2 rounded-[2px] ${scene.stale ? "bg-amber-400" : shot.firstFrameNodeId ? "bg-emerald-400" : node.status === "generating" ? "bg-sky-400/70" : "bg-white/15"}`}
+                className={`size-2 rounded-[2px] ${scene.stale ? "bg-accent-warning" : shot.firstFrameNodeId ? "bg-accent-success" : node.status === "generating" ? "bg-accent-info/70" : "bg-white/15"}`}
               />
             );
           }))}

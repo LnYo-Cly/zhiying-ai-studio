@@ -99,21 +99,21 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
                   onClick={() => (row.ready ? onSelect(row) : onJumpShot(row))}
                   className={`flex flex-1 cursor-pointer flex-col overflow-hidden rounded-lg border text-xs transition ${
                     row.ready
-                      ? `border-line-soft bg-surface-node/60 hover:border-line-strong ${selected ? "border-sky-400/60 ring-1 ring-sky-400/50" : ""}`
-                      : "border-dashed border-rose-400/50 bg-rose-400/5 hover:bg-rose-400/10"
+                      ? `border-line-soft bg-surface-node/60 hover:border-line-strong ${selected ? "border-sky-400/60 ring-1 ring-accent-info/50" : ""}`
+                      : "border-dashed border-accent-danger/50 bg-accent-danger/5 hover:bg-accent-danger/10"
                   } ${drag?.kind === "shot" && drag.sceneId === group.sceneId && drag.index === i ? "opacity-40" : ""}`}
                 >
                   <div className="flex items-center gap-1 px-1.5 pt-1">
                     {canDragShot ? <GripVertical className="size-3 shrink-0 cursor-grab text-ink-floor" aria-hidden /> : null}
                     <span className="min-w-0 flex-1 truncate text-[11px] font-bold text-ink">#{row.number} {row.title}</span>
-                    {row.audioAssetId ? <Music className="size-3 shrink-0 text-sky-300" data-film-dub aria-label="已配音" /> : null}
+                    {row.audioAssetId ? <Music className="size-3 shrink-0 text-accent-info" data-film-dub aria-label="已配音" /> : null}
                   </div>
                   {row.ready && row.videoUrl ? (
                     <video src={row.videoUrl} muted preload="metadata" className="min-h-20 w-full flex-1 bg-black object-cover" />
                   ) : (
                     <button
                       type="button"
-                      className="flex min-h-20 flex-1 flex-col items-center justify-center gap-1 text-[10px] text-rose-300"
+                      className="flex min-h-20 flex-1 flex-col items-center justify-center gap-1 text-[10px] text-accent-danger"
                       data-film-generate={row.number}
                       onClick={(e) => { e.stopPropagation(); onJumpShot(row); }}
                     >

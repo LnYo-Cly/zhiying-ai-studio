@@ -67,16 +67,16 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
         const opt = imageOptions.find((o) => o.id === id);
         // T3 @ 形态 chip：名称（节点 title）+ 微缩图；dangling 显 @已失效
         return (
-          <button key={id} type="button" className="group inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-px text-[10px] font-bold text-sky-300 hover:bg-sky-400/20" onClick={() => toggle(id)} title={`${opt?.label ?? "引用已失效"}（点击移除）`} aria-label={`移除构图参考 ${opt?.label ?? id}`}>
+          <button key={id} type="button" className="group inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-accent-info/10 px-2 py-px text-[10px] font-bold text-accent-info hover:bg-accent-info/20" onClick={() => toggle(id)} title={`${opt?.label ?? "引用已失效"}（点击移除）`} aria-label={`移除构图参考 ${opt?.label ?? id}`}>
             {opt?.url ? <img src={opt.url} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" /> : null}
             <span className="max-w-24 truncate">@{opt?.label ?? "已失效"}</span>
             <X className="size-2.5 opacity-50 group-hover:opacity-100" />
           </button>
         );
       })}
-      {atCapacity ? <span className="text-[9px] font-bold text-amber-300" data-shot-composition-full>参考上限 4 张</span> : null}
+      {atCapacity ? <span className="text-[9px] font-bold text-accent-warning" data-shot-composition-full>参考上限 4 张</span> : null}
       <Popover open={open} onOpenChange={(next) => !promoting && setOpen(next)}>
-        <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[10px] text-ink-floor transition hover:border-sky-400/50 hover:text-sky-300" aria-label="添加构图参考" />}>
+        <PopoverTrigger render={<button type="button" className="inline-flex items-center gap-1 rounded-full border border-dashed border-line-strong px-2 py-0.5 text-[10px] text-ink-floor transition hover:border-accent-info/50 hover:text-accent-info" aria-label="添加构图参考" />}>
           <ImagePlus className="size-3" />
         </PopoverTrigger>
         <PopoverContent align="start" className="w-64 p-0">
@@ -87,7 +87,7 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
                 const isSel = selected.includes(o.id);
                 return (
                   <button key={o.id} type="button" disabled={!isSel && atCapacity} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[12px] text-ink-soft transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40" onClick={() => toggle(o.id)}>
-                    {isSel ? <Check className="size-3 shrink-0 text-sky-300" /> : <span className="size-3 shrink-0" />}
+                    {isSel ? <Check className="size-3 shrink-0 text-accent-info" /> : <span className="size-3 shrink-0" />}
                     {o.url ? <img src={o.url} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="size-8 shrink-0 rounded bg-surface-deep" />}
                     <span className="min-w-0 flex-1 truncate">{o.label}</span>
                   </button>

@@ -48,7 +48,7 @@ export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages
         <Popover open={charOpen} onOpenChange={setCharOpen}>
           <PopoverTrigger render={<button type="button" className="grid size-5 place-items-center rounded-full border border-dashed border-line-strong text-[12px] leading-none text-ink-floor hover:border-violet-400/50 hover:text-violet-300" aria-label="添加角色引用" />} />
           <PopoverContent align="start" className="w-52 p-1.5">
-            {atCapacity ? <p className="px-1 pb-1 text-[10px] font-bold text-amber-300" data-shot-refs-full>参考上限 {SHOT_REF_ASSET_LIMIT} 张</p> : null}
+            {atCapacity ? <p className="px-1 pb-1 text-[10px] font-bold text-accent-warning" data-shot-refs-full>参考上限 {SHOT_REF_ASSET_LIMIT} 张</p> : null}
             <div className="max-h-52 overflow-y-auto">
               {characterOptions.length === 0 ? <p className="px-2 py-3 text-center text-[11px] text-ink-floor">画布上暂无角色/图片节点</p> : characterOptions.map((o) => {
                 const isSel = shot.characterRefs.includes(o.id);
@@ -68,7 +68,7 @@ export function ShotRefsBlock({ shot, scene, characterOptions, compositionImages
         <span className="flex w-11 shrink-0 items-center gap-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor"><Camera className="size-2.5" />构图 {shot.compositionRefNodeIds?.length || ""}</span>
         <CompositionSlot value={shot.compositionRefNodeIds} imageOptions={compositionImages} directorCaptures={directorCaptures} onPatch={onPatch} atCapacity={atCapacity} />
       </div>
-      {atCapacity ? <p className="text-[9px] leading-3 text-amber-300/80">参考上限 {SHOT_REF_ASSET_LIMIT} 张（角色+场景+构图）</p> : null}
+      {atCapacity ? <p className="text-[9px] leading-3 text-accent-warning/80">参考上限 {SHOT_REF_ASSET_LIMIT} 张（角色+场景+构图）</p> : null}
     </div>
   );
 }

@@ -77,7 +77,7 @@ export function CanvasCommentsLayer({ projectId, commentMode, canvasZoom, canvas
             <button
               type="button"
               onClick={() => setOpenId(open ? null : comment.id)}
-              className={`grid size-6 place-items-center rounded-full border shadow transition ${comment.resolved ? "border-emerald-500/60 bg-emerald-950/80 text-emerald-300" : "border-amber-400/60 bg-amber-950/85 text-amber-300 hover:scale-110"}`}
+              className={`grid size-6 place-items-center rounded-full border shadow transition ${comment.resolved ? "border-accent-success/60 bg-accent-success-tint text-accent-success" : "border-accent-warning/60 bg-accent-warning-tint text-accent-warning hover:scale-110"}`}
               aria-label={comment.resolved ? "已解决评论" : "评论"}
               data-comment-pin={comment.id}
             >
@@ -89,7 +89,7 @@ export function CanvasCommentsLayer({ projectId, commentMode, canvasZoom, canvas
                 <p className={`mt-1 text-[11px] leading-4 ${comment.resolved ? "text-ink-floor line-through" : "text-ink"}`}>{comment.body}</p>
                 {comment.nodeId ? <p className="mt-1 truncate text-[9px] text-ink-floor">锚定节点 {comment.nodeId}</p> : null}
                 {!comment.resolved ? (
-                  <button type="button" onClick={() => void resolve(comment.id)} className="mt-1.5 flex items-center gap-1 text-[10px] text-emerald-300 hover:text-emerald-200" data-comment-resolve={comment.id}>
+                  <button type="button" onClick={() => void resolve(comment.id)} className="mt-1.5 flex items-center gap-1 text-[10px] text-accent-success hover:opacity-80" data-comment-resolve={comment.id}>
                     <Check className="size-3" /> 标记已解决
                   </button>
                 ) : null}

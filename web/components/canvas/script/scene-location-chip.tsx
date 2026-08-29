@@ -26,7 +26,7 @@ export function SceneLocationChip({ value, options, asReference, onPatch, onPatc
   if (value) {
     return (
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger render={<button type="button" className="inline-flex shrink-0 items-center gap-0.5 rounded bg-emerald-400/10 px-1.5 py-px text-[10px] text-emerald-300 hover:bg-emerald-400/20" data-location-chip={value} />}>
+        <PopoverTrigger render={<button type="button" className="inline-flex shrink-0 items-center gap-0.5 rounded bg-accent-success/10 px-1.5 py-px text-[10px] text-accent-success hover:bg-accent-success/20" data-location-chip={value} />}>
           <MapPin className="size-2.5" />
           <span className="max-w-24 truncate">{selected?.label ?? "已失效"}</span>
         </PopoverTrigger>
@@ -53,7 +53,7 @@ export function SceneLocationChip({ value, options, asReference, onPatch, onPatc
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type="button" className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-line-strong text-ink-floor hover:border-emerald-400/50 hover:text-emerald-300" aria-label="添加地点引用" />}>
+      <PopoverTrigger render={<button type="button" className="grid size-5 shrink-0 place-items-center rounded-full border border-dashed border-line-strong text-ink-floor hover:border-accent-success/50 hover:text-accent-success" aria-label="添加地点引用" />}>
         <MapPin className="size-2.5" />
       </PopoverTrigger>
       <PopoverContent align="start" className="w-52 p-0">

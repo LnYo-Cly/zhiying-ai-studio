@@ -91,7 +91,7 @@ export function TimelineEditor({ rows, aspectRatio, bgmOptions, onExit, onExport
             render={
               <Button
                 type="button" size="sm" variant="outline"
-                className={`max-w-[120px] gap-1 truncate text-xs ${project.bgm ? "border-sky-400/40 text-sky-300" : ""}`}
+                className={`max-w-[120px] gap-1 truncate text-xs ${project.bgm ? "border-accent-info/40 text-accent-info" : ""}`}
                 aria-label="选择 BGM"
               />
             }

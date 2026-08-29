@@ -90,12 +90,12 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
   const needVoice = Boolean(shot.dialogue.trim()) && !shot.audioNodeId;
   // 主状态优先级：生成中 > 引用过期 > 未生成 > 就绪；缺配音作附加提示
   const main = busy
-    ? { cls: "bg-sky-400/10 text-sky-300", text: "生成中" }
+    ? { cls: "bg-accent-info/10 text-accent-info", text: "生成中" }
     : staleRef
-      ? { cls: "bg-amber-400/10 text-amber-300", text: "引用过期" }
+      ? { cls: "bg-accent-warning/10 text-accent-warning", text: "引用过期" }
       : !shot.firstFrameNodeId
         ? { cls: "bg-surface-hover text-ink-floor", text: "未生成" }
-        : { cls: "bg-emerald-400/10 text-emerald-300", text: "就绪" };
+        : { cls: "bg-accent-success/10 text-accent-success", text: "就绪" };
   const summary = [
     SHOT_SIZE_LABELS[shot.shotSize],
     shot.focalLength ? `${shot.focalLength}mm` : undefined,
@@ -116,7 +116,7 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
       {thumb ? (
         <img src={thumb} alt="" className="size-8 shrink-0 rounded object-cover" />
       ) : (
-        <span className={`grid size-8 shrink-0 place-items-center rounded border border-dashed text-ink-floor ${shot.firstFrameNodeId ? "border-amber-400/50 bg-amber-400/5" : "border-line-strong bg-surface-deep"}`}>
+        <span className={`grid size-8 shrink-0 place-items-center rounded border border-dashed text-ink-floor ${shot.firstFrameNodeId ? "border-amber-400/50 bg-accent-warning/5" : "border-line-strong bg-surface-deep"}`}>
           <ImagePlus className="size-3" />
         </span>
       )}
@@ -138,10 +138,10 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
         ) : null}
         {onGenerateVoice ? (
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink disabled:opacity-40" disabled={busy || !shot.dialogue.trim()} onClick={(e) => { stop(e); onGenerateVoice(scene, shot); }} title={shot.dialogue.trim() ? (shot.audioNodeId ? "已配音，重新生成" : "生成配音") : "先填写台词"} aria-label="生成配音">
-            <AudioLines className={`size-3 ${shot.audioNodeId ? "text-emerald-300" : ""}`} />
+            <AudioLines className={`size-3 ${shot.audioNodeId ? "text-accent-success" : ""}`} />
           </button>
         ) : null}
-        <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-rose-300" onClick={(e) => { stop(e); onDeleteShot(scene.id, shot.id); }} title="删除镜头（可撤销）" aria-label="删除镜头">
+        <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-accent-danger" onClick={(e) => { stop(e); onDeleteShot(scene.id, shot.id); }} title="删除镜头（可撤销）" aria-label="删除镜头">
           <Trash2 className="size-3" />
         </button>
       </span>

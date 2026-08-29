@@ -218,7 +218,7 @@ export function FilmTab({
           </Button>
           <Popover>
             <PopoverTrigger
-              render={<Button type="button" size="sm" variant="outline" className={`max-w-[120px] gap-1 truncate text-xs ${bgmAssetId ? "border-sky-400/40 text-sky-300" : ""}`} aria-label="选择 BGM" />}
+              render={<Button type="button" size="sm" variant="outline" className={`max-w-[120px] gap-1 truncate text-xs ${bgmAssetId ? "border-accent-info/40 text-accent-info" : ""}`} aria-label="选择 BGM" />}
             >
               <Music className="size-3 shrink-0" /> <span className="truncate">{bgmLabel ?? "BGM"}</span>
             </PopoverTrigger>
@@ -303,18 +303,18 @@ export function FilmTab({
             {exportState.phase === "working" ? (
               <div className="flex flex-col gap-2 py-1">
                 <div className="h-1.5 w-full overflow-hidden rounded bg-surface-input">
-                  <div className="h-full w-1/3 animate-pulse rounded bg-sky-400/70" />
+                  <div className="h-full w-1/3 animate-pulse rounded bg-accent-info/70" />
                 </div>
                 <p className="text-xs text-ink-muted">{exportState.label}</p>
               </div>
             ) : exportState.phase === "succeeded" ? (
               <div className="flex flex-col gap-3 py-1">
-                <p className="text-xs font-semibold text-emerald-300">成片已生成</p>
-                {exportState.url ? <a className="break-all text-xs text-sky-300 underline" href={exportState.url} download="film.mp4">下载成片 mp4</a> : null}
+                <p className="text-xs font-semibold text-accent-success">成片已生成</p>
+                {exportState.url ? <a className="break-all text-xs text-accent-info underline" href={exportState.url} download="film.mp4">下载成片 mp4</a> : null}
                 <p className="text-[11px] text-ink-floor">{exportState.url ? "已自动存入项目素材库，可在素材面板复用。" : "浏览器本地导出完成，文件已下载。"}</p>
               </div>
             ) : (
-              <p className="py-1 text-xs leading-5 text-rose-300">{exportState.text}</p>
+              <p className="py-1 text-xs leading-5 text-accent-danger">{exportState.text}</p>
             )}
           </DialogContent>
         ) : null}

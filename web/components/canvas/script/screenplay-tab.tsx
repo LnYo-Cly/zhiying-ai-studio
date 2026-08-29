@@ -164,7 +164,7 @@ export function ScreenplayTab({
               e.target.value = "";
             }}
           />
-          {notice ? <p className="px-2 pt-1 text-[10px] text-emerald-300" role="status">{notice}</p> : null}
+          {notice ? <p className="px-2 pt-1 text-[10px] text-accent-success" role="status">{notice}</p> : null}
         </div>
       </aside>
 
@@ -175,13 +175,13 @@ export function ScreenplayTab({
             <div className="w-full max-w-3xl">
               <p className="mb-3 text-center text-sm font-bold text-ink">三种方式开始你的短剧</p>
               <div className="grid gap-2.5 md:grid-cols-3">
-                <EmptyEntryCard icon={PenLine} tone="text-sky-300" title="写剧本" subtitle="粘贴一段剧本，或直接写下第一场">
+                <EmptyEntryCard icon={PenLine} tone="text-accent-info" title="写剧本" subtitle="粘贴一段剧本，或直接写下第一场">
                   <Button type="button" size="sm" className="w-full gap-1 text-xs" data-empty-entry="write" onClick={() => pasteInputRef.current?.focus()}>开始写作</Button>
                 </EmptyEntryCard>
                 <EmptyEntryCard icon={Sparkles} tone="text-violet-300" title="AI 扩写" subtitle="一句话梗概扩写成完整剧本">
                   <ScriptExpand primary onAppend={(added) => onChange({ ...content, scenes: [...content.scenes, ...added] })} onNotice={flashNotice} />
                 </EmptyEntryCard>
-                <EmptyEntryCard icon={BookOpen} tone="text-emerald-300" title="试一试示例" subtitle="示例短剧跑通拆镜到成片全流程">
+                <EmptyEntryCard icon={BookOpen} tone="text-accent-success" title="试一试示例" subtitle="示例短剧跑通拆镜到成片全流程">
                   <Button type="button" size="sm" className="w-full gap-1 text-xs" data-empty-entry="sample" onClick={() => { setSample(SAMPLE_SCREENPLAY); pasteInputRef.current?.focus(); }}>填入示例</Button>
                 </EmptyEntryCard>
               </div>
@@ -232,7 +232,7 @@ function EmptyEntryCard({ icon: Icon, tone, title, subtitle, children }: {
   children: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col rounded-xl border border-line-soft bg-surface-node p-3 transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop active:border-sky-400/50" data-empty-card={title}>
+    <div className="flex flex-col rounded-xl border border-line-soft bg-surface-node p-3 transition hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop active:border-accent-info/50" data-empty-card={title}>
       <Icon className={`mb-2 size-4 ${tone}`} aria-hidden />
       <p className="text-[13px] font-bold text-ink">{title}</p>
       <p className="mb-2.5 mt-0.5 text-[11px] leading-4 text-ink-muted">{subtitle}</p>
@@ -272,11 +272,11 @@ function SceneBlock({
           {/* B4：地点引用 chip 未设时才显示场头解析出的文本徽章，避免与 chip 重复 */}
           {!scene.locationRef ? (
             <>
-              {head.location ? <span className="rounded bg-sky-400/10 px-1.5 py-px text-[10px] text-sky-300">{head.location}</span> : null}
+              {head.location ? <span className="rounded bg-accent-info/10 px-1.5 py-px text-[10px] text-accent-info">{head.location}</span> : null}
               {head.time ? <span className="rounded bg-violet-400/10 px-1.5 py-px text-[10px] text-violet-300">{head.time}</span> : null}
             </>
           ) : null}
-          <span className="rounded bg-emerald-400/10 px-1.5 py-px text-[10px] tabular-nums text-emerald-300" title="时长预估（有镜头时为镜头时长和）">{sceneSecondsLabel(scene)}</span>
+          <span className="rounded bg-accent-success/10 px-1.5 py-px text-[10px] tabular-nums text-accent-success" title="时长预估（有镜头时为镜头时长和）">{sceneSecondsLabel(scene)}</span>
           <SceneLocationChip value={scene.locationRef} options={locationOptions} asReference={scene.locationRefAsReference} onPatch={(locationRef) => onPatch(scene.id, { locationRef })} onPatchReference={(asReference) => onPatch(scene.id, { locationRefAsReference: asReference })} />
           <button type="button" className="grid size-6 place-items-center rounded text-ink-floor hover:bg-surface-hover hover:text-ink" onClick={onRemove} aria-label="删除场次">
             <Trash2 className="size-3" />
@@ -285,11 +285,11 @@ function SceneBlock({
       </div>
       {/* 过期条 */}
       {scene.stale ? (
-        <div className="flex items-center justify-between gap-2 border-y border-amber-400/25 bg-amber-400/10 px-3 py-1.5" role="status">
-          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-200">
+        <div className="flex items-center justify-between gap-2 border-y border-amber-400/25 bg-accent-warning/10 px-3 py-1.5" role="status">
+          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-accent-warning">
             <TriangleAlert className="size-3" /> 正文已修改，{scene.shots.length} 个镜头待重拆
           </span>
-          <Button type="button" size="sm" variant="outline" className="h-6 border-amber-400/40 px-2 text-[11px] text-amber-200 hover:bg-amber-400/15" onClick={onReshoot}>
+          <Button type="button" size="sm" variant="outline" className="h-6 border-amber-400/40 px-2 text-[11px] text-accent-warning hover:bg-accent-warning/15" onClick={onReshoot}>
             重拆此场
           </Button>
         </div>

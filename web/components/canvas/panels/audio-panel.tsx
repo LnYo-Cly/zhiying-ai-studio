@@ -110,7 +110,7 @@ export function AudioPanel({ node, onContentChange }: AudioPanelProps) {
             step={0.1}
             value={speed}
             onChange={(e) => setSpeed(Number(e.target.value))}
-            className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-surface-hover accent-sky-400"
+            className="mt-2 h-1 w-full cursor-pointer appearance-none rounded-full bg-surface-hover accent-accent-info"
           />
         </div>
       </div>

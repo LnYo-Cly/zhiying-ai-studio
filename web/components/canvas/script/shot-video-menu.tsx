@@ -63,7 +63,7 @@ export function ShotVideoMenu({ busy, hasFrame, matchCut, hasRefs, videoCandidat
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="flex items-center gap-1 font-semibold text-ink-soft">
                   {label}
-                  {mode === defaultMode ? <span className="rounded bg-sky-400/15 px-1 text-[9px] font-bold text-sky-300">默认</span> : null}
+                  {mode === defaultMode ? <span className="rounded bg-sky-400/15 px-1 text-[9px] font-bold text-accent-info">默认</span> : null}
                 </span>
                 <span className="truncate text-[10px] text-ink-floor">{hint}</span>
               </span>

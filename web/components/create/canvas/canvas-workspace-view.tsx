@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
 import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import { CanvasAgentPanel } from "./canvas-agent-panel";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
@@ -198,7 +199,13 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onMediaDimensions={adaptMediaNodeBox}
                  dragExemptNodeIds={stageDragExemptIds}
                />{isCanvasEmpty && !menuOpen ? (
-                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center px-6" aria-hidden><span role="status" className="rounded-md bg-surface-popover/70 px-3 py-1.5 text-[11px] font-semibold text-ink-floor shadow-sm backdrop-blur-sm">双击画布添加节点（也可用底部「添加节点」按钮）</span></div>
+                <div className="absolute inset-0 z-10 grid place-items-center px-6" aria-hidden={false} data-canvas-empty-guide>
+                  <button type="button" onClick={handleCanvasDoubleClick} className="pointer-events-auto group flex max-w-xs flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-node/60 px-8 py-6 text-center shadow-pop transition hover:border-accent-info/60 hover:bg-surface-node">
+                    <Plus className="size-5 text-ink-floor transition group-hover:text-accent-info" aria-hidden />
+                    <span className="text-sm font-bold text-ink-soft">双击画布添加节点</span>
+                    <span className="text-[11px] leading-4 text-ink-muted">或从右侧 Agent 用一句话开始创作</span>
+                  </button>
+                </div>
               ) : null}
                <CanvasToolbar
                  visibleNodes={visibleNodes}
@@ -289,7 +296,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
       <CanvasCommentsLayer projectId={workflow.projectId} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />
 
       {persistenceState === "conflict" ? (
-        <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-amber-300/35 bg-[#25211a]/95 px-3 py-2 text-xs text-amber-100 shadow-pop backdrop-blur-xl" role="alert">
+        <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-accent-warning/35 bg-surface-popover/95 px-3 py-2 text-xs text-ink shadow-pop backdrop-blur-xl" role="alert">
           <span className="font-semibold">保存冲突</span>
           <button type="button" className="rounded-md border border-[#575044] px-2 py-1 font-semibold text-[#f4e8c8] hover:bg-[#393126]" onClick={() => void resolveWorkspaceConflict("reload")}>加载远端版本</button>
           <button type="button" className="rounded-md bg-[#e8dfcc] px-2 py-1 font-bold text-[#211f1a] hover:bg-surface-hover" onClick={() => void resolveWorkspaceConflict("overwrite")}>保留当前并覆盖远端</button>

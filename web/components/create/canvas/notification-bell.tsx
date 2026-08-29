@@ -49,7 +49,7 @@ export function NotificationBell() {
       >
         <Bell className="size-4" />
         {unread > 0 ? (
-          <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-black text-white" data-notification-badge>
+          <span className="absolute -right-0.5 -top-0.5 grid min-w-4 place-items-center rounded-full bg-accent-danger px-1 text-[9px] font-black text-white" data-notification-badge>
             {unread > 9 ? "9+" : unread}
           </span>
         ) : null}

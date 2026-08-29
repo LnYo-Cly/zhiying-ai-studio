@@ -178,7 +178,7 @@ export function CreativeCatalogModal({
                     aria-label={item.favorited ? "取消收藏" : "收藏"}
                     onClick={(event) => { event.stopPropagation(); void toggleFavorite(item); }}
                   >
-                    <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-rose-400" : ""}`} />
+                    <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-accent-danger" : ""}`} />
                   </button>
                 </article>
               );

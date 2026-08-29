@@ -137,15 +137,15 @@ export function TimelineCanvas({ project, pxPerSec, selectedClipId, bgmSelected,
         >
           {project.bgm ? (
             <div
-              className={`absolute inset-y-0 left-0 flex items-center gap-1.5 overflow-hidden rounded-md px-2 ${bgmSelected ? "ring-1 ring-sky-400/60" : ""}`}
+              className={`absolute inset-y-0 left-0 flex items-center gap-1.5 overflow-hidden rounded-md px-2 ${bgmSelected ? "ring-1 ring-accent-info/60" : ""}`}
               style={{
                 width: Math.max(24, (duration - project.bgm.offsetMs / 1000) * pxPerSec),
                 marginLeft: (project.bgm.offsetMs / 1000) * pxPerSec,
                 background: "linear-gradient(90deg, rgba(56,189,248,0.22), rgba(56,189,248,0.06))",
               }}
             >
-              <Music className="size-3 shrink-0 text-sky-300" aria-hidden />
-              <span className="shrink-0 text-[10px] text-sky-200/90">BGM{project.bgm.loop ? " · 循环" : ""}</span>
+              <Music className="size-3 shrink-0 text-accent-info" aria-hidden />
+              <span className="shrink-0 text-[10px] text-accent-info/90">BGM{project.bgm.loop ? " · 循环" : ""}</span>
               <span
                 className="ml-auto h-3 w-14 shrink-0 rounded-sm"
                 style={{ background: "repeating-linear-gradient(90deg, rgba(125,211,252,0.45) 0 2px, transparent 2px 5px)" }}
@@ -172,7 +172,7 @@ export function TimelineCanvas({ project, pxPerSec, selectedClipId, bgmSelected,
                     aria-label={`第 ${i + 1} 到 ${i + 2} 段转场`}
                     data-timeline-transition={i}
                     className={`absolute z-20 size-3 rotate-45 rounded-[2px] border ${
-                      dissolve ? "border-sky-300 bg-sky-400/80" : "border-line-strong bg-surface-input hover:bg-surface-node"
+                      dissolve ? "border-accent-info/70 bg-accent-info/80" : "border-line-strong bg-surface-input hover:bg-surface-node"
                     }`}
                     style={{ left: x - 6, top: RULER_HEIGHT + 4 + LANE_HEIGHT / 2 - 6 }}
                     onPointerDown={(e) => e.stopPropagation()}
@@ -213,7 +213,7 @@ export function TimelineCanvas({ project, pxPerSec, selectedClipId, bgmSelected,
         })}
 
         {/* 播放头（预览驱动，直写 transform） */}
-        <div ref={playheadRef} data-timeline-playhead className="pointer-events-none absolute inset-y-0 left-0 z-30 w-px bg-sky-400" />
+        <div ref={playheadRef} data-timeline-playhead className="pointer-events-none absolute inset-y-0 left-0 z-30 w-px bg-accent-info" />
       </div>
     </div>
   );

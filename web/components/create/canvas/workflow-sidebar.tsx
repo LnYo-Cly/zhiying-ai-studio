@@ -78,9 +78,9 @@ export function WorkflowSidebar({
 
   // 资产角色徽章：弱底语义色。
   const roleBadge = (role: string) =>
-    role === "scene-background" ? "bg-emerald-400/12 text-emerald-300"
-      : role === "style" ? "bg-amber-400/12 text-amber-300"
-        : "bg-sky-400/12 text-sky-300";
+    role === "scene-background" ? "bg-accent-success/12 text-accent-success"
+      : role === "style" ? "bg-accent-warning/12 text-accent-warning"
+        : "bg-accent-info/12 text-accent-info";
   const roleLabel = (role: string) => (role === "scene-background" ? "景" : role === "style" ? "风" : "图");
 
   return (

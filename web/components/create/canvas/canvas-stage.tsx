@@ -281,9 +281,9 @@ function CanvasStageImpl({
         {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 rounded-[2px] border border-[#4c8dff] bg-[#4c8dff]/15 shadow-card" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
         {referencePickActive ? (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center" data-reference-pick-banner>
-            <div className="pointer-events-auto rounded-full border border-sky-400/40 bg-surface-popover/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
+            <div className="pointer-events-auto rounded-full border border-accent-info/40 bg-surface-popover/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
               从画布选择参考
-              <button type="button" className="ml-3 text-sky-300 underline-offset-2 hover:underline" onClick={() => setReferencePickActive(false)}>返回节点</button>
+              <button type="button" className="ml-3 text-accent-info underline-offset-2 hover:underline" onClick={() => setReferencePickActive(false)}>返回节点</button>
             </div>
           </div>
         ) : null}
@@ -306,7 +306,7 @@ function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, Wo
   const node = workflowNodes.get(preview.nodeId);
   if (!node) return null;
   const path = buildCurve(getPortPoint(node, preview.side), preview);
-  return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-sky-400/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="rgba(56,189,248,0.95)" /></svg>;
+  return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-accent-info/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="#35c3ec" /></svg>;
 }
 
 function ComposerAnchor({ node, projectId, references, pickableNodes, assetLibrary, canvasZoom, models, currentModel, onClose, onOpenTextEditor, onExpandTextEditor, onPromptCommit, onSwitchModel, onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onSubmissionChange }: {

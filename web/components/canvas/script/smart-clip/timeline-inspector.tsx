@@ -36,7 +36,7 @@ export function TimelineInspector({ project, clip, clipIndex, bgmSelected, onPro
         <div className="flex items-center justify-between">
           <p className="text-xs font-bold text-ink">第 {clipIndex + 1} 段 / 共 {project.clips.length} 段</p>
           <Button
-            type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px] text-rose-300 hover:bg-rose-400/10"
+            type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px] text-accent-danger hover:bg-rose-400/10"
             onClick={() => { onProjectChange((prev) => removeClip(prev, clip.id)); onSelect(null); }}
           >
             <Trash2 className="size-3" /> 删除
@@ -94,7 +94,7 @@ export function TimelineInspector({ project, clip, clipIndex, bgmSelected, onPro
     const bgm = project.bgm;
     return (
       <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="bgm">
-        <p className="flex items-center gap-1.5 text-xs font-bold text-ink"><Music className="size-3.5 text-sky-300" /> 全片 BGM</p>
+        <p className="flex items-center gap-1.5 text-xs font-bold text-ink"><Music className="size-3.5 text-accent-info" /> 全片 BGM</p>
         {bgm ? (
           <>
             <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
@@ -112,7 +112,7 @@ export function TimelineInspector({ project, clip, clipIndex, bgmSelected, onPro
               {bgm.loop ? "循环播放中（点击改为单次）" : "单次播放（点击改为循环）"}
             </Button>
             <Button
-              type="button" size="sm" variant="ghost" className="gap-1 text-xs text-rose-300 hover:bg-rose-400/10"
+              type="button" size="sm" variant="ghost" className="gap-1 text-xs text-accent-danger hover:bg-rose-400/10"
               onClick={() => { onProjectChange((prev) => setBgm(prev, undefined)); onSelect(null); }}
             >
               <Trash2 className="size-3" /> 移除 BGM

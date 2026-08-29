@@ -44,7 +44,7 @@ export function ReversePromptButton({ mediaUrl, kind, onResult }: {
       >
         <Sparkles className="size-3" />{busy ? "反推中…" : "反推提示词"}
       </button>
-      {error ? <span className="text-[10px] text-rose-300">{error}</span> : null}
+      {error ? <span className="text-[10px] text-accent-danger">{error}</span> : null}
     </div>
   );
 }
