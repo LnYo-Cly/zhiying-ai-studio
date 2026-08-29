@@ -40,6 +40,27 @@ export function getWorkflowNodeEdges(workflow: WorkflowDocument, nodeId: Workflo
   };
 }
 
+// 千节点性能 L2：集中索引。getWorkflowNode/getWorkflowNodeEdges 是 O(n) 线性扫，
+// 拖拽帧等热路径反复调用时退化为 O(n²)。一次性建 Map 后 O(1) 查，
+// 调用方用 useMemo 持索引（workflow 引用变化时重建）。
+
+export function buildNodeIndex(workflow: WorkflowDocument) {
+  return new Map<WorkflowNodeId, WorkflowNode>(workflow.nodes.map((node) => [node.id, node] as const));
+}
+
+export function buildEdgeIndex(workflow: WorkflowDocument) {
+  const index = new Map<WorkflowNodeId, { in: WorkflowEdge[]; out: WorkflowEdge[] }>();
+  for (const edge of workflow.edges) {
+    const source = index.get(edge.source.nodeId);
+    if (source) source.out.push(edge);
+    else index.set(edge.source.nodeId, { in: [], out: [edge] });
+    const target = index.get(edge.target.nodeId);
+    if (target) target.in.push(edge);
+    else index.set(edge.target.nodeId, { in: [edge], out: [] });
+  }
+  return index;
+}
+
 export function getWorkflowSummary(workflow: WorkflowDocument) {
   const visibleNodes = getWorkflowVisibleNodes(workflow);
   return {

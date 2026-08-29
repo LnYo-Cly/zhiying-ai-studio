@@ -1,0 +1,244 @@
+package io.github.lnyocly.zhiying.cases.studio.collab;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.CollabOpLogRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 单个项目的协作房间（P1）：服务器权威的内存态 + seq 定序。
+ * 写顺序硬约束：op 先 append op_log 落库、再广播——重连补发才不会出现黑洞。
+ * flush 由 {@link CanvasCollabCase} 的调度器触发（防抖 2s），房间只标记脏。
+ */
+final class CollabRoom {
+
+    private static final Logger log = LoggerFactory.getLogger(CollabRoom.class);
+
+    private final String projectId;
+    private final ObjectMapper mapper;
+    private final CollabOpLogRepository opLog;
+    private final Map<String, CollabSession> sessions = new ConcurrentHashMap<>();
+
+    /** 服务器单调递增权威序号；与 op_log 已落库的最大 seq 一致。 */
+    private long seq;
+    private ObjectNode document;
+    private long lastFlushedSeq;
+    private String lastActorId;
+    private volatile boolean dirty;
+
+    CollabRoom(String projectId, ObjectMapper mapper, CollabOpLogRepository opLog,
+               long baseSeq, ObjectNode document, long lastFlushedSeq) {
+        this.projectId = projectId;
+        this.mapper = mapper;
+        this.opLog = opLog;
+        this.seq = baseSeq;
+        this.document = document;
+        this.lastFlushedSeq = lastFlushedSeq;
+    }
+
+    String projectId() {
+        return projectId;
+    }
+
+    int sessionCount() {
+        return sessions.size();
+    }
+
+    boolean isDirty() {
+        return dirty;
+    }
+
+    ObjectNode document() {
+        return document;
+    }
+
+    long seq() {
+        return seq;
+    }
+
+    String lastActorId() {
+        return lastActorId;
+    }
+
+    synchronized void join(CollabSession session) {
+        sessions.put(session.sessionId(), session);
+        session.send(snapshotMessage());
+    }
+
+    synchronized void leave(String sessionId) {
+        sessions.remove(sessionId);
+    }
+
+    /** 入房/重连首包：全量快照（拆 workflow/worldbook 两字段，与 PUT 通道 shape 一致）。 */
+    private String snapshotMessage() {
+        ObjectNode envelope = mapper.createObjectNode();
+        envelope.put("type", "snapshot");
+        envelope.put("seq", seq);
+        envelope.set("workflow", document.path("workflow").deepCopy());
+        envelope.set("worldbook", document.path("worldbook").deepCopy());
+        return envelope.toString();
+    }
+
+    /**
+     * 处理一批 op：validate（O(op) 只读校验——P1-5 千节点实测 deepCopy 预演
+     * 是吞吐瓶颈，18 op/s→目标 50+，按 ponytail 预留的升级路径拆两段）→
+     * 落库（分配 seq）→应用→广播→ack。落库先于广播：崩溃一致性硬约束。
+     * 全批校验通过后 apply 是确定性的，不会中途失败污染权威态。
+     */
+    synchronized void handleOps(CollabSession from, long clientSeq, List<JsonNode> ops) {
+        if (ops == null || ops.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < ops.size(); i++) {
+            CollabOpApplier.validate(document, ops.get(i), i);
+        }
+        List<String> opJsons = new ArrayList<>(ops.size());
+        for (JsonNode op : ops) {
+            opJsons.add(op.toString());
+        }
+        opLog.appendBatch(projectId, seq, from.actorId(), opJsons);
+        for (int i = 0; i < ops.size(); i++) {
+            CollabOpApplier.apply(document, ops.get(i), i);
+        }
+        seq += ops.size();
+        lastActorId = from.actorId();
+        dirty = true;
+        ObjectNode envelope = mapper.createObjectNode();
+        envelope.put("type", "ops");
+        envelope.put("seq", seq);
+        envelope.put("actorId", from.actorId());
+        envelope.put("ts", System.currentTimeMillis());
+        envelope.set("ops", mapper.valueToTree(ops));
+        broadcast(envelope.toString());
+        ObjectNode ack = mapper.createObjectNode();
+        ack.put("type", "ack");
+        ack.put("clientSeq", clientSeq);
+        ack.put("seq", seq);
+        from.send(ack.toString());
+    }
+
+    /** 断线重连补发：按 seq 区间回放 op_log；房间尚无该区间（过期截断）返回 false 让调用方回快照。 */
+    synchronized boolean replaySince(CollabSession session, long lastSeq) {
+        if (lastSeq >= seq) {
+            return true;
+        }
+        if (lastSeq < lastFlushedSeq - 1) {
+            return false; // 超过日志保留基线，回快照
+        }
+        List<CollabOpLogRepository.OpLogEntry> entries = opLog.listSince(projectId, lastSeq, Integer.MAX_VALUE);
+        for (CollabOpLogRepository.OpLogEntry entry : entries) {
+            session.send(opsMessage(entry.actorId(), entry.seq(), singletonList(entry.opJson())));
+        }
+        return true;
+    }
+
+    /** 房间重建：document 基线 + log 尾部重放（崩溃/驱逐后拉起）。 */
+    synchronized static CollabRoom load(String projectId, ObjectMapper mapper,
+                                        io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository workspaces,
+                                        CollabOpLogRepository opLog) {
+        var snapshot = workspaces.findSnapshot(projectId);
+        ObjectNode document;
+        long baseSeq;
+        long flushedSeq;
+        if (snapshot == null) {
+            document = mapper.createObjectNode();
+            document.putObject("workflow");
+            document.putObject("worldbook");
+            baseSeq = 0;
+            flushedSeq = 0;
+        } else {
+            try {
+                document = (ObjectNode) mapper.readTree(snapshot.documentJson());
+            } catch (IOException exception) {
+                throw new IllegalStateException("workspace document corrupt: " + projectId, exception);
+            }
+            baseSeq = snapshot.lastAppliedSeq();
+            flushedSeq = snapshot.lastAppliedSeq();
+        }
+        List<CollabOpLogRepository.OpLogEntry> tail = opLog.listSince(projectId, flushedSeq, Integer.MAX_VALUE);
+        for (CollabOpLogRepository.OpLogEntry entry : tail) {
+            try {
+                CollabOpApplier.apply(document, mapper.readTree(entry.opJson()), 0);
+            } catch (Exception exception) {
+                log.warn("collab room {} skip unapplicable log entry seq={}", projectId, entry.seq());
+            }
+            baseSeq = Math.max(baseSeq, entry.seq());
+        }
+        return new CollabRoom(projectId, mapper, opLog, baseSeq, document, flushedSeq);
+    }
+
+    /** flush 成功后由调用方回填基线。 */
+    synchronized void markFlushed(long flushedSeq) {
+        this.lastFlushedSeq = Math.max(this.lastFlushedSeq, flushedSeq);
+        this.dirty = false;
+    }
+
+    /** 一次性事件广播（P1-5 Finalizer 回写）：不落 op_log、不参与重放——收不到就回落轮询。 */
+    void broadcastEvent(String json) {
+        broadcast(json);
+    }
+
+    /** presence 纯转发（不落库不重放）：awareness 语义（超时移除/断开 removal）由客户端实现。 */
+    void broadcastPresence(CollabSession from, JsonNode state) {
+        ObjectNode envelope = mapper.createObjectNode();
+        envelope.put("type", "presence");
+        envelope.put("actorId", from.actorId());
+        envelope.set("state", state);
+        broadcastExcept(envelope.toString(), from.sessionId());
+    }
+
+    private void broadcastExcept(String json, String exceptSessionId) {
+        for (CollabSession session : sessions.values()) {
+            if (session.sessionId().equals(exceptSessionId)) {
+                continue;
+            }
+            try {
+                session.send(json);
+            } catch (Exception exception) {
+                log.debug("collab presence to {} failed", session.sessionId(), exception);
+            }
+        }
+    }
+
+    private void broadcast(String json) {
+        for (CollabSession session : sessions.values()) {
+            try {
+                session.send(json);
+            } catch (Exception exception) {
+                log.debug("collab broadcast to {} failed", session.sessionId(), exception);
+            }
+        }
+    }
+
+    private String opsMessage(String actorId, long seq, List<String> opJsons) {
+        ObjectNode envelope = mapper.createObjectNode();
+        envelope.put("type", "ops");
+        envelope.put("seq", seq);
+        envelope.put("actorId", actorId);
+        envelope.put("ts", System.currentTimeMillis());
+        var array = envelope.putArray("ops");
+        for (String opJson : opJsons) {
+            try {
+                array.add(mapper.readTree(opJson));
+            } catch (IOException exception) {
+                log.warn("collab replay skip malformed op in room {}", projectId);
+            }
+        }
+        return envelope.toString();
+    }
+
+    private static List<String> singletonList(String value) {
+        List<String> list = new ArrayList<>(1);
+        list.add(value);
+        return list;
+    }
+}

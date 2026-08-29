@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -66,7 +67,26 @@ class ComposerGenerationCaseTest {
         SubscriptionCaseImpl subscriptionCase = new SubscriptionCaseImpl(new FakeSubscriptions());
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, creditCase, subscriptionCase,
-                new FakeModels(), provider, null, json, 300, false);
+                new FakeModels(), provider, null, null, json, 300,false);
+    }
+
+    @Test
+    void submitDeduplicatesActiveGenerationForSameShotAcrossUsers() {
+        // 协作 P0：队友（user-2）已对同一镜 node-1 有活跃生成——本次提交直接复用，不新建不冻结
+        submissions.values.put("sub-mate", new ComposerSubmission(
+                "sub-mate", "user-2", "mate-request", "quote-x", "fp",
+                "{\"projectId\":\"project-1\",\"nodeId\":\"node-1\"}",
+                "queued", "image", null, 1, 0, 0, "{}", null, null, Instant.now(), Instant.now()));
+
+        ComposerDraftRequestDTO draft = draft("画一张定妆照", "request-dup", "image", "generate", List.of());
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerSubmissionResponseDTO response =
+                service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        assertEquals("sub-mate", response.submissionId());
+        assertEquals("queued", response.status());
+        assertEquals(0, accounts.freezeCalls);
+        assertEquals(1, submissions.values.size());
     }
 
     @Test
@@ -92,7 +112,7 @@ class ComposerGenerationCaseTest {
     void asyncSubmitIsCompletedByDurableWorkerTick() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
-                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, json, 300, true);
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, null, json, 300, true);
         ComposerDraftRequestDTO draft = draft("异步生成", "async-request", "text", "generate", List.of());
         ComposerQuoteResponseDTO quote = service.quote(draft);
 
@@ -120,7 +140,7 @@ class ComposerGenerationCaseTest {
     void reclaimedSubmissionFailsClosedWithoutCallingProviderAgain() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
-                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, json, 300, true);
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, null, json, 300, true);
         ComposerDraftRequestDTO draft = draft("恢复", "reclaim-request", "text", "generate", List.of());
         ComposerQuoteResponseDTO quote = service.quote(draft);
         ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
@@ -143,7 +163,7 @@ class ComposerGenerationCaseTest {
     void staleWorkerCannotFinalizeAReclaimedSubmission() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
-                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, json, 300, true);
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, null, json, 300, true);
         ComposerDraftRequestDTO draft = draft("旧 worker", "stale-worker", "text", "generate", List.of());
         ComposerQuoteResponseDTO quote = service.quote(draft);
         ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
@@ -165,7 +185,7 @@ class ComposerGenerationCaseTest {
     void cancellingQueuedSubmissionRefundsOnceAndWorkerSkipsIt() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
-                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, json, 300, true);
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, null, json, 300, true);
         ComposerDraftRequestDTO draft = draft("取消", "cancel-request", "text", "generate", List.of());
         ComposerQuoteResponseDTO quote = service.quote(draft);
         ComposerSubmissionResponseDTO queued = service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
@@ -186,7 +206,7 @@ class ComposerGenerationCaseTest {
     void retryableProviderFailureFailsClosedAndRefunds() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
-                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, json, 300, true);
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider, null, null, json, 300, true);
         provider.failure = new TextGenerationPort.ProviderException("provider_timeout", "timeout", true);
         ComposerDraftRequestDTO draft = draft("重试", "retry-request", "text", "generate", List.of());
         ComposerQuoteResponseDTO quote = service.quote(draft);
@@ -356,6 +376,9 @@ class ComposerGenerationCaseTest {
         public ProjectEntity findOwned(String id, String ownerUserId) {
             return project.getId().equals(id) && project.getOwnerUserId().equals(ownerUserId) ? project : null;
         }
+        public String findRole(String projectId, String userId) {
+            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
+        }
         public int insert(ProjectEntity value) { return 1; }
         public int updateOwned(ProjectEntity value) { return 1; }
         public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
@@ -485,6 +508,7 @@ class ComposerGenerationCaseTest {
         private final Map<String, ComposerSubmission> values = new ConcurrentHashMap<>();
         private boolean loseNextClaimToWorker;
         public Optional<ComposerSubmission> findById(String id, String userId) { return Optional.ofNullable(values.get(id)).filter(s -> s.userId().equals(userId)); }
+        public Optional<ComposerSubmission> findByIdForWorker(String id) { return Optional.ofNullable(values.get(id)); }
         public Optional<ComposerSubmission> findByClientRequestId(String userId, String requestId) {
             return values.values().stream().filter(s -> s.userId().equals(userId) && s.clientRequestId().equals(requestId)).findFirst();
         }
@@ -493,6 +517,24 @@ class ComposerGenerationCaseTest {
             values.put(value.submissionId(), value); return true;
         }
         public int update(ComposerSubmission value) { values.put(value.submissionId(), value); return 1; }
+
+        public Optional<ComposerSubmission> findActiveByShot(String projectId, String nodeId) {
+            return values.values().stream().filter(s -> isActiveInProject(s, projectId)
+                    && draftJsonOf(s).contains("\"nodeId\":\"" + nodeId + "\"")).findFirst();
+        }
+
+        public int countActiveByProject(String projectId) {
+            return (int) values.values().stream().filter(s -> isActiveInProject(s, projectId)).count();
+        }
+
+        private static boolean isActiveInProject(ComposerSubmission s, String projectId) {
+            return ("queued".equals(s.status()) || "running".equals(s.status()))
+                    && draftJsonOf(s).contains("\"projectId\":\"" + projectId + "\"");
+        }
+
+        private static String draftJsonOf(ComposerSubmission s) {
+            return s.draftJson() == null ? "" : s.draftJson();
+        }
 
         public int updateTerminalIfActive(ComposerSubmission value) {
             ComposerSubmission current = values.get(value.submissionId());
@@ -510,14 +552,16 @@ class ComposerGenerationCaseTest {
 
         public List<ComposerSubmission> findRunnable(Instant now, int limit) {
             return values.values().stream()
-                    .filter(value -> "queued".equals(value.status()) || "running".equals(value.status()))
+                    .filter(value -> "queued".equals(value.status())
+                            // 与 JDBC 一致：已桥接给 generation 任务的 running 行不再重派
+                            || ("running".equals(value.status()) && value.taskId() == null))
                     .limit(Math.max(1, limit))
                     .toList();
         }
 
         public Optional<ComposerSubmission> claim(String id, String leaseOwner, Instant leaseUntil, Instant now) {
             ComposerSubmission value = values.get(id);
-            if (value == null || ("running".equals(value.status()) && value.updatedAt().isAfter(now))) {
+            if (value == null || ("running".equals(value.status()) && (value.updatedAt().isAfter(now) || value.taskId() != null))) {
                 return Optional.empty();
             }
             if (loseNextClaimToWorker) {
@@ -557,8 +601,8 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
-                json, 300, false);
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
+                null, json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-request", "image", "generate", List.of());
         ComposerQuoteResponseDTO quote = service.quote(draft);
@@ -585,8 +629,8 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
-                json, 300, false);
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
+                null, json, 300, false);
 
         ComposerDraftRequestDTO plain = draft("把苹果变蓝", "image-edit-1", "image", "generate", List.of());
         ComposerDraftRequestDTO withSource = new ComposerDraftRequestDTO(
@@ -605,14 +649,49 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
+    void imageEditForwardsNormalizedReferenceStrength() {
+        // 即梦式 referenceStrength 0~100 → 网关 strength 0.0~1.0；缺省不传（null）。
+        FakeImageProvider images = new FakeImageProvider();
+        FakeAssets assets = new FakeAssets();
+        FakeAssetFiles assetFiles = new FakeAssetFiles();
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
+                null, json, 300, false);
+
+        ComposerDraftRequestDTO plain = draft("做同款", "image-edit-strength", "image", "generate", List.of());
+        ComposerDraftRequestDTO withStrength = new ComposerDraftRequestDTO(
+                plain.schemaVersion(), plain.projectId(), plain.nodeId(), plain.nodeKind(), plain.modality(),
+                plain.operation(), plain.prompt(), plain.richText(), plain.references(), plain.modelId(),
+                java.util.Map.of("image", java.util.Map.of(
+                        "sourceAssetIds", List.of("ast_source"), "referenceStrength", 65)),
+                plain.clientRequestId());
+        ComposerQuoteResponseDTO quote = service.quote(withStrength);
+        service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), withStrength));
+
+        assertEquals(0.65, images.lastEditStrength, 1e-9);
+
+        ComposerDraftRequestDTO withoutStrength = new ComposerDraftRequestDTO(
+                plain.schemaVersion(), plain.projectId(), plain.nodeId(), plain.nodeKind(), plain.modality(),
+                plain.operation(), plain.prompt(), plain.richText(), plain.references(), plain.modelId(),
+                java.util.Map.of("image", java.util.Map.of("sourceAssetIds", List.of("ast_source"))),
+                plain.clientRequestId() + "-x");
+        ComposerQuoteResponseDTO secondQuote = service.quote(withoutStrength);
+        service.submit(new ComposerSubmissionRequestDTO(secondQuote.quoteId(), withoutStrength));
+
+        assertNull(images.lastEditStrength);
+    }
+
+    @Test
     void imageSubmitFailsAndRefundsWhenProviderUnconfigured() {
         FakeImageProvider images = new FakeImageProvider();
         images.failWith = new IllegalStateException("image generation provider is not configured");
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), provider,
-                new ComposerMediaGenerator(images, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles()), new FakeAssetContentReader(), null),
-                json, 300, false);
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles()), new FakeAssetContentReader(), null),
+                null, json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-fail", "image", "generate", List.of());
         ComposerQuoteResponseDTO quote = service.quote(draft);
@@ -641,10 +720,13 @@ class ComposerGenerationCaseTest {
         }
 
         private String lastEditSource;
-        public StorageService.StoredFile edit(String projectId, String model, String prompt,
-                                              String sourceImage, String size) {
-            this.lastEditSource = sourceImage;
-            return generate(projectId, model, prompt, size, 1).get(0);
+        private Double lastEditStrength;
+        public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+                                                    List<String> sourceImages, String maskImage, String size, int n,
+                                                    Double strength) {
+            this.lastEditSource = sourceImages.isEmpty() ? null : sourceImages.get(0);
+            this.lastEditStrength = strength;
+            return generate(projectId, model, prompt, size, n);
         }
     }
 

@@ -149,14 +149,14 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
   }
 
   return (
-    <main className="min-h-screen bg-[#f3f0eb] text-[#202328]">
+    <main className="min-h-screen bg-auth-paper text-auth-ink">
       <div className="grid min-h-screen lg:grid-cols-[minmax(320px,0.88fr)_minmax(480px,1.12fr)]">
-        <aside className="relative hidden overflow-hidden bg-[#202328] text-ink lg:flex lg:flex-col lg:justify-between lg:p-8 xl:p-10">
+        <aside className="relative hidden overflow-hidden bg-auth-ink text-ink lg:flex lg:flex-col lg:justify-between lg:p-8 xl:p-10">
           <div className="absolute inset-0 bg-[linear-gradient(135deg,rgba(40,46,52,0.98),rgba(18,20,23,0.98))]" />
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(180deg,transparent,rgba(255,255,255,0.04))]" />
           <div className="relative z-10">
             <Link href="/" className="inline-flex items-center gap-3 text-ink" aria-label="返回知影首页">
-              <span className="grid size-10 place-items-center rounded-[13px] bg-white text-[#202328]"><Sparkles className="size-5" /></span>
+              <span className="grid size-10 place-items-center rounded-[13px] bg-white text-auth-ink"><Sparkles className="size-5" /></span>
               <span className="text-2xl font-black tracking-[-0.08em]">知影</span>
             </Link>
             <div className="mt-16 max-w-[420px] pb-2">
@@ -186,30 +186,30 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
           </div>
         </aside>
 
-        <section className="flex min-h-screen flex-col bg-[#fbfaf8] px-5 py-4 sm:px-8 lg:px-12 lg:py-5 xl:px-20">
+        <section className="flex min-h-screen flex-col bg-auth-card px-5 py-4 sm:px-8 lg:px-12 lg:py-5 xl:px-20">
           <header className="flex items-center justify-between gap-4">
-            <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-[#555a60] transition hover:text-[#202328] lg:hidden">
+            <Link href="/" className="inline-flex items-center gap-2 text-sm font-bold text-auth-ink-muted transition hover:text-auth-ink lg:hidden">
               <ArrowLeft className="size-4" />
               返回首页
             </Link>
-            <div className="ml-auto flex items-center gap-2 text-sm text-[#62666c]">
+            <div className="ml-auto flex items-center gap-2 text-sm text-auth-ink-soft">
               <span className="hidden sm:inline">{headerPrompt}</span>
-              <Link href={headerLink} className="font-black text-[#202328] underline decoration-[#c9c6c0] decoration-2 underline-offset-4 transition hover:text-[#202328]">{headerLabel}</Link>
+              <Link href={headerLink} className="font-black text-auth-ink underline decoration-auth-line-strong decoration-2 underline-offset-4 transition hover:text-auth-ink">{headerLabel}</Link>
             </div>
           </header>
 
           <div className="mx-auto flex w-full max-w-[460px] flex-1 flex-col justify-center py-4 sm:py-6">
             <div className="mb-8 lg:hidden">
-              <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black tracking-[-0.08em] text-[#202328]">
-                <span className="grid size-9 place-items-center rounded-[12px] bg-[#202328] text-ink"><Sparkles className="size-4" /></span>
+              <Link href="/" className="inline-flex items-center gap-2 text-2xl font-black tracking-[-0.08em] text-auth-ink">
+                <span className="grid size-9 place-items-center rounded-[12px] bg-auth-ink text-ink"><Sparkles className="size-4" /></span>
                 知影
               </Link>
             </div>
 
             <div>
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-[#555a60]">{copy.eyebrow}</p>
-              <h2 className="mt-2 text-[28px] font-black tracking-[-0.07em] text-[#202328] sm:text-[32px]">{copy.title}</h2>
-              <p className="mt-2 max-w-[380px] text-sm leading-6 text-[#62666c]">{copy.description}</p>
+              <p className="text-xs font-black uppercase tracking-[0.2em] text-auth-ink-muted">{copy.eyebrow}</p>
+              <h2 className="mt-2 text-[28px] font-black tracking-[-0.07em] text-auth-ink sm:text-[32px]">{copy.title}</h2>
+              <p className="mt-2 max-w-[380px] text-sm leading-6 text-auth-ink-soft">{copy.description}</p>
             </div>
 
             {currentUser && mode === "login" && formState !== "success" ? (
@@ -245,18 +245,18 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
                 ) : null}
 
                 {mode === "register" ? (
-                  <label className="flex items-start gap-2.5 text-xs leading-5 text-[#62666c]">
-                    <input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5 size-4 accent-[#202328]" />
+                  <label className="flex items-start gap-2.5 text-xs leading-5 text-auth-ink-soft">
+                    <input type="checkbox" checked={agree} onChange={(event) => setAgree(event.target.checked)} className="mt-0.5 size-4 accent-auth-ink" />
                     <span>
                       我已阅读并同意{" "}
-                      <button type="button" onClick={() => setLegalDoc("terms")} className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#202328]">用户协议</button>
+                      <button type="button" onClick={() => setLegalDoc("terms")} className="font-bold text-auth-ink underline underline-offset-2 hover:text-auth-ink">用户协议</button>
                       {" "}和{" "}
-                      <button type="button" onClick={() => setLegalDoc("privacy")} className="font-bold text-[#202328] underline underline-offset-2 hover:text-[#202328]">隐私政策</button>
+                      <button type="button" onClick={() => setLegalDoc("privacy")} className="font-bold text-auth-ink underline underline-offset-2 hover:text-auth-ink">隐私政策</button>
                     </span>
                   </label>
                 ) : null}
 
-                {mode === "login" ? <div className="flex justify-end"><Link href={authLinks.forgot} className="text-xs font-bold text-[#62666c] underline underline-offset-2 transition hover:text-[#202328]">忘记密码？</Link></div> : null}
+                {mode === "login" ? <div className="flex justify-end"><Link href={authLinks.forgot} className="text-xs font-bold text-auth-ink-soft underline underline-offset-2 transition hover:text-auth-ink">忘记密码？</Link></div> : null}
 
                 {formState === "error" ? <Notice tone="error">{message}</Notice> : null}
                 {formState === "idle" && message ? <Notice tone="info">{message}</Notice> : null}
@@ -270,22 +270,22 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
 
             {!(currentUser && mode === "login" && formState !== "success") ? (
               <>
-                <div className="mt-5 flex items-center gap-3 text-xs text-[#62666c] before:h-px before:flex-1 before:bg-[#e6e2dc] after:h-px after:flex-1 after:bg-[#e6e2dc]">或者</div>
-                <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-[#ddd9d2] bg-white text-sm font-bold text-[#555a60] transition hover:border-[#c9c6c0] hover:bg-[#f5f3ef] hover:text-[#202328]">返回首页</Link>
+                <div className="mt-5 flex items-center gap-3 text-xs text-auth-ink-soft before:h-px before:flex-1 before:bg-auth-line-soft after:h-px after:flex-1 after:bg-auth-line-soft">或者</div>
+                <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-auth-line bg-white text-sm font-bold text-auth-ink-muted transition hover:border-auth-line-strong hover:bg-auth-paper-soft hover:text-auth-ink">返回首页</Link>
               </>
-            ) : <Link href="/" className="mt-4 inline-flex h-10 w-full items-center justify-center text-sm font-bold text-[#62666c] underline-offset-2 hover:text-[#202328] hover:underline">返回首页</Link>}
+            ) : <Link href="/" className="mt-4 inline-flex h-10 w-full items-center justify-center text-sm font-bold text-auth-ink-soft underline-offset-2 hover:text-auth-ink hover:underline">返回首页</Link>}
           </div>
         </section>
       </div>
       <Dialog open={legalDoc !== null} onOpenChange={(open) => { if (!open) setLegalDoc(null); }}>
-        <DialogContent className="max-h-[80vh] w-[min(92vw,640px)] overflow-hidden rounded-[18px] bg-[#fbfaf8] p-0 text-[#202328] sm:max-w-[640px]">
+        <DialogContent className="max-h-[80vh] w-[min(92vw,640px)] overflow-hidden rounded-[18px] bg-auth-card p-0 text-auth-ink sm:max-w-[640px]">
           {legalDoc ? (
             <>
-              <DialogHeader className="border-b border-[#ece7df] px-5 py-4">
-                <DialogTitle className="text-lg font-black tracking-[-0.04em] text-[#202328]">{LEGAL_DOCS[legalDoc].title}</DialogTitle>
-                <DialogDescription className="text-xs text-[#62666c]">更新日期：{LEGAL_DOCS[legalDoc].updatedAt}</DialogDescription>
+              <DialogHeader className="border-b border-auth-card-warm px-5 py-4">
+                <DialogTitle className="text-lg font-black tracking-[-0.04em] text-auth-ink">{LEGAL_DOCS[legalDoc].title}</DialogTitle>
+                <DialogDescription className="text-xs text-auth-ink-soft">更新日期：{LEGAL_DOCS[legalDoc].updatedAt}</DialogDescription>
               </DialogHeader>
-              <div className="max-h-[min(60vh,520px)] space-y-4 overflow-y-auto px-5 py-4 text-sm leading-7 text-[#555a60]">
+              <div className="max-h-[min(60vh,520px)] space-y-4 overflow-y-auto px-5 py-4 text-sm leading-7 text-auth-ink-muted">
                 {LEGAL_DOCS[legalDoc].body}
               </div>
             </>
@@ -297,12 +297,12 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
 }
 
 function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: string; children: ReactNode }) {
-  return <label htmlFor={htmlFor} className="block"><span className="mb-1.5 flex items-center justify-between gap-3 text-xs font-black text-[#555a60]"><span>{label}</span>{hint ? <span className="font-medium text-[#62666c]">{hint}</span> : null}</span>{children}</label>;
+  return <label htmlFor={htmlFor} className="block"><span className="mb-1.5 flex items-center justify-between gap-3 text-xs font-black text-auth-ink-muted"><span>{label}</span>{hint ? <span className="font-medium text-auth-ink-soft">{hint}</span> : null}</span>{children}</label>;
 }
 
 
 function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNode }) {
-  const cls = tone === "error" ? "bg-[#fff0ed] text-[#b4493f]" : "bg-[#f3f1ec] text-[#555a60]";
+  const cls = tone === "error" ? "bg-auth-error-tint text-auth-error" : "bg-auth-card-warm text-auth-ink-muted";
   return <div role={tone === "error" ? "alert" : "status"} className={`flex items-start gap-2 rounded-[10px] px-3.5 py-3 text-xs leading-5 ${cls}`}>{tone === "error" ? <AlertCircle className="mt-0.5 size-4 shrink-0" /> : <MessageCircle className="mt-0.5 size-4 shrink-0" />}{children}</div>;
 }
 
@@ -312,7 +312,7 @@ function StoryFrame({ label, tone, wide = false }: { label: string; tone: string
 
 function SuccessState({ mode, message, successHref, onReset }: { mode: AuthMode; message: string; successHref: string; onReset: () => void }) {
   const title = mode === "register" ? "请查收验证邮件" : mode === "forgot" ? "请查收重置邮件" : mode === "reset" ? "密码已重置" : "登录成功";
-  return <div className="mt-8 rounded-[12px] border border-[#dcd9d3] bg-[#f3f1ec] p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-[#e9e6e0] text-[#555a60]"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-[#202328]">{title}</h3><p className="mt-1 text-xs text-[#555a60]">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[var(--brand)] px-4 text-sm font-black text-[var(--brand-foreground)] transition hover:opacity-90">{mode === "login" ? "进入首页" : "去登录"}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-[#dcd9d3] px-4 text-sm font-bold text-[#555a60] transition hover:bg-surface-hover">返回修改</button></div></div>;
+  return <div className="mt-8 rounded-[12px] border border-auth-line bg-auth-card-warm p-5"><div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-full bg-auth-paper-deep text-auth-ink-muted"><Check className="size-5" /></span><div><h3 className="text-sm font-black text-auth-ink">{title}</h3><p className="mt-1 text-xs text-auth-ink-muted">{message}</p></div></div><div className="mt-5 flex flex-col gap-2 sm:flex-row"><Link href={successHref} className="inline-flex h-10 flex-1 items-center justify-center rounded-[9px] bg-[var(--brand)] px-4 text-sm font-black text-[var(--brand-foreground)] transition hover:opacity-90">{mode === "login" ? "进入首页" : "去登录"}</Link><button type="button" onClick={onReset} className="h-10 rounded-[9px] border border-auth-line px-4 text-sm font-bold text-auth-ink-muted transition hover:bg-surface-hover">返回修改</button></div></div>;
 }
 
 function sanitizeReturnTo(value?: string) {

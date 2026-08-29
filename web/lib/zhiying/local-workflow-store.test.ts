@@ -23,7 +23,8 @@ test("workflow storage rejects invalid or foreign drafts and reports write error
   assert.equal(parseWorkflow(JSON.stringify({ ...workflow, schemaVersion: 2 })), null);
   assert.equal(parseWorkflow(JSON.stringify({ ...workflow, nodes: [{ ...workflow.nodes[0], kind: "unknown" }] })), null);
   assert.throws(() => saveWorkflow({ ...storage, setItem: () => { throw new Error("quota"); } }, workflow), /quota/);
-  assert.ok(values.get(`${WORKFLOW_STORAGE_KEY}:${workflow.projectId}`));
+  // 协作 P0：key 带用户作用域（测试环境无登录态 → u:anon），隔离同浏览器换账号的画布副本
+  assert.ok(values.get(`${WORKFLOW_STORAGE_KEY}:u:anon:${workflow.projectId}`));
 
   const foreignWorkflow = createSeedWorkflow("foreign project");
   saveWorkflow(storage, foreignWorkflow);

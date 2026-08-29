@@ -87,6 +87,11 @@ public class StudioAgentController {
         return studioAgentService.archiveSession(sessionId);
     }
 
+    @PostMapping("/agent/sessions/{sessionId}/restore")
+    public AgentSessionResponseDTO restore(@PathVariable String sessionId) {
+        return studioAgentService.restoreSession(sessionId);
+    }
+
     @PostMapping("/agent/sessions/{sessionId}/title")
     public AgentSessionResponseDTO rename(@PathVariable String sessionId,
                                           @RequestBody(required = false) RenameSessionRequestDTO request) {

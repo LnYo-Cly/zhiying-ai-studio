@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 
@@ -38,6 +38,12 @@ export function ComposerAssetPicker({
     if (mode === "character") return item.source === "character" || item.kind === "character";
     return filter === "all" || item.kind === filter || (filter === "character" && item.source === "character");
   });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
   if (!open) return null;
   return (
     <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-pop" data-composer-asset-picker role="listbox" aria-label={mode === "character" ? "角色库" : "素材引用"}>

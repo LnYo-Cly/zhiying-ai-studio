@@ -55,7 +55,7 @@ export function ComposerQuickPills({
         <ComposerPill icon={<Parentheses className="size-3" />} label="语气词" onClick={() => insertToken("()")} />
       </> : null}
       {referenceOn ? (
-        <button type="button" className="text-[10px] text-sky-300/90 hover:text-sky-200" onClick={() => openPicker("all")}>
+        <button type="button" className="text-[10px] text-accent-info/90 hover:text-accent-info" onClick={() => openPicker("all")}>
           选素材
         </button>
       ) : null}

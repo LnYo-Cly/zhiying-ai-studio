@@ -48,6 +48,20 @@
       "reason": "shadcn 官方 vendored 组件（npx shadcn add questionnaire 单件安装，306 行），保持上游原样以便 add --diff 同步，不在其上堆业务逻辑",
       "owner": "LnYo-Cly",
       "expires": "2027-02-14"
+    },
+    {
+      "file": "components/create/canvas/canvas-workspace-view.tsx",
+      "threshold": 330,
+      "reason": "视图装配层：P1/P2 协作 + P-ux 画布功能多点注入（presence/follow/comments/history/templates）；区块组件化拆分留专门重构轮次",
+      "owner": "collab",
+      "expires": "2026-10-31"
+    },
+    {
+      "file": "components/create/canvas/workflow-node-card.tsx",
+      "threshold": 306,
+      "reason": "节点卡是画布视觉核心，P-ux 波次持续注入（拖拽 elevation/多选 props）；拆分（卡内区块组件化）留专门重构轮次",
+      "owner": "canvas-ux",
+      "expires": "2026-10-31"
     }
   ]
 }

@@ -8,15 +8,20 @@ import type { AgentWorkspace } from "./use-agent-workspace";
 import { useCanvasKeyboard } from "./use-canvas-keyboard";
 import { useCanvasNodeMutations } from "./use-canvas-node-mutations";
 import { useCanvasSelection } from "./use-canvas-selection";
+import { useCanvasEditOps } from "./use-canvas-edit-ops";
+import { moveWorkflowNode } from "../canvas/canvas-utils";
 import { useWorkspaceActions } from "./use-workspace-actions";
 import type { CanvasWorkspaceRuntime } from "./use-canvas-workspace-runtime";
 import type { CanvasWorkspaceSetup } from "./use-canvas-workspace-setup";
 
 export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime: CanvasWorkspaceRuntime, agent: AgentWorkspace) {
-  const { workflow, worldbook, selectedNodeId, selectedEdgeId, selectedNodeIds, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setSelectedNodeIds, setConnectionDraft, setConnectionPreview, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setQuickConnect, setContextMenu, setBanner, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setWorldbookSelectedId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, connectionDraft, connectionPreview, menuOpen, zoomMenuOpen, canvasPanel, richTextNodeId, editingTextNodeId, detailNodeId, composerNodeId, worldbookSelectedId } = setup;
+  const { workflow, worldbook, selectedNodeId, selectedEdgeId, selectedNodeIds, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setSelectedNodeIds, setConnectionDraft, setConnectionPreview, setComposerNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setQuickConnect, setContextMenu, setBanner, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setWorldbookSelectedId, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, connectionDraft, connectionPreview, menuOpen, zoomMenuOpen, canvasPanel, richTextNodeId, editingTextNodeId, detailNodeId, composerNodeId, worldbookSelectedId } = setup;
   const selectedNode = selectedNodeId ? getWorkflowNode(workflow, selectedNodeId) : undefined;
-  const visibleNodes = getWorkflowVisibleNodes(workflow);
-  const visibleEdges = getWorkflowVisibleEdges(workflow);
+  // 千节点性能 L0：派生集合必须 useMemo——裸调用每渲染产新数组，下游全部 memo
+  // （nodeMap/agentMentionItems/边层/节点卡）跟着失效，banner 消退也全树重渲。
+  const visibleNodes = useMemo(() => getWorkflowVisibleNodes(workflow), [workflow]);
+  const visibleEdges = useMemo(() => getWorkflowVisibleEdges(workflow), [workflow]);
+  const nodeMap = useMemo(() => new Map(visibleNodes.map((node) => [node.id, node] as const)), [visibleNodes]);
   const selectedEdge = selectedEdgeId ? getWorkflowEdge(workflow, selectedEdgeId) : undefined;
   const detailNode = detailNodeId ? getWorkflowNode(workflow, detailNodeId) : null;
   const richTextNode = richTextNodeId ? getWorkflowNode(workflow, richTextNodeId) : null;
@@ -24,7 +29,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const agentTargetTitle = selectedNode?.title ?? selectedWorldbookEntry?.title ?? null;
   const canvasGridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * setup.canvasZoom);
   const canvasDotRadius = CANVAS_DOT_RADIUS_BASE * setup.canvasZoom;
-  const displayedEdges = setup.hideEdges ? [] : visibleEdges;
+  const displayedEdges = useMemo(() => (setup.hideEdges ? [] : visibleEdges), [setup.hideEdges, visibleEdges]);
   const displayedConnectionPreview = setup.hideEdges ? null : connectionPreview;
   const statusLine = connectionDraft ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}` : setup.banner;
   const showStatusLine = Boolean(statusLine) && statusLine !== canvasHelp;
@@ -36,13 +41,38 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     ...modelCatalog.filter((model) => model.enabled).map((model) => ({ id: model.id, label: model.displayName + (typeof model.creditCost === "number" ? `（${model.creditCost}积分/次）` : "") + (model.minModelTier && model.minModelTier !== "free" ? ` 🔒${model.minModelTier}` : ""), kind: "模型" })),
   ], [runtime.assetLibrary.referenceImages, visibleNodes, worldbook.entries, modelCatalog]);
 
-  const workspaceActions = useWorkspaceActions({ workflow, visibleNodes, worldbook, assetLibrary: runtime.assetLibrary, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken: agent.setAgentFocusToken, setFollowNodeId: setup.setFollowNodeId, setAgentPresetMentionIds: setup.setAgentPresetMentionIds, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getCanvasCenterPoint: setup.getCanvasCenterPoint, toCanvasPoint: setup.toCanvasPoint, locateNode });
-  const nodeMutations = useCanvasNodeMutations({ workflow, selectedNodeId, selectedNode, menuAnchorNodeId: setup.menuAnchorNodeId, menuPosition: setup.menuPosition, composerNodeId, detailNodeId, richTextNodeId, editingTextNodeId, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, findFallbackSelectedNodeId });
-  const { duplicateNode, deleteNodeById } = nodeMutations;
-  const selection = useCanvasSelection({ workflow, selectedNodeId, setSelectedNodeIds, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setConnectionPreview, setQuickConnect, setComposerNodeId, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, setContextMenu, getCanvasPoint: setup.toCanvasPoint, onClearCanvas: workspaceActions.clearCanvas, onDuplicateNode: duplicateNode, onDeleteNode: deleteNodeById, onOrganize: setup.organizeCanvas, onUndo: setup.undoCanvasOp, onRedo: setup.redoCanvasOp, readOnly: setup.launch.readOnly });
+  const workspaceActions = useWorkspaceActions({ workflow, visibleNodes, worldbook, assetLibrary: runtime.assetLibrary, setWorkflow: setup.setWorkflowSynced, setWorldbook: setup.setWorldbookSynced, dispatchCollabOp: setup.dispatch, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken: agent.setAgentFocusToken, setFollowNodeId: setup.setFollowNodeId, setAgentPresetMentionIds: setup.setAgentPresetMentionIds, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getCanvasCenterPoint: setup.getCanvasCenterPoint, toCanvasPoint: setup.toCanvasPoint, locateNode });
+  const nodeMutations = useCanvasNodeMutations({ workflow, selectedNodeId, selectedNode, menuAnchorNodeId: setup.menuAnchorNodeId, menuPosition: setup.menuPosition, composerNodeId, detailNodeId, richTextNodeId, editingTextNodeId, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, findFallbackSelectedNodeId });
+  const { duplicateNode, duplicateNodes, deleteNodeById } = nodeMutations;
+  // 企业级编辑基线（P-ux）：全选/微移/剪贴板——moveSelection 用 moveWorkflowNode 批量
+  const selectedIdList = [...selectedNodeIds];
+  const editOps = useCanvasEditOps({
+    workflow, selectedNodeIds: selectedIdList,
+    setWorkflow: setup.setWorkflowSynced,
+    setSelectedNodeId, setSelectedNodeIds, setBanner,
+    moveSelection: (dx, dy) => {
+      let moved = 0;
+      setup.setWorkflowSynced((current) => {
+        let next = current;
+        for (const id of selectedIdList) {
+          const node = next.nodes.find((n) => n.id === id);
+          if (!node) continue;
+          next = moveWorkflowNode(next, id, { x: node.box.x + dx, y: node.box.y + dy });
+          moved += 1;
+        }
+        return moved ? { ...next, updatedAt: new Date().toISOString() } : current;
+      });
+      return moved;
+    },
+    duplicateSelection: () => {
+      duplicateNodes(selectedIdList as WorkflowNodeId[]);
+      return selectedIdList as WorkflowNodeId[];
+    },
+  });
+  const selection = useCanvasSelection({ workflow, selectedNodeId, setSelectedNodeIds, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setConnectionPreview, setQuickConnect, setComposerNodeId, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, setContextMenu, getCanvasPoint: setup.toCanvasPoint, onClearCanvas: workspaceActions.clearCanvas, onDuplicateNode: duplicateNode, onDeleteNode: deleteNodeById, setWorkflowSynced: setup.setWorkflowSynced, onOrganize: setup.organizeCanvas, onUndo: setup.undoCanvasOp, onRedo: setup.redoCanvasOp, readOnly: setup.launch.readOnly });
   const { clearWorkspaceSelection, selectNode } = selection;
   const closeRichTextEdit = () => runtime.closeRichTextEdit(setup.richTextReturnMode);
-  useCanvasKeyboard({ richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, setMoveToolActive: setup.setMoveToolActive, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, spacePressedRef: setup.spacePressedRef });
+  useCanvasKeyboard({ richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, fitCanvas: setup.fitCanvas, selectAll: editOps.selectAll, nudge: editOps.nudge, copySelection: editOps.copy, pasteClipboard: editOps.paste, duplicateSelection: editOps.duplicate, setMoveToolActive: setup.setMoveToolActive, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, spacePressedRef: setup.spacePressedRef });
   // Agent 预置 mention：跟随态绑定跟随节点（跟踪单选），否则用「添加到Chat」注入的多选。
   const agentPresetMentions = useMemo(() => {
     const ids = setup.followNodeId ? [setup.followNodeId] : setup.agentPresetMentionIds;
@@ -79,7 +109,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     return false;
   }
 
-  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, canvasGridSize, canvasDotRadius, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap: new Map(visibleNodes.map((node) => [node.id, node] as const)) };
+  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, canvasGridSize, canvasDotRadius, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap };
 }
 
 export type CanvasWorkspaceCommands = ReturnType<typeof useCanvasWorkspaceCommands>;

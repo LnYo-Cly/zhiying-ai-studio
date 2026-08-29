@@ -24,10 +24,12 @@ public class ProjectCaseImpl implements IProjectCase {
 
     private final ProjectRepository projects;
     private final CurrentUserPort currentUser;
+    private final ProjectAccessGuard accessGuard;
 
-    public ProjectCaseImpl(ProjectRepository projects, CurrentUserPort currentUser) {
+    public ProjectCaseImpl(ProjectRepository projects, CurrentUserPort currentUser, ProjectAccessGuard accessGuard) {
         this.projects = projects;
         this.currentUser = currentUser;
+        this.accessGuard = accessGuard;
     }
 
     public ProjectListResponseDTO list() {
@@ -55,11 +57,13 @@ public class ProjectCaseImpl implements IProjectCase {
     }
 
     public ProjectResponseDTO get(String projectId) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_VIEWER);
         return toResponse(requireOwned(projectId));
     }
 
     @Transactional
     public ProjectResponseDTO update(String projectId, UpdateProjectRequestDTO request) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
         ProjectEntity project = requireOwned(projectId);
         Instant now = Instant.now();
         project.setTitle(request.title() == null ? project.getTitle() : requiredTitle(request.title()));
@@ -74,6 +78,7 @@ public class ProjectCaseImpl implements IProjectCase {
 
     @Transactional
     public void delete(String projectId) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_OWNER);
         Instant now = Instant.now();
         if (projects.softDeleteOwned(projectId, currentUser.userId(), now, now) != 1) {
             throw notFound();

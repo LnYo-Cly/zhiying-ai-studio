@@ -56,6 +56,10 @@ export function archiveSession(sessionId: string) {
   return api<AgentSession>(`/api/v1/studio/agent/sessions/${sessionId}/archive`, { method: "POST" });
 }
 
+export function restoreSession(sessionId: string) {
+  return api<AgentSession>(`/api/v1/studio/agent/sessions/${sessionId}/restore`, { method: "POST" });
+}
+
 export function renameSession(sessionId: string, title: string) {
   return api<AgentSession>(`/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/title`, {
     method: "POST",

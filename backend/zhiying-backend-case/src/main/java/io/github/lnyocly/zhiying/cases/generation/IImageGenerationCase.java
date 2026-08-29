@@ -12,6 +12,9 @@ public interface IImageGenerationCase {
     List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int count)
             throws Exception;
 
-    StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
+    /** {@code strength}：参考图遵循度 0.0~1.0，null = 不传。 */
+    List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+                                          List<String> sourceImages, String maskImage, String size, int n,
+                                          Double strength)
             throws Exception;
 }

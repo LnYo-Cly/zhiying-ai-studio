@@ -220,11 +220,14 @@ export function RichTextEditorDialog({
       >
         <DialogTitle className="sr-only">{`编辑 ${title}`}</DialogTitle>
         <div data-rich-text-dialog-panel>
-        <header className="flex h-14 shrink-0 items-center justify-between border-b border-[#ffffff14] px-6">
-          <h2 className="truncate text-[16px] leading-[24px] text-white/90">{title}</h2>
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line-soft px-5">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink-floor">文本编辑</span>
+            <h2 className="truncate text-[15px] font-bold text-ink">{title}</h2>
+          </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-6 py-4">
+          <div className="mx-auto w-full max-w-3xl px-6 pb-8">
             <RichTextEditor content={content} onChange={onChange} onEscape={onClose} expanded />
           </div>
         </div>

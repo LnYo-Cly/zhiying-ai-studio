@@ -2,9 +2,10 @@
 
 import { useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CanvasHeader } from "./canvas/canvas-header";
 
-export type WorkspaceView = "workflow" | "storyboard" | "worldbook";
+export type WorkspaceView = "workflow" | "worldbook";
 
 // 三栏 dock 手写像素宽度（不用 react-resizable-panels：条件重挂载的面板会回退
 // flexGrow:1 与画布 58 相比只剩一条缝）。拖宽钳制 min/max，宽度持久化 localStorage。
@@ -29,9 +30,18 @@ export function WorkspaceShell({
   agentOpen,
   onToggleLeft,
   onToggleAgent,
+  mobileLeftOpen,
+  mobileAgentOpen,
+  onCloseMobileLeft,
+  onCloseMobileAgent,
   persistenceLabel,
+  projectId,
+  presenceAvatars,
   onExportWorkflow,
   onClearCanvas,
+  onOpenHistory,
+  commentMode,
+  onToggleCommentMode,
 }: {
   view: WorkspaceView;
   onViewChange: (view: WorkspaceView) => void;
@@ -44,9 +54,21 @@ export function WorkspaceShell({
   agentOpen: boolean;
   onToggleLeft: () => void;
   onToggleAgent: () => void;
+  /** <lg 侧栏 Sheet：资产/世界书面板在窄屏的兜底入口。 */
+  mobileLeftOpen: boolean;
+  mobileAgentOpen: boolean;
+  onCloseMobileLeft: () => void;
+  onCloseMobileAgent: () => void;
   persistenceLabel: string;
+  /** 协作 P0：成员菜单挂顶栏需要。 */
+  projectId: string;
+  /** 协作 P2：presence 头像列（follow 入口）。 */
+  presenceAvatars?: ReactNode;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
+  onOpenHistory: () => void;
+  commentMode: boolean;
+  onToggleCommentMode: () => void;
 }) {
   const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
   const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
@@ -105,12 +127,32 @@ export function WorkspaceShell({
           projectTitle={projectTitle}
           onProjectTitleChange={onProjectTitleChange}
           persistenceLabel={persistenceLabel}
+          projectId={projectId}
+          presenceAvatars={presenceAvatars}
           agentOpen={agentOpen}
           onToggleAgent={onToggleAgent}
           onExportWorkflow={onExportWorkflow}
           onClearCanvas={onClearCanvas}
+          onOpenHistory={onOpenHistory}
+          commentMode={commentMode}
+          onToggleCommentMode={onToggleCommentMode}
         />
       </div>
+
+      {/* <lg 兜底：侧栏 hidden lg:flex 直接消失会让资产/Agent 在窄屏不可达（此前
+          mobileLeftOpen 只有 setter 无消费者）。同一面板组件用 Sheet 承载。 */}
+      <Sheet open={mobileLeftOpen} onOpenChange={(next) => { if (!next) onCloseMobileLeft(); }}>
+        <SheetContent side="left" className="w-[min(88vw,340px)] gap-0 border-r border-line-soft bg-surface-panel p-0">
+          <SheetTitle className="sr-only">资产面板</SheetTitle>
+          <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
+        </SheetContent>
+      </Sheet>
+      <Sheet open={mobileAgentOpen} onOpenChange={(next) => { if (!next) onCloseMobileAgent(); }}>
+        <SheetContent side="right" className="w-[min(90vw,360px)] gap-0 border-l border-line-soft bg-surface-panel p-0">
+          <SheetTitle className="sr-only">Agent 面板</SheetTitle>
+          <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
+        </SheetContent>
+      </Sheet>
 
       {agentOpen ? (
         <aside className="relative hidden shrink-0 flex-col border-l border-line-soft bg-surface-panel lg:flex" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">

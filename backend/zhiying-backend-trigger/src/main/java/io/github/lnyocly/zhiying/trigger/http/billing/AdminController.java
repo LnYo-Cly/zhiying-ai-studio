@@ -8,7 +8,7 @@ import io.github.lnyocly.zhiying.api.agent.dto.ModelRouteResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SaveAgentSkillRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SaveModelCapabilityRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SaveModelCatalogRequestDTO;
-import io.github.lnyocly.zhiying.api.agent.dto.SaveModelRouteRequestDTO;
+import io.github.lnyocly.zhiying.api.billing.dto.SaveModelRouteRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.AssignSubscriptionRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.GrantCreditsRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.LedgerEntryResponseDTO;
@@ -52,6 +52,8 @@ import java.util.Map;
 public class AdminController {
 
     private final IProviderCase providerService;
+    private final io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderRoutePort providerRouteService;
+    private final io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderCallLogQueryPort providerCallLogService;
     private final ISubscriptionCase subscriptionService;
     private final ICreditCase creditService;
     private final IAgentSkillCatalogCase skillService;
@@ -63,6 +65,8 @@ public class AdminController {
 
     @Autowired
     public AdminController(IProviderCase providerService,
+                           io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderRoutePort providerRouteService,
+                           io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderCallLogQueryPort providerCallLogService,
                            ISubscriptionCase subscriptionService,
                            ICreditCase creditService,
                            IAgentSkillCatalogCase skillService,
@@ -72,6 +76,8 @@ public class AdminController {
                            IAuditLogCase auditLogCase,
                            IIdentityCase identityCase) {
         this.providerService = providerService;
+        this.providerRouteService = providerRouteService;
+        this.providerCallLogService = providerCallLogService;
         this.subscriptionService = subscriptionService;
         this.creditService = creditService;
         this.skillService = skillService;
@@ -86,7 +92,7 @@ public class AdminController {
     public AdminController(IProviderCase providerService,
                            ISubscriptionCase subscriptionService,
                            ICreditCase creditService) {
-        this(providerService, subscriptionService, creditService, null, null, null, null, null, null);
+        this(providerService, null, null, subscriptionService, creditService, null, null, null, null, null, null);
     }
 
     @GetMapping("/users")
@@ -138,7 +144,8 @@ public class AdminController {
                 request.credentialName(),
                 request.credentialPurpose(),
                 enabled,
-                request.sortOrder() == null ? 0 : request.sortOrder()
+                request.sortOrder() == null ? 0 : request.sortOrder(),
+                request.channelName()
         );
         audit("admin.provider.save", request.id(), "ok", Map.of("enabled", enabled));
         return Map.of("ok", true);
@@ -149,6 +156,48 @@ public class AdminController {
         boolean ok = providerService.delete(id);
         audit("admin.provider.delete", id, ok ? "ok" : "miss", Map.of());
         return Map.of("ok", ok);
+    }
+
+    // ── 模型路由 CRUD（多渠道调度配置） ──────────────────────────────
+
+    @GetMapping("/models/{modelId}/routes")
+    public List<Map<String, Object>> listModelRoutes(@PathVariable String modelId) {
+        return providerRouteService.listRoutes(modelId);
+    }
+
+    @PostMapping("/models/{modelId}/routes")
+    public Map<String, Object> createModelRoute(@PathVariable String modelId,
+                                              @RequestBody SaveModelRouteRequestDTO request) {
+        String routeId = providerRouteService.saveRoute(
+                modelId, request.providerInstanceId(), request.credentialId(),
+                request.modality(), request.operation(),
+                request.priority() == null ? 1 : request.priority(),
+                request.weight() == null ? 1 : request.weight(),
+                request.enabled() == null || request.enabled());
+        audit("admin.model_route.save", modelId, "ok", Map.of("routeId", routeId,
+                "provider", request.providerInstanceId()));
+        return Map.of("ok", true, "routeId", routeId);
+    }
+
+    @DeleteMapping("/models/{modelId}/routes/{routeId}")
+    public Map<String, Object> deleteModelRoute(@PathVariable String modelId, @PathVariable String routeId) {
+        boolean ok = providerRouteService.deleteRoute(modelId, routeId);
+        audit("admin.model_route.delete", routeId, ok ? "ok" : "miss", Map.of());
+        return Map.of("ok", ok);
+    }
+
+    // ── 供应商调用日志 ─────────────────────────────────────────────────
+
+    @GetMapping("/provider-call-logs")
+    public Map<String, Object> listProviderCallLogs(
+            @RequestParam(required = false) String modelId,
+            @RequestParam(required = false) String providerInstanceId,
+            @RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(defaultValue = "0") int offset) {
+        List<Map<String, Object>> logs = providerCallLogService.list(modelId, providerInstanceId, status, limit, offset);
+        long total = providerCallLogService.count(modelId, providerInstanceId, status);
+        return Map.of("items", logs, "total", total);
     }
 
     @GetMapping("/models")
@@ -165,14 +214,9 @@ public class AdminController {
         return saved;
     }
 
-    @GetMapping("/models/{modelId}/routes")
-    public List<ModelRouteResponseDTO> listModelRoutes(@PathVariable String modelId) {
-        requireModelCatalogService();
-        return modelCatalogService.listRoutes(modelId);
-    }
 
     @PostMapping("/model-routes")
-    public ModelRouteResponseDTO saveModelRoute(@RequestBody SaveModelRouteRequestDTO request) {
+    public ModelRouteResponseDTO saveModelRoute(@RequestBody io.github.lnyocly.zhiying.api.agent.dto.SaveModelRouteRequestDTO request) {
         requireModelCatalogService();
         ModelRouteResponseDTO saved = modelCatalogService.saveRoute(request);
         audit("admin.model_route.save", request.modelId(), "ok", Map.of());

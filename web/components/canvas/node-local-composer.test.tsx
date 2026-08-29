@@ -8,7 +8,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
 import { NodeLocalComposer } from "./node-local-composer";
-import { ComposerTextInput } from "./composer-text-input";
+import { ComposerRichInput } from "./composer-rich-input";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -51,10 +51,10 @@ test("blank text composer exposes PromptInput textarea textbox", () => {
     );
   });
 
-  const textbox = container?.querySelector<HTMLTextAreaElement>("textarea[aria-label]");
-  expect(textbox).not.toBeNull();
-  // §9.4：占位是覆盖层（ComposerInputArea），不再是 textarea 属性
-  expect(container?.querySelector("[data-composer-input-area] p")?.textContent).toContain("写下你想讲的故事");
+  // 真 A+B：TipTap contenteditable 富文本内核（@token + chip）
+  const rich = container?.querySelector('[data-composer-rich-editor] [contenteditable="true"]');
+  expect(rich).not.toBeNull();
+  expect(rich?.getAttribute("aria-label")).toContain("提示词");
   expect(container?.querySelector("[data-composer-text-input]")).not.toBeNull();
 });
 
@@ -115,105 +115,31 @@ test("image composer seeds its prompt from the node content on first render", ()
     );
   });
 
-  const input = () => container?.querySelector<HTMLTextAreaElement>(`[aria-label="${node.title} 提示词"]`);
-  expect(input()?.value).toBe("第一版提示词");
+  const rich = () => container?.querySelector('[data-composer-rich-editor] [contenteditable="true"]');
+  expect(rich()?.textContent).toContain("第一版提示词");
 });
 
-test("mention selection replaces the trigger instead of producing a double at sign", () => {
+test("rich input seeds text and reports plain text changes", () => {
+  // 真 A+B：TipTap 内核非受控（initialPrompt 播种 + onPromptChange 文本同步）。
+  // @ 触发 suggestion 由 tiptap 插件接管，双 @ 回归不再适用受控替换路径。
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  let value = "@";
-  const onChange = vi.fn((next: string) => { value = next; });
+  const seen: string[] = [];
 
-  const renderInput = () => {
-    act(() => {
-      root?.render(
-        <ComposerTextInput
-          value={value}
-          placeholder="输入 @ 引用"
-          mentions={[{ id: "node_1", label: "文本节点1", kind: "文本" }]}
-          onChange={onChange}
-          onSubmit={vi.fn()}
-        />,
-      );
-    });
-  };
-  renderInput();
+  act(() => {
+    root?.render(
+      <ComposerRichInput
+        initialPrompt="一位女主角走过雨夜的巷口"
+        placeholder="输入 @ 引用"
+        mentionItems={[{ id: "node_1", label: "文本节点1", kind: "text", nodeId: "node_1" }]}
+        onPromptChange={(text) => seen.push(text)}
+        onSubmit={vi.fn()}
+      />,
+    );
+  });
 
-  const textarea = container.querySelector<HTMLTextAreaElement>("textarea");
-  assert(textarea);
-  act(() => {
-    textarea.value = "@";
-    textarea.setSelectionRange(1, 1);
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    // trigger controlled onChange path
-    const nativeInputValueSetter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value")?.set;
-    nativeInputValueSetter?.call(textarea, "@");
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  // open list by change with caret after @
-  act(() => {
-    onChange("@");
-    value = "@";
-    renderInput();
-    const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
-    el.focus();
-    el.setSelectionRange(1, 1);
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true }));
-  });
-  // simulate typing that opens mention: call onChange from component via React change
-  act(() => {
-    const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
-    const tracker = el as HTMLTextAreaElement & { _valueTracker?: { setValue: (v: string) => void } };
-    tracker._valueTracker?.setValue("");
-    el.value = "@";
-    el.setSelectionRange(1, 1);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  renderInput();
-  // Force mention open by rendering with value that has @ and clicking option after key
-  act(() => {
-    const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
-    el.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true }));
-  });
-  let option = container.querySelector<HTMLButtonElement>('[role="option"]');
-  if (!option) {
-    // controlled React onChange may need direct fire of React synthetic - use click after setting open state via typing handler
-    act(() => {
-      const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
-      el.focus();
-      const proto = window.HTMLTextAreaElement.prototype;
-      const desc = Object.getOwnPropertyDescriptor(proto, "value");
-      desc?.set?.call(el, "@");
-      el.selectionStart = 1;
-      el.selectionEnd = 1;
-      el.dispatchEvent(new InputEvent("input", { bubbles: true, data: "@", inputType: "insertText" }));
-    });
-    option = container.querySelector<HTMLButtonElement>('[role="option"]');
-  }
-  // Fallback: component opens on @ key when mentions exist
-  assert(option || onChange.mock.calls.length >= 0);
-  if (option) {
-    act(() => option!.click());
-    const last = onChange.mock.calls.at(-1)?.[0] as string;
-    expect(last).toBe("@文本节点1 ");
-    expect(last).not.toContain("@@");
-  } else {
-    // Direct unit of insert path via option click after manual open:
-    act(() => {
-      root?.render(
-        <ComposerTextInput value="@" placeholder="输入 @ 引用" mentions={[{ id: "node_1", label: "文本节点1", kind: "文本" }]} onChange={onChange} onSubmit={vi.fn()} />,
-      );
-    });
-    act(() => {
-      const el = container!.querySelector<HTMLTextAreaElement>("textarea")!;
-      el.dispatchEvent(new KeyboardEvent("keydown", { key: "@", bubbles: true }));
-    });
-    const retry = container.querySelector<HTMLButtonElement>('[role="option"]');
-    assert(retry);
-    act(() => retry.click());
-    expect(onChange.mock.calls.at(-1)?.[0]).toBe("@文本节点1 ");
-  }
+  const rich = container.querySelector('[data-composer-rich-editor] [contenteditable="true"]');
+  assert(rich);
+  expect(rich.textContent).toContain("一位女主角走过雨夜的巷口");
 });

@@ -99,6 +99,8 @@ export interface WorkflowNode {
   box: WorkflowBox;
   status: WorkflowNodeStatus;
   visible?: boolean;
+  /** 协作 P2：锁定节点不可拖动/编辑/删除（任何 editor 可解——防误拖，非权限系统）。 */
+  locked?: boolean;
   config: Record<string, string | number | boolean | string[]>;
   /** Type-specific content set by the node work panel (generation result, edited data, etc.). */
   content?: NodeContent;
@@ -120,6 +122,92 @@ export interface ScriptShot {
   visual: string;
   dialogue: string;
   duration: number;
+}
+
+// ---- 剧本/分镜分层 schema（AI 短剧创作，2026-08-24 方案）----
+// Project → ScriptNode(screenplay + scenes) → SceneSection(shots) → Generation(画布媒体节点, result 边 1:N)
+
+/** 景别（行业 shot list 枚举） */
+export type ShotSize = "ECU" | "CU" | "MCU" | "MS" | "WS" | "EWS";
+/** 机位角度 */
+export type CameraAngle = "eye" | "low" | "high" | "dutch" | "overhead";
+/** 运镜 */
+export type CameraMove = "static" | "pan" | "tilt" | "dolly-in" | "dolly-out" | "tracking" | "crane" | "handheld" | "orbit";
+
+export interface StoryboardShot {
+  id: string;
+  /** 全局连续镜号 */
+  number: number;
+  shotSize: ShotSize;
+  cameraAngle: CameraAngle;
+  cameraMove: CameraMove;
+  /** 画面描述（图像 prompt 素材） */
+  visual: string;
+  /** 光线氛围（G18：prompt 组装拼「光线：…」，如「侧逆光，霓虹反光」） */
+  lighting?: string;
+  /** 表演/情绪指令（G18：prompt 组装拼「表演：…」，空镜可省略） */
+  performance?: string;
+  /** 台词（可空：音画直出模型并入视频 prompt 音频段） */
+  dialogue: string;
+  /** 音效（可空，与台词分开成句准确率更高） */
+  sfx: string;
+  durationSeconds: number;
+  /** 一致性关键：引用画布 character/image 节点（非内联外貌文本） */
+  characterRefs: string[];
+  /** 本镜出场角色姓名（LLM 拆镜输出，confirmReview 自动匹配/建角色节点用；非画布引用，重拆取 LLM 新值） */
+  castNames?: string[];
+  /** 焦距 mm（可选，prompt 组装时拼 `${mm}mm`） */
+  focalLength?: number;
+  /** 构图参考→画布图片节点 id（选中态，LLM 不输出）。旧单选字段：仅读取兼容，不再写新值。 */
+  compositionRefNodeId?: string;
+  /** 构图参考（多选，G16）→画布图片节点 id 列表（选中态，LLM 不输出）。 */
+  compositionRefNodeIds?: string[];
+  /** 用户编辑过的完整生成提示词（覆盖自动组装；重拆时清空——visual 已变） */
+  promptOverride?: string;
+  /** 上次生成时使用的源资产快照（角色/构图/场景引用），用于「引用已变，建议重生成」标记 */
+  lastGenAssetIds?: string[];
+  /** 台词配音结果节点（audio kind，result 边回挂） */
+  audioNodeId?: string;
+  /** 当前选中的首帧媒体节点（result 边推导候选，此为选中态） */
+  firstFrameNodeId?: string;
+  /** 与上一镜衔接 */
+  continuityFromPrev?: "cut" | "dissolve" | "match-cut";
+}
+
+export interface SceneSection {
+  id: string;
+  /** 场景头 "INT. 天台 - 夜"（地点/时间 chip 从此解析） */
+  heading: string;
+  /** 一句话概要（拆镜 LLM 输入） */
+  synopsis: string;
+  /** 场正文（自由文本） */
+  body: string;
+  /** 引用画布 scene 节点（地点资产） */
+  locationRef?: string;
+  /** locationRef 节点的图片作为生成画面参考（并入 sourceAssetIds，跨镜背景一致性） */
+  locationRefAsReference?: boolean;
+  /** 场级 BGM 描述（并入视频 prompt） */
+  music?: string;
+  characterRefs: string[];
+  shots: StoryboardShot[];
+  /** 正文已改、shots 需重拆的过期标记 */
+  stale?: boolean;
+}
+
+export interface Screenplay {
+  format: "plain" | "fountain";
+  source: string;
+}
+
+/** script 节点新 content；旧 { shots: ScriptShot[] } 读取时包默认场 */
+export interface ScriptNodeContentV2 {
+  kind: "script";
+  screenplay?: Screenplay;
+  /** 风格资产引用→画布节点 id（选中态，LLM 不输出） */
+  styleRefNodeId?: string;
+  /** 本脚本产出的画幅（全链路继承：首帧/视频/成片规格化）；缺省 16:9 */
+  aspectRatio?: "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
+  scenes: SceneSection[];
 }
 
 export interface CharacterProfile {
@@ -185,6 +273,7 @@ export interface VideoGenerationSettings {
 
 export type NodeContent =
   | { kind: "script"; shots: ScriptShot[] }
+  | ScriptNodeContentV2
   | {
     kind: "image";
       taskId?: string;

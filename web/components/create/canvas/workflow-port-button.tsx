@@ -122,7 +122,7 @@ export function PortButton({
           height: visualSize,
           transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
           transition: `transform ${transitionMs}ms ${transitionEasing}, opacity 200ms ease-out`,
-          opacity: visible || pointerInside ? (dimmed ? 0.3 : 1) : 0,
+          opacity: visible || pointerInside ? (dimmed ? 0.3 : 1) : 0.35,
         }}
       >
         <svg viewBox="0 0 20 20" width="100%" height="100%" aria-hidden="true">

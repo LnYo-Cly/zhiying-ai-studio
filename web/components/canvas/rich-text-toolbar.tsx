@@ -46,7 +46,7 @@ export function RichTextToolbar({ editor, expanded, onExpand, variant }: { edito
     { id: "expand", group: 5, label: expanded ? "收起编辑" : "展开编辑", icon: expanded ? Minimize2 : Maximize2, active: expanded, action: () => onExpand?.(), disabled: !onExpand },
   ].filter((control) => !expanded || control.id !== "expand");
   const button = (active: boolean) => `grid size-8 shrink-0 place-items-center rounded-lg transition ${active ? "bg-[#3a3d44] text-white" : "text-ink-muted opacity-70 hover:bg-[#32353b] hover:text-ink hover:opacity-100"} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent`;
-  const container = variant === "inline" ? "relative flex flex-nowrap items-center gap-2" : expanded ? "sticky top-4 z-10 mx-auto flex w-fit flex-nowrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface-toolbar p-2 shadow-card" : "relative flex flex-nowrap items-center gap-2 rounded-t-[12px] border-b border-line-soft bg-surface-toolbar p-2";
+  const container = variant === "inline" ? "relative flex flex-nowrap items-center gap-2" : expanded ? "mx-auto mb-1 mt-3 flex w-fit flex-nowrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface-popover/95 p-2 shadow-card backdrop-blur-xl" : "relative flex flex-nowrap items-center gap-2 rounded-t-[12px] border-b border-line-soft bg-surface-toolbar p-2";
   const popover = "absolute left-2 top-[calc(100%+6px)] z-50 grid grid-cols-5 gap-1 rounded-xl border border-line-strong bg-surface-panel p-2 shadow-pop";
   return <div className={container} onMouseDown={(event) => event.preventDefault()}>
     {controls.map(({ id, group, label, icon: Icon, active, action, disabled }, index) => <Fragment key={id}>

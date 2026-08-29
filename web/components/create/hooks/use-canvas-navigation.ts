@@ -1,4 +1,4 @@
-import type { MutableRefObject } from "react";
+import { useCallback, type MutableRefObject } from "react";
 import { getWorkflowNode, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 
 /** Compact Composer screen size (counter-scaled to stay constant on screen). */
@@ -15,13 +15,15 @@ type Args = {
 };
 
 export function useCanvasNavigation({ canvasViewportRef, canvasZoomRef, canvasPanRef, setCanvasPanPosition }: Args) {
-  function getCanvasCenterPoint(): WorkflowPoint {
+  // 千节点性能 L0：坐标换算只读 ref（事实源），useCallback 空 deps 即可终身稳定——
+  // 这两个函数进 WorkflowNodeCard 的 memo 比较链（onPortPointerDown 等）。
+  const getCanvasCenterPoint = useCallback((): WorkflowPoint => {
     const viewport = canvasViewportRef.current;
     if (!viewport) return { x: 520, y: 280 };
     const zoom = canvasZoomRef.current || 1;
     const pan = canvasPanRef.current;
     return { x: (viewport.clientWidth / 2 - pan.x) / zoom, y: (viewport.clientHeight / 2 - pan.y) / zoom };
-  }
+  }, []);
 
   function scrollNodesIntoView(target: WorkflowDocument, nodeIds: Iterable<WorkflowNodeId>) {
     const viewport = canvasViewportRef.current;
@@ -68,14 +70,14 @@ export function useCanvasNavigation({ canvasViewportRef, canvasZoomRef, canvasPa
     window.requestAnimationFrame(() => setCanvasPanPosition({ x: pan.x + dx, y: pan.y + dy }));
   }
 
-  function toCanvasPoint(clientX: number, clientY: number): WorkflowPoint {
+  const toCanvasPoint = useCallback((clientX: number, clientY: number): WorkflowPoint => {
     const viewport = canvasViewportRef.current;
     const rect = viewport?.getBoundingClientRect();
     if (!rect) return { x: clientX, y: clientY };
     const zoom = canvasZoomRef.current || 1;
     const pan = canvasPanRef.current;
     return { x: (clientX - rect.left - pan.x) / zoom, y: (clientY - rect.top - pan.y) / zoom };
-  }
+  }, []);
 
   return { getCanvasCenterPoint, scrollNodesIntoView, ensureComposerInView, toCanvasPoint };
 }

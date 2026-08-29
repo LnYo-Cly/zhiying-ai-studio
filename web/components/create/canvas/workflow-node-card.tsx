@@ -1,8 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { memo, useState } from "react";
 import { TriangleAlert } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
+import { NodeGeneratingShimmer } from "./node-generating-shimmer";
+import { InpaintOverlay } from "./inpaint-overlay";
 
 import { Box } from "lucide-react";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
@@ -16,14 +18,14 @@ import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-e
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
 function titleMeta(node: WorkflowNode): string | undefined {
-  const c = node.content;
-  if (!c) return undefined;
-  if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}x${c.height}`;
+  const c = node.content;   if (!c) return undefined;
+  if (!c) return undefined;   if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}×${c.height}`;
+  if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}×${c.height}`;
   return undefined;
 }
 
-export function WorkflowNodeCard({
-  node,
+function WorkflowNodeCardImpl({
+  node, dragDraft, multiDragDraft,
   selected,
   highlighted,
   connectionDraft,
@@ -49,6 +51,7 @@ export function WorkflowNodeCard({
   onExpandInlineEdit,
 }: {
   node: WorkflowNode;
+  dragDraft?: { nodeId: string | null } | null; multiDragDraft?: { ids?: string[] } | null;
   selected: boolean;
   highlighted: boolean;
   connectionDraft: ConnectionDraft | null;
@@ -58,28 +61,29 @@ export function WorkflowNodeCard({
   /** LibTV §11.9: when set, the text node renders the inline TipTap editor and
    * floating toolbar instead of its regular preview body. */
   editing?: boolean;
-  onSelect: () => void;
-  onFocusAgent: () => void;
+  onSelect: (nodeId: WorkflowNodeId, additive?: boolean) => void;
+  onFocusAgent: (nodeId: WorkflowNodeId) => void;
   /** Kept for caller compatibility; the fixed + shortcut was removed. */
   onOpenAdd?: () => void;
-  onOpenDirector?: () => void;
+  onOpenDirector?: (nodeId: WorkflowNodeId) => void;
   onDownloadText?: (node: WorkflowNode) => void;
-  onPortClick: (side: WorkflowPortSide) => void;
-  onPortPointerDown: (side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
-  onDragStart: (event: React.PointerEvent<HTMLElement>) => void;
-  onResizeStart: (event: React.PointerEvent<HTMLButtonElement>) => void;
+  onPortClick: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => void;
+  onPortPointerDown: (nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
+  onDragStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => void;
+  onResizeStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => void;
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
   /** 图片内容加载后按真实宽高比适配节点高度（宽 350 基准）。 */
   onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   /** LibTV §11.9 inline TipTap editor hooks. Only used when `editing` is true
    * on a text node. */
-  onStartInlineEdit?: () => void;
-  onInlineContentChange?: (document: RichTextDocument) => void;
+  onStartInlineEdit?: (nodeId: WorkflowNodeId) => void;
+  onInlineContentChange?: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
   onCloseInlineEdit?: () => void;
-  onExpandInlineEdit?: () => void;
+  onExpandInlineEdit?: (nodeId: WorkflowNodeId) => void;
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
+  const [inpaintOpen, setInpaintOpen] = useState(false);
   const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
   if (!template) return null;
 
@@ -100,12 +104,14 @@ export function WorkflowNodeCard({
     return false;
   })();
   const rawGenerationProgress = node.content && "progress" in node.content ? node.content.progress : null;
+  const generationStage = node.content && "status" in node.content && typeof node.content.status === "string" ? node.content.status : null;
   const generationProgress = typeof rawGenerationProgress === "number"
     ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress)))
     : null;
 
+  const dragging = dragDraft?.nodeId === node.id || (multiDragDraft?.ids?.includes(node.id) ?? false);
   const shellClass = selected
-    ? `z-30 ${meta.selected}`
+    ? `z-30 ${meta.selected}${dragging ? " scale-[1.01] shadow-pop cursor-grabbing" : ""}`
     : highlighted
       ? "z-20 border-[#f0c65f] ring-2 ring-inset ring-[#f0c65f]/35 shadow-[0_0_0_1px_rgba(240,198,95,0.28)]"
       : `z-10 ${meta.shell}`;
@@ -121,8 +127,8 @@ export function WorkflowNodeCard({
       style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined }}
       data-node-card
       data-node-id={node.id}
-      onPointerDown={onDragStart}
-      onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(); }}
+      onPointerDown={(event) => onDragStart(node.id, event)}
+      onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >
       {/* ── External title (floats 24px above card) ──
           LibTV §11.9: the title chrome only carries a grey node-kind icon and
@@ -132,13 +138,14 @@ export function WorkflowNodeCard({
           anchor pinned to the node's top edge, and an inner counter-scaled
           bar (scale(1/zoom), origin top-left) so icon + title + indicators
           never drift apart. */}
-      <div className="absolute left-0" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
+      <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
         <div
           className="flex items-center gap-1 px-0.5"
-          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap" }}
+          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `${Math.round(node.box.width * canvasZoom)}px` }}
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
           <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} meta={titleMeta(node)} />
+          {node.locked ? <span className="ml-0.5 shrink-0 self-center text-[10px]" title="已锁定（右键解锁）" aria-label="已锁定">🔒</span> : null}
           {isGenerating && (
             <span className="size-2.5 shrink-0 animate-spin rounded-full border border-line border-t-ink-soft" />
           )}
@@ -150,10 +157,11 @@ export function WorkflowNodeCard({
       <article
         className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-card hover:border-[#565b64]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
-        role="button"
+        role="group"
         tabIndex={0}
-        aria-pressed={selected}
-        onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,textarea")) onSelect(); }}
+        aria-label={node.title}
+        data-selected={selected}
+        onClick={(e) => { if (!(e.target as HTMLElement).closest("button,input,textarea")) onSelect(node.id); }}
         onDoubleClick={(e) => {
           // LibTV §11.9: double-click enters inline TipTap editing for text
           // nodes. Filter interactive surfaces (buttons, inputs, ports,
@@ -165,13 +173,13 @@ export function WorkflowNodeCard({
           if (interactive) return;
           e.stopPropagation();
           if (node.kind === "text") {
-            onStartInlineEdit?.();
+            onStartInlineEdit?.(node.id);
           } else {
-            onFocusAgent();
+            onFocusAgent(node.id);
           }
         }}
         onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(); }
+          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(node.id); }
         }}
       >
         {/* Content fills full card. While inline-editing a text node we hide
@@ -184,25 +192,15 @@ export function WorkflowNodeCard({
           </div>
         )}
 
-        {/* Generating overlay */}
+        {/* Generating shimmer（图片/视频/音频/文本共用，见 node-generating-shimmer） */}
         {isGenerating && (
-          <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] bg-[#111]/55 backdrop-blur-[2px]">
-            <div className="absolute inset-0 flex items-center justify-center">
-              <div className="pointer-events-auto flex min-h-8 items-center justify-center gap-2.5 rounded-lg border-[0.5px] border-[rgba(196,196,196,0.6)] bg-[rgba(0,0,0,0.45)] px-4 py-2 backdrop-blur-[16px]" role="status" aria-live="polite">
-                <span className="whitespace-nowrap text-[14px] font-medium text-white">{generationProgress && generationProgress > 0 ? `生成中 ${generationProgress}%...` : "生成中…"}</span>
-                <button
-                  type="button"
-                  className="whitespace-nowrap text-[14px] text-white/50 transition-colors hover:text-ink"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    window.dispatchEvent(new CustomEvent("zhiying:canvas-cancel-generation", { detail: { nodeId: node.id } }));
-                  }}
-                >
-                  取消
-                </button>
-              </div>
-            </div>
-          </div>
+          <NodeGeneratingShimmer
+            nodeId={node.id}
+            kind={node.kind === "video" ? "video" : node.kind === "audio" ? "audio" : node.kind === "text" ? "text" : "image"}
+            progress={generationProgress}
+            stage={generationStage}
+            hasContent={hasMediaContent || hasTextContent}
+          />
         )}
 
         {/* Error overlay */}
@@ -223,12 +221,13 @@ export function WorkflowNodeCard({
           </div>
         )}
 
-        {/* Director button */}
-        {onOpenDirector && (
-          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(); }} aria-label="打开 3D 导演台" title="3D 导演台">
+        {/* Director button：仅导演台节点显示（此前 stage 丢了 director-only 条件，
+            一度变成每个节点右上角常驻——普通文本/图片节点与 3D 导演台无语义关联）。 */}
+        {onOpenDirector && node.kind === "director" ? (
+          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(node.id); }} aria-label="打开 3D 导演台" title="3D 导演台">
             <Box className="size-3.5" />
           </button>
-        )}
+        ) : null}
 
         {/* LibTV §11.9: the fixed bottom-right + shortcut has been removed.
             Adding follow-up nodes happens through the port drag → quick
@@ -252,6 +251,13 @@ export function WorkflowNodeCard({
               void downloadMediaItems(collectNodeMedia(node));
               return;
             }
+            if (action === "inpaint") {
+              // 局部重绘：打开涂抹弹层（mask 合成+上传后经 zhiying:canvas-inpaint headless 提交）。
+              const c = node.content?.kind === "image" ? node.content : null;
+              if (c?.assetIds?.length) setInpaintOpen(true);
+              return;
+            }
+            if (action.startsWith("outpaint|")) return void window.dispatchEvent(new CustomEvent("zhiying:canvas-outpaint", { detail: { nodeId: node.id, mode: action.slice(9) } }));
             if (action === "hd" || action === "vary") {
               // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
               const content = node.content?.kind === "image" ? node.content : null;
@@ -283,6 +289,7 @@ export function WorkflowNodeCard({
       ) : null}
 
       {lightbox ? <MediaLightbox src={lightbox.src} kind={lightbox.kind} onClose={() => setLightbox(null)} /> : null}
+      {inpaintOpen ? <InpaintOverlay node={node} onClose={() => setInpaintOpen(false)} /> : null}
 
       {/* LibTV §11.9 inline TipTap editor overlay. Rendered as a sibling of the
           article (not inside it) so the floating toolbar can escape the
@@ -292,13 +299,13 @@ export function WorkflowNodeCard({
           variant="inline"
           canvasZoom={canvasZoom}
           content={getRichTextDocument(node.content?.kind === "text" ? node.content : undefined)}
-          onChange={(document) => onInlineContentChange?.(document)}
+          onChange={(document) => onInlineContentChange?.(node.id, document)}
           onEscape={() => onCloseInlineEdit?.()}
-          onExpand={() => onExpandInlineEdit?.()}
+          onExpand={() => onExpandInlineEdit?.(node.id)}
         />
       ) : null}
 
-      {selected && isTextNode ? <TextNodeResizeHandle onPointerDown={onResizeStart} /> : null}
+      {selected && isTextNode ? <TextNodeResizeHandle onPointerDown={(event) => onResizeStart(node.id, event)} /> : null}
 
       {/* ── ⊕ Port buttons ──
           Keep the two-sided port chrome centralized. The current workflow
@@ -311,8 +318,8 @@ export function WorkflowNodeCard({
           connectable={inputConnectable}
           dimmed={Boolean(connectionDraft) && !inputConnectable && !(connectionDraft?.nodeId === node.id && connectionDraft.side === "input")}
           visible={showPorts} cardHeight={node.box.height} zoom={canvasZoom}
-          onPointerDown={(e) => onPortPointerDown("input", e)}
-          onClick={(e) => { e.stopPropagation(); onPortClick("input"); }}
+          onPointerDown={(e) => onPortPointerDown(node.id, "input", e)}
+          onClick={(e) => { e.stopPropagation(); onPortClick(node.id, "input"); }}
         />
       ) : null}
       {nodeHasPort(node.kind, "output") ? (
@@ -322,8 +329,8 @@ export function WorkflowNodeCard({
           connectable={outputConnectable}
           dimmed={Boolean(connectionDraft) && !outputConnectable && !(connectionDraft?.nodeId === node.id && connectionDraft.side === "output")}
           visible={showPorts} cardHeight={node.box.height} zoom={canvasZoom}
-          onPointerDown={(e) => onPortPointerDown("output", e)}
-          onClick={(e) => { e.stopPropagation(); onPortClick("output"); }}
+          onPointerDown={(e) => onPortPointerDown(node.id, "output", e)}
+          onClick={(e) => { e.stopPropagation(); onPortClick(node.id, "output"); }}
         />
       ) : null}
     </div>
@@ -346,3 +353,15 @@ export function WorkflowNodeCard({
  * Sizes are expressed in canvas world units and counter-scaled by 1/zoom so
  * the screen footprint stays stable at every zoom level.
  */
+
+/**
+ * 节点级 memo 边界：回调签名全部带 nodeId（Stage 传稳定 handler），node 引用
+ * 未变的节点在画布任何重渲时跳过——轮询/流式/banner 不再 O(N) 重渲全部卡片。
+ *
+ * 裁剪豁免约定（千节点性能 L1）：Stage 按视口 AABB 裁剪渲染列表，但拖拽/
+ * 多选拖/resize 中的节点（dragExemptNodeIds）必须保持挂载——拖拽帧路径是
+ * use-canvas-gestures 的 DOM 直写（卡片 transform + 邻接边 d 属性），卡片被
+ * 裁剪卸载后直写目标消失，拖拽预览会断裂。新加入“写卡片 DOM”的帧路径时
+ * 同步维护该豁免集（canvas-workspace-view 的 stageDragExemptIds）。
+ */
+export const WorkflowNodeCard = memo(WorkflowNodeCardImpl);

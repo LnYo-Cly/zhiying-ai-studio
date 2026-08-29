@@ -44,6 +44,8 @@ export function PortalWideBanner({ items, onAction }: { items: PortalWideBannerI
       setApi={setApi as never}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
       aria-label="长条 banner 轮播"
     >
       <CarouselContent className="ml-0">

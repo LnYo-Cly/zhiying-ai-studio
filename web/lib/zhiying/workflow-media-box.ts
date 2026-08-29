@@ -27,6 +27,8 @@ export function resolveMediaNodeSize(node: WorkflowNode): { width: number; heigh
     if (hasMediaPayload(node)) return { width: 350, height: 120 };
     return { ...AUDIO_EMPTY_BOX };
   }
+  // 失败且无内容：紧凑错误卡（图标+重试），不留生成中的大方骨架。
+  if (node.status === "error" && !hasMediaPayload(node)) return { width: 350, height: 180 };
   return { ...MEDIA_EMPTY_BOX };
 }
 

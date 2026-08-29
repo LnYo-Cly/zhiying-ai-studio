@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
+import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowDocument, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CANVAS_ZOOM_STEP, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
 import { clamp } from "../canvas/canvas-utils";
 import { projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
@@ -14,19 +14,22 @@ type Args = {
   onPushSnapshot: () => void;
 };
 
+const EMPTY_NODES: WorkflowNode[] = [];
+
 export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, onPushSnapshot }: Args) {
-  // 视口按项目持久化（localStorage，契约：视图状态分层；文档加载完成后还会 restoreCanvasViewport 兜底）
-  const savedViewport = readSavedViewport(workflow.projectId);
-  const [canvasZoom, setCanvasZoom] = useState(savedViewport?.zoom ?? 1);
-  const [canvasPan, setCanvasPan] = useState(savedViewport ? { x: savedViewport.panX, y: savedViewport.panY } : DEFAULT_CANVAS_PAN);
+  // 视口按项目持久化（localStorage，契约：视图状态分层）。初始 state 必须是默认值：
+  // 渲染期读 localStorage 会让 SSR HTML 与 client 首渲染不一致（hydration mismatch）；
+  // 恢复统一交给文档加载完成后的 restoreCanvasViewport（canvas-workspace 装配时调用）。
+  const [canvasZoom, setCanvasZoom] = useState(1);
+  const [canvasPan, setCanvasPan] = useState(DEFAULT_CANVAS_PAN);
   const [zoomInputValue, setZoomInputValue] = useState("");
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasPatternRef = useRef<SVGPatternElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
   const miniMapSvgRef = useRef<SVGSVGElement | null>(null);
   const miniMapMaskRef = useRef<SVGPathElement | null>(null);
-  const canvasZoomRef = useRef(savedViewport?.zoom ?? 1);
-  const canvasPanRef = useRef(savedViewport ? { x: savedViewport.panX, y: savedViewport.panY } : DEFAULT_CANVAS_PAN);
+  const canvasZoomRef = useRef(1);
+  const canvasPanRef = useRef(DEFAULT_CANVAS_PAN);
   const canvasAnimationRef = useRef<{ cancel: () => void } | null>(null);
   const canvasDotRef = useRef<SVGCircleElement | null>(null);
   const gridSnapRef = useRef(false);
@@ -49,21 +52,40 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   }, [canvasZoom, canvasPan, workflow.projectId]);
   useEffect(() => { gridSnapRef.current = gridSnap; }, [gridSnap]);
 
-  function getMiniMapProjection(pan = canvasPan, zoom = canvasZoom): MiniMapProjection {
+  function getMiniMapProjection(pan = canvasPan, zoom = canvasZoom, nodeBounds: { left: number; top: number; right: number; bottom: number } | null | undefined = miniMapBoundsRef.current): MiniMapProjection {
     const viewport = canvasViewportRef.current;
-    return projectMiniMap({ nodes: getWorkflowVisibleNodes(workflow), pan, zoom, viewportWidth: viewport?.clientWidth || 1280, viewportHeight: viewport?.clientHeight || 720 });
+    // 有记忆化包围盒时跳过 O(n) 节点扫描（projectMiniMap 只在 bounds 缺席时才用 nodes）。
+    return projectMiniMap({ nodes: nodeBounds ? EMPTY_NODES : getWorkflowVisibleNodes(workflow), pan, zoom, viewportWidth: viewport?.clientWidth || 1280, viewportHeight: viewport?.clientHeight || 720, nodeBounds });
   }
 
   const miniMapWidth = 150;
   const miniMapHeight = 110;
-  const miniMapProjection = useMemo(() => getMiniMapProjection(), [workflow, canvasPan, canvasZoom]);
+  // 千节点性能：小地图世界包围盒按 workflow 记忆化——平移/缩放帧的投影计算
+  // 不再每帧 O(n) 重扫全部节点（此前是滚轮平移的最大单项开销）。
+  // 注意顺序：必须先于 miniMapProjection 的 useMemo 初始化（getMiniMapProjection 默认参数引用它）。
+  const miniMapBounds = useMemo(() => {
+    const nodes = getWorkflowVisibleNodes(workflow);
+    if (!nodes.length) return null;
+    return {
+      left: Math.min(...nodes.map((node) => node.box.x)),
+      top: Math.min(...nodes.map((node) => node.box.y)),
+      right: Math.max(...nodes.map((node) => node.box.x + node.box.width)),
+      bottom: Math.max(...nodes.map((node) => node.box.y + node.box.height)),
+    };
+  }, [workflow]);
+  // 渲染期同步到 ref：滚轮 effect（[] deps）闭包里的帧路径也能读到最新包围盒。
+  const miniMapBoundsRef = useRef(miniMapBounds);
+  miniMapBoundsRef.current = miniMapBounds;
+  const miniMapProjection = useMemo(() => getMiniMapProjection(), [workflow, canvasPan, canvasZoom, miniMapBounds]);
 
   function applyCanvasPanVisual(next: { x: number; y: number }) {
     canvasPanRef.current = next;
     const zoom = canvasZoomRef.current || 1;
     canvasRootRef.current?.style.setProperty("transform", `translate3d(${next.x}px, ${next.y}px, 0) scale(${zoom})`);
     canvasPatternRef.current?.setAttribute("patternTransform", `translate(${next.x} ${next.y})`);
-    const projection = getMiniMapProjection(next, zoom);
+    // 小地图关闭时两个 ref 都为 null：跳过整段投影计算（含 maskPath 大字符串拼接）。
+    if (!miniMapSvgRef.current && !miniMapMaskRef.current) return;
+    const projection = getMiniMapProjection(next, zoom, miniMapBoundsRef.current);
     miniMapSvgRef.current?.setAttribute("viewBox", `${projection.worldLeft} ${projection.worldTop} ${projection.worldWidth} ${projection.worldHeight}`);
     miniMapMaskRef.current?.setAttribute("d", projection.maskPath);
   }
@@ -79,6 +101,32 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     if (panCommitTimerRef.current) window.clearTimeout(panCommitTimerRef.current);
     panCommitTimerRef.current = window.setTimeout(() => {
       panCommitTimerRef.current = 0;
+      setCanvasPan({ x: canvasPanRef.current.x, y: canvasPanRef.current.y });
+    }, 150);
+  }
+
+  // 缩放帧路径（Ctrl+滚轮/触控板捏合每 tick 调用）：与 panFrame 同族——命令式直写
+  // root transform + 网格 pattern/dot + 小地图，state 尾随 debounce 提交。此前每 tick
+  // setCanvasZoom+setCanvasPan 全量重渲（千节点时每 tick 全树 diff），现只在停手后提交一次。
+  // CanvasStage 渲染后以 ref 重申 transform 与 pattern 属性（ref 是事实源）。
+  const zoomCommitTimerRef = useRef(0);
+  function zoomFrame(nextZoom: number, clientX: number, clientY: number) {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+    const currentZoom = canvasZoomRef.current || 1;
+    const clamped = clamp(Number(nextZoom.toFixed(2)), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM);
+    if (clamped === currentZoom) return;
+    const rect = viewport.getBoundingClientRect();
+    const pointerX = clientX - rect.left;
+    const pointerY = clientY - rect.top;
+    const pan = canvasPanRef.current;
+    const worldX = (pointerX - pan.x) / currentZoom;
+    const worldY = (pointerY - pan.y) / currentZoom;
+    applyCanvasViewVisual({ panX: pointerX - worldX * clamped, panY: pointerY - worldY * clamped, zoom: clamped });
+    if (zoomCommitTimerRef.current) window.clearTimeout(zoomCommitTimerRef.current);
+    zoomCommitTimerRef.current = window.setTimeout(() => {
+      zoomCommitTimerRef.current = 0;
+      setCanvasZoom(canvasZoomRef.current);
       setCanvasPan({ x: canvasPanRef.current.x, y: canvasPanRef.current.y });
     }, 150);
   }
@@ -201,13 +249,17 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     // 元素级监听器指向已销毁节点导致滚轮永久失灵；委托 + contains 判定对任意代际元素恒生效。
     function handleWheel(event: WheelEvent) {
       if (event.defaultPrevented) return;
+      // 菜单/浮层（画布内 absolute 渲染，非 portal）内的滚轮属于其自身可滚列表，
+      // 不平移画布、不 preventDefault（此前菜单开着滚轮滚的是画布）。
+      const target = event.target as HTMLElement | null;
+      if (target?.closest?.("[data-menu], [role=\"menu\"], [data-node-local-composer], [data-quick-connect-panel]")) return;
       const viewport = canvasViewportRef.current;
       if (!viewport || !viewport.contains(event.target as Node)) return;
       event.preventDefault();
       cancelCanvasAnimation();
       // Figma 惯例：Ctrl/Cmd+滚轮（含触控板捏合）缩放；裸滚轮平移视口，Shift 把纵向滚转横向
       if (event.ctrlKey || event.metaKey) {
-        zoomAroundPoint(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY);
+        zoomFrame(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY);
         return;
       }
       const dx = event.shiftKey ? -event.deltaY : -event.deltaX;

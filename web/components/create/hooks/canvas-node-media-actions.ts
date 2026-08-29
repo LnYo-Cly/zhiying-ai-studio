@@ -1,6 +1,11 @@
 import type { Dispatch, SetStateAction } from "react";
+import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/library-asset-api";
+import { submitInpaintGeneration } from "../canvas/run-selection-generation";
+import { attachOutpaintListener } from "./canvas-outpaint-actions";
+import { attachUpscaleCandidateListener } from "./canvas-upscale-actions";
 import {
   addWorkflowNode,
+  connectWorkflowNodes,
   createTextNodeContent,
   parseMarkdownToRichText,
   type WorkflowDocument,
@@ -188,16 +193,7 @@ export function hydrateSubmissionMedia(
   }).catch(() => undefined);
 }
 
-export type EditIntentDeps = {
-  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument;
-  getNode: (workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument, nodeId: import("@/lib/zhiying/workflow-model").WorkflowNodeId) => import("@/lib/zhiying/workflow-model").WorkflowNode | undefined;
-  pushCanvasSnapshot: () => void;
-  setWorkflow: (updater: (current: import("@/lib/zhiying/workflow-model").WorkflowDocument) => import("@/lib/zhiying/workflow-model").WorkflowDocument) => void;
-  setSelectedNodeId: (id: import("@/lib/zhiying/workflow-model").WorkflowNodeId) => void;
-  setSelectedEdgeId: (id: null) => void;
-  setComposerNodeId: (id: import("@/lib/zhiying/workflow-model").WorkflowNodeId | null) => void;
-  setBanner: (value: string) => void;
-};
+export type EditIntentDeps = Pick<MediaActionDeps, "workflow" | "getNode" | "pushCanvasSnapshot" | "setWorkflow" | "setSelectedNodeId" | "setSelectedEdgeId" | "setComposerNodeId" | "setBanner">;
 
 /** 图片编辑意图（工具栏 高清/变体）：预填编辑提示词 + 源图资产，打开 Composer。 */
 export function attachComposerEditIntentListener(deps: EditIntentDeps) {
@@ -220,4 +216,99 @@ export function attachComposerEditIntentListener(deps: EditIntentDeps) {
   };
   window.addEventListener("zhiying:composer-edit", onEditIntent as EventListener);
   return () => window.removeEventListener("zhiying:composer-edit", onEditIntent as EventListener);
+}
+
+/** 图片编辑监听（zhiying:canvas-inpaint 局部重绘 + zhiying:canvas-outpaint 扩图）统一挂载点。 */
+export function attachImageEditListeners(args: {
+  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument;
+  projectId?: string;
+  setBanner: (message: string) => void;
+  setWorkflow: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-model").WorkflowDocument>>;
+  applyComposerSubmission: (nodeId: import("@/lib/zhiying/workflow-model").WorkflowNodeId, submission: import("@/lib/zhiying/studio-agent/types").ComposerSubmission, prompt: string) => void;
+}) {
+  const onInpaint = async (event: Event) => {
+    const detail = (event as CustomEvent<{ nodeId?: string; prompt?: string; sourceAssetId?: string; maskBlob?: Blob }>).detail;
+    if (!detail?.nodeId || !detail.prompt || !detail.sourceAssetId || !detail.maskBlob) return;
+    const projectId = args.workflow.projectId && args.workflow.projectId !== "local-canvas" ? args.workflow.projectId : null;
+    if (!projectId) { args.setBanner("局部重绘需要已保存的项目。"); return; }
+    // 编辑意图标记：成功后结果落新节点（applyComposerSubmission 的 isEditResult 判定）。
+    args.setWorkflow((current) => ({
+      ...current,
+      nodes: current.nodes.map((node) => node.id === detail.nodeId
+        ? { ...node, config: { ...node.config, sourceAssetIds: [detail.sourceAssetId] } } as import("@/lib/zhiying/workflow-model").WorkflowNode
+        : node),
+    }));
+    try {
+      const asset = await createProjectAsset(projectId, {
+        type: "reference_image",
+        name: "重绘 mask",
+        metadata: { role: "inpaint-mask", sourceNodeId: detail.nodeId },
+      });
+      await uploadProjectAssetFile(projectId, asset.assetId, detail.maskBlob, "mask.png", "original");
+      await submitInpaintGeneration(args, {
+        nodeId: detail.nodeId,
+        prompt: detail.prompt,
+        sourceAssetId: detail.sourceAssetId,
+        maskAssetId: asset.assetId,
+      });
+    } catch (error) {
+      args.setBanner("局部重绘失败：" + (error instanceof Error ? error.message : "请重试"));
+    }
+  };
+  window.addEventListener("zhiying:canvas-inpaint", onInpaint);
+  const detachOutpaint = attachOutpaintListener(args);
+  const detachUpscale = attachUpscaleCandidateListener(args);
+  return () => {
+    window.removeEventListener("zhiying:canvas-inpaint", onInpaint);
+    detachOutpaint();
+    detachUpscale();
+  };
+}
+
+/** 多图卡牌「设为主图」（zhiying:node-set-primary）→ 持久化 content.selectedIndex。 */
+export function attachSetPrimaryListener(args: { setWorkflow: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-model").WorkflowDocument>> }) {
+  const onSetPrimary = (event: Event) => {
+    const detail = (event as CustomEvent<{ nodeId?: string; index?: number }>).detail;
+    if (!detail?.nodeId || typeof detail.index !== "number") return;
+    args.setWorkflow((current) => ({
+      ...current,
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.map((node) => node.id === detail.nodeId && node.content?.kind === "image"
+        ? { ...node, content: { ...node.content, selectedIndex: detail.index } }
+        : node),
+    }));
+  };
+  window.addEventListener("zhiying:node-set-primary", onSetPrimary);
+  return () => window.removeEventListener("zhiying:node-set-primary", onSetPrimary);
+}
+
+/**
+ * 图片编辑结果落新节点（applyComposerSubmission succeeded 分支调用）：
+ * 新建 image 节点承载编辑结果 + reference 边回原节点（原图保留可对比），
+ * 并清掉原节点的编辑意图（config.sourceAssetIds）。
+ * 返回新节点 id；不适用（非编辑结果）返回 null。
+ */
+export function spawnEditResultNode(
+  setWorkflow: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-model").WorkflowDocument>>,
+  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument,
+  sourceNodeId: string,
+  sourceTitle: string,
+): string | null {
+  const source = workflow.nodes.find((item) => item.id === sourceNodeId);
+  if (!source) return null;
+  const inserted = addWorkflowNode(workflow, "image", getSpawnPosition("image", source, workflow), {
+    title: `${sourceTitle} · 编辑`,
+    status: "success",
+  });
+  if (!inserted.nodeId) return null;
+  const wired = connectWorkflowNodes(inserted.workflow, source.id, inserted.nodeId, "reference");
+  const nextWorkflow = wired.edgeId ? wired.workflow : inserted.workflow;
+  const cleared = {
+    ...nextWorkflow,
+    nodes: nextWorkflow.nodes.map((item: import("@/lib/zhiying/workflow-model").WorkflowNode) => item.id === sourceNodeId
+      ? { ...item, config: Object.fromEntries(Object.entries(item.config ?? {}).filter(([key]) => key !== "sourceAssetIds")) }
+      : item),
+  };
+  setWorkflow(cleared);
+  return inserted.nodeId;
 }

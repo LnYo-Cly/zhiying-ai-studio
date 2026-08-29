@@ -4,10 +4,11 @@
 // ask_user 问卷走 shadcn Questionnaire（多题、单选 + 自由回答），空态走 suggestion。
 
 import { useEffect, useRef, type FormEvent } from "react";
-import { AlertCircle, RotateCw, Sparkles } from "lucide-react";
+import { AlertCircle, Clapperboard, RotateCw } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import { Empty, EmptyContent, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
+import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
@@ -33,7 +34,10 @@ export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAs
 }
 
 function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void }) {
-  return <Empty className="py-6"><EmptyHeader><EmptyMedia variant="icon"><Sparkles /></EmptyMedia><EmptyTitle>我能帮你做什么？</EmptyTitle></EmptyHeader><EmptyContent className="max-w-md items-center">
+  // 空态单标题：主标题 + 副句收在一处；Skill 卡区不再自带标题（此前
+  // 「我能帮你做什么？」「新的一天，新的 Skill」双标题垂直堆叠，视觉挤）。
+  return <Empty className="py-10"><EmptyHeader><EmptyTitle className="text-base">我能帮你做什么？</EmptyTitle></EmptyHeader><EmptyContent className="max-w-md items-center gap-5">
+    <p className="-mt-2 text-xs leading-5 text-ink-muted">描述你的创意，Agent 会帮你落到画布；或直接用一个 Skill 开始。</p>
     <AgentSkillCards onUse={(skill) => {
       if (onUseSkill && skill.id) onUseSkill(skill.id, skill.name);
       else onSubmit(`使用技能「${skill.name}」帮我开始创作`);
@@ -43,10 +47,23 @@ function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void
 
 function MessageRow({ message, onRetry }: { message: AgentMessage; onRetry?: () => void }) {
   const isUser = message.role === "user";
+  // 剧本/梗概落画布：assistant 文本 >20 字即给按钮（宽松判定），点击建 script 节点预填。
+  const scriptText = !isUser ? assistantPlainText(message) : "";
   return <Message from={isUser ? "user" : "assistant"}><MessageContent>
     {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : message.text ? <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div> : null}
     {message.error ? <AgentErrorCard error={message.error} onRetry={onRetry} /> : null}
+    {scriptText.length > 20 ? (
+      <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" data-agent-to-script onClick={() => dispatchAgentToScript(scriptText)}>
+        <Clapperboard className="size-3" />
+        创建分镜脚本
+      </Button>
+    ) : null}
   </MessageContent></Message>;
+}
+
+function assistantPlainText(message: AgentMessage): string {
+  if (message.parts?.length) return message.parts.filter((part) => part.type === "text").map((part) => part.text).join("\n").trim();
+  return message.text.trim();
 }
 
 function AgentErrorCard({ error, onRetry }: { error: { code: string; message: string }; onRetry?: () => void }) {
@@ -107,7 +124,7 @@ function LiveRunRow({ liveRun, onCancelRun }: { liveRun: AgentLiveRun; onCancelR
   return <Message from="assistant"><MessageContent className="w-full">
     <AgentMessageParts parts={state.parts} />
     {reconnecting ? (
-      <span className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 dark:text-amber-200/90">
+      <span className="mt-1 flex items-center gap-1.5 text-xs text-amber-600 dark:text-accent-warning">
         <span className="size-1.5 animate-pulse rounded-full bg-current" />
         {reconnectingAttempt === 1 ? "连接中断，正在重连…" : `连接中断，第 ${reconnectingAttempt} 次重连…`}
       </span>

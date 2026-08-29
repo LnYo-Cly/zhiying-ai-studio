@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, Download, FolderPlus, Link2, LoaderCircle, MessageSquarePlus, Rows3 } from "lucide-react";
+import { Copy, Download, FolderPlus, Link2, LoaderCircle, MessageSquarePlus, Play, Rows3 } from "lucide-react";
 import type { NodeGroup, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -17,7 +17,7 @@ export function selectionBounds(nodes: WorkflowNode[], padding: number) {
   return { left, top, width: right - left, height: bottom - top, centerX: (left + right) / 2 };
 }
 
-export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onGroupDragStart }: {
+export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart }: {
   nodes: WorkflowNode[];
   zoom: number;
   busy?: boolean;
@@ -27,6 +27,10 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
   onAddToChat: () => void;
   onSaveToAssets?: () => void;
   onBatchDownload?: () => void;
+  /** 打组运行：选中集合里可生成的媒体节点一键报价提交（§11.22.5）。 */
+  onRunSelection?: () => void;
+  /** 可运行节点数（有提示词且非生成中的图片/视频/音频）；0 时按钮置灰。 */
+  runnableCount?: number;
   /** 拖选区矩形 = 整组移动（复用节点多选拖拽）。 */
   onGroupDragStart?: (event: React.PointerEvent<HTMLElement>) => void;
 }) {
@@ -57,6 +61,12 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
         >
           <ToolbarIconButton label="排列选中节点" onClick={onArrange}><Rows3 className="size-3.5" /></ToolbarIconButton>
           <ToolbarTextButton onClick={onDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
+          {onRunSelection ? (
+            <ToolbarTextButton disabled={busy || runnableCount === 0} onClick={onRunSelection} title={runnableCount ? `运行 ${runnableCount} 个可生成节点` : "选中节点无可运行的生成内容"}>
+              {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
+              运行{runnableCount ? ` ${runnableCount}` : ""}
+            </ToolbarTextButton>
+          ) : null}
           <DropdownMenu>
             <DropdownMenuTrigger render={<ToolbarTextButton />}>
               <Link2 className="size-3.5" />打组

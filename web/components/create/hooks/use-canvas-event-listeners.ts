@@ -1,0 +1,40 @@
+"use client";
+
+import { useEffect } from "react";
+import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
+import { attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener } from "./canvas-node-media-actions";
+import { attachVideoFrameExtractListener } from "./canvas-video-frame-extract";
+import { attachCharacterMultiviewListener } from "./canvas-character-multiview";
+import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
+import { attachScriptSpawnListener } from "./canvas-script-spawn";
+import { attachCapturePromoteListener } from "./canvas-capture-promote";
+import type { WorkflowNode } from "@/lib/zhiying/workflow-types";
+
+/** 画布窗口事件监听挂载（从 use-canvas-node-actions 迁出控规模；纯迁出零行为变化）。 */
+export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, applyComposerSubmission }: {
+  workflow: WorkflowDocument;
+  getNode: (workflow: WorkflowDocument, nodeId: WorkflowNodeId) => WorkflowNode | undefined;
+  pushCanvasSnapshot: (label?: string) => void;
+  setWorkflow: import("react").Dispatch<import("react").SetStateAction<WorkflowDocument>>;
+  setSelectedNodeId: import("react").Dispatch<import("react").SetStateAction<WorkflowNodeId | null>>;
+  setSelectedEdgeId: (value: null) => void;
+  setComposerNodeId: import("react").Dispatch<import("react").SetStateAction<WorkflowNodeId | null>>;
+  setBanner: (message: string) => void;
+  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+}) {
+  useEffect(() => attachComposerEditIntentListener({
+    workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
+  }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+  useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachVideoFrameExtractListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, projectId: workflow.projectId }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
+  useEffect(() => attachCharacterMultiviewListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission]);
+  useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
+  useEffect(() => {
+    const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
+    const offSave = attachSaveReferenceListener({ workflow, setWorkflow, setBanner });
+    return () => { offSpawn(); offSave(); };
+  }, [setBanner, workflow]);
+  useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
+  useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
+}

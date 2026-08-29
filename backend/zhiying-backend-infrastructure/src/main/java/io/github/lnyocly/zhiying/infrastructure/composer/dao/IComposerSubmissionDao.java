@@ -51,7 +51,7 @@ public interface IComposerSubmissionDao {
                    created_at as "createdAt", updated_at as "updatedAt"
             from composer_submission
             where (status = 'queued' and next_attempt_at <= #{now})
-               or (status = 'running' and lease_until < #{now})
+               or (status = 'running' and lease_until < #{now} and task_id is null)
             order by created_at, submission_id
             limit #{limit}
             """)
@@ -63,7 +63,7 @@ public interface IComposerSubmissionDao {
                    lease_owner = #{leaseOwner}, lease_until = #{leaseUntil}, updated_at = #{now}
              where submission_id = #{submissionId}
                and ((status = 'queued' and next_attempt_at <= #{now})
-                 or (status = 'running' and lease_until < #{now}))
+                 or (status = 'running' and lease_until < #{now} and task_id is null))
             """)
     int claim(@Param("submissionId") String submissionId, @Param("leaseOwner") String leaseOwner,
               @Param("leaseUntil") Instant leaseUntil, @Param("now") Instant now);
@@ -72,7 +72,7 @@ public interface IComposerSubmissionDao {
             update composer_submission
                set status = 'queued', lease_owner = null, lease_until = null,
                    next_attempt_at = #{now}, updated_at = #{now}
-             where status = 'running' and lease_until < #{now}
+             where status = 'running' and lease_until < #{now} and task_id is null
             """)
     int reclaimExpired(@Param("now") Instant now);
 
@@ -89,13 +89,36 @@ public interface IComposerSubmissionDao {
     @Insert("""
             insert into composer_submission
               (submission_id, user_id, client_request_id, quote_id, draft_fingerprint, draft_json,
-               status, modality, task_id, reserved_credits, progress, result_json, error_code, error_message, created_at, updated_at)
+               status, modality, task_id, reserved_credits, progress, result_json, error_code, error_message, created_at, updated_at,
+               project_id, shot_node_id)
             values (#{submissionId}, #{userId}, #{clientRequestId}, #{quoteId}, #{draftFingerprint},
                     cast(#{draftJson} as jsonb), #{status}, #{modality}, #{taskId}, #{reservedCredits},
-                    #{progress}, cast(#{resultJson} as jsonb), #{errorCode}, #{errorMessage}, #{createdAt}, #{updatedAt})
+                    #{progress}, cast(#{resultJson} as jsonb), #{errorCode}, #{errorMessage}, #{createdAt}, #{updatedAt},
+                    cast(#{draftJson} as jsonb) ->> 'projectId',
+                    cast(#{draftJson} as jsonb) ->> 'nodeId')
             on conflict (user_id, client_request_id) do nothing
             """)
     int insertIfAbsent(ComposerSubmissionPO submission);
+
+    @Select("""
+            select submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
+                   quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
+                   status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress, attempt_count as "attemptCount",
+                   result_json as "resultJson", error_code as "errorCode", error_message as "errorMessage",
+                   created_at as "createdAt", updated_at as "updatedAt"
+            from composer_submission
+            where project_id = #{projectId} and shot_node_id = #{nodeId}
+              and status in ('queued', 'running')
+            order by created_at
+            limit 1
+            """)
+    ComposerSubmissionPO findActiveByShot(@Param("projectId") String projectId, @Param("nodeId") String nodeId);
+
+    @Select("""
+            select count(*) from composer_submission
+            where project_id = #{projectId} and status in ('queued', 'running')
+            """)
+    int countActiveByProject(@Param("projectId") String projectId);
 
     @Update("""
             update composer_submission

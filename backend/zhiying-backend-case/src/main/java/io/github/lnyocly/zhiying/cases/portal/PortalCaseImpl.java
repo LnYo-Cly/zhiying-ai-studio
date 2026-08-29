@@ -147,6 +147,10 @@ public class PortalCaseImpl implements IPortalCase {
         }
         ProjectEntity project = projects.findOwned(request.projectId(), currentUser.userId());
         if (project == null) throw problem(HttpStatus.NOT_FOUND, "PROJECT_NOT_FOUND", "项目不存在或无权访问");
+        // 协作 P0：viewer 可见但不可发布（editor+）
+        if (ProjectRepository.ROLE_VIEWER.equals(projects.findRole(request.projectId(), currentUser.userId()))) {
+            throw problem(HttpStatus.FORBIDDEN, "PROJECT_FORBIDDEN", "当前角色为只读，无权发布作品");
+        }
         if (assets == null
                 || assets.findOwned(project.getId(), request.videoAssetId(), currentUser.userId()) == null
                 || assets.findOwned(project.getId(), request.coverAssetId(), currentUser.userId()) == null) {

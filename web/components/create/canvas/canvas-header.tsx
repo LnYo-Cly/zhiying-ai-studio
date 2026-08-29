@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import {
   Bot,
   ChevronDown,
   CircleHelp,
-  Clapperboard,
   Coins,
   Download,
   Library,
@@ -21,6 +21,8 @@ import { logout } from "@/lib/auth/auth-client";
 import { getBalance } from "@/lib/zhiying/billing/client";
 import { StudioBrand } from "@/components/studio/studio-brand";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { CanvasMemberMenu } from "./canvas-member-menu";
+import { NotificationBell } from "./notification-bell";
 import type { WorkspaceView } from "../workspace-shell";
 
 export function CanvasHeader({
@@ -29,20 +31,34 @@ export function CanvasHeader({
   projectTitle,
   onProjectTitleChange,
   persistenceLabel,
+  projectId,
+  presenceAvatars,
   agentOpen,
   onToggleAgent,
   onExportWorkflow,
   onClearCanvas,
+  onOpenHistory,
+  commentMode,
+  onToggleCommentMode,
 }: {
   view: WorkspaceView;
   onViewChange: (view: WorkspaceView) => void;
   projectTitle: string;
   onProjectTitleChange: (title: string) => void;
   persistenceLabel: string;
+  /** 协作 P0：成员菜单数据源。 */
+  projectId: string;
+  /** 协作 P2：presence 头像（follow 入口）。 */
+  presenceAvatars?: ReactNode;
   agentOpen: boolean;
   onToggleAgent: () => void;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
+  /** P2 版本历史入口。 */
+  onOpenHistory: () => void;
+  /** P2 评论模式：点画布留评。 */
+  commentMode: boolean;
+  onToggleCommentMode: () => void;
 }) {
   const user = useOptionalAuthUser();
   const [balance, setBalance] = useState<number | null>(null);
@@ -77,7 +93,7 @@ export function CanvasHeader({
         <div className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1 transition-colors hover:bg-surface-hover">
           <EditableProjectTitle value={projectTitle} onCommit={onProjectTitleChange} />
           <span className="flex shrink-0 items-center gap-1 text-[10px] leading-none text-ink-floor">
-            <span className={`size-1.5 rounded-full ${persistenceIndicatorClass(persistenceLabel)}`} />
+            <span title={persistenceLabel === "保存失败" ? "云保存失败——本地副本仍在，检查网络后编辑会自动重试" : persistenceLabel} className={`size-1.5 rounded-full ${persistenceIndicatorClass(persistenceLabel)}`} />
             <span aria-label={persistenceLabel}>{persistenceLabel}</span>
           </span>
           <DropdownMenu>
@@ -85,6 +101,7 @@ export function CanvasHeader({
               <ChevronDown className="size-3.5" />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-44">
+              <DropdownMenuItem onClick={onOpenHistory}><HistoryIcon className="size-4" />版本历史</DropdownMenuItem>
               <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
             </DropdownMenuContent>
@@ -92,18 +109,32 @@ export function CanvasHeader({
         </div>
         <div className="hidden items-center gap-0.5 sm:flex" role="tablist" aria-label="工作区视图">
           <ViewButton active={view === "workflow"} label="工作流" onClick={() => onViewChange("workflow")}><Workflow className="size-4" /></ViewButton>
-          <ViewButton active={view === "storyboard"} label="故事板" onClick={() => onViewChange("storyboard")}><Clapperboard className="size-4" /></ViewButton>
           <ViewButton active={view === "worldbook"} label="世界书" onClick={() => onViewChange("worldbook")}><Library className="size-4" /></ViewButton>
         </div>
       </div>
 
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
+        {presenceAvatars}
+        <NotificationBell />
+        <button
+          type="button"
+          onClick={onToggleCommentMode}
+          aria-pressed={commentMode}
+          aria-label={commentMode ? "退出评论模式" : "评论模式：点画布留评"}
+          title={commentMode ? "退出评论模式" : "评论模式：点画布留评"}
+          data-comment-mode={commentMode ? "on" : "off"}
+          className={`relative grid size-9 place-items-center rounded-lg transition-colors ${commentMode ? "bg-surface-hover text-accent-warning" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}
+        >
+          <MessageSquare className="size-4" />
+        </button>
+        <CanvasMemberMenu projectId={projectId} />
+        <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
         <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
         <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
-        <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-amber-700 dark:text-[#f2d28a] transition-colors hover:bg-surface-hover lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
+        <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-accent-warning transition-colors hover:bg-surface-hover lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
           <Coins className="size-4" />
-          <span className="text-amber-600 dark:text-[#fff2c9]">{balance ?? "--"}</span>
+          <span className="tabular-nums text-accent-warning">{balance ?? "--"}</span>
         </button>
         <button type="button" onClick={onToggleAgent} aria-pressed={agentOpen} aria-label={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} title={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} className={`grid size-9 place-items-center rounded-lg transition-colors ${agentOpen ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}>
           <Bot className="size-4" />
@@ -144,8 +175,8 @@ function EditableProjectTitle({ value, onCommit }: { value: string; onCommit: (t
 }
 
 function persistenceIndicatorClass(label: string) {
-  if (label === "已保存") return "bg-emerald-400";
-  if (["读取中", "读取远端", "保存中"].includes(label)) return "bg-amber-400";
+  if (label === "已保存") return "bg-accent-success";
+  if (["读取中", "读取远端", "保存中"].includes(label)) return "bg-accent-warning";
   if (label === "本地副本") return "bg-orange-400";
-  return "bg-rose-400";
+  return "bg-accent-danger";
 }

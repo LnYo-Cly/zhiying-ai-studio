@@ -9,6 +9,11 @@ import java.util.Optional;
 public interface ComposerSubmissionRepository {
     Optional<ComposerSubmission> findById(String submissionId, String userId);
 
+    /** Worker-facing read without a user scope: the video finalizer only knows the submission id. */
+    default Optional<ComposerSubmission> findByIdForWorker(String submissionId) {
+        return Optional.empty();
+    }
+
     Optional<ComposerSubmission> findByClientRequestId(String userId, String clientRequestId);
 
     boolean insertIfAbsent(ComposerSubmission submission);
@@ -31,6 +36,16 @@ public interface ComposerSubmissionRepository {
     }
 
     default int reclaimExpired(Instant now) { return 0; }
+
+    /** 协作 P0：同镜活跃生成（跨用户），用于并发生成去重。 */
+    default Optional<ComposerSubmission> findActiveByShot(String projectId, String nodeId) {
+        return Optional.empty();
+    }
+
+    /** 协作 P0：项目内活跃生成计数，用于并发闸门。 */
+    default int countActiveByProject(String projectId) {
+        return 0;
+    }
 
     /** Reserved for a provider with a verifiable idempotency boundary; current worker is fail-closed. */
     default int requeue(String submissionId, Instant nextAttemptAt, Instant now) { return 0; }

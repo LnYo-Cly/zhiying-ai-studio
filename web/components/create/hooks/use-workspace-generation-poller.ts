@@ -26,6 +26,7 @@ type Args = {
   workflow: WorkflowDocument;
   setBanner: (value: string) => void;
   setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
 };
 
@@ -33,7 +34,7 @@ type Args = {
  * GEN-01: poller 宿主在 workspace，不依赖 NodeLocalComposer 挂载。
  * Composer 在 queued 后关闭时，节点 status=generating + content.submissionId 仍会被轮询。
  */
-export function useWorkspaceGenerationPoller({ workflow, setBanner, setComposerNodeId, applyComposerSubmission }: Args) {
+export function useWorkspaceGenerationPoller({ workflow, setBanner, setComposerNodeId, setSelectedNodeId, applyComposerSubmission }: Args) {
   const applyRef = useRef(applyComposerSubmission);
   applyRef.current = applyComposerSubmission;
   const timersRef = useRef(new Map<string, number>());
@@ -111,16 +112,30 @@ export function useWorkspaceGenerationPoller({ workflow, setBanner, setComposerN
     const onRetry = (event: Event) => {
       const nodeId = (event as CustomEvent<{ nodeId?: string }>).detail?.nodeId as WorkflowNodeId | undefined;
       if (!nodeId) return;
+      // Composer 挂在 selectedNode 上：只设 composerNodeId 而该节点不是当前单选时面板不出现。
+      setSelectedNodeId(nodeId);
       setComposerNodeId(nodeId);
       setBanner("已重新打开生成面板，可修改后再次发送。");
     };
+    // 生成终态事件（P1-5 Finalizer 回写）：即时拉终态替代下一轮 900ms 轮询
+    const onGenDone = (event: Event) => {
+      const detail = (event as CustomEvent<{ submissionId?: string }>).detail;
+      if (!detail?.submissionId) return;
+      const node = workflow.nodes.find((item) => submissionIdOf(item) === detail.submissionId);
+      if (!node) return;
+      void getComposerSubmission(detail.submissionId)
+        .then((next) => { applyRef.current(node.id, next, promptOf(node)); })
+        .catch(() => undefined); // 失败回落常规轮询
+    };
+    window.addEventListener("zhiying:collab-gen-done", onGenDone);
     window.addEventListener("zhiying:canvas-cancel-generation", onCancel);
     window.addEventListener("zhiying:canvas-retry-generation", onRetry);
     return () => {
+      window.removeEventListener("zhiying:collab-gen-done", onGenDone);
       window.removeEventListener("zhiying:canvas-cancel-generation", onCancel);
       window.removeEventListener("zhiying:canvas-retry-generation", onRetry);
     };
-  }, [setBanner, setComposerNodeId, workflow.nodes]);
+  }, [setBanner, setComposerNodeId, setSelectedNodeId, workflow.nodes]);
 
   useEffect(() => () => {
     for (const timer of timersRef.current.values()) window.clearTimeout(timer);

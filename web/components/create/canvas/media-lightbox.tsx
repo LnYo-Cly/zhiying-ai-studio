@@ -22,7 +22,7 @@ export function MediaLightbox({ src, kind, onClose }: { src: string; kind: "imag
           // 尺寸未知：unoptimized + fill 会要求父容器定高；这里用固有尺寸让浏览器按原比例排版。
           <Image
             src={src}
-            alt=""
+            alt="媒体放大预览"
             width={0}
             height={0}
             sizes="92vw"

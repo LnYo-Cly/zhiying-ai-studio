@@ -5,6 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test } from "vitest";
 
 import { AgentChatBody } from "./agent-chat-body";
+import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -109,4 +110,40 @@ test("旧单题快照 request 兜底合成一题", () => {
   clickBy("value", "opt_0");
   clickBy("text", "提交回答");
   expect(answers).toEqual([[{ questionId: "q_0", optionIds: ["opt_0"] }]]);
+});
+
+test("长文本 assistant 消息给「创建分镜脚本」按钮并派发落画布事件；短文本/用户消息不给", () => {
+  const received: Array<{ text?: string }> = [];
+  const onEvent = (e: Event) => received.push((e as CustomEvent<{ text?: string }>).detail);
+  window.addEventListener("zhiying:agent-to-script", onEvent);
+  const messages: AgentMessage[] = [
+    { id: "m_0", role: "user", text: "INT. 天台 - 夜\n少女站在天台边缘，风掀起衣角，城市灯火在身后铺开。" },
+    { id: "m_1", role: "assistant", text: "好的，我来帮你。" },
+    { id: "m_2", role: "assistant", text: "INT. 天台 - 夜\n少女站在天台边缘，风掀起衣角，城市灯火在身后铺开。\n\n少女（低声）\n又是这样的一天。" },
+  ];
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root?.render(
+    <AgentChatBody
+      messages={messages}
+      preview={null}
+      pendingAskUser={null}
+      onAskUserAnswer={() => {}}
+      onSubmit={() => {}}
+      onApply={() => {}}
+      onCancel={() => {}}
+    />,
+  ));
+  try {
+    const buttons = Array.from(document.querySelectorAll("button[data-agent-to-script]"));
+    // 只有长文本 assistant 消息（m_2）给按钮：用户消息与短回复都不给
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0].textContent).toContain("创建分镜脚本");
+    act(() => buttons[0].dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+    expect(received).toHaveLength(1);
+    expect(received[0]?.text).toContain("INT. 天台 - 夜");
+  } finally {
+    window.removeEventListener("zhiying:agent-to-script", onEvent);
+  }
 });

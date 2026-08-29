@@ -197,6 +197,16 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return payloads.toSession(entity);
     }
 
+    @Transactional
+    public AgentSessionResponseDTO restoreSession(String sessionId) {
+        AgentSessionEntity entity = requireOwnedSession(sessionId);
+        Instant now = Instant.now();
+        sessions.updateStatus(entity.getId(), entity.getUserId(), "active", now);
+        entity.setStatus("active");
+        entity.setUpdatedAt(now);
+        return payloads.toSession(entity);
+    }
+
     @Override
     @Transactional
     public AgentSessionResponseDTO renameSession(String sessionId, String title) {

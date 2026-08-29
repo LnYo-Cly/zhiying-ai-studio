@@ -1,0 +1,89 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { History as HistoryIcon, Loader2 } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { listWorkspaceHistory, loadHistorySnapshot, type HistoryEntry, type HistorySnapshot } from "@/lib/zhiying/workspace-history-api";
+
+/** 版本历史（P2）：op_log 时间点浏览 + 快照预览（只读——「恢复」后置，走协作 op 通道）。 */
+export function WorkspaceHistoryDialog({ projectId, open, onOpenChange }: {
+  projectId: string;
+  open: boolean;
+  onOpenChange: (next: boolean) => void;
+}) {
+  const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
+  const [snapshot, setSnapshot] = useState<HistorySnapshot | null>(null);
+  const [loadingSnapshot, setLoadingSnapshot] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    setEntries(null);
+    setSnapshot(null);
+    listWorkspaceHistory(projectId).then(setEntries).catch(() => setEntries([]));
+  }, [open, projectId]);
+
+  const preview = async (seq: number) => {
+    setLoadingSnapshot(true);
+    setSnapshot(null);
+    try {
+      setSnapshot(await loadHistorySnapshot(projectId, seq));
+    } catch {
+      setSnapshot(null);
+    } finally {
+      setLoadingSnapshot(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-1.5 text-sm"><HistoryIcon className="size-4" /> 版本历史</DialogTitle>
+        </DialogHeader>
+        <div className="flex min-h-0 gap-3" data-workspace-history>
+          <ScrollArea className="h-80 w-52 shrink-0 border-r border-line-soft pr-2">
+            {entries === null ? (
+              <p className="flex items-center gap-1.5 px-1 py-2 text-[11px] text-ink-floor"><Loader2 className="size-3 animate-spin" /> 加载中…</p>
+            ) : entries.length === 0 ? (
+              <p className="px-1 py-2 text-[11px] text-ink-floor">暂无历史（项目还没有协作编辑记录）</p>
+            ) : (
+              entries.map((entry) => (
+                <button
+                  key={entry.seq}
+                  type="button"
+                  onClick={() => void preview(entry.seq)}
+                  className={`flex w-full flex-col items-start gap-0.5 rounded px-1.5 py-1.5 text-left transition hover:bg-surface-hover ${snapshot?.seq === entry.seq ? "bg-surface-hover" : ""}`}
+                  data-history-seq={entry.seq}
+                >
+                  <span className="text-[11px] font-semibold text-ink">#{entry.seq} {entry.summary || "编辑"}</span>
+                  <span className="truncate text-[9px] text-ink-floor">{entry.actorId.slice(0, 12)}</span>
+                </button>
+              ))
+            )}
+          </ScrollArea>
+          <div className="min-w-0 flex-1">
+            {loadingSnapshot ? (
+              <p className="flex items-center gap-1.5 px-1 py-2 text-[11px] text-ink-floor"><Loader2 className="size-3 animate-spin" /> 重建快照…</p>
+            ) : snapshot === null ? (
+              <p className="px-1 py-2 text-[11px] text-ink-floor">点击左侧任意时间点查看当时的画布快照</p>
+            ) : (
+              <ScrollArea className="h-80">
+                <p className="mb-2 text-[11px] font-bold text-ink">#{snapshot.seq} · {snapshot.nodeCount} 个节点 · {snapshot.workflow?.title ?? ""}</p>
+                <ul className="flex flex-col gap-0.5">
+                  {(snapshot.workflow?.nodes ?? []).map((node) => (
+                    <li key={node.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-[11px] hover:bg-surface-hover/50">
+                      <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[9px] text-ink-muted">{node.kind}</span>
+                      <span className="truncate text-ink-soft">{node.title}</span>
+                    </li>
+                  ))}
+                </ul>
+              </ScrollArea>
+            )}
+          </div>
+        </div>
+        <p className="text-[10px] text-ink-floor">快照由操作日志重建（append-only，不删历史）。一键恢复将在后续版本提供。</p>
+      </DialogContent>
+    </Dialog>
+  );
+}

@@ -9,11 +9,13 @@ import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import {
   askUserDisplayText, loadSessionSnapshot, mergeSessionSkill, pickActiveSessionId, skillIdsOf,
   skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, type SessionListItem, type SessionSkill,
 } from "./agent-session-history";
 import { createRunStreamController } from "./agent-run-stream";
+import { agentSkillPrompt } from "./canvas-agent-to-script";
 
 export { messagesFromHistory, previewFromAssistantContent, loadSessionSnapshot } from "./agent-session-history";
 
@@ -22,6 +24,7 @@ type Args = {
   initialSessionId: string | null;
   seedWorkflow: WorkflowDocument;
   workflow: WorkflowDocument;
+  worldbook: WorldbookDocument;
   selectedNodeId: WorkflowNodeId | null;
   currentModel: string;
   setCurrentModel: Dispatch<SetStateAction<string>>;
@@ -29,7 +32,7 @@ type Args = {
   setBanner: (value: string) => void;
 };
 
-export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner }: Args) {
+export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, worldbook, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner }: Args) {
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [studioSessionId, setStudioSessionId] = useState<string | null>(initialSessionId);
   const [pendingAskUser, setPendingAskUser] = useState<AskUserPending | null>(null);
@@ -84,7 +87,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       const sent = await studioAgentApi.sendMessage(sessionId, {
         text, attachments,
         selectedSkillIds: boundSkillIds.length ? boundSkillIds : undefined,
-        workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId),
+        workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId, worldbook),
       });
       startRunStream(sent.run.id, sent.streamUrl);
       void refreshSessions(seedWorkflow.projectId || "local-canvas");
@@ -99,7 +102,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   function handleUseSkill(skillId: string, name: string) {
     const next = mergeSessionSkill(sessionSkills, skillId, name);
     setSessionSkills(next);
-    void handleAgentSubmit(`使用技能「${name}」帮我开始创作`, undefined, skillIdsOf(next));
+    void handleAgentSubmit(agentSkillPrompt(skillId, name), undefined, skillIdsOf(next));
   }
   function handleRemoveSkill(skillId: string) {
     setSessionSkills((current) => current.filter((skill) => skill.id !== skillId));
@@ -225,6 +228,17 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     }
   }
 
+  async function handleRestoreSession(sessionId: string) {
+    if (!sessionId) return;
+    try {
+      await studioAgentApi.restoreSession(sessionId);
+      setAgentSessions((current) => current.map((item) => (item.id === sessionId ? { ...item, status: "active" } : item)));
+      setBanner("已恢复对话。");
+    } catch (error) {
+      setBanner("恢复失败：" + (error instanceof Error ? error.message : "请重试"));
+    }
+  }
+
   async function handleRenameSession(title: string) {
     if (!studioSessionId) return;
     const next = title.trim();
@@ -261,7 +275,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   return {
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
-    handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession,
+    handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleRetryLast, handleCancelRun,
   };
 }

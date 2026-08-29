@@ -13,6 +13,14 @@ public interface StorageService {
     /** Resolve an internal storage URI without exposing its physical location. */
     StoredContent read(String storageUri);
 
+    /**
+     * 为对象生成临时可公网拉取的 GET URL（给外部生成网关做编辑源图）。
+     * 公网 S3 实现返回 presigned URL；本地/不支持实现返回 null，调用方回落 data URI。
+     */
+    default String presignGetUrl(String storageUri, java.time.Duration ttl) {
+        return null;
+    }
+
     record UploadFile(byte[] content, String originalFilename, String contentType) {
         public UploadFile {
             if (content == null) {

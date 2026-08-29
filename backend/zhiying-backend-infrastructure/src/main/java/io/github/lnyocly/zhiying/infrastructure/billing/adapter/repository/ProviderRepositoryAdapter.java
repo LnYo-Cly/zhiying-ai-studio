@@ -15,8 +15,8 @@ public class ProviderRepositoryAdapter implements ProviderRepository {
     public List<ProviderEntity> listEnabled() { return dao.listEnabled().stream().map(ProviderRepositoryAdapter::toEntity).toList(); }
     public List<ProviderEntity> listAll() { return dao.listAll().stream().map(ProviderRepositoryAdapter::toEntity).toList(); }
     public ProviderEntity findById(String id) { return toEntity(dao.findById(id)); }
-    public int upsert(String id, String platformCode, String displayName, String baseUrl, boolean enabled, int sortOrder, Instant now) {
-        return dao.upsert(id, platformCode, displayName, baseUrl, enabled, sortOrder, now);
+    public int upsert(String id, String platformCode, String displayName, String baseUrl, String channelName, boolean enabled, int sortOrder, Instant now) {
+        return dao.upsert(id, platformCode, displayName, baseUrl, enabled, sortOrder, channelName != null && !channelName.isBlank() ? channelName : id, now);
     }
     public int upsertCredential(String providerInstanceId, String credentialName, String purpose, String secretCiphertext, boolean enabled, int sortOrder, Instant now) {
         return dao.upsertCredential(providerInstanceId, credentialName, purpose, secretCiphertext, enabled, sortOrder, now);

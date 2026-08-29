@@ -20,17 +20,51 @@ public interface IProjectWorkspaceDao {
             """)
     ProjectWorkspaceEntity find(@Param("projectId") String projectId);
 
-    @Insert("""
-            insert into studio_project_workspace (project_id, document_json, revision, updated_at)
-            values (#{projectId}, cast(#{documentJson} as jsonb), #{revision}, #{updatedAt})
-            """)
-    int insert(ProjectWorkspaceEntity workspace);
+    @Select("select revision from studio_project_workspace where project_id = #{projectId}")
+    Long findRevision(@Param("projectId") String projectId);
 
     @Update("""
             update studio_project_workspace
             set document_json = cast(#{documentJson} as jsonb),
                 revision = revision + 1,
-                updated_at = #{updatedAt}
+                last_applied_seq = #{lastAppliedSeq},
+                updated_at = #{updatedAt},
+                updated_by = #{updatedBy}
+            where project_id = #{projectId}
+            """)
+    int flushDocument(@Param("projectId") String projectId,
+                      @Param("documentJson") String documentJson,
+                      @Param("lastAppliedSeq") long lastAppliedSeq,
+                      @Param("updatedAt") Instant updatedAt,
+                      @Param("updatedBy") String updatedBy);
+
+    @Select("""
+            select revision, last_applied_seq as lastAppliedSeq, document_json::text as documentJson
+            from studio_project_workspace
+            where project_id = #{projectId}
+            """)
+    io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository.WorkspaceSnapshot findSnapshot(@Param("projectId") String projectId);
+
+    @Insert("""
+            insert into studio_project_workspace (project_id, document_json, revision, updated_at, updated_by)
+            values (#{projectId}, cast(#{documentJson} as jsonb), #{revision}, #{updatedAt}, #{updatedBy})
+            """)
+    int insert(ProjectWorkspaceEntity workspace);
+
+    @Select("""
+            select w.revision, w.updated_by as updatedBy, u.display_name as updatedByName
+            from studio_project_workspace w
+            left join identity_user u on u.id = w.updated_by
+            where w.project_id = #{projectId}
+            """)
+    io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository.LastEditor findLastEditor(@Param("projectId") String projectId);
+
+    @Update("""
+            update studio_project_workspace
+            set document_json = cast(#{documentJson} as jsonb),
+                revision = revision + 1,
+                updated_at = #{updatedAt},
+                updated_by = #{updatedBy}
             where project_id = #{projectId}
               and revision = #{expectedRevision}
             """)
@@ -38,6 +72,7 @@ public interface IProjectWorkspaceDao {
             @Param("projectId") String projectId,
             @Param("expectedRevision") long expectedRevision,
             @Param("documentJson") String documentJson,
-            @Param("updatedAt") Instant updatedAt
+            @Param("updatedAt") Instant updatedAt,
+            @Param("updatedBy") String updatedBy
     );
 }

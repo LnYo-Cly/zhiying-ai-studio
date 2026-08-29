@@ -1,9 +1,12 @@
 package io.github.lnyocly.zhiying.cases.generation;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity;
+import io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.VideoGenerationAdapter;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationCandidate;
@@ -29,10 +32,10 @@ public class GenerationTaskPoller {
     private static final Logger log = LoggerFactory.getLogger(GenerationTaskPoller.class);
 
     @Value("${zhiying.generation.poll.batch-size:10}")
-    private int batchSize;
+    private int batchSize = 10;
 
     @Value("${zhiying.generation.poll.max-age-minutes:30}")
-    private int maxAgeMinutes;
+    private int maxAgeMinutes = 30;
 
     private final GenerationTaskRepository repository;
     private final VideoGenerationAdapter adapter;
@@ -40,6 +43,8 @@ public class GenerationTaskPoller {
     private final CreditCaseImpl creditService;
     private final CreditLedgerRepository creditLedger;
     private final StorageService storageService;
+    private final ComposerSubmissionFinalizerPort composerFinalizer;
+    private final ObjectMapper objectMapper;
 
     public GenerationTaskPoller(
             GenerationTaskRepository repository,
@@ -47,7 +52,9 @@ public class GenerationTaskPoller {
             FeatureFlagCaseImpl featureFlags,
             CreditCaseImpl creditService,
             CreditLedgerRepository creditLedger,
-            StorageService storageService
+            StorageService storageService,
+            ComposerSubmissionFinalizerPort composerFinalizer,
+            ObjectMapper objectMapper
     ) {
         this.repository = repository;
         this.adapter = adapter;
@@ -55,6 +62,8 @@ public class GenerationTaskPoller {
         this.creditService = creditService;
         this.creditLedger = creditLedger;
         this.storageService = storageService;
+        this.composerFinalizer = composerFinalizer;
+        this.objectMapper = objectMapper;
     }
 
     @Scheduled(fixedDelayString = "${zhiying.generation.poll.interval-ms:5000}")
@@ -94,11 +103,13 @@ public class GenerationTaskPoller {
         VideoGenerationAdapter.ProviderTaskStatus response = adapter.poll(task);
         GenerationTaskStatus next = response.status();
         if (next == GenerationTaskStatus.SUCCEEDED) {
+            final StorageService.StoredFile[] composerVideo = new StorageService.StoredFile[1];
             List<GenerationCandidate> candidates = response.candidates().stream().map(candidate -> {
                 String videoUrl = candidate.videoUri();
                 try {
                     StorageService.StoredFile stored = storageService.storeFromUrl(task.projectId(), "video", videoUrl);
                     videoUrl = stored.storageUri();
+                    if (composerVideo[0] == null) composerVideo[0] = stored;
                 } catch (Exception exception) {
                     log.warn("video storage failed for {}: {}", task.taskId(), exception.toString());
                 }
@@ -113,6 +124,7 @@ public class GenerationTaskPoller {
             }
             save(task, next, task.providerTaskId(), candidates, null, Instant.now());
             settleCredits(task.taskId());
+            finalizeComposerSuccess(task, composerVideo[0]);
             return;
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
@@ -120,6 +132,7 @@ public class GenerationTaskPoller {
             save(task, next, task.providerTaskId(), task.candidates(),
                     new GenerationError("generation_provider_error", detail, false), Instant.now());
             refundCredits(task.taskId());
+            notifyComposerFailure(task, "generation_provider_error", detail);
             return;
         }
         if (next != task.status()) save(task, next, task.providerTaskId(), task.candidates(), null, null);
@@ -135,8 +148,46 @@ public class GenerationTaskPoller {
             save(task, GenerationTaskStatus.FAILED, task.providerTaskId(), task.candidates(),
                     new GenerationError(code, message, false), Instant.now());
             refundCredits(task.taskId());
+            notifyComposerFailure(task, code, message);
         } catch (Exception exception) {
             log.warn("generation poll: cannot persist failure for {}: {}", task.taskId(), exception.toString());
+        }
+    }
+
+    /** Composer 桥接任务成功：结果已转存则注册资产推 succeeded，否则按失败退款。 */
+    private void finalizeComposerSuccess(GenerationTask task, StorageService.StoredFile stored) {
+        String submissionId = composerSubmissionId(task);
+        if (submissionId == null) return;
+        try {
+            if (stored == null) {
+                composerFinalizer.onVideoTaskFailed(submissionId, "video_storage_failed",
+                        "生成视频转存失败，已退还积分。");
+            } else {
+                composerFinalizer.onVideoTaskSucceeded(submissionId, stored);
+            }
+        } catch (Exception exception) {
+            log.warn("generation poll: composer finalize failed for {}: {}", task.taskId(), exception.toString());
+        }
+    }
+
+    private void notifyComposerFailure(GenerationTask task, String code, String message) {
+        String submissionId = composerSubmissionId(task);
+        if (submissionId == null) return;
+        try {
+            composerFinalizer.onVideoTaskFailed(submissionId, code, message);
+        } catch (Exception exception) {
+            log.warn("generation poll: composer finalize failed for {}: {}", task.taskId(), exception.toString());
+        }
+    }
+
+    /** referencePackage.composerSubmissionId 存在即桥接任务；解析失败视为普通任务。 */
+    private String composerSubmissionId(GenerationTask task) {
+        try {
+            JsonNode node = objectMapper.readTree(task.requestPayloadJson())
+                    .path("referencePackage").path("composerSubmissionId");
+            return node.isTextual() && !node.asText().isBlank() ? node.asText() : null;
+        } catch (Exception exception) {
+            return null;
         }
     }
 

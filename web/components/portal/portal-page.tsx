@@ -159,7 +159,7 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
         <ShowcaseWorkFeed state={worksState} works={works} categories={summary?.categories ?? []} filter={filter} onSearch={(categoryId, query) => void refreshWorks(categoryId, query)} onLoadMore={() => void appendWorks()} onRetry={worksRetry} onProcess={handleProcess} />
         <WorkspaceProjectShelf authenticated={authenticated} state={summaryStateForUi} projects={summary?.recentProjects ?? []} onOpenProject={handleProject} onCreateCanvas={openCreate} />
       </div>
-      <footer id="footer" className="border-t border-line-soft px-5 py-8 text-xs text-ink-muted sm:px-8 lg:px-10"><div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3"><span>知影 · AI 影视创作工作台</span><nav className="flex gap-4" aria-label="页脚导航"><a href="#portal" className="hover:text-ink">回到顶部</a><a href="/legal/privacy" className="hover:text-ink">隐私政策</a><a href="/legal/terms" className="hover:text-ink">用户协议</a></nav></div></footer>
+      <footer id="footer" className="border-t border-line-soft px-5 py-8 text-xs text-ink-muted sm:px-8 lg:px-10"><div className="mx-auto flex max-w-[1480px] flex-wrap items-center justify-between gap-3"><span>知影 · AI 影视创作工作台</span><nav className="flex gap-4" aria-label="页脚导航"><a href="#portal" className="-my-2 inline-flex items-center py-2 hover:text-ink">回到顶部</a><a href="/legal/privacy" className="-my-2 inline-flex items-center py-2 hover:text-ink">隐私政策</a><a href="/legal/terms" className="-my-2 inline-flex items-center py-2 hover:text-ink">用户协议</a></nav></div></footer>
       </SidebarInset>
     </SidebarProvider>
     <PortalEntryCampaignModal campaign={summary?.entryCampaign} onAction={handleAction} />

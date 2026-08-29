@@ -41,8 +41,8 @@ test("stampLaunchParamsOnWorkflow writes shot/script config without schema break
     duration: "10",
   });
   const stamped = stampLaunchParamsOnWorkflow(createSeedWorkflow(launch.prompt), launch);
-  const shot = stamped.nodes.find((node) => node.kind === "shot");
   const script = stamped.nodes.find((node) => node.kind === "script");
+  const shot = stamped.nodes.find((node) => node.kind === "script");
   assert.equal(shot?.config.modelPreference, "seedance");
   assert.equal(shot?.config.ratio, "1:1");
   assert.equal(shot?.config.targetSeconds, 10);

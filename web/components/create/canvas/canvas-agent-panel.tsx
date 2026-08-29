@@ -37,6 +37,7 @@ type CanvasAgentPanelProps = {
   agentSessions: AgentSessionItem[];
   handleSelectSession: (sessionId: string) => void;
   handleArchiveSession?: (sessionId: string) => void;
+  handleRestoreSession?: (sessionId: string) => void;
   handleRenameSession?: (title: string) => void;
   modelCatalog: ModelCatalogItem[];
   currentModel: string;
@@ -47,7 +48,7 @@ export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview,
   setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
-  handleSelectSession, handleArchiveSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel,
+  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
   return (
     <div className="flex size-full min-h-0 flex-col">
@@ -59,7 +60,7 @@ export function CanvasAgentPanel({
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}
         onSelectSession={handleSelectSession}
-        onArchiveSession={handleArchiveSession}
+        onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}
         models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun}
       /></div>
     </div>

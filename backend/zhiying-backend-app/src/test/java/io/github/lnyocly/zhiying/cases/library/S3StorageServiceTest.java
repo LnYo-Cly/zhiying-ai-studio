@@ -32,7 +32,7 @@ class S3StorageServiceTest {
         });
         StorageProperties properties = new StorageProperties();
         properties.getS3().setBucket("zhiying-assets-dev");
-        S3StorageService storage = new S3StorageService(s3, properties);
+        S3StorageService storage = new S3StorageService(s3, null, properties);
 
         StorageService.StoredFile stored = storage.store(
                 "prj_1",

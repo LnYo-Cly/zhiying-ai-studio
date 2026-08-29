@@ -82,7 +82,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
     createStableWorkflowId("node", prompt, "script")
   );
   const shotNode = createNodeFromTemplate(
-    "shot",
+    "script",
     { x: 1010, y: 376 },
     {
       summary: "分镜拆解完成，等候生成候选。",

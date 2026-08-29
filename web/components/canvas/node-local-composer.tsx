@@ -10,19 +10,22 @@ import { ComposerBottomBar } from "./node-local-composer-bottom-bar";
 import { ComposerReferenceCards, type ComposerMark, type ComposerReferenceCard } from "./composer-reference-cards";
 import type { AssetPickItem } from "./composer-asset-picker";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
-import { ComposerTextInput } from "./composer-text-input";
+import { ComposerRichInput } from "./composer-rich-input";
 import { ComposerIconButton, ComposerSurface } from "./composer-shell";
 import { useComposerGeneration } from "./use-composer-generation";
 import { remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
-  DEFAULT_IMAGE_SETTINGS, DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
-  getComposerPrompt, type ImageSettings, type PromptTarget, type VideoSettings,
+  DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
+  getComposerPrompt, seedImageSettings, type ImageSettings, type PromptTarget, type VideoSettings,
   resolveEditSources,
 } from "./node-local-composer-types";
-import { CreativeCatalogModal } from "./creative-catalog-modal";
+import dynamic from "next/dynamic";
+// 特效/风格/运镜广场：低频大弹层 lazy（打开时才拉 chunk）。
+const CreativeCatalogModal = dynamic(() => import("./creative-catalog-modal").then((m) => m.CreativeCatalogModal), { ssr: false });
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
+import { ComposerPresetChips } from "./composer-preset-chips";
 import { ComposerExpandedOverlay, resizeDelta, type ExpandedResizeDraft } from "./composer-expanded-overlay";
 import { buildMentionOptions } from "./node-local-composer-types";
 
@@ -65,7 +68,7 @@ export function NodeLocalComposer({
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
   const [showModel, setShowModel] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
-  const [imageSettings, setImageSettings] = useState<ImageSettings>(DEFAULT_IMAGE_SETTINGS);
+  const [imageSettings, setImageSettings] = useState<ImageSettings>(() => seedImageSettings(node));
   const [videoSettings, setVideoSettings] = useState<VideoSettings>(DEFAULT_VIDEO_SETTINGS);
   const [genType, setGenType] = useState<VideoGenerationType>("text-to-video");
   const [showGenType, setShowGenType] = useState(false);
@@ -108,7 +111,7 @@ export function NodeLocalComposer({
       generationType: isVideo ? genType : undefined,
       image: isImage
         ? {
-            ...(modelIgnoresSize ? { count: imageSettings.count } : imageSettings),
+            ...(modelIgnoresSize ? { count: imageSettings.count, referenceStrength: imageSettings.referenceStrength } : imageSettings),
             // 图生图/编辑源图（edit 路径）：编辑意图优先，否则取引用图片资产
             sourceAssetIds: resolveEditSources(node, pickableNodes, composerReferences),
           }
@@ -220,11 +223,6 @@ export function NodeLocalComposer({
     setPrompt(next);
     onPromptCommit(next);
   };
-  const onAtKey = () => {
-    if (!referenceOn) return;
-    setAssetPickerOpen(true);
-    onReferencePickModeChange?.(true);
-  };
   const pickAsset = (item: AssetPickItem) => {
     if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
     else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
@@ -264,18 +262,20 @@ export function NodeLocalComposer({
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
+  // 真 A+B 输入（TipTap）：@token 内嵌 prompt + 上方 chip 管理，key=node.id 承接
+  // 「切节点重播种、同节点编辑不回灌」的既有语义（此前受控 textarea 靠 effect 重置）。
   const promptField = (
-    <ComposerTextInput
-      value={prompt}
+    <ComposerRichInput
+      key={node.id}
+      initialPrompt={prompt}
       placeholder={promptPlaceholder}
-      mentions={mentionOptions}
+      mentionItems={mentionOptions}
       expanded={expanded}
       autoFocus={expanded || isText}
       className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative min-h-20 flex-1 overflow-hidden"}
       ariaLabel={`${node.title} 提示词`}
-      onChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
+      onPromptChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}
-      onAtKey={onAtKey}
       onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as Parameters<NonNullable<typeof onAddReferenceFromNode>>[0]); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label }); }}
     />
   );
@@ -309,6 +309,7 @@ export function NodeLocalComposer({
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} />
       {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
       <div className="flex min-h-0 flex-1 flex-col p-2">
+        {isImage ? <ComposerPresetChips prompt={prompt} onPrefill={(text) => { setPrompt(text); onPromptCommit(text); }} /> : null}
         <div className="relative flex min-h-0 flex-1 gap-1">{promptField}</div>
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
         {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}

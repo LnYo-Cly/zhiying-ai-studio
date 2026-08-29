@@ -24,8 +24,8 @@ export function WorkflowNodeMenu({
   const nodeKinds = new Set<Exclude<WorkflowNodeKind, "start" | "end">>(["text", "image", "video", "audio", "director", "smart-clip", "frame-analysis", "script", "shot"]);
   const visibleTemplates = workflowNodeTemplates.filter((template) => nodeKinds.has(template.kind));
   const badges: Partial<Record<Exclude<WorkflowNodeKind, "start" | "end">, { text: string; className: string }>> = {
-    "smart-clip": { text: "Beta", className: "border-amber-400/40 bg-amber-400/10 text-amber-300" },
-    director: { text: "NEW", className: "border-sky-400/40 bg-sky-400/10 text-sky-300" },
+    "smart-clip": { text: "Beta", className: "border-amber-400/40 bg-accent-warning/10 text-accent-warning" },
+    director: { text: "NEW", className: "border-accent-info/40 bg-accent-info/10 text-accent-info" },
   };
   const menuStyle = position ? { left: position.x, top: position.y } : { left: 98, top: "30%" };
 
@@ -79,7 +79,7 @@ export function WorkflowNodeMenu({
           <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-surface-card" onClick={() => onPickResource("history")}>
             <span className="grid size-4 shrink-0 place-items-center rounded bg-surface-hover text-ink-floor"><History className="size-2.5" /></span>
             <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">从生成历史选择</span>
-            <span className="shrink-0 rounded border border-emerald-400/40 bg-emerald-400/10 px-1 text-[9px] font-bold leading-4 text-emerald-300">NEW</span>
+            <span className="shrink-0 rounded border border-emerald-400/40 bg-accent-success/10 px-1 text-[9px] font-bold leading-4 text-accent-success">NEW</span>
           </button>
         </div>
       </div>

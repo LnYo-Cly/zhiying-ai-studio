@@ -32,7 +32,7 @@ class ProjectServiceTest {
     @BeforeEach
     void setUp() {
         currentUser.userId = "usr_owner";
-        service = new ProjectCaseImpl(projects, currentUser);
+        service = new ProjectCaseImpl(projects, currentUser, new ProjectAccessGuard(projects, currentUser));
     }
 
     @Test
@@ -137,6 +137,9 @@ class ProjectServiceTest {
                 return null;
             }
             return project;
+        }
+        public String findRole(String projectId, String userId) {
+            return findOwned(projectId, userId) != null ? ROLE_OWNER : null;
         }
 
         @Override

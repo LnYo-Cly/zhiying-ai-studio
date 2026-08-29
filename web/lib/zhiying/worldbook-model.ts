@@ -1,6 +1,12 @@
 export const WORLD_BOOK_SCHEMA_VERSION = 1 as const;
 export const WORLD_BOOK_STORAGE_KEY = "zhiying:workspace:worldbook:v1";
 
+import { storageScope } from "./local-storage-scope";
+
+function worldbookStorageKey(projectId: string) {
+  return `${WORLD_BOOK_STORAGE_KEY}:${storageScope()}:${projectId}`;
+}
+
 export type WorldbookEntryKind = "character" | "scene" | "relationship" | "rule" | "timeline";
 
 export interface WorldbookEntry {
@@ -34,18 +40,21 @@ export const worldbookEntryKinds: ReadonlyArray<{ kind: WorldbookEntryKind; labe
 
 const initialUpdatedAt = "2026-07-13T00:00:00.000Z";
 
+/**
+ * W3 demo 止血：无启动提示的空白项目不再静默获得「林澈侦探」世界观——
+ * tone/style 置空（下游 node-detail-drawer 仅注入非空值），hardRules 只留通用一致性规则，
+ * demo 条目前缀「示例：」且不置 hard（hard 条目会经 collectHardConstraints 注入生成）。
+ */
 export function createDefaultWorldbook(projectId: string): WorldbookDocument {
   return {
     schemaVersion: WORLD_BOOK_SCHEMA_VERSION,
     projectId,
-    tone: "悬疑、克制，情绪通过动作和光线表达。",
-    style: "竖屏漫剧，冷色电影感，镜头运动克制。",
-    hardRules: ["保持人物脸型、发型和关键服饰稳定。", "雨夜天台的护栏在画面右侧，广告牌光源来自右上方。"],
+    tone: "",
+    style: "",
+    hardRules: ["保持人物脸型、发型和关键服饰稳定。"],
     entries: [
-      { id: "world_character_linch", kind: "character", title: "林澈", summary: "冷静的年轻调查员。", details: "黑色短发、偏瘦高、黑色短夹克；谨慎、观察力强。", tags: ["主角", "一致性"], hard: true, updatedAt: initialUpdatedAt },
-      { id: "world_scene_rooftop", kind: "scene", title: "雨夜天台", summary: "旧城区写字楼天台。", details: "蓝紫霓虹背光，地面积水反射，护栏在画面右侧。", tags: ["地点", "雨夜"], hard: false, updatedAt: initialUpdatedAt },
-      { id: "world_rule_visual", kind: "rule", title: "视觉基调", summary: "冷色高反差，保留轮廓光。", details: "人物脸部不能完全陷入黑影，雨丝和薄雾保持克制。", tags: ["生成约束"], hard: true, updatedAt: initialUpdatedAt },
-      { id: "world_timeline_rooftop", kind: "timeline", title: "天台追查", summary: "林澈在天台发现旧钥匙。", details: "先推门进入，再扶住护栏，最后发现发光旧钥匙。", tags: ["镜头顺序"], hard: false, updatedAt: initialUpdatedAt },
+      { id: "world_character_linch", kind: "character", title: "示例：林澈", summary: "冷静的年轻调查员。", details: "黑色短发、偏瘦高、黑色短夹克；谨慎、观察力强。", tags: ["主角", "一致性"], hard: false, updatedAt: initialUpdatedAt },
+      { id: "world_scene_rooftop", kind: "scene", title: "示例：雨夜天台", summary: "旧城区写字楼天台。", details: "蓝紫霓虹背光，地面积水反射，护栏在画面右侧。", tags: ["地点", "雨夜"], hard: false, updatedAt: initialUpdatedAt },
     ],
     updatedAt: initialUpdatedAt,
   };
@@ -53,7 +62,7 @@ export function createDefaultWorldbook(projectId: string): WorldbookDocument {
 
 export function loadWorldbook(storage: Pick<Storage, "getItem" | "setItem">, fallback: WorldbookDocument) {
   try {
-    const parsed = parseWorldbook(storage.getItem(`${WORLD_BOOK_STORAGE_KEY}:${fallback.projectId}`));
+    const parsed = parseWorldbook(storage.getItem(worldbookStorageKey(fallback.projectId)));
     return parsed?.projectId === fallback.projectId ? parsed : fallback;
   } catch {
     return fallback;
@@ -61,7 +70,7 @@ export function loadWorldbook(storage: Pick<Storage, "getItem" | "setItem">, fal
 }
 
 export function saveWorldbook(storage: Pick<Storage, "getItem" | "setItem">, document: WorldbookDocument) {
-  storage.setItem(`${WORLD_BOOK_STORAGE_KEY}:${document.projectId}`, serializeWorldbook({ ...document, updatedAt: new Date().toISOString() }));
+  storage.setItem(worldbookStorageKey(document.projectId), serializeWorldbook({ ...document, updatedAt: new Date().toISOString() }));
 }
 
 export function serializeWorldbook(document: WorldbookDocument) {
@@ -88,6 +97,16 @@ export function filterWorldbookEntries(document: WorldbookDocument, kind: Worldb
 
 export function worldbookReferenceToken(entry: WorldbookEntry) {
   return `@${entry.title}`;
+}
+
+/**
+ * W1 硬设定轻量接线：hardRules + hard=true 条目拼一句，供生成提示词注入。
+ * 集成注记：消费点在 components/canvas/node-detail-drawer.tsx 的 worldbookStyle 拼接处一行接入——
+ * `const worldbookStyle = [worldbook?.style, worldbook?.tone, worldbook ? collectHardConstraints(worldbook) : ""].filter(Boolean).join("；") || undefined;`
+ */
+export function collectHardConstraints(document: WorldbookDocument): string {
+  const hardEntries = document.entries.filter((entry) => entry.hard).map((entry) => `${entry.title}：${entry.details || entry.summary}`);
+  return [...document.hardRules, ...hardEntries].filter(Boolean).join("；");
 }
 
 export function buildWorldbookContext(document: WorldbookDocument, references: string[]) {

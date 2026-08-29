@@ -26,6 +26,35 @@
   --color-ink-soft: var(--ik-soft);
   --color-ink-muted: var(--ik-muted);
   --color-ink-floor: var(--ik-floor);
+
+  /* —— 语义色阶（LibTV 基准对齐：青主强调 / 橙活动 / 绿成功 / 玫红危险；暗房单色系的功能性补充）—— */
+  --color-accent-info: var(--ac-info);
+  --color-accent-info-tint: var(--ac-info-tint);
+  --color-accent-success: var(--ac-success);
+  --color-accent-success-tint: var(--ac-success-tint);
+  --color-accent-warning: var(--ac-warning);
+  --color-accent-warning-tint: var(--ac-warning-tint);
+  --color-accent-danger: var(--ac-danger);
+  --color-accent-danger-tint: var(--ac-danger-tint);
+  /* —— 认证页暖纸色阶（独立浅色世界：与 :root 冷灰浅色不同族，值原样收敛自 auth 三页 hex）—— */
+  --color-auth-paper: var(--auth-paper);
+  --color-auth-paper-soft: var(--auth-paper-soft);
+  --color-auth-paper-deep: var(--auth-paper-deep);
+  --color-auth-card: var(--auth-card);
+  --color-auth-card-warm: var(--auth-card-warm);
+  --color-auth-line: var(--auth-line);
+  --color-auth-line-soft: var(--auth-line-soft);
+  --color-auth-line-strong: var(--auth-line-strong);
+  --color-auth-ink: var(--auth-ink);
+  --color-auth-ink-strong: var(--auth-ink-strong);
+  --color-auth-ink-muted: var(--auth-ink-muted);
+  --color-auth-ink-soft: var(--auth-ink-soft);
+  --color-auth-ink-floor: var(--auth-ink-floor);
+  --color-auth-teal: var(--auth-teal);
+  --color-auth-teal-soft: var(--auth-teal-soft);
+  --color-auth-teal-tint: var(--auth-teal-tint);
+  --color-auth-error: var(--auth-error);
+  --color-auth-error-tint: var(--auth-error-tint);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-brand: var(--brand);
@@ -70,6 +99,25 @@
 }
 
 :root {
+  /* 暖纸色阶（认证页）：米纸底 + 暖灰线/字 + 青强调。独立于冷灰 :root 阶梯。 */
+  --auth-paper: #f3f0eb;
+  --auth-paper-soft: #f7f5f1;
+  --auth-paper-deep: #e9e6e0;
+  --auth-card: #fbfaf8;
+  --auth-card-warm: #f3f1ec;
+  --auth-line: #dcd9d3;
+  --auth-line-soft: #e6e2dc;
+  --auth-line-strong: #c9c6c0;
+  --auth-ink: #202328;
+  --auth-ink-strong: #1f2429;
+  --auth-ink-muted: #555a60;
+  --auth-ink-soft: #62666c;
+  --auth-ink-floor: #73777c;
+  --auth-teal: #0e8186;
+  --auth-teal-soft: #b7dfe0;
+  --auth-teal-tint: #dff5f2;
+  --auth-error: #b4493f;
+  --auth-error-tint: #fff0ed;
   /* 暗房阶梯 · 浅色：与深色一一对位（app 最外层最浅，node/toolbar 逐级抬高） */
   --sf-app: #f7f7f8;
   --sf-canvas: #f1f1f3;
@@ -89,6 +137,15 @@
   --ik-soft: #35373c;
   --ik-muted: #62666e;
   --ik-floor: #7c8189;
+  /* 语义色 · 浅色（文字色可读、tint 为同族 8-12% 底） */
+  --ac-info: #0784b8;
+  --ac-info-tint: oklch(0.72 0.11 220 / 0.12);
+  --ac-success: #0f8a4d;
+  --ac-success-tint: oklch(0.7 0.12 155 / 0.12);
+  --ac-warning: #b97414;
+  --ac-warning-tint: oklch(0.75 0.12 70 / 0.14);
+  --ac-danger: #cf3753;
+  --ac-danger-tint: oklch(0.62 0.19 15 / 0.12);
   /* 品牌：高级黑单色系，无饱和强调色。深色模式主按钮白底黑字；浅色模式主按钮黑底白字——
      primary 始终是与背景对比的极色，使 --ring(=--brand)/--primary 在浅色页（登录页）也可见。 */
   --brand: oklch(0.18 0 0);
@@ -152,6 +209,15 @@
   --ik-soft: #d2d4d8;
   --ik-muted: #9ca0a8;
   --ik-floor: #8f95a0;
+  /* 语义色 · 深色（暗房上的亮文字 + 深微光底；青对齐 LibTV #04CAF6） */
+  --ac-info: #35c3ec;
+  --ac-info-tint: oklch(0.78 0.11 220 / 0.12);
+  --ac-success: #4ade80;
+  --ac-success-tint: oklch(0.72 0.14 155 / 0.12);
+  --ac-warning: #f2a93a;
+  --ac-warning-tint: oklch(0.78 0.13 70 / 0.14);
+  --ac-danger: #fb7185;
+  --ac-danger-tint: oklch(0.68 0.19 15 / 0.12);
   color-scheme: dark;
   /* 知影高级黑：深邃黑底 / 字 #F7F7F7 / 卡 #1c1c1c / 主按钮白底黑字（单色系） */
   --brand: oklch(1 0 0);
@@ -189,6 +255,25 @@
 @keyframes shimmer {
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
+}
+
+/* 节点生成中整卡扫光（LibTV §五.18）：光带从卡外左侧扫到卡外右侧，
+   比骨架 shimmer 更慢更宽，覆盖整个媒体节点体。 */
+@keyframes shimmer-sweep {
+  from { transform: translateX(-140%); }
+  to { transform: translateX(340%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .node-generating-sweep { animation: none !important; }
+  /* 全局兜底（保留状态变化，只去动效）：覆盖 animate-spin/transition 等未逐个
+     标注 motion-reduce 的存量动画。 */
+  *, ::before, ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* 首页长列表性能：屏外分区跳过渲染/布局/绘制，滚动到近处再补。 */

@@ -1,5 +1,6 @@
 "use client";
 
+import { MENTION_KIND_COLORS } from "./composer-mention-extension";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { X } from "lucide-react";
 
@@ -26,15 +27,14 @@ export interface MentionInputProps {
   className?: string;
 }
 
+// 调色板与 Composer chip 同源（composer-mention-extension），补 panels 用到的
+// scene/script 两类；避免两份近似色值各自漂移。
 const KIND_COLORS: Record<string, string> = {
-  character: "bg-[#15383d] text-[#8debf2] border-[#215d66]",
-  scene: "bg-[#17362d] text-[#93e9bf] border-[#245b48]",
-  image: "bg-[#3b2b12] text-[#f7d995] border-[#6d5224]",
-  video: "bg-[#34224d] text-[#d6b8ff] border-[#5b3d86]",
-  script: "bg-[#292c31] text-[#d1d4da] border-[#444951]",
-  text: "bg-[#1e3a4a] text-[#bae6fd] border-[#3a5a73]",
-  audio: "bg-[#3d2235] text-[#fbbacf] border-[#6d3a58]",
+  ...MENTION_KIND_COLORS,
+  scene: "border-teal-400/30 bg-teal-400/10 text-teal-300",
+  script: "border-line bg-surface-card text-ink-muted",
 };
+const FALLBACK_COLOR = "border-line-soft bg-surface-card text-ink-muted";
 
 export function MentionInput({ value, onChange, items, refs, placeholder, rows = 3, className = "" }: MentionInputProps) {
   const [showDropdown, setShowDropdown] = useState(false);
@@ -96,7 +96,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
           {refs.map((ref) => (
             <span
               key={ref.nodeId}
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${KIND_COLORS[ref.kind] ?? "border-line-soft bg-surface-card text-ink-muted"}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${KIND_COLORS[ref.kind] ?? FALLBACK_COLOR}`}
             >
               {ref.label}
               <button
@@ -138,7 +138,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
               {item.thumbnail ? (
                 <img src={item.thumbnail} alt="" className="size-7 shrink-0 rounded object-cover" />
               ) : (
-                <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${KIND_COLORS[item.kind] ?? "bg-surface-card text-ink-muted"}`}>
+                <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${KIND_COLORS[item.kind] ?? FALLBACK_COLOR}`}>
                   {item.kind.slice(0, 2)}
                 </span>
               )}

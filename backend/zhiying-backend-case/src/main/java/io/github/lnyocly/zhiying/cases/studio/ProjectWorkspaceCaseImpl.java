@@ -7,7 +7,6 @@ import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectWorkspaceResponseDTO;
 import io.github.lnyocly.zhiying.api.studio.dto.ProjectWorkspaceSaveRequestDTO;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectWorkspaceEntity;
-import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository;
 import org.springframework.dao.DuplicateKeyException;
@@ -24,24 +23,24 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
     private static final int MAX_DOCUMENT_BYTES = 2 * 1024 * 1024;
 
     private final ProjectWorkspaceRepository workspaces;
-    private final ProjectRepository projects;
-    private final CurrentUserPort currentUser;
+    private final ProjectAccessGuard accessGuard;
+    private final io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser;
     private final ObjectMapper objectMapper;
 
     public ProjectWorkspaceCaseImpl(
             ProjectWorkspaceRepository workspaces,
-            ProjectRepository projects,
-            CurrentUserPort currentUser,
+            ProjectAccessGuard accessGuard,
+            io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort currentUser,
             ObjectMapper objectMapper
     ) {
         this.workspaces = workspaces;
-        this.projects = projects;
+        this.accessGuard = accessGuard;
         this.currentUser = currentUser;
         this.objectMapper = objectMapper;
     }
 
     public ProjectWorkspaceResponseDTO get(String projectId) {
-        requireOwned(projectId);
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_VIEWER);
         ProjectWorkspaceEntity workspace = workspaces.find(projectId);
         if (workspace == null) {
             throw problem(HttpStatus.NOT_FOUND, "workspace_not_found", "项目尚未保存工作区", false);
@@ -49,9 +48,21 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
         return toResponse(workspace);
     }
 
+    @Override
+    public io.github.lnyocly.zhiying.api.studio.dto.WorkspaceRevisionResponseDTO revision(String projectId) {
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_VIEWER);
+        io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository.LastEditor editor =
+                workspaces.findLastEditor(projectId);
+        if (editor == null) {
+            return new io.github.lnyocly.zhiying.api.studio.dto.WorkspaceRevisionResponseDTO(projectId, 0L, null, null);
+        }
+        return new io.github.lnyocly.zhiying.api.studio.dto.WorkspaceRevisionResponseDTO(
+                projectId, editor.revision(), editor.updatedBy(), editor.updatedByName());
+    }
+
     @Transactional
     public ProjectWorkspaceResponseDTO save(String projectId, ProjectWorkspaceSaveRequestDTO request) {
-        requireOwned(projectId);
+        accessGuard.requireAccess(projectId, ProjectRepository.ROLE_EDITOR);
         ObjectNode document = validatedDocument(projectId, request);
         String documentJson = writeDocument(document);
         Instant now = Instant.now();
@@ -62,7 +73,9 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
                 throw conflict();
             }
             try {
-                workspaces.insert(new ProjectWorkspaceEntity(projectId, documentJson, 1, now));
+                ProjectWorkspaceEntity created = new ProjectWorkspaceEntity(projectId, documentJson, 1, now);
+                created.setUpdatedBy(currentUser.userId());
+                workspaces.insert(created);
             } catch (DuplicateKeyException exception) {
                 throw conflict();
             }
@@ -77,7 +90,7 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
         }
 
         if (existing.getRevision() != request.expectedRevision()
-                || workspaces.updateIfRevision(projectId, request.expectedRevision(), documentJson, now) != 1) {
+                || workspaces.updateIfRevision(projectId, request.expectedRevision(), documentJson, now, currentUser.userId()) != 1) {
             throw conflict();
         }
         return new ProjectWorkspaceResponseDTO(
@@ -88,12 +101,6 @@ public class ProjectWorkspaceCaseImpl implements IProjectWorkspaceCase {
                 request.worldbook(),
                 now
         );
-    }
-
-    private void requireOwned(String projectId) {
-        if (projects.findOwned(projectId, currentUser.userId()) == null) {
-            throw problem(HttpStatus.NOT_FOUND, "project_not_found", "项目不存在或无权访问", false);
-        }
     }
 
     private ObjectNode validatedDocument(String projectId, ProjectWorkspaceSaveRequestDTO request) {

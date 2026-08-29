@@ -18,6 +18,8 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [resizeDraft, setResizeDraft] = useState<ResizeDraft | null>(null);
   const [panDraft, setPanDraft] = useState<PanDraft | null>(null);
   const [banner, setBanner] = useState(initialBanner);
+  /** #14：banner 附带动作（undo 后提示可重做）。 */
+  const [bannerAction, setBannerAction] = useState<null | { kind: "redo"; label: string }>(null);
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
   // SSR/CSR 同构默认值；localStorage 只在 mount 后恢复，避免水合不匹配。
@@ -34,7 +36,7 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [hideEdges, setHideEdges] = useState(false);
   const [gridSnap, setGridSnap] = useState(false);
   const [uiPrefsReady, setUiPrefsReady] = useState(false);
-  const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(false);
+  const [canvasMiniMapOpen, setCanvasMiniMapOpen] = useState(true); // P-ux：默认开（Figma/可灵基线）
   const [zoomMenuOpen, setZoomMenuOpen] = useState(false);
   const [canvasPanel, setCanvasPanel] = useState<null | "shortcuts" | "history" | "characters">(null);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
@@ -69,14 +71,14 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   // 操作反馈类 banner 定时消退（连接中提示由 connectionDraft 持续覆盖，不受影响）。
   useEffect(() => {
     if (!banner || banner === initialBanner) return;
-    const timer = window.setTimeout(() => setBanner(""), 6000);
+    const timer = window.setTimeout(() => { setBanner(""); setBannerAction(null); }, 6000);
     return () => window.clearTimeout(timer);
   }, [banner]);
 
   return {
     workflow, setWorkflow, selectedNodeId, setSelectedNodeId, selectedEdgeId, setSelectedEdgeId,
     menuOpen, setMenuOpen, menuAnchorNodeId, setMenuAnchorNodeId, menuPosition, setMenuPosition,
-    dragDraft, setDragDraft, multiDragDraft, setMultiDragDraft, marqueeDraft, setMarqueeDraft, selectedNodeIds, setSelectedNodeIds, resizeDraft, setResizeDraft, panDraft, setPanDraft, banner, setBanner,
+    dragDraft, setDragDraft, multiDragDraft, setMultiDragDraft, marqueeDraft, setMarqueeDraft, selectedNodeIds, setSelectedNodeIds, resizeDraft, setResizeDraft, panDraft, setPanDraft, banner, setBanner, bannerAction, setBannerAction,
     directorDesk, setDirectorDesk, workspaceView, setWorkspaceView, leftOpen, setLeftOpen,
     agentOpen, setAgentOpen, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen,
     worldbook, setWorldbook, worldbookSelectedId, setWorldbookSelectedId, worldbookQuery, setWorldbookQuery,

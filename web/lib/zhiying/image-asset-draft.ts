@@ -9,6 +9,13 @@
  * - 「网格图」（三视图/表情包/服装）是 n=1 的单张排版图，提示词里声明网格布局；
  *   表情用 3×2，标准九宫格是 3×3。
  * - 「宫格切分」（把一张网格图裁回 N 张小图）是纯 canvas 算法，非 AI，后置实现。
+ *
+ * 官方 demo 五链路覆盖：
+ * - 文生图：设定文本 → 三视图/表情/服装（纯提示词）；
+ * - 图生图：三视图 → 主视觉的参考边（resolveEditSources 取源图资产）；
+ * - 图片编辑：生成后节点工具条 高清/变体（config.sourceAssetIds 走 edit）；
+ * - 多图：主视觉 count=4（config.imageCount 预填 Composer）；
+ * - 打组运行：框选全部 → 多选栏「运行」一键提交（run-selection-generation）。
  */
 
 import {
@@ -88,11 +95,13 @@ export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: st
     `${preset.prompt}，服装设定图，单个画面内三套全身像并排：日常便装、正式礼服、行动装束，统一光源，干净的浅灰背景`,
   );
 
+  // 多图链路（§四.10）：count=4 一次出四方案，节点折叠主图 +「4张」徽章展开挑选。
   const heroShot = imageNode(
     seed, "hero-shot",
     { x: 1120, y: 470 },
-    "主视觉定稿",
+    "主视觉定稿（多方案 4 张）",
     `${preset.prompt}，单人主视觉海报，电影感构图，浅景深，柔和的伦勃朗光，半身像，画面质感细腻`,
+    { imageCount: 4 },
   );
 
   const nodes: WorkflowNode[] = [startNode, settingsTextNode, threeView, expressions, costume, heroShot];
@@ -116,7 +125,7 @@ export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: st
   };
 }
 
-function imageNode(seed: string, key: string, position: { x: number; y: number }, title: string, prompt: string): WorkflowNode {
+function imageNode(seed: string, key: string, position: { x: number; y: number }, title: string, prompt: string, configExtra: Record<string, unknown> = {}): WorkflowNode {
   const node = createNodeFromTemplate(
     "image",
     position,
@@ -125,7 +134,7 @@ function imageNode(seed: string, key: string, position: { x: number; y: number }
       summary: "已带提示词，选中节点即可生成。",
       detail: prompt,
       tags: ["图片资产"],
-      config: { sourcePrompt: prompt, assetFlow: true },
+      config: { sourcePrompt: prompt, assetFlow: true, ...configExtra },
     },
     createStableWorkflowId("node", seed, key),
   );

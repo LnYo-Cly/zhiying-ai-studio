@@ -30,6 +30,12 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     }
 
     @Override
+    public Optional<ComposerSubmission> findByIdForWorker(String submissionId) {
+        return Optional.ofNullable(dao.findByIdForWorker(submissionId))
+                .map(ComposerSubmissionRepositoryAdapter::toDomain);
+    }
+
+    @Override
     public boolean insertIfAbsent(ComposerSubmission submission) {
         return dao.insertIfAbsent(toPo(submission)) == 1;
     }
@@ -76,6 +82,17 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     @Override
     public int requeue(String submissionId, Instant nextAttemptAt, Instant now) {
         return dao.requeue(submissionId, nextAttemptAt, now);
+    }
+
+    @Override
+    public Optional<ComposerSubmission> findActiveByShot(String projectId, String nodeId) {
+        return Optional.ofNullable(dao.findActiveByShot(projectId, nodeId))
+                .map(ComposerSubmissionRepositoryAdapter::toDomain);
+    }
+
+    @Override
+    public int countActiveByProject(String projectId) {
+        return dao.countActiveByProject(projectId);
     }
 
     private static ComposerSubmission toDomain(ComposerSubmissionPO po) {

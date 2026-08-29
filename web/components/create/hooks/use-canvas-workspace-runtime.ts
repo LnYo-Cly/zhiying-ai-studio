@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
+import { attachAgentToScriptListener } from "./canvas-agent-to-script";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
@@ -7,6 +8,7 @@ import type { DirectorDeskExportReceipt } from "../canvas/canvas-types";
 import { buildDirectorDeskContext } from "../canvas/director-desk-utils";
 import { useCanvasGestures } from "./use-canvas-gestures";
 import { useCanvasNodeActions } from "./use-canvas-node-actions";
+import { useShotQueue } from "./use-shot-queue";
 import { useDirectorDesk } from "./use-director-desk";
 import { useWorkspacePersistence } from "./use-workspace-persistence";
 import { useWorkspaceGenerationPoller } from "./use-workspace-generation-poller";
@@ -17,7 +19,7 @@ type LocalWorkspaceLoadedHandler = (workflow: CanvasWorkspaceSetup["workflow"], 
 
 export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { setup: CanvasWorkspaceSetup; onLocalWorkspaceLoaded: LocalWorkspaceLoadedHandler }) {
   const { workflow, worldbook, seedWorkflow, seedWorldbook, launch, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, setCanvasPanPosition, cancelCanvasAnimation, fitCanvas, setCanvasZoom } = setup;
-  const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation });
+  const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation, collabActive: setup.collabActive });
   const projectId = workflow.projectId;
   const [assetLibrary, setAssetLibrary] = useState<AssetLibrary>(() => emptyAssetLibrary(projectId));
   useEffect(() => {
@@ -29,12 +31,17 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     return () => { cancelled = true; };
   }, [projectId]);
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
-  const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
-  const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
+  const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
+  const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, dispatchCollabOp: setup.dispatch, setWorkflowSynced: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
+  // Agent「创建分镜脚本」落画布（zhiying:agent-to-script）：建 script 节点预填剧本 + 打开详情抽屉。
+  useEffect(() => attachAgentToScriptListener({ workflow, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setDetailNodeId: setup.setDetailNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setup.setDetailNodeId, setBanner]);
+  // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。worldbook 供队列风格注入与 panel 同源。
+  const shotQueue = useShotQueue({ workflow, worldbook, setBanner });
   useWorkspaceGenerationPoller({
     workflow,
     setBanner,
     setComposerNodeId,
+    setSelectedNodeId,
     applyComposerSubmission: nodeActions.applyComposerSubmission,
   });
 
@@ -46,9 +53,9 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     const c = node.content;
     if (!c) return `${node.id}:empty`;
     if (c.kind === "image") return `${node.id}:${c.url || ""}:${c.urls?.join(",") || ""}:${c.ratio || ""}`;
-    if (c.kind === "video") return `${node.id}:${c.videoUrl || ""}:${c.settings?.ratio || ""}`;
-    if (c.kind === "audio") return `${node.id}:${c.audioUrl || ""}`;
-    return node.id;
+    if (c.kind === "video") return `${node.id}:${c.videoUrl || ""}:${c.settings?.ratio || ""}:${node.status}`;
+    if (c.kind === "audio") return `${node.id}:${c.audioUrl || ""}:${node.status}`;
+    return `${node.id}:${node.status}`;
   }).join("|")]);
 
   const onMarqueeHit = useCallback((hit: string[], additive: boolean, base: string[]): void => {
@@ -56,7 +63,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     setup.setSelectedNodeIds(new Set(ids as Parameters<typeof setup.setSelectedNodeIds>[0] extends Set<infer T> ? T[] : never));
     setup.setSelectedNodeId((ids.length ? ids[ids.length - 1] : null) as Parameters<typeof setup.setSelectedNodeId>[0]);
   }, [setup.setSelectedNodeIds, setup.setSelectedNodeId]);
-  useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame: setup.panFrame, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
+  useCanvasGestures({ workflow, setWorkflow: setup.setWorkflowSynced, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame: setup.panFrame, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
 
   useEffect(() => {
     const initialZoom = window.matchMedia("(max-width: 767px)").matches ? 1 : CANVAS_DESKTOP_FIT_ZOOM;
@@ -67,7 +74,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     return () => window.cancelAnimationFrame(frame);
   }, [seedWorkflow]);
 
-  return { persistenceState: persistence.persistenceState, resolveWorkspaceConflict: persistence.resolveWorkspaceConflict, assetLibrary, ...directorActions, ...nodeActions };
+  return { persistenceState: persistence.persistenceState, resolveWorkspaceConflict: persistence.resolveWorkspaceConflict, assetLibrary, shotQueue, ...directorActions, ...nodeActions };
 }
 
 export type CanvasWorkspaceRuntime = ReturnType<typeof useCanvasWorkspaceRuntime>;

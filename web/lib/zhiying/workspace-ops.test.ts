@@ -26,7 +26,7 @@ test("add-node / delete-node / update-node mutate workflow only", () => {
   const withNode = applyWorkspaceOps(snap, [
     {
       kind: "add-node",
-      nodeKind: "shot",
+      nodeKind: "script",
       position: { x: 100, y: 100 },
       connectFromNodeId: character.id,
       status: "default",
@@ -37,7 +37,7 @@ test("add-node / delete-node / update-node mutate workflow only", () => {
 
   const added = withNode.workflow.nodes.at(-1);
   assert.ok(added);
-  assert.equal(added.kind, "shot");
+  assert.equal(added.kind, "script");
   assert.ok(withNode.workflow.edges.some((edge) => edge.source.nodeId === character.id && edge.target.nodeId === added.id));
 
   const updated = applyWorkspaceOps(withNode, [

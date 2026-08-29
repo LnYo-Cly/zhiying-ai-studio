@@ -3,6 +3,7 @@ import { getTextNodeHighWaterMark } from "./workflow-graph";
 import { migrateWorkflowCanvasLayout } from "./workflow-layout";
 import { isRecord, isWorkflowEdge, isWorkflowNode, normalizeDirectorRoute } from "./workflow-director";
 import { sanitizeWorkflowMediaForPersist } from "./canvas-media-persist";
+import { storageScope } from "./local-storage-scope";
 
 export function serializeWorkflow(workflow: WorkflowDocument) {
   return JSON.stringify(sanitizeWorkflowMediaForPersist(workflow), (key, value) => key === "availableInSession" ? false : value, 2);
@@ -11,7 +12,7 @@ export function serializeWorkflow(workflow: WorkflowDocument) {
 export type WorkflowStorage = Pick<Storage, "getItem" | "setItem">;
 
 function getWorkflowStorageKey(projectId: string) {
-  return `${WORKFLOW_STORAGE_KEY}:${projectId}`;
+  return `${WORKFLOW_STORAGE_KEY}:${storageScope()}:${projectId}`;
 }
 
 export function parseWorkflow(rawValue: string | null): WorkflowDocument | null {
@@ -44,6 +45,8 @@ export function loadWorkflow(storage: WorkflowStorage, projectId: string) {
   const workflow = parseWorkflow(storage.getItem(getWorkflowStorageKey(projectId)));
   if (workflow?.projectId === projectId) return migrateWorkflowCanvasLayout(workflow);
 
+  // 裸 legacy key 是账号隔离之前的旧数据：仅匿名作用域回读，避免读到他人的画布副本。
+  if (storageScope() !== "u:anon") return null;
   const legacyWorkflow = parseWorkflow(storage.getItem(WORKFLOW_STORAGE_KEY));
   return legacyWorkflow?.projectId === projectId ? migrateWorkflowCanvasLayout(legacyWorkflow) : null;
 }

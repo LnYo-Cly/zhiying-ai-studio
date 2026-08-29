@@ -157,21 +157,45 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     @Override
-    public StorageService.StoredFile edit(String projectId, String model, String prompt, String sourceImage, String size)
+    public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+                                                List<String> sourceImages, String maskImage, String size, int n,
+                                                Double strength)
             throws Exception {
         return withFailover(model, "generate", credentials -> {
-            ImageGeneration request = ImageGeneration.builder()
+            int count = Math.max(1, Math.min(10, n));
+            boolean gptImageFamily = model != null && model.startsWith("gpt-image");
+            // gpt-image 系走标准 /v1/images/edits：image=URL/base64 数组（多参考图）+
+            // 可选 mask（局部重绘），n 1~10 单次；旧 generations+image 形态会被忽略 n。
+            // 其余渠道（happyapi grok）保留 generations + extraBody("image") 单源私有约定
+            // （不支持 mask 与多源）。
+            var builder = ImageGeneration.builder()
                     .model(model)
                     .prompt(prompt)
-                    .n(1)
+                    .n(count)
                     .size(blankToNull(size))
-                    .responseFormat("url")
-                    .extraBody("image", sourceImage)
-                    .build();
-            ImageGenerationResponse response =
-                    imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
-            List<String> urls = extractImageUrls(response, credentials.baseUrl());
-            return persistImage(projectId, urls.get(0));
+                    .responseFormat("url");
+            ImageGenerationResponse response;
+            if (gptImageFamily) {
+                builder.extraBody("image", sourceImages);
+                if (maskImage != null && !maskImage.isBlank()) {
+                    builder.extraBody("mask", maskImage);
+                }
+                // 参考图遵循度（图生图）：strength 0.0~1.0，网关忽略该参数则无害。
+                // ai4j 无一等字段，走 extraBody 顶层透传（@JsonAnyGetter）。
+                if (strength != null) {
+                    builder.extraBody("strength", strength);
+                }
+                response = imageService.edit(credentials.baseUrl(), credentials.apiKey(), builder.build());
+            } else {
+                String single = sourceImages.isEmpty() ? null : sourceImages.get(0);
+                response = imageService.generate(credentials.baseUrl(), credentials.apiKey(),
+                        builder.extraBody("image", single).build());
+            }
+            List<StorageService.StoredFile> results = new ArrayList<>();
+            for (String url : extractImageUrls(response, credentials.baseUrl())) {
+                results.add(persistImage(projectId, url));
+            }
+            return results;
         });
     }
 
