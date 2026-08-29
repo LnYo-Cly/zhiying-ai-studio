@@ -24,6 +24,12 @@ type Args = {
   redoCanvasOp: () => void;
   organizeCanvas: () => void;
   resetCanvasZoom: () => void;
+  fitCanvas: () => void;
+  selectAll: () => void;
+  nudge: (dx: number, dy: number) => void;
+  copySelection: () => void;
+  pasteClipboard: () => void;
+  duplicateSelection: () => void;
   setMoveToolActive: (value: boolean) => void;
   followNodeId: WorkflowNodeId | null;
   setFollowNodeId: (value: null) => void;
@@ -35,7 +41,8 @@ export function useCanvasKeyboard({
   setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition,
   setZoomMenuOpen, setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit,
   clearWorkspaceSelection, deleteSelection, undoCanvasOp, redoCanvasOp, organizeCanvas,
-  resetCanvasZoom, setMoveToolActive, followNodeId, setFollowNodeId, spacePressedRef,
+  resetCanvasZoom, fitCanvas, selectAll, nudge, copySelection, pasteClipboard, duplicateSelection,
+  setMoveToolActive, followNodeId, setFollowNodeId, spacePressedRef,
 }: Args) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -55,9 +62,23 @@ export function useCanvasKeyboard({
         return;
       }
       if ((event.key === "Delete" || event.key === "Backspace") && deleteSelection()) { event.preventDefault(); return; }
-      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); undoCanvasOp(); return; }
+      const mod = event.ctrlKey || event.metaKey;
+      if (mod && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); undoCanvasOp(); return; }
+      if (mod && event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); redoCanvasOp(); return; }
+      // 企业级编辑基线（ComfyUI/Figma 对齐）：全选/剪贴板/复制/微移
+      if (mod && event.key.toLowerCase() === "a") { event.preventDefault(); selectAll(); return; }
+      if (mod && event.key.toLowerCase() === "c") { copySelection(); return; }
+      if (mod && event.key.toLowerCase() === "v") { pasteClipboard(); return; }
+      if (mod && event.key.toLowerCase() === "d") { event.preventDefault(); duplicateSelection(); return; }
+      if (event.key.startsWith("Arrow")) {
+        const step = event.shiftKey ? 10 : 1;
+        const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;
+        const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
+        if (dx || dy) { event.preventDefault(); nudge(dx, dy); return; }
+      }
       if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); redoCanvasOp(); return; }
       if (event.altKey && event.shiftKey && event.key.toLowerCase() === "f" || event.key === "0") { event.preventDefault(); organizeCanvas(); return; }
+      if (event.key === "1" && event.shiftKey) { event.preventDefault(); fitCanvas(); return; }
       if (event.key === "1") { event.preventDefault(); resetCanvasZoom(); setBanner("已恢复 100% 缩放。"); return; }
       const toolKey = event.key.toLowerCase();
       if (toolKey === "v") { setMoveToolActive(false); return; }

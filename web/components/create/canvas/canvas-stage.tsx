@@ -167,7 +167,7 @@ function CanvasStageImpl({
   marqueeRect?: { left: number; top: number; width: number; height: number } | null;
   onDrop: React.DragEventHandler<HTMLDivElement>;
   onSelectEdge: (edgeId: WorkflowEdgeId) => void;
-  onSelectNode: (nodeId: WorkflowNodeId) => void;
+  onSelectNode: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   /** 预留：节点卡已不再使用 onOpenAdd 入口（菜单走画布右键/工具栏）。 */
   _onOpenMenu?: (nodeId: WorkflowNodeId) => void;
@@ -241,12 +241,12 @@ function CanvasStageImpl({
   }, [visibleNodes, isLegalConnectionTarget]);
 
   // 节点卡稳定回调（首参 nodeId）：WorkflowNodeCard 的 memo 边界依赖这些引用稳定。
-  const handleCardSelect = useCallback((nodeId: WorkflowNodeId) => {
+  const handleCardSelect = useCallback((nodeId: WorkflowNodeId, additive?: boolean) => {
     if (referencePickActive && composerTargetId && nodeId !== composerTargetId) {
       onAddComposerReference?.(nodeId, composerTargetId);
       return;
     }
-    onSelectNode(nodeId);
+    onSelectNode(nodeId, additive);
   }, [composerTargetId, onAddComposerReference, onSelectNode, referencePickActive]);
   const handleCardFocusAgent = useCallback((nodeId: WorkflowNodeId) => onFocusAgent(nodeId), [onFocusAgent]);
   const handleCardPortClick = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide) => onPortClick(nodeId, side), [onPortClick]);

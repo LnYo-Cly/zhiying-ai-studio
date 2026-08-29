@@ -60,7 +60,7 @@ function WorkflowNodeCardImpl({
   /** LibTV §11.9: when set, the text node renders the inline TipTap editor and
    * floating toolbar instead of its regular preview body. */
   editing?: boolean;
-  onSelect: (nodeId: WorkflowNodeId) => void;
+  onSelect: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   /** Kept for caller compatibility; the fixed + shortcut was removed. */
   onOpenAdd?: () => void;
@@ -126,7 +126,7 @@ function WorkflowNodeCardImpl({
       data-node-card
       data-node-id={node.id}
       onPointerDown={(event) => onDragStart(node.id, event)}
-      onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id); }}
+      onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >
       {/* ── External title (floats 24px above card) ──
           LibTV §11.9: the title chrome only carries a grey node-kind icon and

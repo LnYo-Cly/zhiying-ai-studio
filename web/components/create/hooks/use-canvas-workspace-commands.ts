@@ -8,6 +8,8 @@ import type { AgentWorkspace } from "./use-agent-workspace";
 import { useCanvasKeyboard } from "./use-canvas-keyboard";
 import { useCanvasNodeMutations } from "./use-canvas-node-mutations";
 import { useCanvasSelection } from "./use-canvas-selection";
+import { useCanvasEditOps } from "./use-canvas-edit-ops";
+import { moveWorkflowNode } from "../canvas/canvas-utils";
 import { useWorkspaceActions } from "./use-workspace-actions";
 import type { CanvasWorkspaceRuntime } from "./use-canvas-workspace-runtime";
 import type { CanvasWorkspaceSetup } from "./use-canvas-workspace-setup";
@@ -41,11 +43,36 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
 
   const workspaceActions = useWorkspaceActions({ workflow, visibleNodes, worldbook, assetLibrary: runtime.assetLibrary, setWorkflow: setup.setWorkflowSynced, setWorldbook: setup.setWorldbookSynced, dispatchCollabOp: setup.dispatch, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken: agent.setAgentFocusToken, setFollowNodeId: setup.setFollowNodeId, setAgentPresetMentionIds: setup.setAgentPresetMentionIds, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getCanvasCenterPoint: setup.getCanvasCenterPoint, toCanvasPoint: setup.toCanvasPoint, locateNode });
   const nodeMutations = useCanvasNodeMutations({ workflow, selectedNodeId, selectedNode, menuAnchorNodeId: setup.menuAnchorNodeId, menuPosition: setup.menuPosition, composerNodeId, detailNodeId, richTextNodeId, editingTextNodeId, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, findFallbackSelectedNodeId });
-  const { duplicateNode, deleteNodeById } = nodeMutations;
+  const { duplicateNode, duplicateNodes, deleteNodeById } = nodeMutations;
+  // 企业级编辑基线（P-ux）：全选/微移/剪贴板——moveSelection 用 moveWorkflowNode 批量
+  const selectedIdList = [...selectedNodeIds];
+  const editOps = useCanvasEditOps({
+    workflow, selectedNodeIds: selectedIdList,
+    setWorkflow: setup.setWorkflowSynced,
+    setSelectedNodeId, setSelectedNodeIds, setBanner,
+    moveSelection: (dx, dy) => {
+      let moved = 0;
+      setup.setWorkflowSynced((current) => {
+        let next = current;
+        for (const id of selectedIdList) {
+          const node = next.nodes.find((n) => n.id === id);
+          if (!node) continue;
+          next = moveWorkflowNode(next, id, { x: node.box.x + dx, y: node.box.y + dy });
+          moved += 1;
+        }
+        return moved ? { ...next, updatedAt: new Date().toISOString() } : current;
+      });
+      return moved;
+    },
+    duplicateSelection: () => {
+      duplicateNodes(selectedIdList as WorkflowNodeId[]);
+      return selectedIdList as WorkflowNodeId[];
+    },
+  });
   const selection = useCanvasSelection({ workflow, selectedNodeId, setSelectedNodeIds, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setConnectionPreview, setQuickConnect, setComposerNodeId, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, setContextMenu, getCanvasPoint: setup.toCanvasPoint, onClearCanvas: workspaceActions.clearCanvas, onDuplicateNode: duplicateNode, onDeleteNode: deleteNodeById, setWorkflowSynced: setup.setWorkflowSynced, onOrganize: setup.organizeCanvas, onUndo: setup.undoCanvasOp, onRedo: setup.redoCanvasOp, readOnly: setup.launch.readOnly });
   const { clearWorkspaceSelection, selectNode } = selection;
   const closeRichTextEdit = () => runtime.closeRichTextEdit(setup.richTextReturnMode);
-  useCanvasKeyboard({ richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, setMoveToolActive: setup.setMoveToolActive, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, spacePressedRef: setup.spacePressedRef });
+  useCanvasKeyboard({ richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, fitCanvas: setup.fitCanvas, selectAll: editOps.selectAll, nudge: editOps.nudge, copySelection: editOps.copy, pasteClipboard: editOps.paste, duplicateSelection: editOps.duplicate, setMoveToolActive: setup.setMoveToolActive, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, spacePressedRef: setup.spacePressedRef });
   // Agent 预置 mention：跟随态绑定跟随节点（跟踪单选），否则用「添加到Chat」注入的多选。
   const agentPresetMentions = useMemo(() => {
     const ids = setup.followNodeId ? [setup.followNodeId] : setup.agentPresetMentionIds;

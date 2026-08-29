@@ -137,12 +137,24 @@ export function useCanvasSelection({
     }
   }, [readOnly, workflow, selectedNodeId, canvasViewportRef, canvasZoomRef, canvasPanRef, setMenuAnchorNodeId, setMenuPosition, setMenuOpen, setSelectedNodeId, setSelectedEdgeId]);
 
-  const selectNode = useCallback((nodeId: WorkflowNodeId) => {
+  const selectNode = useCallback((nodeId: WorkflowNodeId, additive?: boolean) => {
     if (suppressNodeClickRef.current) {
       suppressNodeClickRef.current = false;
       return;
     }
     const node = workflow.nodes.find((item) => item.id === nodeId);
+    if (additive) {
+      // ComfyUI 基线：Shift/Ctrl+点击 加选/切选（toggle），不清已有选区
+      setSelectedNodeIds((current) => {
+        const next = new Set(current);
+        if (next.has(nodeId)) { next.delete(nodeId); } else { next.add(nodeId); }
+        return next;
+      });
+      setSelectedNodeId((current) => current === nodeId ? null : nodeId);
+      setSelectedEdgeId(null);
+      setMenuOpen(false);
+      return;
+    }
     setSelectedNodeId(nodeId);
     setSelectedNodeIds(new Set([nodeId]));
     // 跟随态下单选切换即换绑 mention（LibTV §11.22.4 live：mention 跟踪当前单选）。
