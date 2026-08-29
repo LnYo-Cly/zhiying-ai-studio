@@ -53,7 +53,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
-    handleContextAction, resolveWorkspaceConflict, directorDesk, buildDirectorDeskContext, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
+    handleContextAction, resolveWorkspaceConflict, deleteSelection, directorDesk, buildDirectorDeskContext, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
     receiveDirectorDeskReferenceVideo,
   } = props;
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
@@ -166,6 +166,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  onPointerDown={handleStagePointerDown}
                  onDrop={handleCanvasDrop}
                  onSelectEdge={selectEdge}
+                 onDeleteEdge={(edgeId) => { selectEdge(edgeId); deleteSelection(); }}
                  onSelectNode={selectNode}
                  onFocusAgent={handleStageFocusAgent}
                  onOpenDirector={openDirectorDesk}

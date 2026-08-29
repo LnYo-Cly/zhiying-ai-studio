@@ -171,7 +171,7 @@ test("L0：EdgeLayer memo——父级无关重渲不再触发边层渲染", () =
   const workflow = genThousandNodeWorkflow(20, 15);
   const nodes = workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
   const nodeMap = new Map(nodes.map((node) => [node.id, node] as const));
-  const layerProps = { edges: workflow.edges, nodesById: nodeMap, selectedEdgeId: null, selectedNodeId: null, onSelectEdge: noop };
+  const layerProps = { edges: workflow.edges, nodesById: nodeMap, selectedEdgeId: null, selectedNodeId: null, onSelectEdge: noop, onDeleteEdge: noop };
   const host = render(createElement(WorkflowEdgeLayer, layerProps));
   assert.ok(host.querySelectorAll("[data-workflow-edge-path]").length > 0);
   const mountCurveCalls = vi.mocked(buildCurve).mock.calls.length;

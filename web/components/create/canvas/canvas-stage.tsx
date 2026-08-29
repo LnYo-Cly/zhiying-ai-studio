@@ -79,7 +79,7 @@ function CanvasStageImpl({
   onPointerDown,
   marqueeRect,
   onDrop,
-  onSelectEdge,
+  onSelectEdge, onDeleteEdge,
   onSelectNode,
   onFocusAgent,
   _onOpenMenu,
@@ -169,7 +169,7 @@ function CanvasStageImpl({
   onPointerDown: React.PointerEventHandler<HTMLElement>;
   marqueeRect?: { left: number; top: number; width: number; height: number } | null;
   onDrop: React.DragEventHandler<HTMLDivElement>;
-  onSelectEdge: (edgeId: WorkflowEdgeId) => void;
+  onSelectEdge: (edgeId: WorkflowEdgeId) => void; onDeleteEdge: (edgeId: WorkflowEdgeId) => void;
   onSelectNode: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   /** 预留：节点卡已不再使用 onOpenAdd 入口（菜单走画布右键/工具栏）。 */
@@ -292,7 +292,7 @@ function CanvasStageImpl({
         ) : null}
       <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
             <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
-        <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
+        <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} /></svg>
         <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
         {stageNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} dragDraft={dragDraft} multiDragDraft={multiDragDraft} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={legalInputIds.has(node.id)} outputConnectable={legalOutputIds.has(node.id)} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={handleCardSelect} onFocusAgent={handleCardFocusAgent} onOpenDirector={onOpenDirector} onDownloadText={onDownloadText} onPortClick={handleCardPortClick} onPortPointerDown={handleCardPortPointerDown} onDragStart={handleCardDragStart} onResizeStart={handleCardResizeStart} onTryAction={handleCardTryAction} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={onOpenTextEditor} onInlineContentChange={handleCardInlineChange} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={onExpandInlineEdit} />)}

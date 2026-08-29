@@ -1,6 +1,6 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useState } from "react";
 
 import { edgeKindMeta } from "./canvas-types";
 import { buildCurve, getPortPoint } from "./canvas-utils";
@@ -12,13 +12,16 @@ function WorkflowEdgeLayerImpl({
   selectedEdgeId,
   selectedNodeId,
   onSelectEdge,
+  onDeleteEdge,
 }: {
   edges: WorkflowEdge[];
   nodesById: Map<WorkflowNodeId, WorkflowNode>;
   selectedEdgeId: WorkflowEdgeId | null;
   selectedNodeId: WorkflowNodeId | null;
   onSelectEdge: (edgeId: WorkflowEdgeId) => void;
+  onDeleteEdge: (edgeId: WorkflowEdgeId) => void;
 }) {
+  const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   return (
     <g>
       <style>{`@keyframes edge-flow { to { stroke-dashoffset: -10; } }`}</style>
@@ -45,6 +48,8 @@ function WorkflowEdgeLayerImpl({
               pointerEvents="stroke"
               data-workflow-edge={edge.id}
               data-workflow-edge-path={edge.id}
+              onMouseEnter={() => setHoveredEdge(edge.id)}
+              onMouseLeave={() => setHoveredEdge((current) => current === edge.id ? null : current)}
               onClick={(event) => {
                 event.stopPropagation();
                 onSelectEdge(edge.id);
@@ -55,13 +60,14 @@ function WorkflowEdgeLayerImpl({
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
               stroke={strokeColor}
-              strokeWidth={selected ? 2.2 : hasFlow ? 1.6 : 1.0}
+              strokeWidth={selected ? 2.4 : hoveredEdge === edge.id ? 2.0 : hasFlow ? 1.6 : 1.0}
               strokeLinecap="round"
               strokeDasharray={hasFlow ? "6 4" : selected ? "9 8" : "0"}
               opacity={selected ? 1 : hasFlow ? 0.85 : 0.82}
               data-workflow-edge-path={edge.id}
               style={hasFlow ? { animation: "edge-flow 1s linear infinite" } : undefined}
             />
+            {(hoveredEdge === edge.id || selected) ? <EdgeDeleteButton edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} /> : null}
             <ArrowMarker to={targetPoint} from={sourcePoint} color={strokeColor} />
             {hasFlow ? (<>
               <circle cx={sourcePoint.x} cy={sourcePoint.y} r={3.2} fill={theme.stroke} pointerEvents="none" />
@@ -87,4 +93,17 @@ function ArrowMarker({ to, from, color }: { to: { x: number; y: number }; from: 
   const normal = { x: Math.sin(angle) * 4, y: -Math.cos(angle) * 4 };
   const points = `${tip.x},${tip.y} ${base.x + normal.x},${base.y + normal.y} ${base.x - normal.x},${base.y - normal.y}`;
   return <polygon points={points} fill={color} opacity={0.9} pointerEvents="none" />;
+}
+
+/** 边中点删除钮（P-ux #4）：hover/选中边时在中点浮出 ×，点击删边。 */
+function EdgeDeleteButton({ edgeId, source, target, onDelete }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onDelete: (edgeId: WorkflowEdgeId) => void }) {
+  const cx = (source.x + target.x) / 2;
+  const cy = (source.y + target.y) / 2;
+  return (
+    <g transform={`translate(${cx} ${cy})`} style={{ cursor: "pointer" }} data-edge-delete={edgeId}
+       onClick={(event) => { event.stopPropagation(); onDelete(edgeId); }}>
+      <circle r={9} fill="#1b1d20" stroke="rgba(251,113,133,0.7)" strokeWidth={1.2} />
+      <path d="M-3.5 -3.5 L3.5 3.5 M3.5 -3.5 L-3.5 3.5" stroke="#fb7185" strokeWidth={1.6} strokeLinecap="round" />
+    </g>
+  );
 }
