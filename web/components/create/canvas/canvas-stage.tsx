@@ -50,6 +50,8 @@ function CanvasStageImpl({
   highlightedNodeIds,
   connectionDraft,
   connectionPreview,
+  dragDraft,
+  multiDragDraft,
   selectedNode,
   composerNodeId,
   editingTextNodeId,
@@ -137,6 +139,7 @@ function CanvasStageImpl({
   visibleNodes: WorkflowNode[];
   highlightedNodeIds: Set<WorkflowNodeId>;
   connectionDraft: ConnectionDraft | null;
+  dragDraft: { nodeId: string | null } | null; multiDragDraft: { ids?: string[] } | null;
   connectionPreview: ConnectionPreview | null;
   selectedNode?: WorkflowNode;
   composerNodeId: WorkflowNodeId | null;
@@ -292,7 +295,7 @@ function CanvasStageImpl({
         <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true"><WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} /></svg>
         <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
         {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
-        {stageNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={legalInputIds.has(node.id)} outputConnectable={legalOutputIds.has(node.id)} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={handleCardSelect} onFocusAgent={handleCardFocusAgent} onOpenDirector={onOpenDirector} onDownloadText={onDownloadText} onPortClick={handleCardPortClick} onPortPointerDown={handleCardPortPointerDown} onDragStart={handleCardDragStart} onResizeStart={handleCardResizeStart} onTryAction={handleCardTryAction} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={onOpenTextEditor} onInlineContentChange={handleCardInlineChange} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={onExpandInlineEdit} />)}
+        {stageNodes.map((node) => <WorkflowNodeCard key={node.id} node={node} dragDraft={dragDraft} multiDragDraft={multiDragDraft} selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))} highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)} connectionDraft={connectionDraft} inputConnectable={legalInputIds.has(node.id)} outputConnectable={legalOutputIds.has(node.id)} canvasZoom={canvasZoom} editing={editingTextNodeId === node.id} onSelect={handleCardSelect} onFocusAgent={handleCardFocusAgent} onOpenDirector={onOpenDirector} onDownloadText={onDownloadText} onPortClick={handleCardPortClick} onPortPointerDown={handleCardPortPointerDown} onDragStart={handleCardDragStart} onResizeStart={handleCardResizeStart} onTryAction={handleCardTryAction} onMediaDimensions={onMediaDimensions} onTitleRename={onTitleRename} onStartInlineEdit={onOpenTextEditor} onInlineContentChange={handleCardInlineChange} onCloseInlineEdit={onCloseInlineEdit} onExpandInlineEdit={onExpandInlineEdit} />)}
         {selectedNode && composerNodeId === selectedNode.id && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <ComposerAnchor node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} canvasZoom={canvasZoom} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onReferencePickModeChange={setReferencePickActive} onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)} /> : null}
         <MultiSelectLayer nodes={multiSelectNodes} zoom={canvasZoom} onGroupDragStart={(event) => { const first = multiSelectNodes[0]; if (first) onDragStart(first.id, event); }} busy={multiSelectBusy} onArrange={onArrangeSelection} onDuplicate={onDuplicateSelection} onGroup={onGroupSelection} onAddToChat={onAddSelectionToChat} onSaveToAssets={onSaveSelectionToAssets} onBatchDownload={onBatchDownloadSelection} onRunSelection={onRunSelection} runnableCount={runnableSelectionCount} />
         {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}

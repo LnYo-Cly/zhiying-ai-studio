@@ -55,6 +55,13 @@
       "reason": "视图装配层：P1/P2 协作功能（presence/follow/comments/history/bring）多点注入，行合并已到可读性下限；拆分（如协作注入独立 wrapper）留专门重构轮次",
       "owner": "collab",
       "expires": "2026-10-31"
+    },
+    {
+      "file": "components/create/canvas/workflow-node-card.tsx",
+      "threshold": 306,
+      "reason": "节点卡是画布视觉核心，P-ux 波次持续注入（拖拽 elevation/多选 props）；拆分（卡内区块组件化）留专门重构轮次",
+      "owner": "canvas-ux",
+      "expires": "2026-10-31"
     }
   ]
 }

@@ -147,6 +147,7 @@ export function CanvasWorkspaceView(props: Record<string, any>) {
                  highlightedNodeIds={highlightedNodeIds}
                  connectionDraft={connectionDraft}
                  connectionPreview={displayedConnectionPreview}
+                 dragDraft={dragDraft} multiDragDraft={multiDragDraft}
                  selectedNode={selectedNode}
                  composerNodeId={composerNodeId}
                  editingTextNodeId={editingTextNodeId}

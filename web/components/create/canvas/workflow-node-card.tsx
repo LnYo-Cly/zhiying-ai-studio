@@ -18,14 +18,16 @@ import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-e
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
 function titleMeta(node: WorkflowNode): string | undefined {
-  const c = node.content;
-  if (!c) return undefined;
+  const c = node.content;   if (!c) return undefined;
+  if (!c) return undefined;   if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}×${c.height}`;
   if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}×${c.height}`;
   return undefined;
 }
 
 function WorkflowNodeCardImpl({
-  node,
+  node,   dragDraft,
+  dragDraft,   multiDragDraft,
+  multiDragDraft,
   selected,
   highlighted,
   connectionDraft,
@@ -51,6 +53,7 @@ function WorkflowNodeCardImpl({
   onExpandInlineEdit,
 }: {
   node: WorkflowNode;
+  dragDraft?: { nodeId: string | null } | null; multiDragDraft?: { ids?: string[] } | null;
   selected: boolean;
   highlighted: boolean;
   connectionDraft: ConnectionDraft | null;
@@ -108,8 +111,9 @@ function WorkflowNodeCardImpl({
     ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress)))
     : null;
 
+  const dragging = dragDraft?.nodeId === node.id || (multiDragDraft?.ids?.includes(node.id) ?? false);
   const shellClass = selected
-    ? `z-30 ${meta.selected}`
+    ? `z-30 ${meta.selected}${dragging ? " scale-[1.01] shadow-pop cursor-grabbing" : ""}`
     : highlighted
       ? "z-20 border-[#f0c65f] ring-2 ring-inset ring-[#f0c65f]/35 shadow-[0_0_0_1px_rgba(240,198,95,0.28)]"
       : `z-10 ${meta.shell}`;
