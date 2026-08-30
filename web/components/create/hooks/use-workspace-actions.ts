@@ -157,17 +157,17 @@ export function useWorkspaceActions({
     });
   }
 
-  function focusAgentOnNode(nodeId: WorkflowNodeId, locate = true) {
+  function focusAgentOnNode(nodeId: WorkflowNodeId, locate = true, options: { follow?: boolean } = {}) {
     const node = workflow.nodes.find((item) => item.id === nodeId);
     if (!node || !isRenderableNode(node)) return;
+    const follow = options.follow ?? true;
     if (locate) locateNode(nodeId); else { setSelectedNodeId(nodeId); setSelectedEdgeId(null); }
-    // 跟随模式（§11.22.4）：mention 绑定该节点并跟踪后续单选；pill 常驻直到 ESC/取消。
     setAgentPresetMentionIds([]);
-    setFollowNodeId(nodeId);
+    setFollowNodeId(follow ? nodeId : null);
     setAgentOpen(true);
     if (window.matchMedia("(max-width: 1023px)").matches) { setMobileLeftOpen(false); setMobileAgentOpen(true); }
     setAgentFocusToken((current) => current + 1);
-    setBanner(`已跟随 ${node.title}，Agent 输入已引用该节点。`);
+    setBanner(follow ? `已跟随 ${node.title}，Agent 输入已引用该节点。` : `已把 ${node.title} 作为上下文交给 Agent。`);
   }
 
   // 多选操作栏「添加到Chat」（§11.22.5）：把选中节点一次性注入 Agent mention，不进入跟随态。

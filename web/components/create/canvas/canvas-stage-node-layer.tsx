@@ -1,0 +1,240 @@
+"use client";
+
+import { useCallback, type PointerEvent } from "react";
+import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type {
+  NodeContent,
+  NodeGroup,
+  RichTextDocument,
+  TryActionKind,
+  WorkflowEdge,
+  WorkflowEdgeId,
+  WorkflowNode,
+  WorkflowNodeId,
+  WorkflowNodeKind,
+  WorkflowPoint,
+  WorkflowPortSide,
+} from "@/lib/zhiying/workflow-model";
+import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { isInstructionComposerNode } from "@/components/canvas/node-local-composer-types";
+import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
+import { NodeQuickConnectPanel, type QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
+import { ComposerAnchor, InstructionComposerAnchor } from "./canvas-composer-anchors";
+import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
+import { WorkflowEdgeLayer } from "./workflow-edge-layer";
+import { WorkflowNodeCard } from "./workflow-node-card";
+import { WorkflowNodeMenu } from "./workflow-node-menu";
+import { buildCurve, getPortPoint } from "./canvas-utils";
+import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
+
+export type CanvasStageNodeLayerProps = {
+  stageNodes: WorkflowNode[];
+  visibleNodes: WorkflowNode[];
+  stageEdges: WorkflowEdge[];
+  referenceEdges: WorkflowEdge[];
+  nodeMap: Map<WorkflowNodeId, WorkflowNode>;
+  groups: NodeGroup[];
+  selectedEdgeId: WorkflowEdgeId | null;
+  selectedNodeId: WorkflowNodeId | null;
+  selectedNodeIds?: Set<WorkflowNodeId>;
+  highlightedNodeIds: Set<WorkflowNodeId>;
+  connectionDraft: ConnectionDraft | null;
+  connectionPreview: ConnectionPreview | null;
+  dragDraft: { nodeId: string | null } | null;
+  multiDragDraft: { ids?: string[] } | null;
+  selectedNode?: WorkflowNode;
+  composerNodeId: WorkflowNodeId | null;
+  editingTextNodeId: WorkflowNodeId | null;
+  composerScreenWidth: number;
+  canvasZoom: number;
+  projectId?: string;
+  modelCatalog: ModelCatalogItem[];
+  currentModel: string;
+  referencePickActive: boolean;
+  menuOpen: boolean;
+  menuAnchorLabel: string | null;
+  menuPosition: WorkflowPoint | null;
+  quickConnect: QuickConnectRequest | null;
+  quickConnectOptions: QuickConnectOption[];
+  legalInputIds: Set<WorkflowNodeId>;
+  legalOutputIds: Set<WorkflowNodeId>;
+  multiSelectNodes: WorkflowNode[];
+  runnableSelectionCount: number;
+  multiSelectBusy: boolean;
+  assetLibrary?: import("@/lib/zhiying/asset-model").AssetLibrary | null;
+  onReferencePickModeChange: (active: boolean) => void;
+  onSelectEdge: (edgeId: WorkflowEdgeId) => void;
+  onDeleteEdge: (edgeId: WorkflowEdgeId) => void;
+  onReconnectEdge?: (edgeId: WorkflowEdgeId) => void;
+  onSelectNode: (nodeId: WorkflowNodeId, additive?: boolean) => void;
+  onFocusAgent: (nodeId: WorkflowNodeId) => void;
+  onOpenDirector: (nodeId: WorkflowNodeId) => void;
+  onDownloadText: (node: WorkflowNode) => void;
+  onPortClick: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => void;
+  onPortPointerDown: (nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
+  onDragStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => void;
+  onResizeStart: (nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => void;
+  onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
+  onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
+  onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void;
+  onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
+  onOpenTextEditor: (nodeId: WorkflowNodeId) => void;
+  onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
+  onCloseInlineEdit: () => void;
+  onExpandInlineEdit: (nodeId: WorkflowNodeId) => void;
+  onComposerClose: () => void;
+  onExpandTextEditor: (nodeId: WorkflowNodeId) => void;
+  onPromptCommit: (nodeId: WorkflowNodeId, prompt: string) => void;
+  onInstructionSubmit: (nodeId: WorkflowNodeId, prompt: string) => void;
+  onNodeContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void;
+  onSwitchModel: (modelId: string) => void | Promise<void>;
+  onRemoveComposerReference: (edgeId: string) => void;
+  onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
+  onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+  onArrangeSelection: () => void;
+  onDuplicateSelection: () => void;
+  onGroupSelection: () => void;
+  onAddSelectionToChat: () => void;
+  onSaveSelectionToAssets?: () => void;
+  onBatchDownloadSelection?: () => void;
+  onRunSelection?: () => void;
+  onCloseMenu: () => void;
+  onPickMenu: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+  onPickMenuResource: (action: "upload" | "history") => void;
+  getNodeTitle: (nodeId: WorkflowNodeId) => string;
+  onCloseQuickConnect: () => void;
+  onPickQuickConnect: (kind: QuickConnectOption["kind"]) => void;
+};
+
+export function CanvasStageNodeLayer({
+  stageNodes, visibleNodes, stageEdges, referenceEdges, nodeMap, groups, selectedEdgeId, selectedNodeId,
+  selectedNodeIds, highlightedNodeIds, connectionDraft, connectionPreview, dragDraft, multiDragDraft,
+  selectedNode, composerNodeId, editingTextNodeId, composerScreenWidth, canvasZoom, projectId, modelCatalog,
+  currentModel, referencePickActive, menuOpen, menuAnchorLabel, menuPosition, quickConnect, quickConnectOptions,
+  legalInputIds, legalOutputIds, multiSelectNodes, runnableSelectionCount, multiSelectBusy, assetLibrary,
+  onReferencePickModeChange, onSelectEdge, onDeleteEdge, onReconnectEdge, onSelectNode, onFocusAgent,
+  onOpenDirector, onDownloadText, onPortClick, onPortPointerDown, onDragStart, onResizeStart, onTryAction,
+  onMediaDimensions, onGroupFrameDragStart, onTitleRename, onOpenTextEditor, onInlineContentChange,
+  onCloseInlineEdit, onExpandInlineEdit, onComposerClose, onExpandTextEditor, onPromptCommit,
+  onInstructionSubmit, onNodeContentChange, onSwitchModel, onRemoveComposerReference, onAddComposerReference,
+  onAddComposerReferenceFromAsset, onComposerSubmission, onArrangeSelection, onDuplicateSelection,
+  onGroupSelection, onAddSelectionToChat, onSaveSelectionToAssets, onBatchDownloadSelection, onRunSelection,
+  onCloseMenu, onPickMenu, onPickMenuResource, getNodeTitle, onCloseQuickConnect, onPickQuickConnect,
+}: CanvasStageNodeLayerProps) {
+  const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
+  const selectCard = useCallback((nodeId: WorkflowNodeId, additive?: boolean) => {
+    if (referencePickActive && composerTargetId && nodeId !== composerTargetId) {
+      onAddComposerReference?.(nodeId, composerTargetId);
+      return;
+    }
+    onSelectNode(nodeId, additive);
+  }, [composerTargetId, onAddComposerReference, onSelectNode, referencePickActive]);
+
+  return (
+    <>
+      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true">
+        <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} canvasZoom={canvasZoom} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} selectedControlsInOverlay />
+      </svg>
+      <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
+      {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
+      {stageNodes.map((node) => (
+        <WorkflowNodeCard
+          key={node.id}
+          node={node}
+          dragDraft={dragDraft}
+          multiDragDraft={multiDragDraft}
+          selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))}
+          highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)}
+          connectionDraft={connectionDraft}
+          inputConnectable={legalInputIds.has(node.id)}
+          outputConnectable={legalOutputIds.has(node.id)}
+          canvasZoom={canvasZoom}
+          editing={editingTextNodeId === node.id}
+          onSelect={selectCard}
+          onFocusAgent={onFocusAgent}
+          onOpenDirector={onOpenDirector}
+          onDownloadText={onDownloadText}
+          onPortClick={onPortClick}
+          onPortPointerDown={onPortPointerDown}
+          onDragStart={onDragStart}
+          onResizeStart={onResizeStart}
+          onTryAction={onTryAction}
+          onMediaDimensions={onMediaDimensions}
+          onTitleRename={onTitleRename}
+          onStartInlineEdit={onOpenTextEditor}
+          onInlineContentChange={onInlineContentChange}
+          onCloseInlineEdit={onCloseInlineEdit}
+          onExpandInlineEdit={onExpandInlineEdit}
+        />
+      ))}
+      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? (
+        <ComposerAnchor
+          node={selectedNode}
+          projectId={projectId}
+          references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)}
+          pickableNodes={visibleNodes}
+          assetLibrary={assetLibrary}
+          screenWidth={composerScreenWidth}
+          canvasZoom={canvasZoom}
+          models={modelCatalog}
+          currentModel={currentModel}
+          onClose={onComposerClose}
+          onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)}
+          onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)}
+          onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)}
+          onSwitchModel={onSwitchModel}
+          onRemoveReference={onRemoveComposerReference}
+          onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
+          onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
+          onReferencePickModeChange={onReferencePickModeChange}
+          onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)}
+        />
+      ) : null}
+      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isInstructionComposerNode(selectedNode) ? (
+        <InstructionComposerAnchor
+          node={selectedNode}
+          references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)}
+          pickableNodes={visibleNodes}
+          assetLibrary={assetLibrary}
+          screenWidth={composerScreenWidth}
+          canvasZoom={canvasZoom}
+          onClose={onComposerClose}
+          onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)}
+          onSubmitInstruction={onInstructionSubmit}
+          onOpenDirector={onOpenDirector}
+          onRemoveReference={onRemoveComposerReference}
+          onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
+          onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
+          onNodeContentChange={onNodeContentChange}
+        />
+      ) : null}
+      <MultiSelectLayer
+        nodes={multiSelectNodes}
+        zoom={canvasZoom}
+        onGroupDragStart={(event) => { const first = multiSelectNodes[0]; if (first) onDragStart(first.id, event); }}
+        busy={multiSelectBusy}
+        onArrange={onArrangeSelection}
+        onDuplicate={onDuplicateSelection}
+        onGroup={onGroupSelection}
+        onAddToChat={onAddSelectionToChat}
+        onSaveToAssets={onSaveSelectionToAssets}
+        onBatchDownload={onBatchDownloadSelection}
+        onRunSelection={onRunSelection}
+        runnableCount={runnableSelectionCount}
+      />
+      {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}
+      {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
+      <svg className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible text-white/10" aria-hidden="false">
+        <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} canvasZoom={canvasZoom} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} controlsOnly />
+      </svg>
+    </>
+  );
+}
+
+function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, WorkflowNode>; preview: ConnectionPreview }) {
+  const node = workflowNodes.get(preview.nodeId);
+  if (!node) return null;
+  const path = buildCurve(getPortPoint(node, preview.side), preview);
+  return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-accent-info/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="#35c3ec" /></svg>;
+}

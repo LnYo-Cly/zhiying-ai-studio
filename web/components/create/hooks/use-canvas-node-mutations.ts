@@ -9,7 +9,7 @@ import {
   type WorkflowNodeKind,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
-import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { getSpawnPosition, isRenderableNode } from "../canvas/canvas-utils";
 
@@ -74,7 +74,7 @@ export function useCanvasNodeMutations({
       const insertedNode = getWorkflowNode(inserted.workflow, inserted.nodeId);
       setSelectedNodeId(inserted.nodeId);
       setSelectedEdgeId(null);
-      setComposerNodeId(isLocalComposerNode(insertedNode) ? inserted.nodeId : null);
+      setComposerNodeId(isCanvasComposerNode(insertedNode) ? inserted.nodeId : null);
       setBanner(anchorVisible ? `已从 ${anchorVisible.title} 插入 ${getNodeDisplayLabel(kind)}。` : `已插入 ${getNodeDisplayLabel(kind)}。`);
     }
     setMenuOpen(false);

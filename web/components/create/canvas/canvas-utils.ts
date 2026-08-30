@@ -82,6 +82,7 @@ export function getSpawnPosition(
     text: { x: 80, y: 320 },
     audio: { x: 1044, y: 520 },
     "smart-clip": { x: 1262, y: 360 },
+    comfyui: { x: 1262, y: 560 },
     "frame-analysis": { x: 1262, y: 520 },
   };
 

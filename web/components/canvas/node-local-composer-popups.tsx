@@ -1,8 +1,9 @@
 "use client";
 
-import { Sparkles } from "lucide-react";
+import { Sparkles, UserRound } from "lucide-react";
 
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { groupModelCatalog } from "@/lib/zhiying/studio-agent/model-catalog";
 import {
   IMAGE_RATIOS,
   VIDEO_QUALITIES,
@@ -23,16 +24,34 @@ export function ModelSelectorPopup({ models, currentModel, onSelect }: {
   currentModel: string;
   onSelect: (id: string) => void;
 }) {
+  const grouped = groupModelCatalog(models.filter((model) => model.enabled));
   return (
     <div className="min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-1 shadow-pop">
-      {models.filter((model) => model.enabled).map((model) => (
-        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => onSelect(model.id)}>
-          <Sparkles className="size-3.5 shrink-0 text-ink-floor" />
+      <ModelGroup label="官方模型" icon={Sparkles} models={grouped.official} currentModel={currentModel} onSelect={onSelect} />
+      <ModelGroup label="我的模型" icon={UserRound} models={grouped.user} currentModel={currentModel} onSelect={onSelect} emptyLabel="暂无我的模型" />
+    </div>
+  );
+}
+
+function ModelGroup({ label, icon: Icon, models, currentModel, onSelect, emptyLabel }: {
+  label: string;
+  icon: typeof Sparkles;
+  models: ModelCatalogItem[];
+  currentModel: string;
+  onSelect: (id: string) => void;
+  emptyLabel?: string;
+}) {
+  return (
+    <section className="py-1" aria-label={label}>
+      <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-floor">{label}</p>
+      {models.length ? models.map((model) => (
+        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => onSelect(model.id)}>
+          <Icon className="size-3.5 shrink-0 text-ink-floor" />
           <span className="flex-1 truncate">{model.displayName}</span>
           {typeof model.metadata?.estimatedSeconds === "number" ? <span className="shrink-0 text-[10px] text-ink-floor">{model.metadata.estimatedSeconds}s</span> : null}
         </button>
-      ))}
-    </div>
+      )) : emptyLabel ? <p className="px-2.5 py-2 text-[11px] text-ink-floor">{emptyLabel}</p> : null}
+    </section>
   );
 }
 

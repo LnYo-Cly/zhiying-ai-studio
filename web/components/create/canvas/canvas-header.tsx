@@ -115,7 +115,7 @@ export function CanvasHeader({
 
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
         {presenceAvatars}
-        <NotificationBell />
+        <span className="hidden xl:block"><NotificationBell /></span>
         <button
           type="button"
           onClick={onToggleCommentMode}
@@ -123,16 +123,16 @@ export function CanvasHeader({
           aria-label={commentMode ? "退出评论模式" : "评论模式：点画布留评"}
           title={commentMode ? "退出评论模式" : "评论模式：点画布留评"}
           data-comment-mode={commentMode ? "on" : "off"}
-          className={`relative grid size-9 place-items-center rounded-lg transition-colors ${commentMode ? "bg-surface-hover text-accent-warning" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}
+          className={`relative hidden size-9 place-items-center rounded-lg transition-colors lg:grid ${commentMode ? "bg-surface-hover text-accent-warning" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}
         >
           <MessageSquare className="size-4" />
         </button>
-        <CanvasMemberMenu projectId={projectId} />
+        <span className="hidden xl:block"><CanvasMemberMenu projectId={projectId} /></span>
         <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
-        <HeaderIconButton label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
-        <HeaderIconButton displayClass="hidden sm:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
-        <HeaderIconButton displayClass="hidden md:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
-        <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-accent-warning transition-colors hover:bg-surface-hover lg:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
+        <HeaderIconButton displayClass="hidden xl:grid" label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
+        <HeaderIconButton displayClass="hidden 2xl:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
+        <HeaderIconButton displayClass="hidden 2xl:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
+        <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-accent-warning transition-colors hover:bg-surface-hover xl:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
           <Coins className="size-4" />
           <span className="tabular-nums text-accent-warning">{balance ?? "--"}</span>
         </button>

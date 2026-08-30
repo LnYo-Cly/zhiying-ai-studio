@@ -3,8 +3,8 @@
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import type { AgentLiveRun, AgentSessionItem } from "@/components/agent/agent-panel-types";
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentLiveRun, AgentPanelPrefill, AgentSessionItem } from "@/components/agent/agent-panel-types";
+import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 type CanvasAgentPanelProps = {
   pendingAskUser: AskUserPending | null;
@@ -16,6 +16,7 @@ type CanvasAgentPanelProps = {
   agentSnapshots: unknown[];
   agentTargetTitle: string | null;
   agentFocusToken: number;
+  agentPrefill?: AgentPanelPrefill | null;
   agentMentionItems: AgentMentionItem[];
   agentPresetMentions?: AgentMentionItem[];
   attachableNode?: { id: string; label: string } | null;
@@ -23,7 +24,7 @@ type CanvasAgentPanelProps = {
   sessionTitle?: string | null;
   onClose?: () => void;
   onExitFollow?: () => void;
-  handleAgentSubmit: (text: string) => void;
+  handleAgentSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
   handleUseSkill?: (skillId: string, name: string) => void;
   handleRemoveSkill?: (skillId: string) => void;
   sessionSkills?: Array<{ id: string; name: string }>;
@@ -46,7 +47,7 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview,
+  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview,
   setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
   handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel,
 }: CanvasAgentPanelProps) {
@@ -55,7 +56,7 @@ export function CanvasAgentPanel({
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
-        contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken}
+        contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} prefill={agentPrefill}
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
         onCancel={() => { setAgentPreview(null); setBanner("已取消 Agent 操作预览。"); }}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}

@@ -16,6 +16,7 @@ import { ComposerChip } from "@/components/canvas/composer-shell";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import type { AgentMentionItem } from "./agent-panel-types";
 import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { groupModelCatalog } from "@/lib/zhiying/studio-agent/model-catalog";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 
 export type AgentComposerProps = {
@@ -58,6 +59,7 @@ export function AgentPanelComposer({
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
   const maxTokens = currentModelItem?.contextWindowTokens ?? null;
+  const groupedModels = groupModelCatalog(models ?? []);
   const showContext = usedTokens != null && maxTokens != null && maxTokens > 0;
   const locked = status === "submitted" || status === "streaming";
   return (
@@ -145,13 +147,13 @@ export function AgentPanelComposer({
                 <ModelSelectorInput placeholder="搜索模型…" />
                 <ModelSelectorList>
                   <ModelSelectorEmpty>无匹配模型</ModelSelectorEmpty>
-                  <ModelSelectorGroup>
-                    {models.map((model) => (
-                      <ModelSelectorItem key={model.id} value={model.id} onSelect={() => onSwitchModel(model.id)}>
-                        <span className="truncate">{model.displayName}</span>
-                        {model.id === currentModel ? <Check className="ml-auto size-3.5" /> : null}
-                      </ModelSelectorItem>
-                    ))}
+                  {groupedModels.official.length ? <ModelSelectorGroup heading="官方模型">
+                    {groupedModels.official.map((model) => <ModelItem key={model.id} model={model} currentModel={currentModel} onSelect={onSwitchModel} />)}
+                  </ModelSelectorGroup> : null}
+                  <ModelSelectorGroup heading="我的模型">
+                    {groupedModels.user.length
+                      ? groupedModels.user.map((model) => <ModelItem key={model.id} model={model} currentModel={currentModel} onSelect={onSwitchModel} />)
+                      : <div className="px-3 py-2 text-xs text-muted-foreground">暂无我的模型</div>}
                   </ModelSelectorGroup>
                 </ModelSelectorList>
               </ModelSelectorContent>
@@ -165,4 +167,11 @@ export function AgentPanelComposer({
       </PromptInput>
     </div>
   );
+}
+
+function ModelItem({ model, currentModel, onSelect }: { model: ModelCatalogItem; currentModel?: string; onSelect: (modelId: string) => void }) {
+  return <ModelSelectorItem value={model.id} onSelect={() => onSelect(model.id)}>
+    <span className="truncate">{model.displayName}</span>
+    {model.id === currentModel ? <Check className="ml-auto size-3.5" /> : null}
+  </ModelSelectorItem>;
 }

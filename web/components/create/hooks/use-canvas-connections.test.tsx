@@ -137,3 +137,50 @@ test("重连的普通端口点击不会在完成后重新开启草稿", () => {
   expect(latestWorkflow.edges).toHaveLength(1);
   expect(latestWorkflow.edges[0]?.source.nodeId).toBe(fixture.replacementSourceId);
 });
+
+test("快速连接创建的指令节点立即打开 Composer", () => {
+  let workflow = createEmptyWorkflow();
+  const source = addWorkflowNode(workflow, "text", { x: 120, y: 120 });
+  workflow = source.workflow;
+
+  let current: ReturnType<typeof useCanvasConnections> | null = null;
+  let latestWorkflow = workflow;
+  let composerNodeId: WorkflowNodeId | null = null;
+
+  function Harness({ initialWorkflow }: { initialWorkflow: WorkflowDocument }) {
+    const [currentWorkflow, setWorkflow] = useState(initialWorkflow);
+    latestWorkflow = currentWorkflow;
+    const [, setSelectedNodeId] = useState<WorkflowNodeId | null>(null);
+    const [, setSelectedEdgeId] = useState<`edge_${string}` | null>(null);
+    const [, setMenuOpen] = useState(false);
+    const [composer, setComposer] = useState<WorkflowNodeId | null>(null);
+    composerNodeId = composer;
+    current = useCanvasConnections({
+      workflow: currentWorkflow,
+      setWorkflow,
+      setSelectedNodeId,
+      setSelectedEdgeId,
+      setMenuOpen,
+      setComposerNodeId: setComposer,
+      pushCanvasSnapshot: vi.fn(),
+      setBanner: vi.fn(),
+      getNodeTitle: (_workflow, nodeId) => nodeId,
+      toCanvasPoint: (x, y) => ({ x, y }),
+      scrollNodesIntoView: vi.fn(),
+    });
+    return null;
+  }
+
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root!.render(<Harness initialWorkflow={workflow} />));
+
+  for (const kind of ["director", "smart-clip", "comfyui"] as const) {
+    act(() => current!.setQuickConnect({ anchorNodeId: source.nodeId!, anchorSide: "output", position: { x: 520, y: 120 } }));
+    act(() => current!.handleQuickConnectPick(kind));
+    const inserted = latestWorkflow.nodes.at(-1);
+    expect(inserted?.kind).toBe(kind);
+    expect(composerNodeId).toBe(inserted?.id);
+  }
+});

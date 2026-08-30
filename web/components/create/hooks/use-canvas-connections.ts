@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { addWorkflowNode, connectWorkflowNodes, getWorkflowNode, getWorkflowNodeTemplate, removeWorkflowEdge, type WorkflowDocument, type WorkflowEdgeId, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
-import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import type { QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { getSpawnPosition } from "../canvas/canvas-utils";
-import { nodeKindMeta, type ConnectionDraft, type ConnectionPreview, type QuickConnectRequest } from "../canvas/canvas-types";
+import { CANVAS_CREATABLE_NODE_KINDS, nodeKindMeta, type ConnectionDraft, type ConnectionPreview, type QuickConnectRequest } from "../canvas/canvas-types";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -76,7 +76,7 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     completeConnection(connectionDraft, nodeId, side);
   }, [suppressPortClickRef, connectionDraft, beginConnectionDraft, completeConnection, setConnectionPreview, setBanner]);
 
-  const quickConnectOptions: QuickConnectOption[] = useMemo(() => (["text", "image", "video", "audio", "director", "script", "shot", "smart-clip", "frame-analysis"] as Exclude<WorkflowNodeKind, "start" | "end">[]).map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon, accent: meta.port }; }), []);
+  const quickConnectOptions: QuickConnectOption[] = useMemo(() => CANVAS_CREATABLE_NODE_KINDS.map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon, accent: meta.port }; }), []);
 
   function handleQuickConnectPick(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
     if (readOnly) { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); return; } // 只读模式：不创建节点
@@ -88,7 +88,7 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     let nextWorkflow = inserted.workflow;
     if (!isOutputAnchor && inserted.nodeId) { const wired = connectWorkflowNodes(nextWorkflow, inserted.nodeId, anchorNode.id); if (wired.edgeId) nextWorkflow = wired.workflow; }
     setWorkflow(nextWorkflow);
-    if (inserted.nodeId) { const insertedNode = getWorkflowNode(nextWorkflow, inserted.nodeId); setSelectedNodeId(inserted.nodeId); setSelectedEdgeId(null); setComposerNodeId(isLocalComposerNode(insertedNode) ? inserted.nodeId : null); setBanner(`已创建并连接 ${getNodeDisplayLabel(kind)} 节点。`); scrollNodesIntoView(nextWorkflow, [anchorNode.id, inserted.nodeId]); }
+    if (inserted.nodeId) { const insertedNode = getWorkflowNode(nextWorkflow, inserted.nodeId); setSelectedNodeId(inserted.nodeId); setSelectedEdgeId(null); setComposerNodeId(isCanvasComposerNode(insertedNode) ? inserted.nodeId : null); setBanner(`已创建并连接 ${getNodeDisplayLabel(kind)} 节点。`); scrollNodesIntoView(nextWorkflow, [anchorNode.id, inserted.nodeId]); }
     setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null);
   }
 

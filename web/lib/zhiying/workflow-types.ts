@@ -7,7 +7,7 @@ export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
 export type WorkflowNodeId = `node_${string}`;
 export type WorkflowEdgeId = `edge_${string}`;
 
-export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "smart-clip" | "frame-analysis" | "end";
+export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "smart-clip" | "comfyui" | "frame-analysis" | "end";
 export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
 export type WorkflowPortSide = "input" | "output";
 export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";
@@ -269,6 +269,29 @@ export interface VideoGenerationSettings {
   cameraMovementId?: string;
 }
 
+/**
+ * ComfyUI is represented as one host-level workflow node. The internal graph
+ * is kept opaque to the canvas; the backend/ai4j executor owns dispatch.
+ */
+export type ComfyUIWorkflowSource = "saved" | "imported" | "recent";
+export type ComfyUIOutputKind = "image" | "video" | "audio";
+
+export interface ComfyUIWorkflowContent {
+  kind: "comfyui";
+  workflowId?: string;
+  workflowName?: string;
+  workflowSource?: ComfyUIWorkflowSource;
+  /** Imported API JSON, retained on this node for a later backend handoff. */
+  workflowJson?: string;
+  outputKind?: ComfyUIOutputKind;
+  inputCount?: number;
+  taskId?: string;
+  submissionId?: string;
+  status?: string;
+  progress?: number;
+  assetIds?: string[];
+}
+
 // ---- Node content types (set by work panels) ----
 
 export type NodeContent =
@@ -331,6 +354,7 @@ export type NodeContent =
       status?: string;
       assetIds?: string[];
     }
+  | ComfyUIWorkflowContent
   | TextNodeContent
   | { kind: "character"; profile: CharacterProfile }
   | { kind: "scene"; profile: SceneProfile };
@@ -401,14 +425,12 @@ export interface WorkflowNodeTemplate {
   preview: WorkflowPreview;
   box: Pick<WorkflowBox, "width" | "height">;
   menuHint: string;
-  /** Optional badge shown in node menus */
-  menuBadge?: "Beta" | "NEW";
   /** Quick-start actions shown in the empty-state card */
   tryActions: ReadonlyArray<NodeTryAction>;
   /** Placeholder text for the node's Composer input */
   composerPlaceholder: string;
   /** Determines which Composer variant renders for this node type */
-  composerMode: "text" | "image" | "video" | "audio" | "none";
+  composerMode: "text" | "image" | "video" | "audio" | "instruction" | "none";
   /** Top toolbar variant shown when node is selected */
   topToolbar?: "image" | "video";
 }

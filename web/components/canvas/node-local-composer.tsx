@@ -28,6 +28,7 @@ import { ComposerQuickPills } from "./composer-quick-pills";
 import { ComposerPresetChips } from "./composer-preset-chips";
 import { ComposerExpandedOverlay, resizeDelta, type ExpandedResizeDraft } from "./composer-expanded-overlay";
 import { buildMentionOptions } from "./node-local-composer-types";
+import { COMPOSER_SCREEN_WIDTH } from "./composer-geometry";
 
 export type { PromptTarget } from "./node-local-composer-types";
 export { isLocalComposerNode } from "./node-local-composer-types";
@@ -41,7 +42,7 @@ const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
 export function NodeLocalComposer({
   node, projectId, models, currentModel, references = [], pickableNodes = [], assetLibrary,
   onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onClose,
-  onPromptCommit, onSwitchModel, onSubmissionChange, style,
+  onPromptCommit, onSwitchModel, onSubmissionChange, screenWidth = COMPOSER_SCREEN_WIDTH, style,
 }: {
   node: WorkflowNode;
   projectId?: string;
@@ -63,6 +64,7 @@ export function NodeLocalComposer({
   onPromptCommit: (prompt: string) => void;
   onSwitchModel: (modelId: string) => void;
   onSubmissionChange?: (submission: ComposerSubmission, prompt: string) => void;
+  screenWidth?: number;
   style?: CSSProperties;
 }) {
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
@@ -305,7 +307,7 @@ export function NodeLocalComposer({
     ? (composerReferences.length ? "min-h-[201.6px]" : "h-[149.6px]")
     : (composerReferences.length ? "min-h-[244px]" : "h-[192px]");
   return <>
-    <ComposerSurface className={`w-[660px] min-w-[660px] max-w-[660px] ${heightClass}`} data-node-local-composer data-generator-card data-node-id={node.id} style={style} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+    <ComposerSurface className={heightClass} data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} />
       {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
       <div className="flex min-h-0 flex-1 flex-col p-2">

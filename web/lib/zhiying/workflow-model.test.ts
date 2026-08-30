@@ -595,9 +595,9 @@ test("addWorkflowNode preserves an explicit text-node title and leaves non-text 
   // "开场独白" carries no digits, so the next auto-numbered text node is still 1.
   const auto = addWorkflowNode(named.workflow, "text", { x: 200, y: 0 }, { title: undefined });
   assert.equal(getWorkflowNode(auto.workflow, auto.nodeId!)?.title, "文本节点1");
-  // Non-text kinds keep using their template label (image -> "图片节点").
+  // Non-text kinds keep using their template label (image -> "图片").
   const image = addWorkflowNode(auto.workflow, "image", { x: 400, y: 0 });
-  assert.equal(getWorkflowNode(image.workflow, image.nodeId!)?.title, "图片节点");
+  assert.equal(getWorkflowNode(image.workflow, image.nodeId!)?.title, "图片");
 });
 
 // 防漂移：每种节点模板 kind 都必须能通过 serialize → parse 往返（catch isWorkflowNodeKind 白名单遗漏）。

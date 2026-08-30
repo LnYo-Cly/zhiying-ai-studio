@@ -11,11 +11,8 @@ import {
   Maximize2,
   RectangleHorizontal,
   RectangleVertical,
-  Scissors,
   Sparkles,
   Square,
-  Subtitles,
-  Volume2,
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
@@ -127,12 +124,6 @@ export function MediaNodeContentToolbar({
   const safeZoom = canvasZoom > 0 ? canvasZoom : 1;
   const items = kind === "video"
     ? [
-        { id: "cut", label: "剪辑", icon: Scissors },
-        { id: "hd", label: "高清", icon: Highlighter },
-        { id: "parse", label: "解析", icon: Film },
-        { id: "subtitle", label: "智能去字幕", icon: Subtitles },
-        { id: "audio-split", label: "音频分离", icon: Volume2 },
-        { id: "edit", label: "画面编辑", icon: Sparkles },
         { id: "download", label: "下载", icon: Download, iconOnly: true },
         { id: "expand", label: "全屏", icon: Maximize2, iconOnly: true },
       ]

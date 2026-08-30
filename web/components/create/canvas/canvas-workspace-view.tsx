@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
-import { Plus } from "lucide-react";
-import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
+import { createTextNodeContent, getRichTextDocument, markTextEditOpened, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { AgentPanelPrefill } from "@/components/agent/agent-panel-types";
 import { CanvasAgentPanel } from "./canvas-agent-panel";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
 import { RichTextEditorDialog } from "@/components/canvas/rich-text-editor";
@@ -27,6 +27,7 @@ import { WorkspaceHistoryDialog } from "./workspace-history-dialog";
 import { CanvasCommentsLayer } from "./canvas-comments-layer";
 import { useCommentMode } from "../hooks/use-comment-mode";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
+import { CanvasEmptyState } from "./canvas-empty-state";
 
 export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTemplate?: (flow: string) => void }) {
   const {
@@ -34,7 +35,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     remotePresences, sendPresence, setCanvasPanPosition, setCanvasZoom, workflow, updateProjectTitle, leftOpen, agentOpen, setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind, createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
-    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions, liveRun,
+    agentPreview, agentSnapshots, agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, liveRun,
     studioSessionId, followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat,
     handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner, handleNewSession,
     undoAgentOperation, agentSessions, handleSelectSession, handleArchiveSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
@@ -46,7 +47,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     handlePortPointerDown, beginEdgeReconnect, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
     endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
-    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
+    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
     miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
@@ -58,10 +59,18 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   } = props;
   const onEmptyTemplate = props.onEmptyTemplate;
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
-  // 双击节点卡（非 text）= 打开详情抽屉（用户直觉主入口；Agent 引用走侧栏「发送给 Agent」）。
+  // 双击文本进入行内编辑；其他节点把当前指令交给 Agent，不再打开旧详情抽屉。
   const handleStageFocusAgent = useCallback((nodeId: string) => {
-    setSelectedNodeId(nodeId as Parameters<typeof setSelectedNodeId>[0]);    setDetailNodeId(nodeId as Parameters<typeof setDetailNodeId>[0]);
-  }, [setDetailNodeId, setSelectedNodeId]);
+    focusAgentOnNode(nodeId as WorkflowNodeId, false);
+  }, [focusAgentOnNode]);
+  const handleStageInstructionSubmit = useCallback((nodeId: WorkflowNodeId, prompt: string) => {
+    focusAgentOnNode(nodeId, false, { follow: false });
+    setAgentPrefill((current: AgentPanelPrefill | null) => ({
+      token: (current?.token ?? 0) + 1,
+      text: prompt,
+      attachments: [{ kind: "node", nodeId }],
+    }));
+  }, [focusAgentOnNode, setAgentPrefill]);
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
   const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
   const handleStageExpandTextEditor = useCallback((nodeId: Parameters<typeof markTextEditOpened>[1]) => {
@@ -83,8 +92,6 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   return (
     <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_54%_38%,rgba(80,88,103,0.13),transparent_38%),linear-gradient(180deg,#17191b,#0f1011)]" />
-
       {persistenceState === "loading" ? (
         <div className="absolute inset-0 z-[90] grid place-items-center bg-surface-app/92 backdrop-blur-sm">
           <div className="flex flex-col items-center gap-3 text-ink"><div className="size-10 animate-spin rounded-full border-2 border-line border-t-ink-soft" /><div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div><div className="text-[11px] text-ink-floor">正在读取项目工作区和本地恢复副本</div></div>
@@ -113,7 +120,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
           leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-            agentTargetTitle, agentFocusToken, agentMentionItems, agentPresetMentions,
+            agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
             attachableNode: selectedNodeId && agentTargetTitle ? { id: selectedNodeId, label: agentTargetTitle } : null,
             selectedSessionId: studioSessionId,            sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
             onClose: () => setAgentOpen(false),            onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
@@ -186,6 +193,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onOpenTextEditor={beginInlineTextEdit}
                  onExpandTextEditor={handleStageExpandTextEditor}
                  onPromptCommit={handleComposerPromptCommit}
+                 onInstructionSubmit={handleStageInstructionSubmit}
+                 onNodeContentChange={handleNodeContentChange}
                  onSwitchModel={handleSwitchModel}
                  onRemoveComposerReference={removeComposerReference}
                  onAddComposerReference={addComposerReference}
@@ -202,30 +211,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onEnsureComposerInView={ensureComposerInView}
                  onMediaDimensions={adaptMediaNodeBox}
                  dragExemptNodeIds={stageDragExemptIds}
-               />{isCanvasEmpty && !menuOpen ? (
-                <div className="absolute inset-0 z-10 grid place-items-center px-6" aria-hidden={false} data-canvas-empty-guide>
-                  <div className="pointer-events-auto flex flex-col items-center gap-3">
-                    <button type="button" onClick={handleCanvasDoubleClick} className="group flex max-w-xs flex-col items-center gap-2 rounded-xl border border-dashed border-line-strong bg-surface-node/60 px-8 py-6 text-center shadow-pop transition hover:border-accent-info/60 hover:bg-surface-node">
-                      <Plus className="size-5 text-ink-floor transition group-hover:text-accent-info" aria-hidden />
-                      <span className="text-sm font-bold text-ink-soft">双击画布添加节点</span>
-                      <span className="text-[11px] leading-4 text-ink-muted">或从右侧 Agent 用一句话开始创作</span>
-                    </button>
-                    <div className="flex gap-2" data-canvas-empty-templates>
-                      {[
-                        { label: "剧本→分镜→视频", flow: "opening" },
-                        { label: "AI 图片素材", flow: "image-assets:character-portrait" },
-                        { label: "智能剪辑", flow: "clip" },
-                      ].map((tpl) => (
-                        <button key={tpl.flow} type="button"
-                          onClick={() => onEmptyTemplate?.(tpl.flow)}
-                          className="rounded-lg border border-line-soft bg-surface-node/70 px-3 py-1.5 text-[11px] font-semibold text-ink-muted transition hover:border-accent-info/50 hover:text-ink">
-                          {tpl.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              ) : null}
+               />{isCanvasEmpty && !menuOpen ? <CanvasEmptyState canCreateNodes={!props.launch?.readOnly} onOpenMenu={openToolbarMenu} onEmptyTemplate={onEmptyTemplate} /> : null}
                <CanvasToolbar
                  visibleNodes={visibleNodes}
                  selectedNodeId={selectedNodeId}
@@ -264,8 +250,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                   onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
                  onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
                   onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
-                 onShowToolbox={() => setBanner("工具箱功能开发中。")}
-                 onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
+                  onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
                  onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
                  onClosePanel={() => setCanvasPanel(null)}
                  onUndo={undoCanvasOp}
