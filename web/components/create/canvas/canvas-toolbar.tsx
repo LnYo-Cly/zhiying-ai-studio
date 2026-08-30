@@ -1,6 +1,7 @@
 "use client";
 
-import {Check,
+import {
+  Check,
   ChevronUp,
   EyeOff,
   FolderArchive,
@@ -14,7 +15,6 @@ import {Check,
   PanelLeftOpen,
   Plus,
   Users,
-  Wrench,
   ZoomIn,
   ZoomOut, Minus } from "lucide-react";
 import type { ComponentType, ReactElement, RefObject } from "react";
@@ -49,7 +49,7 @@ type MiniMapProjection = {
 const MINIMAP_KIND_HEX: Record<string, string> = {
   character: "#35c6d8", scene: "#4ac994", shot: "#9a7cf5", image: "#e7ad3c",
   video: "#fb7185", script: "#9298a3", text: "#7dd3fc", audio: "#f472b6",
-  director: "#9ca3af", "smart-clip": "#a3e635", "frame-analysis": "#818cf8",
+  director: "#9ca3af", "smart-clip": "#a3e635", comfyui: "#60a5fa", "frame-analysis": "#818cf8",
 };
 
 export function CanvasToolbar({
@@ -91,7 +91,6 @@ export function CanvasToolbar({
   onToggleMoveTool,
   onOpenAssets,
   onOpenPanel,
-  onShowToolbox,
   onLocateNode,
   onShowTutorial,
   onClosePanel,
@@ -141,7 +140,6 @@ export function CanvasToolbar({
   onToggleMoveTool: () => void;
   onOpenAssets: () => void;
   onOpenPanel: (panel: "shortcuts" | "history" | "characters") => void;
-  onShowToolbox: () => void;
   onLocateNode: (nodeId: string) => void;
   onShowTutorial: () => void;
   onClosePanel: () => void;
@@ -155,7 +153,7 @@ export function CanvasToolbar({
 }) {
   return (
     <>
-      <div className="absolute bottom-[76px] left-4 z-20 flex items-center gap-1 rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl md:bottom-4">
+      <div className="absolute bottom-[76px] left-4 z-20 flex max-w-[calc(100%-2rem)] items-center gap-1 overflow-x-auto rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl md:bottom-4">
         {leftOpen ? null : (
           <Tip label="资产管理"><button type="button" className="grid size-7 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={onToggleLeft} aria-label="展开资产管理面板"><PanelLeftOpen className="size-3.5" /></button></Tip>
         )}
@@ -194,10 +192,9 @@ export function CanvasToolbar({
       ) : null}
 
 
-      <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] -translate-x-1/2 items-center gap-0.5 rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
+      <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
         <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-surface-hover" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
         <Divider /><Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-surface-hover ${moveToolActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
-        <Tip label="打开工具箱"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowToolbox} aria-label="打开工具箱"><Wrench className="size-4" /></button></Tip>
         <Divider /><Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
         <Popover open={panel === "characters"} onOpenChange={(open) => { if (open) onOpenPanel("characters"); else onClosePanel(); }}><Tip label="角色库"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="角色库"><Users className="size-4" /></button>} /></Tip>
         <PopoverContent side="top" className="w-[320px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">角色库</span></div>

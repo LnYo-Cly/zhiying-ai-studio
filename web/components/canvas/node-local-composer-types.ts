@@ -59,11 +59,23 @@ export function isLocalComposerNode(node: WorkflowNode | null | undefined): node
   return node.kind === "text" || node.kind === "image" || node.kind === "video" || node.kind === "audio";
 }
 
+export function isInstructionComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
+  if (!node || node.status === "generating") return false;
+  return node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui";
+}
+
+export function isCanvasComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
+  return isLocalComposerNode(node) || isInstructionComposerNode(node);
+}
+
 export function getComposerPrompt(node: WorkflowNode) {
   if (node.content?.kind === "image" || node.content?.kind === "video") {
     return (node.content as { prompt?: string }).prompt ?? "";
   }
   if (node.content?.kind === "audio") return (node.content as { text?: string }).text ?? "";
+  if (node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui") {
+    return typeof node.config.instruction === "string" ? node.config.instruction : "";
+  }
   return "";
 }
 

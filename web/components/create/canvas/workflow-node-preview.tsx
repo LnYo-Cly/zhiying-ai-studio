@@ -2,7 +2,7 @@
 
 import { Fragment, type ComponentType, type ReactNode } from "react";
 import type { JSONContent } from "@tiptap/core";
-import { FileText, Film, ImageIcon, Music, Upload, Volume2 } from "lucide-react";
+import { FileText, Film, ImageIcon, Music, Upload, Volume2, Workflow as WorkflowIcon } from "lucide-react";
 import {
   getTextContentPlainText,
   getWorkflowNodeTemplate,
@@ -87,7 +87,6 @@ function renderRichTextPreviewText(node: JSONContent, key: string) {
 
 export function renderMiniPreview(
   node: WorkflowNode,
-  previewTone: string,
   template: ReturnType<typeof getWorkflowNodeTemplate>,
   onTryAction: (action: TryActionKind) => void,
   onMediaDimensions?: (width: number, height: number) => void,
@@ -162,6 +161,26 @@ export function renderMiniPreview(
     );
   }
 
+  if (node.kind === "comfyui") {
+    const content = node.content?.kind === "comfyui" ? node.content : undefined;
+    const workflowName = content?.workflowName || "未选择工作流";
+    const outputKind = content?.outputKind === "video" ? "视频" : content?.outputKind === "audio" ? "音频" : "图片";
+    const inputCount = content?.inputCount ?? 0;
+    return (
+      <div className="flex size-full flex-col justify-between bg-surface-deep p-3" data-comfyui-preview>
+        <div className="flex items-start justify-between gap-2">
+          <span className="flex items-center gap-2 text-[12px] font-semibold text-ink"><span className="grid size-7 place-items-center rounded-lg border border-line-soft bg-surface-node text-ink-muted"><WorkflowIcon className="size-4" /></span>ComfyUI 工作流</span>
+          <span className={`size-2 rounded-full ${content?.status === "success" ? "bg-accent-success" : content?.status === "error" ? "bg-accent-danger" : content?.status ? "bg-accent-warning" : "bg-white/20"}`} title={content?.status || "未配置"} />
+        </div>
+        <div className="rounded-lg border border-line-soft bg-surface-node px-2.5 py-2">
+          <p className="truncate text-[12px] font-medium text-ink">{workflowName}</p>
+          <p className="mt-1 text-[10px] text-ink-floor">{content?.workflowSource === "imported" ? "已导入 JSON" : content?.workflowSource === "recent" ? "最近使用" : content?.workflowId ? "已保存工作流" : "在 Composer 中选择或导入"}</p>
+        </div>
+        <div className="flex items-center justify-between text-[10px] text-ink-floor"><span>{inputCount} 个参数</span><span>输出 · {outputKind}</span></div>
+      </div>
+    );
+  }
+
   if (node.kind === "image" && imageSrcs.length > 0) {
     const c = node.content?.kind === "image" ? node.content : null;
     return (
@@ -232,16 +251,16 @@ export function renderMiniPreview(
     return (
       <div className="grid size-full grid-cols-3 gap-1 bg-surface-deep p-1">
         {[0, 1, 2].map((index) => (
-          <div key={index} className={`size-full min-w-0 rounded-[6px] bg-gradient-to-br ${previewTone} ${index === 1 ? "brightness-125" : ""}`} />
+          <div key={index} className={`size-full min-w-0 rounded-[6px] border border-line-soft bg-surface-node ${index === 1 ? "bg-surface-toolbar" : ""}`} />
         ))}
       </div>
     );
   }
 
   return (
-    <div className={`flex size-full flex-col justify-between bg-gradient-to-br ${previewTone} p-2.5`}>
-      <p className="line-clamp-3 text-[11px] leading-[17px] text-white/72">{previewText ?? node.summary}</p>
-      <span className="text-[11px] font-black uppercase tracking-[0.12em] text-white/36">{node.preview.caption}</span>
+    <div className="flex size-full flex-col justify-between bg-surface-deep p-2.5">
+      <p className="line-clamp-3 text-[11px] leading-[17px] text-ink-soft">{previewText ?? node.summary}</p>
+      <span className="text-[11px] font-black uppercase tracking-[0.12em] text-ink-floor">{node.preview.caption}</span>
     </div>
   );
 }

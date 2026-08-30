@@ -15,7 +15,7 @@ import { nodeKindMeta } from "./canvas-types";
  */
 
 // shot（分镜）无节点产生：不设分组；若历史数据出现则排到末尾（indexOf -1 → 99）。
-const GROUP_ORDER: Exclude<WorkflowNodeKind, "start" | "end">[] = ["image", "text", "video", "audio", "character", "scene", "script", "smart-clip", "frame-analysis", "director"];
+const GROUP_ORDER: Exclude<WorkflowNodeKind, "start" | "end">[] = ["text", "image", "video", "audio", "director", "smart-clip", "comfyui", "character", "scene", "script", "shot", "frame-analysis"];
 
 function nodeThumb(node: WorkflowDocument["nodes"][number]): string | null {
   const c = node.content;

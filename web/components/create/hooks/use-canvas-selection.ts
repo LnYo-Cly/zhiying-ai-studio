@@ -1,14 +1,13 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import {
-  getTextContentPlainText,
   type WorkflowDocument,
   type WorkflowEdgeId,
   type WorkflowNodeId,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
-import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
 import { clamp, isBlankCanvasEvent } from "../canvas/canvas-utils";
 import { NODE_MENU_VISUAL_HEIGHT } from "../canvas/canvas-types";
+import { getTextPreview, isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -167,21 +166,10 @@ export function useCanvasSelection({
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setEditingTextNodeId((current) => current && current !== nodeId ? null : current);
-    // LibTV §11.9：点击只选中；Composer 只对「无内容」节点弹出。文本已有该判断，
-    // 图片/视频/音频此前漏了——有内容的媒体节点点击也弹 660px Composer，
-    // 表现为「节点一点就变宽」。媒体内容态点击走内容工具条（裁剪/高清/变体）。
-    const nodeHasContent = node
-      ? node.kind === "text"
-        ? Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim())
-        : node.kind === "image"
-          ? Boolean(node.content?.kind === "image" && (node.content.url || node.content.base64 || node.content.urls?.length) || node.preview.assets?.length)
-          : node.kind === "video"
-            ? Boolean(node.content?.kind === "video" && node.content.videoUrl || node.preview.assets?.length)
-            : node.kind === "audio"
-              ? Boolean(node.content?.kind === "audio" && (node.content.audioUrl || node.content.base64) || node.preview.assets?.length)
-              : false
-      : false;
-    const shouldShowComposer = Boolean(node && node.status !== "generating" && isLocalComposerNode(node) && !nodeHasContent);
+    // 空文本节点需要 Composer；已有内容的文本节点保持预览态，避免
+    // Composer 遮住用户正在阅读的内容。其他可创作节点仍在节点下显示 Composer。
+    const hasTextContent = node?.kind === "text" ? Boolean(getTextPreview(node).trim()) : false;
+    const shouldShowComposer = isCanvasComposerNode(node) && !hasTextContent;
     setComposerNodeId(shouldShowComposer ? nodeId : null);
   }, [workflow, followNodeId, suppressNodeClickRef, setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setMenuOpen, setEditingTextNodeId, setComposerNodeId, setFollowNodeId]);
 

@@ -18,8 +18,7 @@ import {
 } from "@/lib/zhiying/workflow-model";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
-import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
-import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
+import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import { applyLocalMediaFileImpl, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 import { useCanvasEventListeners } from "./use-canvas-event-listeners";
@@ -70,7 +69,8 @@ export function useCanvasNodeActions({
     }));
   }, [setWorkflow, setWorkflowSynced]);
   const handleComposerPromptCommit = useCallback((nodeId: WorkflowNodeId, prompt: string) => {
-    setWorkflow((current) => {
+    const setter = setWorkflowSynced ?? setWorkflow;
+    setter((current) => {
       let changed = false;
       const nodes = current.nodes.map((node) => {
         if (node.id !== nodeId) return node;
@@ -92,11 +92,16 @@ export function useCanvasNodeActions({
           changed = true;
           return { ...node, content: { ...content, text: prompt } };
         }
+        if (node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui") {
+          if (node.config.instruction === prompt) return node;
+          changed = true;
+          return { ...node, config: { ...node.config, instruction: prompt } };
+        }
         return node;
       });
       return changed ? { ...current, updatedAt: new Date().toISOString(), nodes } : current;
     });
-  }, [setWorkflow]);
+  }, [setWorkflow, setWorkflowSynced]);
 
   const applyComposerSubmission = useCallback((nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => {
     const submitted = submission.status === "queued" || submission.status === "running" || submission.status === "succeeded";
@@ -220,22 +225,6 @@ export function useCanvasNodeActions({
     setBanner(`已引用「${item.label}」。`);
   }, [getNode, pushCanvasSnapshot, setBanner, setWorkflow, workflow]);
 
-  const createComposerOutput = useCallback((sourceNodeId: WorkflowNodeId, kind: "image" | "video" | "audio", prompt: string) => {
-    const sourceNode = getNode(workflow, sourceNodeId);
-    if (!sourceNode) return;
-    const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, sourceNode, workflow), { connectFromNodeId: sourceNode.id });
-    if (!inserted.nodeId) return;
-    pushCanvasSnapshot();
-    const content: NodeContent = kind === "image" ? { kind: "image", prompt } : kind === "video" ? { kind: "video", prompt } : { kind: "audio", text: prompt };
-    const next = { ...inserted.workflow, nodes: inserted.workflow.nodes.map((node) => node.id === inserted.nodeId ? { ...node, content } : node) };
-    const insertedNode = getNode(next, inserted.nodeId);
-    setWorkflow(next);
-    setSelectedNodeId(inserted.nodeId);
-    setSelectedEdgeId(null);
-    setComposerNodeId(isLocalComposerNode(insertedNode) ? inserted.nodeId : null);
-    setBanner(`已创建并连接${getNodeDisplayLabel(kind)}节点，可继续配置后提交生成。`);
-    scrollNodesIntoView(next, [sourceNode.id, inserted.nodeId]);
-  }, [getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
   const beginInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => {
     setWorkflow((current) => markTextEditOpened(current, nodeId));
     setComposerNodeId(null); setEditingTextNodeId(nodeId); setRichTextNodeId(null); setSelectedNodeId(nodeId);
@@ -250,7 +239,7 @@ export function useCanvasNodeActions({
     else if (action === "open-composer") {
       setSelectedNodeId(nodeId);
       setSelectedEdgeId(null);
-      setComposerNodeId(isLocalComposerNode(node) ? nodeId : null);
+    setComposerNodeId(isCanvasComposerNode(node) ? nodeId : null);
       setBanner("已打开生成面板。");
     } else if (action === "upload-media") {
       setSelectedNodeId(nodeId);
@@ -260,7 +249,7 @@ export function useCanvasNodeActions({
     } else if (action === "create-video" || action === "audio-to-video") buildVideoPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView });
     else if (action === "create-image") buildReversePromptPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView });
     else if (action === "create-audio") buildVideoPreset({ workflow, sourceNodeId, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, scrollNodesIntoView, kind: "audio" });
-  }, [beginInlineTextEdit, createComposerOutput, getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+  }, [beginInlineTextEdit, getNode, pushCanvasSnapshot, scrollNodesIntoView, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
 
   useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot, setWorkflow: setWorkflowSynced ?? setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, applyComposerSubmission });
 
@@ -316,7 +305,7 @@ export function useCanvasNodeActions({
   return {
     adaptMediaNodeBox: adaptImageNodeBox,
     handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
-    createComposerOutput, handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
+    handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
     expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,
   };
 }

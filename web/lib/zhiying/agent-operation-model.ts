@@ -58,7 +58,7 @@ export function createAgentSnapshot<T>(value: T) {
 const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string> = {
   character: "角色",
   scene: "场景",
-  director: "3D导演台",
+  director: "导演台",
   shot: "分镜",
   image: "图片",
   video: "视频",
@@ -66,6 +66,7 @@ const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string
   text: "文本",
   audio: "音频",
   "smart-clip": "智能剪辑",
+  comfyui: "ComfyUI",
   "frame-analysis": "逐帧拉片",
 };
 

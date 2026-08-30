@@ -11,13 +11,23 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [draft, setDraft] = useState("");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
   // 结构化附件（契约 §2.4）：随消息提交，后端注入 agent 引用上下文。
   const [attachments, setAttachments] = useState<AgentSendAttachment[]>([]);
+  const prefillToken = prefill?.token ?? 0;
+  const prefillText = prefill?.text ?? "";
+  const prefillAttachments = prefill?.attachments;
+  useEffect(() => {
+    if (!prefillToken) return;
+    setDraft(prefillText);
+    setMentions([]);
+    setAttachments(prefillAttachments ?? []);
+    inputRef.current?.focus();
+  }, [prefillAttachments, prefillText, prefillToken]);
   // 外部注入的预置 mention（跟随节点 / 添加到Chat 的多选）：变化时合并去重。
   useEffect(() => {
     if (!presetMentions || !presetMentions.length) return;

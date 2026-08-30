@@ -5,6 +5,11 @@ import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reduc
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 export type AgentMentionItem = { id: string; label: string; kind: string };
+export type AgentPanelPrefill = {
+  token: number;
+  text: string;
+  attachments?: AgentSendAttachment[];
+};
 export type AgentSessionItem = {
   id: string;
   title: string;
@@ -70,6 +75,8 @@ export type AgentPanelProps = {
   onRetryLast?: () => void;
   /** 取消进行中的 run（SSE 收线 + 后端 soft-cancel）。 */
   onCancelRun?: () => void;
+  /** 画布节点 Composer 提交后注入 Agent 的一次性草稿和结构化上下文。 */
+  prefill?: AgentPanelPrefill | null;
 };
 
 /** parts 中 text 片段拼接（消息文本派生，同契约 content.text 派生规则）。 */

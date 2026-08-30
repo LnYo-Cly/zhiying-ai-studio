@@ -1,11 +1,9 @@
 import { useCallback, type MutableRefObject } from "react";
 import { getWorkflowNode, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
+import { COMPOSER_SCREEN_HEIGHT, COMPOSER_VIEWPORT_GUTTER, getComposerScreenWidth } from "@/components/canvas/composer-geometry";
 
 /** Compact Composer screen size (counter-scaled to stay constant on screen). */
-const COMPOSER_SCREEN_W = 660;
-const COMPOSER_SCREEN_H = 260;
 const COMPOSER_GAP_WORLD = 8;
-const COMPOSER_HALF_W = COMPOSER_SCREEN_W / 2;
 
 type Args = {
   canvasViewportRef: MutableRefObject<HTMLDivElement | null>;
@@ -47,14 +45,15 @@ export function useCanvasNavigation({ canvasViewportRef, canvasZoomRef, canvasPa
     const pan = canvasPanRef.current;
     const centerX = node.box.x + node.box.width / 2;
     const anchorY = node.box.y + node.box.height + COMPOSER_GAP_WORLD;
-    const left = pan.x + centerX * zoom - COMPOSER_HALF_W;
+    const composerWidth = getComposerScreenWidth(viewport.clientWidth);
+    const left = pan.x + centerX * zoom - composerWidth / 2;
     const top = pan.y + anchorY * zoom;
-    const right = left + COMPOSER_SCREEN_W;
-    const bottom = top + COMPOSER_SCREEN_H;
+    const right = left + composerWidth;
+    const bottom = top + COMPOSER_SCREEN_HEIGHT;
     const vw = viewport.clientWidth;
     const vh = viewport.clientHeight;
-    const padL = 16;
-    const padR = 16;
+    const padL = COMPOSER_VIEWPORT_GUTTER;
+    const padR = COMPOSER_VIEWPORT_GUTTER;
     const padT = 72;
     const padB = 108;
     let dx = 0;

@@ -11,6 +11,7 @@ import {
   Type,
   UserRound,
   Volume2,
+  Workflow as WorkflowIcon,
 } from "lucide-react";
 import type {
   DirectorReferenceVideoMeta,
@@ -182,6 +183,19 @@ export const NODE_MENU_VISUAL_HEIGHT = 404;
 export const TEXT_NODE_MIN_WIDTH = 350;
 export const TEXT_NODE_MIN_HEIGHT = 200;
 
+/** User-facing creation surface. Historical node kinds remain readable but are
+ * intentionally absent from menus and quick-connect suggestions. */
+export const CANVAS_CREATABLE_NODE_KINDS = [
+  "text",
+  "image",
+  "video",
+  "audio",
+  "director",
+  "smart-clip",
+  "comfyui",
+] as const satisfies readonly Exclude<WorkflowNodeKind, "start" | "end">[];
+export type CanvasCreatableNodeKind = typeof CANVAS_CREATABLE_NODE_KINDS[number];
+
 export type CanvasView = { panX: number; panY: number; zoom: number };
 
 // LibTV §11.6: programmatic viewport transitions use a cancelable rAF tween.
@@ -243,12 +257,13 @@ export const nodeKindMeta = {
   scene: { label: "场景", icon: Boxes, port: "bg-[#4ac994]", badge: "border-[#245b48] bg-[#17362d] text-[#93e9bf]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#17362d] to-[#202225]" },
   shot: { label: "分镜", icon: Clapperboard, port: "bg-[#9a7cf5]", badge: "border-[#514078] bg-[#2b2146] text-[#c9baff]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#2b2146] to-[#202225]" },
   image: { label: "图片", icon: ImageIcon, port: "bg-[#e7ad3c]", badge: "border-[#6d5224] bg-[#3b2b12] text-[#f7d995]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#3b2b12] to-[#202225]" },
-  director: { label: "3D", icon: Box, port: "bg-[#9ca3af]", badge: "border-[#4b5058] bg-[#2b2e33] text-[#d9dde3]", shell: "border-line bg-surface-node", selected: "border-[#c6cbd2] ring-2 ring-inset ring-white/10", preview: "from-[#2b2e33] to-[#202225]" },
+  director: { label: "导演台", icon: Box, port: "bg-[#9ca3af]", badge: "border-[#4b5058] bg-[#2b2e33] text-[#d9dde3]", shell: "border-line bg-surface-node", selected: "border-[#c6cbd2] ring-2 ring-inset ring-white/10", preview: "from-[#2b2e33] to-[#202225]" },
   video: { label: "视频", icon: Film, port: "bg-[#fb7185]", badge: "border-[#6d3a48] bg-[#3d2230] text-[#fecdd3]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#34224d] to-[#202225]" },
   script: { label: "剧本", icon: Type, port: "bg-[#9298a3]", badge: "border-[#444951] bg-[#292c31] text-[#d1d4da]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#292c31] to-[#202225]" },
   text: { label: "文本", icon: FileText, port: "bg-[#7dd3fc]", badge: "border-[#3a5a73] bg-[#1e3a4a] text-[#bae6fd]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#1e3a4a] to-[#202225]" },
   audio: { label: "音频", icon: Volume2, port: "bg-[#f472b6]", badge: "border-[#6d3a58] bg-[#3d2235] text-[#fbbacf]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#3d2235] to-[#202225]" },
   "smart-clip": { label: "智能剪辑", icon: Scissors, port: "bg-[#a3e635]", badge: "border-[#47571f] bg-[#28320f] text-[#d9f99d]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#123a37] to-[#202225]" },
+  comfyui: { label: "ComfyUI", icon: WorkflowIcon, port: "bg-[#60a5fa]", badge: "border-[#315b88] bg-[#172d47] text-[#9dcbff]", shell: "border-line bg-surface-node", selected: "border-[#8fc5ff] ring-2 ring-inset ring-[#60a5fa]/20", preview: "from-[#172d47] to-[#202225]" },
   "frame-analysis": { label: "逐帧拉片", icon: ScanLine, port: "bg-[#818cf8]", badge: "border-[#3f3f72] bg-[#26264a] text-[#c7c9ff]", shell: "border-line bg-surface-node", selected: "border-white/90 ring-2 ring-inset ring-white/15", preview: "from-[#26264a] to-[#202225]" },
 } satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
   label: string;

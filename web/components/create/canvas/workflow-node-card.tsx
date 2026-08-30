@@ -1,12 +1,11 @@
 "use client";
 
 import { memo, useState } from "react";
-import { TriangleAlert } from "lucide-react";
+import { Box, Lock, TriangleAlert } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 import { InpaintOverlay } from "./inpaint-overlay";
 
-import { Box } from "lucide-react";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
 import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
@@ -18,10 +17,10 @@ import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-e
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
 function titleMeta(node: WorkflowNode): string | undefined {
-  const c = node.content;   if (!c) return undefined;
-  if (!c) return undefined;   if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}×${c.height}`;
-  if ((c.kind === "image" || c.kind === "video") && c.width && c.height) return `${c.width}×${c.height}`;
-  return undefined;
+  const content = node.content;
+  return content && (content.kind === "image" || content.kind === "video") && content.width && content.height
+    ? `${content.width}×${content.height}`
+    : undefined;
 }
 
 function WorkflowNodeCardImpl({
@@ -35,7 +34,6 @@ function WorkflowNodeCardImpl({
   editing = false,
   onSelect,
   onFocusAgent,
-  onOpenAdd: _onOpenAdd,
   onOpenDirector,
   onDownloadText,
   onPortClick,
@@ -63,8 +61,6 @@ function WorkflowNodeCardImpl({
   editing?: boolean;
   onSelect: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
-  /** Kept for caller compatibility; the fixed + shortcut was removed. */
-  onOpenAdd?: () => void;
   onOpenDirector?: (nodeId: WorkflowNodeId) => void;
   onDownloadText?: (node: WorkflowNode) => void;
   onPortClick: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => void;
@@ -145,17 +141,17 @@ function WorkflowNodeCardImpl({
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
           <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} meta={titleMeta(node)} />
-          {node.locked ? <span className="ml-0.5 shrink-0 self-center text-[10px]" title="已锁定（右键解锁）" aria-label="已锁定">🔒</span> : null}
+          {node.locked ? <span className="ml-0.5 shrink-0" title="已锁定（右键解锁）" aria-label="已锁定"><Lock className="size-3 text-ink-floor" aria-hidden="true" /></span> : null}
           {isGenerating && (
             <span className="size-2.5 shrink-0 animate-spin rounded-full border border-line border-t-ink-soft" />
           )}
-          {isError && <TriangleAlert className="size-3.5 shrink-0 text-[#f87171]" aria-label="生成失败" />}
+          {isError && <TriangleAlert className="size-3.5 shrink-0 text-accent-danger" aria-label="生成失败" />}
         </div>
       </div>
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${isTextNode ? "shadow-none" : "shadow-card hover:border-[#565b64]"} ${shellClass} ${isError ? "!border-[#7f1d1d]" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${!isTextNode && dragging ? "shadow-pop" : ""} ${shellClass} ${isError ? "!border-accent-danger/60" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
         role="group"
         tabIndex={0}
@@ -188,7 +184,7 @@ function WorkflowNodeCardImpl({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, meta.preview, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined)}
+            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined)}
           </div>
         )}
 
@@ -206,11 +202,11 @@ function WorkflowNodeCardImpl({
         {/* Error overlay */}
         {isError && (
           <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-deep/70 p-3">
-            <TriangleAlert className="size-5 text-[#f87171]" aria-hidden="true" />
-            <span className="text-[11px] text-[#f87171]">生成失败</span>
+            <TriangleAlert className="size-5 text-accent-danger" aria-hidden="true" />
+            <span className="text-[11px] text-accent-danger">生成失败</span>
             <button
               type="button"
-              className="rounded-md border border-[#7f1d1d] px-2.5 py-1 text-[11px] text-[#fca5a5] hover:bg-[#3d1d1d]"
+              className="rounded-md border border-accent-danger/50 px-2.5 py-1 text-[11px] text-accent-danger hover:bg-accent-danger/10"
               onClick={(e) => {
                 e.stopPropagation();
                 window.dispatchEvent(new CustomEvent("zhiying:canvas-retry-generation", { detail: { nodeId: node.id } }));
@@ -282,8 +278,6 @@ function WorkflowNodeCardImpl({
               if (src) setLightbox({ src, kind: media instanceof HTMLVideoElement ? "video" : "image" });
               return;
             }
-            // ponytail: 高级剪辑能力待产品后端；先给可发现入口
-            window.dispatchEvent(new CustomEvent("zhiying:canvas-banner", { detail: { message: "该能力即将接入，当前可下载预览媒体。" } }));
           }}
         />
       ) : null}
