@@ -11,6 +11,7 @@ import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, 
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
 import { PortButton } from "./workflow-port-button";
 import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle, MediaNodeContentToolbar } from "./workflow-node-card-header";
+import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
 import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
@@ -200,22 +201,7 @@ function WorkflowNodeCardImpl({
         )}
 
         {/* Error overlay */}
-        {isError && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-deep/70 p-3">
-            <TriangleAlert className="size-5 text-accent-danger" aria-hidden="true" />
-            <span className="text-[11px] text-accent-danger">生成失败</span>
-            <button
-              type="button"
-              className="rounded-md border border-accent-danger/50 px-2.5 py-1 text-[11px] text-accent-danger hover:bg-accent-danger/10"
-              onClick={(e) => {
-                e.stopPropagation();
-                window.dispatchEvent(new CustomEvent("zhiying:canvas-retry-generation", { detail: { nodeId: node.id } }));
-              }}
-            >
-              重试
-            </button>
-          </div>
-        )}
+        {isError ? <WorkflowNodeErrorOverlay nodeId={node.id} errorDetails={node.errorDetails} /> : null}
 
         {/* Director button：仅导演台节点显示（此前 stage 丢了 director-only 条件，
             一度变成每个节点右上角常驻——普通文本/图片节点与 3D 导演台无语义关联）。 */}

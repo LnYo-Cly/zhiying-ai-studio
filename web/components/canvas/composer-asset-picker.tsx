@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getImageContentAssets, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 
 export type AssetPickItem = {
@@ -91,7 +91,7 @@ function collectPickItems(nodes: WorkflowNode[], library: AssetLibrary | null | 
     for (const node of nodes) {
       if (node.kind === "image" || node.kind === "video" || node.kind === "audio" || node.kind === "text") {
         const preview = node.content?.kind === "image"
-          ? (node.content.urls?.[node.content.selectedIndex ?? 0] ?? node.content.url)
+          ? (getImageContentAssets(node.content.urls)[node.content.selectedIndex ?? 0]?.url || node.content.url)
           : node.content?.kind === "video"
             ? node.content.thumbnailUrl
             : undefined;

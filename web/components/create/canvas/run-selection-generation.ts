@@ -17,7 +17,18 @@ type Args = {
   workflow: WorkflowDocument;
   projectId?: string;
   setBanner: (message: string) => void;
-  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+  applyComposerSubmission: (
+    nodeId: WorkflowNodeId,
+    submission: ComposerSubmission,
+    prompt: string,
+    options?: { imageIndex?: number },
+  ) => void;
+};
+
+type GenerationOptions = {
+  imageCount?: number;
+  imageIndex?: number;
+  includeText?: boolean;
 };
 
 const RUNNABLE_KINDS = new Set(["image", "video", "audio"]);
@@ -27,6 +38,7 @@ function promptOf(node: WorkflowNode): string {
   if (!c) return "";
   if (c.kind === "image" || c.kind === "video") return c.prompt ?? "";
   if (c.kind === "audio") return c.text ?? "";
+  if (c.kind === "text") return c.prompt ?? "";
   return "";
 }
 
@@ -35,7 +47,8 @@ function modalityOf(node: WorkflowNode): ComposerModality {
 }
 
 /** 模型选择：节点未带 config.modelId 时按模态取目录第一个启用模型（quote 必填）。 */
-async function resolveModelId(modality: ComposerModality): Promise<string | undefined> {
+async function resolveModelId(modality: ComposerModality, preferred?: string): Promise<string | undefined> {
+  if (preferred) return preferred;
   try {
     const models = await listComposerModels(modality);
     return models.find((model) => model.enabled)?.id;
@@ -44,7 +57,7 @@ async function resolveModelId(modality: ComposerModality): Promise<string | unde
   }
 }
 
-function buildDraft(node: WorkflowNode, workflow: WorkflowDocument, projectId: string, modelId: string | undefined): ComposerDraft | null {
+function buildDraft(node: WorkflowNode, workflow: WorkflowDocument, projectId: string, modelId: string | undefined, imageCount?: number): ComposerDraft | null {
   const prompt = promptOf(node);
   const references = getIncomingComposerReferences(node, workflow.edges, new Map(workflow.nodes.map((item) => [item.id, item])));
   const sourceAssetIds = node.kind === "image"
@@ -52,7 +65,10 @@ function buildDraft(node: WorkflowNode, workflow: WorkflowDocument, projectId: s
     : undefined;
   if (!prompt.trim() && !(sourceAssetIds && sourceAssetIds.length)) return null;
   const modality = modalityOf(node);
-  const count = Number(node.config?.imageCount);
+  const content = node.content?.kind === "image" ? node.content : null;
+  const videoContent = node.content?.kind === "video" ? node.content : null;
+  const configuredCount = Number(content?.count ?? node.config?.imageCount);
+  const count = imageCount ?? (configuredCount === 2 || configuredCount === 4 ? configuredCount : 1);
   return {
     schemaVersion: "1",
     projectId,
@@ -64,12 +80,23 @@ function buildDraft(node: WorkflowNode, workflow: WorkflowDocument, projectId: s
     references,
     modelId,
     parameters: {
+      generationType: node.kind === "video" ? videoContent?.generationType : undefined,
       image: node.kind === "image"
         ? {
-            ratio: "16:9",
-            resolution: "1k",
-            count: count === 2 || count === 4 ? count : 1,
+            ratio: content?.ratio ?? "16:9",
+            resolution: content?.resolution ?? "1k",
+            count,
+            referenceStrength: content?.referenceStrength,
             sourceAssetIds,
+          }
+        : undefined,
+      video: node.kind === "video"
+        ? {
+            ratio: videoContent?.settings?.ratio ?? "16:9",
+            quality: videoContent?.settings?.quality ?? "720p",
+            durationSeconds: videoContent?.settings?.durationSeconds ?? 5,
+            generateAudio: videoContent?.settings?.generateAudio ?? true,
+            count: videoContent?.settings?.count ?? 1,
           }
         : undefined,
       autoValidateAssets: true,
@@ -79,9 +106,15 @@ function buildDraft(node: WorkflowNode, workflow: WorkflowDocument, projectId: s
   };
 }
 
-export async function runSelectionGeneration({ workflow, projectId, setBanner, applyComposerSubmission }: Args, nodeIds: string[]) {
+export async function runSelectionGeneration(
+  { workflow, projectId, setBanner, applyComposerSubmission }: Args,
+  nodeIds: string[],
+  options?: GenerationOptions,
+) {
   const targets = workflow.nodes.filter((node) =>
-    RUNNABLE_KINDS.has(node.kind) && node.status !== "generating" && nodeIds.includes(node.id));
+    (RUNNABLE_KINDS.has(node.kind) || (options?.includeText && node.kind === "text"))
+    && (node.status !== "generating" || options?.imageIndex !== undefined)
+    && nodeIds.includes(node.id));
   if (!targets.length) {
     setBanner("选中节点没有可运行的内容（需为图片/视频/音频且带提示词或源图）。");
     return;
@@ -92,16 +125,27 @@ export async function runSelectionGeneration({ workflow, projectId, setBanner, a
   const failures: string[] = [];
   for (const node of targets) {
     const modality = modalityOf(node);
-    if (!modelCache.has(modality)) modelCache.set(modality, await resolveModelId(modality));
-    const draft = buildDraft(node, workflow, effectiveProjectId, modelCache.get(modality));
+    const preferredModel = node.content?.kind === "image" || node.content?.kind === "video" || node.content?.kind === "audio"
+      ? node.content.model
+      : undefined;
+    if (!modelCache.has(modality)) modelCache.set(modality, await resolveModelId(modality, preferredModel));
+    const draft = buildDraft(node, workflow, effectiveProjectId, modelCache.get(modality), options?.imageCount);
     if (!draft) continue;
     try {
       const quote = await quoteComposer(draft);
       const result = await submitComposer(quote.quoteId, draft);
-      applyComposerSubmission(node.id as WorkflowNodeId, result, draft.prompt ?? "");
+      applyComposerSubmission(node.id as WorkflowNodeId, result, draft.prompt ?? "", { imageIndex: options?.imageIndex });
       submitted += 1;
     } catch (error) {
-      failures.push(`${node.title}: ${error instanceof Error ? error.message : "提交失败"}`);
+      const message = error instanceof Error && error.message ? error.message : "提交失败";
+      applyComposerSubmission(node.id as WorkflowNodeId, {
+        submissionId: "",
+        status: "failed",
+        modality,
+        reservedCredits: 0,
+        error: { code: "submission_submit_failed", message },
+      }, draft.prompt ?? "", { imageIndex: options?.imageIndex });
+      failures.push(`${node.title}: ${message}`);
     }
   }
   if (submitted && failures.length) setBanner(`已提交 ${submitted} 个生成任务；${failures.length} 个失败（${failures[0]}）。`);

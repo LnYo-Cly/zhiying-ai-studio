@@ -1,5 +1,6 @@
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import {
+  getImageContentUrls,
   getTextContentPlainText,
   type WorkflowNode,
   type VideoGenerationType,
@@ -72,6 +73,7 @@ export function getComposerPrompt(node: WorkflowNode) {
   if (node.content?.kind === "image" || node.content?.kind === "video") {
     return (node.content as { prompt?: string }).prompt ?? "";
   }
+  if (node.content?.kind === "text") return node.content.prompt ?? "";
   if (node.content?.kind === "audio") return (node.content as { text?: string }).text ?? "";
   if (node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui") {
     return typeof node.config.instruction === "string" ? node.config.instruction : "";
@@ -90,7 +92,7 @@ export function buildMentionOptions(pickableNodes: import("@/lib/zhiying/workflo
   // 节点预览：图片 content.url / 视频 thumbnailUrl（suggestion 列表缩略图用）。
   const previewOf = (node: import("@/lib/zhiying/workflow-model").WorkflowNode): string | undefined => {
     const c = node.content;
-    if (c?.kind === "image") return c.url ?? c.urls?.[0];
+    if (c?.kind === "image") return c.url ?? getImageContentUrls(c.urls)[0];
     if (c?.kind === "video") return c.thumbnailUrl ?? undefined;
     return node.preview.assets?.[0];
   };

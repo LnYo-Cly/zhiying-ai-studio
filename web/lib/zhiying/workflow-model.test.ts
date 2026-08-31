@@ -8,6 +8,9 @@ import {
   createTextNodeContent,
   createEmptyWorkflow,
   createSeedWorkflow,
+  getImageContentAssets,
+  getImageContentStatus,
+  getImageContentUrls,
   getRichTextDocument,
   getWorkflowNode,
   getWorkflowVisibleNodes,
@@ -24,6 +27,22 @@ import {
   serializeWorkflow,
   workflowNodeTemplates,
 } from "./workflow-model";
+
+test("image content assets keep legacy URLs and expose batch status", () => {
+  const assets = getImageContentAssets([
+    "https://cdn.example/legacy.png",
+    { url: "", status: "error", errorDetails: "额度不足" },
+  ]);
+
+  assert.deepEqual(assets, [
+    { url: "https://cdn.example/legacy.png" },
+    { url: "", status: "error", errorDetails: "额度不足" },
+  ]);
+  assert.deepEqual(getImageContentUrls(assets), ["https://cdn.example/legacy.png"]);
+  assert.equal(getImageContentStatus([{ url: "a", status: "success" }, { url: "", status: "loading" }]), "loading");
+  assert.equal(getImageContentStatus([{ url: "", status: "error" }, { url: "", status: "error" }]), "error");
+  assert.equal(getImageContentStatus([{ url: "a", status: "success" }, { url: "", status: "error" }]), "success");
+});
 
 test("text nodes preserve TipTap JSON, legacy bodies, and a plain-text preview", () => {
   const added = addWorkflowNode(createEmptyWorkflow(), "text", { x: 120, y: 160 });
