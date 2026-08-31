@@ -5,7 +5,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
+import { marqueeRectFor } from "../canvas/canvas-viewport-utils";
 import type { DragDraft, MarqueeDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
+import { useCanvasInteractions } from "./use-canvas-interactions";
 import { useCanvasGestures } from "./use-canvas-gestures";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -96,6 +98,42 @@ test("node dragging coalesces pointer moves into one workflow update per frame",
   expect(pushSnapshot).toHaveBeenCalledTimes(1);
 });
 
+test("pointerdown creates a zero-size marquee and inherits the Shift selection", () => {
+  const viewportRef = { current: null as HTMLDivElement | null };
+  const selectedNodeIds = new Set(["existing-node"]);
+
+  function Harness() {
+    const [draft, setDraft] = useState<MarqueeDraft | null>(null);
+    const { startMarquee } = useCanvasInteractions({
+      workflow: createEmptyWorkflow(),
+      setSelectedNodeId: () => {}, setSelectedEdgeId: () => {}, setMenuOpen: () => {}, setConnectionDraft: () => {},
+      setDragDraft: () => {}, setMultiDragDraft: () => {}, setMarqueeDraft: setDraft, setResizeDraft: () => {}, setPanDraft: () => {},
+      selectedNodeIds, setSelectedNodeIds: () => {}, canvasViewportRef: viewportRef, canvasPanRef: { current: { x: 0, y: 0 } },
+      moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
+    });
+    const rect = marqueeRectFor(viewportRef, draft);
+    return (
+      <div ref={(node) => { viewportRef.current = node; }} data-canvas-surface onPointerDown={(event) => startMarquee(event, event.shiftKey)}>
+        <output>{rect ? `${rect.width}x${rect.height}:${draft?.base.join(",")}` : "none"}</output>
+      </div>
+    );
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root!.render(<Harness />));
+
+  act(() => {
+    container!.querySelector<HTMLElement>("[data-canvas-surface]")!.dispatchEvent(new PointerEvent("pointerdown", {
+      bubbles: true, button: 0, clientX: 120, clientY: 80, pointerType: "mouse", shiftKey: true,
+    }));
+  });
+
+  expect(container.querySelector("output")?.textContent).toBe("0x0:existing-node");
+});
+
 test("marquee draft tracks pointer and reports live hit on release-safe path", () => {
   const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
   let frame: FrameRequestCallback | null = null;
@@ -149,7 +187,7 @@ test("marquee draft tracks pointer and reports live hit on release-safe path", (
   act(() => root!.render(<Harness />));
 
   act(() => {
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 220, clientY: 260 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 220, clientY: 260, buttons: 1 }));
   });
   expect(frame).not.toBeNull();
   act(() => frame!(performance.now()));
@@ -211,11 +249,47 @@ test("marquee release keeps the suppress flag for the click that follows", () =>
   act(() => root!.render(<Harness />));
 
   act(() => {
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 240, clientY: 280 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 240, clientY: 280, buttons: 1 }));
     window.dispatchEvent(new PointerEvent("pointerup", { clientX: 240, clientY: 280 }));
   });
 
   expect(suppressCanvasClickRef.current).toBe(true);
+});
+
+test("marquee clears without changing the current selection when buttons are released", () => {
+  const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const onMarqueeHit = vi.fn();
+
+  function Harness() {
+    const [draft, setDraft] = useState<MarqueeDraft | null>({
+      startClientX: 100, startClientY: 100, currentClientX: 100, currentClientY: 100, base: ["existing-node"], additive: true,
+    });
+    useCanvasGestures({
+      workflow, setWorkflow: () => {}, dragDraft: null, setDragDraft: () => {},
+      multiDragDraft: null, setMultiDragDraft: () => {}, marqueeDraft: draft, setMarqueeDraft: setDraft,
+      onMarqueeHit, resizeDraft: null, setResizeDraft: () => {}, panDraft: null, setPanDraft: () => {},
+      canvasZoomRef: { current: 1 }, canvasPanRef: { current: { x: 0, y: 0 } },
+      canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
+      gridSnapRef: { current: false }, panMovedRef: { current: false }, setCanvasPanPosition: () => {}, applyPanFrame: () => {},
+      pushCanvasSnapshot: () => {}, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false }, setBanner: () => {},
+    });
+    return <output>{draft ? "draft:existing-node" : "clear:existing-node"}</output>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root!.render(<Harness />));
+
+  act(() => {
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 220, clientY: 180, buttons: 1 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 220, clientY: 180, buttons: 0 }));
+  });
+
+  expect(container.querySelector("output")?.textContent).toBe("clear:existing-node");
+  expect(onMarqueeHit).not.toHaveBeenCalled();
 });
 
 // 回归：快速拖选（最后一帧还没跑就松手）必须按最终矩形算一次命中。
@@ -271,12 +345,45 @@ test("marquee release flushes the pending hit for the final rect", () => {
 
   act(() => {
     // 拖到能覆盖 (40,50) 节点的矩形后立刻松手，中间不放行任何 rAF。
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, clientY: 500 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, clientY: 500, buttons: 1 }));
     window.dispatchEvent(new PointerEvent("pointerup", { clientX: 600, clientY: 500 }));
   });
 
   expect(onMarqueeHit).toHaveBeenCalled();
   expect((onMarqueeHit.mock.calls.at(-1)![0] as string[]).length).toBeGreaterThan(0);
+});
+
+test("marquee release without movement clears the draft without suppressing a click", () => {
+  const workflow = createEmptyWorkflow();
+  const suppressCanvasClickRef = { current: false };
+  const suppressNodeClickRef = { current: false };
+
+  function Harness() {
+    const [draft, setDraft] = useState<MarqueeDraft | null>({
+      startClientX: 100, startClientY: 100, currentClientX: 100, currentClientY: 100, base: [], additive: false,
+    });
+    useCanvasGestures({
+      workflow, setWorkflow: () => {}, dragDraft: null, setDragDraft: () => {},
+      multiDragDraft: null, setMultiDragDraft: () => {}, marqueeDraft: draft, setMarqueeDraft: setDraft,
+      onMarqueeHit: () => {}, resizeDraft: null, setResizeDraft: () => {}, panDraft: null, setPanDraft: () => {},
+      canvasZoomRef: { current: 1 }, canvasPanRef: { current: { x: 0, y: 0 } },
+      canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
+      gridSnapRef: { current: false }, panMovedRef: { current: false }, setCanvasPanPosition: () => {}, applyPanFrame: () => {},
+      pushCanvasSnapshot: () => {}, suppressCanvasClickRef, suppressNodeClickRef, setBanner: () => {},
+    });
+    return <output>{draft ? "draft" : "clear"}</output>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root!.render(<Harness />));
+
+  act(() => window.dispatchEvent(new PointerEvent("pointerup", { clientX: 100, clientY: 100 })));
+
+  expect(container.querySelector("output")?.textContent).toBe("clear");
+  expect(suppressCanvasClickRef.current).toBe(false);
+  expect(suppressNodeClickRef.current).toBe(false);
 });
 
 // 回归：慢速框选（每个 rAF 都已 flush）且终点落在节点上时，
@@ -312,9 +419,9 @@ test("slow marquee ending over a node suppresses the node click too", () => {
 
   act(() => {
     // 慢速：每步 move 后立刻放行 rAF（模拟低速拖动，帧帧落地）
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: 180 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: 180, buttons: 1 }));
     frameCb!(performance.now());
-    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, clientY: 500 }));
+    window.dispatchEvent(new PointerEvent("pointermove", { clientX: 600, clientY: 500, buttons: 1 }));
     frameCb!(performance.now());
     window.dispatchEvent(new PointerEvent("pointerup", { clientX: 600, clientY: 500 }));
   });

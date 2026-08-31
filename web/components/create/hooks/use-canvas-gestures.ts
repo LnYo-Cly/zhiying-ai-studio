@@ -246,6 +246,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       hitAt(pending.x, pending.y);
     }
     function move(event: PointerEvent) {
+      if (event.buttons === 0) { setMarqueeDraft(null); return; }
       if (!moved && (Math.abs(event.clientX - draft.startClientX) > 3 || Math.abs(event.clientY - draft.startClientY) > 3)) moved = true;
       pending = { x: event.clientX, y: event.clientY };
       if (!frame) frame = window.requestAnimationFrame(flush);

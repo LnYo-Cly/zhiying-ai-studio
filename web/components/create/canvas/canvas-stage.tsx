@@ -174,7 +174,7 @@ function CanvasStageImpl({
 
   return (
     <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
-        {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 rounded-[2px] border border-[#4c8dff] bg-[#4c8dff]/15 shadow-card" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
+        {marqueeRect ? <div aria-hidden="true" className="pointer-events-none absolute z-30 rounded-[2px] border border-dashed border-accent-info bg-accent-info/15 shadow-card" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
         {referencePickActive ? (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center" data-reference-pick-banner>
             <div className="pointer-events-auto rounded-full border border-accent-info/40 bg-surface-popover/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
