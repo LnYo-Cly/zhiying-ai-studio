@@ -15,10 +15,11 @@
 | 6 | T8 亮色 token 若照抄 LibTV §19 中性灰表会偏离暗房「底片反转」哲学——DESIGN.md 已有 paper 系（`#f3f0eb/#fbfaf8/#202328`） | 锚点缺失 | T8 plan 已修：亮色画布锚 paper 系，LibTV 表只作明度关系参照 |
 | 7 | 设计 skill（oil-frontend/impeccable/design-taste）只在 Claude 侧，worker 是 codex 不会自动套 | 流程缺口 | 接入矩阵见 §5：worker 侧以 DESIGN.md 约束注入（Wave2/3 plan 已补），CEO 验收侧 invoke skill 复核 |
 
-## 2. 色彩裁决（待用户拍板，两项）
+## 2. 色彩裁决（已落定，用户 2026-08-31 拍板）
 
-1. **框选/多选进行态**：A 收敛无彩（white 系，最彻底暗房）｜B token 化为 `accent-info`（体系内已有 info 蓝 token，操作反馈有辨识度——推荐）｜C 维持裸 hex。
-2. **Agent 高亮（应用前预览）**：A `accent-info` 环（信息语义）｜B 琥珀 #ffd76f 10% 底+字（语义贴「待确认」但破琥珀专属例）｜C 维持 #f0c65f。
+1. **框选/多选进行态** → **token 化为 `accent-info`**（T2 执行：`canvas-stage.tsx:177` 边+15% 填充换 accent-info）。
+2. **Agent 高亮（应用前预览）** → **accent-info 环**（T3 执行：`workflow-node-card.tsx:112` #f0c65f 三值同替换）。
+3. 联动：T4 组 drop-target 内衬统一用 `accent-info/6`（裁决同族）。
 
 ## 3. 每线视觉终态（「最后长什么样」）
 
