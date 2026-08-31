@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,6 +22,8 @@ export interface CharacterLibraryModalProps {
 }
 
 export function CharacterLibraryModal({ open, onOpenChange, onApply }: CharacterLibraryModalProps) {
+  const titleRef = useRef<HTMLHeadingElement | null>(null);
+  const cardStripRef = useRef<HTMLDivElement | null>(null);
   const [tag, setTag] = useState("全部");
   const [recentOnly, setRecentOnly] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(CHARACTER_LIBRARY_STATIC[0]?.id ?? null);
@@ -41,6 +43,13 @@ export function CharacterLibraryModal({ open, onOpenChange, onApply }: Character
     if (!selectedEntry && selectedId !== null) setSelectedId(null);
   }, [selectedEntry, selectedId]);
 
+  useEffect(() => {
+    const selectedCard = cardStripRef.current?.querySelector<HTMLElement>(
+      '[data-character-card][aria-pressed="true"]',
+    );
+    selectedCard?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [selectedEntry?.id]);
+
   function shiftSelection(direction: -1 | 1) {
     const next = entries[selectedIndex + direction];
     if (next) setSelectedId(next.id);
@@ -54,9 +63,9 @@ export function CharacterLibraryModal({ open, onOpenChange, onApply }: Character
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-character-library-modal className="flex h-[min(700px,calc(100dvh-1rem))] w-[min(900px,calc(100vw-1rem))] max-w-[900px] flex-col gap-0 overflow-hidden rounded-2xl border border-line-strong bg-surface-toolbar p-0 text-ink shadow-pop sm:max-w-[900px]">
+      <DialogContent initialFocus={titleRef} data-character-library-modal className="flex h-[min(700px,calc(100dvh-1rem))] w-[min(900px,calc(100vw-1rem))] max-w-[900px] flex-col gap-0 overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 text-ink shadow-pop sm:max-w-[900px]">
         <DialogHeader className="shrink-0 border-b border-line-soft px-5 py-4 pr-14">
-          <DialogTitle className="text-base font-bold text-ink">角色库</DialogTitle>
+          <DialogTitle ref={titleRef} tabIndex={-1} className="text-base font-bold text-ink outline-none">角色库</DialogTitle>
           <DialogDescription className="sr-only">选择一套角色视觉资产并应用到当前画布。</DialogDescription>
         </DialogHeader>
 
@@ -102,7 +111,7 @@ export function CharacterLibraryModal({ open, onOpenChange, onApply }: Character
           </div>
           <div className="flex items-center gap-2">
             <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full border border-line-soft bg-surface-hover text-ink-muted transition hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-35" onClick={() => shiftSelection(-1)} disabled={selectedIndex <= 0} aria-label="上一个角色" title="上一个角色"><ChevronLeft className="size-4" /></button>
-            <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" data-character-card-strip>
+            <div ref={cardStripRef} className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1 [scrollbar-width:none]" data-character-card-strip>
               {entries.map((entry) => <CharacterLibraryCard key={entry.id} entry={entry} selected={entry.id === selectedEntry?.id} onSelect={() => setSelectedId(entry.id)} />)}
             </div>
             <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full border border-line-soft bg-surface-hover text-ink-muted transition hover:border-line-strong hover:text-ink disabled:cursor-not-allowed disabled:opacity-35" onClick={() => shiftSelection(1)} disabled={selectedIndex < 0 || selectedIndex >= entries.length - 1} aria-label="下一个角色" title="下一个角色"><ChevronRight className="size-4" /></button>

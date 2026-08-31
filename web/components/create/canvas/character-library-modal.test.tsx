@@ -20,6 +20,9 @@ function renderModal(onApply = vi.fn()) {
   return onApply;
 }
 
+const scrollIntoView = vi.fn();
+Object.assign(window.HTMLElement.prototype, { scrollIntoView });
+
 afterEach(() => {
   act(() => root?.unmount());
   host?.remove();
@@ -56,4 +59,23 @@ test("角色筛选和横滚卡选中态驱动精选角色，应用后回调并�
   const applyButton = document.querySelector<HTMLButtonElement>("button[aria-label='应用至画布']")!;
   act(() => applyButton.click());
   expect(onApply).toHaveBeenCalledWith(CHARACTER_LIBRARY_STATIC[5]);
+});
+
+test("箭头推进时把选中卡滚入卡带可见范围", () => {
+  renderModal();
+  scrollIntoView.mockClear();
+  const nextButton = document.querySelector<HTMLButtonElement>(
+    "button[aria-label='下一个角色']",
+  )!;
+
+  for (let index = 0; index < CHARACTER_LIBRARY_STATIC.length - 1; index += 1) {
+    act(() => nextButton.click());
+  }
+
+  const selectedCard = document.querySelector<HTMLButtonElement>(
+    "[data-character-card][aria-pressed='true']",
+  )!;
+  expect(selectedCard.getAttribute("aria-label")).toContain(CHARACTER_LIBRARY_STATIC[5]!.name);
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest", inline: "nearest" });
+  expect(scrollIntoView.mock.instances.at(-1)).toBe(selectedCard);
 });
