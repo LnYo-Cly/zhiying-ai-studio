@@ -1,0 +1,134 @@
+"use client";
+
+import Image from "next/image";
+import { FileText, Image as ImageIcon, MessageSquarePlus, Music2, PanelTopOpen, Play } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { deriveStoryboardColumns, type StoryboardColumnKind, type StoryboardItem } from "./storyboard-data";
+
+export function StoryboardView({ workflow, onAddToChat, onOpenDetails }: {
+  workflow: Pick<WorkflowDocument, "nodes">;
+  onAddToChat: (item: StoryboardItem) => void;
+  onOpenDetails: (nodeId: WorkflowNodeId) => void;
+}) {
+  const columns = deriveStoryboardColumns(workflow);
+  return (
+    <section className="flex size-full min-h-0 flex-col bg-surface-canvas text-ink" aria-label="故事板视图" data-storyboard-view>
+      <div className="min-h-0 flex-1 overflow-auto px-4 pb-8 pt-20 lg:px-6">
+        {columns.length ? (
+          <div
+            className="grid min-h-full min-w-[280px] gap-4"
+            style={{ gridTemplateColumns: `repeat(${columns.length}, minmax(280px, 1fr))` }}
+          >
+            {columns.map((column) => (
+              <StoryboardColumn key={column.kind} kind={column.kind} label={column.label} items={column.items} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} />
+            ))}
+          </div>
+        ) : (
+          <Empty className="h-full border-0 bg-surface-canvas">
+            <EmptyMedia variant="icon" className="bg-surface-panel text-ink-muted"><FilmStripIcon /></EmptyMedia>
+            <EmptyHeader>
+              <EmptyTitle className="text-ink">暂无媒体资产</EmptyTitle>
+              <EmptyDescription className="text-ink-muted">在工作流中添加图片、视频、音频或文本节点后，这里会按资产整理。</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function StoryboardColumn({ kind, label, items, onAddToChat, onOpenDetails }: {
+  kind: StoryboardColumnKind;
+  label: string;
+  items: StoryboardItem[];
+  onAddToChat: (item: StoryboardItem) => void;
+  onOpenDetails: (nodeId: WorkflowNodeId) => void;
+}) {
+  return (
+    <section className="flex min-h-[calc(100dvh-7rem)] flex-col overflow-hidden rounded-xl border border-line-soft bg-surface-panel/85" aria-label={`${label}列`} data-storyboard-column={kind}>
+      <header className="flex shrink-0 items-center justify-between border-b border-line-soft px-4 py-3">
+        <div className="flex items-center gap-2">
+          <h2 className="text-sm font-bold text-ink">{label}</h2>
+          <span className="rounded-full bg-surface-hover px-1.5 py-0.5 text-[10px] font-semibold tabular-nums text-ink-muted">{items.length}</span>
+        </div>
+        <span className="text-[10px] font-medium tracking-[0.08em] text-ink-floor">媒体资产</span>
+      </header>
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+        {items.map((item) => (
+          <StoryboardItemCard key={item.id} item={item} onAddToChat={onAddToChat} onOpenDetails={onOpenDetails} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function StoryboardItemCard({ item, onAddToChat, onOpenDetails }: {
+  item: StoryboardItem;
+  onAddToChat: (item: StoryboardItem) => void;
+  onOpenDetails: (nodeId: WorkflowNodeId) => void;
+}) {
+  return (
+    <article className="overflow-hidden rounded-lg border border-line-soft bg-surface-node shadow-card" data-storyboard-item={item.id} data-node-id={item.nodeId}>
+      {item.kind === "text" ? <TextPreview item={item} /> : <MediaPreview item={item} />}
+      <div className="space-y-2.5 p-3">
+        <h3 className="truncate text-xs font-semibold text-ink" title={item.title}>{item.title}</h3>
+        {item.metadata.length ? (
+          <div className="flex flex-wrap gap-1.5" aria-label="资产元数据">
+            {item.metadata.map((value) => <span key={value} className="rounded-full border border-line-soft bg-surface-hover px-2 py-0.5 text-[10px] tabular-nums text-ink-muted">{value}</span>)}
+          </div>
+        ) : null}
+        <div className="flex items-center gap-1.5 border-t border-line-soft pt-2">
+          <Button type="button" variant="ghost" size="sm" className="h-7 min-w-0 flex-1 gap-1 px-2 text-[11px] text-ink-muted hover:text-ink" onClick={() => onAddToChat(item)} aria-label={`添加到对话：${item.title}`}>
+            <MessageSquarePlus className="size-3.5" />
+            <span className="truncate">添加到对话</span>
+          </Button>
+          <Button type="button" variant="ghost" size="sm" className="h-7 min-w-0 flex-1 gap-1 px-2 text-[11px] text-ink-muted hover:text-ink" onClick={() => onOpenDetails(item.nodeId)} aria-label={`查看详情：${item.title}`}>
+            <PanelTopOpen className="size-3.5" />
+            <span className="truncate">查看详情</span>
+          </Button>
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function TextPreview({ item }: { item: StoryboardItem }) {
+  return (
+    <div className="flex min-h-28 items-start gap-3 bg-surface-deep/70 p-3">
+      <span className="grid size-8 shrink-0 place-items-center rounded-md border border-line-soft bg-surface-hover text-ink-muted"><FileText className="size-4" aria-hidden="true" /></span>
+      <p className="line-clamp-5 min-w-0 text-xs leading-5 text-ink-soft">{item.text || "待确认后生成"}</p>
+    </div>
+  );
+}
+
+function MediaPreview({ item }: { item: StoryboardItem }) {
+  if (item.kind === "text") return null;
+  if (item.placeholder) return <Placeholder kind={item.kind} />;
+  if (item.kind === "image") {
+    return <div className="relative aspect-video overflow-hidden bg-surface-deep"><Image src={item.url ?? ""} alt={item.title} fill sizes="320px" unoptimized className="object-cover" /></div>;
+  }
+  if (item.kind === "video") {
+    return (
+      <div className="relative aspect-video overflow-hidden bg-black">
+        <video src={item.url} poster={item.thumbnailUrl} muted playsInline preload="metadata" className="size-full object-cover" aria-label={item.title} />
+        <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-10 place-items-center rounded-full bg-black/55 text-white shadow-lg"><Play className="size-5 translate-x-px" fill="currentColor" /></span></span>
+      </div>
+    );
+  }
+  return <div className="relative flex aspect-video items-center justify-center bg-surface-deep"><Music2 className="size-10 text-ink-muted" aria-hidden="true" /><audio src={item.url} controls className="absolute inset-x-3 bottom-3 w-[calc(100%-1.5rem)]" aria-label={item.title} /></div>;
+}
+
+function Placeholder({ kind }: { kind: Exclude<StoryboardColumnKind, "text"> }) {
+  return (
+    <div className="flex aspect-video flex-col items-center justify-center gap-2 bg-[#121212] text-center">
+      {kind === "image" ? <ImageIcon className="size-8 text-white/45" aria-hidden="true" /> : kind === "video" ? <Play className="size-8 fill-white/45 text-white/45" aria-hidden="true" /> : <Music2 className="size-8 text-white/45" aria-hidden="true" />}
+      <span className="text-[11px] text-white/45">待确认后生成</span>
+    </div>
+  );
+}
+
+function FilmStripIcon() {
+  return <div className="grid size-8 place-items-center rounded-md border border-line-soft bg-surface-hover"><Play className="size-4 translate-x-px text-ink-muted" /></div>;
+}
