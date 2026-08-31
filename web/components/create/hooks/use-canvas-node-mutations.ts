@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
   getWorkflowNode,
@@ -9,6 +9,8 @@ import {
   type WorkflowNodeKind,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
+import { appendCharacterLibraryNode, type CharacterLibraryEntry } from "@/lib/zhiying/character-library-static";
+import { CHARACTER_LIBRARY_APPLY_EVENT } from "../canvas/canvas-menu-resource";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { getSpawnPosition, isRenderableNode } from "../canvas/canvas-utils";
@@ -35,6 +37,7 @@ type Args = {
   setMenuPosition: Dispatch<SetStateAction<WorkflowPoint | null>>;
   setConnectionDraft: (value: null) => void;
   setBanner: (value: string) => void;
+  readOnly: boolean;
   pushCanvasSnapshot: () => void;
   findFallbackSelectedNodeId: (workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) => WorkflowNodeId | null;
 };
@@ -61,9 +64,32 @@ export function useCanvasNodeMutations({
   setMenuPosition,
   setConnectionDraft,
   setBanner,
+  readOnly,
   pushCanvasSnapshot,
   findFallbackSelectedNodeId,
 }: Args) {
+  useEffect(() => {
+    if (readOnly) return;
+    function handleCharacterApply(event: Event) {
+      const entry = (event as CustomEvent<CharacterLibraryEntry>).detail;
+      const anchorNode = menuAnchorNodeId ? getWorkflowNode(workflow, menuAnchorNodeId) : selectedNode;
+      const anchorVisible = anchorNode && isRenderableNode(anchorNode) ? anchorNode : undefined;
+      pushCanvasSnapshot();
+      const inserted = appendCharacterLibraryNode(workflow, entry, getSpawnPosition("character", anchorVisible, workflow));
+      setWorkflow(inserted.workflow);
+      setSelectedNodeId(inserted.nodeId);
+      setSelectedEdgeId(null);
+      setComposerNodeId(null);
+      setMenuOpen(false);
+      setMenuAnchorNodeId(null);
+      setMenuPosition(null);
+      setConnectionDraft(null);
+      setBanner(`已将角色 ${entry.name} 添加到画布。`);
+    }
+    window.addEventListener(CHARACTER_LIBRARY_APPLY_EVENT, handleCharacterApply);
+    return () => window.removeEventListener(CHARACTER_LIBRARY_APPLY_EVENT, handleCharacterApply);
+  }, [menuAnchorNodeId, pushCanvasSnapshot, readOnly, selectedNode, setBanner, setComposerNodeId, setConnectionDraft, setMenuAnchorNodeId, setMenuOpen, setMenuPosition, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+
   function insertNode(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
     pushCanvasSnapshot();
     const anchorNode = menuAnchorNodeId ? getWorkflowNode(workflow, menuAnchorNodeId) : selectedNode;
