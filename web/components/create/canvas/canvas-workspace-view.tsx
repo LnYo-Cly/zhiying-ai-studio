@@ -11,7 +11,7 @@ import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import dynamic from "next/dynamic";
 // 3D 导演台低频大件：打开时才加载。
 const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) => m.DirectorDeskHost), { ssr: false });
-import { WorkflowSidebar } from "./workflow-sidebar";
+import { AssetboardPanel } from "./assetboard-panel";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
 import { CollabPresenceLayer, CollabPresenceAvatars } from "./collab-presence-layer";
@@ -117,7 +117,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
           persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
           presenceAvatars={<CollabPresenceAvatars presences={remotePresences} followActorId={followActorId} onFollow={setFollowActorId} onBringEveryone={() => sendPresence({ cursor: null, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom }, bring: Date.now() })} />}
           onExportWorkflow={exportWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)} commentMode={commentMode} onToggleCommentMode={() => setCommentMode((v) => !v)}
-          leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
+          leftPanel={workspaceView !== "worldbook" ? <AssetboardPanel workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onRenameNode={handleTitleRename} onDuplicateNode={duplicateNode} onSendToAgent={(nodeId) => focusAgentOnNode(nodeId)} onCreateAssetNode={createNodeFromAsset} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
             agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
