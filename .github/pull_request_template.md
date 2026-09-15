@@ -38,7 +38,7 @@
 - [ ] `npm run build --prefix web`（若改前端）
 - [ ] `mvn -B -ntp test -f backend/pom.xml`（若改后端）
 - [ ] `git diff --check`
-- [ ] `ha check --json`（若改 harness / 治理）
+- [ ] `ha doc status --json`（若改 harness / 治理）
 - [ ] 手测路径：
   - [ ] 
 

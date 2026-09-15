@@ -11,7 +11,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 - 仓库形态：单仓早期项目；当前有 web/ 和后端骨架 backend/。
 - 默认分支：master
 - 当前推进：G0 非 AI 后端基础阶段（账号、项目、资产沉淀、灰度/监控/应急）。旧 M1 一致性垂直切片已由 `dec_01KYQD7YY0SEBW6BP17KR2WFAM` 退役，不是当前生成链路里程碑；真实推进以 HA task/milestone 投影为准。
-- 交付模型：solo-orchestrator，暂不启用 module-parallel / subagent-worker。
+- 交付模型：subagent-worker 已启用（`dec_FD913973A25519D3264F9FA177`）；CEO 负责 mission、decision、语义验收与 PR 面，实现与取证派给声明身份。身份真源是实体库，用 `ha agent list` / `ha squad list` 查，不要凭本文件的记忆派活。module-parallel 仍未启用。
 
 ## 不可违反的规则
 
