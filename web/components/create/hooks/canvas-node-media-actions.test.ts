@@ -23,4 +23,18 @@ describe("patchNodeMedia", () => {
     expect(next.content?.kind).toBe("video");
     if (next.content?.kind === "video") expect(next.content.videoUrl).toBe("https://cdn.example/v.mp4");
   });
+
+  test("uses the first non-empty image asset as the node primary url", () => {
+    const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+    const node = created.workflow.nodes.find((n) => n.id === created.nodeId)!;
+    const next = patchNodeMedia(node, "image", "", {
+      imageAssets: [
+        { url: "", status: "error", errorDetails: "生成失败" },
+        { url: "https://cdn.example/second.png", status: "success" },
+      ],
+    });
+
+    expect(next.content?.kind === "image" && next.content.url).toBe("https://cdn.example/second.png");
+    expect(next.preview.assets).toEqual(["https://cdn.example/second.png"]);
+  });
 });

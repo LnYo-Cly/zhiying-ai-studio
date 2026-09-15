@@ -41,4 +41,24 @@ describe("collectNodeMedia", () => {
     expect(collectNodeMedia(video)[0]?.assetType).toBe("video");
     expect(collectNodeMedia(empty)).toEqual([]);
   });
+
+  it("collects object-form image assets while preserving their order", () => {
+    const image = base({
+      id: "node_assets",
+      kind: "image",
+      content: {
+        kind: "image",
+        url: "https://cdn.example/primary.png",
+        urls: [
+          { url: "https://cdn.example/loading.png", status: "loading" },
+          { url: "https://cdn.example/ready.png", status: "success" },
+        ],
+      },
+    });
+    expect(collectNodeMedia(image).map((item) => item.url)).toEqual([
+      "https://cdn.example/loading.png",
+      "https://cdn.example/ready.png",
+      "https://cdn.example/primary.png",
+    ]);
+  });
 });

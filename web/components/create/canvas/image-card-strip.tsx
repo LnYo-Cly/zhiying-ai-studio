@@ -1,13 +1,14 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { Download, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
+import type { WorkflowImageAsset } from "@/lib/zhiying/workflow-model";
 
 /**
  * 多图卡牌展开条（hover 节点时显示）：横排小卡——点选主图 / 单张下载 /
  * 拖到画布空白拆为独立节点（dataTransfer 携带 assetId + 来源 nodeId）。
  */
-export function ImageCardStrip({ live, index, assetIds, nodeId, onPick }: {
-  live: string[];
+export function ImageCardStrip({ assets, index, assetIds, nodeId, onPick }: {
+  assets: WorkflowImageAsset[];
   index: number;
   assetIds?: string[];
   nodeId?: string;
@@ -20,37 +21,86 @@ export function ImageCardStrip({ live, index, assetIds, nodeId, onPick }: {
       onPointerDown={(event) => event.stopPropagation()}
       data-image-card-strip
     >
-      {live.map((src, i) => {
+      {assets.map((asset, i) => {
         const assetId = assetIds?.[i];
+        const status = asset.status ?? (asset.url ? "success" : "loading");
+        const isError = status === "error";
+        const isLoading = status === "loading" || !asset.url;
+        const dispatchAssetAction = (action: "retry" | "delete") => {
+          if (!nodeId) return;
+          window.dispatchEvent(new CustomEvent(
+            action === "retry" ? "zhiying:canvas-retry-image" : "zhiying:canvas-delete-image",
+            { detail: { nodeId, index: i } },
+          ));
+        };
         return (
           <div
-            key={`${i}_${src.slice(0, 24)}`}
-            className={`group/card relative size-14 shrink-0 cursor-grab overflow-hidden rounded-md transition-all duration-150 hover:z-10 hover:-translate-y-1 hover:shadow-[0_4px_12px_rgba(0,0,0,0.45)] active:cursor-grabbing ${i === index ? "ring-2 ring-white/85" : "ring-1 ring-white/25"}`}
+            key={`${i}_${asset.url.slice(0, 24)}_${status}`}
+            className={`group/card relative size-14 shrink-0 cursor-grab overflow-hidden rounded-md transition-all duration-150 hover:z-10 hover:-translate-y-1 hover:shadow-[0_4px_12px_rgba(0,0,0,0.45)] active:cursor-grabbing ${i === index ? "ring-2 ring-white/85" : "ring-1 ring-white/25"} ${isError ? "bg-accent-danger/10" : "bg-surface-node"}`}
             draggable={Boolean(assetId)}
-            title={`第 ${i + 1} 张：点击设为主图；拖到画布空白拆为独立节点`}
+            title={isError ? `第 ${i + 1} 张生成失败` : `第 ${i + 1} 张：点击设为主图；拖到画布空白拆为独立节点`}
             onDragStart={(event) => {
-              if (!assetId) return;
+              if (!assetId || !asset.url) return;
               event.dataTransfer.effectAllowed = "copy";
               event.dataTransfer.setData("application/x-zhiying-asset", assetId);
               event.dataTransfer.setData("text/x-zhiying-asset-kind", "image");
               if (nodeId) event.dataTransfer.setData("text/x-zhiying-source-node", nodeId);
             }}
           >
-            <img src={src} alt={`第 ${i + 1} 张`} className="pointer-events-none size-full object-cover" draggable={false} />
+            {isLoading ? (
+              <div className="grid size-full animate-pulse place-items-center bg-surface-toolbar" aria-label={`第 ${i + 1} 张生成中`}>
+                <span className="size-4 rounded-full border-2 border-white/15 border-t-white/60" />
+              </div>
+            ) : (
+              <img src={asset.url} alt={`第 ${i + 1} 张`} className="pointer-events-none size-full object-cover" draggable={false} />
+            )}
+            {isError ? (
+              <span className="pointer-events-none absolute right-0 top-0 grid size-5 place-items-center rounded-bl bg-accent-danger/90 text-white" title={asset.errorDetails || "生成失败"}>
+                <TriangleAlert className="size-3" aria-hidden="true" />
+              </span>
+            ) : null}
             {i === index ? <span className="pointer-events-none absolute left-0.5 top-0.5 rounded bg-white/85 px-1 text-[8px] font-black text-black">主图</span> : null}
+            {isError ? (
+              <div className="absolute inset-x-0 bottom-0 z-10 hidden items-center justify-center gap-1 bg-black/70 px-1 py-1 group-hover/card:flex">
+                <button
+                  type="button"
+                  className="grid size-5 place-items-center rounded text-white/85 hover:bg-white/15"
+                  aria-label={`重试第 ${i + 1} 张`}
+                  title={asset.errorDetails || "重试"}
+                  onClick={(event) => { event.stopPropagation(); dispatchAssetAction("retry"); }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <RefreshCw className="size-3" />
+                </button>
+                <button
+                  type="button"
+                  className="grid size-5 place-items-center rounded text-white/85 hover:bg-white/15"
+                  aria-label={`删除第 ${i + 1} 张`}
+                  title="删除"
+                  onClick={(event) => { event.stopPropagation(); dispatchAssetAction("delete"); }}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
+                  <Trash2 className="size-3" />
+                </button>
+              </div>
+            ) : asset.url ? (
+              <button
+                type="button"
+                className="absolute right-0.5 top-0.5 z-10 hidden size-5 place-items-center rounded bg-black/60 text-white/85 backdrop-blur-[2px] transition hover:bg-black/80 group-hover/card:grid"
+                aria-label={`下载第 ${i + 1} 张`}
+                onClick={(event) => { event.stopPropagation(); window.open(asset.url, "_blank"); }}
+                onPointerDown={(event) => event.stopPropagation()}
+              >
+                <Download className="size-3" />
+              </button>
+            ) : null}
             <button
               type="button"
-              className="absolute right-0.5 top-0.5 hidden size-5 place-items-center rounded bg-black/60 text-white/85 backdrop-blur-[2px] transition hover:bg-black/80 group-hover/card:grid"
-              aria-label={`下载第 ${i + 1} 张`}
-              onClick={(e) => { e.stopPropagation(); window.open(src, "_blank"); }}
-            >
-              <Download className="size-3" />
-            </button>
-            <button
-              type="button"
-              className="absolute inset-0"
+              className="absolute inset-0 z-0"
               aria-label={`设第 ${i + 1} 张为主图`}
-              onClick={(e) => { e.stopPropagation(); onPick(i); }}
+              disabled={isLoading}
+              onClick={(event) => { event.stopPropagation(); if (!isLoading) onPick(i); }}
+              onPointerDown={(event) => event.stopPropagation()}
             />
           </div>
         );

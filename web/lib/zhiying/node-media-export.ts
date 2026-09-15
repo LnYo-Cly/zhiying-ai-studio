@@ -1,6 +1,6 @@
 // 画布节点产出 → 下载 / 保存到资产（composer-pills-references-v1 §5）。
 
-import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/library-asset-api";
 
 export type NodeMediaItem = {
@@ -16,7 +16,7 @@ export function collectNodeMedia(node: WorkflowNode): NodeMediaItem[] {
   const items: NodeMediaItem[] = [];
   const content = node.content;
   if (content?.kind === "image") {
-    const urls = Array.from(new Set([...(content.urls ?? []), content.url].filter((u): u is string => Boolean(u))));
+    const urls = Array.from(new Set([...getImageContentUrls(content.urls), content.url].filter((u): u is string => Boolean(u))));
     urls.forEach((url, index) => {
       items.push({
         nodeId: node.id,

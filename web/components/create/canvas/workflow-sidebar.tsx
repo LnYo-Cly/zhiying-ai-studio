@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Image from "next/image";
 import { Bot, ChevronDown, Search, X } from "lucide-react";
-import { getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { nodeKindMeta } from "./canvas-types";
@@ -19,7 +19,7 @@ const GROUP_ORDER: Exclude<WorkflowNodeKind, "start" | "end">[] = ["text", "imag
 
 function nodeThumb(node: WorkflowDocument["nodes"][number]): string | null {
   const c = node.content;
-  if (c?.kind === "image") return c.url ?? c.urls?.[0] ?? c.base64 ?? null;
+  if (c?.kind === "image") return c.url ?? getImageContentUrls(c.urls)[0] ?? c.base64 ?? null;
   if (c?.kind === "video") return c.thumbnailUrl ?? null;
   if (c?.kind === "audio") return null;
   return node.preview?.assets?.[0] ?? null;

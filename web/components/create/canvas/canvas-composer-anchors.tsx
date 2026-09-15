@@ -1,6 +1,6 @@
 "use client";
 
-import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { NodeContent, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { NodeLocalComposer } from "@/components/canvas/node-local-composer";
@@ -54,7 +54,7 @@ export function ComposerAnchor({
   onExpandTextEditor: () => void;
   onSwitchModel: (modelId: string) => void | Promise<void>;
   onReferencePickModeChange: (active: boolean) => void;
-  onSubmissionChange: (submission: ComposerSubmission, prompt: string) => void;
+  onSubmissionChange: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">) => void;
 }) {
   return (
     <div

@@ -12,6 +12,31 @@ export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result"
 export type WorkflowPortSide = "input" | "output";
 export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";
 
+export type WorkflowImageAssetStatus = "loading" | "error" | "success";
+
+export interface WorkflowImageAsset {
+  url: string;
+  status?: WorkflowImageAssetStatus;
+  errorDetails?: string;
+}
+
+export type WorkflowImageAssetValue = string | WorkflowImageAsset;
+
+/** Normalize persisted image URLs while keeping legacy string[] documents readable. */
+export function getImageContentAssets(values?: readonly WorkflowImageAssetValue[]): WorkflowImageAsset[] {
+  return (values ?? []).map((value) => typeof value === "string" ? { url: value } : value);
+}
+
+export function getImageContentUrls(values?: readonly WorkflowImageAssetValue[]): string[] {
+  return getImageContentAssets(values).map((asset) => asset.url).filter(Boolean);
+}
+
+export function getImageContentStatus(assets: readonly WorkflowImageAsset[]): WorkflowImageAssetStatus {
+  if (assets.some((asset) => asset.status === "loading")) return "loading";
+  if (assets.length > 0 && assets.every((asset) => asset.status === "error")) return "error";
+  return "success";
+}
+
 export interface WorkflowPoint {
   x: number;
   y: number;
@@ -98,6 +123,8 @@ export interface WorkflowNode {
   preview: WorkflowPreview;
   box: WorkflowBox;
   status: WorkflowNodeStatus;
+  /** 上游生成失败或会话中断时展示给创作者的可重试原因。 */
+  errorDetails?: string;
   visible?: boolean;
   /** 协作 P2：锁定节点不可拖动/编辑/删除（任何 editor 可解——防误拖，非权限系统）。 */
   locked?: boolean;
@@ -235,6 +262,8 @@ export type TextNodeContent = {
   kind: "text";
   /** Kept for legacy clients and card previews. It is derived from `document` when present. */
   body: string;
+  /** Last Composer prompt, retained so an error node can retry the same request. */
+  prompt?: string;
   /** TipTap JSON only. HTML is never persisted or rendered. */
   document?: RichTextDocument;
   status?: string;
@@ -309,13 +338,16 @@ export type NodeContent =
       ratio?: string;
       resolution?: "1k" | "2k" | "4k";
       count?: number;
-      /** Multiple result URLs when count > 1 */
-      urls?: string[];
+      referenceStrength?: number;
+      /** Multiple result URLs when count > 1; legacy string[] remains readable. */
+      urls?: WorkflowImageAssetValue[];
       /** 结果媒体真实尺寸（onLoad 实测回写），标题行 meta 与适配共用 */
       width?: number;
       height?: number;
       assetIds?: string[];
       status?: string;
+      /** Progress 0-100 during generation. */
+      progress?: number;
       /** Index of the user-selected "main" image among urls */
       selectedIndex?: number;
     }
@@ -330,6 +362,7 @@ export type NodeContent =
       thumbnailUrl?: string;
       status?: string;
       prompt?: string;
+      model?: string;
       /** Generation mode */
       generationType?: VideoGenerationType;
       references?: VideoReference[];

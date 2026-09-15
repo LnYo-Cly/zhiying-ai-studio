@@ -1,5 +1,5 @@
 import type { ComposerModality, ComposerReference, ComposerReferenceSlot } from "@/lib/zhiying/studio-agent/types";
-import type { WorkflowEdge, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getImageContentAssets, type WorkflowEdge, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import type { ComposerReferenceCard } from "./composer-reference-cards";
 
@@ -7,7 +7,7 @@ const KIND_LABELS: Record<ComposerModality, string> = { text: "文本", image: "
 
 export function getPreviewUrl(node: WorkflowNode | undefined) {
   if (node?.content?.kind === "image") {
-    return node.content.urls?.[node.content.selectedIndex ?? 0] ?? node.content.url ?? node.content.base64;
+    return getImageContentAssets(node.content.urls)[node.content.selectedIndex ?? 0]?.url || node.content.url || node.content.base64;
   }
   if (node?.content?.kind === "video") return node.content.thumbnailUrl;
   return undefined;

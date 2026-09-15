@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, type PointerEvent } from "react";
-import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type {
   NodeContent,
   NodeGroup,
@@ -92,7 +92,7 @@ export type CanvasStageNodeLayerProps = {
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
   onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
-  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number }) => void;
   onArrangeSelection: () => void;
   onDuplicateSelection: () => void;
   onGroupSelection: () => void;
@@ -207,7 +207,7 @@ export function CanvasStageNodeLayer({
           onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
           onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
           onReferencePickModeChange={onReferencePickModeChange}
-          onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)}
+          onSubmissionChange={(submission, prompt, draft) => onComposerSubmission(selectedNode.id, submission, prompt, { draft })}
         />
       ) : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isInstructionComposerNode(selectedNode) ? (

@@ -1,20 +1,27 @@
 "use client";
 
 import Image from "next/image";
-import { Film, Pause, Play } from "lucide-react";
+import { Film, Pause, Play, TriangleAlert } from "lucide-react";
 import { ImageCardStrip } from "./image-card-strip";
 import { useEffect, useRef, useState } from "react";
-import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getImageContentAssets, type WorkflowImageAsset, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 
-export function resolveImageSrcs(node: WorkflowNode): string[] {
-  const fromPreview = (node.preview.assets ?? []).filter(Boolean);
-  const c = node.content?.kind === "image" ? node.content : null;
-  const fromContent = c
-    ? Array.from(new Set([...(c.urls ?? []), c.url, c.base64].filter((u): u is string => Boolean(u))))
-    : [];
-  return Array.from(new Set([...fromContent, ...fromPreview]));
+export function resolveImageAssets(node: WorkflowNode): WorkflowImageAsset[] {
+  const content = node.content?.kind === "image" ? node.content : null;
+  const contentAssets = getImageContentAssets(content?.urls);
+  if (contentAssets.length) return contentAssets;
+
+  const urls = [content?.url, content?.base64, ...(node.preview.assets ?? [])];
+  const seen = new Set<string>();
+  return urls.filter((url): url is string => {
+    if (!url || seen.has(url)) return false;
+    seen.add(url);
+    return true;
+  }).map((url) => ({ url }));
 }
-
+export function resolveImageSrcs(node: WorkflowNode): string[] {
+  return resolveImageAssets(node).map((asset) => asset.url).filter(Boolean);
+}
 export function resolveVideoSrc(node: WorkflowNode): string | null {
   if (node.content?.kind === "video" && node.content.videoUrl) return node.content.videoUrl;
   return node.preview.assets?.[0] ?? null;
@@ -31,8 +38,10 @@ export function resolveAudioSrc(node: WorkflowNode): string | null {
   return node.preview.assets?.[0] ?? null;
 }
 
-export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onSelectIndex, onMediaDimensions }: {
-  srcs: string[];
+export function ImageContentPreview({ srcs = [], assets, assetIds, nodeId, selectedIndex, onSelectIndex, onMediaDimensions }: {
+  /** Legacy callers may still provide plain URLs. */
+  srcs?: string[];
+  assets?: WorkflowImageAsset[];
   /** 与 srcs 对位的项目资产 id（拖出卡牌建独立节点用）。 */
   assetIds?: string[];
   nodeId?: string;
@@ -41,11 +50,11 @@ export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onS
   onSelectIndex?: (index: number) => void;
   onMediaDimensions?: (width: number, height: number) => void;
 }) {
-  const [failed, setFailed] = useState<Record<string, boolean>>({});
-  const [index, setIndex] = useState(() => Math.max(0, Math.min(selectedIndex ?? 0, Math.max(srcs.length - 1, 0))));
+  const imageAssets = assets ?? srcs.map((url): WorkflowImageAsset => ({ url }));
+  const [failed, setFailed] = useState<Record<number, boolean>>({});
+  const [index, setIndex] = useState(() => Math.max(0, Math.min(selectedIndex ?? 0, Math.max(imageAssets.length - 1, 0))));
   const reportedRef = useRef(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const live = srcs.filter((src) => !failed[src]);
   // 缓存命中的图 React 挂载前就 complete（onLoad 不触发）——挂载后补查一次防旧盒子不自适应。
   useEffect(() => {
     const el = imgRef.current;
@@ -55,15 +64,21 @@ export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onS
       onMediaDimensions?.(el.naturalWidth, el.naturalHeight);
     }
   }, [onMediaDimensions]);
-  if (!live.length) {
+  if (!imageAssets.length) {
     return (
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-image-content-preview data-media-broken>
         <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传图片</p>
       </div>
     );
   }
-  const current = live[Math.min(index, live.length - 1)] ?? live[0];
-  const multi = live.length > 1;
+  const currentIndex = Math.min(index, imageAssets.length - 1);
+  const current = imageAssets[currentIndex]!;
+  const currentStatus = current.status === "loading" || current.status === "error"
+    ? current.status
+    : failed[currentIndex]
+      ? "error"
+      : current.status ?? (current.url ? "success" : "loading");
+  const multi = imageAssets.length > 1;
   const pickPrimary = (i: number) => { setIndex(i); onSelectIndex?.(i); };
   return (
     <div
@@ -74,7 +89,7 @@ export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onS
       {/* 扑克牌堆叠（默认态，主图之下）：右下偏移露出的牌边层；hover 淡出让位展开条。 */}
       {multi ? (
         <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
-          {live.slice(0, 5).map((_, i) => (
+          {imageAssets.slice(0, 5).map((_, i) => (
             <span
               key={i}
               className="absolute inset-0 rounded-[10px] border border-white/15 bg-surface-card shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
@@ -84,35 +99,52 @@ export function ImageContentPreview({ srcs, assetIds, nodeId, selectedIndex, onS
         </div>
       ) : null}
       <div className={`absolute inset-0 ${multi ? "z-10" : ""}`}>
-      <Image
-        key={current}
-        ref={imgRef}
-        src={current}
-        alt=""
-        fill
-        sizes="350px"
-        unoptimized
-        className="object-cover"
-        draggable={false}
-        onError={() => setFailed((m) => ({ ...m, [current]: true }))}
-        onLoad={(event) => {
-          // 节点按图片真实宽高比适配（width 350 基准），避免 object-cover 裁切构图。
-          if (reportedRef.current) return;
-          const el = event.currentTarget;
-          if (el.naturalWidth > 0 && el.naturalHeight > 0) {
-            reportedRef.current = true;
-            onMediaDimensions?.(el.naturalWidth, el.naturalHeight);
-          }
-        }}
-      />
+        {currentStatus === "loading" || !current.url ? (
+          <div className="grid size-full animate-pulse place-items-center bg-surface-toolbar" data-image-asset-loading>
+            <span className="size-8 rounded-full border-2 border-white/15 border-t-white/60" />
+          </div>
+        ) : currentStatus === "error" ? (
+          <div className="grid size-full place-items-center bg-accent-danger/10 text-accent-danger" data-image-asset-error>
+            <TriangleAlert className="size-8" aria-hidden="true" />
+          </div>
+        ) : (
+          <Image
+            key={`${currentIndex}_${current.url}`}
+            ref={imgRef}
+            src={current.url}
+            alt=""
+            fill
+            sizes="350px"
+            unoptimized
+            className="object-cover"
+            draggable={false}
+            onError={() => setFailed((m) => ({ ...m, [currentIndex]: true }))}
+            onLoad={(event) => {
+              setFailed((m) => {
+                if (!m[currentIndex]) return m;
+                const next = { ...m };
+                delete next[currentIndex];
+                return next;
+              });
+              // 节点按图片真实宽高比适配（width 350 基准），避免 object-cover 裁切构图。
+              if (reportedRef.current) return;
+              const el = event.currentTarget;
+              if (el.naturalWidth > 0 && el.naturalHeight > 0) {
+                reportedRef.current = true;
+                onMediaDimensions?.(el.naturalWidth, el.naturalHeight);
+              }
+            }}
+          />
+        )}
       </div>
       {multi ? (
         <>
           {/* 张数角标（默认态） */}
           <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-full bg-black/55 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 backdrop-blur-[2px] transition-opacity group-hover/node:opacity-0">
-            {live.length}张
+            {imageAssets.length}张
           </span>
-          <ImageCardStrip live={live} index={index} assetIds={assetIds} nodeId={nodeId} onPick={pickPrimary} />        </>
+          <ImageCardStrip assets={imageAssets} index={currentIndex} assetIds={assetIds} nodeId={nodeId} onPick={pickPrimary} />
+        </>
       ) : null}
     </div>
   );
@@ -209,86 +241,6 @@ export function VideoContentPreview({ src, poster, onVideoDimensions }: { src: s
           </div>
         </div>
         <span className="shrink-0 text-[10px] tabular-nums text-white/80">{fmt(currentTime)} / {fmt(duration)}</span>
-      </div>
-    </div>
-  );
-}
-
-export function AudioContentPreview({ src }: { src: string }) {
-  return (
-    <div className="relative size-full overflow-hidden" data-audio-content-preview>
-      <AudioPlayerPreview src={src} />
-    </div>
-  );
-}
-
-function AudioPlayerPreview({ src }: { src: string }) {
-  const audioRef = useRef<HTMLAudioElement | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const [current, setCurrent] = useState(0);
-  const [duration, setDuration] = useState(0);
-  const [broken, setBroken] = useState(false);
-
-  useEffect(() => {
-    setBroken(false);
-    setPlaying(false);
-    setCurrent(0);
-    setDuration(0);
-  }, [src]);
-
-  useEffect(() => {
-    const el = audioRef.current;
-    if (!el) return;
-    const onTime = () => setCurrent(el.currentTime || 0);
-    const onMeta = () => setDuration(el.duration || 0);
-    const onEnd = () => setPlaying(false);
-    const onErr = () => setBroken(true);
-    el.addEventListener("timeupdate", onTime);
-    el.addEventListener("loadedmetadata", onMeta);
-    el.addEventListener("ended", onEnd);
-    el.addEventListener("error", onErr);
-    return () => {
-      el.removeEventListener("timeupdate", onTime);
-      el.removeEventListener("loadedmetadata", onMeta);
-      el.removeEventListener("ended", onEnd);
-      el.removeEventListener("error", onErr);
-    };
-  }, [src]);
-
-  if (broken) {
-    return (
-      <div className="grid size-full place-items-center bg-surface-deep px-3 text-center" data-media-broken>
-        <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传音频</p>
-      </div>
-    );
-  }
-
-  function toggle() {
-    const el = audioRef.current;
-    if (!el) return;
-    if (el.paused) void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
-    else { el.pause(); setPlaying(false); }
-  }
-
-  const fmt = (s: number) => (!Number.isFinite(s) || s < 0 ? "00:00" : `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.floor(s % 60)).padStart(2, "0")}`);
-
-  // ponytail: decorative bars until real peak decode is needed
-  const bars = [0.35, 0.55, 0.8, 0.45, 0.95, 0.6, 0.75, 0.4, 0.9, 0.5, 0.7, 0.38, 0.85, 0.55, 0.65, 0.42, 0.78, 0.5, 0.88, 0.36];
-  // （bars 单行保持）
-
-  return (
-    <div className="relative flex size-full flex-col justify-end bg-surface-deep p-3" data-audio-player-preview>
-      <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
-      <div className="mb-3 flex h-14 items-end gap-[3px] px-1" aria-hidden="true">
-        {bars.map((h, i) => (
-          <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-white/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: duration > 0 && current / duration >= i / bars.length ? 0.95 : 0.35 }} />
-        ))}
-      </div>
-      <div className="flex items-center gap-2">
-        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/15" aria-label={playing ? "暂停" : "播放"} onClick={(e) => { e.stopPropagation(); toggle(); }} onPointerDown={(e) => e.stopPropagation()}>
-          {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5 translate-x-px" />}
-        </button>
-        <span className="text-[11px] tabular-nums text-white/70">{fmt(current)} / {fmt(duration)}</span>
       </div>
     </div>
   );
