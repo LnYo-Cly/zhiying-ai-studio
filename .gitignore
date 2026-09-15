@@ -54,18 +54,21 @@ backend/zhiying-backend-app/storage/
 
 # === Agent scratch ===
 .playwright-cli/
-.harness/
+/.harness/
 web/public/_design-refs/
 web/.director-desk-src/
 .codex-artifacts/
+.claude-audit/
 tmp-chatfire-doc/
 # harness/ is its own git repo (HA-managed). Keep the whole path ignored: narrowing this
 # to harness/* would make a bare `git add .` stage harness as an embedded gitlink.
-harness/
+/harness/
+/harness.pre-migration-*/
 .stitch/
 
 # 竞品界面参考截图（分析结论已落盘为 docs/research/ 文字 spec）
 docs/design-references/
+docs/research/competitor-evidence/
 
 # User-supplied local visual calibration files; source input and copied runtime fixtures stay local.
 web/public/portal-fixtures/

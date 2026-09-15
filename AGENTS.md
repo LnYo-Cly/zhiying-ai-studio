@@ -23,7 +23,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 6. 前端改动必须先读 web/AGENTS.md；Next.js 版本较新，必要时查 web/node_modules/next/dist/docs/。
 7. 非平凡任务使用 ha task create 创建/推进任务。最新 HA 默认走 local daemon，已初始化项目不要重复 ha init，日常不要设置 HARNESS_DAEMON_MODE=direct；多仓/切仓先用 ha daemon repo register --repo-id <id> --root <path> 明确路由。
 8. 改 API / 外部模型接入时，同步更新 harness/standards/contracts/ 与 harness/context/integrations/；承重取舍用 ha decision。
-9. 声称完成前至少跑一个相关检查；前端当前最小 gate 是 npm run build --prefix web，后端当前最小 gate 是 mvn test -f backend/pom.xml，治理/文档任务至少跑 ha check --json。
+9. 声称完成前至少跑一个相关检查；前端当前最小 gate 是 npm run build --prefix web，后端当前最小 gate 是 mvn test -f backend/pom.xml，治理/文档任务至少跑 `ha doc status --json`；涉及 preset 时另跑对应的 `ha preset check <id>`。命令面以当前 `ha --help` / `ha capabilities` 为准。
 10. 分支名使用 type/YYYY-MM-DD-purpose，例如 feature/2026-07-12-canvas-alignment、fix/2026-07-12-mobile-menu-overlap；purpose 使用简短 ASCII kebab-case。
 
 ### 前端源码规模与模块化硬规则
@@ -102,7 +102,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 2. 读取矩阵中最少文件；不要全量加载 harness/、docs/ 或 node_modules/。
 3. 找已有组件/工具，优先复用；不要新增依赖，除非现有依赖和平台能力做不到。
 4. 实现时保持适配器边界：核心资产模型不认识某家 API 的私有字段。
-5. 用 daemon-backed ha task progress append 写入关键进展和验证证据。Windows 本地 CLI 写入前设置 HARNESS_ACTOR=agent:codex、HARNESS_GIT_AUTHOR_NAME=LnYo-Cly、HARNESS_GIT_AUTHOR_EMAIL=lnyocly@gmail.com。ha task claim --execution --json 返回的 lease token 只用于本次 release/transition 命令，禁止写进仓库、文档或日志摘要。
+5. 用 daemon-backed ha task progress append 写入关键进展和验证证据。Windows 本地 CLI 写入前设置 HARNESS_ACTOR=agent:codex、HARNESS_GIT_AUTHOR_NAME=LnYo-Cly、HARNESS_GIT_AUTHOR_EMAIL=lnyocly@gmail.com。当前 CLI 用 `ha task start <task-id> --ttl-ms <ttl>` 获取 execution lease；租约信息只用于本次生命周期命令，禁止写进仓库、文档或日志摘要。
 6. 若出现 credential_unknown / journal_unavailable，先查 ha daemon status --json、harness/people.yaml 和 repo registry；只有恢复场景才临时使用 HARNESS_DAEMON_MODE=direct + HARNESS_DIRECT_WRITE_REASON=recovery。
 7. 收口时说明：改了哪些文件、验证命令、残余风险。
 
@@ -115,8 +115,8 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 | 后端测试 | mvn test -f backend/pom.xml |
 | Harness 环境检查 | ha doctor --json |
 | Harness daemon 状态 | ha daemon status --json |
-| Harness 检查 | ha check --json |
-| Harness 状态 | ha status --json |
+| Harness 文档状态 | ha doc status --json |
+| Harness 状态 | ha daemon status --json |
 | 当前任务列表 | ha task list --json |
 | 新建普通任务 | ha task create --title "<title>" --vertical software/coding --preset standard-task |
 | 新建文档/设计任务 | ha task create --title "<title>" --vertical software/coding --preset docs-task |
