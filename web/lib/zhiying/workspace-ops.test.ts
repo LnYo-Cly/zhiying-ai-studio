@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { createEmptyWorkflow, createSeedWorkflow, getWorkflowNode } from "./workflow-model";
+import { addWorkflowNode, createEmptyWorkflow, createSeedWorkflow, getWorkflowNode } from "./workflow-model";
 import { createDefaultWorldbook, createWorldbookEntry } from "./worldbook-model";
 import {
   applyWorkspaceOps,
@@ -51,6 +51,21 @@ test("add-node / delete-node / update-node mutate workflow only", () => {
   assert.equal(deleted.workflow.nodes.length, beforeCount);
   assert.equal(getWorkflowNode(deleted.workflow, added.id), undefined);
   assert.ok(!deleted.workflow.edges.some((edge) => edge.source.nodeId === added.id || edge.target.nodeId === added.id));
+});
+
+test("add-node nudges an occupied spawn position by (+40,+40) steps (I5, agent ops 同一开口)", () => {
+  const empty = createEmptyWorkflow();
+  const existing = addWorkflowNode(empty, "scene", { x: 100, y: 100 });
+  const snap: WorkspaceSnapshot = {
+    workflow: existing.workflow,
+    worldbook: createDefaultWorldbook(existing.workflow.projectId),
+  };
+  const applied = applyWorkspaceOps(snap, [
+    { kind: "add-node", nodeKind: "scene", position: { x: 100, y: 100 } },
+  ]);
+  const added = applied.workflow.nodes.at(-1)!;
+  // scene 模板 184x126：(100,100)..(220,220) 逐步仍与既有节点相交，(260,260) 脱开。
+  assert.deepEqual({ x: added.box.x, y: added.box.y }, { x: 260, y: 260 });
 });
 
 test("upsert-worldbook-entry inserts then updates", () => {

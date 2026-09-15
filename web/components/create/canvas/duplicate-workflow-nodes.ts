@@ -31,6 +31,7 @@ export function duplicateWorkflowNodes(
   workflow: WorkflowDocument,
   nodeIds: WorkflowNodeId[],
   positionOf: (node: WorkflowNode) => WorkflowPoint,
+  options?: { exactPosition?: boolean },
 ): { workflow: WorkflowDocument; createdIds: WorkflowNodeId[] } {
   let next = workflow;
   const createdIds: WorkflowNodeId[] = [];
@@ -38,10 +39,11 @@ export function duplicateWorkflowNodes(
   for (const nodeId of [...new Set(nodeIds)]) {
     const node = getWorkflowNode(next, nodeId);
     if (!node || !isRenderableNode(node)) continue;
+    const requested = positionOf(node);
     const duplicated = addWorkflowNode(
       next,
       node.kind as Exclude<WorkflowNodeKind, "start" | "end">,
-      positionOf(node),
+      requested,
       {
         title: `${node.title} 副本`,
         subtitle: node.subtitle,
@@ -64,11 +66,13 @@ export function duplicateWorkflowNodes(
     if (!duplicated.nodeId) continue;
     idMap.set(nodeId, duplicated.nodeId);
     // keep duplicated card size matching source (media/text)
+    // exactPosition：Alt 拖拽等用户显式落点优先——创建错位（I5）只管菜单/双击/Agent 的
+    // 自动落点，不能把用户拖到的位置再搬走。
     next = {
       ...duplicated.workflow,
       nodes: duplicated.workflow.nodes.map((item) =>
         item.id === duplicated.nodeId
-          ? { ...item, box: { ...item.box, width: node.box.width, height: node.box.height } }
+          ? { ...item, box: options?.exactPosition ? { x: requested.x, y: requested.y, width: node.box.width, height: node.box.height } : { ...item.box, width: node.box.width, height: node.box.height } }
           : item,
       ),
     };

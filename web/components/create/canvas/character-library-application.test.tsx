@@ -6,7 +6,7 @@ import { afterEach, expect, test } from "vitest";
 
 import { dispatchCharacterLibraryApply } from "./canvas-menu-resource";
 import { CHARACTER_LIBRARY_STATIC } from "@/lib/zhiying/character-library-static";
-import { createEmptyWorkflow, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { createEmptyWorkflow, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { useCanvasNodeMutations } from "../hooks/use-canvas-node-mutations";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -20,7 +20,7 @@ function Harness() {
   const [, setSelectedEdgeId] = useState<null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuAnchorNodeId, setMenuAnchorNodeId] = useState<WorkflowNodeId | null>(null);
-  const [menuPosition, setMenuPosition] = useState<null>(null);
+  const [menuPosition, setMenuPosition] = useState<WorkflowPoint | null>(null);
   const [composerNodeId, setComposerNodeId] = useState<WorkflowNodeId | null>(null);
   const [detailNodeId, setDetailNodeId] = useState<WorkflowNodeId | null>(null);
   const [richTextNodeId, setRichTextNodeId] = useState<WorkflowNodeId | null>(null);

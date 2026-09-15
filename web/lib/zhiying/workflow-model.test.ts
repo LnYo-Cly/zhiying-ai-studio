@@ -20,6 +20,7 @@ import {
   organizeWorkflowCanvasLayout,
   parseWorkflow,
   removeWorkflowNode,
+  resolveSpawnPosition,
   serializeRichTextMarkdown,
   serializeWorkflow,
   workflowNodeTemplates,
@@ -598,6 +599,40 @@ test("addWorkflowNode preserves an explicit text-node title and leaves non-text 
   // Non-text kinds keep using their template label (image -> "图片").
   const image = addWorkflowNode(auto.workflow, "image", { x: 400, y: 0 });
   assert.equal(getWorkflowNode(image.workflow, image.nodeId!)?.title, "图片");
+});
+
+// I5：创建位置与已有可见节点包围盒相交时沿 (+40,+40) 阶梯找空位，至多 8 步回原位。
+// 菜单/双击/快连/Agent/复制统一走 addWorkflowNode 这个开口。
+test("resolveSpawnPosition nudges a colliding candidate by (+40,+40) until free", () => {
+  const first = addWorkflowNode(createEmptyWorkflow(), "scene", { x: 0, y: 0 });
+  assert.ok(first.nodeId);
+  const size = getWorkflowNodeTemplate("scene")!.box; // 184x126
+
+  // (0,0) 与首个 scene 全撞；(40,40)/(80,80)/(120,120) 仍在 y 向重叠（126 高），
+  // (160,160) 起 y 向脱开 → 第 4 步找到空位。
+  assert.deepEqual(resolveSpawnPosition(first.workflow, { x: 0, y: 0 }, size), { x: 160, y: 160 });
+  // 不撞时原样返回。
+  assert.deepEqual(resolveSpawnPosition(first.workflow, { x: 800, y: 800 }, size), { x: 800, y: 800 });
+});
+
+test("resolveSpawnPosition returns the original position after eight exhausted offsets", () => {
+  // 一个足够大的占位节点盖住 8 步对角线内的全部候选（320+184 < 350+… 仍被覆盖）。
+  const blocker = addWorkflowNode(createEmptyWorkflow(), "text", { x: -400, y: -400 }); // 350x350 模板
+  assert.ok(blocker.nodeId);
+  const wide = { ...blocker.workflow, nodes: blocker.workflow.nodes.map((node) => node.id === blocker.nodeId ? { ...node, box: { x: -400, y: -400, width: 2000, height: 2000 } } : node) };
+  const size = getWorkflowNodeTemplate("scene")!.box;
+  assert.deepEqual(resolveSpawnPosition(wide, { x: 0, y: 0 }, size), { x: 0, y: 0 });
+});
+
+test("addWorkflowNode applies the I5 offset so a second node does not stack on the first", () => {
+  const first = addWorkflowNode(createEmptyWorkflow(), "scene", { x: 100, y: 100 });
+  const second = addWorkflowNode(first.workflow, "scene", { x: 100, y: 100 });
+  const a = getWorkflowNode(second.workflow, first.nodeId!)!;
+  const b = getWorkflowNode(second.workflow, second.nodeId!)!;
+  const overlap = b.box.x < a.box.x + a.box.width && b.box.x + b.box.width > a.box.x && b.box.y < a.box.y + a.box.height && b.box.y + b.box.height > a.box.y;
+  assert.equal(overlap, false);
+  // 阶梯方向固定为右下：偏移结果只可能向 +x/+y 方向走。
+  assert.ok(b.box.x >= a.box.x);
 });
 
 // 防漂移：每种节点模板 kind 都必须能通过 serialize → parse 往返（catch isWorkflowNodeKind 白名单遗漏）。

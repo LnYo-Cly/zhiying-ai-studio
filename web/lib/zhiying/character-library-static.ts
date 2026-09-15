@@ -1,4 +1,5 @@
-import { createNodeFromTemplate } from "./workflow-node-factory";
+import { createNodeFromTemplate, resolveSpawnPosition } from "./workflow-node-factory";
+import { workflowNodeTemplateMap } from "./workflow-templates";
 import type { WorkflowDocument, WorkflowNode, WorkflowNodeId, WorkflowPoint } from "./workflow-types";
 
 export interface CharacterLibraryPreviewRefs {
@@ -226,7 +227,10 @@ export function appendCharacterLibraryNode(
   entry: CharacterLibraryEntry,
   position: WorkflowPoint,
 ): { workflow: WorkflowDocument; nodeId: WorkflowNodeId } {
-  const node = createCharacterLibraryNode(entry, position);
+  // I5：角色库落点同样走 (+40,+40) 阶梯错位（character 模板盒尺寸）。
+  const template = workflowNodeTemplateMap.get("character");
+  const resolved = template ? resolveSpawnPosition(workflow, position, template.box) : position;
+  const node = createCharacterLibraryNode(entry, resolved);
   return {
     workflow: {
       ...workflow,

@@ -4,7 +4,8 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, createEmptyWorkflow, getWorkflowNode, type NodeGroup, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { getGroupDropTargetId, setGroupDropTargetId } from "../canvas/group-drop-target";
 import { marqueeRectFor } from "../canvas/canvas-viewport-utils";
 import type { DragDraft, MarqueeDraft, MultiDragDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
 import { useCanvasInteractions } from "./use-canvas-interactions";
@@ -20,6 +21,7 @@ afterEach(() => {
   container?.remove();
   container = null;
   root = null;
+  setGroupDropTargetId(null);
   vi.restoreAllMocks();
 });
 
@@ -100,7 +102,7 @@ test("node dragging coalesces pointer moves into one workflow update per frame",
 
 test("pointerdown creates a zero-size marquee and inherits the Shift selection", () => {
   const viewportRef = { current: null as HTMLDivElement | null };
-  const selectedNodeIds = new Set(["existing-node"]);
+  const selectedNodeIds = new Set<WorkflowNodeId>(["node_existing"]);
 
   function Harness() {
     const [draft, setDraft] = useState<MarqueeDraft | null>(null);
@@ -131,7 +133,7 @@ test("pointerdown creates a zero-size marquee and inherits the Shift selection",
     }));
   });
 
-  expect(container.querySelector("output")?.textContent).toBe("0x0:existing-node");
+  expect(container.querySelector("output")?.textContent).toBe("0x0:node_existing");
 });
 
 test("marquee draft tracks pointer and reports live hit on release-safe path", () => {
@@ -264,7 +266,7 @@ test("marquee clears without changing the current selection when buttons are rel
 
   function Harness() {
     const [draft, setDraft] = useState<MarqueeDraft | null>({
-      startClientX: 100, startClientY: 100, currentClientX: 100, currentClientY: 100, base: ["existing-node"], additive: true,
+      startClientX: 100, startClientY: 100, currentClientX: 100, currentClientY: 100, base: ["node_existing"], additive: true,
     });
     useCanvasGestures({
       workflow, setWorkflow: () => {}, dragDraft: null, setDragDraft: () => {},
@@ -558,6 +560,9 @@ test("multi alt-drag clones the whole selection at the drop delta and keeps orig
   const base = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }, { title: "甲" });
   const second = addWorkflowNode(base.workflow, "text", { x: 200, y: 100 }, { title: "乙" });
   const [a, b] = [base.nodeId!, second.nodeId!];
+  // I5：乙的请求位与甲包围盒相交，创建错位会改实际落点——startBoxes/断言一律取真实 box。
+  const boxA = getWorkflowNode(second.workflow, a)!.box;
+  const boxB = getWorkflowNode(second.workflow, b)!.box;
   let frame: FrameRequestCallback | null = null;
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frame = cb; return 1; });
   vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
@@ -566,7 +571,7 @@ test("multi alt-drag clones the whole selection at the drop delta and keeps orig
     const [workflow, setWorkflow] = useState(second.workflow);
     const [multiDragDraft, setMultiDragDraft] = useState<MultiDragDraft | null>({
       nodeIds: [a, b], startClientX: 0, startClientY: 0,
-      startBoxes: [{ id: a, x: 40, y: 50 }, { id: b, x: 200, y: 100 }], moved: false, duplicate: true,
+      startBoxes: [{ id: a, x: boxA.x, y: boxA.y }, { id: b, x: boxB.x, y: boxB.y }], moved: false, duplicate: true,
     });
     useCanvasGestures(gestureArgs({ workflow, setWorkflow, multiDragDraft, setMultiDragDraft }));
     return <output>{workflow.nodes.map((n) => `${n.title}:${n.box.x},${n.box.y}`).join("|")}</output>;
@@ -581,10 +586,10 @@ test("multi alt-drag clones the whole selection at the drop delta and keeps orig
   // 6 = start + end + 甲/乙原件 + 两个副本；原件位置不变，副本按 delta 落点
   const entries = container!.querySelector("output")!.textContent!.split("|");
   expect(entries).toHaveLength(6);
-  expect(entries).toContain("甲:40,50");
-  expect(entries).toContain("乙:200,100");
-  expect(entries).toContain("甲 副本:90,70");
-  expect(entries).toContain("乙 副本:250,120");
+  expect(entries).toContain(`甲:${boxA.x},${boxA.y}`);
+  expect(entries).toContain(`乙:${boxB.x},${boxB.y}`);
+  expect(entries).toContain(`甲 副本:${boxA.x + 50},${boxA.y + 20}`);
+  expect(entries).toContain(`乙 副本:${boxB.x + 50},${boxB.y + 20}`);
 });
 
 // ── I4 Alt 检测入口（interactions 层锁存 duplicate，只读门）──
@@ -654,4 +659,140 @@ test("startNodeDrag marks multi-selection alt-drags as duplicate too", () => {
   });
   expect(captured.at(-1)?.duplicate).toBe(true);
   expect(captured.at(-1)?.nodeIds).toEqual([a, b]);
+});
+
+// P2 U1：松手落点中心在组框内 → 写入组籍（nodeIds 追加 + 24px 内衬钳制），
+// 预览期 drop-target 经外置 store 通知 GroupLayer（不走每帧 setState）。
+test("node drop inside a group frame joins membership and clamps to inner padding", () => {
+  const first = addWorkflowNode(createEmptyWorkflow(), "text", { x: 0, y: 0 });
+  const second = addWorkflowNode(first.workflow, "text", { x: 500, y: 500 });
+  const base: WorkflowDocument = { ...second.workflow, groups: [{ id: "grp_1", title: "组 1", nodeIds: [first.nodeId!], collapsed: false }] };
+  const firstNode = base.nodes.find((item) => item.id === first.nodeId)!;
+  const secondNode = base.nodes.find((item) => item.id === second.nodeId)!;
+  let frame: FrameRequestCallback | null = null;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { frame = callback; return 1; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+  function Harness() {
+    const [workflow, setWorkflow] = useState(base);
+    const [dragDraft, setDragDraft] = useState<DragDraft | null>({
+      nodeId: secondNode.id,
+      title: secondNode.title,
+      startClientX: 0,
+      startClientY: 0,
+      startX: secondNode.box.x,
+      startY: secondNode.box.y,
+      moved: false,
+    });
+    useCanvasGestures({
+      workflow,
+      setWorkflow,
+      dragDraft,
+      setDragDraft,
+      multiDragDraft: null,
+      setMultiDragDraft: () => undefined,
+      marqueeDraft: null,
+      setMarqueeDraft: () => undefined,
+      onMarqueeHit: () => undefined,
+      canvasPanRef: { current: { x: 0, y: 0 } },
+      canvasViewportRef: { current: null },
+      resizeDraft: null,
+      setResizeDraft: () => undefined,
+      panDraft: null,
+      setPanDraft: () => undefined,
+      canvasZoomRef: { current: 1 },
+      gridSnapRef: { current: false },
+      panMovedRef: { current: false },
+      setCanvasPanPosition: () => {}, applyPanFrame: () => {},
+      pushCanvasSnapshot: () => {},
+      suppressCanvasClickRef: { current: false },
+      suppressNodeClickRef: { current: false },
+      setBanner: () => {},
+    });
+    const node = workflow.nodes.find((item) => item.id === secondNode.id)!;
+    const memberOf = workflow.groups?.find((item) => item.id === "grp_1")?.nodeIds.join(",") ?? "";
+    return <output>{`${node.box.x},${node.box.y}|${memberOf}`}</output>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root?.render(<Harness />));
+
+  // 拖到 (20,20)：中心点 (20+w/2, 20+h/2) 落入组框（成员盒外扩 10）。
+  act(() => window.dispatchEvent(new MouseEvent("pointermove", { clientX: -480, clientY: -480 })));
+  act(() => frame?.(16));
+  expect(getGroupDropTargetId()).toBe("grp_1");
+
+  act(() => window.dispatchEvent(new MouseEvent("pointerup", { clientX: -480, clientY: -480 })));
+  expect(getGroupDropTargetId()).toBeNull();
+  // 入组 + 24px 内衬钳制：并集比内衬区大 → 对齐到 inner 左上角（-10+24=14）。
+  expect(container.querySelector("output")?.textContent).toBe(`14,14|${firstNode.id},${secondNode.id}`);
+});
+
+// P2 U2/U1：整组平移（全部成员一起拖）不改组籍，组框也不是自己的投放目标。
+test("multi-drag of every group member translates the group without changing membership", () => {
+  const first = addWorkflowNode(createEmptyWorkflow(), "text", { x: 0, y: 0 });
+  const second = addWorkflowNode(first.workflow, "text", { x: 0, y: 300 });
+  const third = addWorkflowNode(second.workflow, "text", { x: 900, y: 900 });
+  const groups: NodeGroup[] = [
+    { id: "grp_1", title: "组 1", nodeIds: [first.nodeId!, second.nodeId!], collapsed: false },
+    { id: "grp_2", title: "组 2", nodeIds: [third.nodeId!], collapsed: false },
+  ];
+  const base: WorkflowDocument = { ...third.workflow, groups };
+  const boxOf = (doc: WorkflowDocument, id: WorkflowNodeId) => doc.nodes.find((item) => item.id === id)!.box;
+  let frame: FrameRequestCallback | null = null;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { frame = callback; return 1; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+  function Harness() {
+    const [workflow, setWorkflow] = useState(base);
+    const [multiDragDraft, setMultiDragDraft] = useState<MultiDragDraft | null>({
+      nodeIds: [first.nodeId!, second.nodeId!],
+      startClientX: 0,
+      startClientY: 0,
+      startBoxes: [first.nodeId!, second.nodeId!].map((id) => ({ id, x: boxOf(base, id).x, y: boxOf(base, id).y })),
+      moved: false,
+    });
+    useCanvasGestures({
+      workflow,
+      setWorkflow,
+      dragDraft: null,
+      setDragDraft: () => undefined,
+      multiDragDraft,
+      setMultiDragDraft,
+      marqueeDraft: null,
+      setMarqueeDraft: () => undefined,
+      onMarqueeHit: () => undefined,
+      canvasPanRef: { current: { x: 0, y: 0 } },
+      canvasViewportRef: { current: null },
+      resizeDraft: null,
+      setResizeDraft: () => undefined,
+      panDraft: null,
+      setPanDraft: () => undefined,
+      canvasZoomRef: { current: 1 },
+      gridSnapRef: { current: false },
+      panMovedRef: { current: false },
+      setCanvasPanPosition: () => {}, applyPanFrame: () => {},
+      pushCanvasSnapshot: () => {},
+      suppressCanvasClickRef: { current: false },
+      suppressNodeClickRef: { current: false },
+      setBanner: () => {},
+    });
+    const g1 = workflow.groups?.find((item) => item.id === "grp_1");
+    return <output>{`${boxOf(workflow, first.nodeId!).x},${boxOf(workflow, first.nodeId!).y}|${g1?.nodeIds.join(",") ?? ""}`}</output>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => root?.render(<Harness />));
+
+  // 整组拖到 g2 框上空：预览期目标为 null（组不可入组），松手后组籍保持。
+  act(() => window.dispatchEvent(new MouseEvent("pointermove", { clientX: 880, clientY: 880 })));
+  act(() => frame?.(16));
+  expect(getGroupDropTargetId()).toBeNull();
+
+  act(() => window.dispatchEvent(new MouseEvent("pointerup", { clientX: 880, clientY: 880 })));
+  expect(container.querySelector("output")?.textContent).toBe(`880,880|${first.nodeId},${second.nodeId}`);
 });

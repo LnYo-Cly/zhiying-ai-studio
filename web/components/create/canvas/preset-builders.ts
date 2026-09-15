@@ -1,5 +1,5 @@
 import type { NodeContent, NodeGroup, WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { addWorkflowNode } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, appendNodeGroup } from "@/lib/zhiying/workflow-model";
 import { getSpawnPosition } from "./canvas-utils";
 
 /** 预设构建依赖（来自 use-canvas-node-actions 的会话句柄）。 */
@@ -30,7 +30,7 @@ export function buildVideoPreset(ctx: PresetContext & { kind?: "video" | "audio"
   ctx.pushCanvasSnapshot();
   const content: NodeContent = kind === "video" ? { kind: "video", prompt: "" } : { kind: "audio", text: "" };
   const group = makeGroup(`预设-${kind === "video" ? "文生视频" : "文字生音乐"}`, [ctx.sourceNodeId, inserted.nodeId]);
-  const next = { ...inserted.workflow, groups: [...(inserted.workflow.groups ?? []), group], updatedAt: new Date().toISOString(), nodes: inserted.workflow.nodes.map((node) => node.id === inserted.nodeId ? { ...node, content } : node) };
+  const next = { ...appendNodeGroup(inserted.workflow, group), nodes: inserted.workflow.nodes.map((node) => node.id === inserted.nodeId ? { ...node, content } : node) };
   ctx.setWorkflow(next);
   ctx.setSelectedNodeId(inserted.nodeId);
   ctx.setSelectedEdgeId(null);
@@ -47,7 +47,7 @@ export function buildReversePromptPreset(ctx: PresetContext) {
   if (!inserted.nodeId) return;
   ctx.pushCanvasSnapshot();
   const group = makeGroup("预设-图片反推提示词", [ctx.sourceNodeId, inserted.nodeId]);
-  const next = { ...inserted.workflow, groups: [...(inserted.workflow.groups ?? []), group], updatedAt: new Date().toISOString() };
+  const next = appendNodeGroup(inserted.workflow, group);
   ctx.setWorkflow(next);
   ctx.setSelectedNodeId(inserted.nodeId);
   ctx.setSelectedEdgeId(null);

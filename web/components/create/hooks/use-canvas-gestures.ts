@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, type Dispatch, type SetStateAction } from "react";
-import { buildEdgeIndex, buildNodeIndex, type WorkflowDocument, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
+import { applyGroupDrop, buildEdgeIndex, buildNodeIndex, findDropTargetGroupId, type GroupDropMove, type WorkflowDocument, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
-import { marqueeHitNodes } from "../canvas/canvas-utils";
-import { buildCurve, getPortPoint, moveWorkflowNode, resizeWorkflowNode } from "../canvas/canvas-utils";
+import { clearGroupFrameOffsets, marqueeHitNodes, writeGroupFrameOffsets } from "../canvas/canvas-utils";
+import { buildCurve, getPortPoint, resizeWorkflowNode } from "../canvas/canvas-utils";
 import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
+import { setGroupDropTargetId } from "../canvas/group-drop-target";
 
 type NodeIndex = ReturnType<typeof buildNodeIndex>;
 type EdgeIndex = ReturnType<typeof buildEdgeIndex>;
@@ -55,6 +56,8 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     // 拖拽每帧 O(1) 查找，不再 O(n) 扫 nodes/edges。workflow 缺席时空索引＝只写卡片 transform。
     const nodeIndex: NodeIndex = workflow ? buildNodeIndex(workflow) : new Map();
     const edgeIndex: EdgeIndex = workflow ? buildEdgeIndex(workflow) : new Map();
+    const groups = workflow?.groups ?? [];
+    const movedIds = new Set<WorkflowNodeId>([draft.nodeId]);
     let didMove = draft.moved;
     let frame = 0;
     let pending: { x: number; y: number } | null = null;
@@ -65,7 +68,12 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       const position = pending;
       pending = null;
       latestPosition = position;
-      updateDragDom(canvasViewportRef.current ?? document, draft.nodeId, position, nodeIndex, edgeIndex);
+      const scope = canvasViewportRef.current ?? document;
+      updateDragDom(scope, draft.nodeId, position, nodeIndex, edgeIndex);
+      if (groups.length) {
+        writeGroupFrameOffsets(scope, groups, movedIds, { x: position.x - draft.startX, y: position.y - draft.startY });
+        setGroupDropTargetId(findDropTargetGroupId(groups, nodeIndex, [{ id: draft.nodeId, from: { x: draft.startX, y: draft.startY }, to: position }]));
+      }
     }
     function move(event: PointerEvent) {
       const zoom = canvasZoomRef.current || 1;
@@ -100,15 +108,18 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
           restoreDragPreview();
           if (!droppedAtStart) {
             pushCanvasSnapshot();
-            setWorkflow((current) => duplicateWorkflowNodes(current, [draft.nodeId], () => drop).workflow);
+            setWorkflow((current) => duplicateWorkflowNodes(current, [draft.nodeId], () => drop, { exactPosition: true }).workflow);
             setBanner(`已复制 ${draft.title}。`);
           }
         } else {
-          setWorkflow((current) => moveWorkflowNode(current, draft.nodeId, latestPosition));
+          // 落点提交 = 移动 + 组归属重算（中心点在组框内入组/在外移出，24px 内衬钳制）。
+          setWorkflow((current) => applyGroupDrop(current, [{ id: draft.nodeId, from: { x: draft.startX, y: draft.startY }, to: latestPosition }]));
           setBanner(`已移动 ${draft.title}。`);
         }
         suppressPostDragClicks();
       }
+      clearGroupFrameOffsets(canvasViewportRef.current ?? document);
+      setGroupDropTargetId(null);
       setDragDraft(null);
     }
     window.addEventListener("pointermove", move);
@@ -119,6 +130,8 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", keydown);
+      clearGroupFrameOffsets(canvasViewportRef.current ?? document);
+      setGroupDropTargetId(null);
     };
   }, [dragDraft, setWorkflow, workflow]);
 
@@ -184,10 +197,13 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { if (frame) window.cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
   }, [panDraft]);
 
-  // 多选拖动：整组按 delta 平移（snap 作用于组），rAF 内 setWorkflow（resize-draft 同款节流）
+  // 多选拖动：整组按 delta 平移（snap 作用于组），rAF 内 DOM 直写，up 时一次 setWorkflow 提交
   useEffect(() => {
     if (!multiDragDraft) return;
     const draft = multiDragDraft;
+    const groups = workflow?.groups ?? [];
+    const nodeIndex: NodeIndex = workflow ? buildNodeIndex(workflow) : new Map();
+    const movedIds = new Set(draft.nodeIds);
     let didMove = draft.moved;
     let frame = 0;
     let pending: { x: number; y: number } | null = null;
@@ -203,6 +219,12 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       for (const box of draft.startBoxes) {
         const card = findNodeCard(scope, box.id);
         if (card) card.style.transform = `translate3d(${box.x + latestDelta.x}px, ${box.y + latestDelta.y}px, 0)`;
+      }
+      if (groups.length) {
+        // 整组平移时组框跟着走；drop-target 命中只在外置 store 变化时通知 GroupLayer。
+        writeGroupFrameOffsets(scope, groups, movedIds, latestDelta);
+        const moves: GroupDropMove[] = draft.startBoxes.map((box) => ({ id: box.id, from: { x: box.x, y: box.y }, to: { x: box.x + latestDelta.x, y: box.y + latestDelta.y } }));
+        setGroupDropTargetId(findDropTargetGroupId(groups, nodeIndex, moves));
       }
     }
     function move(event: PointerEvent) {
@@ -239,22 +261,19 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
           if (!droppedAtStart) {
             const positions = new Map(draft.startBoxes.map((box) => [box.id, { x: box.x + delta.x, y: box.y + delta.y }]));
             pushCanvasSnapshot();
-            setWorkflow((current) => duplicateWorkflowNodes(current, draft.nodeIds, (node) => positions.get(node.id) ?? { x: node.box.x, y: node.box.y }).workflow);
+            setWorkflow((current) => duplicateWorkflowNodes(current, draft.nodeIds, (node) => positions.get(node.id) ?? { x: node.box.x, y: node.box.y }, { exactPosition: true }).workflow);
             setBanner(`已复制 ${draft.nodeIds.length} 个节点。`);
           }
         } else {
-          setWorkflow((current) => ({
-            ...current,
-            updatedAt: new Date().toISOString(),
-            nodes: current.nodes.map((node) => {
-              const box = draft.startBoxes.find((item) => item.id === node.id);
-              return box ? { ...node, box: { ...node.box, x: box.x + delta.x, y: box.y + delta.y } } : node;
-            }),
-          }));
+          // 落点提交 = 平移 + 组归属重算（同单拖语义）。
+          const moves: GroupDropMove[] = draft.startBoxes.map((box) => ({ id: box.id, from: { x: box.x, y: box.y }, to: { x: box.x + delta.x, y: box.y + delta.y } }));
+          setWorkflow((current) => applyGroupDrop(current, moves));
           setBanner(`已移动 ${draft.nodeIds.length} 个节点。`);
         }
         suppressPostDragClicks();
       }
+      clearGroupFrameOffsets(canvasViewportRef.current ?? document);
+      setGroupDropTargetId(null);
       setMultiDragDraft(null);
     }
     window.addEventListener("pointermove", move);
@@ -265,8 +284,10 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", keydown);
+      clearGroupFrameOffsets(canvasViewportRef.current ?? document);
+      setGroupDropTargetId(null);
     };
-  }, [multiDragDraft, setWorkflow, pushCanvasSnapshot]);
+  }, [multiDragDraft, setWorkflow, pushCanvasSnapshot, workflow]);
 
   // 框选：选框几何 + 实时命中（rAF 节流），松手保留结果并抑制误清空
   useEffect(() => {
