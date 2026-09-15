@@ -3,7 +3,7 @@
 > 接续 `2026-08-30-canvas-ux-redesign-design.md`（方案 B 视觉交互层重做，已落地 aa860eb/147e177）。
 > 规格来源：`docs/research/canvas-competitor-dom-teardown-2026-08-30.md`（下称 §x）、
 > `docs/research/infinite-canvas-behavior-source-read-2026-08-31.md`（下称 SR §x，basketikun 自研画布）。
-> 每条给出现状锚点（文件:行）、目标交互序列、组件级改动与验收门，供直接转 HA 任务。
+> 每条给出现状锚点（文件:行）、目标交互序列、组件级改动与验收门，供直接转 HA 任务。\n> 模型路由修订（2026-08-31）：已派历史线保留原 Luna 记录；此后新实现默认 `grok-impl @ max`（runtime `grok2api` / `grok-4.5`），前端完成后的 GUI 复核默认 `grok-gui-acceptance @ max`。
 
 ## 0. 底账
 
@@ -175,14 +175,14 @@
 
 | 包 | 内容 | 主要文件面 | 模型建议 | 前置 |
 | --- | --- | --- | --- | --- |
-| T1 | P0 全部（G1–G4） | workflow-types / poller / 新 recovery hook / node-card / image-card-strip / composer 提交链 | luna-impl（规格已写死） | 无 |
-| T2 | I1 框选三改 | use-canvas-gestures / canvas-stage | luna-impl | 无 |
-| T3 | I2+I3+I4 光标/模式/Alt 复制 | globals.css / canvas-workspace-view / use-canvas-interactions / node-card（ref-pickable 属性） | glm-impl（视觉手感不可量化项 L2） | 无 |
-| T4 | I5+P2 全部（U1–U3） | workflow-node-factory / gestures / multi-select-layer / use-canvas-selection | luna-impl | T2（同碰 gestures，串行） |
-| T5 | S1 故事板 | 新 storyboard-view / canvas-header | luna-impl | 无 |
-| T6 | S2 assetboard | 新 assetboard-panel / library-asset-api | luna-impl | 无 |
-| T7 | S3 角色库 | 新 character-library-modal（后端契约另立任务） | 前端 luna-impl + 后端任务 | 后端契约 |
-| T8 | S4 light token 表 | globals.css / token 对照文档 | glm-impl | 无 |
+| T1 | P0 全部（G1–G4） | workflow-types / poller / 新 recovery hook / node-card / image-card-strip / composer 提交链 | **已派 luna-impl @ max（历史记录；后续修复/新包默认 grok-impl @ max）** | 无 |
+| T2 | I1 框选三改 | use-canvas-gestures / canvas-stage | **grok-impl @ max（grok-4.5）** | 无 |
+| T3 | I2+I3+I4 光标/模式/Alt 复制 | globals.css / canvas-workspace-view / use-canvas-interactions / node-card（ref-pickable 属性） | **grok-impl @ max（grok-4.5）**（视觉交互由 grok-gui-acceptance 复核） | 无 |
+| T4 | I5+P2 全部（U1–U3） | workflow-node-factory / gestures / multi-select-layer / use-canvas-selection | **grok-impl @ max（grok-4.5）** | T2（同碰 gestures，串行） |
+| T5 | S1 故事板 | 新 storyboard-view / canvas-header | **已派 luna-impl @ max（历史记录；后续修复/新包默认 grok-impl @ max）** | 无 |
+| T6 | S2 assetboard | 新 assetboard-panel / library-asset-api | **已派 luna-impl @ max（历史记录；后续修复/新包默认 grok-impl @ max）** | 无 |
+| T7 | S3 角色库 | 新 character-library-modal（后端契约另立任务） | **已派 luna-impl @ max（历史记录；后续修复/新包默认 grok-impl @ max）** | 后端契约 |
+| T8 | S4 light token 表 | globals.css / token 对照文档 | **grok-impl @ max（grok-4.5）** | 无 |
 
 并行约束：T1/T3/T5/T6 文件面互不重叠可并行；T2→T4 串行（同改 gestures）。
 
