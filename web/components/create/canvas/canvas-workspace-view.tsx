@@ -29,6 +29,9 @@ import { CanvasCommentsLayer } from "./canvas-comments-layer";
 import { useCommentMode } from "../hooks/use-comment-mode";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 import { CanvasEmptyState } from "./canvas-empty-state";
+import { StoryboardView } from "./storyboard-view";
+import { useStoryboardActions } from "./storyboard-actions";
+import { CanvasViewSurface } from "./canvas-view-surface";
 
 export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTemplate?: (flow: string) => void }) {
   const {
@@ -72,6 +75,9 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
       attachments: [{ kind: "node", nodeId }],
     }));
   }, [focusAgentOnNode, setAgentPrefill]);
+  const { onAddToChat: handleStoryboardAddToChat, onOpenDetails: handleStoryboardOpenDetails } = useStoryboardActions({
+    focusAgentOnNode, locateNode, setAgentPrefill, setDetailNodeId, setBanner,
+  });
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
   const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
   const handleStageExpandTextEditor = useCallback((nodeId: Parameters<typeof markTextEditOpened>[1]) => {
@@ -130,8 +136,11 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
             setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
             handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
           }} />}
-          canvas={workspaceView === "workflow" ? (
-            <div className="absolute inset-0">
+          canvas={(
+            <CanvasViewSurface
+              view={workspaceView}
+              workflow={(
+                <div className="absolute inset-0">
                <CollabPresenceLayer presences={remotePresences} canvasZoom={canvasZoom} canvasPan={canvasPan} />
                <CanvasStage
                  viewportRef={canvasViewportRef}
@@ -270,20 +279,20 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                   onClose={closeRichTextEdit}
                 />
               ) : null}
-              {detailNode ? (
-                <NodeDetailDrawer
-                  node={detailNode}
-                  workflow={workflow}
-                  shotQueue={props.shotQueue}
-                  worldbook={worldbook}
-                  onClose={() => setDetailNodeId(null)}
-                  onContentChange={handleNodeContentChange}
-                  onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
-                  onDirectorRouteChange={handleDirectorRouteChange}
-                  onOpenDirectorDesk={openDirectorDesk}
-                />
-              ) : null}
-              <CanvasContextMenuLayer
+                {detailNode ? (
+                  <NodeDetailDrawer
+                    node={detailNode}
+                    workflow={workflow}
+                    shotQueue={props.shotQueue}
+                    worldbook={worldbook}
+                    onClose={() => setDetailNodeId(null)}
+                    onContentChange={handleNodeContentChange}
+                    onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
+                    onDirectorRouteChange={handleDirectorRouteChange}
+                    onOpenDirectorDesk={openDirectorDesk}
+                  />
+                ) : null}
+                <CanvasContextMenuLayer
                 contextMenu={contextMenu}
                 canUndo={canvasUndoStack.length > 0}
                 canRedo={canvasRedoStack.length > 0}
@@ -295,8 +304,12 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                 onClose={() => setContextMenu(null)}
                 nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}
               />
-            </div>
-          ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
+                </div>
+              )}
+              storyboard={<StoryboardView workflow={workflow} onAddToChat={handleStoryboardAddToChat} onOpenDetails={handleStoryboardOpenDetails} />}
+              worldbook={<WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
+            />
+          )}
         />
       </section>
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}

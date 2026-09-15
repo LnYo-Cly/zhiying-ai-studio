@@ -41,7 +41,7 @@ export function patchNodeMedia(
         assetIds: extra?.assetIds ?? (item.content?.kind === "image" ? item.content.assetIds : undefined),
         status: extra?.status,
       },
-      preview: { ...item.preview, kind: item.preview.kind === "stack" ? "stack" : "image", assets: primary ? [primary] : [] },
+      preview: { ...item.preview, kind: item.preview.kind === "stack" ? "stack" : "image", assets: primary ? [primary] : [], caption: extra?.fileName ?? item.preview.caption },
     };
   }
   if (kind === "video") {
@@ -58,7 +58,7 @@ export function patchNodeMedia(
         status: extra?.status,
         progress: extra?.progress,
       },
-      preview: { ...item.preview, kind: "video", assets: [url] },
+      preview: { ...item.preview, kind: "video", assets: [url], caption: extra?.fileName ?? item.preview.caption },
     };
   }
   return {

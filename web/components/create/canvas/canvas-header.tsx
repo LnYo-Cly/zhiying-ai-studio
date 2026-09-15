@@ -14,13 +14,13 @@ import {
   Store,
   Trash2,
   UserRound,
-  Workflow,
 } from "lucide-react";
 import { useOptionalAuthUser } from "@/components/auth/require-auth";
 import { logout } from "@/lib/auth/auth-client";
 import { getBalance } from "@/lib/zhiying/billing/client";
 import { StudioBrand } from "@/components/studio/studio-brand";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CanvasMemberMenu } from "./canvas-member-menu";
 import { NotificationBell } from "./notification-bell";
 import type { WorkspaceView } from "../workspace-shell";
@@ -107,8 +107,16 @@ export function CanvasHeader({
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
-        <div className="hidden items-center gap-0.5 sm:flex" role="tablist" aria-label="工作区视图">
-          <ViewButton active={view === "workflow"} label="工作流" onClick={() => onViewChange("workflow")}><Workflow className="size-4" /></ViewButton>
+        <div className="hidden items-center gap-1 sm:flex" aria-label="工作区视图">
+          <Tabs
+            value={view === "worldbook" ? undefined : view}
+            onValueChange={(nextView) => onViewChange(nextView as "workflow" | "storyboard")}
+          >
+            <TabsList className="h-8 gap-0 rounded-lg border border-line-soft bg-surface-panel/90 p-0.5" aria-label="视图切换 工作流·故事板">
+              <TabsTrigger value="workflow" className="h-7 px-2.5 text-[11px]">工作流</TabsTrigger>
+              <TabsTrigger value="storyboard" className="h-7 px-2.5 text-[11px]">故事板</TabsTrigger>
+            </TabsList>
+          </Tabs>
           <ViewButton active={view === "worldbook"} label="世界书" onClick={() => onViewChange("worldbook")}><Library className="size-4" /></ViewButton>
         </div>
       </div>

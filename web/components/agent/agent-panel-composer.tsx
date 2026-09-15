@@ -39,9 +39,10 @@ export type AgentComposerProps = {
   onDrop: (event: DragEvent<HTMLFormElement>) => void;
   onInputEscape?: () => void;
   attachments?: AgentSendAttachment[];
+  mentionItems?: AgentMentionItem[];
   attachableNode?: { id: string; label: string } | null;
   onAddNodeAttachment?: () => void;
-  onRemoveAttachment?: (nodeId: string) => void;
+  onRemoveAttachment?: (attachment: AgentSendAttachment) => void;
   /** 会话绑定 Skill。 */
   sessionSkills?: Array<{ id: string; name: string }>;
   onRemoveSkill?: (skillId: string) => void;
@@ -55,7 +56,7 @@ export type AgentComposerProps = {
 export function AgentPanelComposer({
   draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, lastUserMessage, contextTitle, status, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
-  attachments, attachableNode, onAddNodeAttachment, onRemoveAttachment, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens,
+  attachments, mentionItems = [], attachableNode, onAddNodeAttachment, onRemoveAttachment, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens,
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
   const maxTokens = currentModelItem?.contextWindowTokens ?? null;
@@ -77,10 +78,10 @@ export function AgentPanelComposer({
             {mentions.map((mention) => <ComposerChip key={mention.id} label={mention.label} kind={mention.kind} onRemove={locked ? undefined : () => onRemoveMention(mention.id)} />)}
             {(attachments ?? []).map((attachment) => (
               <ComposerChip
-                key={attachment.nodeId}
-                label={attachableNode && attachableNode.id === attachment.nodeId ? attachableNode.label : (attachment.nodeId ?? "")}
-                kind="节点引用"
-                onRemove={locked ? undefined : () => onRemoveAttachment?.(attachment.nodeId ?? "")}
+                key={attachmentKey(attachment)}
+                label={attachmentLabel(attachment, mentionItems, attachableNode)}
+                kind={attachment.kind === "asset" ? "资产引用" : "节点引用"}
+                onRemove={locked ? undefined : () => onRemoveAttachment?.(attachment)}
               />
             ))}
           </PromptInputHeader>
@@ -167,6 +168,21 @@ export function AgentPanelComposer({
       </PromptInput>
     </div>
   );
+}
+
+function attachmentKey(attachment: AgentSendAttachment): string {
+  return `${attachment.kind}:${attachment.assetId ?? attachment.nodeId ?? ""}`;
+}
+
+function attachmentLabel(
+  attachment: AgentSendAttachment,
+  mentionItems: AgentMentionItem[],
+  attachableNode: { id: string; label: string } | null | undefined,
+): string {
+  const id = attachment.assetId ?? attachment.nodeId ?? "";
+  const nodeLabel = attachableNode && attachableNode.id === attachment.nodeId ? attachableNode.label : id;
+  return mentionItems.find((item) => item.id === id)?.label
+    ?? nodeLabel;
 }
 
 function ModelItem({ model, currentModel, onSelect }: { model: ModelCatalogItem; currentModel?: string; onSelect: (modelId: string) => void }) {
