@@ -6,7 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
 import { marqueeRectFor } from "../canvas/canvas-viewport-utils";
-import type { DragDraft, MarqueeDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
+import type { DragDraft, MarqueeDraft, MultiDragDraft, PanDraft, ResizeDraft } from "../canvas/canvas-types";
 import { useCanvasInteractions } from "./use-canvas-interactions";
 import { useCanvasGestures } from "./use-canvas-gestures";
 
@@ -428,4 +428,230 @@ test("slow marquee ending over a node suppresses the node click too", () => {
 
   expect(suppressCanvasClickRef.current).toBe(true);
   expect(suppressNodeClickRef.current).toBe(true);
+});
+
+// ── I4 Alt+拖拽复制 ────────────────────────────────────────────────
+
+type GestureArgs = Parameters<typeof useCanvasGestures>[0];
+function gestureArgs(overrides: Partial<GestureArgs>): GestureArgs {
+  return {
+    workflow: undefined,
+    setWorkflow: () => {},
+    dragDraft: null, setDragDraft: () => {},
+    multiDragDraft: null, setMultiDragDraft: () => {},
+    marqueeDraft: null, setMarqueeDraft: () => {},
+    onMarqueeHit: () => {},
+    resizeDraft: null, setResizeDraft: () => {},
+    panDraft: null, setPanDraft: () => {},
+    canvasZoomRef: { current: 1 },
+    canvasPanRef: { current: { x: 0, y: 0 } },
+    canvasViewportRef: { current: null },
+    gridSnapRef: { current: false },
+    panMovedRef: { current: false },
+    setCanvasPanPosition: () => {}, applyPanFrame: () => {},
+    pushCanvasSnapshot: () => {},
+    suppressCanvasClickRef: { current: false },
+    suppressNodeClickRef: { current: false },
+    setBanner: () => {},
+    ...overrides,
+  };
+}
+
+function mount() {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+}
+
+test("alt-drag commits a deep-copied node at the drop point and leaves the original in place", () => {
+  const inserted = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }, { title: "原文本" });
+  const nodeId = inserted.nodeId!;
+  let frame: FrameRequestCallback | null = null;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frame = cb; return 1; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const pushSnapshot = vi.fn();
+
+  function Harness() {
+    const [workflow, setWorkflow] = useState(inserted.workflow);
+    const [dragDraft, setDragDraft] = useState<DragDraft | null>({
+      nodeId, title: "原文本", startClientX: 0, startClientY: 0, startX: 40, startY: 50, moved: false, duplicate: true,
+    });
+    useCanvasGestures(gestureArgs({ workflow, setWorkflow, dragDraft, setDragDraft, pushCanvasSnapshot: pushSnapshot }));
+    return <output>{workflow.nodes.map((n) => `${n.id}:${n.title}:${n.box.x},${n.box.y}`).join("|")}</output>;
+  }
+
+  mount();
+  act(() => root!.render(<Harness />));
+  act(() => { window.dispatchEvent(new PointerEvent("pointermove", { clientX: 60, clientY: 30 })); });
+  act(() => frame?.(16));
+  act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 60, clientY: 30 })); });
+
+  // 空 workflow 自带 start/end 隐藏锚点：4 = start + end + 原件 + 副本
+  const entries = container!.querySelector("output")!.textContent!.split("|");
+  expect(entries).toHaveLength(4);
+  expect(entries).toContain(`${nodeId}:原文本:40,50`);
+  const clone = entries.find((entry) => entry.includes("原文本 副本"))!;
+  expect(clone).toContain(":100,80");
+  expect(clone.startsWith(nodeId)).toBe(false);
+  expect(pushSnapshot).toHaveBeenCalledTimes(1);
+});
+
+test("Esc during an alt-drag cancels without creating a copy", () => {
+  const inserted = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }, { title: "原文本" });
+  const nodeId = inserted.nodeId!;
+  let frame: FrameRequestCallback | null = null;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frame = cb; return 1; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+  const pushSnapshot = vi.fn();
+
+  function Harness() {
+    const [workflow, setWorkflow] = useState(inserted.workflow);
+    const [dragDraft, setDragDraft] = useState<DragDraft | null>({
+      nodeId, title: "原文本", startClientX: 0, startClientY: 0, startX: 40, startY: 50, moved: false, duplicate: true,
+    });
+    useCanvasGestures(gestureArgs({ workflow, setWorkflow, dragDraft, setDragDraft, pushCanvasSnapshot: pushSnapshot }));
+    return <output>{workflow.nodes.length}:{dragDraft ? "dragging" : "clear"}</output>;
+  }
+
+  mount();
+  act(() => root!.render(<Harness />));
+  act(() => { window.dispatchEvent(new PointerEvent("pointermove", { clientX: 80, clientY: 80 })); });
+  act(() => frame?.(16));
+  act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+  // 松手不再触发 up（listener 已随 draft 清除卸载）
+  act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 80, clientY: 80 })); });
+
+  // 3 = start + end + 原件；取消不产生副本、不压 undo 快照
+  expect(container!.querySelector("output")!.textContent).toBe("3:clear");
+  expect(pushSnapshot).not.toHaveBeenCalled();
+});
+
+test("dropping a duplicate drag back at its origin creates no copy", () => {
+  const inserted = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }, { title: "原文本" });
+  const nodeId = inserted.nodeId!;
+  let frame: FrameRequestCallback | null = null;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frame = cb; return 1; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+  function Harness() {
+    const [workflow, setWorkflow] = useState(inserted.workflow);
+    const [dragDraft, setDragDraft] = useState<DragDraft | null>({
+      nodeId, title: "原文本", startClientX: 0, startClientY: 0, startX: 40, startY: 50, moved: false, duplicate: true,
+    });
+    useCanvasGestures(gestureArgs({ workflow, setWorkflow, dragDraft, setDragDraft }));
+    return <output>{workflow.nodes.length}:{workflow.nodes.find((n) => n.id === nodeId)!.box.x},{workflow.nodes.find((n) => n.id === nodeId)!.box.y}</output>;
+  }
+
+  mount();
+  act(() => root!.render(<Harness />));
+  // 拖走再拖回起点松手：didMove=true 但落点在 3px 阈值内 → 取消
+  act(() => { window.dispatchEvent(new PointerEvent("pointermove", { clientX: 60, clientY: 30 })); });
+  act(() => frame?.(16));
+  act(() => { window.dispatchEvent(new PointerEvent("pointermove", { clientX: 2, clientY: 1 })); });
+  act(() => frame?.(16));
+  act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 2, clientY: 1 })); });
+
+  expect(container!.querySelector("output")!.textContent).toBe("3:40,50");
+});
+
+test("multi alt-drag clones the whole selection at the drop delta and keeps originals", () => {
+  const base = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }, { title: "甲" });
+  const second = addWorkflowNode(base.workflow, "text", { x: 200, y: 100 }, { title: "乙" });
+  const [a, b] = [base.nodeId!, second.nodeId!];
+  let frame: FrameRequestCallback | null = null;
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frame = cb; return 1; });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
+
+  function Harness() {
+    const [workflow, setWorkflow] = useState(second.workflow);
+    const [multiDragDraft, setMultiDragDraft] = useState<MultiDragDraft | null>({
+      nodeIds: [a, b], startClientX: 0, startClientY: 0,
+      startBoxes: [{ id: a, x: 40, y: 50 }, { id: b, x: 200, y: 100 }], moved: false, duplicate: true,
+    });
+    useCanvasGestures(gestureArgs({ workflow, setWorkflow, multiDragDraft, setMultiDragDraft }));
+    return <output>{workflow.nodes.map((n) => `${n.title}:${n.box.x},${n.box.y}`).join("|")}</output>;
+  }
+
+  mount();
+  act(() => root!.render(<Harness />));
+  act(() => { window.dispatchEvent(new PointerEvent("pointermove", { clientX: 50, clientY: 20 })); });
+  act(() => frame?.(16));
+  act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 50, clientY: 20 })); });
+
+  // 6 = start + end + 甲/乙原件 + 两个副本；原件位置不变，副本按 delta 落点
+  const entries = container!.querySelector("output")!.textContent!.split("|");
+  expect(entries).toHaveLength(6);
+  expect(entries).toContain("甲:40,50");
+  expect(entries).toContain("乙:200,100");
+  expect(entries).toContain("甲 副本:90,70");
+  expect(entries).toContain("乙 副本:250,120");
+});
+
+// ── I4 Alt 检测入口（interactions 层锁存 duplicate，只读门）──
+
+test("startNodeDrag latches Alt into the draft; readOnly vetoes it", () => {
+  const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
+  const nodeId = workflow.nodes.at(-1)!.id;
+  const captured: Array<DragDraft | null> = [];
+
+  function Harness({ readOnly = false }: { readOnly?: boolean }) {
+    const { startNodeDrag } = useCanvasInteractions({
+      workflow,
+      setSelectedNodeId: () => {}, setSelectedEdgeId: () => {}, setMenuOpen: () => {}, setConnectionDraft: () => {},
+      setDragDraft: (value) => { captured.push(typeof value === "function" ? value(captured.at(-1) ?? null) : value); },
+      setMultiDragDraft: () => {}, setMarqueeDraft: () => {}, setResizeDraft: () => {}, setPanDraft: () => {},
+      selectedNodeIds: new Set(), setSelectedNodeIds: () => {},
+      canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
+      moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
+      readOnly,
+    });
+    return <div data-drag-source onPointerDown={(event) => startNodeDrag(nodeId, event)} />;
+  }
+
+  mount();
+  act(() => root!.render(<Harness />));
+  const el = container!.querySelector<HTMLElement>("[data-drag-source]")!;
+
+  act(() => { el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", altKey: true, clientX: 5, clientY: 5 })); });
+  expect(captured.at(-1)?.duplicate).toBe(true);
+  expect(captured.at(-1)?.nodeId).toBe(nodeId);
+
+  act(() => { el.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", clientX: 5, clientY: 5 })); });
+  expect(captured.at(-1)?.duplicate).toBe(false);
+
+  act(() => root!.render(<Harness readOnly />));
+  act(() => { container!.querySelector<HTMLElement>("[data-drag-source]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", altKey: true, clientX: 5, clientY: 5 })); });
+  expect(captured.at(-1)?.duplicate).toBe(false);
+});
+
+test("startNodeDrag marks multi-selection alt-drags as duplicate too", () => {
+  const base = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 });
+  const second = addWorkflowNode(base.workflow, "text", { x: 200, y: 100 });
+  const workflow = second.workflow;
+  const [a, b] = [base.nodeId!, second.nodeId!];
+  const captured: Array<MultiDragDraft | null> = [];
+
+  function Harness() {
+    const { startNodeDrag } = useCanvasInteractions({
+      workflow,
+      setSelectedNodeId: () => {}, setSelectedEdgeId: () => {}, setMenuOpen: () => {}, setConnectionDraft: () => {},
+      setDragDraft: () => {},
+      setMultiDragDraft: (value) => { captured.push(typeof value === "function" ? value(captured.at(-1) ?? null) : value); },
+      setMarqueeDraft: () => {}, setResizeDraft: () => {}, setPanDraft: () => {},
+      selectedNodeIds: new Set([a, b]), setSelectedNodeIds: () => {},
+      canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
+      moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
+    });
+    return <div data-drag-source onPointerDown={(event) => startNodeDrag(a, event)} />;
+  }
+
+  mount();
+  act(() => root!.render(<Harness />));
+  act(() => {
+    container!.querySelector<HTMLElement>("[data-drag-source]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", altKey: true, clientX: 5, clientY: 5 }));
+  });
+  expect(captured.at(-1)?.duplicate).toBe(true);
+  expect(captured.at(-1)?.nodeIds).toEqual([a, b]);
 });

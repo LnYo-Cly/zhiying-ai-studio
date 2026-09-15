@@ -14,6 +14,7 @@ import { CHARACTER_LIBRARY_APPLY_EVENT } from "../canvas/canvas-menu-resource";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { getSpawnPosition, isRenderableNode } from "../canvas/canvas-utils";
+import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -113,53 +114,17 @@ export function useCanvasNodeMutations({
     duplicateNodes([nodeId]);
   }
 
-  /** SEL-01: functional multi-duplicate so forEach doesn't drop siblings; copy content. */
+  /** SEL-01: functional multi-duplicate so forEach doesn't drop siblings; copy content.
+   *  I4：拷贝实现抽到 duplicateWorkflowNodes（Alt 拖拽复制共用同一通道）。 */
   function duplicateNodes(nodeIds: WorkflowNodeId[]) {
     const unique = [...new Set(nodeIds)];
     if (!unique.length) return;
     pushCanvasSnapshot();
     let lastId: WorkflowNodeId | null = null;
     setWorkflow((current) => {
-      let next = current;
-      for (const nodeId of unique) {
-        const node = getWorkflowNode(next, nodeId);
-        if (!node || !isRenderableNode(node)) continue;
-        const duplicated = addWorkflowNode(
-          next,
-          node.kind as Exclude<WorkflowNodeKind, "start" | "end">,
-          { x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) },
-          {
-            title: `${node.title} 副本`,
-            subtitle: node.subtitle,
-            summary: node.summary,
-            detail: node.detail,
-            tags: [...node.tags],
-            metrics: node.metrics.map((metric) => ({ ...metric })),
-            preview: {
-              kind: node.preview.kind,
-              assets: node.preview.assets ? [...node.preview.assets] : undefined,
-              text: node.preview.text,
-              caption: node.preview.caption,
-              scores: node.preview.scores ? node.preview.scores.map((score) => ({ ...score })) : undefined,
-            },
-            config: { ...node.config },
-            status: "default",
-            content: node.content,
-          },
-        );
-        if (!duplicated.nodeId) continue;
-        // keep duplicated card size matching source (media/text)
-        next = {
-          ...duplicated.workflow,
-          nodes: duplicated.workflow.nodes.map((item) =>
-            item.id === duplicated.nodeId
-              ? { ...item, box: { ...item.box, width: node.box.width, height: node.box.height } }
-              : item,
-          ),
-        };
-        lastId = duplicated.nodeId;
-      }
-      return next;
+      const duplicated = duplicateWorkflowNodes(current, unique, (node) => ({ x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) }));
+      lastId = duplicated.createdIds.at(-1) ?? null;
+      return duplicated.workflow;
     });
     if (lastId) {
       setSelectedNodeId(lastId);

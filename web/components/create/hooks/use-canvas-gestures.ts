@@ -5,6 +5,7 @@ import { buildEdgeIndex, buildNodeIndex, type WorkflowDocument, type WorkflowNod
 import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
 import { marqueeHitNodes } from "../canvas/canvas-utils";
 import { buildCurve, getPortPoint, moveWorkflowNode, resizeWorkflowNode } from "../canvas/canvas-utils";
+import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
 
 type NodeIndex = ReturnType<typeof buildNodeIndex>;
 type EdgeIndex = ReturnType<typeof buildEdgeIndex>;
@@ -41,6 +42,12 @@ export function updateDragDom(scope: ParentNode, nodeId: WorkflowNodeId, positio
 }
 
 export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, multiDragDraft, setMultiDragDraft, marqueeDraft, setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame, pushCanvasSnapshot, suppressCanvasClickRef, suppressNodeClickRef, setBanner }: { workflow?: WorkflowDocument; setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>; dragDraft: DragDraft | null; setDragDraft: Dispatch<SetStateAction<DragDraft | null>>; multiDragDraft: MultiDragDraft | null; setMultiDragDraft: Dispatch<SetStateAction<MultiDragDraft | null>>; marqueeDraft: MarqueeDraft | null; setMarqueeDraft: Dispatch<SetStateAction<MarqueeDraft | null>>; onMarqueeHit: (hit: string[], additive: boolean, base: string[]) => void; resizeDraft: ResizeDraft | null; setResizeDraft: Dispatch<SetStateAction<ResizeDraft | null>>; panDraft: PanDraft | null; setPanDraft: Dispatch<SetStateAction<PanDraft | null>>; canvasZoomRef: { current: number }; canvasPanRef: { current: { x: number; y: number } }; canvasViewportRef: { current: HTMLDivElement | null }; gridSnapRef: { current: boolean }; panMovedRef: { current: boolean }; setCanvasPanPosition: (next: { x: number; y: number }) => void; applyPanFrame: (next: { x: number; y: number }) => void; pushCanvasSnapshot: () => void; suppressCanvasClickRef: { current: boolean }; suppressNodeClickRef: { current: boolean }; setBanner: (value: string) => void }) {
+  // pointerup → click 顺序：抑制标志留给紧随的 click 消费，避免拖拽落地被当空白/节点点击。
+  const suppressPostDragClicks = () => {
+    suppressCanvasClickRef.current = true;
+    suppressNodeClickRef.current = true;
+    window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
+  };
   useEffect(() => {
     if (!dragDraft) return;
     const draft = dragDraft;
@@ -66,30 +73,52 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       const dy = (event.clientY - draft.startClientY) / zoom;
       if (!didMove && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
         didMove = true;
-        pushCanvasSnapshot();
+        // Alt 复制拖到 up 提交时才压快照：Esc/回起点取消不留多余 undo 项。
+        if (!draft.duplicate) pushCanvasSnapshot();
       }
       const step = gridSnapRef.current ? CANVAS_GRID_SIZE : 1;
       pending = { x: Math.round((draft.startX + dx) / step) * step, y: Math.round((draft.startY + dy) / step) * step };
       if (!frame) frame = window.requestAnimationFrame(flush);
     }
-    function up() {
+    // Alt 复制的预览是 DOM 直写——原件从未进 workflow，提交/取消都经 flush 把卡片和邻接边写回起点。
+    function restoreDragPreview() { pending = { x: draft.startX, y: draft.startY }; flush(); }
+    function keydown(event: KeyboardEvent) {
+      // I4：Esc 取消 Alt 复制拖拽（不产生副本）。
+      if (event.key !== "Escape" || !draft.duplicate) return;
+      restoreDragPreview();
+      setBanner("已取消复制。");
+      setDragDraft(null);
+    }
+    function up(event: PointerEvent) {
       if (frame) window.cancelAnimationFrame(frame);
       flush();
       if (didMove) {
-        setWorkflow((current) => moveWorkflowNode(current, draft.nodeId, latestPosition));
-        suppressCanvasClickRef.current = true;
-        suppressNodeClickRef.current = true;
-        window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
-        setBanner(`已移动 ${draft.title}。`);
+        // I4 Alt 复制：原件回位、副本落在松手点；拖回起点（≤3px 阈值）不产副本。
+        const droppedAtStart = Math.abs(event.clientX - draft.startClientX) <= 3 && Math.abs(event.clientY - draft.startClientY) <= 3;
+        if (draft.duplicate) {
+          const drop = latestPosition;
+          restoreDragPreview();
+          if (!droppedAtStart) {
+            pushCanvasSnapshot();
+            setWorkflow((current) => duplicateWorkflowNodes(current, [draft.nodeId], () => drop).workflow);
+            setBanner(`已复制 ${draft.title}。`);
+          }
+        } else {
+          setWorkflow((current) => moveWorkflowNode(current, draft.nodeId, latestPosition));
+          setBanner(`已移动 ${draft.title}。`);
+        }
+        suppressPostDragClicks();
       }
       setDragDraft(null);
     }
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up, { once: true });
+    window.addEventListener("keydown", keydown);
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", keydown);
     };
   }, [dragDraft, setWorkflow, workflow]);
 
@@ -132,9 +161,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       if (didMove) {
         const size = latestSize;
         setWorkflow((current) => resizeWorkflowNode(current, draft.nodeId, size));
-        suppressCanvasClickRef.current = true;
-        suppressNodeClickRef.current = true;
-        window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
+        suppressPostDragClicks();
         setBanner(`已调整 ${draft.title} 尺寸。`);
       }
       setResizeDraft(null);
@@ -184,38 +211,60 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       const dy = (event.clientY - draft.startClientY) / zoom;
       if (!didMove && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
         didMove = true;
-        pushCanvasSnapshot();
+        // 同单拖：duplicate 的快照推迟到 up 提交。
+        if (!draft.duplicate) pushCanvasSnapshot();
       }
       const step = gridSnapRef.current ? CANVAS_GRID_SIZE : 1;
       pending = { x: Math.round(dx / step) * step, y: Math.round(dy / step) * step };
       if (!frame) frame = window.requestAnimationFrame(flush);
     }
-    function up() {
+    // 与 up() 的 duplicate 分支共用：DOM 直写只是把卡片拖走做预览，delta 清零经 flush 回位。
+    function restoreDragPreview() { pending = { x: 0, y: 0 }; flush(); }
+    function keydown(event: KeyboardEvent) {
+      // I4：Esc 取消 Alt 多选复制拖拽（不产生副本）。
+      if (event.key !== "Escape" || !draft.duplicate) return;
+      restoreDragPreview();
+      setBanner("已取消复制。");
+      setMultiDragDraft(null);
+    }
+    function up(event: PointerEvent) {
       if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
       flush();
       if (didMove) {
         const delta = latestDelta;
-        setWorkflow((current) => ({
-          ...current,
-          updatedAt: new Date().toISOString(),
-          nodes: current.nodes.map((node) => {
-            const box = draft.startBoxes.find((item) => item.id === node.id);
-            return box ? { ...node, box: { ...node.box, x: box.x + delta.x, y: box.y + delta.y } } : node;
-          }),
-        }));
-        suppressCanvasClickRef.current = true;
-        suppressNodeClickRef.current = true;
-        window.setTimeout(() => { suppressCanvasClickRef.current = false; suppressNodeClickRef.current = false; }, 0);
-        setBanner(`已移动 ${draft.nodeIds.length} 个节点。`);
+        // I4 Alt 复制：原件回位、副本组按 delta 落点；拖回起点（≤3px 阈值）不产副本。
+        const droppedAtStart = Math.abs(event.clientX - draft.startClientX) <= 3 && Math.abs(event.clientY - draft.startClientY) <= 3;
+        if (draft.duplicate) {
+          restoreDragPreview();
+          if (!droppedAtStart) {
+            const positions = new Map(draft.startBoxes.map((box) => [box.id, { x: box.x + delta.x, y: box.y + delta.y }]));
+            pushCanvasSnapshot();
+            setWorkflow((current) => duplicateWorkflowNodes(current, draft.nodeIds, (node) => positions.get(node.id) ?? { x: node.box.x, y: node.box.y }).workflow);
+            setBanner(`已复制 ${draft.nodeIds.length} 个节点。`);
+          }
+        } else {
+          setWorkflow((current) => ({
+            ...current,
+            updatedAt: new Date().toISOString(),
+            nodes: current.nodes.map((node) => {
+              const box = draft.startBoxes.find((item) => item.id === node.id);
+              return box ? { ...node, box: { ...node.box, x: box.x + delta.x, y: box.y + delta.y } } : node;
+            }),
+          }));
+          setBanner(`已移动 ${draft.nodeIds.length} 个节点。`);
+        }
+        suppressPostDragClicks();
       }
       setMultiDragDraft(null);
     }
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up, { once: true });
+    window.addEventListener("keydown", keydown);
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("keydown", keydown);
     };
   }, [multiDragDraft, setWorkflow, pushCanvasSnapshot]);
 
