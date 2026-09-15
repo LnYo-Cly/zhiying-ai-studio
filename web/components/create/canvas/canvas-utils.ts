@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import {
   getWorkflowNodeTemplate,
+  type NodeGroup,
   type WorkflowDocument,
   type WorkflowNode,
   type WorkflowNodeId,
@@ -139,4 +140,31 @@ export function marqueeHitNodes(nodes: Array<{ id: string; box: { x: number; y: 
     const nb = node.box.y + node.box.height;
     return nr >= left && nx <= right && nb >= top && ny <= bottom;
   }).map((node) => node.id);
+}
+
+/** 拖拽帧 DOM 直写的节点卡查找：限定 scope 内按 data-node-id 取卡片元素。 */
+export function findNodeCard(scope: ParentNode, nodeId: WorkflowNodeId) {
+  return Array.from(scope.querySelectorAll<HTMLElement>("[data-node-card]")).find((element) => element.dataset.nodeId === nodeId);
+}
+
+/**
+ * 整组平移预览：组框由成员包围盒派生（不在 workflow 里存坐标），成员卡片 DOM 直写期间
+ * 组框也要跟着动——全部成员都在被拖集合里的组，其 frame 元素直写同一 delta；
+ * 其余组的残留 transform 顺带清掉（比如上次拖动中途组归属变了）。
+ */
+export function writeGroupFrameOffsets(scope: ParentNode, groups: readonly NodeGroup[], movedIds: ReadonlySet<WorkflowNodeId>, delta: WorkflowPoint) {
+  if (!groups.length) return;
+  for (const element of Array.from(scope.querySelectorAll<HTMLElement>("[data-node-group]"))) {
+    const group = groups.find((item) => item.id === element.dataset.nodeGroup);
+    const fullyMoved = Boolean(group?.nodeIds.length) && group!.nodeIds.every((id) => movedIds.has(id));
+    if (fullyMoved) element.style.transform = `translate3d(${delta.x}px, ${delta.y}px, 0)`;
+    else if (element.style.transform) element.style.transform = "";
+  }
+}
+
+/** 拖动提交/清理时清掉预览期写在组框上的 transform（React 不认识这条直写属性，必须手动清）。 */
+export function clearGroupFrameOffsets(scope: ParentNode) {
+  for (const element of Array.from(scope.querySelectorAll<HTMLElement>("[data-node-group]"))) {
+    if (element.style.transform) element.style.transform = "";
+  }
 }

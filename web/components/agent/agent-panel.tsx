@@ -108,8 +108,8 @@ export function AgentPanel({
       contextTitle={contextTitle || lockedHint} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
-      attachments={attachments} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
-      onRemoveAttachment={(nodeId) => setAttachments((current) => current.filter((item) => item.nodeId !== nodeId))}
+      attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}
       onSubmit={submitPrompt}
       onRetry={() => { if (!busy && !pendingAskUser && !liveRun && lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}

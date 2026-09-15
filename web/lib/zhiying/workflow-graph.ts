@@ -1,5 +1,6 @@
 import { workflowNodeTemplateMap, workflowNodeTemplates } from "./workflow-templates";
 import { createWorkflowId } from "./workflow-ids";
+import { pruneGroupMemberships } from "./group-ops";
 import type {
   WorkflowBox,
   WorkflowDocument,
@@ -133,13 +134,15 @@ export function connectWorkflowNodes(
 }
 
 export function removeWorkflowNode(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
-  return {
+  const next = {
     ...workflow,
     updatedAt: new Date().toISOString(),
     textNodeSequence: getTextNodeHighWaterMark(workflow),
     nodes: workflow.nodes.filter((node) => node.id !== nodeId),
     edges: workflow.edges.filter((edge) => edge.source.nodeId !== nodeId && edge.target.nodeId !== nodeId),
   };
+  // 组籍同步：nodeIds 是平面引用，节点删除后清掉失效 id；空组随成员清空移除。
+  return pruneGroupMemberships(next, new Set([nodeId]));
 }
 
 export function removeWorkflowEdge(workflow: WorkflowDocument, edgeId: WorkflowEdgeId) {

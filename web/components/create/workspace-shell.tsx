@@ -5,7 +5,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CanvasHeader } from "./canvas/canvas-header";
 
-export type WorkspaceView = "workflow" | "worldbook";
+export type WorkspaceView = "workflow" | "storyboard" | "worldbook";
 
 // 三栏 dock 手写像素宽度（不用 react-resizable-panels：条件重挂载的面板会回退
 // flexGrow:1 与画布 58 相比只剩一条缝）。拖宽钳制 min/max，宽度持久化 localStorage。

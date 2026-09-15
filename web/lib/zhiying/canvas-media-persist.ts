@@ -1,7 +1,13 @@
 // 画布本地媒体 → RustFS（S3）持久化 + assetIds hydrate。
 import { api } from "@/lib/auth/auth-client";
 import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/library-asset-api";
-import type { WorkflowDocument, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import {
+  getImageContentAssets,
+  getImageContentStatus,
+  getImageContentUrls,
+  type WorkflowDocument,
+  type WorkflowNode,
+} from "@/lib/zhiying/workflow-model";
 
 export type PersistedMedia = {
   url: string;
@@ -76,7 +82,7 @@ export async function resolveAssetDeliveryUrls(projectId: string, assetIds: stri
 function mediaUrlOf(node: WorkflowNode): string {
   const c = node.content;
   if (!c) return "";
-  if (c.kind === "image") return (c.url || c.urls?.[0] || "").trim();
+  if (c.kind === "image") return (c.url || getImageContentUrls(c.urls)[0] || "").trim();
   if (c.kind === "video") return (c.videoUrl || "").trim();
   if (c.kind === "audio") return (c.audioUrl || "").trim();
   return "";
@@ -85,7 +91,7 @@ function mediaUrlOf(node: WorkflowNode): string {
 function assetIdsOf(node: WorkflowNode): string[] {
   const c = node.content;
   if (!c || (c.kind !== "image" && c.kind !== "video" && c.kind !== "audio")) return [];
-  return (c.assetIds ?? []).filter(Boolean);
+  return c.assetIds ?? [];
 }
 
 function clearEphemeralMedia(node: WorkflowNode): WorkflowNode {
@@ -122,20 +128,29 @@ function applyMediaUrl(node: WorkflowNode, urls: string[], assetIds: string[]): 
   const c = node.content;
   if (!c) return node;
   if (c.kind === "image") {
-    // 多图重签：与 assetIds 等长对位（失败的位为空串，展示层过滤），
-    // 不再把 urls 折叠成单图（此前 rehydrate 后 count>1 结果只剩 1 张）。
-    const valid = urls.filter(Boolean);
-    const primary = valid[0] ?? urls.find(Boolean) ?? "";
-    if (!primary) return node;
+    // 多图重签：与 assetIds 等长对位，delivery 失败的槽位保留为 error。
+    const currentAssets = getImageContentAssets(c.urls);
+    const slotCount = Math.max(currentAssets.length, urls.length, assetIds.length);
+    const assets = Array.from({ length: slotCount }, (_, index) => {
+      const existing = currentAssets[index];
+      const url = urls[index] ?? "";
+      return url
+        ? { ...(existing ?? { url: "" }), url, status: "success" as const, errorDetails: undefined }
+        : { ...(existing ?? { url: "" }), url: "", status: "error" as const, errorDetails: existing?.errorDetails || "生成失败" };
+    });
+    const primary = assets.find((asset) => asset.url)?.url ?? "";
+    const aggregateStatus = getImageContentStatus(assets);
     return {
       ...node,
-      status: "success",
-      content: { ...c, url: primary, urls: valid.length > 1 ? valid : [primary], assetIds },
-      preview: { ...node.preview, kind: node.preview.kind === "stack" ? "stack" : "image", assets: [primary] },
+      status: aggregateStatus === "error" ? "error" : aggregateStatus === "loading" ? "generating" : "success",
+      errorDetails: aggregateStatus === "error" ? assets.find((asset) => asset.status === "error")?.errorDetails || "生成失败" : undefined,
+      content: { ...c, url: primary || undefined, urls: assets.length ? assets : undefined, assetIds },
+      preview: { ...node.preview, kind: node.preview.kind === "stack" ? "stack" : "image", assets: primary ? [primary] : [] },
     };
   }
   const first = urls.find(Boolean) ?? "";
   if (c.kind === "video") {
+    if (!first) return { ...node, status: "error", errorDetails: "生成失败", content: { ...c, videoUrl: undefined, assetIds }, preview: { ...node.preview, kind: "video", assets: [] } };
     return {
       ...node,
       status: "success",
@@ -144,6 +159,7 @@ function applyMediaUrl(node: WorkflowNode, urls: string[], assetIds: string[]): 
     };
   }
   if (c.kind === "audio") {
+    if (!first) return { ...node, status: "error", errorDetails: "生成失败", content: { ...c, audioUrl: undefined, assetIds }, preview: { ...node.preview, assets: [] } };
     return {
       ...node,
       status: "success",
@@ -180,7 +196,7 @@ export async function rehydrateWorkflowMedia(workflow: WorkflowDocument): Promis
   const jobs = next.nodes
     .filter((node) => node.kind === "image" || node.kind === "video" || node.kind === "audio")
     .map((node) => ({ node, assetIds: assetIdsOf(node) }))
-    .filter((row) => row.assetIds.length > 0);
+    .filter((row) => row.assetIds.some(Boolean));
 
   if (!jobs.length) return next;
 
@@ -195,8 +211,15 @@ export async function rehydrateWorkflowMedia(workflow: WorkflowDocument): Promis
   let changed = false;
   const nodes = next.nodes.map((node) => {
     const hit = byId.get(node.id);
-    if (!hit?.urls.some(Boolean)) return node;
-    if (mediaUrlOf(node) === hit.urls.find(Boolean)) return node;
+    if (!hit) return node;
+    const freshUrl = hit.urls.find(Boolean) ?? "";
+    const content = node.content;
+    const currentImageAssets = content?.kind === "image" ? getImageContentAssets(content.urls) : [];
+    const imageSlotsMatch = content?.kind !== "image"
+      || (currentImageAssets.length === hit.urls.length && currentImageAssets.every((asset, index) => asset.url === (hit.urls[index] ?? "")));
+    const imageIdsMatch = content?.kind !== "image"
+      || ((content.assetIds ?? []).length === hit.assetIds.length && (content.assetIds ?? []).every((id, index) => id === hit.assetIds[index]));
+    if (freshUrl && mediaUrlOf(node) === freshUrl && imageSlotsMatch && imageIdsMatch) return node;
     changed = true;
     return applyMediaUrl(node, hit.urls, hit.assetIds);
   });

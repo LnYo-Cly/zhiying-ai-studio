@@ -1,7 +1,7 @@
 import { WORKFLOW_SCHEMA_VERSION, type AddWorkflowNodeOptions, type AppendDirectorVideoExportInput, type AppendDirectorVideoExportResult, type DirectorVideoExport, type WorkflowBox, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowEdgeId, type WorkflowNodeTemplate, type WorkflowPoint, type WorkflowPreview } from "./workflow-types";
 import { workflowNodeTemplateMap } from "./workflow-templates";
 import { createStableWorkflowId, createWorkflowId } from "./workflow-ids";
-import { buildEdge, connectWorkflowNodes, getWorkflowNode, getWorkflowVisibleNodes, getTextNodeHighWaterMark, getTextNodeTitleHighWaterMark } from "./workflow-graph";
+import { boxesOverlap, buildEdge, connectWorkflowNodes, getWorkflowNode, getWorkflowVisibleNodes, getTextNodeHighWaterMark, getTextNodeTitleHighWaterMark } from "./workflow-graph";
 
 export function createEmptyWorkflow(): WorkflowDocument {
   const now = "2026-07-06T00:00:00.000Z";
@@ -136,6 +136,27 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
 }
 
 
+/**
+ * I5 创建错位偏移：候选位与任一可见节点包围盒相交时沿 (+40,+40) 阶梯找空位，
+ * 至多 8 步偏移仍撞则回原始位置。菜单落点、双击落点、Agent spawn、复制、素材落点
+ * 全部经 addWorkflowNode 收进同一开口，调用方不需要各自再判一次。
+ */
+export const SPAWN_OFFSET_STEP = 40;
+export const SPAWN_OFFSET_MAX_STEPS = 8;
+
+export function resolveSpawnPosition(
+  workflow: WorkflowDocument,
+  position: WorkflowPoint,
+  size: Pick<WorkflowBox, "width" | "height">
+): WorkflowPoint {
+  const occupied = getWorkflowVisibleNodes(workflow).map((node) => node.box);
+  for (let step = 0; step <= SPAWN_OFFSET_MAX_STEPS; step += 1) {
+    const candidate = { x: position.x + step * SPAWN_OFFSET_STEP, y: position.y + step * SPAWN_OFFSET_STEP };
+    if (!occupied.some((box) => boxesOverlap({ ...candidate, ...size }, box, 0))) return candidate;
+  }
+  return position;
+}
+
 export function addWorkflowNode(
   workflow: WorkflowDocument,
   kind: WorkflowNodeTemplate["kind"],
@@ -152,10 +173,11 @@ export function addWorkflowNode(
     };
   }
 
+  const resolvedPosition = resolveSpawnPosition(workflow, position, template.box);
   const nodeId = createWorkflowId("node") as WorkflowNodeId;
   const textNodeHighWaterMark = kind === "text" ? getTextNodeHighWaterMark(workflow) : workflow.textNodeSequence;
   const title = options.title ?? (kind === "text" ? `文本节点${textNodeHighWaterMark! + 1}` : undefined);
-  const node = createNodeFromTemplate(kind, position, {
+  const node = createNodeFromTemplate(kind, resolvedPosition, {
     // LibTV §11.8: a new text node with no explicit title is auto-numbered
     // `文本节点N` where N = max(existing text-node numbers) + 1. Explicit
     // titles (presets, duplicates, agent ops) are always preserved, and the
@@ -345,13 +367,6 @@ function getDirectorExportPosition(workflow: WorkflowDocument, director: Workflo
     const overlaps = getWorkflowVisibleNodes(workflow).some((node) => boxesOverlap(candidateBox, node.box, gap));
     if (!overlaps) return candidate;
   }
-}
-
-function boxesOverlap(left: WorkflowBox, right: WorkflowBox, gap: number) {
-  return left.x - gap < right.x + right.width
-    && left.x + left.width + gap > right.x
-    && left.y - gap < right.y + right.height
-    && left.y + left.height + gap > right.y;
 }
 
 

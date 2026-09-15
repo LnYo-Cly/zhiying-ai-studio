@@ -201,9 +201,11 @@ test("selecting a generating text node keeps the composer hidden and shows node 
   const projectId = "prj_composer_generating";
   const added = addWorkflowNode({ ...createEmptyWorkflow(), projectId }, "text", { x: 120, y: 160 });
   assert.ok(added.nodeId);
+  // 带 submissionId 才是合法的「进行中」节点——无 submissionId 的 generating 在
+  // 载入时被生成恢复钩判为孤儿并转 error（T1 中断恢复语义），composer 会照常打开。
   const workflow = {
     ...added.workflow,
-    nodes: added.workflow.nodes.map((node) => node.id === added.nodeId ? { ...node, status: "generating" as const } : node),
+    nodes: added.workflow.nodes.map((node) => node.id === added.nodeId ? { ...node, status: "generating" as const, content: { kind: "text" as const, body: "", submissionId: "sub_test" } } : node),
   };
   const worldbook = createDefaultWorldbook(projectId);
 

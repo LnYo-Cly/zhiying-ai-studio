@@ -1,5 +1,5 @@
 import type { DragEventHandler, MouseEventHandler, PointerEvent, PointerEventHandler, RefObject } from "react";
-import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type {
   NodeContent,
@@ -99,7 +99,7 @@ export type CanvasStageProps = {
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
   onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
   assetLibrary?: AssetLibrary | null;
-  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number }) => void;
   onCloseMenu: () => void;
   onPickMenu: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
   onPickMenuResource: (action: "upload" | "history") => void;

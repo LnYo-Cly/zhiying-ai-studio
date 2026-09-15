@@ -17,15 +17,16 @@ import {
   Users,
   ZoomIn,
   ZoomOut, Minus } from "lucide-react";
-import type { ComponentType, ReactElement, RefObject } from "react";
+import type { ReactElement, RefObject } from "react";
 
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   CANVAS_ZOOM_PRESETS,
-  nodeKindMeta,
 } from "./canvas-types";
+import { CharacterLibraryModal } from "./character-library-modal";
+import { dispatchCharacterLibraryApply } from "./canvas-menu-resource";
 
 // 工具栏悬浮提示：Tooltip 走 body portal，吃不到画布暗色作用域，需显式暗色配色。
 /** 工具组分隔：dock 内的轻竖线（LibTV 工具栏分组惯例）。 */
@@ -91,7 +92,6 @@ export function CanvasToolbar({
   onToggleMoveTool,
   onOpenAssets,
   onOpenPanel,
-  onLocateNode,
   onShowTutorial,
   onClosePanel,
   onUndo,
@@ -140,7 +140,6 @@ export function CanvasToolbar({
   onToggleMoveTool: () => void;
   onOpenAssets: () => void;
   onOpenPanel: (panel: "shortcuts" | "history" | "characters") => void;
-  onLocateNode: (nodeId: string) => void;
   onShowTutorial: () => void;
   onClosePanel: () => void;
   onUndo: () => void;
@@ -196,36 +195,15 @@ export function CanvasToolbar({
         <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-surface-hover" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
         <Divider /><Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-surface-hover ${moveToolActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
         <Divider /><Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
-        <Popover open={panel === "characters"} onOpenChange={(open) => { if (open) onOpenPanel("characters"); else onClosePanel(); }}><Tip label="角色库"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="角色库"><Users className="size-4" /></button>} /></Tip>
-        <PopoverContent side="top" className="w-[320px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">角色库</span></div>
-          {(() => {
-            const items = visibleNodes.filter((node) => node.kind === "character" || node.kind === "scene");
-            if (items.length === 0) return <p className="text-[12px] text-ink-muted">画布还没有角色或场景节点。在画布添加「角色」「场景」节点后，会在此显示并快速定位。</p>;
-            return (
-              <ul className="flex flex-col gap-1">
-                {items.map((node) => {
-                  const meta = nodeKindMeta[node.kind as "character" | "scene"];
-                  const Icon = meta.icon as ComponentType<{ className?: string }>;
-                  return (
-                    <li key={node.id}>
-                      <button type="button" onClick={() => { onLocateNode(node.id); onClosePanel(); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] transition hover:bg-surface-hover">
-                        <span className={`grid size-5 shrink-0 place-items-center rounded ${meta.port}`}><Icon className="size-3 text-white" /></span>
-                        <span className="min-w-0 flex-1 truncate text-ink-soft">{node.title}</span>
-                        <span className="shrink-0 text-[10px] text-ink-muted">{meta.label}</span>
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            );
-          })()}
-        </PopoverContent></Popover>
+        <Tip label="角色库"><button type="button" className={`grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover ${panel === "characters" ? "bg-surface-hover text-ink-bright" : ""}`} onClick={() => onOpenPanel("characters")} aria-label="角色库" aria-haspopup="dialog" aria-expanded={panel === "characters"}><Users className="size-4" /></button></Tip>
         <Popover open={panel === "history"} onOpenChange={(open) => { if (open) onOpenPanel("history"); else onClosePanel(); }}><Tip label="历史记录"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="历史记录"><History className="size-4" /></button>} /></Tip>
         <PopoverContent side="top" className="w-[280px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">历史记录</span></div><div className="flex gap-2"><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button></div><p className="mt-2 text-[11px] text-ink-muted">画布级快照最多保留 20 步。</p></PopoverContent></Popover>
         <Popover open={panel === "shortcuts"} onOpenChange={(open) => { if (open) onOpenPanel("shortcuts"); else onClosePanel(); }}><Tip label="快捷键"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="快捷键"><Keyboard className="size-4" /></button>} /></Tip>
         <PopoverContent side="top" className="w-[320px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">快捷键</span></div><dl className="space-y-1 text-[12px]"><div className="flex justify-between"><dt>添加节点</dt><dd className="text-ink-muted">双击画布</dd></div><div className="flex justify-between"><dt>选择 / 抓手工具</dt><dd className="text-ink-muted">V / H</dd></div><div className="flex justify-between"><dt>移动画布</dt><dd className="text-ink-muted">Space + 拖动 / 中键 / 抓手下拖动</dd></div><div className="flex justify-between"><dt>缩放画布</dt><dd className="text-ink-muted">Ctrl + 滚轮</dd></div><div className="flex justify-between"><dt>整理画布</dt><dd className="text-ink-muted">Alt+Shift+F / 0</dd></div><div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-ink-muted">1</dd></div><div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-ink-muted">⌘Z / ⇧⌘Z</dd></div><div className="flex justify-between"><dt>删除选中</dt><dd className="text-ink-muted">Delete</dd></div><div className="flex justify-between"><dt>关闭面板</dt><dd className="text-ink-muted">Esc</dd></div></dl></PopoverContent></Popover>
         <Divider /><Tip label="教程"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowTutorial} aria-label="教程"><GraduationCap className="size-4" /></button></Tip>
       </div>
+
+      <CharacterLibraryModal open={panel === "characters"} onOpenChange={(open) => { if (open) onOpenPanel("characters"); else onClosePanel(); }} onApply={dispatchCharacterLibraryApply} />
 
       {showStatusLine ? <div className="absolute bottom-[120px] left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite"><span className="truncate">{statusLine}</span>{bannerAction ? <button type="button" onClick={onRedo} className="pointer-events-auto shrink-0 rounded bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink transition hover:bg-line-soft" data-banner-redo>{bannerAction.label}</button> : null}</div> : null}
     </>

@@ -9,10 +9,11 @@ import {
   createTextNodeContent,
   parseMarkdownToRichText,
   type WorkflowDocument,
+  type WorkflowImageAsset,
   type WorkflowNode,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
-import { persistCanvasMediaFile, resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
+import { persistCanvasMediaFile } from "@/lib/zhiying/canvas-media-persist";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 
@@ -20,31 +21,36 @@ export function patchNodeMedia(
   item: WorkflowNode,
   kind: "image" | "video" | "audio",
   url: string,
-  extra?: { assetIds?: string[]; urls?: string[]; fileName?: string; status?: WorkflowNode["status"]; progress?: number; prompt?: string },
+  extra?: { assetIds?: string[]; urls?: string[]; imageAssets?: WorkflowImageAsset[]; fileName?: string; status?: WorkflowNode["status"]; progress?: number; prompt?: string },
 ): WorkflowNode {
   const status = extra?.status || "success";
   if (kind === "image") {
     // 多图：urls 全量落（折叠展示由预览层负责），此前只回写首张导致 count>1 结果被折叠。
-    const urls = extra?.urls?.length ? extra.urls : [url];
+    const urls = extra?.imageAssets?.map((asset) => asset.url) ?? (extra?.urls?.length ? extra.urls : [url]);
+    const primary = urls.find(Boolean) ?? url;
+    const existing = item.content?.kind === "image" ? item.content : undefined;
     return {
       ...item,
       status,
       content: {
+        ...existing,
         kind: "image",
-        url: urls[0],
-        urls,
+        url: primary,
+        urls: extra?.imageAssets ?? urls,
         prompt: extra?.prompt ?? (item.content?.kind === "image" ? item.content.prompt : undefined),
         assetIds: extra?.assetIds ?? (item.content?.kind === "image" ? item.content.assetIds : undefined),
         status: extra?.status,
       },
-      preview: { ...item.preview, kind: item.preview.kind === "stack" ? "stack" : "image", assets: [url] },
+      preview: { ...item.preview, kind: item.preview.kind === "stack" ? "stack" : "image", assets: primary ? [primary] : [], caption: extra?.fileName ?? item.preview.caption },
     };
   }
   if (kind === "video") {
+    const existing = item.content?.kind === "video" ? item.content : undefined;
     return {
       ...item,
       status,
       content: {
+        ...existing,
         kind: "video",
         videoUrl: url,
         prompt: extra?.prompt ?? (item.content?.kind === "video" ? item.content.prompt : undefined),
@@ -52,14 +58,15 @@ export function patchNodeMedia(
         status: extra?.status,
         progress: extra?.progress,
       },
-      preview: { ...item.preview, kind: "video", assets: [url] },
+      preview: { ...item.preview, kind: "video", assets: [url], caption: extra?.fileName ?? item.preview.caption },
     };
   }
   return {
     ...item,
-    status,
-    content: {
-      kind: "audio",
+      status,
+      content: {
+        ...(item.content?.kind === "audio" ? item.content : undefined),
+        kind: "audio",
       audioUrl: url,
       text: extra?.prompt ?? (item.content?.kind === "audio" ? item.content.text : undefined),
       assetIds: extra?.assetIds ?? (item.content?.kind === "audio" ? item.content.assetIds : undefined),
@@ -165,32 +172,6 @@ export function createNodeFromFileImpl(deps: MediaActionDeps, file: File): Workf
   setComposerNodeId(null);
   setBanner(`已创建${getNodeDisplayLabel(kind)}节点：${file.name}`);
   return inserted.nodeId;
-}
-
-export function hydrateSubmissionMedia(
-  deps: Pick<MediaActionDeps, "setWorkflow" | "setBanner" | "workflow">,
-  nodeId: WorkflowNodeId,
-  assetIds: string[],
-  prompt: string,
-) {
-  const projectId = deps.workflow.projectId;
-  if (!projectId || !assetIds.length) return;
-  void resolveAssetDeliveryUrls(projectId, assetIds).then((urls) => {
-    if (!urls.length) return;
-    const url = urls[0];
-    deps.setWorkflow((current) => ({
-      ...current,
-      updatedAt: new Date().toISOString(),
-      nodes: current.nodes.map((node) => {
-        if (node.id !== nodeId) return node;
-        if (node.kind === "image" || node.kind === "video" || node.kind === "audio") {
-          return patchNodeMedia(node, node.kind, url, { assetIds, urls, prompt, status: "success", progress: 100 });
-        }
-        return node;
-      }),
-    }));
-    deps.setBanner("生成结果已写入节点预览。");
-  }).catch(() => undefined);
 }
 
 export type EditIntentDeps = Pick<MediaActionDeps, "workflow" | "getNode" | "pushCanvasSnapshot" | "setWorkflow" | "setSelectedNodeId" | "setSelectedEdgeId" | "setComposerNodeId" | "setBanner">;

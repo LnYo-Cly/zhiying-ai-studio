@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener } from "./canvas-node-media-actions";
+import { attachImageAssetDeleteListener } from "./canvas-image-asset-actions";
 import { attachVideoFrameExtractListener } from "./canvas-video-frame-extract";
 import { attachCharacterMultiviewListener } from "./canvas-character-multiview";
 import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
@@ -30,6 +31,7 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   useEffect(() => attachVideoFrameExtractListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, projectId: workflow.projectId }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
   useEffect(() => attachCharacterMultiviewListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
+  useEffect(() => attachImageAssetDeleteListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => {
     const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
     const offSave = attachSaveReferenceListener({ workflow, setWorkflow, setBanner });

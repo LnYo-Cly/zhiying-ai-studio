@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, type PointerEvent } from "react";
-import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { useCallback, useEffect, useMemo, type PointerEvent } from "react";
+import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type {
   NodeContent,
   NodeGroup,
@@ -25,6 +25,7 @@ import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
 import { WorkflowNodeMenu } from "./workflow-node-menu";
 import { buildCurve, getPortPoint } from "./canvas-utils";
+import { emitReferencePickMode, refPickableState } from "./use-canvas-modes";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
 export type CanvasStageNodeLayerProps = {
@@ -91,7 +92,7 @@ export type CanvasStageNodeLayerProps = {
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
   onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
-  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number }) => void;
   onArrangeSelection: () => void;
   onDuplicateSelection: () => void;
   onGroupSelection: () => void;
@@ -131,6 +132,23 @@ export function CanvasStageNodeLayer({
     onSelectNode(nodeId, additive);
   }, [composerTargetId, onAddComposerReference, onSelectNode, referencePickActive]);
 
+  // I3：referencePickActive 是 stage 内部权威态（含 banner「返回节点」的退出路径），
+  // 这里拿 prop 镜像成事件，供 workspace 层在 viewportClassName 拼 mode-reference-pick。
+  useEffect(() => {
+    emitReferencePickMode(referencePickActive);
+    return () => emitReferencePickMode(false);
+  }, [referencePickActive]);
+
+  // data-ref-pickable 三态（拾取激活时才挂）：0=composer 宿主自身 / connected=已连 /
+  // 1=其余可引用节点。光标全部由 mode-reference-pick 的 CSS 后代选择器驱动。
+  const refPickableFor = useMemo(() => {
+    if (!referencePickActive || !selectedNode || !composerTargetId) return null;
+    const connectedIds = new Set(
+      getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap).map((reference) => reference.sourceNodeId),
+    );
+    return (nodeId: WorkflowNodeId): "0" | "1" | "connected" => refPickableState(nodeId, composerTargetId, connectedIds);
+  }, [referencePickActive, selectedNode, composerTargetId, referenceEdges, nodeMap]);
+
   return (
     <>
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true">
@@ -146,6 +164,7 @@ export function CanvasStageNodeLayer({
           multiDragDraft={multiDragDraft}
           selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))}
           highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)}
+          refPickable={refPickableFor?.(node.id)}
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}
           outputConnectable={legalOutputIds.has(node.id)}
@@ -188,7 +207,7 @@ export function CanvasStageNodeLayer({
           onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
           onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
           onReferencePickModeChange={onReferencePickModeChange}
-          onSubmissionChange={(submission, prompt) => onComposerSubmission(selectedNode.id, submission, prompt)}
+          onSubmissionChange={(submission, prompt, draft) => onComposerSubmission(selectedNode.id, submission, prompt, { draft })}
         />
       ) : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isInstructionComposerNode(selectedNode) ? (

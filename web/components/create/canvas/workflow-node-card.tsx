@@ -11,6 +11,7 @@ import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, 
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
 import { PortButton } from "./workflow-port-button";
 import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle, MediaNodeContentToolbar } from "./workflow-node-card-header";
+import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
 import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
@@ -27,6 +28,7 @@ function WorkflowNodeCardImpl({
   node, dragDraft, multiDragDraft,
   selected,
   highlighted,
+  refPickable,
   connectionDraft,
   inputConnectable,
   outputConnectable,
@@ -52,6 +54,9 @@ function WorkflowNodeCardImpl({
   dragDraft?: { nodeId: string | null } | null; multiDragDraft?: { ids?: string[] } | null;
   selected: boolean;
   highlighted: boolean;
+  /** I3 引用拾取三态：仅 mode-reference-pick 激活期由节点层挂载；
+   *  0=不可引用 / 1=可引用 / connected=已连——光标见 globals.css 模式段。 */
+  refPickable?: "0" | "1" | "connected";
   connectionDraft: ConnectionDraft | null;
   inputConnectable: boolean;
   outputConnectable: boolean;
@@ -109,7 +114,7 @@ function WorkflowNodeCardImpl({
   const shellClass = selected
     ? `z-30 ${meta.selected}${dragging ? " scale-[1.01] shadow-pop cursor-grabbing" : ""}`
     : highlighted
-      ? "z-20 border-[#f0c65f] ring-2 ring-inset ring-[#f0c65f]/35 shadow-[0_0_0_1px_rgba(240,198,95,0.28)]"
+      ? "z-20 border-accent-info ring-2 ring-inset ring-accent-info/35 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-accent-info)_28%,transparent)]"
       : `z-10 ${meta.shell}`;
 
   // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
@@ -122,7 +127,7 @@ function WorkflowNodeCardImpl({
       className="group/node select-none"
       style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined }}
       data-node-card
-      data-node-id={node.id}
+      data-node-id={node.id} data-ref-pickable={refPickable}
       onPointerDown={(event) => onDragStart(node.id, event)}
       onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >
@@ -175,6 +180,9 @@ function WorkflowNodeCardImpl({
           }
         }}
         onKeyDown={(e) => {
+          // 卡内交互子元素的 Enter/Space 要留给原生 click 合成——祖先 preventDefault
+          // 会吞掉按钮激活；只对卡片本体（非交互目标）做「按键=选中」。
+          if (isInteractiveElement(e.target)) return;
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(node.id); }
         }}
       >
@@ -200,22 +208,7 @@ function WorkflowNodeCardImpl({
         )}
 
         {/* Error overlay */}
-        {isError && (
-          <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-surface-deep/70 p-3">
-            <TriangleAlert className="size-5 text-accent-danger" aria-hidden="true" />
-            <span className="text-[11px] text-accent-danger">生成失败</span>
-            <button
-              type="button"
-              className="rounded-md border border-accent-danger/50 px-2.5 py-1 text-[11px] text-accent-danger hover:bg-accent-danger/10"
-              onClick={(e) => {
-                e.stopPropagation();
-                window.dispatchEvent(new CustomEvent("zhiying:canvas-retry-generation", { detail: { nodeId: node.id } }));
-              }}
-            >
-              重试
-            </button>
-          </div>
-        )}
+        {isError ? <WorkflowNodeErrorOverlay nodeId={node.id} errorDetails={node.errorDetails} /> : null}
 
         {/* Director button：仅导演台节点显示（此前 stage 丢了 director-only 条件，
             一度变成每个节点右上角常驻——普通文本/图片节点与 3D 导演台无语义关联）。 */}

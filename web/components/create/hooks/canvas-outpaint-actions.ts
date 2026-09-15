@@ -9,7 +9,7 @@ import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { composeOutpaint, loadImage, outpaintLayout, outpaintRatio, type OutpaintMode } from "@/lib/zhiying/outpaint-compose";
 import { submitInpaintGeneration } from "../canvas/run-selection-generation";
-import type { WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export function attachOutpaintListener(args: {
   workflow: WorkflowDocument;
@@ -23,7 +23,7 @@ export function attachOutpaintListener(args: {
     const mode = detail.mode as OutpaintMode;
     const node = args.workflow.nodes.find((item) => item.id === detail.nodeId);
     const imageUrl = node?.content?.kind === "image"
-      ? (node.content.url ?? node.content.urls?.[0] ?? null)
+      ? (node.content.url ?? getImageContentUrls(node.content.urls)[0] ?? null)
       : null;
     if (!imageUrl) { args.setBanner("扩图失败：节点没有图片。"); return; }
     const projectId = args.workflow.projectId && args.workflow.projectId !== "local-canvas" ? args.workflow.projectId : null;

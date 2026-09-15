@@ -36,6 +36,9 @@ export type CanvasLaunchParams = {
   readOnly: boolean;
   /** P2 分享链接 token（持链者兑换 viewer 成员）。 */
   share: string | null;
+  /** 内存夹具文档（/canvas-perf 压测页直填，URL 无此入参）：非空时直接作为画布种子，
+   *  不经 localStorage/远端读写，也不连协作 WS。 */
+  localFixture: WorkflowDocument | null;
 };
 
 export const DEFAULT_LAUNCH_MODEL: LaunchModel = "auto";
@@ -60,6 +63,7 @@ export function parseCanvasLaunchParams(input: CanvasLaunchInput = {}): CanvasLa
     hasPrompt: prompt.length > 0,
     readOnly: isTruthyFlag(input.readonly),
     share: typeof input.share === "string" && input.share ? input.share : null,
+    localFixture: null,
   };
 }
 

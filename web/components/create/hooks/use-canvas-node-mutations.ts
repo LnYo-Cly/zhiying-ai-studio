@@ -1,6 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
+import { useEffect, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
+  appendNodeGroup,
   getWorkflowNode,
   removeWorkflowNode,
   type NodeGroup,
@@ -9,9 +10,12 @@ import {
   type WorkflowNodeKind,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
+import { appendCharacterLibraryNode, type CharacterLibraryEntry } from "@/lib/zhiying/character-library-static";
+import { CHARACTER_LIBRARY_APPLY_EVENT } from "../canvas/canvas-menu-resource";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
 import { getSpawnPosition, isRenderableNode } from "../canvas/canvas-utils";
+import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -35,6 +39,7 @@ type Args = {
   setMenuPosition: Dispatch<SetStateAction<WorkflowPoint | null>>;
   setConnectionDraft: (value: null) => void;
   setBanner: (value: string) => void;
+  readOnly: boolean;
   pushCanvasSnapshot: () => void;
   findFallbackSelectedNodeId: (workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) => WorkflowNodeId | null;
 };
@@ -61,9 +66,32 @@ export function useCanvasNodeMutations({
   setMenuPosition,
   setConnectionDraft,
   setBanner,
+  readOnly,
   pushCanvasSnapshot,
   findFallbackSelectedNodeId,
 }: Args) {
+  useEffect(() => {
+    if (readOnly) return;
+    function handleCharacterApply(event: Event) {
+      const entry = (event as CustomEvent<CharacterLibraryEntry>).detail;
+      const anchorNode = menuAnchorNodeId ? getWorkflowNode(workflow, menuAnchorNodeId) : selectedNode;
+      const anchorVisible = anchorNode && isRenderableNode(anchorNode) ? anchorNode : undefined;
+      pushCanvasSnapshot();
+      const inserted = appendCharacterLibraryNode(workflow, entry, getSpawnPosition("character", anchorVisible, workflow));
+      setWorkflow(inserted.workflow);
+      setSelectedNodeId(inserted.nodeId);
+      setSelectedEdgeId(null);
+      setComposerNodeId(null);
+      setMenuOpen(false);
+      setMenuAnchorNodeId(null);
+      setMenuPosition(null);
+      setConnectionDraft(null);
+      setBanner(`已将角色 ${entry.name} 添加到画布。`);
+    }
+    window.addEventListener(CHARACTER_LIBRARY_APPLY_EVENT, handleCharacterApply);
+    return () => window.removeEventListener(CHARACTER_LIBRARY_APPLY_EVENT, handleCharacterApply);
+  }, [menuAnchorNodeId, pushCanvasSnapshot, readOnly, selectedNode, setBanner, setComposerNodeId, setConnectionDraft, setMenuAnchorNodeId, setMenuOpen, setMenuPosition, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
+
   function insertNode(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
     pushCanvasSnapshot();
     const anchorNode = menuAnchorNodeId ? getWorkflowNode(workflow, menuAnchorNodeId) : selectedNode;
@@ -87,53 +115,17 @@ export function useCanvasNodeMutations({
     duplicateNodes([nodeId]);
   }
 
-  /** SEL-01: functional multi-duplicate so forEach doesn't drop siblings; copy content. */
+  /** SEL-01: functional multi-duplicate so forEach doesn't drop siblings; copy content.
+   *  I4：拷贝实现抽到 duplicateWorkflowNodes（Alt 拖拽复制共用同一通道）。 */
   function duplicateNodes(nodeIds: WorkflowNodeId[]) {
     const unique = [...new Set(nodeIds)];
     if (!unique.length) return;
     pushCanvasSnapshot();
     let lastId: WorkflowNodeId | null = null;
     setWorkflow((current) => {
-      let next = current;
-      for (const nodeId of unique) {
-        const node = getWorkflowNode(next, nodeId);
-        if (!node || !isRenderableNode(node)) continue;
-        const duplicated = addWorkflowNode(
-          next,
-          node.kind as Exclude<WorkflowNodeKind, "start" | "end">,
-          { x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) },
-          {
-            title: `${node.title} 副本`,
-            subtitle: node.subtitle,
-            summary: node.summary,
-            detail: node.detail,
-            tags: [...node.tags],
-            metrics: node.metrics.map((metric) => ({ ...metric })),
-            preview: {
-              kind: node.preview.kind,
-              assets: node.preview.assets ? [...node.preview.assets] : undefined,
-              text: node.preview.text,
-              caption: node.preview.caption,
-              scores: node.preview.scores ? node.preview.scores.map((score) => ({ ...score })) : undefined,
-            },
-            config: { ...node.config },
-            status: "default",
-            content: node.content,
-          },
-        );
-        if (!duplicated.nodeId) continue;
-        // keep duplicated card size matching source (media/text)
-        next = {
-          ...duplicated.workflow,
-          nodes: duplicated.workflow.nodes.map((item) =>
-            item.id === duplicated.nodeId
-              ? { ...item, box: { ...item.box, width: node.box.width, height: node.box.height } }
-              : item,
-          ),
-        };
-        lastId = duplicated.nodeId;
-      }
-      return next;
+      const duplicated = duplicateWorkflowNodes(current, unique, (node) => ({ x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) }));
+      lastId = duplicated.createdIds.at(-1) ?? null;
+      return duplicated.workflow;
     });
     if (lastId) {
       setSelectedNodeId(lastId);
@@ -173,13 +165,14 @@ export function useCanvasNodeMutations({
   }
 
   // 多选操作栏：把选中节点收进一个 NodeGroup（类型早已存在于 workflow 模型）。
+  // appendNodeGroup 保证平面单归属——已在其它组的成员先移出，空组顺带收掉。
   function groupSelectedNodes(nodeIds: WorkflowNodeId[]) {
     const members = nodeIds.filter((id) => { const node = getWorkflowNode(workflow, id); return node ? isRenderableNode(node) : false; });
     if (members.length < 2) return;
     const groups = workflow.groups ?? [];
     const group: NodeGroup = { id: `grp_${Date.now().toString(36)}`, title: `分组 ${groups.length + 1}`, nodeIds: [...members], collapsed: false };
     pushCanvasSnapshot();
-    setWorkflow({ ...workflow, groups: [...groups, group], updatedAt: new Date().toISOString() });
+    setWorkflow(appendNodeGroup(workflow, group));
     setBanner(`已创建 ${group.title}（${members.length} 个节点）。`);
   }
 

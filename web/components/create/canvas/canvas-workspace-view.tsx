@@ -11,7 +11,7 @@ import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import dynamic from "next/dynamic";
 // 3D 导演台低频大件：打开时才加载。
 const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) => m.DirectorDeskHost), { ssr: false });
-import { WorkflowSidebar } from "./workflow-sidebar";
+import { AssetboardPanel } from "./assetboard-panel";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
 import { CollabPresenceLayer, CollabPresenceAvatars } from "./collab-presence-layer";
@@ -19,6 +19,7 @@ import { FollowPill } from "./follow-pill";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { useStageStabilizedProps } from "./use-stage-stabilized-props";
+import { useCanvasModes } from "./use-canvas-modes";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
 import { useCollabPresenceSend } from "../hooks/use-collab-presence-send";
@@ -28,10 +29,13 @@ import { CanvasCommentsLayer } from "./canvas-comments-layer";
 import { useCommentMode } from "../hooks/use-comment-mode";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 import { CanvasEmptyState } from "./canvas-empty-state";
+import { StoryboardView } from "./storyboard-view";
+import { useStoryboardActions } from "./storyboard-actions";
+import { CanvasViewSurface } from "./canvas-view-surface";
 
 export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTemplate?: (flow: string) => void }) {
   const {
-    persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft,
+    persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft, panDraft,
     remotePresences, sendPresence, setCanvasPanPosition, setCanvasZoom, workflow, updateProjectTitle, leftOpen, agentOpen, setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind, createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
@@ -71,6 +75,9 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
       attachments: [{ kind: "node", nodeId }],
     }));
   }, [focusAgentOnNode, setAgentPrefill]);
+  const { onAddToChat: handleStoryboardAddToChat, onOpenDetails: handleStoryboardOpenDetails } = useStoryboardActions({
+    focusAgentOnNode, locateNode, setAgentPrefill, setDetailNodeId, setBanner,
+  });
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
   const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
   const handleStageExpandTextEditor = useCallback((nodeId: Parameters<typeof markTextEditOpened>[1]) => {
@@ -80,6 +87,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   const handleStageComposerClose = useCallback(() => setComposerNodeId(null), [setComposerNodeId]);
   const handleStageMenuResource = useMemo(() => makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel }), [selectedNodeId, setBanner, setMenuOpen, setCanvasPanel]);
   const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, setConnectionDraft, setConnectionPreview, setBanner });
+  // I3 模式状态机：viewport 光标 class + 模式 class（reference-pick/alt-copy；capture/focus 预留槽）统一在此收口。
+  const { cursorClassName: canvasCursorClass, modeClassName: canvasModeClass } = useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft });
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
 
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
@@ -117,7 +126,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
           persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
           presenceAvatars={<CollabPresenceAvatars presences={remotePresences} followActorId={followActorId} onFollow={setFollowActorId} onBringEveryone={() => sendPresence({ cursor: null, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom }, bring: Date.now() })} />}
           onExportWorkflow={exportWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)} commentMode={commentMode} onToggleCommentMode={() => setCommentMode((v) => !v)}
-          leftPanel={workspaceView !== "worldbook" ? <WorkflowSidebar workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onSendToAgent={focusAgentOnNode} onCreateAssetNode={(assetId) => createNodeFromAsset(assetId)} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
+          leftPanel={workspaceView !== "worldbook" ? <AssetboardPanel workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={locateNode} onRenameNode={handleTitleRename} onDuplicateNode={duplicateNode} onSendToAgent={(nodeId) => focusAgentOnNode(nodeId)} onCreateAssetNode={createNodeFromAsset} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<CanvasAgentPanel {...{
             pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
             agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
@@ -127,8 +136,11 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
             setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
             handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
           }} />}
-          canvas={workspaceView === "workflow" ? (
-            <div className="absolute inset-0">
+          canvas={(
+            <CanvasViewSurface
+              view={workspaceView}
+              workflow={(
+                <div className="absolute inset-0">
                <CollabPresenceLayer presences={remotePresences} canvasZoom={canvasZoom} canvasPan={canvasPan} />
                <CanvasStage
                  viewportRef={canvasViewportRef}
@@ -137,7 +149,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  rootRef={canvasRootRef}
                  patternRef={canvasPatternRef}
                  dotRef={canvasDotRef}
-                 viewportClassName={"absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none " + (moveToolActive ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
+                 viewportClassName={`absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none ${canvasCursorClass}${canvasModeClass ? ` ${canvasModeClass}` : ""}`}
                  canvasZoom={canvasZoom}
                  canvasPan={canvasPan}
                  canvasZoomRef={canvasZoomRef}
@@ -250,8 +262,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                   onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
                  onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
                   onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
-                  onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
-                 onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
+                  onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
                  onClosePanel={() => setCanvasPanel(null)}
                  onUndo={undoCanvasOp}
                  onRedo={redoCanvasOp}
@@ -268,20 +279,20 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                   onClose={closeRichTextEdit}
                 />
               ) : null}
-              {detailNode ? (
-                <NodeDetailDrawer
-                  node={detailNode}
-                  workflow={workflow}
-                  shotQueue={props.shotQueue}
-                  worldbook={worldbook}
-                  onClose={() => setDetailNodeId(null)}
-                  onContentChange={handleNodeContentChange}
-                  onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
-                  onDirectorRouteChange={handleDirectorRouteChange}
-                  onOpenDirectorDesk={openDirectorDesk}
-                />
-              ) : null}
-              <CanvasContextMenuLayer
+                {detailNode ? (
+                  <NodeDetailDrawer
+                    node={detailNode}
+                    workflow={workflow}
+                    shotQueue={props.shotQueue}
+                    worldbook={worldbook}
+                    onClose={() => setDetailNodeId(null)}
+                    onContentChange={handleNodeContentChange}
+                    onLocateNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
+                    onDirectorRouteChange={handleDirectorRouteChange}
+                    onOpenDirectorDesk={openDirectorDesk}
+                  />
+                ) : null}
+                <CanvasContextMenuLayer
                 contextMenu={contextMenu}
                 canUndo={canvasUndoStack.length > 0}
                 canRedo={canvasRedoStack.length > 0}
@@ -293,13 +304,17 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                 onClose={() => setContextMenu(null)}
                 nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}
               />
-            </div>
-          ) : <WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
+                </div>
+              )}
+              storyboard={<StoryboardView workflow={workflow} onAddToChat={handleStoryboardAddToChat} onOpenDetails={handleStoryboardOpenDetails} />}
+              worldbook={<WorldbookEditor document={worldbook} entry={selectedWorldbookEntry} onDocumentChange={(patch) => setWorldbook((current: WorldbookDocument) => ({ ...current, ...patch, updatedAt: new Date().toISOString() }))} onEntryChange={updateWorldbookEntry} onDelete={deleteWorldbookEntry} onCreate={createWorldbookEntry} />}
+            />
+          )}
         />
       </section>
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
       <WorkspaceHistoryDialog projectId={workflow.projectId} open={historyOpen} onOpenChange={setHistoryOpen} />
-      <CanvasCommentsLayer projectId={workflow.projectId} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />
+      {props.launch?.localFixture ? null : <CanvasCommentsLayer projectId={workflow.projectId} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />}
 
       {persistenceState === "conflict" ? (
         <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-accent-warning/35 bg-surface-popover/95 px-3 py-2 text-xs text-ink shadow-pop backdrop-blur-xl" role="alert">

@@ -6,7 +6,6 @@ import {
   getRichTextDocument,
   getTextContentPlainText,
   markTextEditOpened,
-  parseMarkdownToRichText,
   removeWorkflowEdge,
   serializeRichTextMarkdown,
   type NodeContent,
@@ -19,8 +18,11 @@ import {
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
-import { applyLocalMediaFileImpl, createNodeFromFileImpl, hydrateSubmissionMedia, spawnEditResultNode } from "./canvas-node-media-actions";
+import { applyLocalMediaFileImpl, createNodeFromFileImpl } from "./canvas-node-media-actions";
+import { applyComposerSubmissionImpl, type ComposerSubmissionOptions } from "./canvas-composer-submission";
+import { markImageAssetLoading } from "./canvas-image-asset-actions";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
+import { runSelectionGeneration } from "../canvas/run-selection-generation";
 import { useCanvasEventListeners } from "./use-canvas-event-listeners";
 
 type Args = {
@@ -103,74 +105,18 @@ export function useCanvasNodeActions({
     });
   }, [setWorkflow, setWorkflowSynced]);
 
-  const applyComposerSubmission = useCallback((nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => {
-    const submitted = submission.status === "queued" || submission.status === "running" || submission.status === "succeeded";
-    const hasTextResult = submission.status === "succeeded"
-      && (Boolean(submission.result?.markdown?.trim()) || Boolean(submission.result?.richText));
-    const assetIds = submission.result?.assetIds?.filter(Boolean) ?? [];
-    setWorkflow((current) => {
-      const target = current.nodes.find((node) => node.id === nodeId);
-      if (!target) return current;
-      const nextStatus = submission.status === "queued" || submission.status === "running"
-        ? "generating"
-        : submission.status === "succeeded" ? "success"
-          : submission.status === "failed" ? "error"
-            : submission.status === "cancelled" ? "default" : "default";
-      let content = target.content;
-      if (target.kind === "text" && (submission.status === "queued" || submission.status === "running")) {
-        const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
-        content = { ...existing, status: submission.status, progress: submission.progress ?? 0, submissionId: submission.submissionId };
-      } else if (target.kind === "text" && submission.status === "succeeded") {
-        const result = submission.result;
-        if (result?.richText && typeof result.richText === "object") {
-          content = { ...createTextNodeContent(result.richText as ReturnType<typeof getRichTextDocument>), status: submission.status, progress: submission.progress ?? 100, submissionId: submission.submissionId };
-        } else if (result?.markdown?.trim()) {
-          content = { ...createTextNodeContent(parseMarkdownToRichText(result.markdown)), status: submission.status, progress: submission.progress ?? 100, submissionId: submission.submissionId };
-        }
-      } else if (target.kind === "text" && (submission.status === "failed" || submission.status === "cancelled")) {
-        const existing = target.content?.kind === "text" ? target.content : { kind: "text" as const, body: "" };
-        content = { ...existing, status: submission.status, progress: submission.progress ?? 0, submissionId: submission.submissionId };
-      } else if (target.kind === "image" || target.kind === "video" || target.kind === "audio") {
-        const existing = (target.content?.kind === target.kind ? target.content : { kind: target.kind }) as NodeContent;
-        content = {
-          ...existing,
-          ...(target.kind === "audio" ? { text: prompt } : { prompt }),
-          taskId: submission.taskId,
-          submissionId: submission.submissionId,
-          status: submission.status,
-          progress: submission.progress,
-          assetIds: assetIds.length ? assetIds : (existing as { assetIds?: string[] }).assetIds,
-        } as NodeContent;
-      }
-      // 轮询空转早退（同 handleComposerPromptCommit 的 changed 模式）：状态与内容快照
-      // 都没变时保持引用不变，避免每 900ms 全树重渲 + 持续触发持久化 debounce。
-      if (target.status === nextStatus && JSON.stringify(content) === JSON.stringify(target.content ?? null)) {
-        return current;
-      }
-      return {
-        ...current,
-        updatedAt: new Date().toISOString(),
-        nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, status: nextStatus, content } : node),
-      };
-    });
-    // Close Composer once generation is handed to the workspace poller (or finished).
-    if (submitted || submission.status === "cancelled") setComposerNodeId((current) => current === nodeId ? null : current);
-    if (hasTextResult) setBanner("文本已生成并写回当前节点。");
-    if (submission.status === "succeeded" && assetIds.length) {
-      // 编辑结果落新节点（见 canvas-node-media-actions.spawnEditResultNode）。
-      const source = workflow.nodes.find((item) => item.id === nodeId);
-      const isEdit = Array.isArray(source?.config?.sourceAssetIds) && (source?.config?.sourceAssetIds as string[]).length > 0;
-      if (isEdit && source) {
-        const spawned = spawnEditResultNode(setWorkflow, workflow, nodeId, source.title);
-        if (spawned) {
-          hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, spawned as WorkflowNodeId, assetIds, prompt);
-          setBanner("编辑结果已生成到新节点（原图保留）。");
-          return;
-        }
-      }
-      hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, nodeId, assetIds, prompt);
-    }
+  const applyComposerSubmission = useCallback((nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: ComposerSubmissionOptions) => {
+    applyComposerSubmissionImpl({ workflow, setWorkflow, setComposerNodeId, setBanner }, nodeId, submission, prompt, options);
   }, [setBanner, setComposerNodeId, setWorkflow, workflow]);
+  const retryComposerSubmission = useCallback((nodeId: WorkflowNodeId, imageIndex?: number) => {
+    if (imageIndex !== undefined) markImageAssetLoading(setWorkflow, nodeId, imageIndex);
+    void runSelectionGeneration({
+      workflow,
+      projectId: workflow.projectId,
+      setBanner,
+      applyComposerSubmission,
+    }, [nodeId], imageIndex === undefined ? { includeText: true } : { imageCount: 1, imageIndex });
+  }, [applyComposerSubmission, setBanner, setWorkflow, workflow]);
   const removeComposerReference = useCallback((edgeId: string) => {
     if (!workflow.edges.some((edge) => String(edge.id) === edgeId)) return;
     pushCanvasSnapshot();
@@ -304,7 +250,7 @@ export function useCanvasNodeActions({
 
   return {
     adaptMediaNodeBox: adaptImageNodeBox,
-    handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
+    handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, retryComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
     handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
     expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,
   };

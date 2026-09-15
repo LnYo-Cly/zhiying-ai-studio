@@ -176,6 +176,8 @@ export function cloneWorkspaceSnapshot(snapshot: WorkspaceSnapshot): WorkspaceSn
         source: { ...edge.source },
         target: { ...edge.target },
       })),
+      // 组成员引用也要随快照克隆——否则撤销恢复与活动文档共享 nodeIds 数组。
+      groups: snapshot.workflow.groups?.map((group) => ({ ...group, nodeIds: [...group.nodeIds] })),
     },
     worldbook: {
       ...snapshot.worldbook,

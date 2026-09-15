@@ -121,12 +121,11 @@ export function applyCanvasPatternAttributes(pattern: SVGPatternElement | null, 
   }
 }
 
-// 框选矩形（viewport 局部坐标）；未过拖动阈值或无草稿时为 null。
+// 框选矩形（viewport 局部坐标）；无草稿时为 null。
 export function marqueeRectFor(viewportRef: { current: HTMLDivElement | null }, draft: { startClientX: number; startClientY: number; currentClientX: number; currentClientY: number } | null) {
   if (!draft) return null;
   const viewport = viewportRef.current;
   if (!viewport) return null;
-  if (Math.abs(draft.currentClientX - draft.startClientX) < 3 && Math.abs(draft.currentClientY - draft.startClientY) < 3) return null;
   const rect = viewport.getBoundingClientRect();
   return {
     left: Math.min(draft.startClientX, draft.currentClientX) - rect.left,

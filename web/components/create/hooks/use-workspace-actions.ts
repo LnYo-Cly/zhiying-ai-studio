@@ -2,6 +2,7 @@ import type { Dispatch, SetStateAction } from "react";
 import {
   addWorkflowNode,
   normalizeDirectorRoute,
+  pruneGroupMemberships,
   serializeWorkflow,
   type WorkflowDocument,
   type WorkflowNodeId,
@@ -110,7 +111,10 @@ export function useWorkspaceActions({
   function clearCanvas() {
     if (visibleNodes.length && !window.confirm("清空当前画布中的所有节点和连线？")) return;
     if (visibleNodes.length || workflow.edges.length) pushCanvasSnapshot();
-    setWorkflow((current) => ({ ...current, prompt: "", updatedAt: new Date().toISOString(), nodes: current.nodes.filter((node) => node.visible === false), edges: [] }));
+    setWorkflow((current) => {
+      const removedIds = new Set(current.nodes.filter((node) => node.visible !== false).map((node) => node.id));
+      return pruneGroupMemberships({ ...current, prompt: "", updatedAt: new Date().toISOString(), nodes: current.nodes.filter((node) => node.visible === false), edges: [] }, removedIds);
+    });
     setSelectedNodeId(null); setSelectedEdgeId(null); setConnectionDraft(null); setConnectionPreview(null);
     setBanner("已清空画布。可以双击空白处添加节点。");
   }

@@ -2,7 +2,7 @@
 
 import { Maximize2, X } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
-import type { ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerDraft, ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import { extractRichTextPlainText, type RichTextDocument, type WorkflowNode, type VideoGenerationType, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { pickLockedModel } from "./composer-style-lock";
@@ -63,7 +63,7 @@ export function NodeLocalComposer({
   onCreateOutput?: (target: PromptTarget, prompt: string) => void;
   onPromptCommit: (prompt: string) => void;
   onSwitchModel: (modelId: string) => void;
-  onSubmissionChange?: (submission: ComposerSubmission, prompt: string) => void;
+  onSubmissionChange?: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">) => void;
   screenWidth?: number;
   style?: CSSProperties;
 }) {
@@ -99,7 +99,7 @@ export function NodeLocalComposer({
   const modelIgnoresSize = currentModelItem?.metadata?.ignoresAspectRatio === true;
   const settingsLabel = isImage ? (modelIgnoresSize ? `${imageSettings.count}张` : `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张`) : isVideo ? `${videoSettings.ratio} · ${videoSettings.quality.toUpperCase()} · ${videoSettings.durationSeconds}s` : null;
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
-  const draft = useMemo(() => ({
+  const draft: Omit<ComposerDraft, "clientRequestId"> = useMemo(() => ({
     schemaVersion: "1" as const,
     projectId: projectId ?? "local-canvas",
     nodeId: node.id,
@@ -138,7 +138,7 @@ export function NodeLocalComposer({
   }, [onReferencePickModeChange, referenceOn]);
   const lockedModel = Boolean(selectedStyle?.modelConstraints?.length);
   const handleSubmissionChange = (submission: ComposerSubmission) => {
-    onSubmissionChange?.(submission, prompt);
+    onSubmissionChange?.(submission, prompt, draft);
     if (submission.status !== "succeeded") return;
     const submissionId = submission.submissionId || `local_${Date.now()}`;
     for (const item of [selectedEffect, selectedCamera, selectedStyle]) {

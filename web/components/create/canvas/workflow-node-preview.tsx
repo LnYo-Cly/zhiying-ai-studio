@@ -14,13 +14,13 @@ import {
 import { nodeKindMeta } from "./canvas-types";
 import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
 import {
-  AudioContentPreview,
   ImageContentPreview,
   resolveAudioSrc,
-  resolveImageSrcs,
+  resolveImageAssets,
   resolveVideoSrc,
   VideoContentPreview,
 } from "./workflow-node-media-preview";
+import { AudioContentPreview } from "./audio-content-preview";
 
 export function RichTextPreview({ document }: { document: RichTextDocument }) {
   return (
@@ -92,7 +92,8 @@ export function renderMiniPreview(
   onMediaDimensions?: (width: number, height: number) => void,
 ) {
   const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
-  const imageSrcs = resolveImageSrcs(node);
+  const imageAssets = resolveImageAssets(node);
+  const imageSrcs = imageAssets.map((asset) => asset.url).filter(Boolean);
   const videoSrc = resolveVideoSrc(node);
   const audioSrc = resolveAudioSrc(node);
 
@@ -181,11 +182,11 @@ export function renderMiniPreview(
     );
   }
 
-  if (node.kind === "image" && imageSrcs.length > 0) {
+  if (node.kind === "image" && imageAssets.length > 0) {
     const c = node.content?.kind === "image" ? node.content : null;
     return (
       <ImageContentPreview
-        srcs={imageSrcs}
+        assets={imageAssets}
         assetIds={c?.assetIds}
         nodeId={node.id}
         selectedIndex={c?.selectedIndex}

@@ -70,6 +70,8 @@ export type DragDraft = {
   startX: number;
   startY: number;
   moved: boolean;
+  /** I4：按下时 Alt=true → 拖拽预览，up 提交为深拷贝副本（原件不动）。 */
+  duplicate?: boolean;
 };
 
 export type ResizeDraft = {
@@ -97,6 +99,8 @@ export type MultiDragDraft = {
   startClientY: number;
   startBoxes: Array<{ id: WorkflowNodeId; x: number; y: number }>;
   moved: boolean;
+  /** I4：同 DragDraft.duplicate——整组 Alt 拖拽复制。 */
+  duplicate?: boolean;
 };
 
 export type PanDraft = {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
 import { attachAgentToScriptListener } from "./canvas-agent-to-script";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
-import { getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { DirectorDeskExportReceipt } from "../canvas/canvas-types";
 import { buildDirectorDeskContext } from "../canvas/director-desk-utils";
@@ -12,6 +12,7 @@ import { useShotQueue } from "./use-shot-queue";
 import { useDirectorDesk } from "./use-director-desk";
 import { useWorkspacePersistence } from "./use-workspace-persistence";
 import { useWorkspaceGenerationPoller } from "./use-workspace-generation-poller";
+import { useGenerationRecovery } from "./use-generation-recovery";
 import type { CanvasWorkspaceSetup } from "./use-canvas-workspace-setup";
 import { CANVAS_DESKTOP_FIT_ZOOM, DEFAULT_CANVAS_PAN } from "../canvas/canvas-types";
 
@@ -20,16 +21,18 @@ type LocalWorkspaceLoadedHandler = (workflow: CanvasWorkspaceSetup["workflow"], 
 export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { setup: CanvasWorkspaceSetup; onLocalWorkspaceLoaded: LocalWorkspaceLoadedHandler }) {
   const { workflow, worldbook, seedWorkflow, seedWorldbook, launch, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, setCanvasPanPosition, cancelCanvasAnimation, fitCanvas, setCanvasZoom } = setup;
   const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation, collabActive: setup.collabActive });
+  useGenerationRecovery({ workflow, setWorkflow, workflowLoadedRef: persistence.workflowLoadedRef });
   const projectId = workflow.projectId;
   const [assetLibrary, setAssetLibrary] = useState<AssetLibrary>(() => emptyAssetLibrary(projectId));
   useEffect(() => {
-    if (!projectId) return;
+    // 本地夹具模式（/canvas-perf）：无后端项目，资产库保持空库，不发 fetch。
+    if (!projectId || launch.localFixture) return;
     let cancelled = false;
     fetchProjectAssetLibrary(projectId)
       .then((library) => { if (!cancelled) setAssetLibrary(library); })
       .catch(() => { /* 资产库拉取失败时保持空库，不阻塞画布 */ });
     return () => { cancelled = true; };
-  }, [projectId]);
+  }, [projectId, launch.localFixture]);
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, dispatchCollabOp: setup.dispatch, setWorkflowSynced: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
@@ -43,6 +46,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     setComposerNodeId,
     setSelectedNodeId,
     applyComposerSubmission: nodeActions.applyComposerSubmission,
+    retryComposerSubmission: nodeActions.retryComposerSubmission,
   });
 
   // NC-01/02: media card size follows empty / composer / content states.
@@ -52,7 +56,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     if (node.kind !== "image" && node.kind !== "video" && node.kind !== "audio") return "";
     const c = node.content;
     if (!c) return `${node.id}:empty`;
-    if (c.kind === "image") return `${node.id}:${c.url || ""}:${c.urls?.join(",") || ""}:${c.ratio || ""}`;
+    if (c.kind === "image") return `${node.id}:${c.url || ""}:${getImageContentUrls(c.urls).join(",")}:${c.ratio || ""}`;
     if (c.kind === "video") return `${node.id}:${c.videoUrl || ""}:${c.settings?.ratio || ""}:${node.status}`;
     if (c.kind === "audio") return `${node.id}:${c.audioUrl || ""}:${node.status}`;
     return `${node.id}:${node.status}`;
