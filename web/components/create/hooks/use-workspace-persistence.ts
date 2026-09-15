@@ -34,7 +34,9 @@ export function useWorkspacePersistence({
 }: Args) {
   // 协作 P0：viewer（或 URL readonly）不回写远端——只读会话不该产生 PUT。
   // 协作 P1：WS 活跃时房间是权威写者，PUT 停用（revision 语义由 flush 接管）。
-  const remoteWriteBlocked = launch.readOnly === true || collabActive === true;
+  // 本地夹具模式（/canvas-perf）：项目在后端不存在，远端/本地持久化整体短路。
+  const localOnly = Boolean(launch.localFixture);
+  const remoteWriteBlocked = launch.readOnly === true || collabActive === true || localOnly;
   const [persistenceState, setPersistenceState] = useState<PersistenceState>("loading");
   const [remoteWorkspaceRevision, setRemoteWorkspaceRevision] = useState<number | null>(null);
   const [workspaceConflict, setWorkspaceConflict] = useState(false);
@@ -63,6 +65,16 @@ export function useWorkspacePersistence({
     remoteSavedFingerprintRef.current = null;
     updateConflict(false);
     if (remoteSaveTimerRef.current) window.clearTimeout(remoteSaveTimerRef.current);
+
+    // 本地夹具模式：文档已在内存，直接装配——远端 GET/PUT 对不存在的项目只会
+    // 拖住「项目加载中」占位；localStorage 读写也不必要（千节点 JSON ~1.7MB 有配额风险）。
+    const fixture = launch.localFixture;
+    if (fixture) {
+      onLocalWorkspaceLoaded(fixture, seedWorldbook, []);
+      workflowLoadedRef.current = true;
+      setPersistenceState("offline");
+      return () => { cancelled = true; cancelCanvasAnimation(false); };
+    }
 
     let storedWorkflow: WorkflowDocument | null = null;
     let loadError = false;
@@ -114,10 +126,10 @@ export function useWorkspacePersistence({
       }
     })();
     return () => { cancelled = true; cancelCanvasAnimation(false); };
-  }, [seedWorkflow, seedWorldbook, launch.hasPrompt]);
+  }, [seedWorkflow, seedWorldbook, launch.hasPrompt, launch.localFixture]);
 
   useEffect(() => {
-    if (!workflowLoadedRef.current) return;
+    if (localOnly || !workflowLoadedRef.current) return;
     // 千节点性能（P1-5）：WS 活跃时远端 op_log 已持久化，本地副本只是断线兜底——
     // 防抖 180ms→2s，避免高频 op 每 180ms 全量序列化卡死主线程
     const delay = collabActive ? 2000 : 180;
@@ -128,7 +140,7 @@ export function useWorkspacePersistence({
       } catch { setPersistenceState("error"); setBanner("本地恢复副本保存失败，当前内容仍保留在页面中。"); }
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [workflow, worldbook, collabActive]);
+  }, [localOnly, workflow, worldbook, collabActive]);
 
   useEffect(() => {
     if (remoteWriteBlocked || !workflowLoadedRef.current || remoteWorkspaceRevision === null || workspaceConflict) return;

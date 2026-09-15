@@ -23,13 +23,14 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const projectId = workflow.projectId;
   const [assetLibrary, setAssetLibrary] = useState<AssetLibrary>(() => emptyAssetLibrary(projectId));
   useEffect(() => {
-    if (!projectId) return;
+    // 本地夹具模式（/canvas-perf）：无后端项目，资产库保持空库，不发 fetch。
+    if (!projectId || launch.localFixture) return;
     let cancelled = false;
     fetchProjectAssetLibrary(projectId)
       .then((library) => { if (!cancelled) setAssetLibrary(library); })
       .catch(() => { /* 资产库拉取失败时保持空库，不阻塞画布 */ });
     return () => { cancelled = true; };
-  }, [projectId]);
+  }, [projectId, launch.localFixture]);
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
   const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, dispatchCollabOp: setup.dispatch, setWorkflowSynced: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });

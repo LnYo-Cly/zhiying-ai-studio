@@ -24,18 +24,21 @@ export function useCanvasWorkspaceSetup(launch: CanvasLaunchParams) {
   const openingBundle = useMemo(() => launch.hasPrompt && !imageAssetPreset ? buildOpeningDraft(launch) : null, [launch.prompt, launch.model, launch.ratio, launch.duration, launch.projectId, launch.hasPrompt, imageAssetPreset]);
   const launchAgentNote = useMemo(() => openingBundle?.agentNote || formatLaunchAgentNote(launch), [openingBundle, launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt]);
   const seedWorkflow = useMemo(() => {
+    // 内存夹具模式（/canvas-perf）：文档直进种子，不走 localStorage 往返。
+    if (launch.localFixture) return launch.localFixture;
     if (openingBundle) return openingBundle.workflow;
     if (imageAssetPreset) return buildImageAssetWorkflow(imageAssetPreset, launch.projectId ?? undefined);
     const empty = createEmptyWorkflow();
     return launch.projectId ? { ...empty, projectId: launch.projectId } : empty;
-  }, [openingBundle, imageAssetPreset, launch.projectId]);
+  }, [launch.localFixture, openingBundle, imageAssetPreset, launch.projectId]);
   const seedWorldbook = useMemo(() => openingBundle?.worldbook ?? createDefaultWorldbook(seedWorkflow.projectId), [openingBundle, seedWorkflow.projectId]);
   const imageFlowBanner = imageAssetPreset
     ? `已展开「AI 图片素材 · ${imageAssetPreset.title}」流程：每个图片节点都带提示词，选中即可生成。`
     : "";
   const state = useCanvasWorkspaceState(seedWorkflow, seedWorldbook, imageFlowBanner || launchBanner || "");
   // 协作 P1-3：先于其余 hook 声明——connections 等要接 setWorkflowSynced（diff 桥）
-  const collab = useCollabSync({ projectId: state.workflow.projectId, workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook });
+  // 夹具模式无协作房间：projectId 传空让 useCollabSync 早退，不连 WS。
+  const collab = useCollabSync({ projectId: launch.localFixture ? "" : state.workflow.projectId, workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook });
   const suppressCanvasClickRef = useRef(false);
   const suppressNodeClickRef = useRef(false);
   const history = useCanvasHistory({ workflow: state.workflow, worldbook: state.worldbook, setWorkflow: state.setWorkflow, setWorldbook: state.setWorldbook, setBanner: state.setBanner, setBannerAction: state.setBannerAction });
