@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, removeWorkflowEdge, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, pruneGroupMemberships, removeWorkflowEdge, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { AgentMentionItem } from "@/components/agent/agent-panel";
 import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, canvasHelp, nodeKindMeta } from "../canvas/canvas-types";
 import { findFallbackSelectedNodeId, getNodeTitle } from "../canvas/director-desk-utils";
@@ -95,12 +95,12 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     if (selectedNodeIds.size > 1) {
       setup.pushCanvasSnapshot();
       const ids = new Set(selectedNodeIds);
-      setWorkflow((current) => ({
+      setWorkflow((current) => pruneGroupMemberships({
         ...current,
         updatedAt: new Date().toISOString(),
         nodes: current.nodes.filter((node) => !ids.has(node.id)),
         edges: current.edges.filter((edge) => !ids.has(edge.source.nodeId) && !ids.has(edge.target.nodeId)),
-      }));
+      }, ids));
       setSelectedNodeId(null); setSelectedNodeIds(new Set()); setSelectedEdgeId(null);
       setBanner(`已删除 ${ids.size} 个节点。`);
       return true;

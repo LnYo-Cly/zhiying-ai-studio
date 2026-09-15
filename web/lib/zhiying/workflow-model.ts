@@ -4,6 +4,7 @@ export * from "./workflow-templates";
 export * from "./workflow-ids";
 export * from "./workflow-node-factory";
 export * from "./workflow-graph";
+export * from "./group-ops";
 export * from "./workflow-layout";
 export * from "./workflow-media-box";
 export * from "./workflow-persistence";

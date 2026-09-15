@@ -1,6 +1,7 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
+  appendNodeGroup,
   getWorkflowNode,
   removeWorkflowNode,
   type NodeGroup,
@@ -199,13 +200,14 @@ export function useCanvasNodeMutations({
   }
 
   // 多选操作栏：把选中节点收进一个 NodeGroup（类型早已存在于 workflow 模型）。
+  // appendNodeGroup 保证平面单归属——已在其它组的成员先移出，空组顺带收掉。
   function groupSelectedNodes(nodeIds: WorkflowNodeId[]) {
     const members = nodeIds.filter((id) => { const node = getWorkflowNode(workflow, id); return node ? isRenderableNode(node) : false; });
     if (members.length < 2) return;
     const groups = workflow.groups ?? [];
     const group: NodeGroup = { id: `grp_${Date.now().toString(36)}`, title: `分组 ${groups.length + 1}`, nodeIds: [...members], collapsed: false };
     pushCanvasSnapshot();
-    setWorkflow({ ...workflow, groups: [...groups, group], updatedAt: new Date().toISOString() });
+    setWorkflow(appendNodeGroup(workflow, group));
     setBanner(`已创建 ${group.title}（${members.length} 个节点）。`);
   }
 
