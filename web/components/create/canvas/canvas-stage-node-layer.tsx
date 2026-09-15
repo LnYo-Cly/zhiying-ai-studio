@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, type PointerEvent } from "react";
 import type { ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type {
   NodeContent,
@@ -25,6 +25,7 @@ import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
 import { WorkflowNodeMenu } from "./workflow-node-menu";
 import { buildCurve, getPortPoint } from "./canvas-utils";
+import { emitReferencePickMode, refPickableState } from "./use-canvas-modes";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
 export type CanvasStageNodeLayerProps = {
@@ -131,6 +132,23 @@ export function CanvasStageNodeLayer({
     onSelectNode(nodeId, additive);
   }, [composerTargetId, onAddComposerReference, onSelectNode, referencePickActive]);
 
+  // I3：referencePickActive 是 stage 内部权威态（含 banner「返回节点」的退出路径），
+  // 这里拿 prop 镜像成事件，供 workspace 层在 viewportClassName 拼 mode-reference-pick。
+  useEffect(() => {
+    emitReferencePickMode(referencePickActive);
+    return () => emitReferencePickMode(false);
+  }, [referencePickActive]);
+
+  // data-ref-pickable 三态（拾取激活时才挂）：0=composer 宿主自身 / connected=已连 /
+  // 1=其余可引用节点。光标全部由 mode-reference-pick 的 CSS 后代选择器驱动。
+  const refPickableFor = useMemo(() => {
+    if (!referencePickActive || !selectedNode || !composerTargetId) return null;
+    const connectedIds = new Set(
+      getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap).map((reference) => reference.sourceNodeId),
+    );
+    return (nodeId: WorkflowNodeId): "0" | "1" | "connected" => refPickableState(nodeId, composerTargetId, connectedIds);
+  }, [referencePickActive, selectedNode, composerTargetId, referenceEdges, nodeMap]);
+
   return (
     <>
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true">
@@ -146,6 +164,7 @@ export function CanvasStageNodeLayer({
           multiDragDraft={multiDragDraft}
           selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))}
           highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)}
+          refPickable={refPickableFor?.(node.id)}
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}
           outputConnectable={legalOutputIds.has(node.id)}

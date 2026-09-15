@@ -19,6 +19,7 @@ import { FollowPill } from "./follow-pill";
 import { getNodeTitle } from "./director-desk-utils";
 import { CANVAS_ZOOM_STEP, getPersistenceLabel } from "./canvas-types";
 import { useStageStabilizedProps } from "./use-stage-stabilized-props";
+import { useCanvasModes } from "./use-canvas-modes";
 import { useSelectionMediaActions } from "./use-selection-media-actions";
 import { CanvasMediaUploadHost } from "./canvas-media-upload-host";
 import { useCollabPresenceSend } from "../hooks/use-collab-presence-send";
@@ -31,7 +32,7 @@ import { CanvasEmptyState } from "./canvas-empty-state";
 
 export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTemplate?: (flow: string) => void }) {
   const {
-    persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft,
+    persistenceState, workspaceView, setWorkspaceView, mobileLeftOpen, setMobileLeftOpen, mobileAgentOpen, setMobileAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft, panDraft,
     remotePresences, sendPresence, setCanvasPanPosition, setCanvasZoom, workflow, updateProjectTitle, leftOpen, agentOpen, setLeftOpen, setAgentOpen, exportWorkflow, clearCanvas, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, createNodeFromAsset, worldbook, worldbookSelectedId,
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind, createWorldbookEntry, pendingAskUser, agentBusy, handleAskUserAnswer, agentMessages,
@@ -80,6 +81,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   const handleStageComposerClose = useCallback(() => setComposerNodeId(null), [setComposerNodeId]);
   const handleStageMenuResource = useMemo(() => makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel }), [selectedNodeId, setBanner, setMenuOpen, setCanvasPanel]);
   const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, setConnectionDraft, setConnectionPreview, setBanner });
+  // I3 模式状态机：viewport 光标 class + 模式 class（reference-pick/alt-copy；capture/focus 预留槽）统一在此收口。
+  const { cursorClassName: canvasCursorClass, modeClassName: canvasModeClass } = useCanvasModes({ moveToolActive, panDraft, dragDraft, multiDragDraft });
   const { multiSelectProps } = useSelectionMediaActions({ projectId: workflow.projectId, selectedNodeIds, visibleNodes, setBanner, arrangeSelectedNodes, duplicateNode, duplicateNodes, groupSelectedNodes, sendSelectionToChat, workflow, applyComposerSubmission });
 
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
@@ -137,7 +140,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  rootRef={canvasRootRef}
                  patternRef={canvasPatternRef}
                  dotRef={canvasDotRef}
-                 viewportClassName={"absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none " + (moveToolActive ? "cursor-grab active:cursor-grabbing" : "cursor-default")}
+                 viewportClassName={`absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none ${canvasCursorClass}${canvasModeClass ? ` ${canvasModeClass}` : ""}`}
                  canvasZoom={canvasZoom}
                  canvasPan={canvasPan}
                  canvasZoomRef={canvasZoomRef}

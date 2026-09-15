@@ -27,6 +27,7 @@ function WorkflowNodeCardImpl({
   node, dragDraft, multiDragDraft,
   selected,
   highlighted,
+  refPickable,
   connectionDraft,
   inputConnectable,
   outputConnectable,
@@ -52,6 +53,9 @@ function WorkflowNodeCardImpl({
   dragDraft?: { nodeId: string | null } | null; multiDragDraft?: { ids?: string[] } | null;
   selected: boolean;
   highlighted: boolean;
+  /** I3 引用拾取三态：仅 mode-reference-pick 激活期由节点层挂载；
+   *  0=不可引用 / 1=可引用 / connected=已连——光标见 globals.css 模式段。 */
+  refPickable?: "0" | "1" | "connected";
   connectionDraft: ConnectionDraft | null;
   inputConnectable: boolean;
   outputConnectable: boolean;
@@ -109,7 +113,7 @@ function WorkflowNodeCardImpl({
   const shellClass = selected
     ? `z-30 ${meta.selected}${dragging ? " scale-[1.01] shadow-pop cursor-grabbing" : ""}`
     : highlighted
-      ? "z-20 border-[#f0c65f] ring-2 ring-inset ring-[#f0c65f]/35 shadow-[0_0_0_1px_rgba(240,198,95,0.28)]"
+      ? "z-20 border-accent-info ring-2 ring-inset ring-accent-info/35 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-accent-info)_28%,transparent)]"
       : `z-10 ${meta.shell}`;
 
   // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
@@ -122,7 +126,7 @@ function WorkflowNodeCardImpl({
       className="group/node select-none"
       style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined }}
       data-node-card
-      data-node-id={node.id}
+      data-node-id={node.id} data-ref-pickable={refPickable}
       onPointerDown={(event) => onDragStart(node.id, event)}
       onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >

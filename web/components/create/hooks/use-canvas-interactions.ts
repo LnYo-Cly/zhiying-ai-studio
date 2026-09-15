@@ -24,12 +24,15 @@ type Args = {
   spacePressedRef: MutableRefObject<boolean>;
   panMovedRef: MutableRefObject<boolean>;
   cancelCanvasAnimation: () => void;
+  /** I4：协作 viewer 只读角色下 Alt 复制禁用（沿用现有只读门——Alt 拖拽退化为普通拖拽）。 */
+  readOnly?: boolean;
 };
 
 export function useCanvasInteractions({
   workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft,
   setDragDraft, setMultiDragDraft, setMarqueeDraft, setResizeDraft, setPanDraft, selectedNodeIds, setSelectedNodeIds, canvasViewportRef,
   canvasPanRef, moveToolActive, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
+  readOnly,
 }: Args) {
   // 千节点性能 L0：onDragStart/onResizeStart 直通 WorkflowNodeCard 的 memo 比较，
   // useCallback 化（deps 只有 workflow/选中态/工具态与稳定 setter）。
@@ -39,6 +42,9 @@ export function useCanvasInteractions({
     if (workflow.nodes.some((node) => node.id === nodeId && node.locked)) return;
     // 抓手工具：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
     if (moveToolActive && event.pointerType === "mouse") return;
+    // I4 Alt+拖拽复制：按下时 altKey 锁存进 draft（拖拽全程 copy 光标 + up 提交副本）；
+    // 只读角色不置位（退化为普通拖拽）。
+    const duplicate = event.altKey && !readOnly;
     // 多选拖动：按下的节点属于当前选择集且集合 >1 → 整组一起拖（Figma 惯例）
     if (selectedNodeIds.size > 1 && selectedNodeIds.has(nodeId)) {
       const startBoxes = workflow.nodes
@@ -46,15 +52,15 @@ export function useCanvasInteractions({
         .map((item) => ({ id: item.id, x: item.box.x, y: item.box.y }));
       if (startBoxes.length > 1) {
         setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
-        setMultiDragDraft({ nodeIds: startBoxes.map((box) => box.id), startClientX: event.clientX, startClientY: event.clientY, startBoxes, moved: false });
+        setMultiDragDraft({ nodeIds: startBoxes.map((box) => box.id), startClientX: event.clientX, startClientY: event.clientY, startBoxes, moved: false, duplicate });
         return;
       }
     }
     const node = workflow.nodes.find((item) => item.id === nodeId);
     if (!node || !isRenderableNode(node)) return;
     setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
-    setDragDraft({ nodeId, title: node.title, startClientX: event.clientX, startClientY: event.clientY, startX: node.box.x, startY: node.box.y, moved: false });
-  }, [workflow, selectedNodeIds, moveToolActive, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDragDraft, setMultiDragDraft]);
+    setDragDraft({ nodeId, title: node.title, startClientX: event.clientX, startClientY: event.clientY, startX: node.box.x, startY: node.box.y, moved: false, duplicate });
+  }, [workflow, selectedNodeIds, moveToolActive, readOnly, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDragDraft, setMultiDragDraft]);
 
   const startNodeResize = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -96,8 +102,8 @@ export function useCanvasInteractions({
     // 点组框 = 选中整组（多选工具条随选区出现）；拖动则整组移动。
     setSelectedNodeIds(new Set(nodeIds));
     setSelectedNodeId(startBoxes[0].id); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
-    setMultiDragDraft({ nodeIds: startBoxes.map((box) => box.id), startClientX: event.clientX, startClientY: event.clientY, startBoxes, moved: false });
-  }, [workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setSelectedNodeIds, setMultiDragDraft]);
+    setMultiDragDraft({ nodeIds: startBoxes.map((box) => box.id), startClientX: event.clientX, startClientY: event.clientY, startBoxes, moved: false, duplicate: event.altKey && !readOnly });
+  }, [workflow, readOnly, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setSelectedNodeIds, setMultiDragDraft]);
 
   // 框选：选择工具下鼠标左键按空白起选框（触控仍走平移；Shift 加选）
   const startMarquee = useCallback((event: React.PointerEvent<HTMLElement>, additive: boolean) => {
