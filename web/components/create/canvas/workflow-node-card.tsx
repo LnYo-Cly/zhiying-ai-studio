@@ -180,6 +180,9 @@ function WorkflowNodeCardImpl({
           }
         }}
         onKeyDown={(e) => {
+          // 卡内交互子元素的 Enter/Space 要留给原生 click 合成——祖先 preventDefault
+          // 会吞掉按钮激活；只对卡片本体（非交互目标）做「按键=选中」。
+          if (isInteractiveElement(e.target)) return;
           if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(node.id); }
         }}
       >

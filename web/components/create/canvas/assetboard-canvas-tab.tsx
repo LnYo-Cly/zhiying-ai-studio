@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
 
 export type CanvasNodeKindFilter = "all" | Exclude<WorkflowNodeKind, "start" | "end">;
@@ -46,7 +46,7 @@ export function getCanvasNodeGroups(workflow: WorkflowDocument, filter: CanvasNo
 
 function nodeThumbnail(node: WorkflowNode) {
   const content = node.content;
-  if (content?.kind === "image") return content.url ?? content.urls?.[0] ?? content.base64 ?? null;
+  if (content?.kind === "image") return content.url ?? getImageContentUrls(content.urls)[0] ?? content.base64 ?? null;
   if (content?.kind === "video") return content.thumbnailUrl ?? null;
   return node.preview.assets?.[0] ?? null;
 }

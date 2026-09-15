@@ -1,4 +1,4 @@
-import { getTextContentPlainText, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, getTextContentPlainText, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export const STORYBOARD_COLUMN_ORDER = ["audio", "text", "image", "video"] as const;
 
@@ -51,7 +51,7 @@ function buildNodeItems(node: WorkflowNode, kind: StoryboardColumnKind): Storybo
   const content = node.content?.kind === kind ? node.content as MediaContent : undefined;
   const sources = kind === "image"
     ? uniqueSources([
-      ...(content?.kind === "image" ? content.urls ?? [] : []),
+      ...(content?.kind === "image" ? getImageContentUrls(content.urls) : []),
       content?.kind === "image" ? content.url : undefined,
       content?.kind === "image" ? imageDataUrl(content.base64) : undefined,
       ...(node.preview.assets ?? []),
