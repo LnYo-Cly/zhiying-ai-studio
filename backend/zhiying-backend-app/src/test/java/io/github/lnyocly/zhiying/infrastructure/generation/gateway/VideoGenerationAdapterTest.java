@@ -60,6 +60,32 @@ class VideoGenerationAdapterTest {
         assertEquals("grok-imagine-video", grok.lastRequest.getModel()); // 目录 id 原样透传
     }
 
+    @Test
+    void agnesRoutesToDialectAndPollsWithModelName() throws Exception {
+        FakeVideoService agnes = new FakeVideoService("agnes-vid-1");
+        agnes.nextStatus = "completed";
+        agnes.nextVideoUrl = "https://cdn.example/out.mp4";
+        VideoGenerationAdapter adapter = new VideoGenerationAdapter(objectMapper,
+                new FakeResolver("agnes", "https://apihub.agnes-ai.com", "ak-test"),
+                new FakeVideoService("openai"), new FakeVideoService("grok"), new FakeVideoService("minimax"),
+                new FakeVideoService("seedance"), agnes);
+
+        String taskId = adapter.submit(task("agnes-video-2.5-flash"));
+        assertEquals("agnes-vid-1", taskId);
+        assertEquals("agnes-video-2.5-flash", agnes.lastRequest.getModel());
+        // last_frame 引用落到中性 lastFrame，不再混入 referenceImages。
+        assertEquals("https://pub.example/last-frame.png", agnes.lastRequest.getLastFrame());
+        assertEquals(1, agnes.lastRequest.getReferenceImages().size());
+        assertEquals(1, agnes.lastRequest.getReferenceAudios().size());
+
+        VideoGenerationAdapter.ProviderTaskStatus status =
+                adapter.poll(taskWithProviderId("agnes-video-2.5-flash", "agnes-vid-1"));
+        // agnesapi 轮询必须带 model_name。
+        assertEquals("agnes-video-2.5-flash", agnes.lastModel);
+        assertEquals("completed", status.status());
+        assertEquals("https://cdn.example/out.mp4", status.videoUrl());
+    }
+
     private VideoGenerationAdapter adapter(String instanceId, String baseUrl, String apiKey,
                                            IVideoService openAi, IVideoService grok, IVideoService minimax) {
         return new VideoGenerationAdapter(objectMapper, new FakeResolver(instanceId, baseUrl, apiKey),
@@ -72,7 +98,10 @@ class VideoGenerationAdapterTest {
 
     private static GenerationTask taskWithProviderId(String model, String providerTaskId) {
         String payload = "{\"referencePackage\":{\"shot\":{\"prompt\":\"镜头提示词\"},"
-                + "\"references\":[{\"url\":\"https://pub.example/first-frame.png\",\"refType\":\"first_frame\"}]}}";
+                + "\"references\":[{\"url\":\"https://pub.example/first-frame.png\",\"refType\":\"first_frame\"},"
+                + "{\"url\":\"https://pub.example/last-frame.png\",\"refType\":\"last_frame\"},"
+                + "{\"url\":\"https://pub.example/ref.png\",\"refType\":\"reference\"},"
+                + "{\"url\":\"https://pub.example/beat.mp3\",\"refType\":\"audio\"}]}}";
         return new GenerationTask("task-1", "project-1", "shot-1", model, 1,
                 "idem-1", null, payload, null, providerTaskId, null, null, null, null, null);
     }
@@ -95,6 +124,7 @@ class VideoGenerationAdapterTest {
         String nextVideoUrl = "https://down.example/v.mp4";
         String lastBaseUrl;
         String lastApiKey;
+        String lastModel;
         VideoCreateRequest lastRequest;
 
         private FakeVideoService(String taskId) {
@@ -120,6 +150,12 @@ class VideoGenerationAdapterTest {
             response.setStatus(nextStatus);
             response.setVideoUrl(nextVideoUrl);
             return response;
+        }
+
+        @Override
+        public VideoResponse retrieve(String baseUrl, String apiKey, String taskId, String model) {
+            this.lastModel = model;
+            return retrieve(baseUrl, apiKey, taskId);
         }
 
         public VideoResponse retrieve(String taskId) { return retrieve(null, null, taskId); }
