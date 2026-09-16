@@ -1,0 +1,53 @@
+{
+  "durationMs": 14200,
+  "language": "zh",
+  "speakers": [
+    { "id": "host", "label": "主持人" },
+    { "id": "guest", "label": "嘉宾" }
+  ],
+  "segments": [
+    {
+      "speaker": "host",
+      "words": [
+        { "text": "呃，", "startMs": 0, "endMs": 320, "confidence": 0.62 },
+        { "text": "大家好，", "startMs": 360, "endMs": 980, "confidence": 0.95 },
+        { "text": "欢迎", "startMs": 1020, "endMs": 1420, "confidence": 0.97 },
+        { "text": "来到", "startMs": 1440, "endMs": 1800, "confidence": 0.96 },
+        { "text": "今天", "startMs": 2400, "endMs": 2760, "confidence": 0.95 },
+        { "text": "的", "startMs": 2780, "endMs": 2920, "confidence": 0.9 },
+        { "text": "节目。", "startMs": 2940, "endMs": 3400, "confidence": 0.97 }
+      ]
+    },
+    {
+      "speaker": "host",
+      "words": [
+        { "text": "我们", "startMs": 3800, "endMs": 4120, "confidence": 0.94 },
+        { "text": "请到了", "startMs": 4140, "endMs": 4600, "confidence": 0.96 },
+        { "text": "林澈。", "startMs": 4620, "endMs": 5200, "confidence": 0.93 }
+      ]
+    },
+    {
+      "speaker": "guest",
+      "words": [
+        { "text": "嗯，", "startMs": 5600, "endMs": 5900, "confidence": 0.58 },
+        { "text": "那个，", "startMs": 5940, "endMs": 6300, "confidence": 0.71 },
+        { "text": "我", "startMs": 6360, "endMs": 6520, "confidence": 0.98 },
+        { "text": "觉得", "startMs": 6540, "endMs": 6900, "confidence": 0.97 },
+        { "text": "这个", "startMs": 6940, "endMs": 7240, "confidence": 0.96 },
+        { "text": "项目，", "startMs": 7260, "endMs": 7700, "confidence": 0.95 },
+        { "text": "就是，", "startMs": 7740, "endMs": 8080, "confidence": 0.66 },
+        { "text": "非常", "startMs": 8120, "endMs": 8480, "confidence": 0.97 },
+        { "text": "有意思。", "startMs": 8500, "endMs": 9060, "confidence": 0.96 }
+      ]
+    },
+    {
+      "speaker": "host",
+      "words": [
+        { "text": "so,", "startMs": 9600, "endMs": 9880, "confidence": 0.6 },
+        { "text": "tell", "startMs": 9920, "endMs": 10240, "confidence": 0.93 },
+        { "text": "us", "startMs": 10260, "endMs": 10440, "confidence": 0.94 },
+        { "text": "more.", "startMs": 10460, "endMs": 10900, "confidence": 0.95 }
+      ]
+    }
+  ]
+}
