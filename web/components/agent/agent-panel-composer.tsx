@@ -13,6 +13,7 @@ import { Context, ContextContent, ContextContentBody, ContextContentFooter, Cont
 import { ModelSelector, ModelSelectorContent, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "@/components/ai-elements/model-selector";
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { ComposerChip } from "@/components/canvas/composer-shell";
+import { ModelCostBadge, ModelVersionBadge } from "@/components/canvas/model-cost-badge";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import type { AgentMentionItem } from "./agent-panel-types";
 import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
@@ -187,7 +188,9 @@ function attachmentLabel(
 
 function ModelItem({ model, currentModel, onSelect }: { model: ModelCatalogItem; currentModel?: string; onSelect: (modelId: string) => void }) {
   return <ModelSelectorItem value={model.id} onSelect={() => onSelect(model.id)}>
-    <span className="truncate">{model.displayName}</span>
+    <span className="min-w-0 flex-1 truncate">{model.displayName}</span>
+    <ModelVersionBadge model={model} />
+    <ModelCostBadge model={model} />
     {model.id === currentModel ? <Check className="ml-auto size-3.5" /> : null}
   </ModelSelectorItem>;
 }
