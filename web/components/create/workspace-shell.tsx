@@ -24,6 +24,7 @@ export function WorkspaceShell({
   projectTitle,
   onProjectTitleChange,
   leftPanel,
+  leftRail,
   canvas,
   agentPanel,
   leftOpen,
@@ -48,6 +49,8 @@ export function WorkspaceShell({
   projectTitle: string;
   onProjectTitleChange: (title: string) => void;
   leftPanel: ReactNode;
+  /** 左面板收起时渲染在 48px 窄轨内的直达图标（视图相关，由调用方组合）。 */
+  leftRail?: ReactNode;
   canvas: ReactNode;
   agentPanel: ReactNode;
   leftOpen: boolean;
@@ -117,7 +120,15 @@ export function WorkspaceShell({
             className="absolute inset-y-0 right-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-surface-hover"
           />
         </aside>
-      ) : null}
+      ) : (
+        // 收起不消失：48px 图标窄轨保留展开键与直达 tab 图标（LibTV 式 dock）。
+        <aside className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-line-soft bg-surface-panel py-2 lg:flex" aria-label={view === "worldbook" ? "世界书（已收起）" : "画布和资产（已收起）"}>
+          <button type="button" onClick={onToggleLeft} aria-label={view === "worldbook" ? "展开世界书面板" : "展开资产面板"} title={view === "worldbook" ? "展开世界书面板" : "展开资产面板"} className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">
+            <ChevronRight className="size-4" />
+          </button>
+          {leftRail}
+        </aside>
+      )}
 
       <div className="relative min-w-0 flex-1">
         {canvas}

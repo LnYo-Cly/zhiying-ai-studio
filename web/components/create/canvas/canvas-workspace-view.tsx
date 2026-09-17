@@ -10,6 +10,7 @@ import dynamic from "next/dynamic";
 // 3D 导演台低频大件：打开时才加载。
 const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) => m.DirectorDeskHost), { ssr: false });
 import { AssetboardPanel } from "./assetboard-panel";
+import { AssetboardRail } from "./assetboard-rail";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
 import { CanvasLoadingOverlay, CanvasUnavailableOverlay } from "./canvas-state-overlays";
@@ -91,7 +92,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
 
   // 协作 P1-4/P2：presence 发送（光标/选区/视口 camera——follow 的数据源）
   useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
-  const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);
+  const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);  const [leftTab, setLeftTab] = useState<"canvas" | "assets">("canvas");
   const { commentMode, setCommentMode, pendingAnchor, setPendingAnchor, onStageBackgroundClick } = useCommentMode(toCanvasPoint, (selectedNodeId as string | null) ?? null, handleBackgroundClick);
   useCollabBring({ setFollowActorId, setBanner });
   const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => { canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom); }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
@@ -123,7 +124,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
           persistenceLabel={getPersistenceLabel(persistenceState)} projectId={workflow.projectId}
           presenceAvatars={<CollabPresenceAvatars presences={remotePresences} followActorId={followActorId} onFollow={setFollowActorId} onBringEveryone={() => sendPresence({ cursor: null, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom }, bring: Date.now() })} />}
           onExportWorkflow={exportWorkflow} onClearCanvas={clearCanvas} onOpenHistory={() => setHistoryOpen(true)} commentMode={commentMode} onToggleCommentMode={() => setCommentMode((v) => !v)}
-          leftPanel={workspaceView !== "worldbook" ? <AssetboardPanel workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId: WorkflowNodeId) => { if (workspaceView !== "workflow") setWorkspaceView("workflow"); locateNode(nodeId); }} onRenameNode={handleTitleRename} onDuplicateNode={duplicateNode} onSendToAgent={(nodeId) => focusAgentOnNode(nodeId)} onCreateAssetNode={(assetId: string) => (workspaceView === "editing" ? dispatchTimelineDeliver(assetId) : createNodeFromAsset(assetId))} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
+          leftRail={<AssetboardRail view={workspaceView} onOpenTab={(tab: "canvas" | "assets") => { setLeftTab(tab); setLeftOpen(true); }} />}
+          leftPanel={workspaceView !== "worldbook" ? <AssetboardPanel defaultTab={leftTab} onTabChange={setLeftTab} workflow={workflow} library={assetLibrary} selectedNodeId={selectedNodeId} onLocateNode={(nodeId: WorkflowNodeId) => { if (workspaceView !== "workflow") setWorkspaceView("workflow"); locateNode(nodeId); }} onRenameNode={handleTitleRename} onDuplicateNode={duplicateNode} onSendToAgent={(nodeId) => focusAgentOnNode(nodeId)} onCreateAssetNode={(assetId: string) => (workspaceView === "editing" ? dispatchTimelineDeliver(assetId) : createNodeFromAsset(assetId))} /> : <WorldbookSidebar document={worldbook} selectedId={worldbookSelectedId} query={worldbookQuery} kind={worldbookKind} onSelect={selectWorldbookEntry} onQueryChange={setWorldbookQuery} onKindChange={setWorldbookKind} onCreate={createWorldbookEntry} />}
           agentPanel={<AgentPanelSlot {...props} selectedNodeId={selectedNodeId} agentTargetTitle={agentTargetTitle} />}
           canvas={(
             <CanvasViewSurface
@@ -216,7 +218,6 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                <CanvasToolbar
                  visibleNodes={visibleNodes}
                  selectedNodeId={selectedNodeId}
-                 leftOpen={leftOpen}
                  miniMapOpen={canvasMiniMapOpen}
                  zoomMenuOpen={zoomMenuOpen}
                  panel={canvasPanel}
@@ -235,7 +236,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  statusLine={statusLine}
                  showStatusLine={showStatusLine}
                  bannerAction={bannerAction}
-                  onToggleLeft={() => { setLeftOpen((current: boolean) => !current); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen((current: boolean) => !current); }}
+
                  onOrganize={organizeCanvas} organizeConfirm={{ open: Boolean(organizeConfirm), onRestore: restoreOrganizedLayout, onKeep: dismissOrganizeConfirm }}
                   onToggleMiniMap={() => { setCanvasMiniMapOpen((current: boolean) => !current); setZoomMenuOpen(false); }}
                   onToggleHideEdges={() => setHideEdges((current: boolean) => { const next = !current; setBanner(next ? "已隐藏节点连线。" : "已显示节点连线。"); return next; })}

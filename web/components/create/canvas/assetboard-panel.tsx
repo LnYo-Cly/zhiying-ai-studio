@@ -7,7 +7,7 @@ import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { AssetboardAssetsTab } from "./assetboard-assets-tab";
 import { AssetboardCanvasTab } from "./assetboard-canvas-tab";
 
-export function AssetboardPanel({ workflow, library, selectedNodeId, onLocateNode, onRenameNode, onDuplicateNode, onSendToAgent, onCreateAssetNode }: {
+export function AssetboardPanel({ workflow, library, selectedNodeId, onLocateNode, onRenameNode, onDuplicateNode, onSendToAgent, onCreateAssetNode, defaultTab, onTabChange }: {
   workflow: WorkflowDocument;
   library: AssetLibrary;
   selectedNodeId: WorkflowNodeId | null;
@@ -16,8 +16,12 @@ export function AssetboardPanel({ workflow, library, selectedNodeId, onLocateNod
   onDuplicateNode: (nodeId: WorkflowNodeId) => void;
   onSendToAgent?: (nodeId: WorkflowNodeId) => void;
   onCreateAssetNode?: (assetId: string) => void;
+  /** 窄轨图标直达：面板收起即卸载，展开重挂载时以此 tab 为初值。 */
+  defaultTab?: "canvas" | "assets";
+  /** 面板内切 tab 同步父级，收起再展开时记住最后停留的 tab。 */
+  onTabChange?: (tab: "canvas" | "assets") => void;
 }) {
-  const [tab, setTab] = useState<"canvas" | "assets">("canvas");
+  const [tab, setTab] = useState<"canvas" | "assets">(defaultTab ?? "canvas");
   const [canvasQuery, setCanvasQuery] = useState("");
   const [assetsQuery, setAssetsQuery] = useState("");
   const nodeCount = getWorkflowVisibleNodes(workflow).length;
@@ -25,7 +29,7 @@ export function AssetboardPanel({ workflow, library, selectedNodeId, onLocateNod
 
   return (
     <div className="flex size-full min-h-0 flex-col bg-surface-panel text-ink" data-assetboard-panel>
-      <Tabs value={tab} onValueChange={(value) => setTab(value as "canvas" | "assets")} className="flex min-h-0 flex-1 flex-col gap-0">
+      <Tabs value={tab} onValueChange={(value) => { const next = value as "canvas" | "assets"; setTab(next); onTabChange?.(next); }} className="flex min-h-0 flex-1 flex-col gap-0">
         <TabsList variant="line" className="h-10 w-full shrink-0 justify-center gap-0 rounded-none border-b border-line-soft p-0">
           <TabsTrigger value="canvas" className="flex-1 text-xs font-bold">画布 <span className="ml-1 text-[10px] font-medium text-ink-floor">{nodeCount}</span></TabsTrigger>
           <TabsTrigger value="assets" className="flex-1 text-xs font-bold">资产 <span className="ml-1 text-[10px] font-medium text-ink-floor">{assetCount}</span></TabsTrigger>

@@ -12,7 +12,6 @@ import {
   Keyboard,
   Map as MapIcon,
   Maximize2,
-  PanelLeftOpen,
   Plus,
   Users,
   ZoomIn,
@@ -57,7 +56,6 @@ const MINIMAP_KIND_HEX: Record<string, string> = {
 export function CanvasToolbar({
   visibleNodes,
   selectedNodeId,
-  leftOpen,
   miniMapOpen,
   zoomMenuOpen,
   panel,
@@ -78,7 +76,6 @@ export function CanvasToolbar({
   bannerAction,
   showStatusLine,
   organizeConfirm,
-  onToggleLeft,
   onOrganize,
   onToggleMiniMap,
   onToggleHideEdges,
@@ -106,7 +103,6 @@ export function CanvasToolbar({
 }: {
   visibleNodes: WorkflowNode[];
   selectedNodeId: string | null;
-  leftOpen: boolean;
   miniMapOpen: boolean;
   zoomMenuOpen: boolean;
   panel: null | "shortcuts" | "history" | "characters";
@@ -128,7 +124,7 @@ export function CanvasToolbar({
   showStatusLine: boolean;
   /** 整理画布确认条（LibTV §20.1）：还原/保留 + 10s 默认保留。 */
   organizeConfirm: { open: boolean; onRestore: () => void; onKeep: () => void };
-  onToggleLeft: () => void;
+
   onOrganize: () => void;
   onToggleMiniMap: () => void;
   onToggleHideEdges: () => void;
@@ -157,9 +153,6 @@ export function CanvasToolbar({
   return (
     <>
       <div className="absolute bottom-[76px] left-4 z-20 flex max-w-[calc(100%-2rem)] items-center gap-1 overflow-x-auto rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl md:bottom-4">
-        {leftOpen ? null : (
-          <Tip label="资产管理"><button type="button" className="grid size-7 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={onToggleLeft} aria-label="展开资产管理面板"><PanelLeftOpen className="size-3.5" /></button></Tip>
-        )}
         <Tip label="整理画布 Alt+Shift+F"><button type="button" className="grid size-7 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOrganize} aria-label="整理画布"><Maximize2 className="size-3.5" /></button></Tip>
         <Tip label="切换小地图"><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-surface-hover ${miniMapOpen ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMiniMap} aria-label="切换小地图" aria-pressed={miniMapOpen}><MapIcon className="size-3.5" /></button></Tip>
         <Tip label={hideEdges ? "显示节点连线" : "隐藏节点连线"}><button type="button" className={`grid size-7 place-items-center rounded-lg transition hover:bg-surface-hover ${hideEdges ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleHideEdges} aria-label={hideEdges ? "显示节点连线" : "隐藏节点连线"} aria-pressed={hideEdges}><EyeOff className="size-3.5" /></button></Tip>
