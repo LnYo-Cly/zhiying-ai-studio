@@ -5,13 +5,11 @@ import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import {
   Bot,
   ChevronDown,
-  CircleHelp,
   Coins,
   Download,
   Library,
   LogOut,
   Share2,
-  Store,
   Trash2,
   UserRound,
 } from "lucide-react";
@@ -139,12 +137,6 @@ export function CanvasHeader({
         <span className="hidden xl:block"><CanvasMemberMenu projectId={projectId} /></span>
         <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
         <HeaderIconButton displayClass="hidden xl:grid" label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
-        <HeaderIconButton displayClass="hidden 2xl:grid" label="帮助" onClick={() => announce("按 Space 拖动画布，Ctrl + 滚轮缩放")}><CircleHelp className="size-4" /></HeaderIconButton>
-        <HeaderIconButton displayClass="hidden 2xl:grid" label="积分超市" onClick={() => announce("积分超市入口已保留")}><Store className="size-4" /></HeaderIconButton>
-        <button type="button" className="relative hidden h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-accent-warning transition-colors hover:bg-surface-hover xl:flex" onClick={() => announce(`当前积分 ${balance ?? "读取中"}`)} title="会员积分">
-          <Coins className="size-4" />
-          <span className="tabular-nums text-accent-warning">{balance ?? "--"}</span>
-        </button>
         <button type="button" onClick={onToggleAgent} aria-pressed={agentOpen} aria-label={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} title={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} className={`grid size-9 place-items-center rounded-lg transition-colors ${agentOpen ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}>
           <Bot className="size-4" />
         </button>
@@ -157,6 +149,11 @@ export function CanvasHeader({
               <DropdownMenuLabel className="px-3 py-2">
                 <p className="truncate text-xs font-bold text-ink">{user.displayName || "当前账户"}</p>
                 <p className="mt-1 truncate text-[11px] font-normal text-ink-muted">{user.email}</p>
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="flex items-center justify-between px-3 py-1.5">
+                <span className="flex items-center gap-1.5 text-[11px] font-normal text-ink-muted"><Coins className="size-3.5 text-accent-warning" />会员积分</span>
+                <span className="tabular-nums text-[11px] font-semibold text-accent-warning">{balance ?? "--"}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem variant="destructive" className="text-xs" onClick={() => void logout().then(() => window.location.assign("/login?returnTo=%2Fcanvas"))}><LogOut />退出登录</DropdownMenuItem>

@@ -168,8 +168,9 @@ export function renderMiniPreview(
   if (node.kind === "smart-clip") {
     const timeline = nodeTimeline(node);
     const clipCount = timeline?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
+    const kindTint = nodeKindMeta["smart-clip"].preview;
     return (
-      <div className="flex size-full flex-col justify-between bg-surface-deep p-2.5" data-smart-clip-preview>
+      <div className={`flex size-full flex-col justify-between bg-gradient-to-br p-2.5 ${kindTint}`} data-smart-clip-preview>
         <div className="flex items-center gap-1.5">
           <span className="grid size-6 place-items-center rounded-md border border-line-soft bg-surface-node text-ink-muted"><Film className="size-3.5" /></span>
           <span className="text-[11px] font-semibold text-ink">成片时间线</span>
@@ -243,11 +244,12 @@ export function renderMiniPreview(
     };
     const TypeIcon = node.kind === "audio" ? Music : nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.icon;
     const isTextEmpty = node.kind === "text";
+    const kindTint = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.preview ?? "from-surface-node to-surface-deep";
     const hoverBg = isTextEmpty ? "hover:bg-surface-hover" : "hover:bg-surface-hover";
     return (
-      <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : "bg-surface-deep p-2.5 pb-2"}`} data-node-empty-preview>
+      <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : `bg-gradient-to-br p-2.5 pb-2 ${kindTint}`}`} data-node-empty-preview>
         <div className="flex flex-1 items-center justify-center">
-          {TypeIcon ? <TypeIcon className={isTextEmpty ? "size-12 text-white/10" : "size-8 text-white/10"} /> : null}
+          {TypeIcon ? <TypeIcon className={isTextEmpty ? "size-12 text-white/10" : "size-8 text-white/25"} /> : null}
         </div>
         <div>
           <span className={isTextEmpty ? "text-[14px] text-ink-muted" : "text-[10px] text-ink-floor"}>尝试：</span>
@@ -269,8 +271,9 @@ export function renderMiniPreview(
 
   if (!hasContent) {
     const TypeIcon = node.kind === "audio" ? Music : node.kind === "video" ? Film : node.kind === "image" ? ImageIcon : FileText;
+    const kindTint = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.preview ?? "from-surface-node to-surface-deep";
     return (
-      <div className="relative grid size-full place-items-center overflow-hidden bg-surface-deep text-white/10" data-node-empty-icon>
+      <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br text-white/25 ${kindTint}`} data-node-empty-icon>
         <TypeIcon className="size-10" />
       </div>
     );

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
-import { AlertTriangle, Download, Music, Redo2, Scissors, Undo2 } from "lucide-react";
+import { AlertTriangle, CircleHelp, Download, Music, Redo2, Scissors, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -259,6 +259,25 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
         >
           <Download className="size-3" /> 导出成片
         </Button>
+        <Popover>
+          <PopoverTrigger
+            render={<Button type="button" size="sm" variant="ghost" className="size-7 p-0" aria-label="操作说明" />}
+          >
+            <CircleHelp className="size-3.5" />
+          </PopoverTrigger>
+          <PopoverContent className="w-64" align="end">
+            <p className="px-1 pb-1.5 text-[11px] font-bold text-ink-muted">时间线操作</p>
+            <ul className="flex list-disc flex-col gap-1 px-1 pb-1 pl-5 text-[11px] leading-5 text-ink-floor">
+              <li>点片段选中，Shift 点多选，Delete 删除</li>
+              <li>拖动片段平移/跨轨（同类型轨），Ctrl 拖拽复制</li>
+              <li>拖两端手柄 trim（最短 0.5s），S 在播放头处切分</li>
+              <li>边缘靠近其他片段/播放头自动吸附（琥珀色参考线）</li>
+              <li>片段交界菱形设转场（叠化/时长）</li>
+              <li>纵向滚轮缩放轨道，点空白/刻度尺移动播放头</li>
+              <li>轨头可静音/隐藏/锁定，底部边缘拖拽调轨高</li>
+            </ul>
+          </PopoverContent>
+        </Popover>
       </div>
 
       {/* 主区：左=预览+轨道画布，右=检查器 */}
