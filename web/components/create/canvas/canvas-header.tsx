@@ -109,7 +109,7 @@ export function CanvasHeader({
         </div>
         <div className="hidden items-center gap-1 sm:flex" aria-label="工作区视图">
           <Tabs
-            value={view === "worldbook" ? undefined : view}
+            value={view}
             onValueChange={(nextView) => onViewChange(nextView as "workflow" | "storyboard")}
           >
             <TabsList className="h-8 gap-0 rounded-lg border border-line-soft bg-surface-panel/90 p-0.5" aria-label="视图切换 工作流·故事板">
