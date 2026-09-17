@@ -38,16 +38,6 @@ export function WorkCardSkeleton() {
   );
 }
 
-/** 快捷入口行骨架：图标方块 + 文字条（对位 PortalFeatureRail 58px 行）。 */
-export function RailRowSkeleton() {
-  return (
-    <div className="flex h-[58px] items-center gap-3 rounded-2xl p-1.5 pr-3" aria-hidden="true">
-      <Skeleton className="size-[46px] shrink-0 rounded-xl" />
-      <Skeleton className="h-[13px] w-2/3 rounded" />
-    </div>
-  );
-}
-
 /** 项目卡骨架：标题行 + 两行列表。 */
 export function ShelfCardSkeleton() {
   return (
