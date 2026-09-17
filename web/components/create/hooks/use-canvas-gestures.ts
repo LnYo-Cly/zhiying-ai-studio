@@ -5,6 +5,7 @@ import { applyGroupDrop, buildEdgeIndex, buildNodeIndex, findDropTargetGroupId, 
 import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
 import { clearGroupFrameOffsets, findNodeCard, marqueeHitNodes, writeGroupFrameOffsets } from "../canvas/canvas-utils";
 import { buildCurve, getPortPoint, resizeWorkflowNode } from "../canvas/canvas-utils";
+import { marqueeRectFor } from "../canvas/canvas-viewport-utils";
 import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
 import { setGroupDropTargetId } from "../canvas/group-drop-target";
 import { useCanvasMultiDrag } from "./use-canvas-multi-drag";
@@ -12,16 +13,10 @@ import { useCanvasMultiDrag } from "./use-canvas-multi-drag";
 type NodeIndex = ReturnType<typeof buildNodeIndex>;
 type EdgeIndex = ReturnType<typeof buildEdgeIndex>;
 
-/** 千节点性能 L2：拖拽帧 DOM 直写改走索引（O(1) 查节点/邻接边）+ viewport scope
- *  查询（此前 document 全局扫，且每条邻接边全量扫一遍路径元素，O(E²)）。
- *  独立导出供查找次数断言测试（不再触发 nodes.find 线性扫）。 */
-export function updateDragDom(scope: ParentNode, nodeId: WorkflowNodeId, position: WorkflowPoint, nodeIndex: NodeIndex, edgeIndex: EdgeIndex) {
-  const card = findNodeCard(scope, nodeId);
-  if (card) card.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
-  const movedNode = nodeIndex.get(nodeId);
-  const adjacency = edgeIndex.get(nodeId);
-  if (!movedNode || !adjacency) return;
-  const previewNode = { ...movedNode, box: { ...movedNode.box, x: position.x, y: position.y } };
+/** 拖拽帧的边路径元素索引：edgeId → 渲染中的 <path> 数组（同一边有可视层+命中层两条）。
+ *  拖拽期间边集合不变、元素不重建，索引在拖拽生命周期内有效——此前每帧
+ *  querySelectorAll 全量扫 E 条路径重建 Map，是拖拽长任务的主要来源之一。 */
+export function indexEdgePaths(scope: ParentNode) {
   const pathsByEdge = new Map<string, SVGPathElement[]>();
   for (const element of Array.from(scope.querySelectorAll<SVGPathElement>("[data-workflow-edge-path]"))) {
     const edgeId = element.getAttribute("data-workflow-edge-path");
@@ -30,12 +25,27 @@ export function updateDragDom(scope: ParentNode, nodeId: WorkflowNodeId, positio
     if (bucket) bucket.push(element);
     else pathsByEdge.set(edgeId, [element]);
   }
+  return pathsByEdge;
+}
+
+/** 千节点性能 L2：拖拽帧 DOM 直写改走索引（O(1) 查节点/邻接边/边路径）+ viewport
+ *  scope 查询。pathsByEdge 缺省时内部构建（测试/一次性调用路径）；拖拽帧由调用方
+ *  传入拖拽期缓存的 indexEdgePaths 结果。
+ *  独立导出供查找次数断言测试（不再触发 nodes.find 线性扫）。 */
+export function updateDragDom(scope: ParentNode, nodeId: WorkflowNodeId, position: WorkflowPoint, nodeIndex: NodeIndex, edgeIndex: EdgeIndex, pathsByEdge?: Map<string, SVGPathElement[]>) {
+  const card = findNodeCard(scope, nodeId);
+  if (card) card.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
+  const movedNode = nodeIndex.get(nodeId);
+  const adjacency = edgeIndex.get(nodeId);
+  if (!movedNode || !adjacency) return;
+  const previewNode = { ...movedNode, box: { ...movedNode.box, x: position.x, y: position.y } };
+  const paths = pathsByEdge ?? indexEdgePaths(scope);
   for (const edge of adjacency.in.length ? [...adjacency.out, ...adjacency.in] : adjacency.out) {
     const source = edge.source.nodeId === nodeId ? previewNode : nodeIndex.get(edge.source.nodeId);
     const target = edge.target.nodeId === nodeId ? previewNode : nodeIndex.get(edge.target.nodeId);
     if (!source || !target) continue;
     const path = buildCurve(getPortPoint(source, "output"), getPortPoint(target, "input"));
-    for (const element of pathsByEdge.get(edge.id) ?? []) element.setAttribute("d", path);
+    for (const element of paths.get(edge.id) ?? []) element.setAttribute("d", path);
   }
 }
 
@@ -53,6 +63,9 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     // 拖拽每帧 O(1) 查找，不再 O(n) 扫 nodes/edges。workflow 缺席时空索引＝只写卡片 transform。
     const nodeIndex: NodeIndex = workflow ? buildNodeIndex(workflow) : new Map();
     const edgeIndex: EdgeIndex = workflow ? buildEdgeIndex(workflow) : new Map();
+    // 边路径索引随拖拽生命周期建一次（拖拽期间边集合不变、元素不重建）——
+    // 此前 updateDragDom 每帧全量扫 E 条路径重建 Map。
+    const pathsByEdge = indexEdgePaths(canvasViewportRef.current ?? document);
     const groups = workflow?.groups ?? [];
     const movedIds = new Set<WorkflowNodeId>([draft.nodeId]);
     let didMove = draft.moved;
@@ -66,7 +79,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       pending = null;
       latestPosition = position;
       const scope = canvasViewportRef.current ?? document;
-      updateDragDom(scope, draft.nodeId, position, nodeIndex, edgeIndex);
+      updateDragDom(scope, draft.nodeId, position, nodeIndex, edgeIndex, pathsByEdge);
       if (groups.length) {
         writeGroupFrameOffsets(scope, groups, movedIds, { x: position.x - draft.startX, y: position.y - draft.startY });
         setGroupDropTargetId(findDropTargetGroupId(groups, nodeIndex, [{ id: draft.nodeId, from: { x: draft.startX, y: draft.startY }, to: position }]));
@@ -220,7 +233,17 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     }
     function flush() {
       frame = 0;
-      setMarqueeDraft((current) => current ? { ...current, currentClientX: pending.x, currentClientY: pending.y } : current);
+      // 选框几何走 DOM 直写（data-canvas-marquee 由 CanvasStage 渲染）：此前每帧
+      // setMarqueeDraft 重渲整棵 stage。draft 只承载生命周期（开始/结束），实时命中
+      // 仍走 onMarqueeHit（选中高亮是产品行为，保留状态更新）。
+      const rect = marqueeRectFor(canvasViewportRef, { startClientX: draft.startClientX, startClientY: draft.startClientY, currentClientX: pending.x, currentClientY: pending.y });
+      const marquee = canvasViewportRef.current?.querySelector?.<HTMLElement>("[data-canvas-marquee]");
+      if (marquee && rect) {
+        marquee.style.left = `${rect.left}px`;
+        marquee.style.top = `${rect.top}px`;
+        marquee.style.width = `${rect.width}px`;
+        marquee.style.height = `${rect.height}px`;
+      }
       hitAt(pending.x, pending.y);
     }
     function move(event: PointerEvent) {

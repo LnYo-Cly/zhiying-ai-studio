@@ -16,7 +16,7 @@ export function ImageCardStrip({ assets, index, assetIds, nodeId, onPick }: {
 }) {
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-20 flex translate-y-1 items-end gap-1.5 bg-black/60 px-2 pb-1.5 pt-6 opacity-0 backdrop-blur-[3px] transition-[transform,opacity] duration-200 group-hover/node:translate-y-0 group-hover/node:opacity-100"
+      className="absolute inset-x-0 bottom-0 z-20 flex translate-y-1 items-end gap-1.5 bg-black/80 px-2 pb-1.5 pt-6 opacity-0 transition-[transform,opacity] duration-200 group-hover/node:translate-y-0 group-hover/node:opacity-100"
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       data-image-card-strip
@@ -86,7 +86,7 @@ export function ImageCardStrip({ assets, index, assetIds, nodeId, onPick }: {
             ) : asset.url ? (
               <button
                 type="button"
-                className="absolute right-0.5 top-0.5 z-10 hidden size-5 place-items-center rounded bg-black/60 text-white/85 backdrop-blur-[2px] transition hover:bg-black/80 group-hover/card:grid"
+                className="absolute right-0.5 top-0.5 z-10 hidden size-5 place-items-center rounded bg-black/75 text-white/85 transition hover:bg-black/85 group-hover/card:grid"
                 aria-label={`下载第 ${i + 1} 张`}
                 onClick={(event) => { event.stopPropagation(); window.open(asset.url, "_blank"); }}
                 onPointerDown={(event) => event.stopPropagation()}

@@ -113,7 +113,7 @@ function WorkflowNodeCardImpl({
 
   const dragging = dragDraft?.nodeId === node.id || (multiDragDraft?.ids?.includes(node.id) ?? false);
   const shellClass = selected
-    ? `z-30 ${meta.selected}${dragging ? " scale-[1.01] shadow-pop cursor-grabbing" : ""}`
+    ? `z-30 ${meta.selected}${dragging ? " cursor-grabbing" : ""}`
     : highlighted
       ? "z-20 border-accent-info ring-2 ring-inset ring-accent-info/35 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-accent-info)_28%,transparent)]"
       : `z-10 ${meta.shell}`;
@@ -126,7 +126,7 @@ function WorkflowNodeCardImpl({
   return (
     <div
       className="group/node select-none"
-      style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined }}
+      style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined, contain: "layout style" }}
       data-node-card
       data-node-id={node.id} data-ref-pickable={refPickable}
       onPointerDown={(event) => onDragStart(node.id, event)}
@@ -157,7 +157,7 @@ function WorkflowNodeCardImpl({
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition duration-150 ${!isTextNode && dragging ? "shadow-pop" : ""} ${shellClass} ${isError ? "!border-accent-danger/60" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        className={`relative overflow-hidden rounded-[12px] border transition-shadow duration-150 ${shellClass} ${isError ? "!border-accent-danger/60" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
         role="group"
         tabIndex={0}
