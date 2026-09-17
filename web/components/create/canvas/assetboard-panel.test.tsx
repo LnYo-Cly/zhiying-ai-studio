@@ -60,3 +60,17 @@ test("双页签装配画布与资产内容，并把定位动作传给宿主", ()
   expect(host?.querySelector('[data-assetboard-assets-tab]')).toBeTruthy();
   expect(host?.querySelector('[aria-label="资产域"] button:nth-child(2)')?.hasAttribute("disabled")).toBe(true);
 });
+
+test("窄轨直达：defaultTab 定初值，面板内切 tab 同步父级", () => {
+  const onTabChange = vi.fn();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root?.render(<AssetboardPanel workflow={workflow} library={library} selectedNodeId={null} onLocateNode={() => {}} onRenameNode={() => {}} onDuplicateNode={() => {}} defaultTab="assets" onTabChange={onTabChange} />));
+
+  expect(host?.querySelector('[data-assetboard-assets-tab]')).toBeTruthy();
+
+  const canvasTab = Array.from(host?.querySelectorAll<HTMLButtonElement>('[data-slot="tabs-trigger"]') ?? []).find((button) => button.textContent?.includes("画布"));
+  act(() => canvasTab?.click());
+  expect(onTabChange).toHaveBeenCalledWith("canvas");
+});
