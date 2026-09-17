@@ -25,7 +25,19 @@ public class ProjectWorkspaceRepositoryAdapter implements ProjectWorkspaceReposi
 
     @Override
     public int flushDocument(String projectId, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) {
-        return dao.flushDocument(projectId, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+        // 冷启动首写：行可能尚不存在（首笔编辑走 collab 而非 REST PUT），
+        // UPDATE 0 行时补 INSERT；与 REST 并发建行撞键则回退 UPDATE。
+        int updated = dao.flushDocument(projectId, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+        if (updated != 0) {
+            return updated;
+        }
+        try {
+            ProjectWorkspaceEntity created = new ProjectWorkspaceEntity(projectId, documentJson, 1, updatedAt);
+            created.setUpdatedBy(updatedBy);
+            return dao.insert(created);
+        } catch (org.springframework.dao.DuplicateKeyException exception) {
+            return dao.flushDocument(projectId, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+        }
     }
 
     @Override
