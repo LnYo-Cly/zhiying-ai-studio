@@ -13,6 +13,8 @@ import {
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
 import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
+import { nodeTimeline } from "@/components/canvas/script/smart-clip/film-timeline-store";
+import { timelineDuration } from "@/components/canvas/script/smart-clip/timeline-model";
 import {
   ImageContentPreview,
   resolveAudioSrc,
@@ -158,6 +160,32 @@ export function renderMiniPreview(
           }))}
         </div>
         <p className="mt-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{progress.withFirstFrame}/{progress.total}</p>
+      </div>
+    );
+  }
+
+  // 成片节点（smart-clip）= 一条剪辑时间线：卡内缩略显示轨/clip 数与时长，双击进剪辑页签。
+  if (node.kind === "smart-clip") {
+    const timeline = nodeTimeline(node);
+    const clipCount = timeline?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
+    return (
+      <div className="flex size-full flex-col justify-between bg-surface-deep p-2.5" data-smart-clip-preview>
+        <div className="flex items-center gap-1.5">
+          <span className="grid size-6 place-items-center rounded-md border border-line-soft bg-surface-node text-ink-muted"><Film className="size-3.5" /></span>
+          <span className="text-[11px] font-semibold text-ink">成片时间线</span>
+        </div>
+        {timeline && clipCount > 0 ? (
+          <div className="space-y-1">
+            <div className="flex h-4 items-end gap-0.5" aria-hidden>
+              {timeline.tracks.flatMap((track) => track.clips.slice(0, 6).map((clip) => (
+                <span key={clip.id} className={`h-3 min-w-2 flex-1 rounded-[2px] ${track.kind === "video" ? "bg-accent-info/50" : track.kind === "audio" ? "bg-accent-success/50" : "bg-accent-warning/50"}`} />
+              )))}
+            </div>
+            <p className="text-[10px] tabular-nums text-ink-floor">{timeline.tracks.length} 轨 · {clipCount} clip · {timelineDuration(timeline).toFixed(1)}s</p>
+          </div>
+        ) : (
+          <p className="text-[10px] leading-4 text-ink-floor">双击打开剪辑页签，从故事板或资产板装配时间线</p>
+        )}
       </div>
     );
   }

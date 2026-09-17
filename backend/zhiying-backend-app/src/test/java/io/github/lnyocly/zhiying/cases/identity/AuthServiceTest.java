@@ -37,6 +37,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -182,6 +183,15 @@ class AuthServiceTest {
 
         assertTrue(tokens.loggedOut);
         assertEquals(verified.refreshToken(), tokens.deletedRefreshToken);
+    }
+
+    @Test
+    void logoutWithoutRefreshTokenStillRevokesAccessSession() {
+        // 无 rt 的登出也必须委托 tokens.logout 撤 access 会话（修复前被 refreshToken!=null 门挡住）
+        service.logout(null);
+
+        assertTrue(tokens.loggedOut);
+        assertNull(tokens.deletedRefreshToken);
     }
 
     @Test

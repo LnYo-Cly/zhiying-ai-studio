@@ -1,97 +1,227 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, Music } from "lucide-react";
+import type { MutableRefObject } from "react";
+import { AlertTriangle, Download, Music, Redo2, Scissors, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import type { FilmAspectRatio } from "@/lib/zhiying/film-compile-api";
-import { formatTimecode, type FilmBgmOption, type FilmShotRow } from "../film-tab";
-import { PreviewPlayer } from "./preview-player";
+import { formatTimecode } from "../film-tab";
+import { PreviewPlayer, type PreviewControls } from "./preview-player";
 import { TimelineCanvas } from "./timeline-canvas";
 import { TimelineInspector } from "./timeline-inspector";
-import { createTimelineFromRows, removeClip, setBgm, timelineDuration, type TimelineProject, type TimelineSelection } from "./timeline-model";
+import { TimelineSwitcher, type TimelineListItem } from "./timeline-switcher";
+import { timelineDuration, type TimelineProject, type TimelineSelection } from "./timeline-model";
+import {
+  EMPTY_TIMELINE_HISTORY, pushTimelineHistory, redoTimeline, removeClips, setBgmClip, splitClipsAt, undoTimeline,
+  type TimelineHistory,
+} from "./timeline-ops";
+
+export type { TimelineProject, TimelineSelection } from "./timeline-model";
+
+export type TimelineBgmOption = { nodeId: string; assetId?: string; label: string; srcUrl?: string };
+
+/** 同一 tag 的连续 commit（滑杆拖动/输入连打）在该窗口内合并为一步历史。 */
+const HISTORY_COALESCE_MS = 1200;
+const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable=true], [role=slider]";
 
 /**
- * 浏览器剪辑器（smart-clip 真身·上半部）：工具条 + 预览 + 时间轨道 + 检查器。
- * project 从成片镜序行一次性初始化后全程本地编辑（暂不回写镜头数据），导出管线经
- * onExport(project) 消费（未接线时按钮禁用）。播放头由预览 rAF 直写轨道 DOM。
+ * 剪辑编辑器 v2 受控外壳：project 由外层工作区持有（smart-clip 节点 content 持久化），
+ * 本组件管会话态（选择/缩放/轨高/播放头/编辑历史栈）+ 工具条 + 快捷键。
+ * - 编辑历史按时间线 id 分账；undo/redo 经 onProjectChange({snapshot:false}) 只写内容不压画布快照。
+ * - 播放头由预览 rAF 经 playheadTRef/直写 transform 驱动，React 不逐帧渲染。
+ * - 导出无实链时按钮禁用并给原因（exportDisabledReason），不做假按钮。
  */
-export type { TimelineProject } from "./timeline-model";
-
-export function TimelineEditor({ rows, aspectRatio, bgmOptions, onExit, onExport }: {
-  /** 成片镜序行（进入剪辑视图时初始化时间线） */
-  rows: FilmShotRow[];
-  aspectRatio: FilmAspectRatio;
-  /** 画布音频节点候选（BGM 选择；缺省无候选） */
-  bgmOptions?: FilmBgmOption[];
-  onExit: () => void;
-  /** 导出占位：导出管线接线后消费当前 project */
-  onExport?: (project: TimelineProject) => void;
+export function TimelineEditor({ project, timelines, activeTimelineId, storyboardStale, readOnly, active, bgmOptions, exportDisabledReason, nodeTitle, playheadTRef: playheadTProp, onProjectChange, onSelectTimeline, onCreateTimeline, onRenameTimeline, onDeleteTimeline, onSyncStoryboard, onLocateNode, onExport, onDropAsset }: {
+  project: TimelineProject;
+  /** 全部成片时间线（smart-clip 节点） */
+  timelines: TimelineListItem[];
+  activeTimelineId?: string;
+  /** 外部持有播放头时间 ref（资产双击投递「追加到播放头后」要读它）；缺省内部自管 */
+  playheadTRef?: MutableRefObject<number>;
+  /** 故事板结构已偏离初始化指纹（等待用户手动同步） */
+  storyboardStale?: boolean;
+  readOnly?: boolean;
+  /** 剪辑页签可见（快捷键门禁：隐藏页签不抢键） */
+  active?: boolean;
+  bgmOptions?: TimelineBgmOption[];
+  /** 有值 = 导出不可用 + 原因（无实链时禁用按钮） */
+  exportDisabledReason?: string;
+  nodeTitle?: (nodeId: string) => string | undefined;
+  onProjectChange: (next: TimelineProject, meta?: { snapshot?: boolean }) => void;
+  onSelectTimeline: (id: string) => void;
+  onCreateTimeline?: () => void;
+  onRenameTimeline?: (id: string, title: string) => void;
+  onDeleteTimeline?: (id: string) => void;
+  onSyncStoryboard?: () => void;
+  onLocateNode?: (nodeId: string) => void;
+  onExport?: () => void;
+  onDropAsset?: (assetId: string, at: { trackId: string; start: number }) => void;
 }) {
-  const [project, setProject] = useState<TimelineProject>(() => createTimelineFromRows(rows, aspectRatio));
   const [selection, setSelection] = useState<TimelineSelection>(null);
   const [zoom, setZoom] = useState(60);
   const [seek, setSeek] = useState({ t: 0, nonce: 0 });
+  const [trackHeights, setTrackHeights] = useState<Record<string, number>>({});
+  const [histories, setHistories] = useState<Map<string, TimelineHistory>>(new Map());
   const playheadRef = useRef<HTMLDivElement>(null);
-  const pxRef = useRef(zoom);
-  pxRef.current = zoom;
+  const internalPlayheadTRef = useRef(0);
+  const playheadTRef = playheadTProp ?? internalPlayheadTRef;
+  const previewControlsRef = useRef<PreviewControls | null>(null);
+  const projectRef = useRef(project);
+  projectRef.current = project;
+  const historiesRef = useRef(histories);
+  historiesRef.current = histories;
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const lastTagRef = useRef<{ tag: string; at: number } | null>(null);
 
+  const timelineKey = activeTimelineId ?? "_";
+  const history = histories.get(timelineKey) ?? EMPTY_TIMELINE_HISTORY;
   const duration = timelineDuration(project);
-  const selectedClipId = selection?.kind === "clip" ? selection.id : undefined;
-  const selectedClipIndex = selectedClipId ? project.clips.findIndex((clip) => clip.id === selectedClipId) : -1;
-  const selectedClip = selectedClipIndex >= 0 ? project.clips[selectedClipIndex] : null;
+  const bgmClip = project.tracks.flatMap((track) => track.clips).find((clip) => clip.role === "bgm");
+  const bgmLabel = bgmClip ? bgmOptions?.find((option) => option.assetId === bgmClip.assetId)?.label ?? bgmClip.title : undefined;
+
+  // keep-alive 隐藏时暂停播放（不卸载会话态，返回时原样恢复）。
+  useEffect(() => {
+    if (active === false && previewControlsRef.current?.playing()) previewControlsRef.current.toggle();
+  }, [active]);
 
   const movePlayhead = useCallback((t: number) => {
-    playheadRef.current?.style.setProperty("transform", `translateX(${(t * pxRef.current).toFixed(1)}px)`);
-  }, []);
-  const handleZoom = useCallback((px: number) => setZoom(px), []);
+    playheadTRef.current = t;
+    playheadRef.current?.style.setProperty("transform", `translateX(${(t * zoom).toFixed(1)}px)`);
+  }, [zoom]);
+  // 缩放变化后按新 px/s 重摆播放头线（transform 是直写样式，不走 React 渲染）。
+  useEffect(() => { movePlayhead(playheadTRef.current); }, [movePlayhead, playheadTRef]);
   const handleSeek = useCallback((t: number) => setSeek((prev) => ({ t, nonce: prev.nonce + 1 })), []);
+  const handleTrackResize = useCallback((trackId: string, height: number) => {
+    setTrackHeights((prev) => ({ ...prev, [trackId]: height }));
+  }, []);
 
-  // Delete/Backspace 删除选中（焦点在输入控件内除外）
+  /** 编辑提交通道：历史记账（tag 合并）→ 受控上抛（首个不合并的提交才压画布快照）。 */
+  const commit = useCallback((mutate: (project: TimelineProject) => TimelineProject, tag?: string) => {
+    const next = mutate(projectRef.current);
+    if (next === projectRef.current) return;
+    const coalesce = Boolean(tag && lastTagRef.current?.tag === tag && Date.now() - lastTagRef.current.at < HISTORY_COALESCE_MS);
+    setHistories((prev) => {
+      const cur = prev.get(timelineKey) ?? EMPTY_TIMELINE_HISTORY;
+      const pushed = coalesce ? cur : pushTimelineHistory(cur, projectRef.current);
+      return new Map(prev).set(timelineKey, pushed);
+    });
+    lastTagRef.current = tag ? { tag, at: Date.now() } : null;
+    onProjectChange(next, { snapshot: !coalesce });
+  }, [onProjectChange, timelineKey]);
+
+  const undo = useCallback(() => {
+    const res = undoTimeline(historiesRef.current.get(timelineKey) ?? EMPTY_TIMELINE_HISTORY, projectRef.current);
+    if (!res) return;
+    lastTagRef.current = null;
+    setHistories((prev) => new Map(prev).set(timelineKey, res.history));
+    setSelection(null);
+    onProjectChange(res.project, { snapshot: false });
+  }, [onProjectChange, timelineKey]);
+
+  const redo = useCallback(() => {
+    const res = redoTimeline(historiesRef.current.get(timelineKey) ?? EMPTY_TIMELINE_HISTORY, projectRef.current);
+    if (!res) return;
+    lastTagRef.current = null;
+    setHistories((prev) => new Map(prev).set(timelineKey, res.history));
+    setSelection(null);
+    onProjectChange(res.project, { snapshot: false });
+  }, [onProjectChange, timelineKey]);
+
+  // 快捷键：剪辑页签可见时生效；编辑类（Delete/Split/undo）在 readOnly 下不注册。
+  // 输入控件内一律放行；workflow 视图全局 Ctrl+Z 仍走画布快照栈（互不干扰）。
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Delete" && e.key !== "Backspace") return;
-      if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable=true]")) return;
-      if (selection?.kind === "clip") {
-        setProject((prev) => removeClip(prev, selection.id));
+      if ((e.target as HTMLElement).closest(EDITABLE_SELECTOR)) return;
+      const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (readOnly) return;
+        if (key === "z" && !e.shiftKey) { undo(); e.preventDefault(); return; }
+        if (key === "y" || (key === "z" && e.shiftKey)) { redo(); e.preventDefault(); return; }
+        return;
+      }
+      if (key === " ") {
+        previewControlsRef.current?.toggle();
+        e.preventDefault();
+        return;
+      }
+      if (key === "arrowleft" || key === "arrowright") {
+        previewControlsRef.current?.step(key === "arrowleft" ? -1 / 30 : 1 / 30);
+        e.preventDefault();
+        return;
+      }
+      if (readOnly) return;
+      if (key === "delete" || key === "backspace") {
+        const ids = selectionRef.current?.ids;
+        if (!ids?.length) return;
+        commit((p) => removeClips(p, ids));
         setSelection(null);
-      } else if (selection?.kind === "bgm") {
-        setProject((prev) => setBgm(prev, undefined));
-        setSelection(null);
-      } else return;
-      e.preventDefault();
+        e.preventDefault();
+        return;
+      }
+      if (key === "s" && !e.altKey) {
+        const ids = selectionRef.current?.ids;
+        commit((p) => splitClipsAt(p, playheadTRef.current, ids?.length ? new Set(ids) : undefined));
+        e.preventDefault();
+        return;
+      }
+      if (key === "j") { previewControlsRef.current?.step(-1); e.preventDefault(); return; }
+      if (key === "k") { previewControlsRef.current?.toggle(); e.preventDefault(); return; }
+      if (key === "l") { previewControlsRef.current?.step(1); e.preventDefault(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [selection]);
+  }, [active, readOnly, commit, undo, redo]);
 
-  // BGM 候选只有 assetId/label（无投递 URL）：先落资产引用，预览原声、导出走资产链
-  const chooseBgm = (option?: FilmBgmOption) => {
-    setSelection({ kind: "bgm" });
-    setProject((prev) => setBgm(prev, option?.assetId
-      ? { id: `bgm_${option.assetId}`, assetId: option.assetId, srcUrl: "", volume: 0.6, loop: true, offsetMs: 0 }
-      : undefined));
+  const chooseBgm = (option?: TimelineBgmOption) => {
+    // 新 BGM clip id 在 op 内生成，这里不预选；保持/清空选中即可
+    commit((p) => setBgmClip(p, option?.assetId ? { assetId: option.assetId, srcUrl: option.srcUrl ?? "", title: option.label, volume: bgmClip?.volume ?? 0.6 } : undefined));
   };
-  const bgmLabel = project.bgm ? bgmOptions?.find((option) => option.assetId === project.bgm?.assetId)?.label : undefined;
+
+  const splitAtPlayhead = () => {
+    const ids = selectionRef.current?.ids;
+    commit((p) => splitClipsAt(p, playheadTRef.current, ids?.length ? new Set(ids) : undefined));
+  };
 
   return (
     <div className="flex size-full min-h-0 flex-col" data-timeline-editor>
-      {/* 工具条：返回 + 时长/画幅 + BGM + 导出占位 */}
-      <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-2 py-1.5" data-timeline-toolbar>
-        <Button type="button" size="sm" variant="ghost" className="gap-1 text-xs" onClick={onExit} data-timeline-exit>
-          <ArrowLeft className="size-3.5" /> 返回轨道
-        </Button>
-        <span className="text-xs font-bold text-ink">剪辑台</span>
+      {/* 工具条：时间线切换 + 时长/画幅 + 撤销重做/切分 + 故事板同步 + BGM + 导出 */}
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-line-soft px-2 py-1.5" data-timeline-toolbar>
+        <TimelineSwitcher
+          timelines={timelines}
+          activeId={activeTimelineId}
+          readOnly={readOnly}
+          onSelect={onSelectTimeline}
+          onCreate={onCreateTimeline}
+          onRename={onRenameTimeline}
+          onDelete={onDeleteTimeline}
+        />
         <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted" data-timeline-duration={formatTimecode(duration)}>{formatTimecode(duration)}</Badge>
         <Badge variant="outline" className="text-[10px] text-ink-muted" data-timeline-ratio={project.aspectRatio}>{project.aspectRatio}</Badge>
+        {readOnly ? <Badge variant="outline" className="text-[10px] text-accent-warning">只读</Badge> : null}
+        <Button type="button" size="sm" variant="ghost" className="size-7 p-0" disabled={readOnly || !history.past.length} onClick={undo} aria-label="撤销" title="撤销（Ctrl+Z）">
+          <Undo2 className="size-3.5" />
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="size-7 p-0" disabled={readOnly || !history.future.length} onClick={redo} aria-label="重做" title="重做（Ctrl+Y）">
+          <Redo2 className="size-3.5" />
+        </Button>
+        <Button type="button" size="sm" variant="ghost" className="size-7 p-0" disabled={readOnly} onClick={splitAtPlayhead} aria-label="在播放头切分" title="在播放头处切分（S）">
+          <Scissors className="size-3.5" />
+        </Button>
         <div className="min-w-0 flex-1" />
+        {storyboardStale ? (
+          <Button type="button" size="sm" variant="outline" className="h-7 gap-1 border-accent-warning/40 text-[11px] text-accent-warning" onClick={onSyncStoryboard} data-timeline-stale>
+            <AlertTriangle className="size-3" /> 故事板已更新 · 点此同步
+          </Button>
+        ) : null}
         <Popover>
           <PopoverTrigger
             render={
               <Button
-                type="button" size="sm" variant="outline"
-                className={`max-w-[120px] gap-1 truncate text-xs ${project.bgm ? "border-accent-info/40 text-accent-info" : ""}`}
+                type="button" size="sm" variant="outline" disabled={readOnly}
+                className={`h-7 max-w-[120px] gap-1 truncate text-xs ${bgmClip ? "border-accent-info/40 text-accent-info" : ""}`}
                 aria-label="选择 BGM"
               />
             }
@@ -99,17 +229,17 @@ export function TimelineEditor({ rows, aspectRatio, bgmOptions, onExit, onExport
             <Music className="size-3 shrink-0" /> <span className="truncate">{bgmLabel ?? "BGM"}</span>
           </PopoverTrigger>
           <PopoverContent className="w-56 gap-1" align="end">
-            <p className="px-1 pb-1 text-[11px] font-bold text-ink-muted">全片背景音乐</p>
+            <p className="px-1 pb-1 text-[11px] font-bold text-ink-muted">全片背景音乐（音频轨 BGM 槽位）</p>
             {(bgmOptions ?? []).length === 0 ? (
               <p className="px-1 py-1.5 text-[11px] text-ink-floor">画布暂无可选音频节点</p>
             ) : (
               <>
-                <Button type="button" size="sm" variant={project.bgm ? "ghost" : "secondary"} className="w-full justify-start text-xs" onClick={() => chooseBgm(undefined)}>无 BGM</Button>
+                <Button type="button" size="sm" variant={bgmClip ? "ghost" : "secondary"} className="w-full justify-start text-xs" onClick={() => chooseBgm(undefined)}>无 BGM</Button>
                 {(bgmOptions ?? []).map((option) => (
                   <Button
                     key={option.nodeId}
                     type="button" size="sm"
-                    variant={option.assetId && option.assetId === project.bgm?.assetId ? "secondary" : "ghost"}
+                    variant={option.assetId && option.assetId === bgmClip?.assetId ? "secondary" : "ghost"}
                     className="w-full justify-start truncate text-xs"
                     onClick={() => chooseBgm(option)}
                   >
@@ -121,9 +251,10 @@ export function TimelineEditor({ rows, aspectRatio, bgmOptions, onExit, onExport
           </PopoverContent>
         </Popover>
         <Button
-          type="button" size="sm" className="gap-1 text-xs"
-          disabled={!onExport || project.clips.length === 0}
-          onClick={() => onExport?.(project)}
+          type="button" size="sm" className="h-7 gap-1 text-xs"
+          disabled={!onExport || Boolean(exportDisabledReason) || duration <= 0}
+          title={exportDisabledReason}
+          onClick={onExport}
           data-timeline-export
         >
           <Download className="size-3" /> 导出成片
@@ -133,26 +264,31 @@ export function TimelineEditor({ rows, aspectRatio, bgmOptions, onExit, onExport
       {/* 主区：左=预览+轨道画布，右=检查器 */}
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
-          <PreviewPlayer project={project} seekSignal={seek} onPlayheadMove={movePlayhead} />
+          <PreviewPlayer project={project} seekSignal={seek} controlsRef={previewControlsRef} onPlayheadMove={movePlayhead} />
           <TimelineCanvas
             project={project}
             pxPerSec={zoom}
-            selectedClipId={selectedClipId}
-            bgmSelected={selection?.kind === "bgm"}
+            selection={selection}
+            readOnly={readOnly}
             playheadRef={playheadRef}
+            playheadTRef={playheadTRef}
+            trackHeights={trackHeights}
             onSelect={setSelection}
-            onProjectChange={setProject}
+            onCommit={commit}
             onSeek={handleSeek}
-            onZoom={handleZoom}
+            onZoom={setZoom}
+            onTrackResize={handleTrackResize}
+            onDropAsset={onDropAsset}
           />
         </div>
         <TimelineInspector
           project={project}
-          clip={selectedClip}
-          clipIndex={selectedClipIndex}
-          bgmSelected={selection?.kind === "bgm"}
-          onProjectChange={setProject}
+          selection={selection}
+          readOnly={readOnly}
+          onCommit={commit}
           onSelect={setSelection}
+          nodeTitle={nodeTitle}
+          onLocateNode={onLocateNode}
         />
       </div>
     </div>

@@ -26,6 +26,7 @@ import {
   CANVAS_ZOOM_PRESETS,
 } from "./canvas-types";
 import { CharacterLibraryModal } from "./character-library-modal";
+import { CanvasOrganizeConfirm } from "./canvas-organize-confirm";
 import { dispatchCharacterLibraryApply } from "./canvas-menu-resource";
 
 // 工具栏悬浮提示：Tooltip 走 body portal，吃不到画布暗色作用域，需显式暗色配色。
@@ -76,6 +77,7 @@ export function CanvasToolbar({
   statusLine,
   bannerAction,
   showStatusLine,
+  organizeConfirm,
   onToggleLeft,
   onOrganize,
   onToggleMiniMap,
@@ -124,6 +126,8 @@ export function CanvasToolbar({
   statusLine: string;
   bannerAction: null | { kind: "redo"; label: string };
   showStatusLine: boolean;
+  /** 整理画布确认条（LibTV §20.1）：还原/保留 + 10s 默认保留。 */
+  organizeConfirm: { open: boolean; onRestore: () => void; onKeep: () => void };
   onToggleLeft: () => void;
   onOrganize: () => void;
   onToggleMiniMap: () => void;
@@ -206,6 +210,7 @@ export function CanvasToolbar({
       <CharacterLibraryModal open={panel === "characters"} onOpenChange={(open) => { if (open) onOpenPanel("characters"); else onClosePanel(); }} onApply={dispatchCharacterLibraryApply} />
 
       {showStatusLine ? <div className="absolute bottom-[120px] left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite"><span className="truncate">{statusLine}</span>{bannerAction ? <button type="button" onClick={onRedo} className="pointer-events-auto shrink-0 rounded bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink transition hover:bg-line-soft" data-banner-redo>{bannerAction.label}</button> : null}</div> : null}
+      <CanvasOrganizeConfirm open={organizeConfirm.open} onRestore={organizeConfirm.onRestore} onKeep={organizeConfirm.onKeep} />
     </>
   );
 }

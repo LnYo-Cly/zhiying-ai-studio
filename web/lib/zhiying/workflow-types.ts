@@ -389,6 +389,15 @@ export type NodeContent =
     }
   | ComfyUIWorkflowContent
   | TextNodeContent
+  | {
+    /** 成片节点（kind: "smart-clip"）：剪辑时间线锚定在节点上，多成片节点 = 一项目多时间线。 */
+    kind: "smart-clip";
+    /** 剪辑时间线文档（v2 tracks[] 模型，见 components/canvas/script/smart-clip/timeline-model；
+        读写边界经 timeline-io 的 migrateTimelineDocument 校验，非法文档不落回显）。 */
+    timeline?: unknown;
+    /** 初始化时的故事板结构指纹（storyboardRowsKey）：故事板变更 → 编辑器顶「结构有更新」提示。 */
+    storyboardKey?: string;
+  }
   | { kind: "character"; profile: CharacterProfile }
   | { kind: "scene"; profile: SceneProfile };
 

@@ -107,3 +107,60 @@ test("does not invent Skill pills when the database catalog is empty", async () 
   expect(container?.querySelector('[aria-label="快捷 Skill"]')?.textContent).not.toContain("分镜规划");
   expect(container?.textContent).toContain("全部Skill");
 });
+
+function findButton(label: string) {
+  return Array.from(document.querySelectorAll("button")).find((item) => item.textContent?.includes(label));
+}
+
+function findLoginDialog() {
+  return Array.from(document.querySelectorAll('[role="dialog"]')).find((item) => item.textContent?.includes("登录或注册以继续"));
+}
+
+test("未登录点击顶栏「登录 / 注册」打开登录对话框", async () => {
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+
+  act(() => findButton("登录 / 注册")?.click());
+  await act(async () => { await Promise.resolve(); });
+
+  const dialog = findLoginDialog();
+  expect(dialog).toBeTruthy();
+  expect(dialog?.textContent).toContain("邮箱");
+  expect(dialog?.textContent).toContain("密码");
+  expect(dialog?.querySelector('[role="tab"]')?.textContent).toContain("登录");
+});
+
+test("登录对话框内可切到「注册」模式", async () => {
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+  act(() => findButton("登录 / 注册")?.click());
+  await act(async () => { await Promise.resolve(); });
+
+  const registerTab = Array.from(findLoginDialog()?.querySelectorAll('[role="tab"]') ?? []).find((item) => item.textContent?.trim() === "注册");
+  act(() => (registerTab as HTMLElement | undefined)?.click());
+  await act(async () => { await Promise.resolve(); });
+
+  const dialog = findLoginDialog();
+  expect(dialog?.textContent).toContain("显示名");
+  expect(dialog?.textContent).toContain("确认密码");
+  expect(dialog?.textContent).toContain("创建账号");
+});
+
+test("未登录「新建画布创作」与侧栏「创建画布」均弹出登录引导而不直接跳转", async () => {
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+
+  act(() => findButton("新建画布创作")?.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(findLoginDialog()).toBeTruthy();
+  expect(mocks.push).not.toHaveBeenCalled();
+
+  act(() => root?.unmount());
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+
+  act(() => findButton("创建画布")?.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(findLoginDialog()).toBeTruthy();
+  expect(mocks.push).not.toHaveBeenCalled();
+});

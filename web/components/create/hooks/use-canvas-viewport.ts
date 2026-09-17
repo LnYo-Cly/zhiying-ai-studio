@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowDocument, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowBox, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CANVAS_ZOOM_STEP, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
 import { clamp } from "../canvas/canvas-utils";
 import { projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
@@ -16,6 +16,9 @@ type Args = {
 
 const EMPTY_NODES: WorkflowNode[] = [];
 
+/** 「整理画布」确认条：整理前逐节点坐标快照 + 10s 无操作默认保留（LibTV §20.1）。 */
+export type OrganizeConfirm = { previousBoxes: Map<WorkflowNodeId, WorkflowBox> };
+
 export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, onPushSnapshot }: Args) {
   // 视口按项目持久化（localStorage，契约：视图状态分层）。初始 state 必须是默认值：
   // 渲染期读 localStorage 会让 SSR HTML 与 client 首渲染不一致（hydration mismatch）；
@@ -23,6 +26,7 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   const [canvasZoom, setCanvasZoom] = useState(1);
   const [canvasPan, setCanvasPan] = useState(DEFAULT_CANVAS_PAN);
   const [zoomInputValue, setZoomInputValue] = useState("");
+  const [organizeConfirm, setOrganizeConfirm] = useState<OrganizeConfirm | null>(null);
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
   const canvasPatternRef = useRef<SVGPatternElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
@@ -37,6 +41,9 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   const panMovedRef = useRef(false);
   const miniMapDraggingRef = useRef(false);
   const miniMapDragRef = useRef<{ rect: DOMRect; frame: number; pendingClientX: number; pendingClientY: number } | null>(null);
+  // 渲染期同步最新 workflow：「还原整理」需要在用户可能已做后续改动的当前文档上回填坐标。
+  const workflowRef = useRef(workflow);
+  workflowRef.current = workflow;
 
   useEffect(() => { canvasZoomRef.current = canvasZoom; setZoomInputValue(`${Math.round(canvasZoom * 100)}%`); }, [canvasZoom]);
   useEffect(() => {
@@ -229,9 +236,38 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
 
   function organizeCanvas() {
     const laidOut = organizeWorkflowCanvasLayout(workflow);
-    if (laidOut !== workflow) { const next = { ...laidOut, updatedAt: new Date().toISOString() }; onPushSnapshot(); setWorkflow(next); fitCanvas(next); } else fitCanvas();
+    if (laidOut !== workflow) {
+      // 还原快照来源：整理前逐节点 box 记录（undo 栈的全档快照是另一路保险）。
+      const previousBoxes = new Map(workflow.nodes.map((node) => [node.id, node.box] as const));
+      const next = { ...laidOut, updatedAt: new Date().toISOString() };
+      onPushSnapshot(); setWorkflow(next); fitCanvas(next);
+      setOrganizeConfirm({ previousBoxes });
+    } else fitCanvas();
     setBanner("已整理画布。");
   }
+
+  /** 确认条「还原」：把整理前坐标回填到当前文档——只动 box，整理后新增的节点/改动不丢。 */
+  function restoreOrganizedLayout() {
+    const pending = organizeConfirm;
+    if (!pending) return;
+    setOrganizeConfirm(null);
+    onPushSnapshot();
+    const current = workflowRef.current;
+    const restored: WorkflowDocument = {
+      ...current,
+      updatedAt: new Date().toISOString(),
+      nodes: current.nodes.map((node) => {
+        const box = pending.previousBoxes.get(node.id);
+        return box ? { ...node, box } : node;
+      }),
+    };
+    setWorkflow(restored);
+    fitCanvas(restored);
+    setBanner("已还原整理前的画布布局。");
+  }
+
+  /** 确认条「保留」/10s 超时：关闭浮层，整理结果不变。 */
+  function dismissOrganizeConfirm() { setOrganizeConfirm(null); }
 
   function setZoomPreset(zoom: number) { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(zoom, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 300); }
   function commitZoomInput() { const raw = zoomInputValue.trim().replace("%", ""); const parsed = Number(raw); if (!Number.isFinite(parsed) || parsed <= 0) { setZoomInputValue(`${Math.round(canvasZoom * 100)}%`); return; } setZoomPreset(Number(clamp(parsed / 100, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM).toFixed(2))); }
@@ -243,6 +279,13 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     setCanvasZoom(saved.zoom);
     setCanvasPanPosition({ x: saved.panX, y: saved.panY });
   }
+
+  // 整理确认条 10s 无操作默认「保留」（不阻塞）；新一次整理会重置计时。
+  useEffect(() => {
+    if (!organizeConfirm) return;
+    const timer = window.setTimeout(() => setOrganizeConfirm(null), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [organizeConfirm]);
 
   useEffect(() => {
     // 挂 window 而非 viewport 元素：CanvasStage 随视图切换/HMR 卸载重挂后元素会换血，
@@ -270,7 +313,7 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     return () => window.removeEventListener("wheel", handleWheel);
   }, []);
 
-  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, panFrame, resetCanvasViewport, restoreCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, setZoomPreset, commitZoomInput };
+  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, panFrame, resetCanvasViewport, restoreCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, setZoomPreset, commitZoomInput };
 }
 
 

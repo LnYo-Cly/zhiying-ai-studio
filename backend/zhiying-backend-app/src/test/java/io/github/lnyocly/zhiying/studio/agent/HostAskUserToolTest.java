@@ -68,4 +68,59 @@ class HostAskUserToolTest {
         Map<String, Object> first = (Map<String, Object>) ((List<?>) ex.getRequestEnvelope().get("questions")).get(0);
         assertTrue(((List<?>) first.get("choices")).contains("16:9"));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askUserToolUnwrapsValueWrappedChoices() {
+        // 实测形状：choices:[{"value":"文本"}]，此前 String.valueOf(map) 落成 {value=...} 裸串。
+        HostAskUserToolExecutor executor = new HostAskUserToolExecutor(new ObjectMapper());
+        AgentToolCall call = AgentToolCall.builder()
+                .name("ask_user")
+                .callId("call_4")
+                .arguments("{\"questions\":[{\"question\":\"想验证什么？\",\"choices\":[{\"value\":\"画布操作\"},{\"value\":\"生成任务\"}]}]}")
+                .build();
+        AgentRuntimePort.AgentUserInputRequiredException ex = assertThrows(
+                AgentRuntimePort.AgentUserInputRequiredException.class, () -> executor.execute(call));
+        Map<String, Object> first = (Map<String, Object>) ((List<?>) ex.getRequestEnvelope().get("questions")).get(0);
+        List<String> choices = (List<String>) first.get("choices");
+        assertEquals(List.of("画布操作", "生成任务"), choices);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askUserToolFlattensChoiceItemChains() {
+        // 实测形状：{"choice":"A","item":{"choice":"B","item":{"choice":"C"}}} 链式嵌套，应展开为 3 个独立选项。
+        HostAskUserToolExecutor executor = new HostAskUserToolExecutor(new ObjectMapper());
+        AgentToolCall call = AgentToolCall.builder()
+                .name("ask_user")
+                .callId("call_5")
+                .arguments("{\"questions\":[{\"question\":\"哪种方式？\",\"choices\":[{\"choice\":\"改机位参数\",\"item\":{\"choice\":\"重新生成分镜图\",\"item\":{\"choice\":\"打开配置面板手动改\"}}}]}]}")
+                .build();
+        AgentRuntimePort.AgentUserInputRequiredException ex = assertThrows(
+                AgentRuntimePort.AgentUserInputRequiredException.class, () -> executor.execute(call));
+        Map<String, Object> first = (Map<String, Object>) ((List<?>) ex.getRequestEnvelope().get("questions")).get(0);
+        List<String> choices = (List<String>) first.get("choices");
+        assertEquals(List.of("改机位参数", "重新生成分镜图", "打开配置面板手动改"), choices);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askUserToolFlattensNestedItemQuestions() {
+        // 实测形状：questions[] 元素的 item 内嵌下一题，此前被静默丢弃。
+        HostAskUserToolExecutor executor = new HostAskUserToolExecutor(new ObjectMapper());
+        AgentToolCall call = AgentToolCall.builder()
+                .name("ask_user")
+                .callId("call_6")
+                .arguments("{\"questions\":[{\"question\":\"文本节点要写什么内容？\",\"reason\":\"确认写入文本\",\"item\":{\"question\":\"节点放在画布哪里？\",\"reason\":\"决定位置\"}}]}")
+                .build();
+        AgentRuntimePort.AgentUserInputRequiredException ex = assertThrows(
+                AgentRuntimePort.AgentUserInputRequiredException.class, () -> executor.execute(call));
+        List<?> questions = (List<?>) ex.getRequestEnvelope().get("questions");
+        assertEquals(2, questions.size());
+        Map<String, Object> first = (Map<String, Object>) questions.get(0);
+        Map<String, Object> second = (Map<String, Object>) questions.get(1);
+        assertEquals("文本节点要写什么内容？", first.get("question"));
+        assertEquals("节点放在画布哪里？", second.get("question"));
+        assertEquals("决定位置", second.get("reason"));
+    }
 }

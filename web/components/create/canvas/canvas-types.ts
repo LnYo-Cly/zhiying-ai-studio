@@ -28,7 +28,7 @@ import { serializeWorkflow } from "@/lib/zhiying/workflow-model";
 import type { Route } from "@/lib/zhiying/route-editor";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 
-export type PersistenceState = "loading" | "resolving" | "saving" | "saved" | "offline" | "conflict" | "error";
+export type PersistenceState = "loading" | "resolving" | "saving" | "saved" | "offline" | "conflict" | "error" | "unavailable";
 
 export function getPersistenceLabel(state: PersistenceState) {
   switch (state) {
@@ -39,6 +39,7 @@ export function getPersistenceLabel(state: PersistenceState) {
     case "offline": return "本地副本";
     case "conflict": return "保存冲突";
     case "error": return "保存失败";
+    case "unavailable": return "无权访问";
   }
 }
 
