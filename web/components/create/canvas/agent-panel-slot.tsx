@@ -1,0 +1,33 @@
+"use client";
+
+import { CanvasAgentPanel } from "./canvas-agent-panel";
+import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+
+/**
+ * Agent 面板 slot：CanvasAgentPanel 的 prop 装配从 canvas-workspace-view 拆出（控规模）。
+ * props 由调用方整包展开（workspace view 的 props bag），这里只取面板所需字段。
+ */
+export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: WorkflowNodeId | null; agentTargetTitle: string | null }) {
+  const {
+    pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
+    agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
+    attachableNode, studioSessionId, agentSessions,
+    setAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, setAgentPreview, setBanner,
+    handleNewSession, undoAgentOperation, handleSelectSession, handleArchiveSession, handleRestoreSession,
+    handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
+    handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId,
+  } = props;
+  return (
+    <CanvasAgentPanel {...{
+      pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
+      agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
+      attachableNode: attachableNode ?? (selectedNodeId && agentTargetTitle ? { id: selectedNodeId, label: agentTargetTitle } : null),
+      selectedSessionId: studioSessionId,
+      sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
+      onClose: () => setAgentOpen(false),
+      onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview,
+      setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
+      handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
+    }} />
+  );
+}

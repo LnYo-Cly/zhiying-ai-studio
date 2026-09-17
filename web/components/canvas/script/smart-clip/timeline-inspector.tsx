@@ -1,126 +1,151 @@
 "use client";
 
-import type { Dispatch, SetStateAction } from "react";
-import { Music, Trash2 } from "lucide-react";
+import { Crosshair, Music, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatTimecode } from "../film-tab";
 import {
-  clipDuration, clipStarts, MAX_TRANSITION_MS, MIN_TRANSITION_MS, removeClip, setBgm, trimClip, updateClip,
-  type TimelineClip, type TimelineProject, type TimelineSelection,
+  clipDuration, clipEnd, findClip, MAX_TRANSITION_MS, MIN_TRANSITION_MS, timelineDuration, trackClipCount,
+  TRACK_KIND_LABELS, type TimelineProject, type TimelineSelection,
 } from "./timeline-model";
+import { removeClips, trimClip, updateClip } from "./timeline-ops";
+
+type Commit = (mutate: (project: TimelineProject) => TimelineProject, tag?: string) => void;
 
 /**
- * 检查器（右栏）：选中 clip = 标题/入出点/时长直改/转场/删除；选中 BGM = 音量/循环/移除；
- * 无选中 = 时间线概览 + 操作提示。时长直改走 trimClip（outPoint 重设，钳 0.5s 下限）。
+ * 检查器（右栏）v2：
+ * - 单选 clip：轨属/落位/标题/入出点/时长直改/转场（与下一 clip 相邻才开放）/
+ *   音量（音频轨）/字幕文本（字幕轨）/溯源（来源节点定位回画布）/删除。
+ * - 多选：数量摘要 + 批量删除。
+ * - 无选中：时间线概览 + 操作提示。
+ * 全部走 onCommit（编辑器历史栈记账）。
  */
-export function TimelineInspector({ project, clip, clipIndex, bgmSelected, onProjectChange, onSelect }: {
+export function TimelineInspector({ project, selection, readOnly, onCommit, onSelect, nodeTitle, onLocateNode }: {
   project: TimelineProject;
-  clip: TimelineClip | null;
-  /** 选中 clip 的下标（转场 UI 只对非末段开放） */
-  clipIndex: number;
-  bgmSelected: boolean;
-  onProjectChange: Dispatch<SetStateAction<TimelineProject>>;
+  selection: TimelineSelection;
+  readOnly?: boolean;
+  onCommit: Commit;
   onSelect: (selection: TimelineSelection) => void;
+  /** clip.sourceNodeId → 画布节点显示名（溯源） */
+  nodeTitle?: (nodeId: string) => string | undefined;
+  /** 「回到来源节点」→ 工作区定位画布节点 */
+  onLocateNode?: (nodeId: string) => void;
 }) {
-  const starts = clipStarts(project.clips);
-  const total = project.clips.length ? starts[starts.length - 1] + clipDuration(project.clips[project.clips.length - 1]) : 0;
-  const isLast = clipIndex === project.clips.length - 1;
-  const dissolve = clip?.transitionOut === "dissolve";
+  const ids = selection?.ids ?? [];
+  const total = timelineDuration(project);
 
-  if (clip) {
+  if (ids.length > 1) {
+    const hits = ids.map((id) => findClip(project, id)).filter((hit): hit is NonNullable<typeof hit> => Boolean(hit));
     return (
-      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="clip">
-        <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-ink">第 {clipIndex + 1} 段 / 共 {project.clips.length} 段</p>
-          <Button
-            type="button" size="sm" variant="ghost" className="h-6 gap-1 px-1.5 text-[11px] text-accent-danger hover:bg-rose-400/10"
-            onClick={() => { onProjectChange((prev) => removeClip(prev, clip.id)); onSelect(null); }}
-          >
-            <Trash2 className="size-3" /> 删除
+      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="multi">
+        <p className="text-xs font-bold text-ink">已选 {hits.length} 个片段</p>
+        <div className="flex flex-wrap gap-1.5 text-[11px] text-ink-muted">
+          {(["video", "audio", "caption"] as const).map((kind) => {
+            const count = hits.filter((hit) => hit.track.kind === kind).length;
+            return count ? <Badge key={kind} variant="outline" className="text-[10px] text-ink-muted">{TRACK_KIND_LABELS[kind]} ×{count}</Badge> : null;
+          })}
+        </div>
+        <p className="text-[11px] leading-5 text-ink-floor">拖动任一选中片段整组平移；Ctrl 拖拽复制整组；跨轨移动只允许同类型轨道。</p>
+        {!readOnly ? (
+          <Button type="button" size="sm" variant="ghost" className="gap-1 self-start text-xs text-accent-danger hover:bg-rose-400/10" onClick={() => { onCommit((p) => removeClips(p, ids)); onSelect(null); }}>
+            <Trash2 className="size-3" /> 删除所选
           </Button>
-        </div>
-        <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-          标题
-          <Input value={clip.title} onChange={(e) => onProjectChange((prev) => updateClip(prev, clip.id, { title: e.target.value }))} className="h-7 text-xs" />
-        </label>
-        <div className="flex items-center justify-between rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted">
-          <span>入点 <span className="tabular-nums text-ink">{clip.inPoint.toFixed(1)}s</span></span>
-          <span>出点 <span className="tabular-nums text-ink">{clip.outPoint.toFixed(1)}s</span></span>
-        </div>
-        <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-          时长（秒）
-          <Input
-            type="number" min={0.5} step={0.1} value={clipDuration(clip)}
-            onChange={(e) => onProjectChange((prev) => trimClip(prev, clip.id, { outPoint: clip.inPoint + (Number(e.target.value) || 0.5) }))}
-            className="h-7 text-xs tabular-nums"
-            data-timeline-inspector-duration
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-          与下一段的转场
-          {isLast ? (
-            <p className="text-[11px] text-ink-floor">末段无出转场</p>
-          ) : (
-            <Select
-              value={clip.transitionOut}
-              onValueChange={(next) => { if (next) onProjectChange((prev) => updateClip(prev, clip.id, { transitionOut: next as "cut" | "dissolve" })); }}
-            >
-              <SelectTrigger className="h-7 text-xs" aria-label="转场类型"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="cut">硬切</SelectItem>
-                <SelectItem value="dissolve">叠化</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
-        </label>
-        {dissolve && !isLast ? (
-          <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-            叠化时长 <span className="tabular-nums text-ink">{clip.transitionMs}ms</span>
-            <input
-              type="range" min={MIN_TRANSITION_MS} max={MAX_TRANSITION_MS} step={50} value={clip.transitionMs}
-              onChange={(e) => onProjectChange((prev) => updateClip(prev, clip.id, { transitionMs: Number(e.target.value) }))}
-              aria-label="叠化时长（毫秒）"
-            />
-          </label>
         ) : null}
       </aside>
     );
   }
 
-  if (bgmSelected) {
-    const bgm = project.bgm;
+  const hit = ids.length === 1 ? findClip(project, ids[0]) : null;
+  if (hit) {
+    const { clip, track, clipIndex } = hit;
+    const next = track.clips[clipIndex + 1];
+    const adjacent = next && next.start <= clipEnd(clip) + 1e-6;
+    const mediaType = clip.mediaType ?? (track.kind === "audio" ? "audio" : track.kind === "caption" ? "caption" : "video");
+    const sourceTitle = clip.sourceNodeId ? nodeTitle?.(clip.sourceNodeId) : undefined;
     return (
-      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="bgm">
-        <p className="flex items-center gap-1.5 text-xs font-bold text-ink"><Music className="size-3.5 text-accent-info" /> 全片 BGM</p>
-        {bgm ? (
-          <>
-            <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
-              音量 <span className="tabular-nums text-ink">{Math.round(bgm.volume * 100)}%</span>
-              <input
-                type="range" min={0} max={1} step={0.05} value={bgm.volume}
-                onChange={(e) => onProjectChange((prev) => setBgm(prev, { ...bgm, volume: Number(e.target.value) }))}
-                aria-label="BGM 音量"
-              />
-            </label>
-            <Button
-              type="button" size="sm" variant="outline" className="w-full text-xs"
-              onClick={() => onProjectChange((prev) => setBgm(prev, { ...bgm, loop: !bgm.loop }))}
-            >
-              {bgm.loop ? "循环播放中（点击改为单次）" : "单次播放（点击改为循环）"}
+      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="clip">
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-xs font-bold text-ink">
+            {TRACK_KIND_LABELS[track.kind]} · {track.name}
+          </p>
+          {!readOnly && !track.locked ? (
+            <Button type="button" size="sm" variant="ghost" className="h-6 shrink-0 gap-1 px-1.5 text-[11px] text-accent-danger hover:bg-rose-400/10" onClick={() => { onCommit((p) => removeClips(p, [clip.id])); onSelect(null); }}>
+              <Trash2 className="size-3" /> 删除
             </Button>
-            <Button
-              type="button" size="sm" variant="ghost" className="gap-1 text-xs text-accent-danger hover:bg-rose-400/10"
-              onClick={() => { onProjectChange((prev) => setBgm(prev, undefined)); onSelect(null); }}
-            >
-              <Trash2 className="size-3" /> 移除 BGM
+          ) : null}
+        </div>
+        <div className="flex items-center justify-between rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted">
+          <span>开始 <span className="tabular-nums text-ink">{formatTimecode(clip.start)}</span></span>
+          <span>结束 <span className="tabular-nums text-ink">{formatTimecode(clipEnd(clip))}</span></span>
+        </div>
+        <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+          标题
+          <Input value={clip.title} disabled={readOnly} onChange={(e) => onCommit((p) => updateClip(p, clip.id, { title: e.target.value }), `title:${clip.id}`)} className="h-7 text-xs" />
+        </label>
+        <div className="flex items-center justify-between rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted">
+          <span>入点 <span className="tabular-nums text-ink">{clip.inPoint.toFixed(1)}s</span></span>
+          <span>出点 <span className="tabular-nums text-ink">{clip.outPoint.toFixed(1)}s</span></span>
+        </div>
+        {!readOnly && !track.locked ? (
+          <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+            时长（秒）
+            <Input
+              type="number" min={0.5} step={0.1} value={clipDuration(clip)}
+              onChange={(e) => onCommit((p) => trimClip(p, clip.id, { outPoint: clip.inPoint + (Number(e.target.value) || 0.5) }), `dur:${clip.id}`)}
+              className="h-7 text-xs tabular-nums"
+              data-timeline-inspector-duration
+            />
+          </label>
+        ) : null}
+        {track.kind === "video" ? (
+          <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+            与下一段的转场
+            {!adjacent ? (
+              <p className="text-[11px] text-ink-floor">{next ? "与下一段有空隙/末段，无出转场" : "末段无出转场"}</p>
+            ) : (
+              <Select value={clip.transitionOut} onValueChange={(value) => { if (value) onCommit((p) => updateClip(p, clip.id, { transitionOut: value as "cut" | "dissolve" })); }}>
+                <SelectTrigger className="h-7 text-xs" aria-label="转场类型" disabled={readOnly}><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="cut">硬切</SelectItem>
+                  <SelectItem value="dissolve">叠化</SelectItem>
+                </SelectContent>
+              </Select>
+            )}
+          </label>
+        ) : null}
+        {track.kind === "video" && adjacent && clip.transitionOut === "dissolve" ? (
+          <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+            叠化时长 <span className="tabular-nums text-ink">{clip.transitionMs}ms</span>
+            <input type="range" min={MIN_TRANSITION_MS} max={MAX_TRANSITION_MS} step={50} value={clip.transitionMs} disabled={readOnly} onChange={(e) => onCommit((p) => updateClip(p, clip.id, { transitionMs: Number(e.target.value) }), `trms:${clip.id}`)} aria-label="叠化时长（毫秒）" />
+          </label>
+        ) : null}
+        {track.kind === "audio" ? (
+          <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+            音量 <span className="tabular-nums text-ink">{Math.round((clip.volume ?? 1) * 100)}%</span>
+            {clip.role === "bgm" ? <span className="flex items-center gap-1 text-[10px] text-accent-info"><Music className="size-3" /> BGM 槽位（工具条选择会替换本段）</span> : null}
+            <input type="range" min={0} max={1} step={0.05} value={clip.volume ?? 1} disabled={readOnly} onChange={(e) => onCommit((p) => updateClip(p, clip.id, { volume: Number(e.target.value) }), `vol:${clip.id}`)} aria-label="音量" />
+          </label>
+        ) : null}
+        {track.kind === "caption" ? (
+          <label className="flex flex-col gap-1 text-[11px] text-ink-muted">
+            字幕文本
+            <Input value={clip.text ?? ""} disabled={readOnly} onChange={(e) => onCommit((p) => updateClip(p, clip.id, { text: e.target.value, title: e.target.value.slice(0, 16) || clip.title }), `cap:${clip.id}`)} className="h-7 text-xs" placeholder="字幕内容（占位）" />
+          </label>
+        ) : null}
+        <div className="flex flex-col gap-1 rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted" data-timeline-source>
+          <span className="truncate">资产 <span className="font-mono text-[10px] text-ink-floor">{clip.assetId || "—"}</span></span>
+          {clip.sourceNodeId ? (
+            <Button type="button" size="sm" variant="outline" className="h-6 gap-1 self-start px-1.5 text-[11px]" onClick={() => onLocateNode?.(clip.sourceNodeId!)} disabled={!onLocateNode} title="在工作流画布上定位来源节点">
+              <Crosshair className="size-3" /> 回画布：{sourceTitle ?? clip.sourceNodeId}
             </Button>
-          </>
-        ) : (
-          <p className="text-[11px] leading-5 text-ink-floor">尚未选择 BGM：工具条音乐按钮选择画布音频节点。</p>
-        )}
+          ) : mediaType === "image" ? (
+            <span className="text-[10px] text-ink-floor">静帧资产（资产投递进轨）</span>
+          ) : (
+            <span className="text-[10px] text-ink-floor">无来源节点（手动添加）</span>
+          )}
+        </div>
       </aside>
     );
   }
@@ -129,15 +154,19 @@ export function TimelineInspector({ project, clip, clipIndex, bgmSelected, onPro
     <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="none">
       <p className="text-xs font-bold text-ink">时间线</p>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
-        <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{project.clips.length} 段</Badge>
+        <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{trackClipCount(project)} 段</Badge>
         <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{formatTimecode(total)}</Badge>
         <Badge variant="outline" className="text-[10px] text-ink-muted">{project.aspectRatio}</Badge>
+        <Badge variant="outline" className="text-[10px] text-ink-muted">{project.tracks.length} 轨</Badge>
       </div>
       <ul className="flex list-disc flex-col gap-1 pl-4 text-[11px] leading-5 text-ink-floor">
-        <li>点片段看详情，Delete 删除</li>
-        <li>按住片段横移排序，拖两端手柄 trim（最短 0.5s）</li>
+        <li>点片段选中，Shift 点多选，Delete 删除</li>
+        <li>拖动片段平移/跨轨（同类型轨），Ctrl 拖拽复制</li>
+        <li>拖两端手柄 trim（最短 0.5s），S 在播放头处切分</li>
+        <li>边缘靠近其他片段/播放头自动吸附（琥珀色参考线）</li>
         <li>片段交界菱形设转场（叠化/时长）</li>
-        <li>纵向滚轮缩放轨道，点空白处移动播放头</li>
+        <li>纵向滚轮缩放轨道，点空白/刻度尺移动播放头</li>
+        <li>轨头可静音/隐藏/锁定，底部边缘拖拽调轨高</li>
       </ul>
     </aside>
   );

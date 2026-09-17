@@ -24,7 +24,6 @@ function row(number: number, patch: Partial<FilmShotRow> = {}): FilmShotRow {
 const vTrack = (p: TimelineProject) => p.tracks.find((t) => t.kind === "video")!;
 const aTrack = (p: TimelineProject) => p.tracks.find((t) => t.kind === "audio")!;
 const cTrack = (p: TimelineProject) => p.tracks.find((t) => t.kind === "caption")!;
-const vClip = (p: TimelineProject, i: number) => vTrack(p).clips[i];
 const clipOf = (p: TimelineProject, id: string) => p.tracks.flatMap((t) => t.clips).find((c) => c.id === id);
 
 const mediaClip = (id: string, start: number, duration = 5, patch: Partial<TrackClip> = {}): TrackClip => ({

@@ -41,6 +41,8 @@ export type TrackClip = {
   text?: string;
   /** BGM 槽位标记（工具条 BGM 选择的替换对象） */
   role?: "bgm";
+  /** 媒体形态：video 轨上允许静帧图片（资产投递）；缺省按轨 kind 推断（video→video、audio→audio）。 */
+  mediaType?: "video" | "image" | "audio";
 };
 
 export type TimelineTrack = {
@@ -133,6 +135,21 @@ export function visibleAt(clips: TrackClip[], t: number): { index: number; opaci
     if (exiting) exiting.opacity = roundTime(1 - entering.opacity);
   }
   return visible;
+}
+
+/**
+ * t 时刻画面合成栈：按轨序自下而上，每轨取 visibleAt 的 clip + 透明度
+ * （hidden 轨不参与；预览与导出共用同一份叠画顺序）。
+ */
+export function videoStackAt(project: TimelineProject, t: number): { track: TimelineTrack; clip: TrackClip; opacity: number }[] {
+  const stack: { track: TimelineTrack; clip: TrackClip; opacity: number }[] = [];
+  for (const track of project.tracks) {
+    if (track.kind !== "video" || track.hidden) continue;
+    for (const item of visibleAt(track.clips, t)) {
+      if (item.opacity > 0.001) stack.push({ track, clip: track.clips[item.index], opacity: item.opacity });
+    }
+  }
+  return stack;
 }
 
 /** t 时刻发声的音频 clip（未静音 audio 轨内 start≤t<end）。 */

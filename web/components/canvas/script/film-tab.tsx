@@ -11,8 +11,6 @@ import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
 import { FilmPreview } from "./film-preview";
 import { FilmTrack } from "./film-track";
 import { buildSrt, filmAspectRatio } from "./film-tab-rows";
-import { TimelineEditor, type TimelineProject } from "./smart-clip/timeline-ui";
-import { canExportInBrowser, exportTimeline } from "@/lib/zhiying/timeline-export/export-timeline";
 
 /**
  * 成片 Tab（时间轨道形态，参照即梦故事模式）：上=常驻播放器（整片串播/单镜，可切全屏），
@@ -91,7 +89,7 @@ type ExportState =
 
 export function FilmTab({
   projectId, rows, content, audioNodes, title,
-  onPatchTransition, onPatchDuration, onJumpShot, onReorderShots, onReorderScenes,
+  onPatchTransition, onPatchDuration, onJumpShot, onReorderShots, onReorderScenes, onOpenEditor,
 }: {
   /** 已保存项目才允许合成导出（本地画布禁用） */
   projectId?: string;
@@ -110,6 +108,8 @@ export function FilmTab({
   onReorderShots?: (sceneId: string, fromIdx: number, toIdx: number) => void;
   /** 场头卡整场左右移（未接线时禁用拖拽） */
   onReorderScenes?: (fromSceneId: string, toSceneId: string) => void;
+  /** 「剪辑」入口：跳工作区剪辑页签（剪辑能力单实现，抽屉不再内嵌编辑器）。 */
+  onOpenEditor?: () => void;
 }) {
   const sorted = useMemo(() => [...rows].sort((a, b) => a.number - b.number), [rows]);
   const readyRows = sorted.filter((row) => row.ready && row.videoUrl);
@@ -123,7 +123,6 @@ export function FilmTab({
 
   const [single, setSingle] = useState<FilmShotRow | null>(null);
   const [fullscreen, setFullscreen] = useState(false);
-  const [clipMode, setClipMode] = useState(false);
   const [exportState, setExportState] = useState<ExportState | null>(null);
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
@@ -165,43 +164,8 @@ export function FilmTab({
     anchor.click();
     URL.revokeObjectURL(url);
   };
-  /** 纯浏览器导出（WebCodecs 硬件编码，mediabunny）：探测→导出→下载 mp4。 */
-  const exportFromTimeline = async (project: TimelineProject) => {
-    setExportState({ phase: "working", label: "检测浏览器编码能力…" });
-    try {
-      if (!(await canExportInBrowser())) {
-        setExportState({ phase: "failed", text: "当前浏览器不支持 WebCodecs 视频编码（需 Chrome/Edge 94+ 或 Safari 16.4+ 桌面版）。" });
-        return;
-      }
-      const blob = await exportTimeline(project, (p) => {
-        if (mounted.current) setExportState({ phase: "working", label: `${p.phase} ${Math.round(p.percent)}%` });
-      });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = `${(title?.trim() || "成片").replace(/[\\/:*?"<>|]/gu, "-").slice(0, 40) || "成片"}.mp4`;
-      anchor.click();
-      URL.revokeObjectURL(url);
-      if (mounted.current) setExportState({ phase: "succeeded", url: "" });
-    } catch (error) {
-      if (mounted.current) setExportState({ phase: "failed", text: error instanceof Error ? error.message : "导出失败，请重试" });
-    }
-  };
   const hasDialogue = readyRows.some((row) => row.dialogue.trim());
   const hasPreview = readyRows.length > 0;
-
-  // 剪辑视图（浏览器剪辑器）：自带工具条/预览/轨道/检查器，替换本 Tab 主体；返回回轨道视图
-  if (clipMode) {
-    return (
-      <TimelineEditor
-        rows={sorted}
-        aspectRatio={ratio}
-        bgmOptions={bgmChoices}
-        onExit={() => setClipMode(false)}
-        onExport={(project: TimelineProject) => { void exportFromTimeline(project); }}
-      />
-    );
-  }
 
   return (
     <div className="flex size-full min-h-0 flex-col" data-film-tab>
@@ -213,7 +177,7 @@ export function FilmTab({
           {missing > 0 ? ` · ${missing} 镜缺视频` : ""}
         </p>
         <div className="flex gap-1.5">
-          <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={!hasPreview} onClick={() => setClipMode(true)} data-film-clip-edit>
+          <Button type="button" size="sm" variant="outline" className="gap-1 text-xs" disabled={!hasPreview || !onOpenEditor} onClick={onOpenEditor} data-film-clip-edit>
             <Scissors className="size-3" /> 剪辑
           </Button>
           <Popover>

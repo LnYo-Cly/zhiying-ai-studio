@@ -15,6 +15,7 @@ import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
 import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
+import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
 function titleMeta(node: WorkflowNode): string | undefined {
@@ -175,6 +176,9 @@ function WorkflowNodeCardImpl({
           e.stopPropagation();
           if (node.kind === "text") {
             onStartInlineEdit?.(node.id);
+          } else if (node.kind === "smart-clip") {
+            // 成片节点 = 剪辑时间线：双击打开工作区剪辑页签（不走 Agent 指令）。
+            window.dispatchEvent(new CustomEvent(TIMELINE_OPEN_EVENT, { detail: { nodeId: node.id } }));
           } else {
             onFocusAgent(node.id);
           }

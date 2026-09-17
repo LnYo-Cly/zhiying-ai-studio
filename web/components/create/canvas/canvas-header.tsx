@@ -110,11 +110,12 @@ export function CanvasHeader({
         <div className="hidden items-center gap-1 sm:flex" aria-label="工作区视图">
           <Tabs
             value={view === "worldbook" ? undefined : view}
-            onValueChange={(nextView) => onViewChange(nextView as "workflow" | "storyboard")}
+            onValueChange={(nextView) => onViewChange(nextView as WorkspaceView)}
           >
-            <TabsList className="h-8 gap-0 rounded-lg border border-line-soft bg-surface-panel/90 p-0.5" aria-label="视图切换 工作流·故事板">
+            <TabsList className="h-8 gap-0 rounded-lg border border-line-soft bg-surface-panel/90 p-0.5" aria-label="视图切换 工作流·故事板·剪辑">
               <TabsTrigger value="workflow" className="h-7 px-2.5 text-[11px]">工作流</TabsTrigger>
               <TabsTrigger value="storyboard" className="h-7 px-2.5 text-[11px]">故事板</TabsTrigger>
+              <TabsTrigger value="editing" className="h-7 px-2.5 text-[11px]">剪辑</TabsTrigger>
             </TabsList>
           </Tabs>
           <ViewButton active={view === "worldbook"} label="世界书" onClick={() => onViewChange("worldbook")}><Library className="size-4" /></ViewButton>

@@ -86,6 +86,7 @@ function parseClip(value: unknown): TrackClip | null {
   if (typeof value.volume === "number" && Number.isFinite(value.volume)) clip.volume = value.volume;
   if (typeof value.text === "string") clip.text = value.text;
   if (value.role === "bgm") clip.role = "bgm";
+  if (value.mediaType === "video" || value.mediaType === "image" || value.mediaType === "audio") clip.mediaType = value.mediaType;
   return clip;
 }
 

@@ -82,12 +82,14 @@ type PanelProps = {
   videoNodes?: VideoNodeOption[];
   /** 边感知就绪：character/scene 节点有 reference 边指向的有图 image 子节点（drawer 从 workflow.edges 算）。 */
   hasDerivedImage?: (nodeId: string) => boolean;
+  /** 成片 Tab「剪辑」入口：跳工作区剪辑页签（剪辑能力单实现）。 */
+  onOpenEditor?: () => void;
 };
 
 /** 天工式站位图前缀：先出构图稿（角色站位/空间关系），定稿选为首帧再转视频——治角色漂移。 */
 const BLOCKING_PROMPT_PREFIX = "电影分镜构图稿（blocking draft）：清晰展示角色站位、朝向与空间关系，低细节占位风格，不追求最终画质。";
 
-export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes, videoNodes, hasDerivedImage }: PanelProps) {
+export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes, videoNodes, hasDerivedImage, onOpenEditor }: PanelProps) {
   const content = useMemo(() => readScriptContent(node), [node]);
   const [tab, setTab] = useState<"screenplay" | "shots" | "film">("screenplay");
   // 展开工作台形态更适合剧本/分镜编辑（用户偏好）：默认展开，手动切换后记忆。
@@ -310,7 +312,7 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
           onPatchTransition={onPatchTransition} onJumpShot={onJumpShot}
           onReorderShots={onReorderShots}
           onReorderScenes={onReorderScenes}
-          onPatchDuration={onPatchDuration} />
+          onPatchDuration={onPatchDuration} onOpenEditor={onOpenEditor} />
       ) : (
         <ShotsTab
           content={content}
