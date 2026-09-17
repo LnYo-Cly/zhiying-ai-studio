@@ -24,7 +24,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 7. 非平凡任务使用 ha task create 创建/推进任务。最新 HA 默认走 local daemon，已初始化项目不要重复 ha init，日常不要设置 HARNESS_DAEMON_MODE=direct；多仓/切仓先用 ha daemon repo register --repo-id <id> --root <path> 明确路由。
 8. 改 API / 外部模型接入时，同步更新 harness/standards/contracts/ 与 harness/context/integrations/；承重取舍用 ha decision。
 9. 声称完成前至少跑一个相关检查；前端当前最小 gate 是 npm run build --prefix web，后端当前最小 gate 是 mvn test -f backend/pom.xml，治理/文档任务至少跑 `ha doc status --json`；涉及 preset 时另跑对应的 `ha preset check <id>`。命令面以当前 `ha --help` / `ha capabilities` 为准。
-10. 分支名使用 type/YYYY-MM-DD-purpose，例如 feature/2026-07-12-canvas-alignment、fix/2026-07-12-mobile-menu-overlap；purpose 使用简短 ASCII kebab-case。
+10. 分支名使用 feature/YYYY-MM-DD-purpose 或 hotfix/YYYY-MM-DD-purpose，例如 feature/2026-07-12-canvas-alignment、hotfix/2026-07-12-mobile-menu-overlap；purpose 使用简短 ASCII kebab-case。合法前缀以 `scripts/validate-governance.mjs` 为唯一定义处；chore/docs/fix 类改动走 feature/ 分支，类型语义由 PR 标题前缀（feat|fix|docs|chore）承载。
 
 ### 前端源码规模与模块化硬规则
 
