@@ -17,10 +17,10 @@ export function LegalDoc({ title, updatedAt, children }: { title: string; update
             返回注册
           </Link>
         </div>
-        <article className="rounded-[18px] border border-[#e4dfd7] bg-[#fbfaf8] p-6 shadow-[0_18px_50px_rgba(32,35,40,0.06)] sm:p-8 [@media(prefers-color-scheme:dark)]:border-line-soft [@media(prefers-color-scheme:dark)]:bg-surface-panel [@media(prefers-color-scheme:dark)]:shadow-pop">
+        <article className="rounded-[16px] border border-[#e4dfd7] bg-[#fbfaf8] p-6 shadow-[0_18px_50px_rgba(32,35,40,0.06)] sm:p-8 [@media(prefers-color-scheme:dark)]:border-line-soft [@media(prefers-color-scheme:dark)]:bg-surface-panel [@media(prefers-color-scheme:dark)]:shadow-pop">
           <h1 className="text-3xl font-black tracking-[-0.06em]">{title}</h1>
           <p className="mt-2 text-xs text-[#8f9498]">更新日期：{updatedAt}</p>
-          <div className="mt-8 space-y-5 text-sm leading-7 text-[#555a60] [@media(prefers-color-scheme:dark)]:text-[#c4c7cc]">{children}</div>
+          <div className="mt-8 flex flex-col gap-5 text-sm leading-7 text-[#555a60] [@media(prefers-color-scheme:dark)]:text-[#c4c7cc]">{children}</div>
         </article>
       </div>
     </main>

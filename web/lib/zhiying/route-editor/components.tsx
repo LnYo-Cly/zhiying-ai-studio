@@ -24,6 +24,13 @@ import {
   positionToString,
   stringToPosition,
 } from "./utils";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 
 // 样式类 (复用现有面板样式)
 const inputClass =
@@ -265,16 +272,18 @@ export function RouteEditor({
         <h3 className="text-xs font-semibold text-[#e0e1e4]">路线编辑器</h3>
         <div className="flex items-center gap-2">
           {/* 插值算法选择 */}
-          <select
-            className={`${inputClass} px-2 py-1`}
+          <Select
             value={route.interpolationType}
-            onChange={(e) =>
-              handleInterpolationChange(e.target.value as InterpolationType)
+            onValueChange={(v) =>
+              handleInterpolationChange(v as InterpolationType)
             }
           >
-            <option value="catmull-rom">Catmull-Rom (平滑)</option>
-            <option value="linear">Linear (线性)</option>
-          </select>
+            <SelectTrigger size="sm" className="h-7 border-[#303237] bg-[#202225] text-xs text-[#e0e1e4]"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="catmull-rom">Catmull-Rom (平滑)</SelectItem>
+              <SelectItem value="linear">Linear (线性)</SelectItem>
+            </SelectContent>
+          </Select>
 
           {/* 循环开关 */}
           <label className="flex items-center gap-1 text-[10px] text-[#9ca0a8]">

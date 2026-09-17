@@ -29,7 +29,7 @@ export function WorkCardSkeleton() {
   return (
     <div aria-hidden="true">
       <Skeleton className="aspect-[1.34] rounded-xl" />
-      <div className="space-y-2 p-3">
+      <div className="flex flex-col gap-2 p-3">
         <Skeleton className="h-[14px] w-4/5 rounded" />
         <Skeleton className="h-[12px] w-2/5 rounded" />
         <Skeleton className="h-[11px] w-3/5 rounded" />
@@ -51,7 +51,7 @@ export function RailRowSkeleton() {
 /** 项目卡骨架：标题行 + 两行列表。 */
 export function ShelfCardSkeleton() {
   return (
-    <div className="space-y-2 rounded-2xl p-3" aria-hidden="true">
+    <div className="flex flex-col gap-2 rounded-2xl p-3" aria-hidden="true">
       <Skeleton className="h-[13px] w-1/2 rounded" />
       <Skeleton className="h-[38px] w-full rounded-xl" />
       <Skeleton className="h-[38px] w-full rounded-xl" />

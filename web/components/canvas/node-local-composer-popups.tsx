@@ -89,7 +89,7 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
         />
         <span className="w-9 text-right text-[11px] tabular-nums text-ink-soft">{settings.referenceStrength ?? "默认"}</span>
         {settings.referenceStrength != null ? (
-          <button type="button" className="text-[11px] text-ink-floor underline-offset-2 hover:underline" onClick={() => onChange({ ...settings, referenceStrength: undefined })}>重置</button>
+          <button type="button" className="rounded px-1 text-[11px] font-bold text-ink-floor transition hover:bg-surface-hover hover:text-ink" onClick={() => onChange({ ...settings, referenceStrength: undefined })}>重置</button>
         ) : null}
       </div>
       {advanced && onAdvancedChange ? <AdvancedSettingsBlock advanced={advanced} onChange={onAdvancedChange} /> : null}

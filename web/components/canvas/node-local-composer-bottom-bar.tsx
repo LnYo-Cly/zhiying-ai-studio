@@ -70,7 +70,7 @@ export function ComposerBottomBar({
       </Popover> : null}
       {isAudio ? <span className="shrink-0 text-[10px] tabular-nums text-ink-floor">{prompt.length}/50000</span> : null}
       <div className="min-w-0 flex-1" />
-      {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-[#fca5a5]" role="status">{quote.error}</span> : null}
+      {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-accent-danger" role="status">{quote.error}</span> : null}
       {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-4" /></ComposerIconButton> : null}
       <span className="flex shrink-0 items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
         <Zap className="h-[14px] w-[10px]" />

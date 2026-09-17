@@ -46,7 +46,7 @@ export function WorkspaceProjectShelf({ authenticated, state, projects, onOpenPr
 
 function EmptyProject({ onCreateCanvas }: { onCreateCanvas: () => void }) {
   return (
-    <Empty className="min-h-36 rounded-[18px] border border-line bg-gradient-to-br from-[var(--brand)]/10 via-white/[0.03] to-transparent px-5 py-8">
+    <Empty className="min-h-36 rounded-[16px] border border-line bg-gradient-to-br from-[var(--brand)]/10 via-white/[0.03] to-transparent px-5 py-8">
       <EmptyHeader>
         <EmptyMedia variant="icon" className="bg-transparent text-ink-floor"><FolderOpen /></EmptyMedia>
         <EmptyTitle className="text-ink-soft">还没有最近项目</EmptyTitle>

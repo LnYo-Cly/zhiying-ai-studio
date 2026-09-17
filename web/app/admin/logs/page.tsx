@@ -146,7 +146,7 @@ export default function AdminLogsPage() {
           hasFilter ? (
             <span>
               无匹配结果 ·{" "}
-              <button type="button" className="underline" onClick={clearFilters}>
+              <button type="button" className="rounded px-1 font-semibold text-accent-info transition hover:bg-accent-info/15" onClick={clearFilters}>
                 清除筛选
               </button>
             </span>

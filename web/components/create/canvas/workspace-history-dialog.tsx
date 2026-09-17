@@ -57,7 +57,7 @@ export function WorkspaceHistoryDialog({ projectId, open, onOpenChange }: {
                   data-history-seq={entry.seq}
                 >
                   <span className="text-[11px] font-semibold text-ink">#{entry.seq} {entry.summary || "编辑"}</span>
-                  <span className="truncate text-[9px] text-ink-floor">{entry.actorId.slice(0, 12)}</span>
+                  <span className="truncate text-[10px] text-ink-floor">{entry.actorId.slice(0, 12)}</span>
                 </button>
               ))
             )}
@@ -73,7 +73,7 @@ export function WorkspaceHistoryDialog({ projectId, open, onOpenChange }: {
                 <ul className="flex flex-col gap-0.5">
                   {(snapshot.workflow?.nodes ?? []).map((node) => (
                     <li key={node.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-[11px] hover:bg-surface-hover/50">
-                      <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[9px] text-ink-muted">{node.kind}</span>
+                      <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[10px] text-ink-muted">{node.kind}</span>
                       <span className="truncate text-ink-soft">{node.title}</span>
                     </li>
                   ))}

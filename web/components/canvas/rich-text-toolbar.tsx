@@ -8,7 +8,7 @@ import { extractRichTextPlainText } from "@/lib/zhiying/workflow-model";
 const HIGHLIGHT_COLORS: Array<string | null> = [null, "#F53F3F", "#FF981E", "#FFC600", "#1ED869", "#00DBCD", "#00B0FF", "#904BFF", "#E500FF", "#696969"];
 
 function BackgroundColorSwatch({ className }: { className?: string }) {
-  return <span className={`relative grid place-items-center ${className ?? ""}`} aria-hidden="true"><span className="size-3.5 rounded-[3px] border border-[#aeb2ba]/70 bg-[#f5f5f5]/10" /><span className="absolute bottom-[1px] h-[2px] w-3.5 rounded-full bg-[#ff981e]" /></span>;
+  return <span className={`relative grid place-items-center ${className ?? ""}`} aria-hidden="true"><span className="size-3.5 rounded-sm border border-ink-floor/70 bg-white/10" /><span className="absolute bottom-[1px] h-[2px] w-3.5 rounded-full bg-[#ff981e]" /></span>;
 }
 
 export function RichTextToolbar({ editor, expanded, onExpand, variant }: { editor: Editor; expanded: boolean; onExpand?: () => void; variant: "inline" | "panel" }) {
@@ -45,17 +45,17 @@ export function RichTextToolbar({ editor, expanded, onExpand, variant }: { edito
     { id: "copy", group: 5, label: copied ? "已复制内容" : "复制内容", icon: Copy, active: copied, action: handleCopy },
     { id: "expand", group: 5, label: expanded ? "收起编辑" : "展开编辑", icon: expanded ? Minimize2 : Maximize2, active: expanded, action: () => onExpand?.(), disabled: !onExpand },
   ].filter((control) => !expanded || control.id !== "expand");
-  const button = (active: boolean) => `grid size-8 shrink-0 place-items-center rounded-lg transition ${active ? "bg-[#3a3d44] text-white" : "text-ink-muted opacity-70 hover:bg-[#32353b] hover:text-ink hover:opacity-100"} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent`;
+  const button = (active: boolean) => `grid size-8 shrink-0 place-items-center rounded-lg transition ${active ? "bg-surface-hover text-white" : "text-ink-muted opacity-70 hover:bg-surface-hover hover:text-ink hover:opacity-100"} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent`;
   const container = variant === "inline" ? "relative flex flex-nowrap items-center gap-2" : expanded ? "mx-auto mb-1 mt-3 flex w-fit flex-nowrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface-popover/95 p-2 shadow-card backdrop-blur-xl" : "relative flex flex-nowrap items-center gap-2 rounded-t-[12px] border-b border-line-soft bg-surface-toolbar p-2";
   const popover = "absolute left-2 top-[calc(100%+6px)] z-50 grid grid-cols-5 gap-1 rounded-xl border border-line-strong bg-surface-panel p-2 shadow-pop";
   return <div className={container} onMouseDown={(event) => event.preventDefault()}>
     {controls.map(({ id, group, label, icon: Icon, active, action, disabled }, index) => <Fragment key={id}>
-      {index > 0 && controls[index - 1].group !== group ? <span className="h-4 shrink-0" style={{ borderLeft: "0.5px solid #363636" }} aria-hidden="true" /> : null}
+      {index > 0 && controls[index - 1].group !== group ? <span className="h-4 shrink-0" style={{ borderLeft: "0.5px solid var(--ln)" }} aria-hidden="true" /> : null}
       <button type="button" disabled={disabled} className={button(active)} onMouseDown={(event) => event.preventDefault()} onClick={action} aria-label={label} title={label}><Icon className="size-4" /></button>
     </Fragment>)}
     {highlightOpen ? <div data-highlight-popover className={popover} role="group" aria-label="背景色选项">
       <button type="button" className="grid size-9 place-items-center rounded-lg text-ink-muted hover:bg-surface-hover" onMouseDown={(event) => event.preventDefault()} onClick={() => { editor.chain().focus().unsetMark("highlight").run(); setHighlightOpen(false); }} aria-label="清除背景色"><X className="size-3.5" /></button>
-      {HIGHLIGHT_COLORS.map((color) => <button key={color ?? "transparent"} type="button" className="grid size-9 place-items-center rounded-lg hover:bg-surface-hover" onMouseDown={(event) => event.preventDefault()} onClick={() => { const chain = editor.chain().focus(); if (color) chain.setMark("highlight", { color }).run(); else chain.unsetMark("highlight").run(); setHighlightOpen(false); }} aria-label={`背景色 ${color}`}><span className={`size-7 rounded-full border border-white/15 ${color ? "" : "bg-surface-toolbar"}`} style={color ? { backgroundColor: color } : undefined}>{!color ? <span className="block h-full w-full rounded-full border border-dashed border-[#8e939d]/70" /> : null}</span></button>)}
+      {HIGHLIGHT_COLORS.map((color) => <button key={color ?? "transparent"} type="button" className="grid size-9 place-items-center rounded-lg hover:bg-surface-hover" onMouseDown={(event) => event.preventDefault()} onClick={() => { const chain = editor.chain().focus(); if (color) chain.setMark("highlight", { color }).run(); else chain.unsetMark("highlight").run(); setHighlightOpen(false); }} aria-label={`背景色 ${color}`}><span className={`size-7 rounded-full border border-white/15 ${color ? "" : "bg-surface-toolbar"}`} style={color ? { backgroundColor: color } : undefined}>{!color ? <span className="block h-full w-full rounded-full border border-dashed border-ink-floor/70" /> : null}</span></button>)}
     </div> : null}
   </div>;
 }

@@ -84,7 +84,7 @@ test("route editor commits point, timing, interpolation, loop, and duration edit
   const timestamp = container.querySelector<HTMLInputElement>('input[aria-label="路线点 1 的时间比例"]');
   const pose = container.querySelector<HTMLInputElement>('input[aria-label="路线点 1 的姿态 ID"]');
   const duration = container.querySelector<HTMLInputElement>('input[aria-label="路线时长（秒）"]');
-  const interpolation = container.querySelector<HTMLSelectElement>("select");
+  const interpolation = container.querySelector<HTMLElement>('[role="combobox"]');
   const loop = container.querySelector<HTMLInputElement>('input[type="checkbox"]');
 
   if (!coordinate || !timestamp || !pose || !duration || !interpolation || !loop) throw new Error("Expected route controls");
@@ -99,7 +99,10 @@ test("route editor commits point, timing, interpolation, loop, and duration edit
   setInputValue(timestamp, "0.2");
   setInputValue(pose, "run");
   setInputValue(pose, "");
-  setInputValue(interpolation, "linear");
+  act(() => interpolation.click());
+  const linearOption = Array.from(document.querySelectorAll<HTMLElement>('[role="option"]')).find((el) => el.textContent?.includes("Linear"));
+  if (!linearOption) throw new Error("Expected interpolation option");
+  act(() => linearOption.click());
   act(() => loop.click());
   setInputValue(duration, "6");
   setInputValue(duration, "0");

@@ -54,7 +54,7 @@ export function WorkflowNodeMenu({
           if (templates.length === 0) return null;
           return (
             <div key={group.title} className="py-1">
-              <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-[#70757e]">{group.title}</div>
+              <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-ink-floor">{group.title}</div>
               {templates.map((template) => {
                 const meta = nodeKindMeta[template.kind as Exclude<WorkflowNodeKind, "start" | "end">];
                 const Icon = meta.icon;
@@ -77,7 +77,7 @@ export function WorkflowNodeMenu({
           );
         })}
         <div className="mt-1 border-t border-line-soft py-1">
-          <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-[#70757e]">添加资源</div>
+          <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-ink-floor">添加资源</div>
           <button type="button" className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition hover:bg-surface-card" onClick={() => onPickResource("upload")}>
             <span className="grid size-4 shrink-0 place-items-center rounded bg-surface-hover text-ink-floor"><Upload className="size-2.5" /></span>
             <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink-soft">上传</span>

@@ -67,7 +67,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
           {projectCreationError ? (
             <>
               <p className="text-sm font-bold">项目创建失败，画布尚未开始保存。</p>
-              <button type="button" className="h-9 rounded-md bg-white px-4 text-sm font-bold text-[#17181a] hover:bg-zinc-100" onClick={() => setCreationAttempt((value) => value + 1)}>重试</button>
+              <button type="button" className="h-9 rounded-md bg-primary px-4 text-sm font-bold text-primary-foreground transition hover:opacity-90" onClick={() => setCreationAttempt((value) => value + 1)}>重试</button>
             </>
           ) : (
             <>

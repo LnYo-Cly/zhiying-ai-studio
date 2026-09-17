@@ -114,7 +114,7 @@ function ReferenceThumb({
 
   return (
     <div
-      className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-[#858585] focus-within:border-[#a8a8a8] ${markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : ""}`}
+      className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-ink-floor focus-within:border-ink-muted ${markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : ""}`}
       title={`${reference.ordinal}. ${reference.sourceTitle}`}
       data-reference-card={reference.referenceId}
     >
@@ -160,7 +160,7 @@ function ReferenceThumb({
       </span>
       <button
         type="button"
-        className="absolute -right-1 -top-1 grid size-[18px] scale-75 place-items-center rounded-full border border-[#5c5c5c] bg-surface-deep text-white/75 opacity-0 transition-[opacity,scale,background-color] duration-150 group-hover/reference:scale-100 group-hover/reference:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]"
+        className="absolute -right-1.5 -top-1.5 grid size-6 scale-75 place-items-center rounded-full border border-line-strong bg-surface-deep text-white/75 opacity-0 transition-[opacity,scale,background-color] duration-150 group-hover/reference:scale-100 group-hover/reference:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]"
         aria-label={`移除引用 ${reference.ordinal}`}
         onClick={() => reference.edgeId && onRemove(reference.edgeId)}
       >

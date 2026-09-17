@@ -2,6 +2,7 @@
 
 import type { StoryboardShot } from "@/lib/zhiying/workflow-types";
 import { CAMERA_ANGLE_LABELS, FOCAL_LENGTH_OPTIONS } from "@/lib/zhiying/script-storyboard";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ShotPromptBlock } from "./shot-prompt-block";
 
 /**
@@ -18,7 +19,7 @@ export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sce
   sceneHeading?: string;
   styleContext?: string;
 }) {
-  const selectCls = "rounded bg-surface-input px-1.5 py-0.5 text-[11px] text-ink outline-none ring-line-strong focus:ring-1";
+  const selectCls = "h-7 gap-1 rounded bg-surface-input px-1.5 py-0.5 text-[11px] text-ink outline-none ring-line-strong focus:ring-1 [&_svg]:size-3";
   const labelCls = "flex items-center justify-between gap-2 text-[11px] text-ink-muted";
   return (
     <div className="mt-1.5 space-y-1.5 rounded-lg bg-surface-deep/60 p-2" data-shot-advanced>
@@ -26,26 +27,28 @@ export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sce
       <div className="grid grid-cols-2 gap-x-2 gap-y-1">
         <label className={labelCls}>
           焦距
-          <select
+          <Select
             value={shot.focalLength != null ? String(shot.focalLength) : "none"}
-            onChange={(e) => onPatch({ focalLength: !e.target.value || e.target.value === "none" ? undefined : Number(e.target.value) })}
-            className={selectCls}
-            aria-label={`镜头 ${shot.number} 焦距`}
+            onValueChange={(v) => onPatch({ focalLength: !v || v === "none" ? undefined : Number(v) })}
           >
-            <option value="none">不设</option>
-            {FOCAL_LENGTH_OPTIONS.map((mm) => <option key={mm} value={String(mm)}>{mm}mm</option>)}
-          </select>
+            <SelectTrigger className={selectCls} aria-label={`镜头 ${shot.number} 焦距`}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">不设</SelectItem>
+              {FOCAL_LENGTH_OPTIONS.map((mm) => <SelectItem key={mm} value={String(mm)}>{mm}mm</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <label className={labelCls}>
           机位
-          <select
+          <Select
             value={shot.cameraAngle}
-            onChange={(e) => onPatch({ cameraAngle: e.target.value as StoryboardShot["cameraAngle"] })}
-            className={selectCls}
-            aria-label={`镜头 ${shot.number} 机位`}
+            onValueChange={(v) => onPatch({ cameraAngle: v as StoryboardShot["cameraAngle"] })}
           >
-            {Object.entries(CAMERA_ANGLE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
+            <SelectTrigger className={selectCls} aria-label={`镜头 ${shot.number} 机位`}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Object.entries(CAMERA_ANGLE_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+            </SelectContent>
+          </Select>
         </label>
         <label className={labelCls}>
           音效
@@ -59,11 +62,14 @@ export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sce
         </label>
         <label className={labelCls}>
           与上一镜衔接
-          <select value={shot.continuityFromPrev ?? "cut"} onChange={(e) => onPatch({ continuityFromPrev: e.target.value as StoryboardShot["continuityFromPrev"] })} className={selectCls}>
-            <option value="cut">硬切</option>
-            <option value="dissolve">叠化</option>
-            <option value="match-cut">承接上镜</option>
-          </select>
+          <Select value={shot.continuityFromPrev ?? "cut"} onValueChange={(v) => onPatch({ continuityFromPrev: v as StoryboardShot["continuityFromPrev"] })}>
+            <SelectTrigger className={selectCls}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="cut">硬切</SelectItem>
+              <SelectItem value="dissolve">叠化</SelectItem>
+              <SelectItem value="match-cut">承接上镜</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
         <label className="col-span-2 block text-[11px] text-ink-muted">
           光线氛围（并入提示词「光线：…」）

@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataTable } from "../_components/data-table";
 import { ConfirmDialog } from "../_components/confirm-dialog";
 import type { ColumnDef } from "@tanstack/react-table";
@@ -325,23 +326,25 @@ export default function AdminProvidersPage() {
                 />
               </FormField>
               <FormField label="凭证用途">
-                <select
+                <Select
                   value={form.credentialPurpose}
-                  onChange={(e) =>
+                  onValueChange={(v) =>
                     setForm({
                       ...form,
                       credentialPurpose:
-                        e.target.value as ProviderUpsertBody["credentialPurpose"],
+                        v as ProviderUpsertBody["credentialPurpose"],
                     })
                   }
-                  className="h-8 w-full rounded-lg border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition-colors focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
                 >
-                  <option value="general">通用</option>
-                  <option value="text">文本</option>
-                  <option value="image">图片</option>
-                  <option value="video">视频</option>
-                  <option value="audio">音频</option>
-                </select>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="general">通用</SelectItem>
+                    <SelectItem value="text">文本</SelectItem>
+                    <SelectItem value="image">图片</SelectItem>
+                    <SelectItem value="video">视频</SelectItem>
+                    <SelectItem value="audio">音频</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
               <FormField label="排序">
                 <Input

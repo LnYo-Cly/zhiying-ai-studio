@@ -145,9 +145,9 @@ export function ShotCard({
           ) : frameDangling ? (
             <div className="relative grid w-full place-items-center gap-1 rounded-lg border border-dashed border-accent-danger/40 bg-surface-deep px-1 py-1 text-center" style={{ aspectRatio: ratioCss }} data-shot-frame-dangling>
               <TriangleAlert className="size-4 text-accent-danger/80" />
-              <span className="text-[9px] leading-3 text-accent-danger">引用已失效</span>
-              <button type="button" className="text-[9px] text-ink-floor underline hover:text-ink" onClick={onGenerateFirstFrame}>重新生成</button>
-              <button type="button" className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink" onClick={() => onPatch({ firstFrameNodeId: undefined })} aria-label="清除失效的画面引用">
+              <span className="text-[10px] leading-3 text-accent-danger">引用已失效</span>
+              <button type="button" className="text-[10px] text-ink-floor hover:text-ink" onClick={onGenerateFirstFrame}>重新生成</button>
+              <button type="button" className="absolute right-0.5 top-0.5 grid size-6 place-items-center rounded bg-surface-node text-ink-floor ring-1 ring-line-strong hover:text-ink" onClick={() => onPatch({ firstFrameNodeId: undefined })} aria-label="清除失效的画面引用">
                 <X className="size-2.5" />
               </button>
             </div>
@@ -307,7 +307,7 @@ function ShotSelector({ shotSize, cameraMove, onChange, onPreset }: {
         <div className="grid grid-cols-2 gap-3">
           {([["景别", SHOT_SIZE_LABELS, shotSize], ["运镜", CAMERA_MOVE_LABELS, cameraMove]] as const).map(([title, labels, current]) => (
             <div key={title} className="flex flex-col gap-0.5">
-              <span className="mb-0.5 text-[9px] font-bold uppercase tracking-wider text-ink-floor">{title}</span>
+              <span className="mb-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-floor">{title}</span>
               {Object.entries(labels).map(([value, label]) => (
                 <Cell key={value} active={current === value} onClick={() => onChange(
                   (title === "景别" ? value : shotSize) as ShotSize,
@@ -318,7 +318,7 @@ function ShotSelector({ shotSize, cameraMove, onChange, onPreset }: {
           ))}
         </div>
         <div className="mt-2 border-t border-line-soft pt-1.5">
-          <span className="mb-0.5 block text-[9px] font-bold uppercase tracking-wider text-ink-floor">电影感运镜预设（点选 = 运镜 + 运动描述）</span>
+          <span className="mb-0.5 block text-[10px] font-bold uppercase tracking-wider text-ink-floor">电影感运镜预设（点选 = 运镜 + 运动描述）</span>
           <div className="grid grid-cols-3 gap-0.5">
             {CAMERA_MOVE_PRESETS.map((preset) => (
               <button key={preset.id} type="button" className="rounded px-1.5 py-1 text-left text-[11px] text-ink-soft transition hover:bg-surface-hover" onClick={() => onPreset(preset)} title={preset.promptFragment}>
@@ -327,7 +327,7 @@ function ShotSelector({ shotSize, cameraMove, onChange, onPreset }: {
             ))}
           </div>
         </div>
-        <p className="mt-1 text-[9px] text-ink-floor">机位/焦距在「高级」区设置。</p>
+        <p className="mt-1 text-[10px] text-ink-floor">机位/焦距在「高级」区设置。</p>
       </PopoverContent>
     </Popover>
   );
