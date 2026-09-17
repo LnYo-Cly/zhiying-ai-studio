@@ -90,6 +90,8 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
     playheadTRef.current = t;
     playheadRef.current?.style.setProperty("transform", `translateX(${(t * zoom).toFixed(1)}px)`);
   }, [zoom]);
+  // 缩放变化后按新 px/s 重摆播放头线（transform 是直写样式，不走 React 渲染）。
+  useEffect(() => { movePlayhead(playheadTRef.current); }, [movePlayhead, playheadTRef]);
   const handleSeek = useCallback((t: number) => setSeek((prev) => ({ t, nonce: prev.nonce + 1 })), []);
   const handleTrackResize = useCallback((trackId: string, height: number) => {
     setTrackHeights((prev) => ({ ...prev, [trackId]: height }));
