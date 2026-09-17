@@ -11,7 +11,7 @@ import { PortalAgentSection } from "./portal-agent-section";
 import { PortalAnnouncement } from "./portal-announcement";
 import { PortalEntryCampaignModal } from "./portal-entry-campaign";
 import { PortalEntrySection } from "./portal-entry-section";
-import { PortalWideBanner } from "./portal-wide-banner";
+
 import { PortalMobileHeader, PortalSidebar, PortalTopbar } from "./portal-navigation";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { isSafePortalAction, PortalApiError, publishWork, type CreationSkill, type PortalAction, type PublishWorkRequest, type PublishWorkResponse, type ShowcaseWorkCard } from "./portal-api";
@@ -149,10 +149,7 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
         <PortalAnnouncement announcement={summary?.announcement} onAction={handleAction} />
         <div id="portal" className="mx-auto flex w-full max-w-[1480px] flex-col gap-[60px] px-5 pb-20 pt-6 sm:px-8 lg:px-10 lg:pt-8">
         <PortalEntrySection state={summaryStateForUi} banners={summary?.banners ?? []} onAction={handleAction} onCreateCanvas={openCreate} />
-        <PortalWideBanner items={[
-          { title: "视频生成 · Seedance / Kling 多模型候选", posterSrc: "/portal-fixtures/banner-long-1.webp", action: { type: "route", ref: "/canvas" } },
-          { title: "3D 导演台 · 复杂构图与机位一键搞定", posterSrc: "/portal-fixtures/banner-long-2.webp", action: { type: "route", ref: "/canvas" } },
-        ]} onAction={handleAction} />
+
         <PortalAgentSection enabled={composer.enabled && !launching} placeholder={composer.placeholder} maxLength={composer.maxLength} prompt={prompt} model={model} skills={skills} selectedSkills={selectedSkills} onPromptChange={setPrompt} onModelChange={(value) => setModel(value as typeof model)} onSubmit={() => void handleGenerate()} onSkillClick={handleSkillClick} onSkillRemove={(skill) => setSelectedSkillIds((current) => current.filter((id) => id !== skill.id))} onViewSkills={openSkills} />
         {launchError ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{launchError}</p> : null}
         {summaryStateForUi === "error" ? <p className="-mt-8 text-center text-xs text-red-200/80" role="alert">{errorMessage(summaryError)}</p> : null}

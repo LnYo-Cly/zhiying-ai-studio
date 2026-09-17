@@ -5,7 +5,6 @@ import type { PortalAction, ShowcaseBanner } from "./portal-api";
 import { AsyncStateCard, EntryCardSkeleton } from "./async-state";
 import { PortalEntryCard } from "./portal-entry-card";
 import { buildPortalEntryCards } from "./portal-entry-fixtures";
-import { PortalFeatureRail } from "./portal-feature-rail";
 
 export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }: { state: "loading" | "ready" | "empty" | "error"; banners: ShowcaseBanner[]; onAction: (action: PortalAction) => void; onCreateCanvas: () => void }) {
   const cards = buildPortalEntryCards(banners);
@@ -42,7 +41,6 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
           </div>
         </div>
       </div>
-      <PortalFeatureRail state={state} banners={banners} onAction={onAction} />
     </section>
   );
 }
