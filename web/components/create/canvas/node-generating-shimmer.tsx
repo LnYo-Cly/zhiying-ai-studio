@@ -41,7 +41,7 @@ export function NodeGeneratingShimmer({
   const etaHint = kind === "image" ? "（约 1 分钟）" : kind === "video" ? "（约 2–5 分钟）" : "";
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] ${hasContent ? "bg-[#111]/55 backdrop-blur-[2px]" : "bg-surface-deep/92"}`}
+      className={`pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] ${hasContent ? "bg-[#111]/70" : "bg-surface-deep/92"}`}
       role="status"
       aria-live="polite"
       data-node-generating-shimmer
@@ -66,7 +66,7 @@ export function NodeGeneratingShimmer({
 
       {/* 状态胶囊：底部居中，含取消 */}
       <div className="absolute inset-x-0 bottom-2.5 z-10 flex justify-center">
-        <div className="pointer-events-auto flex min-h-8 items-center gap-2 rounded-lg border-[0.5px] border-[rgba(196,196,196,0.6)] bg-[rgba(0,0,0,0.45)] px-3.5 py-1.5 backdrop-blur-[16px]">
+        <div className="pointer-events-auto flex min-h-8 items-center gap-2 rounded-lg border-[0.5px] border-[rgba(196,196,196,0.6)] bg-[rgba(0,0,0,0.75)] px-3.5 py-1.5">
           <Icon className="size-3.5 shrink-0 text-white/70" aria-hidden="true" />
           <span className="whitespace-nowrap text-[13px] font-medium text-white">
             {percent != null ? `${stageLabel} ${percent}%` : `${stageLabel}…${etaHint}`}

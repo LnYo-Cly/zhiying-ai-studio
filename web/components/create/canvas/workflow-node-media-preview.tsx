@@ -140,7 +140,7 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, nodeId, selec
       {multi ? (
         <>
           {/* 张数角标（默认态） */}
-          <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-full bg-black/55 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 backdrop-blur-[2px] transition-opacity group-hover/node:opacity-0">
+          <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-full bg-black/70 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 transition-opacity group-hover/node:opacity-0">
             {imageAssets.length}张
           </span>
           <ImageCardStrip assets={imageAssets} index={currentIndex} assetIds={assetIds} nodeId={nodeId} onPick={pickPrimary} />

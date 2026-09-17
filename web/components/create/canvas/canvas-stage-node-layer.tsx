@@ -255,5 +255,5 @@ function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, Wo
   const node = workflowNodes.get(preview.nodeId);
   if (!node) return null;
   const path = buildCurve(getPortPoint(node, preview.side), preview);
-  return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} className="fill-none stroke-accent-info/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="#35c3ec" /></svg>;
+  return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} data-connection-preview-path className="fill-none stroke-accent-info/75" strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="#35c3ec" data-connection-preview-dot /></svg>;
 }

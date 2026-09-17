@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowBox, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, CANVAS_ZOOM_STEP, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
+import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
 import { clamp } from "../canvas/canvas-utils";
 import { projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
 
@@ -121,7 +121,7 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     const viewport = canvasViewportRef.current;
     if (!viewport) return;
     const currentZoom = canvasZoomRef.current || 1;
-    const clamped = clamp(Number(nextZoom.toFixed(2)), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM);
+    const clamped = clamp(Number(nextZoom.toFixed(4)), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM);
     if (clamped === currentZoom) return;
     const rect = viewport.getBoundingClientRect();
     const pointerX = clientX - rect.left;
@@ -300,9 +300,11 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
       if (!viewport || !viewport.contains(event.target as Node)) return;
       event.preventDefault();
       cancelCanvasAnimation();
-      // Figma 惯例：Ctrl/Cmd+滚轮（含触控板捏合）缩放；裸滚轮平移视口，Shift 把纵向滚转横向
+      // Figma 惯例：Ctrl/Cmd+滚轮（含触控板捏合）缩放；裸滚轮平移视口，Shift 把纵向滚转横向。
+      // 缩放走连续比例（1.1^(−deltaY/100)）而非档位步进——触控板捏合的小 delta 产生小步长，
+      // 滚轮一格 deltaY≈100 恰为 ×1.1，逐帧渐变是参照画布"流畅"感知的主要来源。
       if (event.ctrlKey || event.metaKey) {
-        zoomFrame(canvasZoomRef.current + (event.deltaY < 0 ? CANVAS_ZOOM_STEP : -CANVAS_ZOOM_STEP), event.clientX, event.clientY);
+        zoomFrame(canvasZoomRef.current * Math.pow(1.1, -event.deltaY / 100), event.clientX, event.clientY);
         return;
       }
       const dx = event.shiftKey ? -event.deltaY : -event.deltaX;

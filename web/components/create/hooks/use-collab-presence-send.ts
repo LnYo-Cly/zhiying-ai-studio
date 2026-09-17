@@ -18,12 +18,23 @@ export function useCollabPresenceSend({ viewportRef, sendPresence, toCanvasPoint
   useEffect(() => {
     const viewport = viewportRef.current;
     if (!viewport || !sendPresence) return;
-    const onPointerMove = (event: PointerEvent) => {
-      const point = toCanvasPoint(event.clientX, event.clientY);
+    // rAF 合并：高刷指针（120Hz+）下 pointermove 频率远超发送需求——每帧最多发一次，
+    // 帧间最新坐标覆盖旧值（sendPresence 内部另有自己的发送节流）。
+    let frame = 0;
+    let pending: { clientX: number; clientY: number } | null = null;
+    const flush = () => {
+      frame = 0;
+      if (!pending) return;
+      const point = toCanvasPoint(pending.clientX, pending.clientY);
+      pending = null;
       sendPresence({ cursor: { x: point.x, y: point.y }, selectedNodeIds: selectedRef.current, camera: cameraRef.current });
     };
+    const onPointerMove = (event: PointerEvent) => {
+      pending = { clientX: event.clientX, clientY: event.clientY };
+      if (!frame) frame = window.requestAnimationFrame(flush);
+    };
     viewport.addEventListener("pointermove", onPointerMove);
-    return () => viewport.removeEventListener("pointermove", onPointerMove);
+    return () => { if (frame) window.cancelAnimationFrame(frame); viewport.removeEventListener("pointermove", onPointerMove); };
   }, [viewportRef, sendPresence, toCanvasPoint]);
 
   useEffect(() => {

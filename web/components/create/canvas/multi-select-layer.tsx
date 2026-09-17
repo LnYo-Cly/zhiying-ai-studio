@@ -53,7 +53,7 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
       />
       <div className="absolute" style={{ left: bounds.centerX, top: bounds.top - 12 / zoom, width: 0, height: 0 }} data-multi-select-anchor>
         <div
-          className="absolute left-0 top-0 flex h-[50px] w-[535px] max-w-none flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-[#363636] bg-surface-toolbar/95 px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)] backdrop-blur-[16px]"
+          className="absolute left-0 top-0 flex h-[50px] w-[535px] max-w-none flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-[#363636] bg-surface-toolbar px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
           style={{ transform: `translate(-50%, -100%) scale(${1 / zoom})`, transformOrigin: "center bottom" }}
           role="toolbar"
           aria-label="多选操作"
