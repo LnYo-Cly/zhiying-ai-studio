@@ -68,7 +68,7 @@ export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasCont
             disabled={item.disabled}
             className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition ${
               item.destructive
-                ? "text-[#f87171] hover:bg-[#3d1d1d]"
+                ? "text-accent-danger hover:bg-accent-danger/15"
                 : "text-ink-soft hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent"
             }`}
             onClick={() => { onSelect(item.id); onClose(); }}

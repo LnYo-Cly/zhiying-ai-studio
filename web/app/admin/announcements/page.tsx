@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataTable } from "../_components/data-table";
 import { ConfirmDialog } from "../_components/confirm-dialog";
 
@@ -256,11 +257,14 @@ export default function AdminAnnouncementsPage() {
                 <textarea value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} placeholder="公告正文（最多 500 字）" rows={3} className={`${nativeFieldCls} py-2`} />
               </FormField>
               <FormField label="动作类型">
-                <select value={form.actionType} onChange={(e) => setForm({ ...form, actionType: e.target.value as FormState["actionType"] })} className={`${nativeFieldCls} h-8`}>
-                  <option value="">无</option>
-                  <option value="route">内部路由</option>
-                  <option value="external">外部链接</option>
-                </select>
+                <Select value={form.actionType || "none"} onValueChange={(v) => setForm({ ...form, actionType: (v === "none" ? "" : v) as FormState["actionType"] })}>
+                  <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">无</SelectItem>
+                    <SelectItem value="route">内部路由</SelectItem>
+                    <SelectItem value="external">外部链接</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
               <FormField label="动作目标（action ref）">
                 <Input value={form.actionRef} onChange={(e) => setForm({ ...form, actionRef: e.target.value })} placeholder={form.actionType === "external" ? "https://…" : "/canvas"} disabled={form.actionType === ""} className="text-xs" />

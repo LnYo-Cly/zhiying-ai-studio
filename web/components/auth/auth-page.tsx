@@ -156,7 +156,7 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
           <div className="absolute inset-x-0 bottom-0 h-1/2 bg-[linear-gradient(180deg,transparent,rgba(255,255,255,0.04))]" />
           <div className="relative z-10">
             <Link href="/" className="inline-flex items-center gap-3 text-ink" aria-label="返回知影首页">
-              <span className="grid size-10 place-items-center rounded-[13px] bg-white text-auth-ink"><Sparkles className="size-5" /></span>
+              <span className="grid size-10 place-items-center rounded-[12px] bg-white text-auth-ink"><Sparkles className="size-5" /></span>
               <span className="text-2xl font-black tracking-[-0.08em]">知影</span>
             </Link>
             <div className="mt-16 max-w-[420px] pb-2">
@@ -168,7 +168,7 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
           </div>
 
           <div className="relative z-10 max-w-[460px]">
-            <div className="rounded-[18px] border border-line bg-surface-hover/40 p-3.5 shadow-pop backdrop-blur-[2px]">
+            <div className="rounded-[16px] border border-line bg-surface-hover/40 p-3.5 shadow-pop backdrop-blur-[2px]">
               <div className="mb-3 flex items-center justify-between px-1">
                 <span className="text-[11px] font-black uppercase tracking-[0.18em] text-ink-floor">Asset Continuity</span>
                 <span className="rounded-full bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink-soft">v1</span>
@@ -219,16 +219,16 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
             {formState === "success" ? (
               <SuccessState mode={mode} message={message} successHref={mode === "register" || mode === "forgot" || mode === "reset" ? authLinks.login : safeReturnTo} onReset={resetForm} />
             ) : currentUser && mode === "login" ? null : (
-              <form method="post" className="mt-5 space-y-3.5" onSubmit={handleSubmit} noValidate>
+              <form method="post" className="mt-5 flex flex-col gap-3.5" onSubmit={handleSubmit} noValidate>
                 {mode !== "reset" ? (
                   <Field label="邮箱" htmlFor="email" hint="用于登录和接收验证邮件">
-                    <Input id="email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="h-11 rounded-[10px]" />
+                    <Input id="email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="you@example.com" className="h-11 rounded-md" />
                   </Field>
                 ) : null}
 
                 {mode === "register" ? (
                   <Field label="显示名" htmlFor="display-name" hint="可选">
-                    <Input id="display-name" name="displayName" type="text" autoComplete="name" maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="创作者名称" className="h-11 rounded-[10px]" />
+                    <Input id="display-name" name="displayName" type="text" autoComplete="name" maxLength={80} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="创作者名称" className="h-11 rounded-md" />
                   </Field>
                 ) : null}
 
@@ -261,7 +261,7 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
                 {formState === "error" ? <Notice tone="error">{message}</Notice> : null}
                 {formState === "idle" && message ? <Notice tone="info">{message}</Notice> : null}
 
-                <button type="submit" disabled={formState === "loading"} aria-busy={formState === "loading"} className="flex h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-[var(--brand)] text-sm font-black text-[var(--brand-foreground)] shadow-[0_12px_24px_rgba(32,35,40,0.16)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70">
+                <button type="submit" disabled={formState === "loading"} aria-busy={formState === "loading"} className="flex h-11 w-full items-center justify-center gap-2 rounded-[12px] bg-[var(--brand)] text-sm font-black text-[var(--brand-foreground)] shadow-[0_12px_24px_rgba(32,35,40,0.16)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-70">
                   {formState === "loading" ? <LoaderCircle className="size-4 animate-spin" /> : null}
                   {formState === "loading" ? "处理中..." : copy.action}
                 </button>
@@ -271,21 +271,21 @@ export function AuthPage({ mode, returnTo, resetToken }: AuthPageProps) {
             {!(currentUser && mode === "login" && formState !== "success") ? (
               <>
                 <div className="mt-5 flex items-center gap-3 text-xs text-auth-ink-soft before:h-px before:flex-1 before:bg-auth-line-soft after:h-px after:flex-1 after:bg-auth-line-soft">或者</div>
-                <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[10px] border border-auth-line bg-white text-sm font-bold text-auth-ink-muted transition hover:border-auth-line-strong hover:bg-auth-paper-soft hover:text-auth-ink">返回首页</Link>
+                <Link href="/" className="mt-3 inline-flex h-10 w-full items-center justify-center rounded-[12px] border border-auth-line bg-white text-sm font-bold text-auth-ink-muted transition hover:border-auth-line-strong hover:bg-auth-paper-soft hover:text-auth-ink">返回首页</Link>
               </>
             ) : <Link href="/" className="mt-4 inline-flex h-10 w-full items-center justify-center text-sm font-bold text-auth-ink-soft underline-offset-2 hover:text-auth-ink hover:underline">返回首页</Link>}
           </div>
         </section>
       </div>
       <Dialog open={legalDoc !== null} onOpenChange={(open) => { if (!open) setLegalDoc(null); }}>
-        <DialogContent className="max-h-[80vh] w-[min(92vw,640px)] overflow-hidden rounded-[18px] bg-auth-card p-0 text-auth-ink sm:max-w-[640px]">
+        <DialogContent className="max-h-[80vh] w-[min(92vw,640px)] overflow-hidden rounded-[16px] bg-auth-card p-0 text-auth-ink sm:max-w-[640px]">
           {legalDoc ? (
             <>
               <DialogHeader className="border-b border-auth-card-warm px-5 py-4">
                 <DialogTitle className="text-lg font-black tracking-[-0.04em] text-auth-ink">{LEGAL_DOCS[legalDoc].title}</DialogTitle>
                 <DialogDescription className="text-xs text-auth-ink-soft">更新日期：{LEGAL_DOCS[legalDoc].updatedAt}</DialogDescription>
               </DialogHeader>
-              <div className="max-h-[min(60vh,520px)] space-y-4 overflow-y-auto px-5 py-4 text-sm leading-7 text-auth-ink-muted">
+              <div className="max-h-[min(60vh,520px)] flex flex-col gap-4 overflow-y-auto px-5 py-4 text-sm leading-7 text-auth-ink-muted">
                 {LEGAL_DOCS[legalDoc].body}
               </div>
             </>
@@ -303,7 +303,7 @@ function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: str
 
 function Notice({ tone, children }: { tone: "error" | "info"; children: ReactNode }) {
   const cls = tone === "error" ? "bg-auth-error-tint text-auth-error" : "bg-auth-card-warm text-auth-ink-muted";
-  return <div role={tone === "error" ? "alert" : "status"} className={`flex items-start gap-2 rounded-[10px] px-3.5 py-3 text-xs leading-5 ${cls}`}>{tone === "error" ? <AlertCircle className="mt-0.5 size-4 shrink-0" /> : <MessageCircle className="mt-0.5 size-4 shrink-0" />}{children}</div>;
+  return <div role={tone === "error" ? "alert" : "status"} className={`flex items-start gap-2 rounded-[12px] px-3.5 py-3 text-xs leading-5 ${cls}`}>{tone === "error" ? <AlertCircle className="mt-0.5 size-4 shrink-0" /> : <MessageCircle className="mt-0.5 size-4 shrink-0" />}{children}</div>;
 }
 
 function StoryFrame({ label, tone, wide = false }: { label: string; tone: string; wide?: boolean }) {

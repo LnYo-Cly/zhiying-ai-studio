@@ -146,7 +146,7 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
         className="flex h-1.5 cursor-row-resize touch-none items-center justify-center bg-transparent hover:bg-surface-hover"
         onPointerDown={onResizeStart}
       >
-        <div className="h-0.5 w-10 rounded-full bg-[#3a3d44]" />
+        <div className="h-0.5 w-10 rounded-full bg-surface-hover" />
       </div>
 
       {/* header: node title + close */}
@@ -181,7 +181,7 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
               onClick={() => onLocateNode(up.id)}
             >
               {NODE_KIND_LABELS[up.kind] || up.kind} · {up.title}
-              {up.content ? <span className="ml-0.5 size-1.5 shrink-0 rounded-full bg-[#4ac994]" title="已有内容" /> : null}
+              {up.content ? <span className="ml-0.5 size-1.5 shrink-0 rounded-full bg-accent-success" title="已有内容" /> : null}
             </button>
           ))}
         </div>

@@ -22,7 +22,7 @@ export function ComposerSurface({ variant = "node", className, children, ...rest
 export function ComposerInputArea({ placeholder, showPlaceholder, children, className, ...rest }: { placeholder: string; showPlaceholder: boolean } & HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cn("relative flex min-h-20 flex-1 flex-col overflow-hidden rounded-xl p-2", className)} data-composer-input-area {...rest}>
-      {showPlaceholder ? <p aria-hidden="true" className="pointer-events-none absolute left-2 top-2 m-0 text-[14px] leading-[25.2px] text-[#525252]">{placeholder}</p> : null}
+      {showPlaceholder ? <p aria-hidden="true" className="pointer-events-none absolute left-2 top-2 m-0 text-[14px] leading-[25.2px] text-ink-floor">{placeholder}</p> : null}
       {children}
     </div>
   );

@@ -113,7 +113,7 @@ export function renderMiniPreview(
     return (
       <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-6 py-5 text-center">
         <FileText className="size-10 text-white/10" aria-hidden="true" />
-        <p className="text-[14px] leading-[1.8] text-[#525252]">请编写内容，开始你的创作。</p>
+        <p className="text-[14px] leading-[1.8] text-ink-muted">请编写内容，开始你的创作。</p>
       </div>
     );
   }

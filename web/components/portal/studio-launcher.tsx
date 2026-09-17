@@ -101,7 +101,7 @@ export function StudioLauncher({
         id="composer"
         aria-label="Agent 创作入口"
         data-prompt-box="true"
-        className="relative mx-auto flex w-full max-w-[720px] min-h-[114px] flex-col gap-2 rounded-[20px] border border-line-strong bg-surface-input px-2 pb-2 pt-3 shadow-pop"
+        className="relative mx-auto flex w-full max-w-[720px] min-h-[114px] flex-col gap-2 rounded-[16px] border border-line-strong bg-surface-input px-2 pb-2 pt-3 shadow-pop"
       >
         <form
           className="flex min-h-[46px] w-full flex-1 flex-col gap-2"
@@ -161,7 +161,7 @@ export function StudioLauncher({
 }
 
 function ComposerIconButton({ children, label, active, onClick }: { children: ReactNode; label: string; active?: boolean; onClick?: () => void }) {
-  return <button type="button" aria-label={label} aria-pressed={active} onPointerDown={(event) => event.preventDefault()} onClick={onClick} className={`pointer-events-auto grid size-11 place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:size-8 ${active ? "bg-[#363636] text-ink" : ""}`}>{children}</button>;
+  return <button type="button" aria-label={label} aria-pressed={active} onPointerDown={(event) => event.preventDefault()} onClick={onClick} className={`pointer-events-auto grid size-11 place-items-center rounded-lg text-ink-muted transition-colors duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:size-8 ${active ? "bg-surface-hover text-ink" : ""}`}>{children}</button>;
 }
 
 /**
@@ -186,7 +186,7 @@ function ModelPopover({ model, onModelChange }: { model: string; onModelChange: 
     <h2 className="shrink-0 text-[16px] font-medium leading-none">选择模型</h2>
     <div className="min-h-0 flex-1 overflow-y-auto pt-4">
       <p className="sticky top-0 z-[1] bg-surface-app pb-3 pt-0.5 text-[11px] leading-none text-ink-floor">生成模型</p>
-      <div className="flex flex-col gap-0.5">{modelOptions.map((option) => <button key={option.id} type="button" aria-label={`添加模型 ${option.label}`} onClick={() => onModelChange(option.id)} className="group flex h-[57px] w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors duration-200 hover:bg-surface-hover"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-hover/40"><Box className="size-[18px] text-ink-soft" strokeWidth={1.6} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium leading-tight">{option.label}</span><span className="mt-0.5 block line-clamp-2 text-[11px] leading-snug text-ink-floor">{option.id === "auto" ? "根据创作意图选择合适的模型" : "当前可用的生成模型"}</span></span><span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${model === option.id ? "border-[#f7f7f7] text-ink" : "border-[#525252] text-[#d9d9d9]"}`}>{model === option.id ? <Check className="size-2.5" strokeWidth={2.5} /> : <span className="text-[12px] leading-none">+</span>}</span></button>)}</div>
+      <div className="flex flex-col gap-0.5">{modelOptions.map((option) => <button key={option.id} type="button" aria-label={`添加模型 ${option.label}`} onClick={() => onModelChange(option.id)} className="group flex h-[57px] w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors duration-200 hover:bg-surface-hover"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-hover/40"><Box className="size-[18px] text-ink-soft" strokeWidth={1.6} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-medium leading-tight">{option.label}</span><span className="mt-0.5 block line-clamp-2 text-[11px] leading-snug text-ink-floor">{option.id === "auto" ? "根据创作意图选择合适的模型" : "当前可用的生成模型"}</span></span><span className={`flex size-4 shrink-0 items-center justify-center rounded-full border ${model === option.id ? "border-ink text-ink" : "border-line-strong text-ink-soft"}`}>{model === option.id ? <Check className="size-2.5" strokeWidth={2.5} /> : <span className="text-[12px] leading-none">+</span>}</span></button>)}</div>
     </div>
   </div>;
 }
@@ -195,7 +195,7 @@ function SkillPopover({ skills, query, onQueryChange, onSkillClick }: { skills: 
   return <div aria-label="Skill" className="flex h-[400px] w-[min(450px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl bg-surface-app text-ink">
     <div className="flex h-11 shrink-0 items-center gap-2 px-3 py-3"><span className="min-w-0 flex-1 text-[13px] font-medium leading-5">Skill</span></div>
     <div className="flex h-8 shrink-0 items-center gap-2 px-3 pb-1"><span className="min-w-0 flex-1 text-[12px] font-medium leading-[18px] text-ink-soft">通用</span><label className="flex h-7 w-[212px] shrink-0 items-center gap-0.5 rounded-lg bg-surface-hover/40 pl-1 pr-2"><Search className="ml-1 size-3.5 text-ink-floor" /><input value={query} onChange={(event) => onQueryChange(event.target.value)} aria-label="搜索 Skill" placeholder="搜索 Skill" className="min-w-0 flex-1 bg-transparent text-[12px] leading-none outline-none placeholder:text-ink-floor" /></label></div>
-    <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{skills.map((skill) => <div key={skill.id} role="button" tabIndex={0} aria-label={`添加 ${skill.name}`} onClick={() => onSkillClick(skill)} onKeyDown={(event) => { if (event.key === "Enter") onSkillClick(skill); }} className="group flex h-16 cursor-pointer items-center gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-surface-hover"><SkillThumbnail skill={skill} small /><div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-1"><span className="max-w-[230px] truncate text-[13px] font-medium leading-5">{skill.name}</span>{skill.category ? <span className="max-w-[180px] truncate rounded bg-surface-hover px-2 text-[11px] leading-5 text-ink-muted">{skill.category}</span> : null}</div><p className="mt-1.5 truncate text-[12px] leading-none text-ink-floor">{skill.description ?? ""}</p></div></div>)}</div>
+    <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">{skills.map((skill) => <div key={skill.id} role="button" tabIndex={0} aria-label={`添加 ${skill.name}`} onClick={() => onSkillClick(skill)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSkillClick(skill); } }} className="group flex h-16 cursor-pointer items-center gap-3 rounded-lg px-3 py-3 transition-colors hover:bg-surface-hover"><SkillThumbnail skill={skill} small /><div className="min-w-0 flex-1"><div className="flex min-w-0 items-center gap-1"><span className="max-w-[230px] truncate text-[13px] font-medium leading-5">{skill.name}</span>{skill.category ? <span className="max-w-[180px] truncate rounded bg-surface-hover px-2 text-[11px] leading-5 text-ink-muted">{skill.category}</span> : null}</div><p className="mt-1.5 truncate text-[12px] leading-none text-ink-floor">{skill.description ?? ""}</p></div></div>)}</div>
   </div>;
 }
 
@@ -207,8 +207,8 @@ function SkillThumbnail({ skill, small = false }: { skill: CreationSkill; small?
   const iconUrl = skill.iconAssetId && (skill.iconAssetId.startsWith("http") || skill.iconAssetId.startsWith("/"))
     ? skill.iconAssetId
     : null;
-  if (iconUrl) return <img src={iconUrl} alt="" className={small ? "size-7 shrink-0 rounded-[7px] border border-line object-cover" : "h-7 w-12 shrink-0 rounded-[14px] border border-line-strong object-cover"} />;
-  return <span className={`grid shrink-0 place-items-center border border-line-strong bg-surface-hover/40 text-ink-soft ${small ? "size-7 rounded-[7px]" : "h-7 w-12 rounded-[14px]"}`}><ImageIcon className={small ? "size-4" : "size-3.5"} strokeWidth={1.5} /></span>;
+  if (iconUrl) return <img src={iconUrl} alt="" className={small ? "size-7 shrink-0 rounded-md border border-line object-cover" : "h-7 w-12 shrink-0 rounded-[12px] border border-line-strong object-cover"} />;
+  return <span className={`grid shrink-0 place-items-center border border-line-strong bg-surface-hover/40 text-ink-soft ${small ? "size-7 rounded-md" : "h-7 w-12 rounded-[12px]"}`}><ImageIcon className={small ? "size-4" : "size-3.5"} strokeWidth={1.5} /></span>;
 }
 
 function extractPrompt(editor: HTMLDivElement) {
@@ -231,7 +231,7 @@ function renderEditorContent(
     const tag = document.createElement("span");
     tag.dataset.skillTag = skill.id;
     tag.contentEditable = "false";
-    tag.className = "mr-1 inline-flex h-6 max-w-[170px] items-center gap-1 rounded-lg border border-[#525252] bg-[#2d2d2d] px-1.5 align-middle text-[13px] leading-4 text-ink";
+    tag.className = "mr-1 inline-flex h-6 max-w-[170px] items-center gap-1 rounded-lg border border-line bg-surface-node px-1.5 align-middle text-[13px] leading-4 text-ink";
     const label = document.createElement("span");
     label.className = "max-w-[130px] truncate";
     label.textContent = skill.name;

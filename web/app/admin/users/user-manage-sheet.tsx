@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Sheet,
   SheetContent,
@@ -179,25 +180,29 @@ export function UserManageSheet({
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block">
                     <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">角色</span>
-                    <select
+                    <Select
                       value={selectedUser?.role ?? "user"}
                       disabled={roleBusy || !selectedUser}
-                      onChange={(e) => onRoleChange(e.target.value as (typeof ROLE_OPTIONS)[number])}
-                      className="h-[34px] w-full rounded-lg border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
+                      onValueChange={(v) => onRoleChange(v as (typeof ROLE_OPTIONS)[number])}
                     >
-                      {ROLE_OPTIONS.map((role) => <option key={role} value={role}>{roleLabel(role)}</option>)}
-                    </select>
+                      <SelectTrigger className="h-[34px] w-full text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {ROLE_OPTIONS.map((role) => <SelectItem key={role} value={role}>{roleLabel(role)}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
                   </label>
                   <label className="block">
                     <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">状态</span>
-                    <select
+                    <Select
                       value={statusValue}
                       disabled={statusBusy || !selectedUser}
-                      onChange={(e) => onStatusChange(e.target.value as (typeof STATUS_OPTIONS)[number])}
-                      className="h-[34px] w-full rounded-lg border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
+                      onValueChange={(v) => onStatusChange(v as (typeof STATUS_OPTIONS)[number])}
                     >
-                      {STATUS_OPTIONS.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
-                    </select>
+                      <SelectTrigger className="h-[34px] w-full text-xs"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {STATUS_OPTIONS.map((status) => <SelectItem key={status} value={status}>{statusLabel(status)}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
                   </label>
                 </div>
                 {actionError ? (
@@ -281,17 +286,18 @@ export function UserManageSheet({
             <p className="text-[11px] text-muted-foreground">选择一个套餐并分配给此用户。</p>
             <label className="block">
               <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">套餐</span>
-              <select
-                value={selectedPlanId}
-                onChange={(e) => onSelectedPlanId(e.target.value)}
-                className="h-[34px] w-full rounded-lg border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30"
+              <Select
+                value={selectedPlanId || undefined}
+                onValueChange={(v) => onSelectedPlanId(v ?? "")}
                 disabled={plansLoading}
               >
-                <option value="">{plansLoading ? "加载中…" : "请选择套餐"}</option>
-                {plans.map((p) => (
-                  <option key={p.id} value={p.id}>{p.name}（{p.id}）{p.enabled ? "" : " · 已停用"}</option>
-                ))}
-              </select>
+                <SelectTrigger className="h-[34px] w-full text-xs"><SelectValue placeholder={plansLoading ? "加载中…" : "请选择套餐"} /></SelectTrigger>
+                <SelectContent>
+                  {plans.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.name}（{p.id}）{p.enabled ? "" : " · 已停用"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </label>
             {actionError ? (
               <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">

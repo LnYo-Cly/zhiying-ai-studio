@@ -16,7 +16,7 @@ export function ImageCardStrip({ assets, index, assetIds, nodeId, onPick }: {
 }) {
   return (
     <div
-      className="absolute inset-x-0 bottom-0 z-20 flex translate-y-1 items-end gap-1.5 bg-black/60 px-2 pb-1.5 pt-6 opacity-0 backdrop-blur-[3px] transition-all duration-200 group-hover/node:translate-y-0 group-hover/node:opacity-100"
+      className="absolute inset-x-0 bottom-0 z-20 flex translate-y-1 items-end gap-1.5 bg-black/60 px-2 pb-1.5 pt-6 opacity-0 backdrop-blur-[3px] transition-[transform,opacity] duration-200 group-hover/node:translate-y-0 group-hover/node:opacity-100"
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
       data-image-card-strip
@@ -36,7 +36,7 @@ export function ImageCardStrip({ assets, index, assetIds, nodeId, onPick }: {
         return (
           <div
             key={`${i}_${asset.url.slice(0, 24)}_${status}`}
-            className={`group/card relative size-14 shrink-0 cursor-grab overflow-hidden rounded-md transition-all duration-150 hover:z-10 hover:-translate-y-1 hover:shadow-[0_4px_12px_rgba(0,0,0,0.45)] active:cursor-grabbing ${i === index ? "ring-2 ring-white/85" : "ring-1 ring-white/25"} ${isError ? "bg-accent-danger/10" : "bg-surface-node"}`}
+            className={`group/card relative size-14 shrink-0 cursor-grab overflow-hidden rounded-md transition-[transform,box-shadow] duration-150 hover:z-10 hover:-translate-y-1 hover:shadow-[0_4px_12px_rgba(0,0,0,0.45)] active:cursor-grabbing ${i === index ? "ring-2 ring-white/85" : "ring-1 ring-white/25"} ${isError ? "bg-accent-danger/10" : "bg-surface-node"}`}
             draggable={Boolean(assetId)}
             title={isError ? `第 ${i + 1} 张生成失败` : `第 ${i + 1} 张：点击设为主图；拖到画布空白拆为独立节点`}
             onDragStart={(event) => {

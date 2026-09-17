@@ -62,7 +62,7 @@ export function WorldbookEditor({ document, entry, onDocumentChange, onEntryChan
   return (
     <div className="size-full overflow-auto bg-surface-deep p-4 text-ink sm:p-6">
       <div className="mx-auto max-w-[760px]">
-        <div className="flex items-end justify-between gap-4 border-b border-line-soft pb-4"><div><div className="text-xs font-black uppercase tracking-[0.16em] text-ink-muted">叙事上下文</div><h1 className="mt-1 text-xl font-black tracking-[-0.04em] text-ink">世界书</h1></div><button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-surface-hover" onClick={() => onCreate(createWorldbookEntry("character"))}><Plus className="size-3.5" /> 新条目</button></div>
+        <div className="flex items-end justify-between gap-4 border-b border-line-soft pb-4"><div><div className="text-xs font-black uppercase tracking-[0.16em] text-ink-muted">叙事上下文</div><h2 className="mt-1 text-xl font-black tracking-[-0.04em] text-ink">世界书</h2></div><button type="button" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-primary px-3 text-xs font-bold text-primary-foreground hover:bg-surface-hover" onClick={() => onCreate(createWorldbookEntry("character"))}><Plus className="size-3.5" /> 新条目</button></div>
         <section className="mt-5 border-b border-line-soft pb-5">
           <div className="flex items-baseline gap-2">
             <span className="text-xs font-black text-ink-soft">项目级规则</span>

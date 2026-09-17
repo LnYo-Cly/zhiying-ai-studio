@@ -36,9 +36,9 @@ export function PortalEntryCard({ banner, onAction, priority = false }: { banner
       onMouseLeave={stopPreview}
       onFocus={startPreview}
       onBlur={stopPreview}
-      className="group relative flex min-h-0 min-w-0 flex-col gap-2 rounded-[20px] px-1 pb-2 pt-1 text-left transition-colors duration-150 hover:bg-white/[0.08] focus-visible:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong motion-reduce:transition-none"
+      className="group relative flex min-h-0 min-w-0 flex-col gap-2 rounded-[16px] px-1 pb-2 pt-1 text-left transition-colors duration-150 hover:bg-white/[0.08] focus-visible:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong motion-reduce:transition-none"
     >
-      <span className="relative aspect-video min-h-0 w-full overflow-hidden rounded-2xl bg-[#171b17]">
+      <span className="relative aspect-video min-h-0 w-full overflow-hidden rounded-2xl bg-surface-deep">
         {posterUrl ? <img src={posterUrl} alt="" loading={priority ? "eager" : "lazy"} decoding="async" fetchPriority={priority ? "high" : "auto"} onError={() => setPosterSourceIndex((index) => index + 1)} className="size-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.025] group-focus-visible:scale-[1.025]" /> : <span className="grid size-full place-items-center text-white/45" aria-label={`${banner.title}，资产加载失败`}><ImageOff className="size-5" /></span>}
         {videoUrl ? (
           <video

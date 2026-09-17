@@ -318,8 +318,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
       {persistenceState === "conflict" ? (
         <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-accent-warning/35 bg-surface-popover/95 px-3 py-2 text-xs text-ink shadow-pop backdrop-blur-xl" role="alert">
           <span className="font-semibold">保存冲突</span>
-          <button type="button" className="rounded-md border border-[#575044] px-2 py-1 font-semibold text-[#f4e8c8] hover:bg-[#393126]" onClick={() => void resolveWorkspaceConflict("reload")}>加载远端版本</button>
-          <button type="button" className="rounded-md bg-[#e8dfcc] px-2 py-1 font-bold text-[#211f1a] hover:bg-surface-hover" onClick={() => void resolveWorkspaceConflict("overwrite")}>保留当前并覆盖远端</button>
+          <button type="button" className="rounded-md border border-accent-warning/40 px-2 py-1 font-semibold text-accent-warning transition hover:bg-accent-warning/15" onClick={() => void resolveWorkspaceConflict("reload")}>加载远端版本</button>
+          <button type="button" className="rounded-md bg-accent-warning px-2 py-1 font-bold text-surface-deep transition hover:bg-accent-warning/80" onClick={() => void resolveWorkspaceConflict("overwrite")}>保留当前并覆盖远端</button>
         </div>
       ) : null}
 

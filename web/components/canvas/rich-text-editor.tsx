@@ -180,7 +180,7 @@ export function RichTextEditor({
   // the toolbar + editor surface as the only content layer.
   const panelShell = expanded
     ? ""
-    : `overflow-hidden rounded-md border border-[#34373d] bg-surface-popover ${compact ? "" : "shadow-pop"}`;
+    : `overflow-hidden rounded-md border border-line bg-surface-popover ${compact ? "" : "shadow-pop"}`;
   // LibTV §11.11: expanded toolbar lives in a `sticky top-0` container so it
   // stays pinned at the top of the scrollable max-w-3xl column while the
   // editor body scrolls beneath it. The inline/panel variant keeps

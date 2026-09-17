@@ -29,9 +29,6 @@ const TOOLBAR_ACTIONS: ReadonlyArray<{ key: ToolbarKey; label: string; busyLabel
   { key: "regenerate", label: "重新生成", busyLabel: "处理中…" },
 ];
 
-const inputClass =
-  "w-full bg-surface-node border border-line-soft rounded-md text-xs text-ink-soft focus:border-line-strong outline-none";
-
 export function ImagePanel({ node, projectId, onContentChange, mentionItems }: ImagePanelProps) {
   const imageContent =
     node.content?.kind === "image" ? node.content : undefined;
@@ -255,19 +252,16 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
           <label className="text-[11px] font-semibold text-ink-muted">
             尺寸{ignoresSize ? <span className="ml-1 font-normal text-ink-floor">该模型不支持</span> : null}
           </label>
-          <select
-            className={`${inputClass} px-2.5 py-1.5 disabled:opacity-40`}
-            value={size}
-            onChange={(e) => setSize(e.target.value)}
-            disabled={ignoresSize}
-            title={ignoresSize ? "当前模型忽略尺寸参数，输出由模型决定" : undefined}
-          >
-            {IMAGE_SIZES.map((s) => (
-              <option key={s} value={s}>
-                {s}
-              </option>
-            ))}
-          </select>
+          <Select value={size} onValueChange={(v) => { if (v) setSize(v); }} disabled={ignoresSize}>
+            <SelectTrigger className="w-full" title={ignoresSize ? "当前模型忽略尺寸参数，输出由模型决定" : undefined}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {IMAGE_SIZES.map((s) => (
+                <SelectItem key={s} value={s}>
+                  {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       </div>
 
