@@ -4,6 +4,7 @@ import { Sparkles, UserRound } from "lucide-react";
 
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { groupModelCatalog } from "@/lib/zhiying/studio-agent/model-catalog";
+import { ModelCostBadge, ModelVersionBadge } from "./model-cost-badge";
 import {
   IMAGE_RATIOS,
   VIDEO_QUALITIES,
@@ -48,6 +49,8 @@ function ModelGroup({ label, icon: Icon, models, currentModel, onSelect, emptyLa
         <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => onSelect(model.id)}>
           <Icon className="size-3.5 shrink-0 text-ink-floor" />
           <span className="flex-1 truncate">{model.displayName}</span>
+          <ModelVersionBadge model={model} />
+          <ModelCostBadge model={model} />
           {typeof model.metadata?.estimatedSeconds === "number" ? <span className="shrink-0 text-[10px] text-ink-floor">{model.metadata.estimatedSeconds}s</span> : null}
         </button>
       )) : emptyLabel ? <p className="px-2.5 py-2 text-[11px] text-ink-floor">{emptyLabel}</p> : null}
