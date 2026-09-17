@@ -196,6 +196,7 @@ export function useWorkspacePersistence({
     if (remoteWriteBlocked) return;
     const projectId = workflow.projectId;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void loadWorkspaceRevision(projectId)
         .then(({ revision, updatedByName }) => {
           const remote = remoteWorkspaceRef.current;
