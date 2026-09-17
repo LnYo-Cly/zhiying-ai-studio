@@ -244,9 +244,9 @@ public class AuthCaseImpl implements IAuthCase {
         if (userId != null) {
             audit.record(userId, "auth.logout", "session", "success");
         }
-        if (refreshToken != null && !refreshToken.isBlank()) {
-            tokens.logout(refreshToken);
-        }
+        // 无论 rt 有无都必须撤 access 会话：StpUtil.logout 在无 Bearer 上下文时静默返回，
+        // 保持幂等 204；rt 存在时由 adapter 删除 rt 行
+        tokens.logout(refreshToken);
     }
 
     public UserResponseDTO me() {

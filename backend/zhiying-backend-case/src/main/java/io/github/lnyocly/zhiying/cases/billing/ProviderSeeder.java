@@ -51,6 +51,8 @@ public class ProviderSeeder implements CommandLineRunner {
         // separate from any chat key, so it gets its own env pair.
         ensureCredential("minimax-video", "MiniMax Hailuo 视频", "ZY_MINIMAX_VIDEO_BASE_URL", "ZY_MINIMAX_VIDEO_API_KEY", 20, "video");
         ensureCredential("notoken-seedance", "Seedance (notoken)", "ZY_SEEDANCE_VIDEO_BASE_URL", "ZY_SEEDANCE_VIDEO_API_KEY", 21, "video");
+        // Agnes：一把 key 同时服务 video/image/text 三种模态（purpose=general 兜底所有模态路由）。
+        ensureCredential("agnes", "Agnes AI", "ZY_AGNES_BASE_URL", "ZY_AGNES_API_KEY", 22);
     }
 
     private void seedAllFromEnv() {
@@ -127,7 +129,7 @@ public class ProviderSeeder implements CommandLineRunner {
 
     private static String platformCode(String providerId) {
         return switch (providerId) {
-            case "openai", "chatfire", "happyapi", "happyapi-image", "grok" -> "openai";
+            case "openai", "chatfire", "happyapi", "happyapi-image", "grok", "agnes" -> "openai";
             case "minimax-video" -> "minimax";
             case "notoken-seedance" -> "doubao";
             default -> providerId;

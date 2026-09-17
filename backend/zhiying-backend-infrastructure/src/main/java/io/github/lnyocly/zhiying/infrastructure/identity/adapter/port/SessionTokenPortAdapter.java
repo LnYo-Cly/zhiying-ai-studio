@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.infrastructure.identity.adapter.port;
 
+import cn.dev33.satoken.exception.SaTokenException;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.temp.SaTempUtil;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.SessionTokenPort;
@@ -17,7 +18,16 @@ public class SessionTokenPortAdapter implements SessionTokenPort {
         return new TokenPair(userId, StpUtil.getTokenValue(), SaTempUtil.createToken(userId, refreshTimeoutSeconds),
                 StpUtil.getTokenTimeout(), refreshTimeoutSeconds);
     }
-    public TokenPair refresh(String refreshToken) { return create(SaTempUtil.parseToken(refreshToken, String.class)); }
+    public TokenPair refresh(String refreshToken) {
+        String userId = SaTempUtil.parseToken(refreshToken, String.class);
+        if (userId == null) {
+            // rt 无效/过期/已被消费（含重放）：SaTokenException → 401 auth_token_invalid
+            throw new SaTokenException("refresh token invalid or already consumed");
+        }
+        // 换旧：先消费旧 rt 再签发新会话；旧 rt 重放时 parseToken 得 null，走上面 401
+        SaTempUtil.deleteToken(refreshToken);
+        return create(userId);
+    }
     public void logout(String refreshToken) {
         StpUtil.logout();
         if (refreshToken != null && !refreshToken.isBlank()) SaTempUtil.deleteToken(refreshToken);

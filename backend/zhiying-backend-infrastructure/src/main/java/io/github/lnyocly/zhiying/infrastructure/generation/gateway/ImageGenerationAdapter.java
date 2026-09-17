@@ -37,6 +37,11 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
 
     private static final String LEGACY_GENERATE_INSTANCE = "happyapi-image";
     private static final String LEGACY_EDIT_INSTANCE = "chatfire";
+    private static final String AGNES_INSTANCE = "agnes";
+
+    /** Agnes image ratios (size carries the 1K-4K tier instead of exact pixels). */
+    private static final java.util.Set<String> AGNES_RATIOS = java.util.Set.of(
+            "1:1", "3:4", "4:3", "16:9", "9:16", "2:3", "3:2", "21:9");
 
     /** Maximum channels tried per call (failover cap). */
     private static final int MAX_FAILOVER_ATTEMPTS = 3;
@@ -92,7 +97,8 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         int attempts = Math.min(candidates.size(), MAX_FAILOVER_ATTEMPTS);
         for (int i = 0; i < attempts; i++) {
             ProviderResolver.ResolvedProvider candidate = candidates.get(i);
-            Credentials credentials = new Credentials(candidate.baseUrl(), candidate.apiKey(), candidate.channelName());
+            Credentials credentials = new Credentials(candidate.baseUrl(), candidate.apiKey(),
+                    candidate.channelName(), candidate.id());
             long start = System.currentTimeMillis();
             try {
                 T result = call.execute(credentials);
@@ -139,15 +145,19 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     public List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int n)
             throws Exception {
         return withFailover(model, "generate", credentials -> {
-            ImageGeneration request = ImageGeneration.builder()
+            var builder = ImageGeneration.builder()
                     .model(model)
                     .prompt(prompt)
-                    .n(Math.max(1, n))
-                    .size(blankToNull(size))
-                    .responseFormat("url")
-                    .build();
+                    .n(Math.max(1, n));
+            if (AGNES_INSTANCE.equalsIgnoreCase(credentials.instanceId())) {
+                // Agnes takes a 1K-4K size tier + ratio, and response_format only inside extra_body.
+                applyAgnesSize(builder, size);
+                builder.extraBody("extra_body", java.util.Map.of("response_format", "url"));
+            } else {
+                builder.size(blankToNull(size)).responseFormat("url");
+            }
             ImageGenerationResponse response =
-                    imageService.generate(credentials.baseUrl(), credentials.apiKey(), request);
+                    imageService.generate(credentials.baseUrl(), credentials.apiKey(), builder.build());
             List<StorageService.StoredFile> results = new ArrayList<>();
             for (String url : extractImageUrls(response, credentials.baseUrl())) {
                 results.add(persistImage(projectId, url));
@@ -168,14 +178,25 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
             // 可选 mask（局部重绘），n 1~10 单次；旧 generations+image 形态会被忽略 n。
             // 其余渠道（happyapi grok）保留 generations + extraBody("image") 单源私有约定
             // （不支持 mask 与多源）。
+            boolean agnes = AGNES_INSTANCE.equalsIgnoreCase(credentials.instanceId());
             var builder = ImageGeneration.builder()
                     .model(model)
                     .prompt(prompt)
-                    .n(count)
-                    .size(blankToNull(size))
-                    .responseFormat("url");
+                    .n(count);
+            if (agnes) {
+                applyAgnesSize(builder, size);
+            } else {
+                builder.size(blankToNull(size)).responseFormat("url");
+            }
             ImageGenerationResponse response;
-            if (gptImageFamily) {
+            if (agnes) {
+                // Agnes img2img/多图合成走 generations，输入图放 extra_body.image，无 tags。
+                java.util.Map<String, Object> extra = new java.util.LinkedHashMap<>();
+                extra.put("response_format", "url");
+                extra.put("image", sourceImages);
+                builder.extraBody("extra_body", extra);
+                response = imageService.generate(credentials.baseUrl(), credentials.apiKey(), builder.build());
+            } else if (gptImageFamily) {
                 builder.extraBody("image", sourceImages);
                 if (maskImage != null && !maskImage.isBlank()) {
                     builder.extraBody("mask", maskImage);
@@ -290,14 +311,14 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
             ProviderResolver.ResolvedProvider routed =
                     providerResolver.resolveFor(model, "image", operation, "image");
             if (routed != null) {
-                return new Credentials(routed.baseUrl(), routed.apiKey());
+                return new Credentials(routed.baseUrl(), routed.apiKey(), null, routed.id());
             }
         }
         if (providerResolver != null) {
             ProviderResolver.Lookup lookup = providerResolver.lookup(legacyInstanceId);
             ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
             if (provider != null) {
-                return new Credentials(provider.baseUrl(), provider.apiKey());
+                return new Credentials(provider.baseUrl(), provider.apiKey(), null, provider.id());
             }
             if (!lookup.allowsEnvFallback()) {
                 return null;
@@ -313,9 +334,58 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         return value == null || value.isBlank() ? null : value;
     }
 
-    private record Credentials(String baseUrl, String apiKey, String channelName) {
+    /**
+     * Agnes image sizing: {@code size} is a {@code 1K}..{@code 4K} tier and {@code ratio}
+     * selects the frame shape. Callers here speak {@code WxH}; supported ratios map to the
+     * nearest tier, anything else is passed through verbatim (Agnes normalizes exact sizes).
+     */
+    private static void applyAgnesSize(ImageGeneration.ImageGenerationBuilder builder, String size) {
+        String value = blankToNull(size);
+        if (value == null) {
+            builder.size("2K");
+            return;
+        }
+        if (value.matches("^[1-4]K$")) {
+            builder.size(value);
+            return;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\\d+)x(\\d+)$").matcher(value);
+        if (!matcher.matches()) {
+            builder.size(value);
+            return;
+        }
+        int width = Integer.parseInt(matcher.group(1));
+        int height = Integer.parseInt(matcher.group(2));
+        int divisor = gcd(width, height);
+        if (divisor == 0) {
+            builder.size(value);
+            return;
+        }
+        String ratio = (width / divisor) + ":" + (height / divisor);
+        if (!AGNES_RATIOS.contains(ratio)) {
+            builder.size(value);
+            return;
+        }
+        int maxSide = Math.max(width, height);
+        builder.size(maxSide <= 1536 ? "1K" : maxSide <= 2560 ? "2K" : maxSide <= 3584 ? "3K" : "4K");
+        builder.extraBody("ratio", ratio);
+    }
+
+    private static int gcd(int a, int b) {
+        while (b != 0) {
+            int t = b;
+            b = a % b;
+            a = t;
+        }
+        return Math.abs(a);
+    }
+
+    private record Credentials(String baseUrl, String apiKey, String channelName, String instanceId) {
         private Credentials(String baseUrl, String apiKey) {
-            this(baseUrl, apiKey, null);
+            this(baseUrl, apiKey, null, null);
+        }
+        private Credentials(String baseUrl, String apiKey, String channelName) {
+            this(baseUrl, apiKey, channelName, null);
         }
     }
 }
