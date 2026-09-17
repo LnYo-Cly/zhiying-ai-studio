@@ -62,7 +62,7 @@ export function NodeInstructionComposer({
       : "描述要使用的工作流、输入素材和输出目标…";
 
   return (
-    <ComposerSurface className="min-h-[220px]" data-node-instruction-composer data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+    <ComposerSurface data-node-instruction-composer data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
       <div className="flex min-h-10 items-center gap-2 border-b border-line-soft px-3">
         <Bot className="size-3.5 text-ink-muted" aria-hidden="true" />
         <span className="text-[11px] font-semibold text-ink-muted">{nodeLabel} · 创作指令</span>
@@ -74,14 +74,14 @@ export function NodeInstructionComposer({
       </div>
       {node.kind === "comfyui" ? <ComfyUIWorkflowPicker content={comfyContent} nodes={pickableNodes} onChange={changeComfyContent} /> : null}
       <ComposerReferenceCards references={references} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
-      <div className="min-h-[92px] flex-1 px-2 pt-1">
+      <div className="min-h-[64px] flex-1 px-2 pt-1">
         <ComposerRichInput
           key={node.id}
           initialPrompt={prompt}
           placeholder={placeholder}
           mentionItems={mentionItems}
           autoFocus
-          className="relative min-h-[86px] flex-1 overflow-hidden"
+          className="relative min-h-[60px] flex-1 overflow-hidden"
           ariaLabel={`${node.title} 创作指令`}
           onPromptChange={changePrompt}
           onSubmit={submit}

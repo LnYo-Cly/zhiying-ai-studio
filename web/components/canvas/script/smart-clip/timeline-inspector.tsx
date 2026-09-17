@@ -159,15 +159,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
         <Badge variant="outline" className="text-[10px] text-ink-muted">{project.aspectRatio}</Badge>
         <Badge variant="outline" className="text-[10px] text-ink-muted">{project.tracks.length} 轨</Badge>
       </div>
-      <ul className="flex list-disc flex-col gap-1 pl-4 text-[11px] leading-5 text-ink-floor">
-        <li>点片段选中，Shift 点多选，Delete 删除</li>
-        <li>拖动片段平移/跨轨（同类型轨），Ctrl 拖拽复制</li>
-        <li>拖两端手柄 trim（最短 0.5s），S 在播放头处切分</li>
-        <li>边缘靠近其他片段/播放头自动吸附（琥珀色参考线）</li>
-        <li>片段交界菱形设转场（叠化/时长）</li>
-        <li>纵向滚轮缩放轨道，点空白/刻度尺移动播放头</li>
-        <li>轨头可静音/隐藏/锁定，底部边缘拖拽调轨高</li>
-      </ul>
+      <p className="text-[11px] leading-5 text-ink-floor">点选片段查看与编辑属性；全部快捷键见工具条「?」。</p>
     </aside>
   );
 }
