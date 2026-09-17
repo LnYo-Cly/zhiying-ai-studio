@@ -30,7 +30,8 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const canvasGridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * setup.canvasZoom);
   const canvasDotRadius = CANVAS_DOT_RADIUS_BASE * setup.canvasZoom;
   const displayedEdges = useMemo(() => (setup.hideEdges ? [] : visibleEdges), [setup.hideEdges, visibleEdges]);
-  const displayedConnectionPreview = setup.hideEdges ? null : connectionPreview;
+  // 「隐藏连线」只藏既有边：拖线中的 draft 预览不被过滤——正在连线的人必须看见自己的线（LibTV §13）。
+  const displayedConnectionPreview = connectionPreview;
   const statusLine = connectionDraft ? `${connectionDraft.side === "output" ? "输出" : "输入"} · ${getNodeTitle(workflow, connectionDraft.nodeId)}${connectionDraft.replaceEdgeId ? " · 重连" : ""}` : setup.banner;
   const showStatusLine = Boolean(statusLine) && statusLine !== canvasHelp;
   const { modelCatalog } = agent;
