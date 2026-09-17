@@ -15,6 +15,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { getImageContentUrls, getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
+import { dispatchTimelineDeliver } from "./film-workspace-surface";
+
+/** 可投递到剪辑时间线的画布媒体节点 → 首个资产 id（无资产不可投递）。 */
+function deliverableAssetId(node: WorkflowNode): string | undefined {
+  const content = node.content;
+  if (!content || (content.kind !== "image" && content.kind !== "video" && content.kind !== "audio")) return undefined;
+  return content.assetIds?.[0];
+}
 
 export type CanvasNodeKindFilter = "all" | Exclude<WorkflowNodeKind, "start" | "end">;
 export type CanvasNodeGroup = { kind: Exclude<WorkflowNodeKind, "start" | "end">; nodes: WorkflowNode[] };
@@ -195,8 +203,31 @@ function CanvasNodeRow({
   const Icon = meta.icon;
   const thumbnail = nodeThumbnail(node);
   const metadata = nodeMetadata(node);
+  const assetId = deliverableAssetId(node);
+  // 可投递媒体行：单击延迟 220ms 等双击判定（双击 = 投递到时间线，不再触发定位跳视图）。
+  const locateTimerRef = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(locateTimerRef.current), []);
+  const handleLocateClick = assetId
+    ? () => { window.clearTimeout(locateTimerRef.current); locateTimerRef.current = window.setTimeout(onLocate, 220); }
+    : onLocate;
+  const handleDeliverDoubleClick = assetId
+    ? () => { window.clearTimeout(locateTimerRef.current); dispatchTimelineDeliver(assetId, node.id); }
+    : undefined;
   return (
-    <div className={`group mb-1 flex min-h-14 items-center gap-2 rounded-lg px-1.5 py-1 transition-colors ${active ? "bg-surface-hover" : "hover:bg-surface-hover/60"}`} data-canvas-node-row={node.id}>
+    <div
+      className={`group mb-1 flex min-h-14 items-center gap-2 rounded-lg px-1.5 py-1 transition-colors ${active ? "bg-surface-hover" : "hover:bg-surface-hover/60"}`}
+      data-canvas-node-row={node.id}
+      draggable={Boolean(assetId)}
+      onDragStart={assetId ? (event) => {
+        event.dataTransfer.effectAllowed = "copy";
+        event.dataTransfer.setData("application/x-zhiying-asset", assetId);
+        // 媒体类型标记（type 携带，dragover 阶段可读）：时间线轨道按落点 kind 过滤。
+        event.dataTransfer.setData(`application/x-zhiying-kind-${node.content?.kind ?? "image"}`, "1");
+        event.dataTransfer.setData("text/plain", node.title);
+      } : undefined}
+      onDoubleClick={handleDeliverDoubleClick}
+      title={assetId ? "拖到剪辑页签轨道，或双击追加到当前时间线" : undefined}
+    >
       {renaming ? (
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <input ref={renameInputRef} value={renameValue} onChange={(event) => onRenameValueChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onCommitRename(); if (event.key === "Escape") onCancelRename(); }} aria-label={`重命名 ${node.title}`} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-input px-2 text-xs text-ink outline-none focus:ring-2 focus:ring-line-strong" />
@@ -205,7 +236,7 @@ function CanvasNodeRow({
         </div>
       ) : (
         <>
-          <button type="button" onClick={onLocate} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-line-strong" aria-label={`定位到节点：${node.title}`} title="定位到节点">
+          <button type="button" onClick={handleLocateClick} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-line-strong" aria-label={`定位到节点：${node.title}`} title={assetId ? "单击定位到节点，双击追加到剪辑时间线" : "定位到节点"}>
             {thumbnail ? <span className="relative size-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-deep"><Image src={thumbnail} alt="" fill sizes="40px" unoptimized className="object-cover" /></span> : <span className={`grid size-10 shrink-0 place-items-center rounded-[10px] ${meta.port}`}><Icon className="size-4 text-white" /></span>}
             <span className="min-w-0 flex-1"><span className={`block truncate text-xs ${active ? "font-bold text-ink" : "font-semibold text-ink-soft"}`}>{node.title}</span>{metadata ? <span className="mt-0.5 block text-[10px] tabular-nums text-ink-floor">{metadata}</span> : null}</span>
           </button>

@@ -1,6 +1,8 @@
-// 浏览器内时间线 → MP4 导出：mediabunny 读源/封装 + WebCodecs 硬编，零服务器。
-// 视频经 CanvasSink 解码缩放，在合成 canvas 上做 cut/dissolve，CanvasSource 逐帧编码；
-// 音频经 AudioBufferSink 解码，OfflineAudioContext 原生混音（增益/循环/重采样交给平台）。
+// 浏览器内时间线 → MP4 导出（v2 tracks 模型）：mediabunny 读源/封装 + WebCodecs 硬编，零服务器。
+// 视频多轨合成：每帧按 videoStackAt 轨序自下而上叠画（dissolve 透明度由模型计算）；
+// 静帧 clip（mediaType=image）走 createImageBitmap + contain 绘制；字幕轨文本烧入画面底部。
+// 音频：video 轨 clip 原声（轨静音/隐藏跳过）+ audio 轨 clip（gain=clip.volume），
+// OfflineAudioContext 原生混音（重采样/声道归一交给平台）。
 import {
   ALL_FORMATS,
   AudioBufferSink,
@@ -14,28 +16,17 @@ import {
   Quality,
   UrlSource,
 } from "mediabunny";
-import type { WrappedAudioBuffer, WrappedCanvas } from "mediabunny";
+import type { WrappedCanvas } from "mediabunny";
+import {
+  captionAt,
+  clipEnd,
+  timelineDuration,
+  videoStackAt,
+  type TimelineProject,
+  type TrackClip,
+} from "@/components/canvas/script/smart-clip/timeline-model";
 
 export const EXPORT_FPS = 30;
-
-// 类型镜像：与 components/canvas/script/smart-clip/timeline-model.ts 结构兼容（多出的 id/version 等字段可直传），
-// 集成时可统一改为 import 该模块。inPoint/outPoint 单位秒，transitionMs/offsetMs 单位毫秒。
-export type TimelineTransitionKind = "cut" | "dissolve";
-export type TimelineAudioClip = { srcUrl: string; volume: number; loop: boolean; offsetMs: number };
-export type TimelineClip = {
-  assetId: string;
-  srcUrl: string;
-  inPoint: number;
-  outPoint: number;
-  transitionOut: TimelineTransitionKind;
-  transitionMs: number;
-  title?: string;
-};
-export type TimelineProject = {
-  aspectRatio: "16:9" | "9:16" | "1:1" | "4:3" | "3:4";
-  clips: TimelineClip[];
-  bgm?: TimelineAudioClip;
-};
 
 export type ExportProgress = { phase: "audio" | "video" | "finalize"; percent: number };
 export type ExportOptions = { resolution?: "720p" | "1080p" };
@@ -54,25 +45,18 @@ export async function canExportInBrowser(): Promise<boolean> {
   }
 }
 
-type LaidOutClip = { clip: TimelineClip; startG: number; endG: number; fadeIn: number };
+type LaidOutClip = { clip: TrackClip; trackIndex: number; startG: number; endG: number };
 type AudioPlacement = { buffer: AudioBuffer; at: number; gain: number };
 type ClipProducer = { laid: LaidOutClip; input: Input; nextCanvas: () => Promise<WrappedCanvas | null> };
 
-/** 顺序布局：dissolve 转场让下一 clip 提前进入形成重叠，总时长 = Σ时长 - Σ重叠。 */
-function layoutTimeline(clips: TimelineClip[]): { laid: LaidOutClip[]; totalDuration: number } {
-  const durationOf = (clip: TimelineClip) => Math.max(0, clip.outPoint - clip.inPoint);
-  const joints = clips.slice(0, -1).map((clip, i) => {
-    const dissolve = clip.transitionOut === "dissolve" ? Math.max(0, clip.transitionMs) / 1000 : 0;
-    return Math.min(dissolve, durationOf(clip), durationOf(clips[i + 1]));
+/** 参与画面合成的 video clip：未隐藏 video 轨上的全部 clip，按 start 全局排序（轨序记 trackIndex 供叠画序）。 */
+function collectVideoClips(project: TimelineProject): LaidOutClip[] {
+  const out: LaidOutClip[] = [];
+  project.tracks.forEach((track, trackIndex) => {
+    if (track.kind !== "video" || track.hidden) return;
+    for (const clip of track.clips) out.push({ clip, trackIndex, startG: clip.start, endG: clipEnd(clip) });
   });
-  const laid: LaidOutClip[] = [];
-  let cursor = 0;
-  clips.forEach((clip, i) => {
-    const startG = Math.max(0, cursor - (i > 0 ? joints[i - 1] : 0));
-    laid.push({ clip, startG, endG: startG + durationOf(clip), fadeIn: i > 0 ? joints[i - 1] : 0 });
-    cursor = startG + durationOf(clip);
-  });
-  return { laid, totalDuration: laid.length ? laid[laid.length - 1].endG : 0 };
+  return out.sort((a, b) => a.startG - b.startG);
 }
 
 /** 画幅 → 输出像素（720p 档短边 720、1080p 档短边 1080，偶数对齐）。 */
@@ -97,7 +81,7 @@ function createCompositeCanvas(width: number, height: number): HTMLCanvasElement
   return canvas;
 }
 
-/** 打开单个 clip 的解码产线：CanvasSink 负责解码 + contain 缩放/衬边到目标画幅。 */
+/** 打开单个视频 clip 的解码产线：CanvasSink 负责解码 + contain 缩放/衬边到目标画幅。 */
 async function openClipProducer(laid: LaidOutClip, width: number, height: number): Promise<ClipProducer> {
   const input = new Input({ formats: [...ALL_FORMATS], source: new UrlSource(laid.clip.srcUrl) });
   const videoTrack = await input.getPrimaryVideoTrack();
@@ -121,49 +105,64 @@ async function openClipProducer(laid: LaidOutClip, width: number, height: number
   };
 }
 
-/** 音频先行串行收集：每 clip 原声按 (inPoint, outPoint) 裁剪落到全片时间轴，Input 用完即关。 */
-async function collectTimelineAudio(laid: LaidOutClip[], totalDuration: number, bgm?: TimelineAudioClip): Promise<AudioPlacement[]> {
-  const placements: AudioPlacement[] = [];
-  for (const { clip, startG } of laid) {
-    const input = new Input({ formats: [...ALL_FORMATS], source: new UrlSource(clip.srcUrl) });
-    try {
-      const track = await input.getPrimaryAudioTrack();
-      if (!track) continue;
-      for await (const wrapped of new AudioBufferSink(track).buffers(clip.inPoint, clip.outPoint)) {
-        placements.push({ buffer: wrapped.buffer, at: startG + Math.max(0, wrapped.timestamp - clip.inPoint), gain: 1 });
-      }
-    } finally {
-      input.dispose();
-    }
-  }
-  if (bgm) placements.push(...(await collectBgmPlacements(bgm, totalDuration)));
-  return placements;
+/** 静帧 clip：fetch + createImageBitmap 解码一次，存活期整段窗口内重画。 */
+async function loadImageFrame(clip: TrackClip): Promise<ImageBitmap> {
+  const response = await fetch(clip.srcUrl);
+  if (!response.ok) throw new Error(`静帧素材读取失败：${clip.title || clip.assetId}`);
+  return createImageBitmap(await response.blob());
 }
 
-/** BGM 整轨解码后按 loop 平铺到总时长；volume 走混音增益。 */
-async function collectBgmPlacements(bgm: TimelineAudioClip, totalDuration: number): Promise<AudioPlacement[]> {
-  const input = new Input({ formats: [...ALL_FORMATS], source: new UrlSource(bgm.srcUrl) });
-  try {
-    const track = await input.getPrimaryAudioTrack();
-    if (!track) return [];
-    const chunks: WrappedAudioBuffer[] = [];
-    for await (const wrapped of new AudioBufferSink(track).buffers()) chunks.push(wrapped);
-    if (!chunks.length) return [];
-    const bgmDuration = chunks[chunks.length - 1].timestamp + chunks[chunks.length - 1].buffer.duration;
-    if (bgmDuration <= 0) return [];
-    const base = bgm.offsetMs / 1000;
-    const placements: AudioPlacement[] = [];
-    for (let lap = 0; bgm.loop || lap === 0; lap++) {
-      const lapStart = base + lap * bgmDuration;
-      if (lapStart >= totalDuration) break;
-      for (const chunk of chunks) {
-        placements.push({ buffer: chunk.buffer, at: lapStart + chunk.timestamp, gain: bgm.volume });
+/** 静帧 contain 绘制（与 CanvasSink fit:"contain" 同款衬边逻辑）。 */
+function drawContain(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, image: CanvasImageSource, srcW: number, srcH: number, width: number, height: number) {
+  const scale = Math.min(width / srcW, height / srcH);
+  const w = srcW * scale;
+  const h = srcH * scale;
+  ctx.drawImage(image, (width - w) / 2, (height - h) / 2, w, h);
+}
+
+/** 字幕烧入占位：底部居中白字 + 半透明底条（与预览 caption 层同位置）。 */
+function drawCaption(ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D, text: string, width: number, height: number) {
+  const fontSize = Math.max(16, Math.round(height / 18));
+  ctx.font = `${fontSize}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const metrics = ctx.measureText(text);
+  const padX = fontSize * 0.6;
+  const padY = fontSize * 0.35;
+  const boxW = Math.min(width * 0.92, metrics.width + padX * 2);
+  const boxH = fontSize + padY * 2;
+  const x = width / 2;
+  const y = height - boxH / 2 - Math.round(height / 22);
+  ctx.fillStyle = "rgba(0,0,0,0.55)";
+  ctx.fillRect(x - boxW / 2, y - boxH / 2, boxW, boxH);
+  ctx.fillStyle = "#fff";
+  ctx.fillText(text, x, y, width * 0.9);
+}
+
+/** 音频先行串行收集：video 轨 clip 原声（轨静音/隐藏跳过）+ audio 轨 clip（gain=volume）。 */
+async function collectTimelineAudio(project: TimelineProject): Promise<AudioPlacement[]> {
+  const placements: AudioPlacement[] = [];
+  for (const track of project.tracks) {
+    if (track.kind === "video" && (track.muted || track.hidden)) continue;
+    if (track.kind === "audio" && track.muted) continue;
+    if (track.kind !== "video" && track.kind !== "audio") continue;
+    for (const clip of track.clips) {
+      if (track.kind === "video" && clip.mediaType === "image") continue; // 静帧无音轨
+      if (!clip.srcUrl) continue;
+      const input = new Input({ formats: [...ALL_FORMATS], source: new UrlSource(clip.srcUrl) });
+      try {
+        const audioTrack = await input.getPrimaryAudioTrack();
+        if (!audioTrack) continue;
+        const gain = track.kind === "audio" ? (clip.volume ?? 1) : 1;
+        for await (const wrapped of new AudioBufferSink(audioTrack).buffers(clip.inPoint, clip.outPoint)) {
+          placements.push({ buffer: wrapped.buffer, at: clip.start + Math.max(0, wrapped.timestamp - clip.inPoint), gain });
+        }
+      } finally {
+        input.dispose();
       }
     }
-    return placements;
-  } finally {
-    input.dispose();
   }
+  return placements;
 }
 
 /** 离线渲染混音：所有 placement 一次合成，重采样/声道归一由 Web Audio 处理。 */
@@ -184,29 +183,31 @@ function renderMixedAudio(placements: AudioPlacement[], durationSec: number): Pr
 }
 
 /**
- * 把时间线项目合成为 MP4 Blob（video/mp4）。
- * 内存纪律：音频先串行收集（单 Input）；视频逐帧推进，常态只持 1 路 Input，
- * dissolve 重叠区间最多 2 路，clip 结束立即 dispose。
+ * 把 v2 时间线项目合成为 MP4 Blob（video/mp4）。
+ * 内存纪律：音频先串行收集（单 Input）；视频逐帧推进，常态每 clip 只持 1 路 Input，
+ * 同帧多轨/dissolve 重叠按栈内 clip 数开启，clip 结束立即 dispose。
+ * 注意：v2 没有 BGM loop 语义——role="bgm" 的音频 clip 按普通 clip 只播一遍。
  */
 export async function exportTimeline(
   project: TimelineProject,
   onProgress?: (progress: ExportProgress) => void,
   options: ExportOptions = {},
 ): Promise<Blob> {
-  if (!project.clips.length) throw new Error("时间线没有任何 clip，无法导出");
+  const videoClips = collectVideoClips(project);
+  if (!videoClips.length) throw new Error("时间线没有任何画面 clip，无法导出");
+  const totalDuration = timelineDuration(project);
   const { width, height } = resolveDimensions(project.aspectRatio, options.resolution ?? "720p");
-  const { laid, totalDuration } = layoutTimeline(project.clips);
-  const totalFrames = Math.max(1, Math.round(totalDuration * EXPORT_FPS));
+  const totalFrames = Math.max(1, Math.ceil(totalDuration * EXPORT_FPS));
   const emit = (phase: ExportProgress["phase"], percent: number) =>
     onProgress?.({ phase, percent: Math.min(100, Math.round(percent)) });
 
   emit("audio", 0);
-  const placements = await collectTimelineAudio(laid, totalDuration, project.bgm);
+  const placements = await collectTimelineAudio(project);
   const mixedAudio = await renderMixedAudio(placements, totalDuration);
   emit("audio", 10);
 
   const canvas = createCompositeCanvas(width, height);
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d") as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!ctx) throw new Error("无法创建 2D 合成上下文");
   const target = new BufferTarget();
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target });
@@ -222,9 +223,13 @@ export async function exportTimeline(
     output.addAudioTrack(audioSource);
   }
 
-  const open: ClipProducer[] = [];
-  const disposeOpen = () => {
-    for (const producer of open.splice(0)) producer.input.dispose();
+  /** 开着的帧产线：视频 clip → CanvasSink 迭代器；静帧 → ImageBitmap（带 endG 供回收）。 */
+  const producers = new Map<string, ClipProducer>();
+  const images = new Map<string, { bitmap: ImageBitmap; endG: number }>();
+  const disposeAll = () => {
+    for (const producer of producers.values()) producer.input.dispose();
+    producers.clear();
+    images.clear();
   };
   try {
     await output.start();
@@ -234,35 +239,48 @@ export async function exportTimeline(
     let nextIdx = 0;
     for (let frame = 0; frame < totalFrames; frame++) {
       const t = frame / EXPORT_FPS;
-      for (let i = open.length - 1; i >= 0; i--) {
-        if (t >= open[i].laid.endG - 1e-6) open.splice(i, 1)[0].input.dispose();
+      for (const [id, producer] of producers) {
+        if (t >= producer.laid.endG - 1e-6) { producer.input.dispose(); producers.delete(id); }
       }
-      while (nextIdx < laid.length && laid[nextIdx].startG <= t + 1e-6) {
-        open.push(await openClipProducer(laid[nextIdx++], width, height));
+      for (const [id, entry] of images) {
+        if (t >= entry.endG - 1e-6) images.delete(id);
       }
-      // 合成本帧：黑底 → 按时间轴顺序叠画；dissolve 入场 clip 的 alpha 随 fadeIn 进度上升。
+      while (nextIdx < videoClips.length && videoClips[nextIdx].startG <= t + 1e-6) {
+        const laid = videoClips[nextIdx++];
+        if (laid.clip.mediaType === "image") images.set(laid.clip.id, { bitmap: await loadImageFrame(laid.clip), endG: laid.endG });
+        else producers.set(laid.clip.id, await openClipProducer(laid, width, height));
+      }
+      // 合成本帧：先消耗每个开着产线的本帧画布（迭代器与帧一一对应，opacity=0 也必须消耗，
+      // 否则后续画面整体前移一帧），再按 videoStackAt 轨序自下而上叠画，最后字幕烧入。
       ctx.fillStyle = "#000";
       ctx.fillRect(0, 0, width, height);
-      for (const producer of open) {
+      const frameCanvases = new Map<string, WrappedCanvas["canvas"]>();
+      for (const [id, producer] of producers) {
         const wrapped = await producer.nextCanvas();
-        if (!wrapped) continue;
-        const { startG, fadeIn } = producer.laid;
-        const fading = fadeIn > 0 && t < startG + fadeIn;
-        ctx.globalAlpha = fading ? Math.min(1, Math.max(0, (t - startG) / fadeIn)) : 1;
-        ctx.drawImage(wrapped.canvas, 0, 0, width, height);
+        if (wrapped) frameCanvases.set(id, wrapped.canvas);
+      }
+      for (const item of videoStackAt(project, t)) {
+        const bitmap = images.get(item.clip.id)?.bitmap;
+        const frameCanvas = frameCanvases.get(item.clip.id);
+        if (!bitmap && !frameCanvas) continue;
+        ctx.globalAlpha = Math.min(1, Math.max(0, item.opacity));
+        if (bitmap) drawContain(ctx, bitmap, bitmap.width, bitmap.height, width, height);
+        else ctx.drawImage(frameCanvas!, 0, 0, width, height);
       }
       ctx.globalAlpha = 1;
+      const caption = captionAt(project, t);
+      if (caption?.text) drawCaption(ctx, caption.text, width, height);
       await videoSource.add(t, 1 / EXPORT_FPS);
       emit("video", 10 + ((frame + 1) / totalFrames) * 75);
     }
-    disposeOpen();
+    disposeAll();
 
     videoSource.close();
     audioSource?.close();
     emit("finalize", 90);
     await output.finalize();
   } catch (error) {
-    disposeOpen();
+    disposeAll();
     await output.cancel().catch(() => undefined);
     throw error;
   }

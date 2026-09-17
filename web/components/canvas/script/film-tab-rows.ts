@@ -1,6 +1,8 @@
 import type { FilmAspectRatio } from "@/lib/zhiying/film-compile-api";
 import type { FilmShotRow } from "./film-tab";
-import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
+import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-types";
+import { readScriptContent } from "@/lib/zhiying/script-storyboard";
+import { getWorkflowVisibleNodes } from "@/lib/zhiying/workflow-model";
 
 type ShotMediaLookup = (shotId: string) => { nodeId: string; url?: string; kind: string; status: string }[];
 
@@ -76,6 +78,73 @@ export function buildFilmRows(
         transition: shot.continuityFromPrev ?? "cut",
         ready: Boolean(video?.url && assetId),
       };
+    });
+}
+
+// ---- 画布侧共享查询（node-detail-drawer 与剪辑页签同一条溯源链） ----
+
+/** shotId → result 边指向的画布媒体节点（含音频 audioUrl；卡片候选缩略条数据）。 */
+export function workflowShotMedia(workflow: WorkflowDocument, scriptNodeId: WorkflowNodeId): ShotMediaLookup {
+  return (shotId) => workflow.edges
+    .filter((e) => e.source.nodeId === scriptNodeId && e.kind === "result" && (e.note ?? "").includes(shotId))
+    .map((e) => workflow.nodes.find((n) => n.id === e.target.nodeId))
+    .filter((n): n is WorkflowNode => Boolean(n))
+    .map((n) => ({
+      nodeId: n.id,
+      url: n.content?.kind === "image" ? n.content.url
+        : n.content?.kind === "video" ? n.content.videoUrl
+        : n.content?.kind === "audio" ? n.content.audioUrl
+        : undefined,
+      kind: n.kind,
+      status: n.status ?? "default",
+    }));
+}
+
+/** 画布节点 → 首个 assetId（image 源图 / video 成片资产解析）。 */
+export function workflowAssetIdOfNode(workflow: WorkflowDocument): (nodeId: string) => string | undefined {
+  return (nodeId) => {
+    const n = workflow.nodes.find((item) => item.id === nodeId);
+    const c = n?.content;
+    return (c?.kind === "image" || c?.kind === "video" || c?.kind === "audio") ? c.assetIds?.[0] : undefined;
+  };
+}
+
+/** 首个带 scenes 的 script 节点 → 成片镜序行（剪辑页签的默认初始化源）。 */
+export function storyboardFilmRows(workflow: WorkflowDocument): FilmShotRow[] {
+  const scriptNode = getWorkflowVisibleNodes(workflow).find((node) => node.kind === "script" && readScriptContent(node).scenes.length > 0);
+  if (!scriptNode) return [];
+  return buildFilmRows(readScriptContent(scriptNode), workflowShotMedia(workflow, scriptNode.id), workflowAssetIdOfNode(workflow));
+}
+
+/** 连入成片节点的媒体输入（无故事板时的兜底初始化源；按画布 x 排序）。 */
+export type ConnectedMediaInput = {
+  nodeId: string;
+  kind: "video" | "image" | "audio";
+  url: string;
+  title: string;
+  assetId?: string;
+  durationSeconds?: number;
+};
+
+export function connectedMediaInputs(workflow: WorkflowDocument, nodeId: WorkflowNodeId): ConnectedMediaInput[] {
+  const assetIdOfNode = workflowAssetIdOfNode(workflow);
+  return workflow.edges
+    .filter((e) => e.target.nodeId === nodeId)
+    .map((e) => workflow.nodes.find((n) => n.id === e.source.nodeId))
+    .filter((n): n is WorkflowNode => Boolean(n))
+    .sort((a, b) => a.box.x - b.box.x)
+    .flatMap((n): ConnectedMediaInput[] => {
+      const c = n.content;
+      if (n.kind === "video" && c?.kind === "video" && c.videoUrl) {
+        return [{ nodeId: n.id, kind: "video", url: c.videoUrl, title: n.title, assetId: assetIdOfNode(n.id), durationSeconds: c.settings?.durationSeconds }];
+      }
+      if (n.kind === "image" && c?.kind === "image" && c.url) {
+        return [{ nodeId: n.id, kind: "image", url: c.url, title: n.title, assetId: assetIdOfNode(n.id) }];
+      }
+      if (n.kind === "audio" && c?.kind === "audio" && c.audioUrl) {
+        return [{ nodeId: n.id, kind: "audio", url: c.audioUrl, title: n.title, assetId: assetIdOfNode(n.id), durationSeconds: c.durationMs ? c.durationMs / 1000 : undefined }];
+      }
+      return [];
     });
 }
 

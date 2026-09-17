@@ -9,13 +9,15 @@ export interface NodePlaceholderPanelProps {
   actionLabel: string;
   /** 连线提示，告诉用户先接什么上游 */
   hint?: string;
+  /** 能力已可用时给真实回调：按钮启用且不显示「即将就绪」（如成片节点 → 剪辑页签）。 */
+  onAction?: () => void;
 }
 
 /**
  * 知影自有：用于已注册但生成能力随 G0→M1 逐步接入的节点类型。
  * 给出明确的交互入口与连线引导，而非空白。
  */
-export function NodePlaceholderPanel({ title, description, actionLabel, hint }: NodePlaceholderPanelProps) {
+export function NodePlaceholderPanel({ title, description, actionLabel, hint, onAction }: NodePlaceholderPanelProps) {
   return (
     <div className="flex h-full flex-col gap-4 p-4">
       <div className="flex flex-col gap-1.5">
@@ -26,12 +28,13 @@ export function NodePlaceholderPanel({ title, description, actionLabel, hint }: 
       <div className="mt-auto">
         <button
           type="button"
-          disabled
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-line-soft bg-surface-node px-4 py-2.5 text-[13px] font-medium text-ink-floor"
+          disabled={!onAction}
+          onClick={onAction}
+          className={`inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-line-soft px-4 py-2.5 text-[13px] font-medium ${onAction ? "bg-surface-node text-ink hover:bg-surface-hover" : "bg-surface-node text-ink-floor"}`}
         >
-          {actionLabel}（即将就绪）
+          {actionLabel}{onAction ? "" : "（即将就绪）"}
         </button>
-        <p className="mt-2 text-center text-[11px] text-ink-floor">生成能力将在模型接入后启用</p>
+        {onAction ? null : <p className="mt-2 text-center text-[11px] text-ink-floor">生成能力将在模型接入后启用</p>}
       </div>
     </div>
   );

@@ -1,7 +1,10 @@
 import { useEffect, type MutableRefObject } from "react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { WorkspaceView } from "../workspace-shell";
 
 type Args = {
+  /** 画布快捷键只在 workflow 视图生效；storyboard/editing/worldbook 视图各有自己的键位（剪辑页签自带 Delete/Space/Ctrl+Z）。 */
+  workspaceView: WorkspaceView;
   richTextNodeId: WorkflowNodeId | null;
   editingTextNodeId: WorkflowNodeId | null;
   connectionDraft: { nodeId: WorkflowNodeId; side: string } | null;
@@ -37,6 +40,7 @@ type Args = {
 };
 
 export function useCanvasKeyboard({
+  workspaceView,
   richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel,
   setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition,
   setZoomMenuOpen, setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit,
@@ -46,6 +50,7 @@ export function useCanvasKeyboard({
 }: Args) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (workspaceView !== "workflow") return;
       const element = event.target instanceof HTMLElement ? event.target : null;
       if (element?.tagName === "INPUT" || element?.tagName === "TEXTAREA" || element?.tagName === "SELECT" || element?.isContentEditable) return;
       if (event.code === "Space") { event.preventDefault(); spacePressedRef.current = true; return; }

@@ -216,6 +216,8 @@ function AssetEntryRow({ item, onCreateAssetNode }: { item: AssetEntry; onCreate
         if (!canCreate) return;
         event.dataTransfer.effectAllowed = "copy";
         event.dataTransfer.setData("application/x-zhiying-asset", item.id);
+        // 可投递资产均为参考图：kind 标记供时间线轨道 dragover 过滤。
+        event.dataTransfer.setData("application/x-zhiying-kind-image", "1");
         event.dataTransfer.setData("text/plain", item.label);
       }}
     >
