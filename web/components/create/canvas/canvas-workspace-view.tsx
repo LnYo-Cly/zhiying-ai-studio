@@ -12,6 +12,7 @@ const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) =
 import { AssetboardPanel } from "./assetboard-panel";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
+import { CanvasLoadingOverlay, CanvasUnavailableOverlay } from "./canvas-state-overlays";
 import { CollabPresenceLayer, CollabPresenceAvatars } from "./collab-presence-layer";
 import { FollowPill } from "./follow-pill";
 import { getNodeTitle } from "./director-desk-utils";
@@ -52,7 +53,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
-    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
+    miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
@@ -100,11 +101,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   return (
     <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
       <CanvasMediaUploadHost applyLocalMediaFile={props.applyLocalMediaFile} createNodeFromFile={props.createNodeFromFile} setBanner={setBanner} />
-      {persistenceState === "loading" ? (
-        <div className="absolute inset-0 z-[90] grid place-items-center bg-surface-app/92 backdrop-blur-sm">
-          <div className="flex flex-col items-center gap-3 text-ink"><div className="size-10 animate-spin rounded-full border-2 border-line border-t-ink-soft" /><div className="text-sm font-black tracking-[-0.01em]">项目加载中...</div><div className="text-[11px] text-ink-floor">正在读取项目工作区和本地恢复副本</div></div>
-        </div>
-      ) : null}
+      {persistenceState === "loading" ? <CanvasLoadingOverlay /> : null}
+      {persistenceState === "unavailable" ? <CanvasUnavailableOverlay /> : null}
 
       <section className="absolute inset-0 z-10">
         <WorkspaceShell
@@ -238,7 +236,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  showStatusLine={showStatusLine}
                  bannerAction={bannerAction}
                   onToggleLeft={() => { setLeftOpen((current: boolean) => !current); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen((current: boolean) => !current); }}
-                 onOrganize={organizeCanvas}
+                 onOrganize={organizeCanvas} organizeConfirm={{ open: Boolean(organizeConfirm), onRestore: restoreOrganizedLayout, onKeep: dismissOrganizeConfirm }}
                   onToggleMiniMap={() => { setCanvasMiniMapOpen((current: boolean) => !current); setZoomMenuOpen(false); }}
                   onToggleHideEdges={() => setHideEdges((current: boolean) => { const next = !current; setBanner(next ? "已隐藏节点连线。" : "已显示节点连线。"); return next; })}
                   onToggleGridSnap={() => setGridSnap((current: boolean) => { const next = !current; setBanner(next ? "已开启网格吸附，拖动节点时将按 16px 对齐。" : "已关闭网格吸附。"); return next; })}

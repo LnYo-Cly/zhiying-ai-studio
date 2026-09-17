@@ -19,9 +19,6 @@ public class SaTokenSecurityConfig implements WebMvcConfigurer {
                             && method.hasMethodAnnotation(cn.dev33.satoken.annotation.SaIgnore.class)) {
                         return;
                     }
-                    System.out.println("[AUTH_TRACE] handle=" + (handle == null ? "null" : handle.getClass().getName())
-                            + (handle instanceof org.springframework.web.method.HandlerMethod m
-                                ? " method=" + m.getMethod() : ""));
                     StpUtil.checkLogin();
                     // Admin端仅内部团队使用：staff/admin 可访问，普通用户被拒
                     SaRouter.match("/api/v1/admin/**", r -> StpUtil.checkRoleOr("admin", "staff"));

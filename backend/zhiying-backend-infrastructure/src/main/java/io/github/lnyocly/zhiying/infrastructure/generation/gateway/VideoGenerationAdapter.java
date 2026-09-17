@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.infrastructure.generation.gateway;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.config.OpenAiConfig;
+import io.github.lnyocly.ai4j.platform.agnes.video.AgnesVideoService;
 import io.github.lnyocly.ai4j.platform.grok.video.GrokVideoService;
 import io.github.lnyocly.ai4j.platform.minimax.video.MinimaxVideoService;
 import io.github.lnyocly.ai4j.platform.doubao.video.SeedanceVideoService;
@@ -36,6 +37,10 @@ import java.util.Locale;
  *       poll {@code GET v1/query/video_generation?task_id=...}; ai4j maps MiniMax
  *       {@code Success}/{@code Fail} to {@code succeeded}/{@code failed} and exchanges
  *       {@code file_id} for a pre-signed {@code download_url} on success.</li>
+ *   <li>{@code agnes} → {@link AgnesVideoService}: {@code POST v1/videos} with an Agnes body
+ *       ({@code mode}/{@code first_frame}/{@code last_frame}/{@code images}/{@code audios}),
+ *       poll {@code GET agnesapi?video_id=...&model_name=...}; the finished file lives at
+ *       {@code metadata.url}.</li>
  *   <li>otherwise → {@link OpenAiVideoService}: {@code POST v1/videos}.</li>
  * </ul>
  */
@@ -47,12 +52,14 @@ public class VideoGenerationAdapter {
 
     private static final String GROK_INSTANCE = "grok";
     private static final String MINIMAX_VIDEO_INSTANCE = "minimax-video";
+    private static final String AGNES_INSTANCE = "agnes";
     private static final String LEGACY_INSTANCE = "chatfire";
 
     private final IVideoService openAiVideoService;
     private final IVideoService grokVideoService;
     private final IVideoService minimaxVideoService;
     private final IVideoService seedanceVideoService;
+    private final IVideoService agnesVideoService;
     private final ObjectMapper objectMapper;
     private final ProviderResolver providerResolver;
 
@@ -68,7 +75,8 @@ public class VideoGenerationAdapter {
     @Autowired
     public VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver) {
         this(objectMapper, providerResolver, new OpenAiVideoService(configuration()),
-                new GrokVideoService(configuration()), new MinimaxVideoService(configuration()), new SeedanceVideoService(configuration()));
+                new GrokVideoService(configuration()), new MinimaxVideoService(configuration()), new SeedanceVideoService(configuration()),
+                new AgnesVideoService(configuration()));
     }
 
     private static Configuration configuration() {
@@ -84,18 +92,27 @@ public class VideoGenerationAdapter {
                            IVideoService openAiVideoService, IVideoService grokVideoService,
                            IVideoService minimaxVideoService) {
         this(objectMapper, providerResolver, openAiVideoService, grokVideoService, minimaxVideoService,
-                new SeedanceVideoService(configuration()));
+                new SeedanceVideoService(configuration()), new AgnesVideoService(configuration()));
     }
 
     VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver,
                            IVideoService openAiVideoService, IVideoService grokVideoService,
                            IVideoService minimaxVideoService, IVideoService seedanceVideoService) {
+        this(objectMapper, providerResolver, openAiVideoService, grokVideoService, minimaxVideoService,
+                seedanceVideoService, new AgnesVideoService(configuration()));
+    }
+
+    VideoGenerationAdapter(ObjectMapper objectMapper, ProviderResolver providerResolver,
+                           IVideoService openAiVideoService, IVideoService grokVideoService,
+                           IVideoService minimaxVideoService, IVideoService seedanceVideoService,
+                           IVideoService agnesVideoService) {
         this.objectMapper = objectMapper;
         this.providerResolver = providerResolver;
         this.openAiVideoService = openAiVideoService;
         this.grokVideoService = grokVideoService;
         this.minimaxVideoService = minimaxVideoService;
         this.seedanceVideoService = seedanceVideoService;
+        this.agnesVideoService = agnesVideoService;
     }
 
     public boolean supports(String adapterModel) {
@@ -146,7 +163,8 @@ public class VideoGenerationAdapter {
             throw new IllegalStateException("video generation provider is not configured");
         }
         VideoResponse response = resolved.service()
-                .retrieve(resolved.baseUrl(), resolved.apiKey(), task.providerTaskId());
+                .retrieve(resolved.baseUrl(), resolved.apiKey(), task.providerTaskId(),
+                        upstreamModel(task, resolved));
         if (response == null) {
             return new ProviderTaskStatus(null, null, null);
         }
@@ -213,6 +231,9 @@ public class VideoGenerationAdapter {
         if ("notoken-seedance".equalsIgnoreCase(instanceId)) {
             return seedanceVideoService;
         }
+        if (AGNES_INSTANCE.equalsIgnoreCase(instanceId)) {
+            return agnesVideoService;
+        }
         return openAiVideoService;
     }
 
@@ -246,19 +267,32 @@ public class VideoGenerationAdapter {
             return;
         }
         List<String> references = new ArrayList<>();
+        List<String> audios = new ArrayList<>();
         for (JsonNode ref : refs) {
             String url = ref.path("url").asText("");
             if (url.isBlank()) {
                 continue;
             }
-            if ("first_frame".equals(ref.path("refType").asText("")) && request.getInputImage() == null) {
+            String refType = ref.path("refType").asText("");
+            if ("first_frame".equals(refType) && request.getInputImage() == null) {
                 request.setInputImage(url);
+                continue;
+            }
+            if ("last_frame".equals(refType) && request.getLastFrame() == null) {
+                request.setLastFrame(url);
+                continue;
+            }
+            if ("audio".equals(refType)) {
+                audios.add(url);
                 continue;
             }
             references.add(url);
         }
         if (!references.isEmpty()) {
             request.setReferenceImages(references);
+        }
+        if (!audios.isEmpty()) {
+            request.setReferenceAudios(audios);
         }
     }
 

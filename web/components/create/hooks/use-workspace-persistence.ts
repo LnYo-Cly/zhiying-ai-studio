@@ -121,7 +121,7 @@ export function useWorkspacePersistence({
       } catch (error) {
         if (cancelled) return;
         if (isWorkspaceMissing(error)) { remoteWorkspaceRef.current = { projectId: nextWorkflow.projectId, revision: 0 }; setRemoteWorkspaceRevision(0); updateConflict(false); setPersistenceState("saving"); return; }
-        if ((error as { code?: string }).code === "project_not_found") { setBanner("当前项目不存在或无权访问，未覆盖本地恢复副本。"); setPersistenceState("error"); return; }
+        if ((error as { code?: string }).code === "project_not_found") { setPersistenceState("unavailable"); return; }
         setPersistenceState(loadError || !isWorkspaceTransportError(error) ? "error" : "offline");
       }
     })();
