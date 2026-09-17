@@ -7,7 +7,9 @@ import io.github.lnyocly.ai4j.agent.tool.ToolExecutor;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -147,8 +149,12 @@ public class HostAskUserToolExecutor implements ToolExecutor {
     private static List<Map<String, Object>> parseQuestions(Map<String, Object> args) {
         List<Map<String, Object>> out = new ArrayList<>();
         if (args.get("questions") instanceof List<?> list) {
-            for (Object item : list) {
+            Deque<Object> queue = new ArrayDeque<>(list);
+            while (!queue.isEmpty()) {
+                Object item = queue.pollFirst();
                 if (!(item instanceof Map<?, ?> map)) continue;
+                // 模型偶发把后续问题链进 {"item": {...}}：排回队首按序展开为下一题。
+                if (map.get("item") instanceof Map<?, ?> nested) queue.offerFirst(nested);
                 String question = stringVal(map.get("question"));
                 if (question == null || question.isBlank()) continue;
                 Map<String, Object> entry = new LinkedHashMap<>();
@@ -180,7 +186,7 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         List<String> out = new ArrayList<>();
         if (value instanceof List<?> list) {
             for (Object item : list) {
-                if (item != null) out.add(String.valueOf(item));
+                appendChoice(out, item);
             }
         } else if (value instanceof Map<?, ?> map && map.size() == 1) {
             // 模型偶发把 schema 形态写进参数（choices: {"item": [...]}）：解包唯一列表值。
@@ -189,5 +195,20 @@ public class HostAskUserToolExecutor implements ToolExecutor {
             }
         }
         return out;
+    }
+
+    /** 模型偶发把选项写成 {"value": "..."} / {"choice": "A", "item": {"choice": "B", ...}}：Map 项取首个字符串字段，item 链递归展开为独立选项。 */
+    private static void appendChoice(List<String> out, Object item) {
+        if (item == null) return;
+        if (item instanceof Map<?, ?> map) {
+            Object text = map.get("value");
+            if (text == null) text = map.get("choice");
+            if (text == null) text = map.get("label");
+            if (text == null) text = map.get("text");
+            if (text != null) out.add(String.valueOf(text));
+            appendChoice(out, map.get("item"));
+            return;
+        }
+        out.add(String.valueOf(item));
     }
 }
