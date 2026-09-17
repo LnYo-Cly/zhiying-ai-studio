@@ -8,6 +8,7 @@ import { GEN_TYPES, type ImageSettings, type VideoSettings } from "./node-local-
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import { ImageSettingsPopup, ModelSelectorPopup, VideoSettingsPopup } from "./node-local-composer-popups";
 import { ComposerControls, ComposerIconButton, ComposerSelectorButton, ComposerSendButton } from "./composer-shell";
+import { ModelCostOrVersionBadge } from "./model-cost-badge";
 
 export function ComposerBottomBar({
   isImage, isVideo, isAudio, prompt, models, currentModel, onSwitchModel,
@@ -46,6 +47,8 @@ export function ComposerBottomBar({
           <ModelSelectorPopup models={models} currentModel={currentModel} onSelect={onSwitchModel} />
         </PopoverContent>
       </Popover>
+      {/* 所选模型成本印面：有价显积分成本，无价降级版本徽标（Neowow §3.2 + LibTV §5.3）。 */}
+      <ModelCostOrVersionBadge model={currentModelItem} />
       {(isVideo || settingsLabel) ? <span className="mx-1 h-4 w-px shrink-0 bg-surface-hover" aria-hidden="true" /> : null}
       {isVideo ? <Popover open={showGenType} onOpenChange={setShowGenType}>
         <PopoverTrigger render={<ComposerSelectorButton aria-label="选择视频生成类型" />}>

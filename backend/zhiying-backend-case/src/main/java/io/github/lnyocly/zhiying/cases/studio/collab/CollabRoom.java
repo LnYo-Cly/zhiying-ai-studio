@@ -151,8 +151,6 @@ final class CollabRoom {
         long flushedSeq;
         if (snapshot == null) {
             document = mapper.createObjectNode();
-            document.putObject("workflow");
-            document.putObject("worldbook");
             baseSeq = 0;
             flushedSeq = 0;
         } else {
@@ -164,6 +162,7 @@ final class CollabRoom {
             baseSeq = snapshot.lastAppliedSeq();
             flushedSeq = snapshot.lastAppliedSeq();
         }
+        ensureEnvelope(document, projectId);
         List<CollabOpLogRepository.OpLogEntry> tail = opLog.listSince(projectId, flushedSeq, Integer.MAX_VALUE);
         for (CollabOpLogRepository.OpLogEntry entry : tail) {
             try {
@@ -174,6 +173,25 @@ final class CollabRoom {
             baseSeq = Math.max(baseSeq, entry.seq());
         }
         return new CollabRoom(projectId, mapper, opLog, baseSeq, document, flushedSeq);
+    }
+
+    /**
+     * 房间文档必须始终携带 REST 契约 envelope：flush 直写 document_json，
+     * 缺 envelope 的行会让 GET /workspace 永久 500（workspace_corrupt）。
+     * meta 由行 project_id 派生而非用户数据，无条件覆盖；同时修复本 bug
+     * 已写入的存量裸行（load 补齐后下次 flush 即自愈）。
+     */
+    private static void ensureEnvelope(ObjectNode document, String projectId) {
+        document.put("schemaVersion", "workspace-document.v1");
+        ensureProjectDocument(document, "workflow", projectId);
+        ensureProjectDocument(document, "worldbook", projectId);
+    }
+
+    private static void ensureProjectDocument(ObjectNode document, String key, String projectId) {
+        JsonNode child = document.path(key);
+        ObjectNode node = child.isObject() ? (ObjectNode) child : document.putObject(key);
+        node.put("schemaVersion", 1);
+        node.put("projectId", projectId);
     }
 
     /** flush 成功后由调用方回填基线。 */
