@@ -192,6 +192,34 @@ final class CollabRoom {
         ObjectNode node = child.isObject() ? (ObjectNode) child : document.putObject(key);
         node.put("schemaVersion", 1);
         node.put("projectId", projectId);
+        // F-FE-5：冷启动房间的文档必须携带前端类型的必填字段（数组至少为空数组），
+        // 否则 join 快照直接发 {schemaVersion, projectId} 残缺文档，前端 migrate 崩页。
+        if ("workflow".equals(key)) {
+            ensureArray(node, "nodes");
+            ensureArray(node, "edges");
+            ensureText(node, "title");
+            ensureText(node, "prompt");
+        } else {
+            ensureArray(node, "entries");
+            ensureArray(node, "hardRules");
+            ensureText(node, "tone");
+            ensureText(node, "style");
+        }
+        if (!node.path("updatedAt").isTextual()) {
+            node.put("updatedAt", Instant.now().toString());
+        }
+    }
+
+    private static void ensureArray(ObjectNode node, String field) {
+        if (!node.path(field).isArray()) {
+            node.putArray(field);
+        }
+    }
+
+    private static void ensureText(ObjectNode node, String field) {
+        if (!node.path(field).isTextual()) {
+            node.put(field, "");
+        }
     }
 
     /** flush 成功后由调用方回填基线。 */

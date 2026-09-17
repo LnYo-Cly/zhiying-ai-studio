@@ -65,6 +65,26 @@ class CanvasCollabCaseTest {
         }
     }
 
+    /**
+     * F-FE-5 回归：冷启动房间的 join 快照必须携带完整最小文档形状——
+     * workflow.nodes/edges、worldbook.entries/hardRules 至少为空数组。
+     * 缺字段时前端 migrateWorkflowCanvasLayout 对 undefined.nodes.map 崩页。
+     */
+    @Test
+    void joinSnapshotCarriesCompleteDocumentShape() throws Exception {
+        CanvasCollabCase collab = newCollabCase(new FakeWorkspaces());
+        RecordingSession member = new RecordingSession("s1", "usr_a", new ArrayList<>());
+        collab.join(PROJECT, member);
+
+        var snapshot = new ObjectMapper().readTree(member.received().get(0));
+        var workflow = snapshot.path("workflow");
+        assertTrue(workflow.path("nodes").isArray(), "workflow.nodes must be an array");
+        assertTrue(workflow.path("edges").isArray(), "workflow.edges must be an array");
+        var worldbook = snapshot.path("worldbook");
+        assertTrue(worldbook.path("entries").isArray(), "worldbook.entries must be an array");
+        assertTrue(worldbook.path("hardRules").isArray(), "worldbook.hardRules must be an array");
+    }
+
     /** 存量裸行（本 bug 已污染的数据）load 补齐 envelope 后 flush 自愈。 */
     @Test
     void flushedDocumentRepairsLegacyBareRow() throws Exception {
