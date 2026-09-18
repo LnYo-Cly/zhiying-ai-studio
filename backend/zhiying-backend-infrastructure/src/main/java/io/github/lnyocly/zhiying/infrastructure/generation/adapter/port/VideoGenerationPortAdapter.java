@@ -42,7 +42,7 @@ public class VideoGenerationPortAdapter implements VideoGenerationAdapter {
         try {
             return new SubmittedTask(delegate.submit(task));
         } catch (Exception exception) {
-            throw new IllegalStateException("video generation submit failed", exception);
+            throw new IllegalStateException("video generation submit failed: " + exception, exception);
         }
     }
 
@@ -59,7 +59,7 @@ public class VideoGenerationPortAdapter implements VideoGenerationAdapter {
                     : new GenerationError("generation_provider_error", response.errorMessage(), false);
             return new ProviderTaskStatus(status, task.providerTaskId(), candidates, error);
         } catch (Exception exception) {
-            throw new IllegalStateException("video generation poll failed", exception);
+            throw new IllegalStateException("video generation poll failed: " + exception, exception);
         }
     }
 

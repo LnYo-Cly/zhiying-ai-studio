@@ -137,6 +137,23 @@ class ComposerVideoBridgeTest {
         assertEquals(1, accounts.freezeCalls);
     }
 
+    /** 用户显式画质（parameters.video.quality）→ shot.resolution；缺省不带该键。 */
+    @Test
+    void videoDraftCarriesQualityIntoShotResolution() throws Exception {
+        ComposerDraftRequestDTO draft = new ComposerDraftRequestDTO("1", "project-1", "node-1",
+                "video", "video", "generate", "一段航拍", null, List.of(), "video-model",
+                Map.of("video", Map.of("durationSeconds", 5, "ratio", "16:9", "quality", "720p")),
+                "video-quality");
+
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerSubmissionResponseDTO submitted =
+                service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+
+        JsonNode shot = json.readTree(tasks.findById(submitted.taskId()).orElseThrow().requestPayloadJson())
+                .path("referencePackage").path("shot");
+        assertEquals("720p", shot.path("resolution").asText());
+    }
+
     /** worker tick 后：running+taskId 行不被 reclaim/重派，attemptCount 不涨，仍无 provider 轮询。 */
     @Test
     void workerDoesNotReclaimOrRepollBridgedVideoSubmission() {

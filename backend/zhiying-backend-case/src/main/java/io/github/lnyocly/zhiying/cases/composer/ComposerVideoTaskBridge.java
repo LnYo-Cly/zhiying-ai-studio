@@ -74,6 +74,8 @@ public class ComposerVideoTaskBridge {
         shot.put("targetSeconds", videoDuration(draft));
         String ratio = videoRatio(draft);
         if (ratio != null) shot.put("aspectRatio", ratio);
+        String quality = videoQuality(draft);
+        if (quality != null) shot.put("resolution", quality);
         ArrayNode references = pkg.putArray("references");
         for (ComposerReference reference : draft.references()) {
             String url = referenceUrl(draft, reference);
@@ -122,6 +124,14 @@ public class ComposerVideoTaskBridge {
         if (draft.parameters().get("video") instanceof java.util.Map<?, ?> map
                 && map.get("ratio") instanceof String ratio && !ratio.isBlank()) {
             return ratio;
+        }
+        return null;
+    }
+
+    private static String videoQuality(ComposerDraft draft) {
+        if (draft.parameters().get("video") instanceof java.util.Map<?, ?> map
+                && map.get("quality") instanceof String quality && !quality.isBlank()) {
+            return quality;
         }
         return null;
     }
