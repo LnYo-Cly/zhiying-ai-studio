@@ -12,6 +12,11 @@ public interface ModelCatalogRepository {
         return findById(id);
     }
 
+    /** 原始 metadata_json 文本——findById/listEnabled 返回的是能力聚合视图，承载不了 defaultResolution 这类目录级默认。 */
+    default String findMetadataJson(String id) {
+        return null;
+    }
+
     default List<ModelDefinition> listAllDefinitions() {
         return List.of();
     }

@@ -46,12 +46,19 @@ class GenerationTaskServiceTest {
             @Override
             public List<Map<String, Object>> listEnabled(String modality) {
                 if (!"video".equals(modality)) return List.of();
-                return List.of(Map.of("id", "grok-imagine-video", "modality", "video"));
+                return List.of(
+                        Map.of("id", "grok-imagine-video", "modality", "video"),
+                        Map.of("id", "seedance-2.0-mini", "modality", "video"));
             }
 
             @Override
             public Map<String, Object> findById(String id) {
                 return null;
+            }
+
+            @Override
+            public String findMetadataJson(String id) {
+                return "seedance-2.0-mini".equals(id) ? "{\"defaultResolution\":\"720p\"}" : null;
             }
         };
     }
@@ -132,6 +139,42 @@ class GenerationTaskServiceTest {
         assertEquals("https://cdn.example/a.png", references.get(0).path("url").asText());
         assertEquals("first_frame", references.get(0).path("refType").asText());
         assertEquals("reference", references.get(1).path("refType").asText());
+    }
+
+    /** shot 缺 resolution 时按模型目录 metadata.defaultResolution 注入（notoken mini 只收 480p/720p）。 */
+    @Test
+    void injectsCatalogDefaultResolutionWhenShotOmitsIt() throws Exception {
+        GenerationTaskResponseDTO created = service.create(
+                requestWithModel("shot_mini", "推近", "seedance-2.0-mini", "idem-mini"), "idem-mini");
+
+        String resolution = objectMapper
+                .readTree(repository.findById(created.taskId()).orElseThrow().requestPayloadJson())
+                .path("referencePackage").path("shot").path("resolution").asText();
+        assertEquals("720p", resolution);
+    }
+
+    @Test
+    void keepsExplicitShotResolutionOverCatalogDefault() throws Exception {
+        GenerationRequestDTO request = requestWithModel("shot_mini2", "推近", "seedance-2.0-mini", "idem-mini2");
+        ((ObjectNode) request.referencePackage().get("shot")).put("resolution", "480p");
+
+        GenerationTaskResponseDTO created = service.create(request, "idem-mini2");
+
+        String resolution = objectMapper
+                .readTree(repository.findById(created.taskId()).orElseThrow().requestPayloadJson())
+                .path("referencePackage").path("shot").path("resolution").asText();
+        assertEquals("480p", resolution);
+    }
+
+    @Test
+    void leavesResolutionAbsentWhenCatalogHasNoDefault() throws Exception {
+        GenerationTaskResponseDTO created = service.create(
+                requestWithModel("shot_grok2", "推近", "grok-imagine-video", "idem-grok2"), "idem-grok2");
+
+        boolean hasResolution = objectMapper
+                .readTree(repository.findById(created.taskId()).orElseThrow().requestPayloadJson())
+                .path("referencePackage").path("shot").has("resolution");
+        assertEquals(false, hasResolution);
     }
 
     @Test

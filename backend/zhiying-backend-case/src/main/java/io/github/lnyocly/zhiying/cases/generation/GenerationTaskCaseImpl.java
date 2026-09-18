@@ -69,6 +69,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         validateHeaderKey(request, headerKey);
         validateCanonicalPackage(request);
         mapLooseReferencesToStrict(request.referencePackage());
+        applyDefaultResolution(request);
 
         String fingerprint = fingerprint(request);
         GenerationTask existing = repository.findByIdempotency(request.projectId(), request.idempotencyKey())
@@ -222,6 +223,27 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             references.addObject()
                     .put("url", uri)
                     .put("refType", type.isBlank() ? "reference" : type);
+        }
+    }
+
+    /**
+     * 上游方言的分辨率默认值由模型目录 metadata_json.defaultResolution 承载；
+     * shot 显式给出的值优先，缺省时按模型默认注入（如 seedance-2.0-mini 只收 480p/720p）。
+     */
+    private void applyDefaultResolution(GenerationRequestDTO request) {
+        JsonNode shot = request.referencePackage().get("shot");
+        if (!(shot instanceof ObjectNode shotNode) || shotNode.hasNonNull("resolution") || modelCatalog == null) {
+            return;
+        }
+        String metadata = modelCatalog.findMetadataJson(request.model());
+        if (metadata == null || metadata.isBlank()) {
+            return;
+        }
+        try {
+            String resolution = objectMapper.readTree(metadata).path("defaultResolution").asText("");
+            if (!resolution.isBlank()) shotNode.put("resolution", resolution);
+        } catch (Exception ignored) {
+            // metadata_json 非对象形态按无默认处理——显式校验已在 validateCanonicalPackage 完成
         }
     }
 
