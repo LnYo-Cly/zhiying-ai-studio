@@ -22,7 +22,10 @@ export function isRenderableNode(node: WorkflowNode) {
  * both a target and a source handle.
  */
 export function nodeHasPort(kind: WorkflowNodeKind, side: WorkflowPortSide): boolean {
-  return kind !== "start" && kind !== "end" && (side === "input" || side === "output");
+  if (kind === "start" || kind === "end") return false;
+  // 生成配置节点只进不出：上游连线是它的全部输入，生成结果总是派生新节点。
+  if (kind === "config") return side === "input";
+  return side === "input" || side === "output";
 }
 
 export function isInteractiveElement(target: EventTarget) {
@@ -85,6 +88,7 @@ export function getSpawnPosition(
     "smart-clip": { x: 1262, y: 360 },
     comfyui: { x: 1262, y: 560 },
     "frame-analysis": { x: 1262, y: 520 },
+    config: { x: 736, y: 520 },
   };
 
   // An explicit release/menu coordinate wins over the anchor layout. The

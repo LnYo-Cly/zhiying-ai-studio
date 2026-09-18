@@ -328,6 +328,29 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
     composerPlaceholder: "描述要重点分析的画面或镜头…",
     composerMode: "none" as const,
   },
+  {
+    kind: "config",
+    label: "生成配置",
+    subtitle: "模式 / 上游输入 / 模型参数",
+    summary: "卡内即生成器：连线即输入，结果派生到右侧新节点。",
+    detail: "生成配置节点把提示词、上游参考、模型与参数收拢成一次生成调用；只进不出，生成结果在右侧派生新节点并自动连线。",
+    tags: ["多模态", "派生"],
+    metrics: [
+      { label: "输入", value: "连线" },
+      { label: "输出", value: "派生" },
+    ],
+    actions: [],
+    preview: {
+      kind: "text",
+      text: "生成配置",
+      caption: "卡内生成器",
+    },
+    box: { width: 340, height: 300 },
+    menuHint: "卡内生成器",
+    tryActions: [],
+    composerPlaceholder: "描述要生成的内容…",
+    composerMode: "none" as const,
+  },
 ] satisfies ReadonlyArray<WorkflowNodeTemplate>;
 
 export const workflowNodeTemplateMap = new Map(workflowNodeTemplates.map((template) => [template.kind, template]));

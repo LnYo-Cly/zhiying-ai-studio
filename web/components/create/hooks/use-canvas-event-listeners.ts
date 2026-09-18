@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener } from "./canvas-node-media-actions";
 import { attachImageAssetDeleteListener } from "./canvas-image-asset-actions";
 import { attachVideoFrameExtractListener } from "./canvas-video-frame-extract";
@@ -10,6 +10,7 @@ import { attachCharacterMultiviewListener } from "./canvas-character-multiview";
 import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
+import { attachConfigNodeListeners } from "./canvas-config-node";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-types";
 
 /** 画布窗口事件监听挂载（从 use-canvas-node-actions 迁出控规模；纯迁出零行为变化）。 */
@@ -22,7 +23,7 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   setSelectedEdgeId: (value: null) => void;
   setComposerNodeId: import("react").Dispatch<import("react").SetStateAction<WorkflowNodeId | null>>;
   setBanner: (message: string) => void;
-  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
+  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId"> }) => void;
 }) {
   useEffect(() => attachComposerEditIntentListener({
     workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
@@ -39,4 +40,5 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   }, [setBanner, workflow]);
   useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
+  useEffect(() => attachConfigNodeListeners({ workflow, setWorkflow, setSelectedNodeId, setBanner, pushCanvasSnapshot, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, pushCanvasSnapshot, applyComposerSubmission]);
 }

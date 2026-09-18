@@ -168,6 +168,7 @@ export function CanvasStageNodeLayer({
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}
           outputConnectable={legalOutputIds.has(node.id)}
+          configInputs={node.kind === "config" ? getIncomingComposerReferences(node, referenceEdges, nodeMap) : undefined}
           canvasZoom={canvasZoom}
           editing={editingTextNodeId === node.id}
           onSelect={selectCard}

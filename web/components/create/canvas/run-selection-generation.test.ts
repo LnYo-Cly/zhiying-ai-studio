@@ -60,7 +60,7 @@ describe("runSelectionGeneration", () => {
     expect(draft.modality).toBe("text");
     expect(draft.prompt).toBe("重试这段旁白");
     expect(submitComposer).toHaveBeenCalledWith("quote_text", draft);
-    expect(applyComposerSubmission).toHaveBeenCalledWith(nodeId, expect.objectContaining({ submissionId: "sub_text" }), "重试这段旁白", { imageIndex: undefined });
+    expect(applyComposerSubmission).toHaveBeenCalledWith(nodeId, expect.objectContaining({ submissionId: "sub_text" }), "重试这段旁白", { imageIndex: undefined, draft: expect.anything() });
   });
 
   test("direct retry reuses persisted image generation parameters", async () => {
@@ -92,7 +92,7 @@ describe("runSelectionGeneration", () => {
       referenceStrength: 0.72,
     });
     expect(submitComposer).toHaveBeenCalledWith("quote_1", draft);
-    expect(applyComposerSubmission).toHaveBeenCalledWith(nodeId, expect.objectContaining({ submissionId: "sub_1" }), "雨夜街头", { imageIndex: undefined });
+    expect(applyComposerSubmission).toHaveBeenCalledWith(nodeId, expect.objectContaining({ submissionId: "sub_1" }), "雨夜街头", { imageIndex: undefined, draft: expect.anything() });
   });
 
   test("marks only the retried image slot failed when submission throws", async () => {
@@ -112,6 +112,6 @@ describe("runSelectionGeneration", () => {
     expect(applyComposerSubmission).toHaveBeenCalledWith(nodeId, expect.objectContaining({
       status: "failed",
       error: { code: "submission_submit_failed", message: "余额不足" },
-    }), "雨夜街头", { imageIndex: 2 });
+    }), "雨夜街头", { imageIndex: 2, draft: expect.anything() });
   });
 });
