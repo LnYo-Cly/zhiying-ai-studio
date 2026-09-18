@@ -36,7 +36,7 @@ export function ImageCardStrip({ assets, index, assetIds, nodeId, onPick }: {
         return (
           <div
             key={`${i}_${asset.url.slice(0, 24)}_${status}`}
-            className={`group/card relative size-14 shrink-0 cursor-grab overflow-hidden rounded-md transition-[transform,box-shadow] duration-150 hover:z-10 hover:-translate-y-1 hover:shadow-[0_4px_12px_rgba(0,0,0,0.45)] active:cursor-grabbing ${i === index ? "ring-2 ring-white/85" : "ring-1 ring-white/25"} ${isError ? "bg-accent-danger/10" : "bg-surface-node"}`}
+            className={`group/card relative size-14 shrink-0 cursor-grab overflow-hidden rounded-md transition-[transform,box-shadow] duration-150 hover:z-10 hover:-translate-y-1 hover:shadow-[0_4px_12px_rgba(0,0,0,0.45)] active:cursor-grabbing ${i === index ? "ring-2 ring-ink/80" : "ring-1 ring-ink/20"} ${isError ? "bg-accent-danger/10" : "bg-surface-node"}`}
             draggable={Boolean(assetId)}
             title={isError ? `第 ${i + 1} 张生成失败` : `第 ${i + 1} 张：点击设为主图；拖到画布空白拆为独立节点`}
             onDragStart={(event) => {
@@ -49,7 +49,7 @@ export function ImageCardStrip({ assets, index, assetIds, nodeId, onPick }: {
           >
             {isLoading ? (
               <div className="grid size-full animate-pulse place-items-center bg-surface-toolbar" aria-label={`第 ${i + 1} 张生成中`}>
-                <span className="size-4 rounded-full border-2 border-white/15 border-t-white/60" />
+                <span className="size-4 rounded-full border-2 border-ink/15 border-t-ink/60" />
               </div>
             ) : (
               <img src={asset.url} alt={`第 ${i + 1} 张`} className="pointer-events-none size-full object-cover" draggable={false} />

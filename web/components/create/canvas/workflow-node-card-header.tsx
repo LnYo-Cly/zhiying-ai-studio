@@ -56,7 +56,7 @@ export function NodeTitleDisplay({
           if (e.key === "Escape") { setDraft(title); setEditing(false); }
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="min-w-0 flex-1 truncate rounded bg-surface-node px-1 text-[11px] text-ink outline-none ring-1 ring-[#565b64]"
+        className="min-w-0 flex-1 truncate rounded bg-surface-node px-1 text-[11px] text-ink outline-none ring-1 ring-line-strong"
         aria-label="节点名称"
       />
     );
@@ -65,7 +65,7 @@ export function NodeTitleDisplay({
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <span
-        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-ink-muted underline decoration-dashed decoration-ink-floor/60 underline-offset-4 hover:text-[#c5c5c5]"
+        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-ink-muted underline decoration-dashed decoration-ink-floor/60 underline-offset-4 hover:text-ink"
         onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
         title={`${title}（缩放 ${Math.round(canvasZoom * 100)}%）`}
       >
@@ -150,7 +150,7 @@ export function MediaNodeContentToolbar({
             <button
               key={item.id}
               type="button"
-              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-[#f7f7f7]/90 transition hover:bg-surface-hover ${item.iconOnly ? "w-8 justify-center px-0" : ""}`}
+              className={`flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink transition hover:bg-surface-hover ${item.iconOnly ? "w-8 justify-center px-0" : ""}`}
               aria-label={item.label}
               title={item.label}
               onClick={(event) => {
@@ -183,7 +183,7 @@ function OutpaintMenu({ onMode }: { onMode: (mode: string) => void }) {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-[#f7f7f7]/90 transition hover:bg-surface-hover"
+        className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink transition hover:bg-surface-hover"
         aria-label="扩图"
         title="扩图"
       >
@@ -215,7 +215,7 @@ export function TextNodeResizeHandle({ onPointerDown }: { onPointerDown: (event:
     <button
       type="button"
       data-node-resize-handle
-      className="nodrag nopan nowheel absolute bottom-0.5 right-0.5 z-50 grid size-7 touch-none cursor-nwse-resize select-none place-items-center rounded-sm bg-transparent text-[#525252] transition-colors hover:text-ink-muted"
+      className="nodrag nopan nowheel absolute bottom-0.5 right-0.5 z-50 grid size-7 touch-none cursor-nwse-resize select-none place-items-center rounded-sm bg-transparent text-ink-floor transition-colors hover:text-ink-muted"
       aria-label="调整文本节点大小"
       title="调整文本节点大小"
       onPointerDown={onPointerDown}

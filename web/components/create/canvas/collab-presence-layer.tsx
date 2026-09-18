@@ -61,7 +61,7 @@ export function CollabPresenceAvatars({ presences, followActorId, onFollow, onBr
           onClick={() => onFollow(followActorId === presence.actorId ? null : presence.actorId)}
           title={followActorId === presence.actorId ? `取消跟随 ${presence.name}` : `跟随 ${presence.name} 的视口`}
           aria-label={followActorId === presence.actorId ? `取消跟随 ${presence.name}` : `跟随 ${presence.name}`}
-          className={`grid size-7 place-items-center rounded-full border text-[10px] font-black text-[#0f1011] transition-transform hover:scale-110 ${followActorId === presence.actorId ? "border-ink-bright ring-2 ring-white/40" : "border-transparent"}`}
+          className={`grid size-7 place-items-center rounded-full border text-[10px] font-black text-[#0f1011] transition-transform hover:scale-110 ${followActorId === presence.actorId ? "border-ink-bright ring-2 ring-ink/40" : "border-transparent"}`}
           style={{ backgroundColor: presence.color }}
         >
           {presence.name.slice(0, 1).toUpperCase()}

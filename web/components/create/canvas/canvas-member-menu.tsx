@@ -101,7 +101,7 @@ export function CanvasMemberMenu({ projectId, onRoleResolved }: {
           <ul className="max-h-56 overflow-y-auto" data-member-list>
             {members.map((member) => (
               <li key={member.userId} className="flex items-center gap-2 rounded px-1 py-1.5 hover:bg-surface-hover/50">
-                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white/10 text-[10px] font-black text-ink">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-ink/10 text-[10px] font-black text-ink">
                   {(member.displayName || member.email || "U").slice(0, 1).toUpperCase()}
                 </span>
                 <span className="min-w-0 flex-1">

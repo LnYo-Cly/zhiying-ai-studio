@@ -142,7 +142,7 @@ export function CanvasHeader({
         </button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<button type="button" className="grid size-9 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink" aria-label="账户菜单" />}>
-            {user ? <span className="grid size-7 place-items-center rounded-full bg-white/10 text-[11px] font-black text-ink">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}
+            {user ? <span className="grid size-7 place-items-center rounded-full bg-ink/10 text-[11px] font-black text-ink">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
             {user ? <DropdownMenuGroup>

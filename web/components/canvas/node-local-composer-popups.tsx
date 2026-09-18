@@ -46,7 +46,7 @@ function ModelGroup({ label, icon: Icon, models, currentModel, onSelect, emptyLa
     <section className="py-1" aria-label={label}>
       <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-floor">{label}</p>
       {models.length ? models.map((model) => (
-        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-white" : "text-ink-muted"}`} onClick={() => onSelect(model.id)}>
+        <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-ink" : "text-ink-muted"}`} onClick={() => onSelect(model.id)}>
           <Icon className="size-3.5 shrink-0 text-ink-floor" />
           <span className="flex-1 truncate">{model.displayName}</span>
           <ModelVersionBadge model={model} />

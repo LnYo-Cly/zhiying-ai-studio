@@ -221,7 +221,7 @@ export function CanvasToolbar({
 
 
       <div className="absolute bottom-4 left-1/2 z-20 flex h-[50px] max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-0.5 overflow-x-auto rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
-        <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-[#f2f2f3] text-[#17181a] transition hover:bg-surface-hover" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
+        <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground transition hover:opacity-90" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
         <Divider /><Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-surface-hover ${moveToolActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
         <Divider /><Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
         <Tip label="角色库"><button type="button" className={`grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover ${panel === "characters" ? "bg-surface-hover text-ink-bright" : ""}`} onClick={() => onOpenPanel("characters")} aria-label="角色库" aria-haspopup="dialog" aria-expanded={panel === "characters"}><Users className="size-4" /></button></Tip>

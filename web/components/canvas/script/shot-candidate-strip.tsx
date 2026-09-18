@@ -31,7 +31,7 @@ export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelec
         <div key={t.nodeId} className="group relative size-9 shrink-0">
           <button
             type="button"
-            className={`size-full overflow-hidden rounded-md ring-1 transition ${t.nodeId === selectedNodeId ? "ring-2 ring-white/80" : "ring-white/15 hover:ring-white/40"}`}
+            className={`size-full overflow-hidden rounded-md ring-1 transition ${t.nodeId === selectedNodeId ? "ring-2 ring-ink/80" : "ring-ink/15 hover:ring-ink/40"}`}
             onClick={() => onSelect(t.nodeId)}
             title="选为画面"
             aria-label={`镜头 ${shotNumber} 候选，选为画面`}

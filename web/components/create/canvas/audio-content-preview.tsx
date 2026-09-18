@@ -70,14 +70,14 @@ function AudioPlayerPreview({ src }: { src: string }) {
       <audio ref={audioRef} src={src} preload="metadata" className="hidden" />
       <div className="mb-3 flex h-14 items-end gap-[3px] px-1" aria-hidden="true">
         {bars.map((h, i) => (
-          <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-white/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: duration > 0 && current / duration >= i / bars.length ? 0.95 : 0.35 }} />
+          <span key={i} className="min-w-[3px] flex-1 rounded-sm bg-ink/25" style={{ height: `${Math.max(18, h * 100)}%`, opacity: duration > 0 && current / duration >= i / bars.length ? 0.95 : 0.35 }} />
         ))}
       </div>
       <div className="flex items-center gap-2">
-        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full bg-white/10 text-white transition hover:bg-white/15" aria-label={playing ? "暂停" : "播放"} onClick={(e) => { e.stopPropagation(); toggle(); }} onPointerDown={(e) => e.stopPropagation()}>
+        <button type="button" className="grid size-8 shrink-0 place-items-center rounded-full bg-ink/10 text-ink transition hover:bg-ink/15" aria-label={playing ? "暂停" : "播放"} onClick={(e) => { e.stopPropagation(); toggle(); }} onPointerDown={(e) => e.stopPropagation()}>
           {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5 translate-x-px" />}
         </button>
-        <span className="text-[11px] tabular-nums text-white/70">{fmt(current)} / {fmt(duration)}</span>
+        <span className="text-[11px] tabular-nums text-ink-muted">{fmt(current)} / {fmt(duration)}</span>
       </div>
     </div>
   );
