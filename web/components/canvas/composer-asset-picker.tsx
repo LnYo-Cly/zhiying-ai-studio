@@ -49,7 +49,7 @@ export function ComposerAssetPicker({
     <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-pop" data-composer-asset-picker role="listbox" aria-label={mode === "character" ? "角色库" : "素材引用"}>
       <div className="flex gap-1 border-b border-line-soft p-1.5">
         {mode === "character" ? (
-          <span className="px-1.5 py-0.5 text-[10px] text-white/80">角色</span>
+          <span className="px-1.5 py-0.5 text-[10px] text-ink-soft">角色</span>
         ) : (
           (["all", "image", "video", "audio", "text", "character"] as const).map((value) => (
             <button key={value} type="button" className={`rounded px-1.5 py-0.5 text-[10px] ${filter === value ? "bg-surface-hover text-ink" : "text-ink-floor"}`} onClick={() => setFilter(value)}>

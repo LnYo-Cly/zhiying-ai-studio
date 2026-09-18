@@ -59,7 +59,7 @@ export function NodeGeneratingShimmer({
 
       {/* 整卡扫光：光带横穿（keyframes shimmer-sweep，reduced-motion 时静止） */}
       <div
-        className="node-generating-sweep absolute inset-y-0 left-0 w-[34%] bg-gradient-to-r from-transparent via-white/[0.09] to-transparent"
+        className="node-generating-sweep absolute inset-y-0 left-0 w-[34%] bg-gradient-to-r from-transparent via-ink/10 to-transparent"
         style={{ animation: "shimmer-sweep 2.4s ease-in-out infinite" }}
         aria-hidden="true"
       />
@@ -73,7 +73,7 @@ export function NodeGeneratingShimmer({
           </span>
           <button
             type="button"
-            className="whitespace-nowrap text-[13px] text-white/50 transition-colors hover:text-ink"
+            className="whitespace-nowrap text-[13px] text-white/50 transition-colors hover:text-white"
             onClick={(e) => {
               e.stopPropagation();
               window.dispatchEvent(new CustomEvent("zhiying:canvas-cancel-generation", { detail: { nodeId } }));

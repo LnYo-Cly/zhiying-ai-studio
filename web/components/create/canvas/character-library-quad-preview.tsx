@@ -16,9 +16,9 @@ export function CharacterLibraryQuadPreview({ entry }: { entry: CharacterLibrary
           ? entry.previewRefs.expressions[0]!
           : entry.previewRefs[panel.key];
         return (
-          <figure key={panel.key} className="overflow-hidden rounded-lg border border-white/10 bg-black/20" data-character-preview={panel.key}>
+          <figure key={panel.key} className="overflow-hidden rounded-lg border border-line-soft bg-black/20" data-character-preview={panel.key}>
             <div className="aspect-[5/3]"><CharacterLibraryArtwork variant={panel.variant} reference={reference} label={`${entry.name} · ${panel.label}`} /></div>
-            <figcaption className="border-t border-white/10 px-2 py-1.5 text-[10px] font-semibold text-ink-muted">{panel.label}</figcaption>
+            <figcaption className="border-t border-line-soft px-2 py-1.5 text-[10px] font-semibold text-ink-muted">{panel.label}</figcaption>
           </figure>
         );
       })}

@@ -54,7 +54,7 @@ export function ComposerSendButton({ label = "发送", className, disabled, chil
 export function ComposerPill({ icon, label, active = false, className, ...rest }: { icon?: ReactNode; label: string; active?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
   const tone = active
     ? "bg-surface-hover text-ink"
-    : "bg-white/5 text-ink-muted hover:bg-surface-hover hover:text-ink";
+    : "bg-ink/5 text-ink-muted hover:bg-surface-hover hover:text-ink";
   return (
     <button type="button" aria-pressed={active} className={cn("flex min-h-11 shrink-0 items-center justify-center gap-1 rounded-full px-3 text-xs font-normal leading-normal transition-[background-color,color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] sm:h-[26px] sm:min-h-0", tone, className)} {...rest}>
       {icon}<span className="whitespace-nowrap">{label}</span>
@@ -65,7 +65,7 @@ export function ComposerPill({ icon, label, active = false, className, ...rest }
 // 引用/mention chip：节点 Composer 引用卡与 Agent mention 共用的删除交互。
 export function ComposerChip({ label, kind, onRemove }: { label: string; kind?: string; onRemove?: () => void }) {
   return (
-    <span className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-white/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-ink" data-composer-chip>
+    <span className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-ink/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-ink" data-composer-chip>
       @{label}{kind ? <span className="text-ink-floor">· {kind}</span> : null}
       {onRemove ? (
         <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:size-7" onClick={onRemove} aria-label={`移除 ${label}`}>×</button>

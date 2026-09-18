@@ -151,7 +151,7 @@ export function CanvasStageNodeLayer({
 
   return (
     <>
-      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible text-white/10" aria-hidden="true">
+      <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
         <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} canvasZoom={canvasZoom} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} selectedControlsInOverlay />
       </svg>
       <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
@@ -245,7 +245,7 @@ export function CanvasStageNodeLayer({
       />
       {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}
       {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
-      <svg className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible text-white/10" aria-hidden="false">
+      <svg className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible" aria-hidden="false">
         <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} canvasZoom={canvasZoom} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} controlsOnly />
       </svg>
     </>

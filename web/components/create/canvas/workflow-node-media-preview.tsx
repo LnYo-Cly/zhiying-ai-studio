@@ -92,7 +92,7 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, nodeId, selec
           {imageAssets.slice(0, 5).map((_, i) => (
             <span
               key={i}
-              className="absolute inset-0 rounded-[10px] border border-white/15 bg-surface-card shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
+              className="absolute inset-0 rounded-[10px] border border-line bg-surface-card shadow-[0_2px_8px_rgba(0,0,0,0.35)]"
               style={{ transform: `translate(${(i + 1) * 5}px, ${(i + 1) * 3}px) rotate(${(i + 1) * 1.2}deg)`, zIndex: 5 - i }}
             />
           ))}
@@ -101,7 +101,7 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, nodeId, selec
       <div className={`absolute inset-0 ${multi ? "z-10" : ""}`}>
         {currentStatus === "loading" || !current.url ? (
           <div className="grid size-full animate-pulse place-items-center bg-surface-toolbar" data-image-asset-loading>
-            <span className="size-8 rounded-full border-2 border-white/15 border-t-white/60" />
+            <span className="size-8 rounded-full border-2 border-ink/15 border-t-ink/60" />
           </div>
         ) : currentStatus === "error" ? (
           <div className="grid size-full place-items-center bg-accent-danger/10 text-accent-danger" data-image-asset-error>
@@ -164,7 +164,7 @@ export function VideoContentPreview({ src, poster, onVideoDimensions }: { src: s
     return (
       <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-video-content-preview data-media-broken>
         <div className="space-y-1">
-          <Film className="mx-auto size-8 text-white/15" aria-hidden="true" />
+          <Film className="mx-auto size-8 text-ink/15" aria-hidden="true" />
           <p className="text-[12px] leading-5 text-ink-floor">预览失效，请重新上传视频</p>
         </div>
       </div>

@@ -120,7 +120,7 @@ export function renderMiniPreview(
   if (node.kind === "text" && node.config?.textEditorOpened === true && !hasContent) {
     return (
       <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-6 py-5 text-center">
-        <FileText className="size-10 text-white/10" aria-hidden="true" />
+        <FileText className="size-10 text-ink/10" aria-hidden="true" />
         <p className="text-[14px] leading-[1.8] text-ink-muted">请编写内容，开始你的创作。</p>
       </div>
     );
@@ -145,7 +145,7 @@ export function renderMiniPreview(
       const ScriptIcon = nodeKindMeta.script.icon;
       return (
         <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-6 py-5 text-center" data-script-empty-preview>
-          <ScriptIcon className="size-8 text-white/10" aria-hidden="true" />
+          <ScriptIcon className="size-8 text-ink/10" aria-hidden="true" />
           <p className="text-[13px] font-medium text-ink-muted">打开编写剧本</p>
           <p className="text-[11px] text-ink-floor">双击节点开始编写</p>
         </div>
@@ -162,7 +162,7 @@ export function renderMiniPreview(
               <span
                 key={shot.id}
                 title={`镜 ${shot.number}：${state}`}
-                className={`size-2 rounded-[2px] ${scene.stale ? "bg-accent-warning" : shot.firstFrameNodeId ? "bg-accent-success" : node.status === "generating" ? "bg-accent-info/70" : "bg-white/15"}`}
+                className={`size-2 rounded-[2px] ${scene.stale ? "bg-accent-warning" : shot.firstFrameNodeId ? "bg-accent-success" : node.status === "generating" ? "bg-accent-info/70" : "bg-ink/15"}`}
               />
             );
           }))}
@@ -208,7 +208,7 @@ export function renderMiniPreview(
       <div className="flex size-full flex-col justify-between bg-surface-deep p-3" data-comfyui-preview>
         <div className="flex items-start justify-between gap-2">
           <span className="flex items-center gap-2 text-[12px] font-semibold text-ink"><span className="grid size-7 place-items-center rounded-lg border border-line-soft bg-surface-node text-ink-muted"><WorkflowIcon className="size-4" /></span>ComfyUI 工作流</span>
-          <span className={`size-2 rounded-full ${content?.status === "success" ? "bg-accent-success" : content?.status === "error" ? "bg-accent-danger" : content?.status ? "bg-accent-warning" : "bg-white/20"}`} title={content?.status || "未配置"} />
+          <span className={`size-2 rounded-full ${content?.status === "success" ? "bg-accent-success" : content?.status === "error" ? "bg-accent-danger" : content?.status ? "bg-accent-warning" : "bg-ink/20"}`} title={content?.status || "未配置"} />
         </div>
         <div className="rounded-lg border border-line-soft bg-surface-node px-2.5 py-2">
           <p className="truncate text-[12px] font-medium text-ink">{workflowName}</p>
@@ -257,7 +257,7 @@ export function renderMiniPreview(
     return (
       <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : `bg-gradient-to-br p-2.5 pb-2 ${kindTint}`}`} data-node-empty-preview>
         <div className="flex flex-1 items-center justify-center">
-          {TypeIcon ? <TypeIcon className={isTextEmpty ? "size-12 text-white/10" : "size-8 text-white/25"} /> : null}
+          {TypeIcon ? <TypeIcon className={isTextEmpty ? "size-12 text-ink/10" : "size-8 text-white/25"} /> : null}
         </div>
         <div>
           <span className={isTextEmpty ? "text-[14px] text-ink-muted" : "text-[10px] text-ink-floor"}>尝试：</span>
@@ -266,7 +266,7 @@ export function renderMiniPreview(
               const ActionIcon = tryIcons[action.action] ?? ImageIcon;
               return (
                 <button key={action.label} type="button" className={`flex items-center gap-2 text-left transition-colors duration-150 ${isTextEmpty ? `min-h-9 w-full rounded-lg px-3 ${hoverBg}` : `w-full gap-1.5 rounded px-0.5 py-0.5 ${hoverBg}`}`} onClick={(e) => { e.stopPropagation(); onTryAction(action.action); }}>
-                  <ActionIcon className={isTextEmpty ? "size-4 shrink-0 text-white" : "size-3 shrink-0 text-white/40"} />
+                  <ActionIcon className={isTextEmpty ? "size-4 shrink-0 text-ink" : "size-3 shrink-0 text-white/40"} />
                   <span className={isTextEmpty ? "text-[14px] font-medium text-ink" : "text-[11px] font-medium text-ink-muted"}>{action.label}</span>
                 </button>
               );

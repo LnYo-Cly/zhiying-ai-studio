@@ -130,7 +130,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
               key={item.id}
               type="button"
               className={`flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs transition ${
-                idx === highlightIdx ? "bg-surface-hover text-white" : "text-ink-soft hover:bg-surface-card"
+                idx === highlightIdx ? "bg-surface-hover text-ink" : "text-ink-soft hover:bg-surface-card"
               }`}
               onClick={() => selectItem(item)}
               onMouseEnter={() => setHighlightIdx(idx)}

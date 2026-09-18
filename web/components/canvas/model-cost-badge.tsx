@@ -4,10 +4,10 @@ import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { cn } from "@/lib/utils";
 
 // 模型档位成本徽标（Neowow §3.2 成本透明 + LibTV §5.3 版本徽标）。
-// 样式按 DESIGN.md chips：胶囊、white/[0.06] 底、white/55 字，不引入新色相。
+// 样式按 DESIGN.md chips：胶囊、ink/[0.06] 底、muted 字（ink token 双主题对位），不引入新色相。
 // 只展示目录原样数据，前端不做价格换算；无对应字段时返回 null，不渲染空壳。
 const badgeClass =
-  "inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-white/[0.06] px-2 py-0.5 text-xs leading-4 tabular-nums text-white/55";
+  "inline-flex shrink-0 items-center whitespace-nowrap rounded-full bg-ink/[0.06] px-2 py-0.5 text-xs leading-4 tabular-nums text-ink-muted";
 
 /** 成本徽标文案：creditCost 是目录的「每次调用积分」，原样展示。 */
 export function modelCostLabel(model: ModelCatalogItem): string | null {
