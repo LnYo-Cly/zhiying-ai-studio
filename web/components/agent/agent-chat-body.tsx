@@ -183,7 +183,7 @@ function AskUserQuestionnaire({ askUser, onAnswer }: { askUser: AskUserPending; 
               {question.reason ? <QuestionnaireDescription className="text-[11px]">{question.reason}</QuestionnaireDescription> : null}
               <QuestionnaireChoices className="gap-1.5">
                 {(question.options ?? []).map((option) => (
-                  <QuestionnaireChoice key={option.id} value={option.id} defaultChecked={question.defaultChoice === displayOptionLabel(option) || question.defaultChoice === option.value} className="min-h-9 gap-2 px-2.5 py-2 text-xs">{displayOptionLabel(option)}</QuestionnaireChoice>
+                  <QuestionnaireChoice key={option.id} value={option.id} defaultChecked={question.defaultChoice != null && (question.defaultChoice === displayOptionLabel(option) || question.defaultChoice === option.value)} className="min-h-9 gap-2 px-2.5 py-2 text-xs">{displayOptionLabel(option)}</QuestionnaireChoice>
                 ))}
                 {(question.allowFreeText ?? true) ? <QuestionnaireInput aria-label="自由回答" placeholder="或直接输入你的回答…" className="min-h-9 text-xs" /> : null}
               </QuestionnaireChoices>

@@ -285,8 +285,7 @@ class StudioAgentTurnRunner {
         } else if (choice == null) {
             return null;
         } else {
-            label = String.valueOf(choice);
-            value = label;
+            label = value = String.valueOf(choice);
         }
         if (label == null || label.isBlank()) return null;
         Map<String, String> option = new LinkedHashMap<>();
