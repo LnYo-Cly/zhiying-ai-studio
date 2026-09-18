@@ -48,7 +48,7 @@ class HostAskUserToolTest {
         assertEquals("Q1", ex.getQuestion());
         @SuppressWarnings("unchecked")
         Map<String, Object> first = (Map<String, Object>) questions.get(0);
-        assertTrue(((List<?>) first.get("choices")).contains("A"));
+        assertTrue(choiceLabels(first.get("choices")).contains("A"));
         assertEquals(Boolean.TRUE, first.get("multiple"));
         assertEquals("A", first.get("defaultChoice"));
     }
@@ -66,7 +66,7 @@ class HostAskUserToolTest {
         AgentRuntimePort.AgentUserInputRequiredException ex = assertThrows(
                 AgentRuntimePort.AgentUserInputRequiredException.class, () -> executor.execute(call));
         Map<String, Object> first = (Map<String, Object>) ((List<?>) ex.getRequestEnvelope().get("questions")).get(0);
-        assertTrue(((List<?>) first.get("choices")).contains("16:9"));
+        assertTrue(choiceLabels(first.get("choices")).contains("16:9"));
     }
 
     @Test
@@ -82,8 +82,28 @@ class HostAskUserToolTest {
         AgentRuntimePort.AgentUserInputRequiredException ex = assertThrows(
                 AgentRuntimePort.AgentUserInputRequiredException.class, () -> executor.execute(call));
         Map<String, Object> first = (Map<String, Object>) ((List<?>) ex.getRequestEnvelope().get("questions")).get(0);
-        List<String> choices = (List<String>) first.get("choices");
-        assertEquals(List.of("画布操作", "生成任务"), choices);
+        assertEquals(List.of("画布操作", "生成任务"), choiceLabels(first.get("choices")));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void askUserToolSplitsLabelValueChoices() {
+        // 实测形状：choices:[{"label":"Seedance 2.0（电影感）","value":"seedance-2.0"}]——
+        // label 给用户看、value 是模型自设计的答案 token（模型 slug/节点 ID）。
+        HostAskUserToolExecutor executor = new HostAskUserToolExecutor(new ObjectMapper());
+        AgentToolCall call = AgentToolCall.builder()
+                .name("ask_user")
+                .callId("call_7")
+                .arguments("{\"questions\":[{\"question\":\"用哪个视频模型？\",\"choices\":[{\"label\":\"Seedance 2.0（电影感）\",\"value\":\"seedance-2.0\"},{\"label\":\"Veo 3.1（写实）\",\"value\":\"veo-3.1\"}]}]}")
+                .build();
+        AgentRuntimePort.AgentUserInputRequiredException ex = assertThrows(
+                AgentRuntimePort.AgentUserInputRequiredException.class, () -> executor.execute(call));
+        Map<String, Object> first = (Map<String, Object>) ((List<?>) ex.getRequestEnvelope().get("questions")).get(0);
+        List<Map<String, String>> choices = (List<Map<String, String>>) first.get("choices");
+        assertEquals("Seedance 2.0（电影感）", choices.get(0).get("label"));
+        assertEquals("seedance-2.0", choices.get(0).get("value"));
+        // 顶层快照给用户看 label 而非机器 token
+        assertTrue(ex.getChoices().contains("Seedance 2.0（电影感）"));
     }
 
     @Test
@@ -99,8 +119,7 @@ class HostAskUserToolTest {
         AgentRuntimePort.AgentUserInputRequiredException ex = assertThrows(
                 AgentRuntimePort.AgentUserInputRequiredException.class, () -> executor.execute(call));
         Map<String, Object> first = (Map<String, Object>) ((List<?>) ex.getRequestEnvelope().get("questions")).get(0);
-        List<String> choices = (List<String>) first.get("choices");
-        assertEquals(List.of("改机位参数", "重新生成分镜图", "打开配置面板手动改"), choices);
+        assertEquals(List.of("改机位参数", "重新生成分镜图", "打开配置面板手动改"), choiceLabels(first.get("choices")));
     }
 
     @Test
@@ -122,5 +141,12 @@ class HostAskUserToolTest {
         assertEquals("文本节点要写什么内容？", first.get("question"));
         assertEquals("节点放在画布哪里？", second.get("question"));
         assertEquals("决定位置", second.get("reason"));
+    }
+
+    /** 归一化 choices（[{label,value}] 对或纯字符串）→ label 列表。 */
+    private static List<String> choiceLabels(Object choices) {
+        return ((List<?>) choices).stream()
+                .map((item) -> item instanceof Map<?, ?> map ? String.valueOf(map.get("label")) : String.valueOf(item))
+                .toList();
     }
 }

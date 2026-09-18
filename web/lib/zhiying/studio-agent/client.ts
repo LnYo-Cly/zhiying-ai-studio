@@ -7,11 +7,19 @@ import type {
 } from "./types";
 import { api } from "@/lib/auth/auth-client";
 
+export type AskUserOption = {
+  id: string;
+  /** 用户可读展示文本；存量行可能被写成 `{label=X, value=Y}` Java dump，渲染前解包。 */
+  label: string;
+  /** 模型自设计的答案 token（模型 slug/节点 ID），仅与 label 不同才下发。 */
+  value?: string;
+};
+
 export type AskUserQuestionData = {
   id?: string;
   question: string;
   reason?: string | null;
-  options?: Array<{ id: string; label: string }>;
+  options?: AskUserOption[];
   allowFreeText?: boolean;
   defaultChoice?: string | null;
   /** 多选题（复选框）；缺省单选。 */
@@ -29,7 +37,7 @@ export type AskUserPending = {
     type?: string;
     question?: string;
     allowFreeText?: boolean;
-    options?: Array<{ id: string; label: string }>;
+    options?: AskUserOption[];
     /** 多题问卷结构（新）；旧 pending 行只有顶层单题快照，前端兜底合成。 */
     questions?: AskUserQuestionData[];
   };

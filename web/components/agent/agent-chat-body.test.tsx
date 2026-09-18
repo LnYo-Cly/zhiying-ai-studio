@@ -101,6 +101,24 @@ test("defaultChoice 对应选项默认勾选，直接提交即生效", () => {
   expect(answers).toEqual([[{ questionId: "q_0", optionIds: ["opt_0"] }]]);
 });
 
+test("存量 Java-dump 选项 label 解包为可读文本，提交仍回传 optionIds", () => {
+  const answers: AskUserAnswerInput[][] = [];
+  render(pendingAskUser([{
+    id: "q_0", question: "你说的「场景卡」具体指哪种节点？",
+    options: [
+      { id: "opt_0", label: "{label=新建一个场景卡节点, value=scene}" },
+      { id: "opt_1", label: "{value=画布操作（添加节点）}" },
+    ], allowFreeText: true,
+  }]), (submitted) => answers.push(submitted));
+  expect(document.body.textContent).toContain("新建一个场景卡节点");
+  expect(document.body.textContent).toContain("画布操作（添加节点）");
+  expect(document.body.textContent).not.toContain("{label=");
+  expect(document.body.textContent).not.toContain("{value=");
+  clickBy("value", "opt_0");
+  clickBy("text", "提交回答");
+  expect(answers).toEqual([[{ questionId: "q_0", optionIds: ["opt_0"] }]]);
+});
+
 test("旧单题快照 request 兜底合成一题", () => {
   const answers: AskUserAnswerInput[][] = [];
   render({

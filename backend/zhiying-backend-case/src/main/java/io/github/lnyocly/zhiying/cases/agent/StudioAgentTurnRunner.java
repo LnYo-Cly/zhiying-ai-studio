@@ -223,9 +223,9 @@ class StudioAgentTurnRunner {
         bus.publish(run.getId(), "run.waiting_user", Map.of("askUserId", ask.getId()));
     }
 
-    /** 信封 questions[]（无则由单题快照合成）→ 问卷结构 {id, question, reason?, options[{id,label}], allowFreeText, defaultChoice?}。 */
+    /** 信封 questions[]（无则由单题快照合成）→ 问卷结构 {id, question, reason?, options[{id,label,value?}], allowFreeText, defaultChoice?}。 */
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> normalizeQuestions(Map<String, Object> askReq) {
+    static List<Map<String, Object>> normalizeQuestions(Map<String, Object> askReq) {
         List<Map<String, Object>> raw = askReq.get("questions") instanceof List<?> list
                 ? (List<Map<String, Object>>) list : List.of();
         if (raw.isEmpty()) {
@@ -249,8 +249,10 @@ class StudioAgentTurnRunner {
             if (question.get("choices") instanceof List<?> choiceList) {
                 int optionIndex = 0;
                 for (Object choice : choiceList) {
-                    if (choice == null || String.valueOf(choice).isBlank()) continue;
-                    options.add(Map.of("id", "opt_" + (optionIndex++), "label", String.valueOf(choice)));
+                    Map<String, String> option = toOption(choice, "opt_" + optionIndex);
+                    if (option == null) continue;
+                    optionIndex++;
+                    options.add(option);
                 }
             }
             entry.put("options", options);
@@ -268,6 +270,36 @@ class StudioAgentTurnRunner {
             out.add(fallback);
         }
         return out;
+    }
+
+    /**
+     * 选择项 → {id, label, value?}：Map 项拆出用户可读 label 与模型自设计的 value
+     * （机器 token 如模型 slug/节点 ID，仅与 label 不同时落盘）；字符串项 label=value。
+     */
+    private static Map<String, String> toOption(Object choice, String id) {
+        String label;
+        String value;
+        if (choice instanceof Map<?, ?> map) {
+            label = firstString(map.get("label"), map.get("text"), map.get("choice"), map.get("value"));
+            value = firstString(map.get("value"), map.get("choice"), map.get("label"), map.get("text"));
+        } else if (choice == null) {
+            return null;
+        } else {
+            label = value = String.valueOf(choice);
+        }
+        if (label == null || label.isBlank()) return null;
+        Map<String, String> option = new LinkedHashMap<>();
+        option.put("id", id);
+        option.put("label", label);
+        if (value != null && !value.equals(label)) option.put("value", value);
+        return option;
+    }
+
+    private static String firstString(Object... candidates) {
+        for (Object candidate : candidates) {
+            if (candidate != null && !String.valueOf(candidate).isBlank()) return String.valueOf(candidate);
+        }
+        return null;
     }
 
     /** Single-shot dial-tone fallback when the react runtime fails; keeps the turn usable. */
