@@ -114,7 +114,7 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         String question = stringVal(first.get("question"));
         String reason = stringVal(first.get("reason"));
         String defaultChoice = stringVal(first.get("defaultChoice"));
-        List<String> choices = toStringList(first.get("choices"));
+        List<String> choices = choiceLabels(first.get("choices"));
 
         Map<String, Object> envelope = new LinkedHashMap<>();
         envelope.put("type", "ai4j.ask_user.request");
@@ -160,7 +160,7 @@ public class HostAskUserToolExecutor implements ToolExecutor {
                 Map<String, Object> entry = new LinkedHashMap<>();
                 entry.put("question", question);
                 if (stringVal(map.get("reason")) != null) entry.put("reason", stringVal(map.get("reason")));
-                if (!toStringList(map.get("choices")).isEmpty()) entry.put("choices", toStringList(map.get("choices")));
+                if (!toChoicePairs(map.get("choices")).isEmpty()) entry.put("choices", toChoicePairs(map.get("choices")));
                 if (stringVal(map.get("defaultChoice")) != null) entry.put("defaultChoice", stringVal(map.get("defaultChoice")));
                 if (Boolean.TRUE.equals(map.get("multiple"))) entry.put("multiple", true);
                 out.add(entry);
@@ -171,7 +171,7 @@ public class HostAskUserToolExecutor implements ToolExecutor {
             entry.put("question", stringVal(args.get("question")) == null || stringVal(args.get("question")).isBlank()
                     ? "请补充必要信息后继续。" : stringVal(args.get("question")));
             if (stringVal(args.get("reason")) != null) entry.put("reason", stringVal(args.get("reason")));
-            if (!toStringList(args.get("choices")).isEmpty()) entry.put("choices", toStringList(args.get("choices")));
+            if (!toChoicePairs(args.get("choices")).isEmpty()) entry.put("choices", toChoicePairs(args.get("choices")));
             if (stringVal(args.get("defaultChoice")) != null) entry.put("defaultChoice", stringVal(args.get("defaultChoice")));
             out.add(entry);
         }
@@ -182,33 +182,62 @@ public class HostAskUserToolExecutor implements ToolExecutor {
         return value == null ? null : String.valueOf(value);
     }
 
-    private static List<String> toStringList(Object value) {
+    /** 归一化后的 choices → 顶层快照用的用户可读 label 列表。 */
+    @SuppressWarnings("unchecked")
+    private static List<String> choiceLabels(Object choices) {
+        if (!(choices instanceof List<?> list)) return List.of();
         List<String> out = new ArrayList<>();
-        if (value instanceof List<?> list) {
-            for (Object item : list) {
-                appendChoice(out, item);
-            }
-        } else if (value instanceof Map<?, ?> map && map.size() == 1) {
-            // 模型偶发把 schema 形态写进参数（choices: {"item": [...]}）：解包唯一列表值。
-            for (Object inner : map.values()) {
-                if (inner instanceof List<?>) return toStringList(inner);
+        for (Object item : list) {
+            if (item instanceof Map<?, ?> map && map.get("label") != null) {
+                out.add(String.valueOf(map.get("label")));
+            } else if (item != null) {
+                out.add(String.valueOf(item));
             }
         }
         return out;
     }
 
-    /** 模型偶发把选项写成 {"value": "..."} / {"choice": "A", "item": {"choice": "B", ...}}：Map 项取首个字符串字段，item 链递归展开为独立选项。 */
-    private static void appendChoice(List<String> out, Object item) {
+    /**
+     * 模型高频把选项写成 {"label": "展示文本", "value": "机器 token"} 或 {"value": "..."}：
+     * 归一化为 [{label, value}]——label 给用户看、value 是模型自设计的答案 token；
+     * 纯字符串项 label=value。
+     */
+    private static List<Map<String, String>> toChoicePairs(Object value) {
+        List<Map<String, String>> out = new ArrayList<>();
+        if (value instanceof List<?> list) {
+            for (Object item : list) {
+                appendChoicePair(out, item);
+            }
+        } else if (value instanceof Map<?, ?> map && map.size() == 1) {
+            // 模型偶发把 schema 形态写进参数（choices: {"item": [...]}）：解包唯一列表值。
+            for (Object inner : map.values()) {
+                if (inner instanceof List<?>) return toChoicePairs(inner);
+            }
+        }
+        return out;
+    }
+
+    /** Map 项拆出 label/value，item 链递归展开为独立选项；非 Map 项 label=value。 */
+    private static void appendChoicePair(List<Map<String, String>> out, Object item) {
         if (item == null) return;
         if (item instanceof Map<?, ?> map) {
-            Object text = map.get("value");
-            if (text == null) text = map.get("choice");
-            if (text == null) text = map.get("label");
-            if (text == null) text = map.get("text");
-            if (text != null) out.add(String.valueOf(text));
-            appendChoice(out, map.get("item"));
+            Object label = firstNonNull(map.get("label"), map.get("text"), map.get("choice"), map.get("value"));
+            Object value = firstNonNull(map.get("value"), map.get("choice"), map.get("label"), map.get("text"));
+            if (label != null) {
+                String labelText = String.valueOf(label);
+                out.add(Map.of("label", labelText, "value", value == null ? labelText : String.valueOf(value)));
+            }
+            appendChoicePair(out, map.get("item"));
             return;
         }
-        out.add(String.valueOf(item));
+        String text = String.valueOf(item);
+        out.add(Map.of("label", text, "value", text));
+    }
+
+    private static Object firstNonNull(Object... candidates) {
+        for (Object candidate : candidates) {
+            if (candidate != null) return candidate;
+        }
+        return null;
     }
 }

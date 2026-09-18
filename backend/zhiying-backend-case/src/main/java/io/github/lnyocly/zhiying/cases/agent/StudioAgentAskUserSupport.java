@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** ask_user 题面/答案纯函数：兼容旧单题 snapshot 与 questions[]。 */
 final class StudioAgentAskUserSupport {
@@ -81,9 +83,24 @@ final class StudioAgentAskUserSupport {
         if (question != null && question.get("options") instanceof List<?> options) {
             return options.stream()
                     .filter((option) -> option instanceof Map<?, ?> map && optionId.equals(map.get("id")))
-                    .map((option) -> String.valueOf(((Map<?, ?>) option).get("label")))
+                    .map((option) -> optionText((Map<?, ?>) option))
                     .findFirst().orElse(optionId);
         }
         return optionId;
+    }
+
+    /** 存量行把 Java Map.toString 烧进 label：{label=X, value=Y} / {value=Y}。 */
+    private static final Pattern LEGACY_DUMP = Pattern.compile("^\\{(?:label=(.+), )?value=(.+)\\}$");
+
+    /** 答案回显文本：label 人可读；value 是模型自设计的 token（模型 slug/节点 ID），不同则一并携带。 */
+    private static String optionText(Map<?, ?> option) {
+        String label = option.get("label") == null ? "" : String.valueOf(option.get("label"));
+        String value = option.get("value") == null ? null : String.valueOf(option.get("value"));
+        Matcher legacy = LEGACY_DUMP.matcher(label);
+        if (legacy.matches()) {
+            label = legacy.group(1) == null ? legacy.group(2) : legacy.group(1);
+            value = legacy.group(2);
+        }
+        return value != null && !value.isBlank() && !value.equals(label) ? label + "（" + value + "）" : label;
     }
 }

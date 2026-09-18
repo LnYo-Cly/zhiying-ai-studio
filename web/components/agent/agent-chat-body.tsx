@@ -6,7 +6,7 @@
 import { useEffect, useRef, type FormEvent } from "react";
 import { AlertCircle, Clapperboard, RotateCw } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AskUserAnswerInput, AskUserOption, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
@@ -141,6 +141,13 @@ function questionsOf(request: AskUserPending["request"]) {
   return [{ id: "q_0", question: request.question || "请补充必要信息后继续。", options: request.options, allowFreeText: request.allowFreeText }];
 }
 
+/** 存量 request_json 把 Java Map.toString 烧进 label：{label=X, value=Y} / {value=Y}。 */
+const LEGACY_DUMP = /^\{(?:label=(.+), )?value=(.+)\}$/;
+export function displayOptionLabel(option: AskUserOption): string {
+  const match = LEGACY_DUMP.exec(option.label);
+  return match ? (match[1] ?? match[2]) : option.label;
+}
+
 function AskUserQuestionnaire({ askUser, onAnswer }: { askUser: AskUserPending; onAnswer?: (answers: AskUserAnswerInput[]) => void }) {
   const cardRef = useRef<HTMLDivElement>(null);
   // 问卷可能落在消息栈下方视口外，出现时滚到可见。
@@ -151,7 +158,7 @@ function AskUserQuestionnaire({ askUser, onAnswer }: { askUser: AskUserPending; 
     required: true,
     prompt: question.question,
     ...(question.reason ? { description: question.reason } : {}),
-    ...(question.options?.length ? { choices: question.options.map((option) => ({ value: option.id, label: option.label })) } : {}),
+    ...(question.options?.length ? { choices: question.options.map((option) => ({ value: option.id, label: displayOptionLabel(option) })) } : {}),
     ...((question.allowFreeText ?? true) ? { input: { label: "自由回答", placeholder: "或直接输入你的回答…" } } : {}),
   }));
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -176,7 +183,7 @@ function AskUserQuestionnaire({ askUser, onAnswer }: { askUser: AskUserPending; 
               {question.reason ? <QuestionnaireDescription className="text-[11px]">{question.reason}</QuestionnaireDescription> : null}
               <QuestionnaireChoices className="gap-1.5">
                 {(question.options ?? []).map((option) => (
-                  <QuestionnaireChoice key={option.id} value={option.id} defaultChecked={question.defaultChoice === option.label} className="min-h-9 gap-2 px-2.5 py-2 text-xs">{option.label}</QuestionnaireChoice>
+                  <QuestionnaireChoice key={option.id} value={option.id} defaultChecked={question.defaultChoice === displayOptionLabel(option) || question.defaultChoice === option.value} className="min-h-9 gap-2 px-2.5 py-2 text-xs">{displayOptionLabel(option)}</QuestionnaireChoice>
                 ))}
                 {(question.allowFreeText ?? true) ? <QuestionnaireInput aria-label="自由回答" placeholder="或直接输入你的回答…" className="min-h-9 text-xs" /> : null}
               </QuestionnaireChoices>
