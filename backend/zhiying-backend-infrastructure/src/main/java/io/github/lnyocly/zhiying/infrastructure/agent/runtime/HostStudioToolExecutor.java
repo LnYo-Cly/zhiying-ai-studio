@@ -50,7 +50,9 @@ public class HostStudioToolExecutor implements ToolExecutor {
                 "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
                 Map.of(
                         "summary", prop("string", "Human-readable summary of the proposed changes"),
-                        "ops", prop("array", "Array of op objects: {kind, nodeKind?, title?, detail?, config?}")
+                        "ops", prop("array", "Array of op objects. kind is one of: add-node {nodeKind, title?, detail?, config?}; "
+                                + "update-node {nodeId, title?, detail?, config?}; delete-node {nodeId}; "
+                                + "connect-nodes {sourceNodeId, targetNodeId, edgeKind?}; select-nodes {nodeIds[] or nodeId}.")
                 ),
                 List.of("summary", "ops")));
         tools.add(tool(LIST_MODELS,

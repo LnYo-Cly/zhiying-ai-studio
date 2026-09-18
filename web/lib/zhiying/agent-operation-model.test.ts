@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import {
+  mergeGenerationIntentsIntoPreview,
   operationsFromGenerationIntents,
   previewFromBackendWorkspaceOps,
 } from "./agent-operation-model";
@@ -60,6 +61,60 @@ test("no title proposed means apply keeps the node template default", () => {
   assert.equal(preview?.operations[0].payload?.title, undefined);
 });
 
+test("connect-nodes / select-nodes ops parse into the shared canvas vocabulary", () => {
+  const preview = previewFromBackendWorkspaceOps(
+    opsBatch([
+      { kind: "connect-nodes", sourceNodeId: "node_a", targetNodeId: "node_b" },
+      { kind: "connect", source: "node_c", to: "node_d" },
+      { kind: "select-nodes", nodeIds: ["node_a", "node_b"] },
+      { kind: "select", nodeId: "node_e" },
+    ]),
+    "reply",
+  );
+
+  assert.ok(preview);
+  assert.deepEqual(preview.operations.map((op) => op.kind), ["connect-nodes", "connect-nodes", "select-nodes", "select-nodes"]);
+  assert.equal(preview.operations[0].sourceNodeId, "node_a");
+  assert.equal(preview.operations[0].targetNodeId, "node_b");
+  assert.equal(preview.operations[1].sourceNodeId, "node_c");
+  assert.equal(preview.operations[1].targetNodeId, "node_d");
+  assert.equal(preview.operations[2].title, "选中 2 个节点");
+  assert.deepEqual(preview.operations[2].payload?.nodeIds, ["node_a", "node_b"]);
+  assert.equal(preview.operations[3].targetNodeId, "node_e");
+  assert.ok(preview.operations.every((op) => !op.confirmRequired));
+});
+
+test("addEdge camelCase kind from live backend output maps to connect-nodes", () => {
+  // Real model output (recorded in agent_message.content_json) uses
+  // {kind:"addEdge", from, to}; without normalisation the whole preview
+  // silently parsed to null and the approval card never rendered.
+  const preview = previewFromBackendWorkspaceOps(
+    opsBatch([
+      { kind: "addEdge", from: "node_a", to: "node_b" },
+      { kind: "add_edge", from: "node_c", to: "node_d" },
+    ]),
+    "reply",
+  );
+
+  assert.ok(preview);
+  assert.equal(preview.operations.length, 2);
+  assert.ok(preview.operations.every((op) => op.kind === "connect-nodes"));
+  assert.equal(preview.operations[0].sourceNodeId, "node_a");
+  assert.equal(preview.operations[0].targetNodeId, "node_b");
+});
+
+test("connect-nodes without both endpoints is dropped, not guessed", () => {
+  const preview = previewFromBackendWorkspaceOps(
+    opsBatch([
+      { kind: "connect-nodes", sourceNodeId: "node_a" },
+      { kind: "select-nodes" },
+    ]),
+    "reply",
+  );
+
+  assert.equal(preview, null);
+});
+
 test("generation intents are not canvas ops", () => {
   // request_generation records a batch shaped {kind, previewId, payload} with no ops array.
   const preview = previewFromBackendWorkspaceOps(
@@ -68,6 +123,21 @@ test("generation intents are not canvas ops", () => {
   );
 
   assert.equal(preview, null);
+});
+
+test("live generation.intents merge into the pending preview (or create one)", () => {
+  const intents = [
+    { previewId: "gen_1", status: "needs_confirm" as const, modality: "video", prompt: "雨夜" },
+  ];
+  const created = mergeGenerationIntentsIntoPreview(null, intents, "reply");
+  assert.ok(created);
+  assert.equal(created.operations.length, 1);
+  assert.equal(created.operations[0].kind, "generate-video");
+  assert.equal(created.operations[0].confirmRequired, true);
+
+  const merged = mergeGenerationIntentsIntoPreview(created, intents, "reply");
+  assert.equal(merged?.operations.length, 2);
+  assert.equal(mergeGenerationIntentsIntoPreview(merged, [], "reply"), merged);
 });
 
 test("generation intents map to confirm-required ops carrying their previewId", () => {

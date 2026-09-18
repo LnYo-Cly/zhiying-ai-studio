@@ -6,6 +6,8 @@ export type AgentOperationKind =
   | "add-node"
   | "delete-node"
   | "move-node"
+  | "connect-nodes"
+  | "select-nodes"
   | "reconnect-edge"
   | "update-node"
   | "upsert-worldbook-entry"
@@ -34,6 +36,8 @@ export interface AgentOperation {
   title: string;
   summary: string;
   targetNodeId?: WorkflowNodeId;
+  /** connect-nodes：连线两端；select-nodes：复用 targetNodeId。 */
+  sourceNodeId?: WorkflowNodeId;
   nodeKind?: Exclude<WorkflowNodeKind, "start" | "end">;
   payload?: Record<string, unknown>;
   confirmRequired: boolean;
@@ -96,12 +100,17 @@ export function previewFromBackendWorkspaceOps(
     for (const raw of ops) {
       if (!raw || typeof raw !== "object") continue;
       const op = raw as Record<string, unknown>;
-      // 模型侧 kind 用词不固定（工具 schema 未枚举；实测出现过 add/delete/update 短形），
-      // 归一到画布 op 词表后再分派。
-      const kindRaw = String(op.kind || "").toLowerCase()
-        .replace(/^add(-node)?$/, "add-node")
-        .replace(/^(delete|remove)(-node)?$/, "delete-node")
-        .replace(/^(update|modify)(-node)?$/, "update-node");
+      // 模型侧 kind 用词不固定（工具 schema 未枚举；实测出现 add 短形与 addEdge 驼峰），
+      // 剥掉 -/_/空格 归一后按词表映射，再分派到画布 op。
+      const kindKey = String(op.kind || "").toLowerCase().replace(/[-_\s]/g, "");
+      const kindRaw =
+        /^(add|addnode)$/.test(kindKey) ? "add-node" :
+        /^(delete|remove|deletenode|removenode)$/.test(kindKey) ? "delete-node" :
+        /^(update|modify|updatenode|modifynode)$/.test(kindKey) ? "update-node" :
+        /^(connect|link|connectnodes?|connectedges?|linknodes?|addedge|addedges|createedge|edges?)$/.test(kindKey) ? "connect-nodes" :
+        /^(select|focus|selectnodes?|focusnodes?)$/.test(kindKey) ? "select-nodes" :
+        /^generatevideo$/.test(kindKey) ? "generate-video" :
+        kindKey;
       const id = `be_op_${batch.previewId || Date.now()}_${operations.length}`;
       if (kindRaw === "add-node") {
         const nodeKind = resolveBackendNodeKind(op, batch.summary);
@@ -146,6 +155,33 @@ export function previewFromBackendWorkspaceOps(
           },
           confirmRequired: false,
         });
+      } else if (kindRaw === "connect-nodes") {
+        const sourceNodeId = firstId(op, ["sourceNodeId", "source", "from"]);
+        const targetNodeId = firstId(op, ["targetNodeId", "target", "to"]);
+        if (sourceNodeId && targetNodeId) {
+          operations.push({
+            id,
+            kind: "connect-nodes",
+            title: "连接节点",
+            summary: String(op.detail || batch.summary || "后端 Agent 提议连接两个节点"),
+            sourceNodeId: sourceNodeId as WorkflowNodeId,
+            targetNodeId: targetNodeId as WorkflowNodeId,
+            confirmRequired: false,
+          });
+        }
+      } else if (kindRaw === "select-nodes") {
+        const nodeIds = selectNodeIds(op);
+        if (nodeIds.length) {
+          operations.push({
+            id,
+            kind: "select-nodes",
+            title: nodeIds.length > 1 ? `选中 ${nodeIds.length} 个节点` : "选中节点",
+            summary: String(op.detail || batch.summary || "后端 Agent 提议在画布上选中节点"),
+            targetNodeId: nodeIds[0],
+            payload: { nodeIds },
+            confirmRequired: false,
+          });
+        }
       } else if (kindRaw === "generate-video") {
         operations.push({
           id,
@@ -184,7 +220,39 @@ export function operationsFromGenerationIntents(intents: AgentGenerationIntent[]
   }));
 }
 
+/**
+ * Live `generation.intents` SSE → merge confirm-required ops into the pending preview.
+ * A run may emit canvas ops first (or nothing); generation ops append to whatever is pending.
+ */
+export function mergeGenerationIntentsIntoPreview(
+  current: AgentOperationPreview | null,
+  intents: AgentGenerationIntent[],
+  text: string,
+): AgentOperationPreview | null {
+  const genOps = operationsFromGenerationIntents(intents);
+  if (!genOps.length) return current;
+  if (current) return { ...current, operations: [...current.operations, ...genOps] };
+  return { id: `be_preview_${Date.now()}`, text, operations: genOps, status: "pending", createdAt: new Date().toISOString() };
+}
+
 const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));
+
+function firstId(op: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = trimmed(op[key]);
+    if (value) return value;
+  }
+  return undefined;
+}
+
+/** select-nodes 接受 nodeIds[] 或单 nodeId/nodeIds 字符串。 */
+function selectNodeIds(op: Record<string, unknown>): WorkflowNodeId[] {
+  if (Array.isArray(op.nodeIds)) {
+    return op.nodeIds.map((value) => trimmed(value)).filter((value): value is string => Boolean(value)) as WorkflowNodeId[];
+  }
+  const single = firstId(op, ["nodeId", "nodeIds", "targetNodeId"]);
+  return single ? [single as WorkflowNodeId] : [];
+}
 
 function trimmed(value: unknown): string | undefined {
   const text = typeof value === "string" ? value.trim() : "";

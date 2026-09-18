@@ -53,6 +53,11 @@ export type AgentPanelProps = {
   onClose?: () => void;
   onApply: () => void;
   onCancel: () => void;
+  /** 审批卡第三动作：批准当前预览并对本会话后续预览自动应用。 */
+  onApproveSession?: () => void;
+  /** 会话级自动批准开启中（头部状态条 + 关闭入口）。 */
+  opsAutoApprove?: boolean;
+  onDisableAutoApprove?: () => void;
   /** 新建对话：归档当前会话并开新会话。 */
   onNewSession?: () => void;
   onUndo: () => void;

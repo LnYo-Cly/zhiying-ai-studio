@@ -1,21 +1,26 @@
 "use client";
 
-// workspace.ops.preview / generationIntents 的画布操作提议卡：
-// 语义并入 task + confirmation（替代手写 AgentPreviewCard）。
+// F2 工具审批卡：workspace.ops.preview / generationIntents 的画布操作提议，
+// 应用前列出 ops 摘要；批准 / 拒绝 / 本会话批准（同会话后续预览自动应用）。
 
-import { Check, X } from "lucide-react";
+import { Check, ShieldCheck, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Task, TaskContent, TaskItem, TaskTrigger } from "@/components/ai-elements/task";
 import type { AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 
-export function AgentPreviewTask({ preview, onApply, onCancel }: { preview: AgentOperationPreview; onApply: () => void; onCancel: () => void }) {
+export function AgentPreviewTask({ preview, onApply, onCancel, onApproveSession }: {
+  preview: AgentOperationPreview;
+  onApply: () => void;
+  onCancel: () => void;
+  onApproveSession?: () => void;
+}) {
   const needConfirm = preview.operations.some((operation) => operation.confirmRequired);
   return (
     <Task className="rounded-2xl border border-line bg-surface-popover p-2.5" data-agent-preview>
       <div className="flex items-start justify-between gap-3">
-        <TaskTrigger title="操作预览（确认后同步画布）" />
-        <Badge variant="secondary">待确认</Badge>
+        <TaskTrigger title="画布操作审批" />
+        <Badge variant="secondary">待批准</Badge>
       </div>
       <TaskContent className="mt-2">
         {preview.operations.map((operation) => (
@@ -27,9 +32,12 @@ export function AgentPreviewTask({ preview, onApply, onCancel }: { preview: Agen
             <div className="mt-1 text-[11px] leading-5 text-ink-muted">{operation.summary}</div>
           </TaskItem>
         ))}
-        <div className="mt-3 flex gap-2">
-          <Button size="sm" className="h-8 flex-1 justify-center text-xs font-bold" onClick={onApply}><Check data-icon="inline-start" />{needConfirm ? "确认并应用" : "应用"}</Button>
-          <Button size="sm" variant="outline" className="h-8 text-xs font-bold" onClick={onCancel}><X data-icon="inline-start" />取消</Button>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button size="sm" className="h-8 flex-1 justify-center text-xs font-bold" onClick={onApply}><Check data-icon="inline-start" />{needConfirm ? "确认并批准" : "批准"}</Button>
+          {onApproveSession ? (
+            <Button size="sm" variant="secondary" className="h-8 text-xs font-bold" onClick={onApproveSession} title="批准后，本会话内后续画布操作自动应用"><ShieldCheck data-icon="inline-start" />本会话批准</Button>
+          ) : null}
+          <Button size="sm" variant="outline" className="h-8 text-xs font-bold" onClick={onCancel}><X data-icon="inline-start" />拒绝</Button>
         </div>
       </TaskContent>
     </Task>

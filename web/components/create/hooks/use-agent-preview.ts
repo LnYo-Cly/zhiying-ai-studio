@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import { describeGenerationTask } from "../canvas/director-desk-utils";
 import { buildWorkspaceOpsFromAgent } from "../canvas/agent-workspace-ops";
@@ -47,6 +47,9 @@ export function useAgentPreview({
   readString,
 }: Args) {
   const [previewBusy, setPreviewBusy] = useState(false);
+  // 「本会话批准」：会话级自动应用开关，绑定 studioSessionId，切会话即失效（防越权批准）。
+  const [opsAutoApprove, setOpsAutoApprove] = useState(false);
+  useEffect(() => { setOpsAutoApprove(false); }, [studioSessionId]);
 
   async function confirmGenerationIntents(previewIds: string[]) {
     if (!studioSessionId) return;
@@ -68,8 +71,7 @@ export function useAgentPreview({
 
   async function applyAgentPreview() {
     if (!agentPreview || previewBusy) return;
-    if (agentPreview.operations.some((operation) => operation.confirmRequired) && !window.confirm("该操作会触发生成或额度消耗，确认继续？")) return;
-
+    // 审批卡即确认面（confirmRequired 在卡上已标「需确认」），不再叠 window.confirm。
     setPreviewBusy(true);
     try {
       const generationPreviewIds = agentPreview.operations
@@ -93,9 +95,12 @@ export function useAgentPreview({
         ...addedNodeIds,
         ...[...planned.touchedNodeIds].filter((id) => next.workflow.nodes.some((node) => node.id === id)),
       ]);
+      const setTarget = planned.selection?.kind === "set" ? planned.selection.nodeId : undefined;
       const nextSelected = planned.selection?.kind === "added"
         ? addedNodeIds[planned.selection.index] ?? null
-        : planned.selection?.kind === "clear" ? null : undefined;
+        : setTarget !== undefined
+          ? (next.workflow.nodes.some((node) => node.id === setTarget) ? setTarget : null)
+          : planned.selection?.kind === "clear" ? null : undefined;
 
       setWorkflow(next.workflow);
       setWorldbook(next.worldbook);
@@ -116,6 +121,20 @@ export function useAgentPreview({
     }
   }
 
+  // 自动应用：会话开关打开时新预览不弹卡直接进 ops 管线；失败则退回手动卡（关开关防重试风暴）。
+  useEffect(() => {
+    if (!agentPreview || !opsAutoApprove || previewBusy) return;
+    applyAgentPreview().catch((error: unknown) => {
+      setOpsAutoApprove(false);
+      setBanner(`自动应用失败（${error instanceof Error ? error.message : "未知错误"}），请手动确认。`);
+    });
+  }, [agentPreview, opsAutoApprove, previewBusy]);
+
+  function approveOpsForSession() {
+    setOpsAutoApprove(true);
+    void applyAgentPreview();
+  }
+
   function undoAgentOperation() {
     const previous = agentSnapshots.at(-1);
     if (!previous) return;
@@ -134,5 +153,5 @@ export function useAgentPreview({
     setBanner("已撤销 Agent 操作。");
   }
 
-  return { previewBusy, applyAgentPreview, undoAgentOperation };
+  return { previewBusy, applyAgentPreview, undoAgentOperation, opsAutoApprove, approveOpsForSession, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
 }

@@ -51,6 +51,12 @@ export type WorkspaceOp =
       config?: Record<string, string | number | boolean | string[]>;
     }
   | {
+      kind: "connect-nodes";
+      sourceNodeId: WorkflowNodeId;
+      targetNodeId: WorkflowNodeId;
+      edgeKind?: WorkflowEdgeKind;
+    }
+  | {
       kind: "reconnect-edge";
       edgeId: WorkflowEdgeId;
       sourceNodeId?: WorkflowNodeId;
@@ -120,6 +126,11 @@ function applyOne(snapshot: WorkspaceSnapshot, op: WorkspaceOp): WorkspaceSnapsh
           }),
         },
       };
+    }
+
+    case "connect-nodes": {
+      const connected = connectWorkflowNodes(snapshot.workflow, op.sourceNodeId, op.targetNodeId, op.edgeKind);
+      return { ...snapshot, workflow: connected.workflow };
     }
 
     case "reconnect-edge": {

@@ -3,7 +3,8 @@
 import { getAccessToken, ensureSession } from "@/lib/auth/auth-client";
 import { applyRunStreamEvent, initialRunStreamState, isTerminalRunEvent, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import { subscribeRunEvents, type SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
-import { previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { mergeGenerationIntentsIntoPreview, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { AgentGenerationIntent } from "@/lib/zhiying/studio-agent/types";
 import { textFromParts, type AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { MutableRefObject } from "react";
@@ -68,6 +69,11 @@ export function createRunStreamController(deps: StreamDeps) {
         const next = applyRunStreamEvent(deps.liveStateRef.current, event);
         deps.liveStateRef.current = next;
         deps.setLiveRun({ runId, state: next, reconnectingAttempt: 0 });
+        if (event.type === "generation.intents") {
+          const intents = Array.isArray(event.payload.intents) ? (event.payload.intents as AgentGenerationIntent[]) : [];
+          deps.setAgentPreview((current) => mergeGenerationIntentsIntoPreview(current, intents, textFromParts(next.parts)));
+          if (intents.length) deps.setBanner("创作 Agent 提议了生成任务，确认后下发。");
+        }
         if (event.type === "workspace.ops.preview") {
           const preview = previewFromBackendWorkspaceOps(
             [{ previewId: String(event.payload.previewId ?? ""), summary: String(event.payload.summary ?? ""), ops: Array.isArray(event.payload.ops) ? event.payload.ops : [] }],
