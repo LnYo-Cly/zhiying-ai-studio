@@ -9,7 +9,7 @@ import {
   type WorkflowDocument,
 } from "@/lib/zhiying/workflow-model";
 import { CANVAS_GRID_SIZE, type MultiDragDraft } from "../canvas/canvas-types";
-import { clearGroupFrameOffsets, findNodeCard, writeGroupFrameOffsets } from "../canvas/canvas-utils";
+import { clearComposerAnchorOffsets, clearGroupFrameOffsets, findNodeCard, writeComposerAnchorOffset, writeGroupFrameOffsets } from "../canvas/canvas-utils";
 import { setGroupDropTargetId } from "../canvas/group-drop-target";
 import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
 
@@ -52,6 +52,7 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
         const card = findNodeCard(scope, box.id);
         if (card) card.style.transform = `translate3d(${box.x + latestDelta.x}px, ${box.y + latestDelta.y}px, 0)`;
       }
+      writeComposerAnchorOffset(scope, movedIds, latestDelta);
       if (groups.length) {
         // 整组平移时组框跟着走；drop-target 命中只在外置 store 变化时通知 GroupLayer。
         writeGroupFrameOffsets(scope, groups, movedIds, latestDelta);
@@ -105,6 +106,7 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
         suppressPostDragClicks();
       }
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
+      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
       setMultiDragDraft(null);
     }
@@ -117,6 +119,7 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", keydown);
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
+      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
     };
   }, [multiDragDraft, setWorkflow, pushCanvasSnapshot, workflow]);
