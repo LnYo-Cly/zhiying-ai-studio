@@ -127,3 +127,103 @@ describe("applyComposerSubmissionImpl", () => {
     expect(failed.content?.kind === "image" && getImageContentAssets(failed.content.urls).every((asset) => asset.status === "error")).toBe(true);
   });
 });
+
+describe("applyComposerSubmissionImpl derivation (D2)", () => {
+  const visible = (workflow: WorkflowDocument) => workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+  function run(workflow: WorkflowDocument, nodeId: WorkflowNodeId, next: ComposerSubmission) {
+    let current = workflow;
+    const setWorkflow = (update: WorkflowDocument | ((value: WorkflowDocument) => WorkflowDocument)) => {
+      current = typeof update === "function" ? update(current) : update;
+    };
+    applyComposerSubmissionImpl({ workflow, setWorkflow, setComposerNodeId: () => undefined, setBanner: () => undefined }, nodeId, next, "雨夜街头");
+    return current;
+  }
+
+  test("content node + new submission → derives result node right with result edge and metadata", () => {
+    const initial = imageWorkflow({
+      kind: "image",
+      prompt: "旧图",
+      submissionId: "sub_old",
+      url: "https://cdn.example/old.png",
+      urls: [{ url: "https://cdn.example/old.png", status: "success" }],
+      assetIds: ["asset_old"],
+    });
+    const next = run(initial.workflow, initial.nodeId, submission("queued", { submissionId: "sub_new" }));
+
+    const source = next.nodes.find((node) => node.id === initial.nodeId)!;
+    expect(source.content?.kind === "image" && source.content.assetIds).toEqual(["asset_old"]);
+    expect(source.status).toBe("success");
+
+    const derived = visible(next).find((node) => node.id !== initial.nodeId)!;
+    expect(derived.kind).toBe("image");
+    expect(derived.status).toBe("generating");
+    expect(derived.box.x).toBeGreaterThan(source.box.x + source.box.width);
+    expect(derived.config?.derivedFrom).toBe(initial.nodeId);
+    expect(derived.content?.kind === "image" && derived.content.submissionId).toBe("sub_new");
+    expect(derived.content?.kind === "image" && derived.content.prompt).toBe("雨夜街头");
+
+    const edge = next.edges.find((item) => item.source.nodeId === initial.nodeId && item.target.nodeId === derived.id);
+    expect(edge?.kind).toBe("result");
+  });
+
+  test("empty node + new submission → writes into itself, no derived node", () => {
+    const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+    const nodeId = created.nodeId as WorkflowNodeId;
+    const next = run(created.workflow, nodeId, submission("queued", { submissionId: "sub_new" }));
+    expect(visible(next)).toHaveLength(1);
+    const node = visible(next)[0];
+    expect(node.status).toBe("generating");
+    expect(node.content?.kind === "image" && node.content.submissionId).toBe("sub_new");
+  });
+
+  test("second apply of the same submission stays in place (no double derive)", () => {
+    const initial = imageWorkflow({
+      kind: "image",
+      submissionId: "sub_old",
+      url: "https://cdn.example/old.png",
+      urls: [{ url: "https://cdn.example/old.png", status: "success" }],
+    });
+    const first = run(initial.workflow, initial.nodeId, submission("queued", { submissionId: "sub_new" }));
+    const derivedId = visible(first).find((node) => node.id !== initial.nodeId)!.id as WorkflowNodeId;
+    const second = run(first, derivedId, submission("running", { submissionId: "sub_new", progress: 40 }));
+    expect(visible(second)).toHaveLength(2);
+    const derived = second.nodes.find((node) => node.id === derivedId)!;
+    expect(derived.status).toBe("generating");
+    expect(derived.content?.kind === "image" && derived.content.progress).toBe(40);
+  });
+
+  test("stray apply routed to the submission owner instead of the stale node", () => {
+    const initial = imageWorkflow({
+      kind: "image",
+      submissionId: "sub_old",
+      url: "https://cdn.example/old.png",
+      urls: [{ url: "https://cdn.example/old.png", status: "success" }],
+    });
+    const first = run(initial.workflow, initial.nodeId, submission("queued", { submissionId: "sub_new" }));
+    // 过期快照下的游离 apply：nodeId 仍指源节点，但 sub_new 已有持有者 → 重定向。
+    const second = run(first, initial.nodeId, submission("running", { submissionId: "sub_new", progress: 55 }));
+    expect(visible(second)).toHaveLength(2);
+    const source = second.nodes.find((node) => node.id === initial.nodeId)!;
+    expect(source.content?.kind === "image" && source.content.submissionId).toBe("sub_old");
+    const derived = visible(second).find((node) => node.id !== initial.nodeId)!;
+    expect(derived.content?.kind === "image" && derived.content.progress).toBe(55);
+  });
+
+  test("edit intent clears sourceAssetIds on derivation", () => {
+    const base = imageWorkflow({
+      kind: "image",
+      submissionId: "sub_old",
+      url: "https://cdn.example/old.png",
+      urls: [{ url: "https://cdn.example/old.png", status: "success" }],
+      assetIds: ["asset_old"],
+    });
+    const workflow = {
+      ...base.workflow,
+      nodes: base.workflow.nodes.map((node) => ({ ...node, config: { ...node.config, sourceAssetIds: ["asset_old"] } })),
+    };
+    const next = run(workflow, base.nodeId, submission("queued", { submissionId: "sub_new" }));
+    const source = next.nodes.find((node) => node.id === base.nodeId)!;
+    expect(source.config?.sourceAssetIds).toBeUndefined();
+    expect(visible(next)).toHaveLength(2);
+  });
+});

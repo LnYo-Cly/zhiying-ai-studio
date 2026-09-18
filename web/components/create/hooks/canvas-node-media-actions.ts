@@ -5,7 +5,6 @@ import { attachOutpaintListener } from "./canvas-outpaint-actions";
 import { attachUpscaleCandidateListener } from "./canvas-upscale-actions";
 import {
   addWorkflowNode,
-  connectWorkflowNodes,
   createTextNodeContent,
   parseMarkdownToRichText,
   type WorkflowDocument,
@@ -264,32 +263,6 @@ export function attachSetPrimaryListener(args: { setWorkflow: import("react").Di
 }
 
 /**
- * 图片编辑结果落新节点（applyComposerSubmission succeeded 分支调用）：
- * 新建 image 节点承载编辑结果 + reference 边回原节点（原图保留可对比），
- * 并清掉原节点的编辑意图（config.sourceAssetIds）。
- * 返回新节点 id；不适用（非编辑结果）返回 null。
+ * 派生语义已上移到 applyComposerSubmissionImpl 的 D2 通用分支（新 submission
+ * 首接触即右侧派生 + result 边）；原"编辑结果 succeeded 才派生"的特例函数删除。
  */
-export function spawnEditResultNode(
-  setWorkflow: import("react").Dispatch<import("react").SetStateAction<import("@/lib/zhiying/workflow-model").WorkflowDocument>>,
-  workflow: import("@/lib/zhiying/workflow-model").WorkflowDocument,
-  sourceNodeId: string,
-  sourceTitle: string,
-): string | null {
-  const source = workflow.nodes.find((item) => item.id === sourceNodeId);
-  if (!source) return null;
-  const inserted = addWorkflowNode(workflow, "image", getSpawnPosition("image", source, workflow), {
-    title: `${sourceTitle} · 编辑`,
-    status: "success",
-  });
-  if (!inserted.nodeId) return null;
-  const wired = connectWorkflowNodes(inserted.workflow, source.id, inserted.nodeId, "reference");
-  const nextWorkflow = wired.edgeId ? wired.workflow : inserted.workflow;
-  const cleared = {
-    ...nextWorkflow,
-    nodes: nextWorkflow.nodes.map((item: import("@/lib/zhiying/workflow-model").WorkflowNode) => item.id === sourceNodeId
-      ? { ...item, config: Object.fromEntries(Object.entries(item.config ?? {}).filter(([key]) => key !== "sourceAssetIds")) }
-      : item),
-  };
-  setWorkflow(cleared);
-  return inserted.nodeId;
-}

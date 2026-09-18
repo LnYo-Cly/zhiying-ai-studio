@@ -1,9 +1,12 @@
 import type { Dispatch, SetStateAction } from "react";
 import {
+  addWorkflowNode,
+  connectWorkflowNodes,
   createTextNodeContent,
   getImageContentAssets,
   getImageContentStatus,
   getRichTextDocument,
+  getTextContentPlainText,
   parseMarkdownToRichText,
   type NodeContent,
   type WorkflowDocument,
@@ -11,8 +14,9 @@ import {
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
 import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
+import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
+import { getSpawnPosition } from "../canvas/canvas-utils";
 import { hydrateSubmissionMedia } from "./canvas-submission-hydration";
-import { spawnEditResultNode } from "./canvas-node-media-actions";
 
 export type ComposerSubmissionOptions = {
   imageIndex?: number;
@@ -160,6 +164,63 @@ function imageSubmissionState(node: WorkflowNode, submission: ComposerSubmission
   return { content, status, errorDetails: status === "error" ? errorDetails : undefined, assetIds };
 }
 
+/** 派生语义（D2）：只有这些 kind 承接生成结果，可派生同类型结果节点。 */
+const DERIVABLE_KINDS = new Set(["image", "video", "audio", "text"]);
+
+/** 节点是否已有"完稿内容"——有新内容时才需要派生，空节点/纯加载态写回自身。 */
+function hasCompletedContent(node: WorkflowNode): boolean {
+  const content = node.content;
+  if (!content) return false;
+  if (content.kind === "image") {
+    return getImageContentAssets(content.urls).some((asset) => asset.status === "success")
+      || Boolean(content.url || content.base64 || content.assetIds?.length);
+  }
+  if (content.kind === "video") return Boolean(content.videoUrl || content.assetIds?.length);
+  if (content.kind === "audio") return Boolean(content.audioUrl || content.base64 || content.assetIds?.length);
+  if (content.kind === "text") return Boolean(getTextContentPlainText(content).trim());
+  return false;
+}
+
+/**
+ * 有内容节点收到新 submission → 右侧派生同类型结果节点 + result 边（原件永不覆盖）。
+ * 记账（D3）：config.derivedFrom 源节点 + referenceNodeIds 上游引用列表；
+ * 同时清掉源节点的编辑意图（config.sourceAssetIds）——派生已发生，意图不再驻留。
+ * 返回新节点 id；不适用返回 null。
+ */
+function spawnGenerationResultNode(
+  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>,
+  workflow: WorkflowDocument,
+  source: WorkflowNode,
+): WorkflowNodeId | null {
+  const kind = source.kind as "image" | "video" | "audio" | "text";
+  const references = getIncomingComposerReferences(source, workflow.edges, new Map(workflow.nodes.map((item) => [item.id, item])));
+  const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, source, workflow), {
+    title: `${source.title} · 生成`,
+    status: "generating",
+    config: {
+      derivedFrom: source.id,
+      referenceNodeIds: references.map((reference) => reference.sourceNodeId),
+    },
+  });
+  if (!inserted.nodeId) return null;
+  const wired = connectWorkflowNodes(inserted.workflow, source.id, inserted.nodeId, "result");
+  const nextWorkflow = wired.edgeId ? wired.workflow : inserted.workflow;
+  setWorkflow({
+    ...nextWorkflow,
+    nodes: nextWorkflow.nodes.map((item) => item.id === source.id
+      ? { ...item, config: Object.fromEntries(Object.entries(item.config ?? {}).filter(([key]) => key !== "sourceAssetIds")) }
+      : item),
+  });
+  return inserted.nodeId;
+}
+
+/** 哪个节点持有该 submissionId（轮询按 content.submissionId 路由的同一约定）。 */
+function submissionOwnerId(workflow: WorkflowDocument, submissionId: string | undefined): WorkflowNodeId | null {
+  if (!submissionId) return null;
+  const owner = workflow.nodes.find((node) => node.content && "submissionId" in node.content && node.content.submissionId === submissionId);
+  return owner?.id ?? null;
+}
+
 export function applyComposerSubmissionImpl(
   { workflow, setWorkflow, setComposerNodeId, setBanner }: Args,
   nodeId: WorkflowNodeId,
@@ -171,8 +232,23 @@ export function applyComposerSubmissionImpl(
   const hasTextResult = submission.status === "succeeded"
     && (Boolean(submission.result?.markdown?.trim()) || Boolean(submission.result?.richText));
   const assetIds = submission.result?.assetIds?.filter(Boolean) ?? [];
+
+  // D2 派生语义：有完稿内容的节点收到"别人的"新 submission → 右侧派生结果节点，
+  // 本次及后续写入全部落到新节点（轮询按 content.submissionId 路由自然跟上）。
+  // 幂等守卫：submissionId 已被某节点持有时，说明派生已发生——把游离的 apply
+  // 重定向回持有者节点，绝不二次派生。imageIndex 槽位重试是同一节点的局部
+  // 状态更新，不派生。
+  let targetNodeId = nodeId;
+  const ownerId = submissionOwnerId(workflow, submission.submissionId);
+  const source = workflow.nodes.find((node) => node.id === nodeId);
+  if (ownerId && ownerId !== nodeId) {
+    targetNodeId = ownerId;
+  } else if (!ownerId && source && options?.imageIndex === undefined && submitted && DERIVABLE_KINDS.has(source.kind) && hasCompletedContent(source)) {
+    targetNodeId = spawnGenerationResultNode(setWorkflow, workflow, source) ?? nodeId;
+  }
+
   setWorkflow((current) => {
-    const target = current.nodes.find((node) => node.id === nodeId);
+    const target = current.nodes.find((node) => node.id === targetNodeId);
     if (!target) return current;
     let nextStatus: WorkflowNode["status"] = submission.status === "queued" || submission.status === "running"
       ? "generating"
@@ -221,27 +297,19 @@ export function applyComposerSubmissionImpl(
     return {
       ...current,
       updatedAt: new Date().toISOString(),
-      nodes: current.nodes.map((node) => node.id === nodeId
+      nodes: current.nodes.map((node) => node.id === targetNodeId
         ? { ...node, status: nextStatus, content, errorDetails }
         : node),
     };
   });
-  if (submitted || submission.status === "cancelled") setComposerNodeId((current) => current === nodeId ? null : current);
+  if (submitted || submission.status === "cancelled") setComposerNodeId((current) => current === nodeId || current === targetNodeId ? null : current);
   if (hasTextResult) setBanner("文本已生成并写回当前节点。");
   if (submission.status === "succeeded" && assetIds.length) {
-    const source = workflow.nodes.find((item) => item.id === nodeId);
-    const isEdit = Array.isArray(source?.config?.sourceAssetIds) && (source?.config?.sourceAssetIds as string[]).length > 0;
-    if (isEdit && source) {
-      const spawned = spawnEditResultNode(setWorkflow, workflow, nodeId, source.title);
-      if (spawned) {
-        hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, spawned as WorkflowNodeId, assetIds, prompt);
-        setBanner("编辑结果已生成到新节点（原图保留）。");
-        return;
-      }
-    }
-    hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, nodeId, assetIds, prompt, {
-      expectedCount: source?.kind === "image" ? imageCountOf(source) : undefined,
+    const target = workflow.nodes.find((item) => item.id === targetNodeId);
+    hydrateSubmissionMedia({ workflow, setWorkflow, setBanner }, targetNodeId, assetIds, prompt, {
+      expectedCount: (target ?? source)?.kind === "image" ? imageCountOf((target ?? source)!) : undefined,
       imageIndex: options?.imageIndex,
     });
+    if (targetNodeId !== nodeId) setBanner("生成结果已派生到新节点（原节点保留）。");
   }
 }

@@ -23,6 +23,8 @@ import {
   VideoContentPreview,
 } from "./workflow-node-media-preview";
 import { AudioContentPreview } from "./audio-content-preview";
+import { ConfigNodeBody } from "./config-node-body";
+import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 
 export function RichTextPreview({ document }: { document: RichTextDocument }) {
   return (
@@ -92,6 +94,7 @@ export function renderMiniPreview(
   template: ReturnType<typeof getWorkflowNodeTemplate>,
   onTryAction: (action: TryActionKind) => void,
   onMediaDimensions?: (width: number, height: number) => void,
+  configInputs?: ComposerReferenceCard[],
 ) {
   const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
   const imageAssets = resolveImageAssets(node);
@@ -108,6 +111,11 @@ export function renderMiniPreview(
     if (c.kind === "text") return !!(getTextContentPlainText(c).trim());
     return !!(node.preview.assets?.length || previewText);
   })();
+
+  // 生成配置节点：卡面即生成器（D1），不走空态/媒体分派。
+  if (node.kind === "config") {
+    return <ConfigNodeBody node={node} inputs={configInputs ?? []} />;
+  }
 
   if (node.kind === "text" && node.config?.textEditorOpened === true && !hasContent) {
     return (

@@ -21,7 +21,7 @@ type Args = {
     nodeId: WorkflowNodeId,
     submission: ComposerSubmission,
     prompt: string,
-    options?: { imageIndex?: number },
+    options?: { imageIndex?: number; draft?: Omit<ComposerDraft, "clientRequestId"> },
   ) => void;
 };
 
@@ -134,7 +134,7 @@ export async function runSelectionGeneration(
     try {
       const quote = await quoteComposer(draft);
       const result = await submitComposer(quote.quoteId, draft);
-      applyComposerSubmission(node.id as WorkflowNodeId, result, draft.prompt ?? "", { imageIndex: options?.imageIndex });
+      applyComposerSubmission(node.id as WorkflowNodeId, result, draft.prompt ?? "", { imageIndex: options?.imageIndex, draft });
       submitted += 1;
     } catch (error) {
       const message = error instanceof Error && error.message ? error.message : "提交失败";
@@ -144,7 +144,7 @@ export async function runSelectionGeneration(
         modality,
         reservedCredits: 0,
         error: { code: "submission_submit_failed", message },
-      }, draft.prompt ?? "", { imageIndex: options?.imageIndex });
+      }, draft.prompt ?? "", { imageIndex: options?.imageIndex, draft });
       failures.push(`${node.title}: ${message}`);
     }
   }

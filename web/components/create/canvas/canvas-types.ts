@@ -8,6 +8,7 @@ import {
   ImageIcon,
   ScanLine,
   Scissors,
+  SlidersHorizontal,
   Type,
   UserRound,
   Volume2,
@@ -198,6 +199,7 @@ export const CANVAS_CREATABLE_NODE_KINDS = [
   "director",
   "smart-clip",
   "comfyui",
+  "config",
 ] as const satisfies readonly Exclude<WorkflowNodeKind, "start" | "end">[];
 export type CanvasCreatableNodeKind = typeof CANVAS_CREATABLE_NODE_KINDS[number];
 
@@ -270,6 +272,7 @@ export const nodeKindMeta = {
   "smart-clip": { label: "智能剪辑", icon: Scissors, port: "bg-[#a3e635]", badge: "border-[#47571f] bg-[#28320f] text-[#d9f99d]", shell: "border-line bg-surface-node", selected: "border-[#2f80ff] shadow-[0_0_0_1px_rgba(47,128,255,0.35)]", preview: "from-[#123a37] to-[#202225]" },
   comfyui: { label: "ComfyUI", icon: WorkflowIcon, port: "bg-[#60a5fa]", badge: "border-[#315b88] bg-[#172d47] text-[#9dcbff]", shell: "border-line bg-surface-node", selected: "border-[#2f80ff] shadow-[0_0_0_1px_rgba(47,128,255,0.35)]", preview: "from-[#172d47] to-[#202225]" },
   "frame-analysis": { label: "逐帧拉片", icon: ScanLine, port: "bg-[#818cf8]", badge: "border-[#3f3f72] bg-[#26264a] text-[#c7c9ff]", shell: "border-line bg-surface-node", selected: "border-[#2f80ff] shadow-[0_0_0_1px_rgba(47,128,255,0.35)]", preview: "from-[#26264a] to-[#202225]" },
+  config: { label: "生成配置", icon: SlidersHorizontal, port: "bg-[#fbbf24]", badge: "border-[#6b5320] bg-[#35270e] text-[#fde68a]", shell: "border-line bg-surface-node", selected: "border-[#2f80ff] shadow-[0_0_0_1px_rgba(47,128,255,0.35)]", preview: "from-[#35270e] to-[#202225]" },
 } satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
   label: string;
   icon: ComponentType<{ className?: string }>;

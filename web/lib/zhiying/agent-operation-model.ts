@@ -68,6 +68,7 @@ const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string
   "smart-clip": "智能剪辑",
   comfyui: "ComfyUI",
   "frame-analysis": "逐帧拉片",
+  config: "生成配置",
 };
 
 export function inferAgentNodeKind(text: string): Exclude<WorkflowNodeKind, "start" | "end"> {

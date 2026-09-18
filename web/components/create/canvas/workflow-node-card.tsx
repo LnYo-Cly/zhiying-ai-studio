@@ -9,6 +9,7 @@ import { InpaintOverlay } from "./inpaint-overlay";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
 import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
+import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 import { PortButton } from "./workflow-port-button";
 import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle, MediaNodeContentToolbar } from "./workflow-node-card-header";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
@@ -33,6 +34,7 @@ function WorkflowNodeCardImpl({
   connectionDraft,
   inputConnectable,
   outputConnectable,
+  configInputs,
   canvasZoom,
   editing = false,
   onSelect,
@@ -61,6 +63,8 @@ function WorkflowNodeCardImpl({
   connectionDraft: ConnectionDraft | null;
   inputConnectable: boolean;
   outputConnectable: boolean;
+  /** 生成配置节点卡体的上游输入（仅 kind==="config" 时由 node-layer 计算注入）。 */
+  configInputs?: ComposerReferenceCard[];
   canvasZoom: number;
   /** LibTV §11.9: when set, the text node renders the inline TipTap editor and
    * floating toolbar instead of its regular preview body. */
@@ -95,21 +99,14 @@ function WorkflowNodeCardImpl({
   const isTextNode = node.kind === "text";
   const hasTextContent = isTextNode && Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim());
   const hasMediaContent = (() => {
-    if (node.kind === "image") {
-      const c = node.content?.kind === "image" ? node.content : null;
-      return Boolean(c?.url || c?.base64 || c?.urls?.length || node.preview.assets?.length);
-    }
-    if (node.kind === "video") {
-      const c = node.content?.kind === "video" ? node.content : null;
-      return Boolean(c?.videoUrl || node.preview.assets?.length);
-    }
+    const c = node.content;
+    if (node.kind === "image") return Boolean((c?.kind === "image" && (c.url || c.base64 || c.urls?.length)) || node.preview.assets?.length);
+    if (node.kind === "video") return Boolean((c?.kind === "video" && c.videoUrl) || node.preview.assets?.length);
     return false;
   })();
   const rawGenerationProgress = node.content && "progress" in node.content ? node.content.progress : null;
   const generationStage = node.content && "status" in node.content && typeof node.content.status === "string" ? node.content.status : null;
-  const generationProgress = typeof rawGenerationProgress === "number"
-    ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress)))
-    : null;
+  const generationProgress = typeof rawGenerationProgress === "number" ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress))) : null;
 
   const dragging = dragDraft?.nodeId === node.id || (multiDragDraft?.ids?.includes(node.id) ?? false);
   // 图即卡：有内容的媒体节点未选中/未高亮/非 error 时剥掉卡面 chrome，
@@ -212,7 +209,7 @@ function WorkflowNodeCardImpl({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined)}
+            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, configInputs)}
           </div>
         )}
 
