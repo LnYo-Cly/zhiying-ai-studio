@@ -51,7 +51,7 @@ function WorkflowEdgeLayerImpl({
           ) : null;
         }
         // P-ux：选中=白（系统级）；有流=kind 色 + 流动虚线动画（语义色不再被覆盖）
-        const strokeColor = selected ? "rgba(255,255,255,0.95)" : theme.stroke;
+        const strokeColor = selected ? "var(--ik-bright)" : theme.stroke;
         const showControls = selectedControlsInOverlay ? hoveredEdge === edge.id && !selected : hoveredEdge === edge.id || selected;
 
         return (

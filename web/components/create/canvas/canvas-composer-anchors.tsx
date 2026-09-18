@@ -21,9 +21,12 @@ type ComposerAnchorBase = {
   onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
 };
 
-function composerOffset(canvasZoom: number, screenWidth: number) {
+/** 浮出面板定位：锚点落在节点正下沿中心，面板以 translateX(-50%) scale(1/zoom)
+ *  + transformOrigin:center top 反向缩放——任意缩放级中心恒对齐（与
+ *  MediaNodeContentToolbar 同款数学；旧 left=-(W/2)/zoom 只在 zoom=1 居中）。 */
+function composerPanelStyle(canvasZoom: number): React.CSSProperties {
   const safeZoom = Math.max(canvasZoom, 0.1);
-  return -(screenWidth / 2) / safeZoom;
+  return { position: "absolute", left: 0, top: 0, transform: `translateX(-50%) scale(${1 / safeZoom})`, transformOrigin: "center top", pointerEvents: "auto" };
 }
 
 export function ComposerAnchor({
@@ -74,7 +77,7 @@ export function ComposerAnchor({
         models={models}
         currentModel={currentModel}
         screenWidth={screenWidth}
-        style={{ position: "absolute", left: composerOffset(canvasZoom, screenWidth), top: 0, transform: `scale(${1 / Math.max(canvasZoom, 0.1)})`, transformOrigin: "center top", pointerEvents: "auto" }}
+        style={composerPanelStyle(canvasZoom)}
         onClose={onClose}
         onOpenTextEditor={onOpenTextEditor}
         onExpandTextEditor={onExpandTextEditor}
@@ -117,7 +120,7 @@ export function InstructionComposerAnchor({
         pickableNodes={pickableNodes}
         assetLibrary={assetLibrary}
         screenWidth={screenWidth}
-        style={{ position: "absolute", left: composerOffset(canvasZoom, screenWidth), top: 0, transform: `scale(${1 / Math.max(canvasZoom, 0.1)})`, transformOrigin: "center top", pointerEvents: "auto" }}
+        style={composerPanelStyle(canvasZoom)}
         onClose={onClose}
         onPromptCommit={onPromptCommit}
         onSubmitInstruction={onSubmitInstruction}

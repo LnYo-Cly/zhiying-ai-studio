@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowBox, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
+import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
 import { clamp } from "../canvas/canvas-utils";
-import { projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
+import { applyCanvasPatternAttributes, projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -35,7 +35,7 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   const canvasZoomRef = useRef(1);
   const canvasPanRef = useRef(DEFAULT_CANVAS_PAN);
   const canvasAnimationRef = useRef<{ cancel: () => void } | null>(null);
-  const canvasDotRef = useRef<SVGCircleElement | null>(null);
+  const canvasDotRef = useRef<SVGGraphicsElement | null>(null);
   const gridSnapRef = useRef(false);
   const spacePressedRef = useRef(false);
   const panMovedRef = useRef(false);
@@ -149,13 +149,9 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   function applyCanvasViewVisual(view: CanvasView) {
     canvasZoomRef.current = view.zoom;
     applyCanvasPanVisual({ x: view.panX, y: view.panY });
-    const gridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * view.zoom);
-    const radius = CANVAS_DOT_RADIUS_BASE * view.zoom;
-    canvasPatternRef.current?.setAttribute("width", String(gridSize));
-    canvasPatternRef.current?.setAttribute("height", String(gridSize));
-    canvasDotRef.current?.setAttribute("cx", String(radius));
-    canvasDotRef.current?.setAttribute("cy", String(radius));
-    canvasDotRef.current?.setAttribute("r", String(radius));
+    // 网格 pattern/dot 属性统一走 applyCanvasPatternAttributes——按 tagName
+    // 分派 circle（点阵）与 path（网格线）两种子元素（画布外观-网格样式）。
+    applyCanvasPatternAttributes(canvasPatternRef.current, canvasDotRef.current, { x: view.panX, y: view.panY }, view.zoom);
   }
 
   function animateCanvasView(target: CanvasView, durationMs: number) {

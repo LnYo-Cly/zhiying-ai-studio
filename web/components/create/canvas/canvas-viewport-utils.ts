@@ -106,18 +106,23 @@ export function projectMiniMap({ nodes, pan, zoom, viewportWidth, viewportHeight
 
 /** 渲染后以 ref 重申网格 pattern 属性：滚轮缩放帧直写 pattern/dot（ref 是事实源），
  *  state 提交前的无关重渲染不得用过期 state 覆盖它们。 */
-export function applyCanvasPatternAttributes(pattern: SVGPatternElement | null, dot: SVGCircleElement | null, pan: { x: number; y: number }, zoom: number) {
+export function applyCanvasPatternAttributes(pattern: SVGPatternElement | null, dot: SVGGraphicsElement | null, pan: { x: number; y: number }, zoom: number) {
+  const gridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * zoom);
   if (pattern) {
-    const gridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * zoom);
     pattern.setAttribute("width", String(gridSize));
     pattern.setAttribute("height", String(gridSize));
     pattern.setAttribute("patternTransform", `translate(${pan.x} ${pan.y})`);
   }
-  if (dot) {
+  // tagName 分派（jsdom 无 SVGCircleElement/SVGPathElement 接口，instanceof 会抛）。
+  if (dot?.tagName === "circle") {
     const radius = CANVAS_DOT_RADIUS_BASE * zoom;
     dot.setAttribute("cx", String(radius));
     dot.setAttribute("cy", String(radius));
     dot.setAttribute("r", String(radius));
+  } else if (dot?.tagName === "path") {
+    // 网格线：每格画左+上两边，tile 成全网；线宽恒定 1 屏幕 px。
+    dot.setAttribute("d", `M ${gridSize} 0 L 0 0 0 ${gridSize}`);
+    dot.setAttribute("stroke-width", "1");
   }
 }
 
