@@ -4,9 +4,12 @@ import { test } from "vitest";
 import {
   applyGroupDrop,
   createEmptyWorkflow,
+  dissolveNodeGroup,
   findDropTargetGroupId,
   pruneGroupMemberships,
   removeWorkflowNode,
+  renameNodeGroup,
+  setGroupCollapsed,
   GROUP_FRAME_PADDING,
   GROUP_INNER_PADDING,
   type NodeGroup,
@@ -164,4 +167,45 @@ test("pruneGroupMemberships：删除节点清组籍，空组移除", () => {
   // removeWorkflowNode 同路径：删到最后一个成员时组消失。
   const removed = removeWorkflowNode(withNodes([n3], [group("g3", "组 3", ["node_3"])]), "node_3");
   assert.deepEqual(removed.groups, []);
+});
+
+test("setGroupCollapsed：只翻标志位，成员引用与节点几何不动", () => {
+  const n1 = node("node_1", 10, 20);
+  const n2 = node("node_2", 400, 400);
+  const doc = withNodes([n1, n2], [group("g1", "组 1", ["node_1", "node_2"])]);
+
+  const collapsed = setGroupCollapsed(doc, "g1", true);
+  assert.equal(collapsed.groups![0].collapsed, true);
+  assert.deepEqual(collapsed.groups![0].nodeIds, ["node_1", "node_2"]);
+  assert.equal(collapsed.nodes.find((item) => item.id === "node_1")!.box.x, 10);
+
+  // 同值幂等：已折叠再折返回原文档；展开后字段还原。
+  assert.equal(setGroupCollapsed(collapsed, "g1", true), collapsed);
+  assert.equal(setGroupCollapsed(collapsed, "g1", false).groups![0].collapsed, false);
+  // 不存在的组 id 原样返回（无写）。
+  assert.equal(setGroupCollapsed(doc, "g_ghost", true), doc);
+});
+
+test("dissolveNodeGroup：移除组记录，成员节点保留", () => {
+  const n1 = node("node_1", 0, 0);
+  const n2 = node("node_2", 0, 200);
+  const n3 = node("node_3", 600, 600);
+  const doc = withNodes([n1, n2, n3], [group("g1", "组 1", ["node_1", "node_2"]), group("g2", "组 2", ["node_3"])]);
+
+  const next = dissolveNodeGroup(doc, "g1");
+  assert.equal(next.groups!.some((item) => item.id === "g1"), false);
+  assert.equal(next.groups!.length, 1);
+  assert.equal(next.nodes.length, doc.nodes.length);
+  // 不存在的组原样返回。
+  assert.equal(dissolveNodeGroup(doc, "g_ghost"), doc);
+});
+
+test("renameNodeGroup：改名生效，空白/同值不入账", () => {
+  const doc = withNodes([node("node_1", 0, 0)], [group("g1", "组 1", ["node_1"])]);
+
+  const renamed = renameNodeGroup(doc, "g1", "  分镜 A  ");
+  assert.equal(renamed.groups![0].title, "分镜 A");
+  assert.equal(renameNodeGroup(doc, "g1", "   "), doc);
+  assert.equal(renameNodeGroup(doc, "g1", "组 1"), doc);
+  assert.equal(renameNodeGroup(doc, "g_ghost", "x"), doc);
 });

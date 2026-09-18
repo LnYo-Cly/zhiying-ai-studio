@@ -122,6 +122,28 @@ export function findDropTargetGroupId(
   return null;
 }
 
+/** 折叠/展开：只翻 collapsed 标志——成员引用与节点几何不动，展开后原样恢复。 */
+export function setGroupCollapsed(workflow: WorkflowDocument, groupId: string, collapsed: boolean): WorkflowDocument {
+  const groups = workflow.groups ?? [];
+  if (!groups.some((group) => group.id === groupId && group.collapsed !== collapsed)) return workflow;
+  return { ...workflow, updatedAt: new Date().toISOString(), groups: groups.map((group) => group.id === groupId ? { ...group, collapsed } : group) };
+}
+
+/** 解散组：只移除 NodeGroup 记录，成员节点原样保留（组不是节点）。 */
+export function dissolveNodeGroup(workflow: WorkflowDocument, groupId: string): WorkflowDocument {
+  const groups = workflow.groups ?? [];
+  if (!groups.some((group) => group.id === groupId)) return workflow;
+  return { ...workflow, updatedAt: new Date().toISOString(), groups: groups.filter((group) => group.id !== groupId) };
+}
+
+/** 组改名：空白标题不入账（保持原值）。 */
+export function renameNodeGroup(workflow: WorkflowDocument, groupId: string, title: string): WorkflowDocument {
+  const next = title.trim();
+  const groups = workflow.groups ?? [];
+  if (!next || !groups.some((group) => group.id === groupId && group.title !== next)) return workflow;
+  return { ...workflow, updatedAt: new Date().toISOString(), groups: groups.map((group) => group.id === groupId ? { ...group, title: next } : group) };
+}
+
 /**
  * 松手提交：先落位，再按落点中心点对「拖动起始的组框」重算被拖节点的组归属——
  * 中心点在组框内 → 入组（追加 nodeIds），在组框外 → 移出；整组平移中的组成员保持不变。

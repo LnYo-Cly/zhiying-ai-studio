@@ -78,6 +78,7 @@ export type CanvasStageNodeLayerProps = {
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
   onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void;
+  onGroupAction?: (groupId: string, action: "collapse" | "expand" | "dissolve" | "rename", title?: string) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   onOpenTextEditor: (nodeId: WorkflowNodeId) => void;
   onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
@@ -116,7 +117,7 @@ export function CanvasStageNodeLayer({
   legalInputIds, legalOutputIds, multiSelectNodes, runnableSelectionCount, multiSelectBusy, assetLibrary,
   onReferencePickModeChange, onSelectEdge, onDeleteEdge, onReconnectEdge, onSelectNode, onFocusAgent,
   onOpenDirector, onDownloadText, onPortClick, onPortPointerDown, onDragStart, onResizeStart, onTryAction,
-  onMediaDimensions, onGroupFrameDragStart, onTitleRename, onOpenTextEditor, onInlineContentChange,
+  onMediaDimensions, onGroupFrameDragStart, onGroupAction, onTitleRename, onOpenTextEditor, onInlineContentChange,
   onCloseInlineEdit, onExpandInlineEdit, onComposerClose, onExpandTextEditor, onPromptCommit,
   onInstructionSubmit, onNodeContentChange, onSwitchModel, onRemoveComposerReference, onAddComposerReference,
   onAddComposerReferenceFromAsset, onComposerSubmission, onArrangeSelection, onDuplicateSelection,
@@ -154,7 +155,7 @@ export function CanvasStageNodeLayer({
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
         <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} canvasZoom={canvasZoom} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} selectedControlsInOverlay />
       </svg>
-      <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} />
+      <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />
       {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
       {stageNodes.map((node) => (
         <WorkflowNodeCard

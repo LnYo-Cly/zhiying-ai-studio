@@ -241,14 +241,19 @@ function WorkflowNodeCardImpl({
             button — same channels LibTV exposes. */}
       </article>
 
-      {selected && hasTextContent && !editing ? (
-        <TextNodeContentToolbar
-          canvasZoom={canvasZoom}
-          onDownload={() => onDownloadText?.(node)}
-        />
+      {/* B10：类型化内容工具条 hover 即显（选中态常显）——与标题按钮同族
+          opacity-0 + group-hover/node + group-data-[selected=true]/node，零 React state。 */}
+      {hasTextContent && !editing ? (
+        <div className="pointer-events-none opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100">
+          <TextNodeContentToolbar
+            canvasZoom={canvasZoom}
+            onDownload={() => onDownloadText?.(node)}
+          />
+        </div>
       ) : null}
 
-      {selected && hasMediaContent && (node.kind === "image" || node.kind === "video") && !isGenerating ? (
+      {hasMediaContent && (node.kind === "image" || node.kind === "video") && !isGenerating ? (
+        <div className="pointer-events-none opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100">
         <MediaNodeContentToolbar
           kind={node.kind}
           canvasZoom={canvasZoom}
@@ -288,6 +293,7 @@ function WorkflowNodeCardImpl({
             }
           }}
         />
+        </div>
       ) : null}
 
       {lightbox ? <MediaLightbox src={lightbox.src} kind={lightbox.kind} onClose={() => setLightbox(null)} /> : null}

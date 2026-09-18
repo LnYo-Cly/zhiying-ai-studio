@@ -120,6 +120,15 @@ function useConnectionPointerEffects({ workflow, pendingPortDraft, connectionPre
     const preview = connectionPreview;
     let frame = 0;
     let pending: { x: number; y: number } | null = null;
+    // C12：拖线悬停目标高亮——data-connect-hover 随 move 挂/换，up 与清理路径统一摘除。
+    let hoveredCard: HTMLElement | null = null;
+    function setHover(card: HTMLElement | null) {
+      if (card === hoveredCard) return;
+      hoveredCard?.removeAttribute("data-connect-hover");
+      hoveredCard = card;
+      hoveredCard?.setAttribute("data-connect-hover", "");
+    }
+    function clearHover() { setHover(null); }
     function flush() {
       frame = 0;
       if (!pending) return;
@@ -134,8 +143,11 @@ function useConnectionPointerEffects({ workflow, pendingPortDraft, connectionPre
     function move(event: PointerEvent) {
       pending = toCanvasPoint(event.clientX, event.clientY);
       if (!frame) frame = window.requestAnimationFrame(flush);
+      const card = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-node-card]") ?? null;
+      setHover(card && card.dataset.nodeId !== preview.nodeId ? card : null);
     }
     function up(event: PointerEvent) {
+      clearHover();
       const port = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-workflow-port]");
       if (port && connectionDraft) {
         const nodeId = port.dataset.nodeId as WorkflowNodeId | undefined; const side = port.dataset.portSide as WorkflowPortSide | undefined;
@@ -146,6 +158,6 @@ function useConnectionPointerEffects({ workflow, pendingPortDraft, connectionPre
       setConnectionPreview({ nodeId: connectionDraft.nodeId, side: connectionDraft.side, ...toCanvasPoint(event.clientX, event.clientY) }); setConnectionDraft(null); setBanner("已放开到空白处，选择要创建并连接的节点。"); return; }
       setConnectionPreview(null); setConnectionDraft(null); setBanner("未连接到端口，已取消连线。");
     }
-    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { if (frame) window.cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { if (frame) window.cancelAnimationFrame(frame); clearHover(); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
   }, [connectionPreview, connectionDraft, workflow, completeConnection, isLegalConnectionTarget, toCanvasPoint, setBanner, setQuickConnect, setConnectionPreview, setConnectionDraft, suppressPortClickRef, connectionPointerHadDraftRef]);
 }

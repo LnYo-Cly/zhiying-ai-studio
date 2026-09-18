@@ -1,7 +1,7 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
-import { Copy, Download, FolderPlus, Link2, LoaderCircle, MessageSquarePlus, Play, Rows3 } from "lucide-react";
+import { useState, useSyncExternalStore } from "react";
+import { Copy, Download, FolderPlus, Link2, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Rows3, Ungroup } from "lucide-react";
 import type { NodeGroup, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { getGroupDropTargetId, subscribeGroupDropTarget } from "./group-drop-target";
@@ -90,7 +90,9 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
 // 分组底板（§11.8 预设分组样式）：成员包围盒 + 10px 内衬，白 10% 圆角 20px + 组名。
 // drop-target 高亮（P2 U1）：拖拽预览期被拖节点中心点悬停其上 → 边线提亮 line-strong
 // + 内衬 accent-info/6 亮起（验收 §2 裁决色同族）；组永远 solid，不与选区虚线撞车。
-export function GroupLayer({ groups, nodesById, onGroupFrameDragStart }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void }) {
+export type GroupAction = "collapse" | "expand" | "dissolve" | "rename";
+
+export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAction }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
   const dropTargetId = useSyncExternalStore(subscribeGroupDropTarget, getGroupDropTargetId, () => null);
   if (!groups.length) return null;
   return (
@@ -99,6 +101,9 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart }: { group
         const members = group.nodeIds.map((id) => nodesById.get(id)).filter((node): node is WorkflowNode => Boolean(node));
         if (members.length < 1) return null;
         const bounds = selectionBounds(members, 10);
+        if (group.collapsed) {
+          return <CollapsedGroupCard key={group.id} group={group} memberCount={members.length} bounds={bounds} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />;
+        }
         const isDropTarget = dropTargetId === group.id;
         // 组框必须可命中：pointer-events-none 时点组内空白落到画布被判空白点击，
         // 组永远无法选中/拖动（此前「刚打完能拖」只是残留多选框）。
@@ -113,10 +118,81 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart }: { group
           onClick={(event) => event.stopPropagation()}
         >
           {isDropTarget ? <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[20px] bg-accent-info/[0.06]" /> : null}
-          <span className="absolute -top-0.5 left-3 -translate-y-full cursor-move whitespace-nowrap rounded-t-md border border-b-0 border-line-soft bg-surface-node/60 px-1.5 text-xs text-ink-muted">{group.title}</span>
+          <span
+            className="absolute -top-0.5 left-3 flex -translate-y-full cursor-move items-center gap-1 whitespace-nowrap rounded-t-md border border-b-0 border-line-soft bg-surface-node/60 px-1.5 text-xs text-ink-muted"
+            onDoubleClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "collapse"); }}
+            title="双击折叠分组"
+          >
+            <button
+              type="button"
+              className="grid size-4 place-items-center rounded-sm text-ink-muted hover:bg-surface-hover hover:text-ink"
+              aria-label="折叠分组"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "collapse"); }}
+            >
+              <Minimize2 className="size-3" />
+            </button>
+            {group.title}
+          </span>
         </div>;
       })}
     </>
+  );
+}
+
+// B9 折叠态：成员包围盒原位收为位移叠卡（两层偏移剪影 + N 个节点 pill），
+// data-node-group 保留——整组拖动预览的 DOM 直写（writeGroupFrameOffsets）照常命中。
+function CollapsedGroupCard({ group, memberCount, bounds, onGroupFrameDragStart, onGroupAction }: { group: NodeGroup; memberCount: number; bounds: { left: number; top: number }; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
+  const [renaming, setRenaming] = useState(false);
+  const commitRename = (value: string) => { setRenaming(false); if (value.trim() && value.trim() !== group.title) onGroupAction?.(group.id, "rename", value); };
+  const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+  const actionButton = "grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover hover:text-ink";
+  return (
+    <div
+      className="absolute cursor-move"
+      style={{ left: bounds.left, top: bounds.top }}
+      data-node-group={group.id}
+      onPointerDown={(event) => onGroupFrameDragStart?.(group.nodeIds, event)}
+      onClick={stop}
+      onDoubleClick={stop}
+    >
+      <div aria-hidden="true" className="absolute inset-0 translate-x-3 translate-y-3 rounded-[16px] border border-line-soft bg-surface-node/40" />
+      <div aria-hidden="true" className="absolute inset-0 translate-x-1.5 translate-y-1.5 rounded-[16px] border border-line-soft bg-surface-node/70" />
+      <div className="relative w-[220px] rounded-[16px] border border-line bg-surface-node p-3 shadow-card">
+        <div className="flex items-center gap-1.5">
+          {renaming ? (
+            <input
+              autoFocus
+              defaultValue={group.title}
+              className="h-6 min-w-0 flex-1 rounded-md border border-line bg-surface-app px-1.5 text-xs text-ink outline-none"
+              onPointerDown={stop}
+              onClick={stop}
+              onBlur={(event) => commitRename(event.target.value)}
+              onKeyDown={(event) => { if (event.key === "Enter") commitRename((event.target as HTMLInputElement).value); if (event.key === "Escape") setRenaming(false); }}
+            />
+          ) : (
+            <span className="min-w-0 flex-1 truncate text-xs font-medium text-ink" onDoubleClick={(event) => { event.stopPropagation(); setRenaming(true); }} title="双击重命名">{group.title}</span>
+          )}
+          <span className="shrink-0 rounded-full bg-ink/10 px-1.5 py-0.5 text-[10px] text-ink-muted">{memberCount} 个节点</span>
+        </div>
+        <div className="mt-2 flex items-center gap-1">
+          <button
+            type="button"
+            className="flex h-6 items-center gap-1 rounded-md bg-ink/10 px-2 text-[11px] text-ink transition hover:bg-ink/15"
+            onPointerDown={stop}
+            onClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "expand"); }}
+          >
+            <Maximize2 className="size-3" />展开
+          </button>
+          <button type="button" aria-label="重命名分组" title="重命名分组" className={actionButton} onPointerDown={stop} onClick={(event) => { event.stopPropagation(); setRenaming(true); }}>
+            <Pencil className="size-3" />
+          </button>
+          <button type="button" aria-label="解散分组" title="解散分组（节点保留）" className={actionButton} onPointerDown={stop} onClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "dissolve"); }}>
+            <Ungroup className="size-3" />
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

@@ -87,6 +87,8 @@ export type CanvasStageProps = {
   onTryAction: (action: TryActionKind, nodeId: WorkflowNodeId) => void;
   onMediaDimensions?: (nodeId: WorkflowNodeId, width: number, height: number) => void;
   onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: PointerEvent<HTMLElement>) => void;
+  /** SEL-04 组管理：折叠/展开/解散/改名统一走这一个入口（B9）。 */
+  onGroupAction?: (groupId: string, action: "collapse" | "expand" | "dissolve" | "rename", title?: string) => void;
   onTitleRename: (nodeId: WorkflowNodeId, title: string) => void;
   onInlineContentChange: (nodeId: WorkflowNodeId, document: RichTextDocument) => void;
   onCloseInlineEdit: () => void;

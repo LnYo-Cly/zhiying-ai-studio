@@ -79,6 +79,7 @@ function CanvasStageImpl({
   onTryAction,
   onMediaDimensions,
   onGroupFrameDragStart,
+  onGroupAction,
   onTitleRename,
   onInlineContentChange,
   onCloseInlineEdit,
@@ -242,6 +243,7 @@ function CanvasStageImpl({
           onTryAction={handleCardTryAction}
           onMediaDimensions={onMediaDimensions}
           onGroupFrameDragStart={onGroupFrameDragStart}
+          onGroupAction={onGroupAction}
           onTitleRename={onTitleRename}
           onOpenTextEditor={onOpenTextEditor}
           onInlineContentChange={handleCardInlineChange}
