@@ -13,6 +13,7 @@ import {
   Map as MapIcon,
   Maximize2,
   Plus,
+  Trash2,
   Users,
   ZoomIn,
   ZoomOut, Minus } from "lucide-react";
@@ -97,6 +98,8 @@ export function CanvasToolbar({
   onRedo,
   canUndo,
   canRedo,
+  hasSelection,
+  onDeleteSelected,
   onMiniMapPointerDown,
   onMiniMapPointerMove,
   onMiniMapPointerUp,
@@ -146,6 +149,9 @@ export function CanvasToolbar({
   onRedo: () => void;
   canUndo: boolean;
   canRedo: boolean;
+  /** 有选中集时 dock 出删除钮（规格 C1）；无选中隐藏。 */
+  hasSelection: boolean;
+  onDeleteSelected: () => void;
   onMiniMapPointerDown: React.PointerEventHandler<HTMLButtonElement>;
   onMiniMapPointerMove: React.PointerEventHandler<HTMLButtonElement>;
   onMiniMapPointerUp: React.PointerEventHandler<HTMLButtonElement>;
@@ -197,6 +203,7 @@ export function CanvasToolbar({
         <PopoverContent side="top" className="w-[280px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">历史记录</span></div><div className="flex gap-2"><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button></div><p className="mt-2 text-[11px] text-ink-muted">画布级快照最多保留 20 步。</p></PopoverContent></Popover>
         <Popover open={panel === "shortcuts"} onOpenChange={(open) => { if (open) onOpenPanel("shortcuts"); else onClosePanel(); }}><Tip label="快捷键"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="快捷键"><Keyboard className="size-4" /></button>} /></Tip>
         <PopoverContent side="top" className="w-[320px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">快捷键</span></div><dl className="space-y-1 text-[12px]"><div className="flex justify-between"><dt>添加节点</dt><dd className="text-ink-muted">双击画布</dd></div><div className="flex justify-between"><dt>选择 / 抓手工具</dt><dd className="text-ink-muted">V / H</dd></div><div className="flex justify-between"><dt>移动画布</dt><dd className="text-ink-muted">Space + 拖动 / 中键 / 抓手下拖动</dd></div><div className="flex justify-between"><dt>缩放画布</dt><dd className="text-ink-muted">Ctrl + 滚轮</dd></div><div className="flex justify-between"><dt>整理画布</dt><dd className="text-ink-muted">Alt+Shift+F / 0</dd></div><div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-ink-muted">1</dd></div><div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-ink-muted">⌘Z / ⇧⌘Z</dd></div><div className="flex justify-between"><dt>删除选中</dt><dd className="text-ink-muted">Delete</dd></div><div className="flex justify-between"><dt>关闭面板</dt><dd className="text-ink-muted">Esc</dd></div></dl></PopoverContent></Popover>
+        {hasSelection ? <><Divider /><Tip label="删除选中 Delete"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-accent-danger" onClick={onDeleteSelected} aria-label="删除选中"><Trash2 className="size-4" /></button></Tip></> : null}
         <Divider /><Tip label="教程"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowTutorial} aria-label="教程"><GraduationCap className="size-4" /></button></Tip>
       </div>
 

@@ -41,7 +41,7 @@ export function NodeGeneratingShimmer({
   const etaHint = kind === "image" ? "（约 1 分钟）" : kind === "video" ? "（约 2–5 分钟）" : "";
   return (
     <div
-      className={`pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[12px] ${hasContent ? "bg-[#111]/70" : "bg-surface-deep/92"}`}
+      className={`pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[18px] ${hasContent ? "bg-[#111]/70" : "bg-surface-deep/92"}`}
       role="status"
       aria-live="polite"
       data-node-generating-shimmer

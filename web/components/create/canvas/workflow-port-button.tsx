@@ -115,14 +115,16 @@ export function PortButton({
       aria-label={isInput ? "连接输入口" : "连接输出口"}
       title={isInput ? "输入口（可拖拽连线）" : "输出口（可拖拽连线）"}
     >
+      {/* 常态完全隐藏（参照件语义）：inline opacity 仅在选中/连线中/指针进入
+          命中区时赋值；其余交给 CSS——节点 hover 经 group-hover/node 显形。 */}
       <span
-        className="pointer-events-none absolute left-1/2 top-1/2 grid place-items-center"
+        className="pointer-events-none absolute left-1/2 top-1/2 grid place-items-center opacity-0 group-hover/node:opacity-100"
         style={{
           width: visualSize,
           height: visualSize,
-          transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px))`,
+          transform: `translate(calc(-50% + ${offset.x}px), calc(-50% + ${offset.y}px)) scale(${pointerInside ? 1.15 : 1})`,
           transition: `transform ${transitionMs}ms ${transitionEasing}, opacity 200ms ease-out`,
-          opacity: visible || pointerInside ? (dimmed ? 0.3 : 1) : 0.35,
+          opacity: visible || pointerInside ? (dimmed ? 0.3 : 1) : undefined,
         }}
       >
         <svg viewBox="0 0 20 20" width="100%" height="100%" aria-hidden="true">

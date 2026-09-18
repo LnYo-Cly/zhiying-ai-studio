@@ -258,6 +258,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onRedo={redoCanvasOp}
                  canUndo={canvasUndoStack.length > 0}
                  canRedo={canvasRedoStack.length > 0}
+                 hasSelection={selectedNodeIds.size > 0 || Boolean(selectedEdgeId)}
+                 onDeleteSelected={() => { deleteSelection(); }}
                  onMiniMapPointerDown={handleMiniMapPointerDown}
                  onMiniMapPointerMove={handleMiniMapPointerMove}
                  onMiniMapPointerUp={handleMiniMapPointerUp}
