@@ -147,3 +147,80 @@ test("长文本 assistant 消息给「创建分镜脚本」按钮并派发落画
     window.removeEventListener("zhiying:agent-to-script", onEvent);
   }
 });
+
+function renderBody(messages: AgentMessage[], extra: { preview?: Parameters<typeof AgentChatBody>[0]["preview"]; onApproveSession?: () => void } = {}) {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root?.render(
+    <AgentChatBody
+      messages={messages}
+      preview={extra.preview ?? null}
+      pendingAskUser={null}
+      onSubmit={() => {}}
+      onApply={() => {}}
+      onCancel={() => {}}
+      onApproveSession={extra.onApproveSession}
+    />,
+  ));
+}
+
+test("连续 tool parts 折叠成组：组摘要行计数正确，单条仍独立成卡", () => {
+  const messages: AgentMessage[] = [{
+    id: "m_t", role: "assistant", text: "",
+    parts: [
+      { type: "tool", toolName: "workspace_get_summary", callId: "c_1", state: "finished", ok: true },
+      { type: "tool", toolName: "list_models", callId: "c_2", state: "finished", ok: true },
+      { type: "tool", toolName: "workspace_propose_ops", callId: "c_3", state: "running" },
+      { type: "text", text: "处理完成", state: "done", partId: "p_1" },
+      { type: "tool", toolName: "list_models", callId: "c_4", state: "finished", ok: true },
+    ],
+  }];
+  renderBody(messages);
+  const groups = document.querySelectorAll("[data-agent-tool-group]");
+  expect(groups).toHaveLength(1);
+  expect(groups[0].textContent).toContain("工具调用 × 3");
+  expect(groups[0].textContent).toContain("进行中");
+});
+
+test("连续 task parts 渲染为计划进度卡", () => {
+  const messages: AgentMessage[] = [{
+    id: "m_p", role: "assistant", text: "",
+    parts: [
+      { type: "task", taskId: "t_1", title: "读取画布", status: "done" },
+      { type: "task", taskId: "t_2", title: "生成节点", status: "running" },
+      { type: "task", taskId: "t_3", title: "连线", status: "created" },
+    ],
+  }];
+  renderBody(messages);
+  const card = document.querySelector("[data-agent-plan-card]");
+  expect(card).toBeTruthy();
+  expect(card!.textContent).toContain("执行计划");
+  expect(card!.textContent).toContain("读取画布");
+  expect(card!.textContent).toContain("进行中 1/3");
+});
+
+test("审批卡展示 ops 摘要并提供批准/拒绝/本会话批准", () => {
+  let sessionApproved = 0;
+  renderBody([], {
+    onApproveSession: () => { sessionApproved += 1; },
+    preview: {
+      id: "prev_1", text: "reply", status: "pending", createdAt: "2026-09-19T00:00:00Z",
+      operations: [
+        { id: "op_1", kind: "add-node", title: "新增角色", summary: "创建主角色卡", nodeKind: "character", confirmRequired: false },
+        { id: "op_2", kind: "generate-video", title: "生成任务", summary: "雨夜街道视频", confirmRequired: true },
+      ],
+    },
+  });
+  const card = document.querySelector("[data-agent-preview]");
+  expect(card).toBeTruthy();
+  expect(card!.textContent).toContain("画布操作审批");
+  expect(card!.textContent).toContain("新增角色");
+  expect(card!.textContent).toContain("需确认");
+  const labels = Array.from(card!.querySelectorAll("button")).map((button) => button.textContent?.trim());
+  expect(labels.some((text) => text?.includes("确认并批准"))).toBe(true);
+  expect(labels.some((text) => text?.includes("本会话批准"))).toBe(true);
+  expect(labels.some((text) => text?.includes("拒绝"))).toBe(true);
+  clickBy("text", "本会话批准");
+  expect(sessionApproved).toBe(1);
+});

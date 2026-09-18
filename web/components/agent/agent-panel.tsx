@@ -4,16 +4,18 @@ import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useStat
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import { AgentChatBody } from "./agent-chat-body";
 import { AgentPanelComposer } from "./agent-panel-composer";
-import { AgentPanelHeader } from "./agent-panel-header";
+import { AgentPanelHeader, type AgentPanelStatus } from "./agent-panel-header";
+import { AgentSessionList } from "./agent-session-list";
 import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill,
+  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const [tab, setTab] = useState<"chat" | "history">("chat");
   const [draft, setDraft] = useState("");
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
   // 结构化附件（契约 §2.4）：随消息提交，后端注入 agent 引用上下文。
@@ -100,9 +102,44 @@ export function AgentPanel({
   const composerStatus = streaming ? "streaming" : busy || pendingAskUser ? "submitted" : undefined;
   const lockedHint = pendingAskUser ? "请先完成问卷" : composerStatus ? "思考中…" : null;
 
+  // F1 头部连接状态：重连 > 流式 > 等待回答 > 忙 > 就绪。
+  const panelStatus: AgentPanelStatus = liveRun?.reconnectingAttempt
+    ? { kind: "reconnecting", attempt: liveRun.reconnectingAttempt }
+    : streaming ? { kind: "streaming" }
+    : pendingAskUser ? { kind: "waiting" }
+    : busy ? { kind: "busy" }
+    : { kind: "idle" };
+
+  function selectSession(id: string) {
+    onSelectSession?.(id);
+    setTab("chat");
+  }
+
   return <div className="flex size-full min-h-0 flex-col bg-surface-panel text-ink">
-    <AgentPanelHeader title={sessionTitle} onRenameSession={onRenameSession} onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo && !busy && !liveRun} sessions={sessions} selectedSessionId={selectedSessionId} onSelectSession={(id) => onSelectSession?.(id)} onArchiveSession={onArchiveSession} onRestoreSession={onRestoreSession} onClose={onClose} />
-    <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
+    <AgentPanelHeader title={sessionTitle} status={panelStatus} onRenameSession={onRenameSession} onNewSession={onNewSession} onUndo={onUndo} canUndo={canUndo && !busy && !liveRun} onClose={onClose} />
+    <div role="tablist" aria-label="Agent 面板" className="flex shrink-0 items-center gap-1 border-b border-line-soft bg-surface-input px-4 pb-1.5">
+      {([["chat", "对话"], ["history", "历史"]] as const).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          role="tab"
+          aria-selected={tab === value}
+          className={`rounded-md px-2.5 py-1 text-[11px] font-bold transition ${tab === value ? "bg-surface-card text-ink" : "text-ink-muted hover:text-ink"}`}
+          onClick={() => setTab(value)}
+        >{label}</button>
+      ))}
+    </div>
+    {opsAutoApprove ? (
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft bg-surface-input px-4 py-1.5" role="status">
+        <span className="text-[11px] text-ink-muted">本会话内 Agent 画布操作将自动应用</span>
+        <button type="button" className="text-[11px] font-bold text-ink-soft underline-offset-2 hover:underline" onClick={onDisableAutoApprove}>关闭</button>
+      </div>
+    ) : null}
+    {tab === "history" ? (
+      <div className="min-h-0 flex-1 overflow-y-auto"><AgentSessionList sessions={sessions ?? []} selectedSessionId={selectedSessionId} onSelectSession={selectSession} onArchiveSession={onArchiveSession} onRestoreSession={onRestoreSession} /></div>
+    ) : (
+      <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
+    )}
     <AgentPanelComposer
       draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
       contextTitle={contextTitle || lockedHint} status={composerStatus} inputRef={inputRef}

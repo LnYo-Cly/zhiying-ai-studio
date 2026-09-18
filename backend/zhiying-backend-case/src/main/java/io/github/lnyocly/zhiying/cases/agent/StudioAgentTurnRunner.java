@@ -161,6 +161,11 @@ class StudioAgentTurnRunner {
                     }
                 }
             }
+            // 生成提议同样需要宿主确认，补发独立事件让审批卡在 live run 内出现
+            // （此前只有历史水合路径能拿到 generationIntents，审批卡要等刷新）。
+            if (assistantContent.get("generationIntents") instanceof List<?> intents && !intents.isEmpty()) {
+                bus.publish(run.getId(), "generation.intents", Map.of("intents", intents));
+            }
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
             bus.publish(run.getId(), "assistant.message", Map.of(
                     "messageId", assistant.getId(),

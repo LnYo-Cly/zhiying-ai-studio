@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { addWorkflowNode, createEmptyWorkflow, createSeedWorkflow, getWorkflowNode } from "./workflow-model";
+import { addWorkflowNode, createEmptyWorkflow, createSeedWorkflow, getWorkflowNode, type WorkflowNodeId } from "./workflow-model";
 import { createDefaultWorldbook, createWorldbookEntry } from "./worldbook-model";
 import {
   applyWorkspaceOps,
@@ -143,4 +143,39 @@ test("reconnect-edge rewires endpoints", () => {
       (item) => item.source.nodeId === scene.id && item.target.nodeId === script.id,
     ),
   );
+});
+
+test("connect-nodes creates an edge between two existing nodes (F3 shared vocabulary)", () => {
+  const snap = baseSnapshot("connect");
+  const scene = snap.workflow.nodes.find((node) => node.kind === "scene");
+  const image = snap.workflow.nodes.find((node) => node.kind === "image");
+  assert.ok(scene && image);
+  const beforeEdges = snap.workflow.edges.length;
+  const before = snap.workflow.edges.some(
+    (edge) => edge.source.nodeId === scene.id && edge.target.nodeId === image.id,
+  );
+
+  const connected = applyWorkspaceOps(snap, [
+    { kind: "connect-nodes", sourceNodeId: scene.id, targetNodeId: image.id },
+  ]);
+  if (before) {
+    assert.equal(connected.workflow.edges.length, beforeEdges, "existing edge stays a no-op");
+  } else {
+    assert.equal(connected.workflow.edges.length, beforeEdges + 1);
+    assert.ok(connected.workflow.edges.some(
+      (edge) => edge.source.nodeId === scene.id && edge.target.nodeId === image.id,
+    ));
+  }
+
+  // Idempotent: applying the same op twice does not duplicate the edge.
+  const again = applyWorkspaceOps(connected, [
+    { kind: "connect-nodes", sourceNodeId: scene.id, targetNodeId: image.id },
+  ]);
+  assert.equal(again.workflow.edges.length, connected.workflow.edges.length);
+
+  // Invalid endpoints are a no-op, not an error and not a stray edge.
+  const invalid = applyWorkspaceOps(connected, [
+    { kind: "connect-nodes", sourceNodeId: "node_missing" as WorkflowNodeId, targetNodeId: image.id },
+  ]);
+  assert.equal(invalid.workflow.edges.length, connected.workflow.edges.length);
 });

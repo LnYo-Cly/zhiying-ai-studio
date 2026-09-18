@@ -18,8 +18,8 @@ import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
 
-export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onRetryLast, onCancelRun }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
+export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun }: {
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
     {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} onUseSkill={onUseSkill} /> : null}
@@ -28,7 +28,7 @@ export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAs
       return <MessageRow key={message.id} message={message} onRetry={isLast && message.error ? onRetryLast : undefined} />;
     })}
     {liveRun ? <LiveRunRow liveRun={liveRun} onCancelRun={onCancelRun} /> : null}
-    {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} /> : null}
+    {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} /> : null}
     {pendingAskUser ? <AskUserQuestionnaire askUser={pendingAskUser} onAnswer={onAskUserAnswer} /> : null}
   </ConversationContent><ConversationScrollButton /></Conversation>;
 }

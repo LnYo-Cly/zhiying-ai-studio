@@ -1,12 +1,18 @@
-import { addWorkflowNode, getWorkflowNode, removeWorkflowNode, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, getWorkflowNode, removeWorkflowNode, type WorkflowEdgeKind, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { getSpawnPosition } from "@/components/create/canvas/canvas-utils";
 import type { AgentOperation } from "@/lib/zhiying/agent-operation-model";
 import type { WorkspaceOp, WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 
+/** 应用后的选中语义：added=选中新插入节点；clear=清空；set=选中指定节点（select-nodes）。 */
+export type AgentPlannedSelection =
+  | { kind: "added"; index: number }
+  | { kind: "clear" }
+  | { kind: "set"; nodeId: WorkflowNodeId };
+
 export function buildWorkspaceOpsFromAgent(operations: AgentOperation[], current: WorkspaceSnapshot, selectedNodeId: WorkflowNodeId | null, readString: (value: unknown) => string) {
   const ops: WorkspaceOp[] = [];
   const touchedNodeIds = new Set<WorkflowNodeId>();
-  let selection: { kind: "added"; index: number } | { kind: "clear" } | undefined;
+  let selection: AgentPlannedSelection | undefined;
   let addedCount = 0;
   let working = current.workflow;
   let lastInserted: WorkflowNode | undefined;
@@ -22,6 +28,13 @@ export function buildWorkspaceOpsFromAgent(operations: AgentOperation[], current
       ops.push({ kind: "delete-node", nodeId: operation.targetNodeId }); touchedNodeIds.add(operation.targetNodeId); working = removeWorkflowNode(working, operation.targetNodeId); selection = { kind: "clear" };
     } else if (operation.kind === "update-node" && operation.targetNodeId) {
       ops.push({ kind: "update-node", nodeId: operation.targetNodeId, status: typeof operation.payload?.status === "string" ? operation.payload.status as WorkflowNode["status"] : "active", title: readString(operation.payload?.title), summary: readString(operation.payload?.summary) }); touchedNodeIds.add(operation.targetNodeId);
+    } else if (operation.kind === "connect-nodes" && operation.sourceNodeId && operation.targetNodeId) {
+      // 与人手拖线同一语义：connectWorkflowNodes 幂等（重边/非法端点 no-op）。
+      const edgeKind = typeof operation.payload?.edgeKind === "string" ? operation.payload.edgeKind as WorkflowEdgeKind : undefined;
+      ops.push({ kind: "connect-nodes", sourceNodeId: operation.sourceNodeId, targetNodeId: operation.targetNodeId, edgeKind });
+      touchedNodeIds.add(operation.sourceNodeId); touchedNodeIds.add(operation.targetNodeId);
+    } else if (operation.kind === "select-nodes" && operation.targetNodeId) {
+      selection = { kind: "set", nodeId: operation.targetNodeId }; touchedNodeIds.add(operation.targetNodeId);
     } else if (operation.kind === "generate-video") {
       const video = working.nodes.find((node) => node.kind === "video"); if (video) { ops.push({ kind: "update-node", nodeId: video.id, status: "generating" }); touchedNodeIds.add(video.id); }
     }
