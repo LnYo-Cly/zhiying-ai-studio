@@ -63,10 +63,13 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   }).join("|")]);
 
   const onMarqueeHit = useCallback((hit: string[], additive: boolean, base: string[]): void => {
-    const ids = additive ? Array.from(new Set([...base, ...hit])) : hit;
+    // B9：折叠组成员不渲染也不该被框选命中（marqueeHitNodes 扫的是 workflow.nodes 全量）。
+    const collapsed = new Set<string>((workflow.groups ?? []).filter((group) => group.collapsed).flatMap((group) => group.nodeIds));
+    const selectable = collapsed.size ? (id: string) => !collapsed.has(id) : () => true;
+    const ids = additive ? Array.from(new Set([...base.filter(selectable), ...hit.filter(selectable)])) : hit.filter(selectable);
     setup.setSelectedNodeIds(new Set(ids as Parameters<typeof setup.setSelectedNodeIds>[0] extends Set<infer T> ? T[] : never));
     setup.setSelectedNodeId((ids.length ? ids[ids.length - 1] : null) as Parameters<typeof setup.setSelectedNodeId>[0]);
-  }, [setup.setSelectedNodeIds, setup.setSelectedNodeId]);
+  }, [setup.setSelectedNodeIds, setup.setSelectedNodeId, workflow.groups]);
   useCanvasGestures({ workflow, setWorkflow: setup.setWorkflowSynced, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame: setup.panFrame, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef, setBanner });
 
   useEffect(() => {

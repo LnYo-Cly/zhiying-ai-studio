@@ -33,6 +33,8 @@ type Args = {
   copySelection: () => void;
   pasteClipboard: () => void;
   duplicateSelection: () => void;
+  /** C10：Ctrl/Cmd+G——多选成组；选中恰为单组全员时解散该组。 */
+  toggleGroup: () => void;
   setMoveToolActive: (value: boolean) => void;
   followNodeId: WorkflowNodeId | null;
   setFollowNodeId: (value: null) => void;
@@ -46,7 +48,7 @@ export function useCanvasKeyboard({
   setZoomMenuOpen, setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit,
   clearWorkspaceSelection, deleteSelection, undoCanvasOp, redoCanvasOp, organizeCanvas,
   resetCanvasZoom, fitCanvas, selectAll, nudge, copySelection, pasteClipboard, duplicateSelection,
-  setMoveToolActive, followNodeId, setFollowNodeId, spacePressedRef,
+  toggleGroup, setMoveToolActive, followNodeId, setFollowNodeId, spacePressedRef,
 }: Args) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -75,6 +77,7 @@ export function useCanvasKeyboard({
       if (mod && event.key.toLowerCase() === "c") { copySelection(); return; }
       if (mod && event.key.toLowerCase() === "v") { pasteClipboard(); return; }
       if (mod && event.key.toLowerCase() === "d") { event.preventDefault(); duplicateSelection(); return; }
+      if (mod && event.key.toLowerCase() === "g") { event.preventDefault(); toggleGroup(); return; }
       if (event.key.startsWith("Arrow")) {
         const step = event.shiftKey ? 10 : 1;
         const dx = event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0;

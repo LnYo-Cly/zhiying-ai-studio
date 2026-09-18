@@ -2,8 +2,11 @@ import { useEffect, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
   appendNodeGroup,
+  dissolveNodeGroup,
   getWorkflowNode,
   removeWorkflowNode,
+  renameNodeGroup,
+  setGroupCollapsed,
   type NodeGroup,
   type WorkflowDocument,
   type WorkflowNodeId,
@@ -176,5 +179,37 @@ export function useCanvasNodeMutations({
     setBanner(`已创建 ${group.title}（${members.length} 个节点）。`);
   }
 
-  return { insertNode, duplicateNode, duplicateNodes, deleteNodeById, arrangeSelectedNodes, groupSelectedNodes };
+  // SEL-04 组管理：折叠/解散/改名与 Ctrl+G 的成组⇄解散切换（选中恰为单组全员时解散）。
+  function setGroupCollapsedById(groupId: string, collapsed: boolean) {
+    const group = (workflow.groups ?? []).find((item) => item.id === groupId);
+    if (!group) return;
+    pushCanvasSnapshot();
+    setWorkflow(setGroupCollapsed(workflow, groupId, collapsed));
+    setBanner(collapsed ? `已折叠 ${group.title}（${group.nodeIds.length} 个节点）。` : `已展开 ${group.title}。`);
+  }
+
+  function dissolveGroupById(groupId: string) {
+    const group = (workflow.groups ?? []).find((item) => item.id === groupId);
+    if (!group) return;
+    pushCanvasSnapshot();
+    setWorkflow(dissolveNodeGroup(workflow, groupId));
+    setBanner(`已解散 ${group.title}，节点保留在画布上。`);
+  }
+
+  function renameGroupById(groupId: string, title: string) {
+    if (!title.trim()) return;
+    pushCanvasSnapshot();
+    setWorkflow(renameNodeGroup(workflow, groupId, title));
+    setBanner("已重命名分组。");
+  }
+
+  /** Ctrl/Cmd+G：选中恰为单组全员 → 解散该组；否则 ≥2 个可渲染节点 → 成组。 */
+  function toggleGroupSelection(nodeIds: WorkflowNodeId[]) {
+    const selected = new Set(nodeIds);
+    const exact = (workflow.groups ?? []).find((group) => group.nodeIds.length === selected.size && group.nodeIds.every((id) => selected.has(id)));
+    if (exact) { dissolveGroupById(exact.id); return; }
+    groupSelectedNodes(nodeIds);
+  }
+
+  return { insertNode, duplicateNode, duplicateNodes, deleteNodeById, arrangeSelectedNodes, groupSelectedNodes, setGroupCollapsedById, dissolveGroupById, renameGroupById, toggleGroupSelection };
 }

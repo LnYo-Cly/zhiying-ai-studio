@@ -14,6 +14,7 @@ import {
   type WorkflowEdgeId,
   type WorkflowNode,
   type WorkflowNodeId,
+  type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
@@ -201,7 +202,7 @@ export function useCanvasNodeActions({
 
   const mediaDeps = { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot, getNode };
   const applyLocalMediaFile = useCallback((nodeId: WorkflowNodeId, file: File) => applyLocalMediaFileImpl(mediaDeps, nodeId, file), [mediaDeps]);
-  const createNodeFromFile = useCallback((file: File) => createNodeFromFileImpl(mediaDeps, file), [mediaDeps]);
+  const createNodeFromFile = useCallback((file: File, point?: WorkflowPoint) => createNodeFromFileImpl(mediaDeps, file, point), [mediaDeps]);
 
   const endInlineTextEdit = useCallback(() => setEditingTextNodeId(null), []);
   const expandInlineTextEdit = useCallback((nodeId: WorkflowNodeId) => { setRichTextReturnMode("preview"); setRichTextNodeId(nodeId); }, [setRichTextNodeId, setRichTextReturnMode]);

@@ -11,6 +11,7 @@ import {
   type WorkflowImageAsset,
   type WorkflowNode,
   type WorkflowNodeId,
+  type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
 import { persistCanvasMediaFile } from "@/lib/zhiying/canvas-media-persist";
 import { getSpawnPosition } from "../canvas/canvas-utils";
@@ -130,7 +131,7 @@ export function applyLocalMediaFileImpl(deps: MediaActionDeps, nodeId: WorkflowN
     });
 }
 
-export function createNodeFromFileImpl(deps: MediaActionDeps, file: File): WorkflowNodeId | null {
+export function createNodeFromFileImpl(deps: MediaActionDeps, file: File, point?: WorkflowPoint): WorkflowNodeId | null {
   const { workflow, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner, pushCanvasSnapshot } = deps;
   const mime = file.type || "";
   const name = file.name.toLowerCase();
@@ -148,7 +149,7 @@ export function createNodeFromFileImpl(deps: MediaActionDeps, file: File): Workf
     return null;
   }
   pushCanvasSnapshot();
-  const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, undefined, workflow), {
+  const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, undefined, workflow, point), {
     status: "default",
     title: file.name.replace(/\.[^.]+$/, "").slice(0, 40) || undefined,
   });

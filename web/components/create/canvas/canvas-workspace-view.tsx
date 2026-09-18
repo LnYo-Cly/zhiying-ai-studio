@@ -45,7 +45,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     agentTargetTitle, followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat, setBanner,
     modelCatalog, currentModel, handleSwitchModel,
     canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
-    moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef, canvasGridSize, canvasDotRadius, displayedEdges, visibleEdges,
+    moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef, canvasGridSize, canvasDotRadius,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
@@ -60,7 +60,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
     handleContextAction, resolveWorkspaceConflict, deleteSelection, directorDesk, buildDirectorDeskContext, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
-    receiveDirectorDeskReferenceVideo,
+    receiveDirectorDeskReferenceVideo, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
   } = props;
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
   // 双击文本进入行内编辑；其他节点把当前指令交给 Agent，不再打开旧详情抽屉。
@@ -96,8 +96,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);  const [leftTab, setLeftTab] = useState<"canvas" | "assets">("canvas");
   const { commentMode, setCommentMode, pendingAnchor, setPendingAnchor, onStageBackgroundClick } = useCommentMode(toCanvasPoint, (selectedNodeId as string | null) ?? null, handleBackgroundClick);
   // 画布外观（canvas.best 对齐）：主题 + 网格样式，localStorage 持久化。
-  const { appearance, setAppearance } = useCanvasAppearance();
-  useCollabBring({ setFollowActorId, setBanner });
+  const { appearance, setAppearance } = useCanvasAppearance(); useCollabBring({ setFollowActorId, setBanner });
   const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => { canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom); }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
   useCollabFollow({ presences: remotePresences, followActorId, setFollowActorId, writeCamera: writeFollowCamera });
   // 成片节点卡双击 → 剪辑页签（surface 同一事件里激活对应时间线）。
@@ -149,14 +148,15 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  canvasZoomRef={canvasZoomRef}
                  canvasPanRef={canvasPanRef}
                  onGroupFrameDragStart={startGroupDrag}
+                 onGroupAction={handleGroupAction}
                  canvasGridSize={canvasGridSize} canvasDotRadius={canvasDotRadius} gridStyle={appearance.grid}
-                 displayedEdges={displayedEdges}
-                 referenceEdges={visibleEdges}
+                 displayedEdges={stageDisplayedEdges}
+                 referenceEdges={stageVisibleEdges}
                  projectId={workflow.projectId}
                  nodeMap={nodeMap}
                  selectedEdgeId={selectedEdgeId}
                  selectedNodeId={selectedNodeId}
-                 visibleNodes={visibleNodes}
+                 visibleNodes={stageVisibleNodes}
                  highlightedNodeIds={highlightedNodeIds}
                  connectionDraft={connectionDraft}
                  connectionPreview={displayedConnectionPreview}
@@ -218,7 +218,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  dragExemptNodeIds={stageDragExemptIds}
                />{isCanvasEmpty && !menuOpen ? <CanvasEmptyState canCreateNodes={!props.launch?.readOnly} onOpenMenu={openToolbarMenu} onEmptyTemplate={props.onEmptyTemplate} /> : null}
                <CanvasToolbar
-                 visibleNodes={visibleNodes}
+                 visibleNodes={stageVisibleNodes}
                  selectedNodeId={selectedNodeId}
                  miniMapOpen={canvasMiniMapOpen}
                  zoomMenuOpen={zoomMenuOpen}

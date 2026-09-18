@@ -387,3 +387,10 @@
 [data-canvas-viewport].mode-reference-pick [data-ref-pickable="connected"] {
   cursor: default;
 }
+
+/* C12：拖线预览悬停节点卡——手势层每帧挂/换 data-connect-hover（零 React 重渲），
+   整卡描边提示可投放目标；端口级合法性另由 connectable 态承担。 */
+[data-node-card][data-connect-hover] {
+  outline: 2px solid var(--color-accent-info);
+  outline-offset: 2px;
+}
