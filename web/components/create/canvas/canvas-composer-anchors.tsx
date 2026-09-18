@@ -63,6 +63,7 @@ export function ComposerAnchor({
     <div
       style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }}
       data-composer-anchor
+      data-anchor-node-id={node.id}
     >
       <NodeLocalComposer
         node={node}
@@ -113,6 +114,7 @@ export function InstructionComposerAnchor({
     <div
       style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }}
       data-composer-anchor
+      data-anchor-node-id={node.id}
     >
       <NodeInstructionComposer
         node={node}

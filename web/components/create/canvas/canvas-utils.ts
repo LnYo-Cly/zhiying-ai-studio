@@ -151,6 +151,24 @@ export function findNodeCard(scope: ParentNode, nodeId: WorkflowNodeId) {
   return Array.from(scope.querySelectorAll<HTMLElement>("[data-node-card]")).find((element) => element.dataset.nodeId === nodeId);
 }
 
+/** Composer 锚点是 node.box 定位的世界层兄弟节点（非卡片子树）：拖拽帧对它写同一
+ *  delta 的 transform 才能跟手；React 只拥有其 left/top，transform 须手动清。 */
+export function writeComposerAnchorOffset(scope: ParentNode, movedIds: ReadonlySet<WorkflowNodeId>, delta: WorkflowPoint) {
+  for (const element of Array.from(scope.querySelectorAll<HTMLElement>("[data-composer-anchor]"))) {
+    const anchorNodeId = element.dataset.anchorNodeId as WorkflowNodeId | undefined;
+    element.style.transform = anchorNodeId && movedIds.has(anchorNodeId)
+      ? `translate3d(${delta.x}px, ${delta.y}px, 0)`
+      : "";
+  }
+}
+
+/** 松手/取消时清掉拖拽写入的锚点 transform（React 重渲 left/top 后叠加会双重偏移）。 */
+export function clearComposerAnchorOffsets(scope: ParentNode) {
+  for (const element of Array.from(scope.querySelectorAll<HTMLElement>("[data-composer-anchor]"))) {
+    element.style.transform = "";
+  }
+}
+
 /**
  * 整组平移预览：组框由成员包围盒派生（不在 workflow 里存坐标），成员卡片 DOM 直写期间
  * 组框也要跟着动——全部成员都在被拖集合里的组，其 frame 元素直写同一 delta；
