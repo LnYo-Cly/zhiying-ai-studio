@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { Film, Pause, Play, TriangleAlert } from "lucide-react";
 import { ImageCardStrip } from "./image-card-strip";
+import { ImageGridOverlay } from "./image-grid-overlay";
 import { useEffect, useRef, useState } from "react";
 import { getImageContentAssets, type WorkflowImageAsset, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 
@@ -53,6 +54,7 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, nodeId, selec
   const imageAssets = assets ?? srcs.map((url): WorkflowImageAsset => ({ url }));
   const [failed, setFailed] = useState<Record<number, boolean>>({});
   const [index, setIndex] = useState(() => Math.max(0, Math.min(selectedIndex ?? 0, Math.max(imageAssets.length - 1, 0))));
+  const [expanded, setExpanded] = useState(false);
   const reportedRef = useRef(false);
   const imgRef = useRef<HTMLImageElement | null>(null);
   // 缓存命中的图 React 挂载前就 complete（onLoad 不触发）——挂载后补查一次防旧盒子不自适应。
@@ -139,11 +141,20 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, nodeId, selec
       </div>
       {multi ? (
         <>
-          {/* 张数角标（默认态） */}
-          <span className="pointer-events-none absolute right-1.5 top-1.5 z-10 rounded-full bg-black/70 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 transition-opacity group-hover/node:opacity-0">
-            {imageAssets.length}张
-          </span>
+          {/* ↗ N张 角标（NC-05）：点开独立 overlay 网格层；常驻可点，不再随 hover 淡出。 */}
+          <button
+            type="button"
+            className="absolute right-1.5 top-1.5 z-20 rounded-full bg-black/70 px-2 py-px text-[10px] font-bold tabular-nums text-white/85 transition hover:bg-black/90"
+            aria-label={`展开全部 ${imageAssets.length} 张图片`}
+            onClick={(event) => { event.stopPropagation(); setExpanded(true); }}
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            ↗ {imageAssets.length}张
+          </button>
           <ImageCardStrip assets={imageAssets} index={currentIndex} assetIds={assetIds} nodeId={nodeId} onPick={pickPrimary} />
+          {expanded ? (
+            <ImageGridOverlay assets={imageAssets} index={currentIndex} onPick={pickPrimary} onClose={() => setExpanded(false)} />
+          ) : null}
         </>
       ) : null}
     </div>
