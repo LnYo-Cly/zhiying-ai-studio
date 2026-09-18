@@ -112,23 +112,36 @@ function WorkflowNodeCardImpl({
     : null;
 
   const dragging = dragDraft?.nodeId === node.id || (multiDragDraft?.ids?.includes(node.id) ?? false);
+  // 图即卡：有内容的媒体节点未选中/未高亮/非 error 时剥掉卡面 chrome，
+  // 媒体 object-cover 直接撑满圆角轮廓（对齐参照件的透明底媒体节点）。
+  const mediaBare = hasMediaContent && !selected && !highlighted && !isError;
   const shellClass = selected
     ? `z-30 ${meta.selected}${dragging ? " cursor-grabbing" : ""}`
     : highlighted
       ? "z-20 border-accent-info ring-2 ring-inset ring-accent-info/35 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-accent-info)_28%,transparent)]"
-      : `z-10 ${meta.shell}`;
+      : `z-10 ${mediaBare ? "border-transparent bg-transparent" : meta.shell}`;
 
   // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
   // plus only appears for a selected node, an active connection, or while the
   // pointer is inside that individual port's hit area.
   const showPorts = selected || Boolean(connectionDraft);
 
+  // 双击/工具条「展开」共用的查看器入口：取卡内真实媒体元素的 src；
+  // 无媒体元素（如加载中/损坏）返回 false，调用方自行回退。
+  function openMediaLightbox(): boolean {
+    const media = document.querySelector(`[data-node-id="${node.id}"] video, [data-node-id="${node.id}"] img`) as HTMLVideoElement | HTMLImageElement | null;
+    const src = media instanceof HTMLVideoElement ? (media.currentSrc || media.src) : media?.getAttribute("src") || "";
+    if (!src) return false;
+    setLightbox({ src, kind: media instanceof HTMLVideoElement ? "video" : "image" });
+    return true;
+  }
+
   return (
     <div
       className="group/node select-none"
       style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined, contain: "layout style" }}
       data-node-card
-      data-node-id={node.id} data-ref-pickable={refPickable}
+      data-node-id={node.id} data-selected={selected} data-ref-pickable={refPickable}
       onPointerDown={(event) => onDragStart(node.id, event)}
       onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >
@@ -142,7 +155,7 @@ function WorkflowNodeCardImpl({
           never drift apart. */}
       <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
         <div
-          className="flex items-center gap-1 px-0.5"
+          className="flex items-center gap-1 px-0.5 opacity-0 transition-opacity duration-150 group-hover/node:opacity-100 group-data-[selected=true]/node:opacity-100 focus-within:opacity-100"
           style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `${Math.round(node.box.width * canvasZoom)}px` }}
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
@@ -157,8 +170,8 @@ function WorkflowNodeCardImpl({
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition-shadow duration-150 ${shellClass} ${isError ? "!border-accent-danger/60" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
-        style={{ width: node.box.width, height: node.box.height, ...(isTextNode ? { borderWidth: "0.8px" } : {}) }}
+        className={`relative overflow-hidden rounded-[20px] border-2 transition-shadow duration-150 ${shellClass} ${isError ? "!border-accent-danger/60" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        style={{ width: node.box.width, height: node.box.height }}
         role="group"
         tabIndex={0}
         aria-label={node.title}
@@ -179,6 +192,9 @@ function WorkflowNodeCardImpl({
           } else if (node.kind === "smart-clip") {
             // 成片节点 = 剪辑时间线：双击打开工作区剪辑页签（不走 Agent 指令）。
             window.dispatchEvent(new CustomEvent(TIMELINE_OPEN_EVENT, { detail: { nodeId: node.id } }));
+          } else if (hasMediaContent && (node.kind === "image" || node.kind === "video")) {
+            // C4：有内容的媒体节点双击=大图/播放查看器；取不到媒体元素时回退 Agent 聚焦。
+            if (!openMediaLightbox()) onFocusAgent(node.id);
           } else {
             onFocusAgent(node.id);
           }
@@ -270,9 +286,7 @@ function WorkflowNodeCardImpl({
             }
             if (action === "expand") {
               // requestFullscreen 在 transform 缩放的画布内不可用；改用 portal 查看层。
-              const media = document.querySelector(`[data-node-id="${node.id}"] video, [data-node-id="${node.id}"] img`) as HTMLVideoElement | HTMLImageElement | null;
-              const src = media instanceof HTMLVideoElement ? (media.currentSrc || media.src) : media?.getAttribute("src") || "";
-              if (src) setLightbox({ src, kind: media instanceof HTMLVideoElement ? "video" : "image" });
+              openMediaLightbox();
               return;
             }
           }}

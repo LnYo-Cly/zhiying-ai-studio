@@ -65,7 +65,7 @@ export function NodeTitleDisplay({
   return (
     <span className="flex min-w-0 flex-1 items-center gap-2">
       <span
-        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-ink-muted hover:text-[#c5c5c5]"
+        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-ink-muted underline decoration-dashed decoration-ink-floor/60 underline-offset-4 hover:text-[#c5c5c5]"
         onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
         title={`${title}（缩放 ${Math.round(canvasZoom * 100)}%）`}
       >
@@ -215,7 +215,7 @@ export function TextNodeResizeHandle({ onPointerDown }: { onPointerDown: (event:
     <button
       type="button"
       data-node-resize-handle
-      className="nodrag nopan nowheel absolute bottom-1 right-1 z-50 grid size-4 touch-none cursor-nwse-resize select-none place-items-center rounded-sm bg-transparent text-[#525252] transition-colors hover:text-ink-muted"
+      className="nodrag nopan nowheel absolute bottom-0.5 right-0.5 z-50 grid size-7 touch-none cursor-nwse-resize select-none place-items-center rounded-sm bg-transparent text-[#525252] transition-colors hover:text-ink-muted"
       aria-label="调整文本节点大小"
       title="调整文本节点大小"
       onPointerDown={onPointerDown}
