@@ -63,7 +63,10 @@ export function PreviewPlayer({ project, seekSignal, controlsRef, onPlayheadMove
   const tRef = useRef(0);
   const rafRef = useRef(0);
   const lastTsRef = useRef(0);
-  const videosRef = useRef(new Map<string, HTMLVideoElement>());
+  // 窗口内媒体元素表：video 与 img（静帧 clip）共用——img 只参与 opacity 显影，
+  // currentTime/play/muted 等视频专属操作走 instanceof 守卫（此前 img 不注册，
+  // opacity 永停 0 → 图片片段预览全黑）。
+  const videosRef = useRef(new Map<string, HTMLVideoElement | HTMLImageElement>());
   const audioElsRef = useRef(new Map<string, HTMLAudioElement>());
   const captionRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLSpanElement>(null);
@@ -99,6 +102,7 @@ export function PreviewPlayer({ project, seekSignal, controlsRef, onPlayheadMove
     for (const [k, video] of videosRef.current) {
       const opacity = opacityOf.get(k) ?? 0;
       video.style.opacity = String(opacity);
+      if (!(video instanceof HTMLVideoElement)) continue; // img 静帧只需显影
       const sep = k.lastIndexOf(":");
       const clip = proj.tracks.find((track) => track.id === k.slice(0, sep))?.clips[Number(k.slice(sep + 1))];
       const muted = proj.tracks.find((track) => track.id === k.slice(0, sep))?.muted ?? false;
@@ -214,12 +218,21 @@ export function PreviewPlayer({ project, seekSignal, controlsRef, onPlayheadMove
         onClick={() => setPlayingState(!playingRef.current)}
         aria-label="点击播放或暂停"
       >
-        <div className="relative max-h-full max-w-full overflow-hidden" style={{ aspectRatio: project.aspectRatio.replace(":", " / ") }} data-timeline-stage>
+        {/* stage 只含 absolute 子元素：row flex item 下 max-w/h-full 只有上限不撑尺寸 → 塌成 0×0。
+            h-full 给确定高度，宽度由 aspect-ratio 反推（过窄时 max-w-full 截断，object-contain 信箱化兜底）。 */}
+        <div className="relative h-full max-w-full overflow-hidden" style={{ aspectRatio: project.aspectRatio.replace(":", " / ") }} data-timeline-stage>
           {windowItems.map(({ track, clip, index }) => {
             const mediaType = clip.mediaType ?? "video";
             const common = { "data-timeline-pv": elKey(track.id, index), playsInline: true, className: "absolute inset-0 size-full bg-black object-contain", style: { opacity: 0, zIndex: project.tracks.indexOf(track) + 1 } } as const;
             return mediaType === "image" ? (
-              <img key={`${track.id}-${clip.id}`} {...common} src={clip.srcUrl} alt={clip.title} draggable={false} />
+              <img
+                key={`${track.id}-${clip.id}`}
+                {...common}
+                ref={(element) => { if (element) videosRef.current.set(elKey(track.id, index), element); else videosRef.current.delete(elKey(track.id, index)); }}
+                src={clip.srcUrl}
+                alt={clip.title}
+                draggable={false}
+              />
             ) : (
               <video
                 key={`${track.id}-${clip.id}`}

@@ -21,7 +21,8 @@ export type CanvasStageProps = {
   viewportRef: RefObject<HTMLDivElement | null>;
   rootRef: RefObject<HTMLDivElement | null>;
   patternRef: RefObject<SVGPatternElement | null>;
-  dotRef: RefObject<SVGCircleElement | null>;
+  /** 网格子元素 ref：点阵时是 circle，网格线时是 path（applyCanvasPatternAttributes 按 tagName 分派）。 */
+  dotRef: RefObject<SVGGraphicsElement | null>;
   viewportClassName: string;
   canvasZoom: number;
   canvasPan: { x: number; y: number };
@@ -30,6 +31,8 @@ export type CanvasStageProps = {
   canvasPanRef: { current: { x: number; y: number } };
   canvasGridSize: number;
   canvasDotRadius: number;
+  /** 画布外观-网格样式：dot=点阵 / line=网格线 / none=空白（缺省 dot）。 */
+  gridStyle?: "dot" | "line" | "none";
   displayedEdges: WorkflowEdge[];
   referenceEdges: WorkflowEdge[];
   projectId?: string;

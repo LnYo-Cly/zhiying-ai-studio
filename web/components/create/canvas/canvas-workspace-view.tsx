@@ -29,6 +29,7 @@ import { AgentPanelSlot } from "./agent-panel-slot";
 import { WorkspaceHistoryDialog } from "./workspace-history-dialog";
 import { CanvasCommentsLayer } from "./canvas-comments-layer";
 import { useCommentMode } from "../hooks/use-comment-mode";
+import { useCanvasAppearance } from "../hooks/use-canvas-appearance";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 import { CanvasEmptyState } from "./canvas-empty-state";
 import { StoryboardView } from "./storyboard-view";
@@ -94,6 +95,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   useCollabPresenceSend({ viewportRef: canvasViewportRef, sendPresence, toCanvasPoint, selectedNodeIds, camera: { x: canvasPan.x, y: canvasPan.y, zoom: canvasZoom } });
   const [followActorId, setFollowActorId] = useState(null as string | null);  const [historyOpen, setHistoryOpen] = useState(false);  const [leftTab, setLeftTab] = useState<"canvas" | "assets">("canvas");
   const { commentMode, setCommentMode, pendingAnchor, setPendingAnchor, onStageBackgroundClick } = useCommentMode(toCanvasPoint, (selectedNodeId as string | null) ?? null, handleBackgroundClick);
+  // 画布外观（canvas.best 对齐）：主题 + 网格样式，localStorage 持久化。
+  const { appearance, setAppearance } = useCanvasAppearance();
   useCollabBring({ setFollowActorId, setBanner });
   const writeFollowCamera = useCallback((pan: { x: number; y: number }, zoom: number) => { canvasZoomRef.current = zoom; setCanvasPanPosition(pan); setCanvasZoom(zoom); }, [canvasZoomRef, setCanvasPanPosition, setCanvasZoom]);
   useCollabFollow({ presences: remotePresences, followActorId, setFollowActorId, writeCamera: writeFollowCamera });
@@ -146,8 +149,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  canvasZoomRef={canvasZoomRef}
                  canvasPanRef={canvasPanRef}
                  onGroupFrameDragStart={startGroupDrag}
-                 canvasGridSize={canvasGridSize}
-                 canvasDotRadius={canvasDotRadius}
+                 canvasGridSize={canvasGridSize} canvasDotRadius={canvasDotRadius} gridStyle={appearance.grid}
                  displayedEdges={displayedEdges}
                  referenceEdges={visibleEdges}
                  projectId={workflow.projectId}
@@ -246,8 +248,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onCommitZoomInput={commitZoomInput}
                  onZoomIn={() => changeCanvasZoom(CANVAS_ZOOM_STEP)}
                  onZoomOut={() => changeCanvasZoom(-CANVAS_ZOOM_STEP)}
-                 onFit={() => fitCanvas()}
-                 onSetZoomPreset={setZoomPreset}
+                 onFit={() => fitCanvas()} onSetZoomPreset={setZoomPreset}
                  onOpenAdd={openToolbarMenu}
                   onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
                  onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
@@ -260,9 +261,9 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  canRedo={canvasRedoStack.length > 0}
                  hasSelection={selectedNodeIds.size > 0 || Boolean(selectedEdgeId)}
                  onDeleteSelected={() => { deleteSelection(); }}
+                 appearance={appearance} onAppearanceChange={setAppearance}
                  onMiniMapPointerDown={handleMiniMapPointerDown}
-                 onMiniMapPointerMove={handleMiniMapPointerMove}
-                 onMiniMapPointerUp={handleMiniMapPointerUp}
+                 onMiniMapPointerMove={handleMiniMapPointerMove} onMiniMapPointerUp={handleMiniMapPointerUp}
                />
                 <CanvasDetailOverlays
                   workflow={workflow}

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 
 import {
   type RichTextDocument,
@@ -26,6 +26,7 @@ function CanvasStageImpl({
   canvasPanRef,
   canvasGridSize,
   canvasDotRadius,
+  gridStyle = "dot",
   displayedEdges,
   referenceEdges,
   projectId,
@@ -183,7 +184,13 @@ function CanvasStageImpl({
             </div>
           </div>
         ) : null}
-      <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}><circle ref={dotRef} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" /></pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
+      {gridStyle !== "none" ? (
+        <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}>{gridStyle === "line" ? (
+          <path ref={dotRef as RefObject<SVGPathElement>} d={`M ${canvasGridSize} 0 L 0 0 0 ${canvasGridSize}`} fill="none" strokeWidth={1} className="stroke-ink-floor/30 dark:stroke-[#33302a]" />
+        ) : (
+          <circle ref={dotRef as RefObject<SVGCircleElement>} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" />
+        )}</pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
+      ) : null}
             <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
         <CanvasStageNodeLayer
           stageNodes={stageNodes}

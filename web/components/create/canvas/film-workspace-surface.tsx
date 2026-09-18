@@ -15,6 +15,13 @@ import {
   createFilmTimelineNode, deliverAssetToTimeline, filmTimelineNodes, initTimelineForNode,
   nodeStoryboardKey, nodeTimeline, resolveDeliverableAsset, smartClipContentWith, storyboardAspectRatio,
 } from "@/components/canvas/script/smart-clip/film-timeline-store";
+import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
+
+/** clip srcUrl 的签名 expires（秒级 unix）；非签名 URL 视为不过期。提前 60s 刷新。 */
+function clipUrlExpired(srcUrl: string): boolean {
+  const match = /[?&]expires=(\d+)/.exec(srcUrl);
+  return match ? Number(match[1]) * 1000 < Date.now() + 60_000 : false;
+}
 
 /** 资产板「投递到时间线」自定义事件（与 zhiying:canvas-upload-media 同一惯例）。 */
 export const TIMELINE_DELIVER_EVENT = "zhiying:timeline-deliver";
@@ -99,6 +106,25 @@ export function FilmWorkspaceSurface({ workflow, active, readOnly, assetLibrary,
     const init = initTimelineForNode(workflowRef.current, node.id, aspectRatio);
     writeProject(node.id, init.project, init.storyboardKey);
   }, [active, readOnly, timelines, aspectRatio, pushCanvasSnapshot, setWorkflowSynced, writeProject]);
+
+  // clip.srcUrl 是投递时固化的签名 URL，过期后资产 403（节点侧由 assets 元数据刷新）。
+  // 进入/切换时间线时把过期 clip 的 srcUrl 重解析为新 deliveryUrl 写回——
+  // 只在有过期 clip 时发请求、有差异才写回，普通编辑不产生额外持久化。
+  const projectId = workflow.projectId;
+  useEffect(() => {
+    if (!project || !activeNode) return;
+    const stale = project.tracks.flatMap((t) => t.clips).filter((c) => c.assetId && clipUrlExpired(c.srcUrl));
+    if (!stale.length) return;
+    let alive = true;
+    void resolveAssetDeliveryUrls(projectId, stale.map((c) => c.assetId)).then((urls) => {
+      if (!alive) return;
+      const patch = new Map<string, string>();
+      stale.forEach((clip, i) => { const url = urls[i]; if (url && url !== clip.srcUrl) patch.set(clip.id, url); });
+      if (!patch.size) return;
+      writeProject(activeNode.id, { ...project, tracks: project.tracks.map((t) => ({ ...t, clips: t.clips.map((c) => patch.has(c.id) ? { ...c, srcUrl: patch.get(c.id)! } : c) })) });
+    });
+    return () => { alive = false; };
+  }, [project, activeNode, projectId, writeProject]);
 
   const handleProjectChange = useCallback((next: TimelineProject, meta?: { snapshot?: boolean }) => {
     const node = activeRef.current;
@@ -241,7 +267,7 @@ export function FilmWorkspaceSurface({ workflow, active, readOnly, assetLibrary,
   }
 
   return (
-    <div className="size-full bg-surface-app" data-film-surface>
+    <div className="size-full bg-surface-app pt-14" data-film-surface>
       <TimelineEditor
         project={project}
         timelines={timelines.map((node) => ({ id: node.id, title: node.title }))}

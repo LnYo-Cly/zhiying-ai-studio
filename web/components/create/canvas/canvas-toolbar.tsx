@@ -12,12 +12,16 @@ import {
   Keyboard,
   Map as MapIcon,
   Maximize2,
+  Moon,
+  Palette,
   Plus,
+  Sun,
   Trash2,
   Users,
   ZoomIn,
   ZoomOut, Minus } from "lucide-react";
 import type { ReactElement, RefObject } from "react";
+import type { CanvasAppearance } from "../hooks/use-canvas-appearance";
 
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -100,6 +104,8 @@ export function CanvasToolbar({
   canRedo,
   hasSelection,
   onDeleteSelected,
+  appearance,
+  onAppearanceChange,
   onMiniMapPointerDown,
   onMiniMapPointerMove,
   onMiniMapPointerUp,
@@ -152,6 +158,9 @@ export function CanvasToolbar({
   /** 有选中集时 dock 出删除钮（规格 C1）；无选中隐藏。 */
   hasSelection: boolean;
   onDeleteSelected: () => void;
+  /** 画布外观（canvas.best 对齐）：主题模式 + 网格样式。 */
+  appearance: CanvasAppearance;
+  onAppearanceChange: (patch: Partial<CanvasAppearance>) => void;
   onMiniMapPointerDown: React.PointerEventHandler<HTMLButtonElement>;
   onMiniMapPointerMove: React.PointerEventHandler<HTMLButtonElement>;
   onMiniMapPointerUp: React.PointerEventHandler<HTMLButtonElement>;
@@ -178,6 +187,23 @@ export function CanvasToolbar({
           <button type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-surface-hover" onClick={() => { onFit(); onToggleZoomMenu(); }}><span>适合屏幕</span><Maximize2 className="size-3.5 text-ink-muted" /></button>
           <div className="my-1 h-px bg-surface-hover" />
           {CANVAS_ZOOM_PRESETS.map((preset) => <button key={preset} type="button" className="flex h-8 w-full items-center justify-between rounded-lg px-2 text-[13px] transition hover:bg-surface-hover" onClick={() => { onSetZoomPreset(preset); onToggleZoomMenu(); }}><span>{Math.round(preset * 100)}%</span>{Math.abs(zoom - preset) < 0.001 ? <Check className="size-3.5 text-ink-bright" /> : null}</button>)}
+        </PopoverContent>
+      </Popover>
+      <Popover>
+        <Tip label="画布外观"><PopoverTrigger render={<button type="button" className="grid size-7 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="画布外观" aria-haspopup="dialog"><Palette className="size-3.5" /></button>} /></Tip>
+        <PopoverContent side="top" align="start" className="w-[200px] rounded-[12px] p-2 text-ink-soft" data-appearance-panel>
+          <div className="px-1 pb-1.5 text-[11px] font-semibold text-ink-muted">主题模式</div>
+          <div className="flex rounded-md border border-line-soft bg-surface-node p-0.5" role="group" aria-label="主题模式">
+            {([{ id: "dark", label: "深色", Icon: Moon }, { id: "light", label: "浅色", Icon: Sun }] as const).map((item) => (
+              <button key={item.id} type="button" aria-pressed={appearance.theme === item.id} onClick={() => onAppearanceChange({ theme: item.id })} className={`flex flex-1 items-center justify-center gap-1 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${appearance.theme === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}><item.Icon className="size-3" />{item.label}</button>
+            ))}
+          </div>
+          <div className="px-1 pb-1.5 pt-2.5 text-[11px] font-semibold text-ink-muted">网格样式</div>
+          <div className="flex rounded-md border border-line-soft bg-surface-node p-0.5" role="group" aria-label="网格样式">
+            {([{ id: "dot", label: "点阵" }, { id: "line", label: "网格线" }, { id: "none", label: "空白" }] as const).map((item) => (
+              <button key={item.id} type="button" aria-pressed={appearance.grid === item.id} onClick={() => onAppearanceChange({ grid: item.id })} className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${appearance.grid === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}>{item.label}</button>
+            ))}
+          </div>
         </PopoverContent>
       </Popover>
       </div>
