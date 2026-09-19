@@ -14,6 +14,7 @@ import io.github.lnyocly.ai4j.harness.HarnessAdapterExecution;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterState;
 import io.github.lnyocly.ai4j.harness.HarnessCommandGateway;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapterSession;
+import io.github.lnyocly.ai4j.harness.HarnessExecutionContext;
 import io.github.lnyocly.ai4j.harness.HarnessRunResult;
 import io.github.lnyocly.ai4j.harness.HarnessRunStatus;
 import io.github.lnyocly.ai4j.harness.WaitRecord;
@@ -57,15 +58,21 @@ final class StudioHarnessSliceSupport {
         private final LiveSlice slice;
         private final AgentSession session;
         private final PerRunJsonlCaptureSink captureSink;
+        private final HarnessExecutionContext harnessContext;
 
-        SliceSession(LiveSlice slice, AgentSession session, PerRunJsonlCaptureSink captureSink) {
+        SliceSession(LiveSlice slice, AgentSession session, PerRunJsonlCaptureSink captureSink,
+                     HarnessExecutionContext harnessContext) {
             this.slice = slice;
             this.session = session;
             this.captureSink = captureSink;
+            this.harnessContext = harnessContext;
         }
 
         @Override
         public HarnessAdapterExecution run(AgentRequest request) throws Exception {
+            // H5: publish the per-execution context so whitelisted harness_*
+            // management tools resolve against this execution's durable scope.
+            StudioHarnessRuntime.set(harnessContext);
             try {
                 io.github.lnyocly.ai4j.agent.AgentResult result =
                         session.runStreamResult(applySliceDefaults(request), slice.listener());
@@ -99,6 +106,8 @@ final class StudioHarnessSliceSupport {
                     // still surface the pause to the harness
                 }
                 throw pause;
+            } finally {
+                StudioHarnessRuntime.clear();
             }
         }
 

@@ -175,8 +175,12 @@ final class StudioAgentFactory {
                                 + "每题一句话、带 2-4 个简短 choices（需要多选加 multiple:true，可给 defaultChoice）；"
                                 + "禁止把问题清单或编号列表塞进 question 文本。"
                                 + "\n4. 只有在用户要求创意建议、剧本规划等纯文本场景 → 才用文字回复。"
+                                + "\n5. 沉淀项目记忆时 → harness_fact_record 记录创作事实（角色设定、风格决定、用户偏好）；"
+                                + "harness_decision_propose 提议创作决策（由用户裁决，不直接生效）；"
+                                + "harness_context_get 查看本会话已沉淀的事实、决策与关系。"
                                 + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）。"
-                                + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
+                                + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation、"
+                                + "harness_context_get、harness_fact_record、harness_decision_propose、harness_evidence_record、harness_relation_manage。"
                 )
                 .instructions(
                         "Use workspace_get_summary before proposing ops when a snapshot exists. "
