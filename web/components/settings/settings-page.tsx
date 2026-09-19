@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/app/admin/_components/confirm-dialog";
+import { BillingSection } from "@/components/settings/billing-section";
 import {
   deleteProviderCredential,
   listProviderCredentials,
@@ -134,6 +135,8 @@ export function SettingsPage() {
       </header>
 
       <main className="mx-auto w-full max-w-3xl px-4 py-8">
+        <BillingSection />
+
         <section aria-labelledby="byok-heading">
           <div className="flex items-center gap-2">
             <KeyRound className="size-4 text-ink-muted" />
