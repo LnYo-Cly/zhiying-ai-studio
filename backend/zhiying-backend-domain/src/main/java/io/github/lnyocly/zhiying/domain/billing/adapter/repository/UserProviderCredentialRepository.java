@@ -18,6 +18,18 @@ public interface UserProviderCredentialRepository {
     /** 用户启用的凭据（resolver 三级路由的用户级来源）。 */
     List<UserProviderCredential> listEnabledByOwner(String ownerUserId);
 
+    /** 该用户已启用凭据覆盖的平台码集——catalogScope 派生与计费旁路的唯一判据。 */
+    default java.util.Set<String> enabledPlatformCodes(String ownerUserId) {
+        if (ownerUserId == null || ownerUserId.isBlank()) return java.util.Set.of();
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        for (UserProviderCredential credential : listEnabledByOwner(ownerUserId)) {
+            if (credential != null && credential.platformCode() != null) {
+                codes.add(credential.platformCode());
+            }
+        }
+        return java.util.Set.copyOf(codes);
+    }
+
     /** 按 (owner, platform) upsert；返回落库后的行。 */
     UserProviderCredential save(UserProviderCredential credential);
 

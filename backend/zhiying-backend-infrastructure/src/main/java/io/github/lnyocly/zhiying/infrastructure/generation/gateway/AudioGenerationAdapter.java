@@ -106,7 +106,7 @@ public class AudioGenerationAdapter implements AudioGenerationPort {
                 T result = call.execute(credentials);
                 if (callLog != null) {
                     callLog.recordSuccess(model, "audio", "generate",
-                            candidate.id(), candidate.channelName(), null,
+                            candidate.id(), candidate.channelName(), null, candidate.owner(),
                             System.currentTimeMillis() - start, null);
                 }
                 return result;
@@ -116,7 +116,7 @@ public class AudioGenerationAdapter implements AudioGenerationPort {
                         candidate.channelName(), i + 1, attempts, exception.getMessage());
                 if (callLog != null) {
                     callLog.recordFailure(model, "audio", "generate",
-                            candidate.id(), candidate.channelName(), null,
+                            candidate.id(), candidate.channelName(), null, candidate.owner(),
                             exception.getClass().getSimpleName(), exception.getMessage(),
                             System.currentTimeMillis() - start, null);
                 }

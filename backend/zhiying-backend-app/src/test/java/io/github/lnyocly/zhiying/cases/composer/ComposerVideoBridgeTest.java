@@ -94,7 +94,7 @@ class ComposerVideoBridgeTest {
                 new FakeAssetContentReader(), json);
         return new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, creditCase,
-                new SubscriptionCaseImpl(new FakeSubscriptions()), catalog(), new FakeTextProvider(),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), catalog(), null, new FakeTextProvider(),
                 null, bridge, json, 300, async);
     }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { modelCatalogScope } from "@/lib/zhiying/studio-agent/model-catalog";
 import { cn } from "@/lib/utils";
 
 // 模型档位成本徽标（Neowow §3.2 成本透明 + LibTV §5.3 版本徽标）。
@@ -41,15 +42,22 @@ export function ModelVersionBadge({ model, className }: { model: ModelCatalogIte
   return label ? <BadgePill label={label} title={`模型版本 ${label}`} className={className} /> : null;
 }
 
-/** 成本徽标（Neowow §3.2）：目录有 creditCost 才渲染。 */
+/** BYOK 徽标：模型走你在「设置 → 平台密钥」配置的凭据，不消耗平台积分。 */
+export function ModelByokBadge({ className }: { className?: string }) {
+  return <BadgePill label="你的密钥" title="该模型将使用你在设置中配置的平台密钥，不消耗积分" className={className} />;
+}
+
+/** 成本徽标（Neowow §3.2）：目录有 creditCost 才渲染；用户域模型展示密钥徽标。 */
 export function ModelCostBadge({ model, className }: { model: ModelCatalogItem; className?: string }) {
+  if (modelCatalogScope(model) === "user") return <ModelByokBadge className={className} />;
   const label = modelCostLabel(model);
   return label ? <BadgePill label={label} title={`每次生成约消耗 ${model.creditCost} 积分`} className={className} /> : null;
 }
 
-/** Composer 参数行单徽标：有价显成本，无价降级版本徽标，皆无则隐藏。 */
+/** Composer 参数行单徽标：用户域显密钥徽标，有价显成本，无价降级版本徽标，皆无则隐藏。 */
 export function ModelCostOrVersionBadge({ model, className }: { model?: ModelCatalogItem; className?: string }) {
   if (!model) return null;
+  if (modelCatalogScope(model) === "user") return <ModelByokBadge className={className} />;
   return modelCostLabel(model)
     ? <ModelCostBadge model={model} className={className} />
     : <ModelVersionBadge model={model} className={className} />;

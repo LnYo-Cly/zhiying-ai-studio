@@ -23,33 +23,33 @@ public class ProviderCallLogger implements ProviderCallLogPort {
     @Override
     public void recordSuccess(String modelId, String modality, String operation,
                               String providerInstanceId, String channelName,
-                              String credentialId, long durationMs, String requestId) {
-        record(modelId, modality, operation, providerInstanceId, channelName, credentialId,
+                              String credentialId, String owner, long durationMs, String requestId) {
+        record(modelId, modality, operation, providerInstanceId, channelName, credentialId, owner,
                 "success", null, null, durationMs, requestId);
     }
 
     @Override
     public void recordFailure(String modelId, String modality, String operation,
                               String providerInstanceId, String channelName,
-                              String credentialId, String errorCode, String errorMessage,
+                              String credentialId, String owner, String errorCode, String errorMessage,
                               long durationMs, String requestId) {
-        record(modelId, modality, operation, providerInstanceId, channelName, credentialId,
+        record(modelId, modality, operation, providerInstanceId, channelName, credentialId, owner,
                 "failure", errorCode, errorMessage, durationMs, requestId);
     }
 
     private void record(String modelId, String modality, String operation,
                         String providerInstanceId, String channelName, String credentialId,
-                        String status, String errorCode, String errorMessage,
+                        String owner, String status, String errorCode, String errorMessage,
                         long durationMs, String requestId) {
         try {
             callLogDao.insert(modelId, modality, operation, providerInstanceId, channelName,
-                    credentialId, status, errorCode, truncate(errorMessage, 2000),
+                    credentialId, owner, status, errorCode, truncate(errorMessage, 2000),
                     (int) Math.min(durationMs, Integer.MAX_VALUE), requestId);
         } catch (Exception exception) {
             log.warn("provider call log write failed (non-blocking): {}", exception.getMessage());
         }
-        log.info("[provider-call] model={} channel={} ({}) status={} duration={}ms request={}",
-                modelId, channelName, providerInstanceId, status, durationMs, requestId);
+        log.info("[provider-call] model={} channel={} ({}) owner={} status={} duration={}ms request={}",
+                modelId, channelName, providerInstanceId, owner, status, durationMs, requestId);
     }
 
     private static String truncate(String value, int max) {

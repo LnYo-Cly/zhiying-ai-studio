@@ -11,6 +11,7 @@ import io.github.lnyocly.zhiying.api.error.ComposerProblem;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import io.github.lnyocly.zhiying.domain.composer.adapter.repository.ComposerQuoteRepository;
 import io.github.lnyocly.zhiying.domain.composer.adapter.repository.ComposerSubmissionRepository;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
@@ -31,6 +32,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -41,6 +43,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
     private final ComposerSubmissionRepository submissions;
     private final CreditCaseImpl credits;
     private final SubscriptionCaseImpl subscriptions;
+    private final UserProviderCredentialRepository userCredentials;
     private final TextGenerationPort textProvider;
     private final ComposerMediaGenerator media;
     private final ComposerVideoTaskBridge video;
@@ -69,6 +72,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             CreditCaseImpl credits,
             SubscriptionCaseImpl subscriptions,
             ModelCatalogRepository modelCatalog,
+            UserProviderCredentialRepository userCredentials,
             @Qualifier("specAiTextGenerationPort") TextGenerationPort textProvider,
             ComposerMediaGenerator media,
             ComposerVideoTaskBridge video,
@@ -85,6 +89,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         this.submissions = submissions;
         this.credits = credits;
         this.subscriptions = subscriptions;
+        this.userCredentials = userCredentials;
         this.textProvider = textProvider;
         this.media = media;
         this.video = video;
@@ -109,6 +114,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             CreditCaseImpl credits,
             SubscriptionCaseImpl subscriptions,
             ModelCatalogRepository modelCatalog,
+            UserProviderCredentialRepository userCredentials,
             TextGenerationPort textProvider,
             ComposerMediaGenerator media,
             ComposerVideoTaskBridge video,
@@ -117,13 +123,18 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             boolean asyncEnabled
     ) {
         this(currentUser, projects, quotes, submissions, credits, subscriptions, modelCatalog,
-                textProvider, media, video, objectMapper, null, quoteTtlSeconds, asyncEnabled,
-                DEFAULT_PROJECT_IMAGE_CONCURRENCY, DEFAULT_PROJECT_VIDEO_CONCURRENCY);
+                userCredentials, textProvider, media, video, objectMapper, null, quoteTtlSeconds,
+                asyncEnabled, DEFAULT_PROJECT_IMAGE_CONCURRENCY, DEFAULT_PROJECT_VIDEO_CONCURRENCY);
     }
 
     @Override
     public List<ModelCatalogItemResponseDTO> listModels(String modality) {
-        return models.list(modality);
+        return models.list(modality, byokPlatforms(currentUser.userId()));
+    }
+
+    /** 该用户已启用 BYOK 凭据覆盖的平台集；测试构造允许 repo 为空。 */
+    private Set<String> byokPlatforms(String userId) {
+        return userCredentials == null ? Set.of() : userCredentials.enabledPlatformCodes(userId);
     }
 
     @Override
@@ -137,8 +148,10 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                 ComposerReferenceSupport.autoLinkReferences(draft);
         draft = ComposerReferenceSupport.withLinkedReferences(draft, linked);
         draft = ComposerReferenceSupport.withEnhancedPrompt(draft);
-        ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
+        ComposerModelPolicy.ResolvedModel model = models.resolve(draft, byokPlatforms(userId));
         requireTier(userId, model);
+        // BYOK：模型全部可服务渠道走用户密钥 → 不冻结平台积分。
+        int chargeCredits = model.userScoped() ? 0 : model.creditCost();
 
         String fingerprint = drafts.fingerprint(draft);
         Instant now = Instant.now();
@@ -149,7 +162,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         }
 
         int balance = credits.balance(userId);
-        if (balance < model.creditCost()) throw insufficient(model.creditCost(), balance);
+        if (balance < chargeCredits) throw insufficient(chargeCredits, balance);
         List<String> warnings = new ArrayList<>();
         if (!supportsModality(draft.modality())) warnings.add("media_submission_not_supported");
         if (ComposerReferenceSupport.autoValidate(draft)) warnings.add("assets_validated");
@@ -158,7 +171,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         ComposerQuote quote = new ComposerQuote(
                 existing == null ? id("quo") : existing.quoteId(), userId, draft.clientRequestId(), fingerprint,
                 drafts.writeJson(draft), draft.projectId(), draft.nodeId(), model.id(), draft.modality(),
-                draft.operation(), model.creditCost(), balance, now.plusSeconds(quoteTtlSeconds),
+                draft.operation(), chargeCredits, balance, now.plusSeconds(quoteTtlSeconds),
                 drafts.writeJson(warnings), now);
         if (existing != null) {
             quotes.update(quote);
@@ -207,7 +220,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             return payloads.submission(existing);
         }
 
-        ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
+        ComposerModelPolicy.ResolvedModel model = models.resolve(draft, byokPlatforms(userId));
         requireTier(userId, model);
         ComposerQuote quote = quotes.findById(request.quoteId(), userId)
                 .orElseThrow(() -> mismatch("报价不存在或不属于当前用户。"));
@@ -215,11 +228,14 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         if (!quote.expiresAt().isAfter(now)) {
             throw new ComposerProblem(HttpStatus.CONFLICT, "quote_expired", "报价已过期，请重新获取。", true);
         }
+        // BYOK 域在 quote→submit 之间翻转（凭据新增/删除/停用）会使冻结金额失真——强制重新报价。
+        int expectedCredits = model.userScoped() ? 0 : model.creditCost();
         if (!quote.draftFingerprint().equals(fingerprint)
                 || !quote.modelId().equals(model.id())
                 || !quote.modality().equals(draft.modality())
                 || !quote.operation().equals(draft.operation())
-                || !quote.clientRequestId().equals(draft.clientRequestId())) {
+                || !quote.clientRequestId().equals(draft.clientRequestId())
+                || quote.estimatedCredits() != expectedCredits) {
             throw mismatch("报价与当前草稿不匹配。" );
         }
         if (!supportsModality(draft.modality())) {
@@ -237,7 +253,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             return payloads.submission(raced);
         }
 
-        if (!credits.tryFreeze(userId, quote.estimatedCredits(), "composer_freeze", queued.submissionId())) {
+        if (quote.estimatedCredits() > 0
+                && !credits.tryFreeze(userId, quote.estimatedCredits(), "composer_freeze", queued.submissionId())) {
             throw insufficient(quote.estimatedCredits(), credits.balance(userId));
         }
         ComposerSubmission reserved = ComposerSubmissionTerminalWriter.state(queued, "queued", quote.estimatedCredits(), 0, null, null, null);
@@ -344,7 +361,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                     "外部生成结果无法确认，已停止重放并退还积分。");
         }
         ComposerDraft draft = drafts.mapJson(submission.draftJson());
-        ComposerModelPolicy.ResolvedModel model = models.resolve(draft);
+        // reclaim/续跑路径：属主是 submission.userId，不是当前操作者。
+        ComposerModelPolicy.ResolvedModel model = models.resolve(draft, byokPlatforms(submission.userId()));
         ComposerQuote quote = quotes.findById(submission.quoteId(), submission.userId())
                 .orElseThrow(() -> new IllegalStateException("composer quote missing"));
         return processSubmission(submission, draft, model, quote);
@@ -439,8 +457,9 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             ComposerDraft draft,
             ComposerModelPolicy.ResolvedModel model
     ) {
-        ComposerMediaGenerator.Outcome outcome =
-                media.generate(running, draft, model.id(), drafts.meaningfulText(draft));
+        ComposerMediaGenerator.Outcome outcome = media.generate(running, draft, model.id(),
+                drafts.meaningfulText(draft),
+                model.userScoped() ? "user:" + running.userId() : "platform");
         if (outcome.failed()) {
             return completeFailure(running, outcome.failureCode(), outcome.failureMessage());
         }

@@ -14,6 +14,17 @@ public class ModelCatalogRepositoryAdapter implements ModelCatalogRepository {
     public List<Map<String, Object>> listEnabled(String modality) { return dao.listEnabled(modality); }
     public Map<String, Object> findById(String id) { return dao.findById(id); }
     public Map<String, Object> findById(String id, String operation) { return dao.findByIdAndOperation(id, operation); }
+    public Map<String, java.util.Set<String>> enabledRoutePlatformCodes() {
+        Map<String, java.util.Set<String>> result = new java.util.HashMap<>();
+        for (Map<String, Object> row : dao.listEnabledRoutePlatforms()) {
+            Object modelId = row.get("modelId");
+            Object platformCode = row.get("platformCode");
+            if (modelId == null || platformCode == null) continue;
+            result.computeIfAbsent(String.valueOf(modelId), key -> new java.util.HashSet<>())
+                    .add(String.valueOf(platformCode));
+        }
+        return result;
+    }
     public String findMetadataJson(String id) { return dao.findMetadataJson(id); }
     public List<ModelDefinition> listAllDefinitions() {
         return dao.listAllDefinitions().stream().map(ModelCatalogRepositoryAdapter::toModel).toList();

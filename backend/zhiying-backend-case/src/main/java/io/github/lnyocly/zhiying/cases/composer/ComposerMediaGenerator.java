@@ -78,9 +78,14 @@ public class ComposerMediaGenerator {
      * Run the provider, store every result under the owning project and register it as an
      * asset so the canvas can hydrate from {@code assetIds}.
      */
-    public Outcome generate(ComposerSubmission running, ComposerDraft draft, String modelId, String prompt) {
+    /**
+     * credentialOwner: 调用日志凭据归属（"platform" | "user:<userId>"）——
+     * 由上游 resolve 的 BYOK 域判定传入，本层不再重复探测。
+     */
+    public Outcome generate(ComposerSubmission running, ComposerDraft draft, String modelId,
+                            String prompt, String credentialOwner) {
         if ("audio".equals(draft.modality())) {
-            return generateAudio(running, draft, modelId, prompt);
+            return generateAudio(running, draft, modelId, prompt, credentialOwner);
         }
         if (!"image".equals(draft.modality())) {
             return Outcome.failure("model_unavailable", "该模态的 Composer 生成尚未接入：" + draft.modality());
@@ -137,13 +142,14 @@ public class ComposerMediaGenerator {
             log.warn("image generation failed for submission={} model={}: {}",
                     running.submissionId(), modelId, exception.toString(), exception);
             if (callLogger != null) callLogger.recordFailure(modelId, draft.modality(), draft.operation(),
-                    "image-provider", "image", null,
+                    "image-provider", "image", null, credentialOwner,
                     exception.getClass().getSimpleName(), exception.getMessage(),
                     System.currentTimeMillis() - callStart, running.submissionId());
             return Outcome.failure("provider_outcome_unknown", "外部生成结果无法确认，已停止重放并退还积分。");
         }
         if (callLogger != null) callLogger.recordSuccess(modelId, draft.modality(), draft.operation(),
-                "image-provider", "image", null, System.currentTimeMillis() - callStart, running.submissionId());
+                "image-provider", "image", null, credentialOwner,
+                System.currentTimeMillis() - callStart, running.submissionId());
         if (stored == null || stored.isEmpty()) {
             return Outcome.failure("provider_empty_response", "图片服务没有返回可用结果。");
         }
@@ -166,7 +172,8 @@ public class ComposerMediaGenerator {
      * 克隆参考音频走 parameters.audio.referenceAssetId：优先临时公网 presign，
      * 无 presign 回落 data URI（音频直接 base64，不做图片式缩放重编码）。
      */
-    private Outcome generateAudio(ComposerSubmission running, ComposerDraft draft, String modelId, String prompt) {
+    private Outcome generateAudio(ComposerSubmission running, ComposerDraft draft, String modelId,
+                                  String prompt, String credentialOwner) {
         if (prompt == null || prompt.isBlank()) {
             return Outcome.failure("invalid_draft", "语音合成需要非空文本。");
         }
@@ -198,13 +205,14 @@ public class ComposerMediaGenerator {
             log.warn("audio generation failed for submission={} model={}: {}",
                     running.submissionId(), modelId, exception.toString(), exception);
             if (callLogger != null) callLogger.recordFailure(modelId, draft.modality(), draft.operation(),
-                    "audio-provider", "audio", null,
+                    "audio-provider", "audio", null, credentialOwner,
                     exception.getClass().getSimpleName(), exception.getMessage(),
                     System.currentTimeMillis() - callStart, running.submissionId());
             return Outcome.failure("provider_outcome_unknown", "外部生成结果无法确认，已停止重放并退还积分。");
         }
         if (callLogger != null) callLogger.recordSuccess(modelId, draft.modality(), draft.operation(),
-                "audio-provider", "audio", null, System.currentTimeMillis() - callStart, running.submissionId());
+                "audio-provider", "audio", null, credentialOwner,
+                System.currentTimeMillis() - callStart, running.submissionId());
         if (stored == null || stored.storageUri() == null || stored.storageUri().isBlank()) {
             return Outcome.failure("provider_empty_response", "语音服务没有返回可用结果。");
         }

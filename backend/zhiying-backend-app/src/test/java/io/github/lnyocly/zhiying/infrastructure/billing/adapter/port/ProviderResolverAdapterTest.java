@@ -184,7 +184,9 @@ class ProviderResolverAdapterTest {
 
         assertEquals(2, resolved.size());
         assertEquals("user-key", resolved.get(0).apiKey());
+        assertEquals("user:u1", resolved.get(0).owner());
         assertEquals("plat-b", resolved.get(1).apiKey());
+        assertEquals("platform", resolved.get(1).owner());
     }
 
     private static ProviderPO instance(String id, String platformCode, String baseUrl,

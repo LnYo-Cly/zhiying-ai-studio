@@ -103,12 +103,21 @@ public interface ProviderResolver {
         }
     }
 
-    record ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey, String channelName) {
+    /**
+     * owner: "platform" = 平台实例凭据；"user:<userId>" = BYOK 用户凭据叠加。
+     * 供 provider_call_log 归属记账——写入日志的是调用链路上的真实凭据属主。
+     */
+    record ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey,
+                            String channelName, String owner) {
         public ResolvedProvider(String id, String baseUrl, String apiKey) {
             this(id, "openai", baseUrl, apiKey, id);
         }
         public ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey) {
             this(id, platformCode, baseUrl, apiKey, id);
+        }
+        public ResolvedProvider(String id, String platformCode, String baseUrl, String apiKey,
+                                String channelName) {
+            this(id, platformCode, baseUrl, apiKey, channelName, "platform");
         }
 
         public boolean usable() {

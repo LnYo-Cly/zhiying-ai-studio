@@ -144,3 +144,57 @@ test("composer bottom bar falls back to the version badge when the catalog has n
   expect(bar?.textContent).toContain("3.1");
   expect(bar?.textContent).not.toContain("积分/次");
 });
+
+test("user-scoped model renders 你的密钥 instead of a credit cost", () => {
+  // BYOK 域即便带 creditCost 也必须显密钥徽标——价格徽标暗示平台计费，是假信息。
+  const view = render(
+    <ModelCostBadge model={model({ creditCost: 10, metadata: { catalogScope: "user" } })} />,
+  );
+  expect(view.textContent).toContain("你的密钥");
+  expect(view.textContent).not.toContain("积分");
+});
+
+test("model selector puts user-scope rows in 我的模型 with the key badge", () => {
+  const models = [
+    model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 }),
+    model({ id: "m2", displayName: "自有模型", metadata: { catalogScope: "user" } }),
+  ];
+  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={vi.fn()} />);
+  expect(view.textContent).toContain("官方模型");
+  expect(view.textContent).toContain("我的模型");
+  expect(view.textContent).toContain("你的密钥");
+  // user 域行不显积分价。
+  expect(view.textContent).not.toContain("≈0 积分/次");
+});
+
+test("model selector offers the settings entry when 我的模型 is empty", () => {
+  const models = [model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 })];
+  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={vi.fn()} />);
+  const link = view.querySelector('a[href="/settings"]');
+  expect(link).not.toBeNull();
+  expect(link?.textContent).toContain("接入自己的密钥");
+});
+
+test("composer bottom bar shows 你的密钥 for a user-scoped current model", () => {
+  const models = [
+    model({ id: "m1", modality: "chat", displayName: "GVLM 3.1", metadata: { catalogScope: "user" } }),
+  ];
+  const view = render(
+    <ComposerBottomBar
+      isImage={false} isVideo={false} isAudio={false} prompt=""
+      models={models} currentModel="m1" onSwitchModel={vi.fn()}
+      showModel={false} setShowModel={vi.fn()}
+      showSettings={false} setShowSettings={vi.fn()}
+      showGenType={false} setShowGenType={vi.fn()}
+      imageSettings={DEFAULT_IMAGE_SETTINGS} setImageSettings={vi.fn()}
+      videoSettings={DEFAULT_VIDEO_SETTINGS} setVideoSettings={vi.fn()}
+      genType="text-to-video" setGenType={vi.fn()}
+      settingsLabel={null} onSend={vi.fn()}
+      quote={{ status: "idle" }} submission={{ status: "idle", data: null }}
+      estimatedCredits={null} canSubmit generationTypes={GEN_TYPES}
+    />,
+  );
+  const bar = view.querySelector("[data-composer-bottom-bar]");
+  expect(bar?.textContent).toContain("你的密钥");
+  expect(bar?.textContent).not.toContain("积分/次");
+});

@@ -7,6 +7,7 @@
 // AI Elements PromptInput 标准三段组合（Header/Body/Footer），token 走 className。
 
 import { Check, ChevronDown, Magnet, RefreshCw } from "lucide-react";
+import Link from "next/link";
 import type { DragEvent, KeyboardEvent, RefObject } from "react";
 import type { ChatStatus } from "ai";
 import { Context, ContextContent, ContextContentBody, ContextContentFooter, ContextContentHeader, ContextTrigger } from "@/components/ai-elements/context";
@@ -155,7 +156,12 @@ export function AgentPanelComposer({
                   <ModelSelectorGroup heading="我的模型">
                     {groupedModels.user.length
                       ? groupedModels.user.map((model) => <ModelItem key={model.id} model={model} currentModel={currentModel} onSelect={onSwitchModel} />)
-                      : <div className="px-3 py-2 text-xs text-muted-foreground">暂无我的模型</div>}
+                      : <div className="px-3 py-2 text-xs text-muted-foreground">
+                          暂无我的模型 ·{" "}
+                          <Link href="/settings" className="text-foreground underline underline-offset-2 transition hover:opacity-80">
+                            接入自己的密钥
+                          </Link>
+                        </div>}
                   </ModelSelectorGroup>
                 </ModelSelectorList>
               </ModelSelectorContent>

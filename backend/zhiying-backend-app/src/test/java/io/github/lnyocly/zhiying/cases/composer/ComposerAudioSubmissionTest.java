@@ -60,7 +60,7 @@ class ComposerAudioSubmissionTest {
     void setUp() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
-                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), new FakeTextProvider(),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), null, new FakeTextProvider(),
                 new ComposerMediaGenerator(null, audioProvider,
                         new GeneratedAssetRegistrar(assets, assetFiles), assetContent, null),
                 null, json, 300, false);
