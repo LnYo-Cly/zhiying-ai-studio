@@ -1,4 +1,3 @@
-import type { AgentGenerationTask } from "@/lib/zhiying/studio-agent/types";
 import {
   getWorkflowNode,
   getWorkflowNodeEdges,
@@ -22,11 +21,6 @@ export function readString(value: unknown): string | undefined {
 
 export function sameDirectorRoute(left: Route | null, right: Route | null) {
   return JSON.stringify(left) === JSON.stringify(right);
-}
-
-export function describeGenerationTask(task: AgentGenerationTask) {
-  if (task.ok === false) return `失败（${task.error || "未知错误"}）`;
-  return `${task.taskId || "任务"}：${task.model || "-"} / ${task.status || "queued"}`;
 }
 
 export function getNodeTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {

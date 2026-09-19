@@ -11,7 +11,6 @@ import io.github.lnyocly.zhiying.api.agent.dto.OpenSessionRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SendMessageRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SendMessageResponseDTO;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
-import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
@@ -20,6 +19,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentAskUserRep
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentSessionRepository;
+import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentAskUserEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
@@ -58,6 +58,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final StudioAgentSkillSelection skillSelection;
     private final StudioAgentPayloadMapper payloads;
     private final StudioAgentTurnRunner turnRunner;
+    private final StudioAgentApprovalSupport approvals;
     private final AgentRunEventBus bus;
     // ponytail: fixed 4 worker threads; size per deployment when chat concurrency demands it
     private final ExecutorService turnExecutor =
@@ -100,6 +101,9 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.bus = bus == null ? new AgentRunEventBus() : bus;
         this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
                 reactGateway, creditService, payloads, this.bus);
+        this.approvals = new StudioAgentApprovalSupport(messages, runs, reactGateway,
+                generationTaskService, creditService, modelCatalog, skillSelection, payloads,
+                this.turnRunner, this::submitTurn);
     }
 
     public StudioAgentCaseImpl(
@@ -237,6 +241,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     @Transactional
     public SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request) {
         AgentSessionEntity session = requireOwnedSession(sessionId);
+        // A durable APPROVAL wait owns the execution: a fresh user message must never
+        // be delivered into it. The wait resolves only through the approvals endpoint.
+        if (!reactGateway.listPendingApprovals(session.getId()).isEmpty()) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "APPROVAL_PENDING",
+                    "an approval is pending; approve or reject it before sending messages", false);
+        }
         List<String> selectedSkillIds = request.selectedSkillIds() == null
                 ? readSelectedSkillIds(session) : (skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds()));
         if (request.selectedSkillIds() != null) saveSelectedSkillIds(session, selectedSkillIds);
@@ -305,8 +315,20 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             if (ask != null) {
                 bundle.put("askUser", payloads.toAskUser(ask));
             }
+        } else if ("waiting_approval".equals(run.getStatus())) {
+            Object waitId = payloads.readJson(run.getResultJson()).get("waitId");
+            if (waitId != null) {
+                Map<String, Object> approval = approvals.approvalView(run.getSessionId(), String.valueOf(waitId));
+                if (approval != null) {
+                    bundle.put("approval", approval);
+                }
+            }
         }
         return bundle;
+    }
+
+    public List<Map<String, Object>> listPendingApprovals(String sessionId) {
+        return approvals.listPendingApprovals(requireOwnedSession(sessionId));
     }
 
     public List<Map<String, Object>> listPendingAskUser(String sessionId) {
@@ -330,6 +352,14 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     @Override
     public AgentRunResponseDTO cancelRun(String runId) {
         AgentRunEntity run = requireOwnedRun(runId);
+        // A parked approval run leaves a durable harness wait behind: cancel that wait
+        // first so a later decision POST cannot resurrect a cancelled execution.
+        if ("waiting_approval".equals(run.getStatus())) {
+            Object waitId = payloads.readJson(run.getResultJson()).get("waitId");
+            if (waitId != null) {
+                reactGateway.cancelPendingApproval(run.getSessionId(), String.valueOf(waitId));
+            }
+        }
         Instant now = Instant.now();
         int updated = runs.cancelIfActive(run.getId(), run.getUserId(), now, "用户取消");
         if (updated == 1) {
@@ -362,49 +392,14 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     }
 
     /**
-     * Turn a previously proposed generation intent into a real task, after the user confirmed it.
-     *
-     * <p>The intent is re-read from the session's own message history rather than trusted from
-     * the request, so a client cannot confirm an intent the agent never proposed or one that
-     * belongs to another user. The idempotency key is derived from the intent, so a double
-     * click replays the existing task instead of queueing a second one.
+     * Deliver the user's decision into a durable APPROVAL wait (H3). Ownership is
+     * verified here; the wait/tool-call contract and resume mechanics live in
+     * {@link StudioAgentApprovalSupport}.
      */
     @Transactional
-    public Map<String, Object> confirmGenerationIntent(String sessionId, String previewId) {
-        AgentSessionEntity session = requireOwnedSession(sessionId);
-        Map<String, Object> intent = StudioAgentIntentSupport.find(
-                messages.listBySession(session.getId(), session.getUserId()), previewId, payloads);
-        if (intent == null) {
-            throw new ApiProblem(HttpStatus.NOT_FOUND, "GENERATION_INTENT_NOT_FOUND",
-                    "generation intent not found in this session", false);
-        }
-        GenerationTaskResponseDTO task = generationTaskService.createFromAgentIntent(
-                session.getWorkspaceId(),
-                StudioAgentIntentSupport.textOrNull(intent.get("modelId")),
-                StudioAgentIntentSupport.textOrNull(intent.get("prompt")),
-                StudioAgentIntentSupport.textOrNull(intent.get("aspectRatio")),
-                session.getId() + ":" + previewId
-        );
-        // Freeze credits against the task — generation spends real money. The ref is the taskId
-        // so the poller can settle (on success) or refund (on failure) using the same ref.
-        int creditCost = modelCreditCost(StudioAgentIntentSupport.textOrNull(intent.get("modelId")));
-        if (creditCost > 0) {
-            try {
-                creditService.freeze(session.getUserId(), creditCost, "gen_freeze", task.taskId());
-            } catch (ApiProblem freezeFailed) {
-                // The task exists but the user cannot afford it — cancel it so the poller skips it.
-                generationTaskService.cancel(task.taskId());
-                throw freezeFailed;
-            }
-        }
-        Map<String, Object> result = new HashMap<>();
-        result.put("previewId", previewId);
-        result.put("ok", true);
-        result.put("taskId", task.taskId());
-        result.put("status", task.status());
-        result.put("model", task.model());
-        result.put("creditCost", creditCost);
-        return result;
+    public Map<String, Object> deliverApproval(String sessionId, String waitId,
+                                               ApprovalDecisionRequestDTO request) {
+        return approvals.deliverApproval(requireOwnedSession(sessionId), waitId, request);
     }
 
     private AgentRunEntity requireOwnedRun(String runId) {

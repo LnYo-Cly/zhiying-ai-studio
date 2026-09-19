@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.agent;
 
 import io.github.lnyocly.zhiying.api.agent.dto.AgentMessageResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentRunResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AgentSessionResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.AskUserAnswerRequestDTO;
@@ -50,5 +51,9 @@ public interface IStudioAgentCase {
 
     SendMessageResponseDTO answerAskUser(String askUserId, AskUserAnswerRequestDTO request);
 
-    Map<String, Object> confirmGenerationIntent(String sessionId, String previewId);
+    /** Open durable APPROVAL waits for the session (approval cards). */
+    List<Map<String, Object>> listPendingApprovals(String sessionId);
+
+    /** Deliver the user's decision into the durable APPROVAL wait; resumes the execution. */
+    Map<String, Object> deliverApproval(String sessionId, String waitId, ApprovalDecisionRequestDTO request);
 }

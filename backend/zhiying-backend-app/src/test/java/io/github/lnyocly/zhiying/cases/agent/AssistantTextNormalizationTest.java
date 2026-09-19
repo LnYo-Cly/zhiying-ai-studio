@@ -33,7 +33,7 @@ class AssistantTextNormalizationTest {
     @Test
     void unwrapsMinimaxDoubleWrappedBlocksObservedInTheStudioPanel() {
         String raw = "[{type=input_text, text=[{\"type\":\"input_text\","
-                + "\"text\":\"提议已记录：previewId=prev_7cb711c2，状态 pending_host_apply。包含：\\n"
+                + "\"text\":\"提议已记录：previewId=prev_7cb711c2，状态 approved_applied。包含：\\n"
                 + "- 主角色卡（character）\\n- 场景卡（scene）\"}]}]";
 
         String normalized = service.normalizeAssistantText(raw);

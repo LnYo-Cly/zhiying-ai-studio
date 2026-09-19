@@ -33,6 +33,7 @@ const STATUSES = [
   { value: "OK", label: "OK" },
   { value: "ERROR", label: "ERROR" },
   { value: "WAITING_USER", label: "等待用户" },
+  { value: "WAITING_APPROVAL", label: "等待审批" },
   { value: "CANCELED", label: "已取消" },
 ] as const;
 
@@ -44,6 +45,7 @@ function statusVariant(status: string): "secondary" | "destructive" | "outline" 
 
 function statusLabel(status: string): string {
   if (status === "WAITING_USER") return "等待用户";
+  if (status === "WAITING_APPROVAL") return "等待审批";
   if (status === "CANCELED") return "已取消";
   return status || "—";
 }

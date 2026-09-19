@@ -2,8 +2,9 @@
 
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AgentApproval } from "@/lib/zhiying/studio-agent/types";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
-import { operationsFromGenerationIntents, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import { previewFromApproval, type AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import { textFromParts } from "@/components/agent/agent-panel-types";
 
 /** 问卷 optionId → 题面 label（兜底返回 optionId 本身）。 */
@@ -27,28 +28,19 @@ export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAg
   });
 }
 
-/** assistant content 中的画布/生成提议 → 预览卡（历史恢复与 SSE 事件共用映射）。 */
-export function previewFromAssistantContent(content: Record<string, unknown>, text: string): AgentOperationPreview | null {
-  const canvasPreview = previewFromBackendWorkspaceOps((content.workspaceOpsPreviews ?? []) as never, text);
-  const generationOps = operationsFromGenerationIntents((content.generationIntents ?? []) as never);
-  const operations = [...(canvasPreview?.operations ?? []), ...generationOps];
-  if (!operations.length) return null;
-  return { id: canvasPreview?.id || "be_preview_" + Date.now(), text, operations, status: "pending", createdAt: new Date().toISOString() };
-}
-
-/** 会话水合：历史消息 + pending 问卷 + 未终态 run（供刷新/切会话复用）。 */
+/** 会话水合：历史消息 + pending 问卷 + pending 审批 + 未终态 run（供刷新/切会话复用）。 */
 export async function loadSessionSnapshot(sessionId: string) {
-  const [remote, pending, openRun] = await Promise.all([
+  const [remote, pending, approvals, openRun] = await Promise.all([
     studioAgentApi.listMessages(sessionId),
     studioAgentApi.listPendingAskUser(sessionId).catch(() => [] as AskUserPending[]),
+    studioAgentApi.listPendingApprovals(sessionId).catch(() => [] as AgentApproval[]),
     studioAgentApi.getOpenRun(sessionId).catch(() => null),
   ]);
   const messages = messagesFromHistory(remote);
-  const last = [...remote].reverse().find((message) => message.role === "assistant");
-  const content = (last?.content ?? {}) as Record<string, unknown>;
-  const preview = last ? previewFromAssistantContent(content, String(content.text || "")) : null;
+  const approval = approvals[0] ?? null;
+  const preview = approval ? previewFromApproval(approval) : null;
   const ask = pending.find((item) => item.status === "pending") ?? pending[0] ?? null;
-  return { messages, preview, pendingAskUser: ask, openRun };
+  return { messages, preview, pendingAskUser: ask, pendingApproval: approval, openRun };
 }
 
 export type SessionListItem = {

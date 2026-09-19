@@ -39,6 +39,7 @@ public interface IAgentTraceSpanDao {
                      when r.status = 'cancelled' then 'CANCELED'
                      when t.status = 'ERROR' or (t.error is not null and t.error &lt;&gt; '') then 'ERROR'
                      when r.status = 'waiting_user' then 'WAITING_USER'
+                     when r.status = 'waiting_approval' then 'WAITING_APPROVAL'
                      else coalesce(t.status, 'OK')
                    end as "status",
                    coalesce(nullif(t.error, ''), r.error_message) as "error",
@@ -63,6 +64,7 @@ public interface IAgentTraceSpanDao {
                   when r.status = 'cancelled' then 'CANCELED'
                   when t.status = 'ERROR' or (t.error is not null and t.error &lt;&gt; '') then 'ERROR'
                   when r.status = 'waiting_user' then 'WAITING_USER'
+                  when r.status = 'waiting_approval' then 'WAITING_APPROVAL'
                   else coalesce(t.status, 'OK')
                 end
               ) = #{status}
@@ -124,6 +126,7 @@ public interface IAgentTraceSpanDao {
                     when r.status = 'cancelled' then 'CANCELED'
                     when t.status = 'ERROR' or (t.error is not null and t.error &lt;&gt; '') then 'ERROR'
                     when r.status = 'waiting_user' then 'WAITING_USER'
+                    when r.status = 'waiting_approval' then 'WAITING_APPROVAL'
                     else coalesce(t.status, 'OK')
                   end
                 ) = #{status}

@@ -58,7 +58,7 @@ export function AgentPanel({
   }
 
   function submitPrompt() {
-    if (busy || pendingAskUser || liveRun) return;
+    if (busy || pendingAskUser || liveRun || preview) return;
     const text = draft.trim();
     const prefix = mentions.map((mention) => `@${mention.label}`).join(" ");
     const payload = [prefix, text].filter(Boolean).join(" ").trim();
@@ -99,14 +99,14 @@ export function AgentPanel({
   }
 
   const streaming = Boolean(liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming"));
-  const composerStatus = streaming ? "streaming" : busy || pendingAskUser ? "submitted" : undefined;
-  const lockedHint = pendingAskUser ? "请先完成问卷" : composerStatus ? "思考中…" : null;
+  const composerStatus = streaming ? "streaming" : busy || pendingAskUser || preview ? "submitted" : undefined;
+  const lockedHint = pendingAskUser ? "请先完成问卷" : preview ? "请先处理待审批提议" : composerStatus ? "思考中…" : null;
 
-  // F1 头部连接状态：重连 > 流式 > 等待回答 > 忙 > 就绪。
+  // F1 头部连接状态：重连 > 流式 > 等待回答/审批 > 忙 > 就绪。
   const panelStatus: AgentPanelStatus = liveRun?.reconnectingAttempt
     ? { kind: "reconnecting", attempt: liveRun.reconnectingAttempt }
     : streaming ? { kind: "streaming" }
-    : pendingAskUser ? { kind: "waiting" }
+    : pendingAskUser || preview ? { kind: "waiting" }
     : busy ? { kind: "busy" }
     : { kind: "idle" };
 
@@ -148,7 +148,7 @@ export function AgentPanel({
       attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}
       onSubmit={submitPrompt}
-      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && lastUserMessage) onSubmit(lastUserMessage.text); }}
+      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && !preview && lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}
     />
   </div>;

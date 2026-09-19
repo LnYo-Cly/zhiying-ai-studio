@@ -2,12 +2,12 @@
 
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
-import { describeGenerationTask } from "../canvas/director-desk-utils";
 import { buildWorkspaceOpsFromAgent } from "../canvas/agent-workspace-ops";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
+import { workspaceSnapshotPayload } from "./agent-session-history";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -26,6 +26,8 @@ type Args = {
   setHighlightedNodeIds: Dispatch<SetStateAction<Set<WorkflowNodeId>>>;
   scrollNodesIntoView: (workflow: WorkflowDocument, nodeIds: Iterable<WorkflowNodeId>) => void;
   readString: (value: unknown) => string;
+  /** 审批投递成功后订阅续跑 run 的 SSE（resume_approval 续同一 execution）。 */
+  startRunStream: (runId: string, streamUrl: string) => void;
 };
 
 export function useAgentPreview({
@@ -45,85 +47,120 @@ export function useAgentPreview({
   setHighlightedNodeIds,
   scrollNodesIntoView,
   readString,
+  startRunStream,
 }: Args) {
   const [previewBusy, setPreviewBusy] = useState(false);
   // 「本会话批准」：会话级自动应用开关，绑定 studioSessionId，切会话即失效（防越权批准）。
+  // 只对画布操作生效——生成请求花积分，永远走人工确认。
   const [opsAutoApprove, setOpsAutoApprove] = useState(false);
   useEffect(() => { setOpsAutoApprove(false); }, [studioSessionId]);
 
-  async function confirmGenerationIntents(previewIds: string[]) {
-    if (!studioSessionId) return;
-    const results: string[] = [];
-    for (const previewId of previewIds) {
-      try {
-        results.push(describeGenerationTask(await studioAgentApi.confirmGenerationIntent(studioSessionId, previewId)));
-      } catch (error) {
-        results.push(`失败（${error instanceof Error ? error.message : "未知错误"}）`);
-      }
-    }
-    setAgentMessages((current) => [...current, {
-      id: `agent_message_${Date.now()}_gen`,
-      role: "assistant",
-      text: `[生成任务 x${results.length}] ${results.join("；")}`,
-    }]);
-    setBanner(`已提交 ${results.length} 个生成任务。`);
+  /** 已应用画布的回滚：投递失败时把画布还原到审批前快照，卡片保留供重试。 */
+  function restoreBefore(before: WorkspaceSnapshot) {
+    const restored = applyWorkspaceOps(
+      { workflow, worldbook },
+      [{ kind: "replace-workspace", workflow: before.workflow, worldbook: before.worldbook }],
+    );
+    setWorkflow(restored.workflow);
+    setWorldbook(restored.worldbook);
+    setAgentSnapshots((current) => current.slice(0, -1));
+    setHighlightedNodeIds(new Set());
   }
 
+  /** 批准：先按卡上 ops 落画布，再把「决策 + 应用后快照」投递进 durable wait 续跑。 */
   async function applyAgentPreview() {
     if (!agentPreview || previewBusy) return;
+    if (!studioSessionId || !agentPreview.waitId) {
+      setAgentPreview(null);
+      setBanner("该提议已失效，请让 Agent 重新发起。");
+      return;
+    }
     // 审批卡即确认面（confirmRequired 在卡上已标「需确认」），不再叠 window.confirm。
     setPreviewBusy(true);
+    const isGeneration = agentPreview.toolName === "request_generation";
+    const before = cloneWorkspaceSnapshot({ workflow, worldbook });
+    let applied = false;
     try {
-      const generationPreviewIds = agentPreview.operations
-        .map((operation) => readString(operation.payload?.generationPreviewId))
-        .filter(Boolean);
-      const before = cloneWorkspaceSnapshot({ workflow, worldbook });
       const planned = buildWorkspaceOpsFromAgent(agentPreview.operations, before, selectedNodeId, readString);
+      let postApplySnapshot: Record<string, unknown> | undefined;
+      if (planned.ops.length) {
+        applied = true;
+        setAgentSnapshots((current) => [...current, before].slice(-8));
+        const next = applyWorkspaceOps(before, planned.ops);
+        const beforeIds = new Set(before.workflow.nodes.map((node) => node.id));
+        const addedNodeIds = next.workflow.nodes.map((node) => node.id).filter((id) => !beforeIds.has(id));
+        const affectedNodeIds = new Set<WorkflowNodeId>([
+          ...addedNodeIds,
+          ...[...planned.touchedNodeIds].filter((id) => next.workflow.nodes.some((node) => node.id === id)),
+        ]);
+        const setTarget = planned.selection?.kind === "set" ? planned.selection.nodeId : undefined;
+        const nextSelected = planned.selection?.kind === "added"
+          ? addedNodeIds[planned.selection.index] ?? null
+          : setTarget !== undefined
+            ? (next.workflow.nodes.some((node) => node.id === setTarget) ? setTarget : null)
+            : planned.selection?.kind === "clear" ? null : undefined;
 
-      if (!planned.ops.length) {
-        setAgentPreview(null);
-        if (generationPreviewIds.length) await confirmGenerationIntents(generationPreviewIds);
-        else setBanner("没有可应用到画布的操作。");
-        return;
+        setWorkflow(next.workflow);
+        setWorldbook(next.worldbook);
+        if (nextSelected !== undefined) setSelectedNodeId(nextSelected);
+        setHighlightedNodeIds(affectedNodeIds);
+        window.setTimeout(() => setHighlightedNodeIds(new Set()), 1600);
+        scrollNodesIntoView(next.workflow, affectedNodeIds);
+        // 续跑 turn 看到的画布应是应用后的状态。
+        postApplySnapshot = workspaceSnapshotPayload(
+          next.workflow, nextSelected === undefined ? selectedNodeId : nextSelected, next.worldbook);
       }
 
-      setAgentSnapshots((current) => [...current, before].slice(-8));
-      const next = applyWorkspaceOps(before, planned.ops);
-      const beforeIds = new Set(before.workflow.nodes.map((node) => node.id));
-      const addedNodeIds = next.workflow.nodes.map((node) => node.id).filter((id) => !beforeIds.has(id));
-      const affectedNodeIds = new Set<WorkflowNodeId>([
-        ...addedNodeIds,
-        ...[...planned.touchedNodeIds].filter((id) => next.workflow.nodes.some((node) => node.id === id)),
-      ]);
-      const setTarget = planned.selection?.kind === "set" ? planned.selection.nodeId : undefined;
-      const nextSelected = planned.selection?.kind === "added"
-        ? addedNodeIds[planned.selection.index] ?? null
-        : setTarget !== undefined
-          ? (next.workflow.nodes.some((node) => node.id === setTarget) ? setTarget : null)
-          : planned.selection?.kind === "clear" ? null : undefined;
-
-      setWorkflow(next.workflow);
-      setWorldbook(next.worldbook);
-      if (nextSelected !== undefined) setSelectedNodeId(nextSelected);
-      setHighlightedNodeIds(affectedNodeIds);
-      window.setTimeout(() => setHighlightedNodeIds(new Set()), 1600);
-      scrollNodesIntoView(next.workflow, affectedNodeIds);
+      const result = await studioAgentApi.deliverApproval(studioSessionId, agentPreview.waitId, {
+        decision: "approve",
+        workspaceSnapshot: postApplySnapshot,
+      });
       setAgentPreview(null);
       setAgentMessages((current) => [...current, {
-        id: `agent_message_${Date.now()}_applied`,
+        id: `agent_message_${Date.now()}_approved`,
         role: "assistant",
-        text: "已应用到画布，并生成了一个可撤销快照。",
+        text: isGeneration
+          ? `已批准，生成任务已创建${result.taskId ? `（${result.taskId}）` : ""}。`
+          : planned.ops.length
+            ? "已批准并应用到画布，生成了可撤销快照。"
+            : "已批准。",
       }]);
-      setBanner("Agent 操作已应用。");
-      if (generationPreviewIds.length) await confirmGenerationIntents(generationPreviewIds);
+      setBanner(isGeneration ? "生成任务已创建，Agent 继续执行。" : "Agent 操作已批准并应用。");
+      startRunStream(result.run.id, result.streamUrl);
+    } catch (error) {
+      // 投递失败：wait 未决议，把乐观应用的画布改动还原，卡片保留可重试。
+      if (applied) restoreBefore(before);
+      setBanner("批准投递失败：" + (error instanceof Error ? error.message : "请重试"));
     } finally {
       setPreviewBusy(false);
     }
   }
 
-  // 自动应用：会话开关打开时新预览不弹卡直接进 ops 管线；失败则退回手动卡（关开关防重试风暴）。
+  /** 拒绝：不碰画布，只把决策投递进 wait；Agent 续跑后会读到「已拒绝」。 */
+  async function rejectAgentPreview() {
+    if (!agentPreview || previewBusy) return;
+    if (!studioSessionId || !agentPreview.waitId) {
+      setAgentPreview(null);
+      setBanner("该提议已失效。");
+      return;
+    }
+    setPreviewBusy(true);
+    try {
+      const result = await studioAgentApi.deliverApproval(studioSessionId, agentPreview.waitId, { decision: "reject" });
+      setAgentPreview(null);
+      setBanner("已拒绝 Agent 提议。");
+      startRunStream(result.run.id, result.streamUrl);
+    } catch (error) {
+      setBanner("拒绝投递失败：" + (error instanceof Error ? error.message : "请重试"));
+    } finally {
+      setPreviewBusy(false);
+    }
+  }
+
+  // 自动应用：会话开关打开时画布操作卡直接进批准管线；失败则退回手动卡（关开关防重试风暴）。
   useEffect(() => {
     if (!agentPreview || !opsAutoApprove || previewBusy) return;
+    if (agentPreview.toolName !== "workspace_propose_ops") return;
     applyAgentPreview().catch((error: unknown) => {
       setOpsAutoApprove(false);
       setBanner(`自动应用失败（${error instanceof Error ? error.message : "未知错误"}），请手动确认。`);
@@ -153,5 +190,5 @@ export function useAgentPreview({
     setBanner("已撤销 Agent 操作。");
   }
 
-  return { previewBusy, applyAgentPreview, undoAgentOperation, opsAutoApprove, approveOpsForSession, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
+  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, opsAutoApprove, approveOpsForSession, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
 }

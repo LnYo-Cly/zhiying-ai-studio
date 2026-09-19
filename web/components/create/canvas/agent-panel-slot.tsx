@@ -12,7 +12,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
     pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
     agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
     attachableNode, studioSessionId, agentSessions,
-    setAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove, setAgentPreview, setBanner,
+    setAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
     handleNewSession, undoAgentOperation, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId,
@@ -25,8 +25,8 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       selectedSessionId: studioSessionId,
       sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
       onClose: () => setAgentOpen(false),
-      onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
-      setAgentPreview, setBanner, newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
+      onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
+      newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
       handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
     }} />
   );

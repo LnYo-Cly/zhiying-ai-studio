@@ -2,6 +2,9 @@ package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.ai4j.agent.permission.AgentApprovalRequiredException;
+import io.github.lnyocly.ai4j.agent.permission.AgentPermissionDecision;
+import io.github.lnyocly.ai4j.agent.permission.AgentPermissionRequest;
 import io.github.lnyocly.ai4j.agent.tool.AgentToolCall;
 import io.github.lnyocly.ai4j.agent.tool.ToolExecutor;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
@@ -12,7 +15,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Project-local Root Agent tools:
@@ -28,8 +30,8 @@ public class HostStudioToolExecutor implements ToolExecutor {
     public static final String LIST_MODELS = "list_models";
     public static final String REQUEST_GENERATION = "request_generation";
 
-    /** Batch kind marking a request_generation intent (host executes it; not a canvas op). */
-    public static final String GENERATION_INTENT_KIND = "generation_intent";
+    /** Tools whose calls suspend the turn on a durable Wait(APPROVAL) until the host delivers a decision. */
+    public static final Set<String> APPROVAL_GATED_TOOLS = Set.of(WORKSPACE_PROPOSE_OPS, REQUEST_GENERATION);
 
     private final ObjectMapper objectMapper;
     private final HostAskUserToolExecutor askUserToolExecutor;
@@ -115,18 +117,23 @@ public class HostStudioToolExecutor implements ToolExecutor {
                     "error", "ops array is required and must not be empty"
             ));
         }
-        String previewId = "prev_" + UUID.randomUUID().toString().replace("-", "");
-        Map<String, Object> batch = new LinkedHashMap<>();
-        batch.put("previewId", previewId);
-        batch.put("summary", summary == null ? "Proposed canvas updates" : summary);
-        batch.put("ops", ops);
-        batch.put("status", "pending_host_apply");
-        ctx.addProposedOps(batch);
+        AgentTurnContext.ApprovalGrant grant = grantFor(ctx, call, args);
+        if (grant == null) {
+            throw requireApproval(call, "canvas ops must be approved by the user before they are applied");
+        }
+        if (!grant.approved()) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "status", "denied",
+                    "error", "User rejected this ops proposal; do not retry the same proposal."
+            ));
+        }
         return objectMapper.writeValueAsString(Map.of(
                 "ok", true,
-                "previewId", previewId,
-                "status", "pending_host_apply",
-                "message", "Ops recorded for host preview/apply. Do not claim they are applied yet."
+                "status", "approved_applied",
+                "summary", summary == null ? "" : summary,
+                "opCount", list.size(),
+                "message", "User approved; the host has applied the ops to the canvas."
         ));
     }
 
@@ -151,27 +158,45 @@ public class HostStudioToolExecutor implements ToolExecutor {
 
     private String requestGeneration(AgentToolCall call) throws Exception {
         Map<String, Object> args = readArgs(call.getArguments());
-        String modality = stringVal(args.get("modality"));
-        String modelId = stringVal(args.get("modelId"));
-        String prompt = stringVal(args.get("prompt"));
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("ok", true);
-        out.put("status", "accepted_intent");
-        out.put("modality", modality);
-        out.put("modelId", modelId);
-        out.put("prompt", prompt);
-        out.put("aspectRatio", stringVal(args.get("aspectRatio")));
-        out.put("next", "Host should create /api/v1/generation-tasks after credit/permission confirmation.");
-        out.put("note", "Image models may be disabled until provider keys are configured; video uses M1 adapter contract.");
-        AgentTurnContext ctx = AgentTurnContext.get();
-        if (ctx != null) {
-            ctx.addProposedOps(Map.of(
-                    "kind", GENERATION_INTENT_KIND,
-                    "previewId", "gen_" + UUID.randomUUID().toString().replace("-", ""),
-                    "payload", out
+        AgentTurnContext.ApprovalGrant grant = grantFor(requireCtx(), call, args);
+        if (grant == null) {
+            throw requireApproval(call, "creating a generation task requires user approval");
+        }
+        if (!grant.approved()) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "status", "denied",
+                    "error", "User declined this generation request; do not retry the same request."
             ));
         }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("status", "approved");
+        out.put("taskId", grant.delivery() == null ? null : grant.delivery().get("taskId"));
+        out.put("message", "User approved; the host created the generation task.");
         return objectMapper.writeValueAsString(out);
+    }
+
+    /**
+     * A grant exists only on the turn that resumes an APPROVAL wait. It applies to a
+     * retried call when tool name and parsed arguments both match what was decided;
+     * anything else is a new proposal and suspends for its own approval.
+     */
+    private AgentTurnContext.ApprovalGrant grantFor(AgentTurnContext ctx, AgentToolCall call,
+                                                    Map<String, Object> args) {
+        AgentTurnContext.ApprovalGrant grant = ctx == null ? null : ctx.getApprovalGrant();
+        if (grant == null || !call.getName().equals(grant.toolName())) {
+            return null;
+        }
+        return grant.arguments() != null && grant.arguments().equals(args) ? grant : null;
+    }
+
+    private static AgentApprovalRequiredException requireApproval(AgentToolCall call, String reason) {
+        AgentPermissionRequest request = AgentPermissionRequest.builder()
+                .toolCall(call)
+                .build();
+        return new AgentApprovalRequiredException("tool requires host approval: " + call.getName(),
+                request, AgentPermissionDecision.requireApproval(reason));
     }
 
     private static AgentTurnContext requireCtx() {

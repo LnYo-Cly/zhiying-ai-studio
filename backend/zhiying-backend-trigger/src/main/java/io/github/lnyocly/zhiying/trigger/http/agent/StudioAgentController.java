@@ -35,7 +35,8 @@ public class StudioAgentController {
 
     /** Terminal SSE types close the stream after delivery. */
     private static final Set<String> TERMINAL_TYPES =
-            Set.of("run.succeeded", "run.failed", "run.cancelled", "run.waiting_user");
+            Set.of("run.succeeded", "run.failed", "run.cancelled", "run.waiting_user",
+                    "run.waiting_approval");
     private static final long EMITTER_TIMEOUT_MILLIS = 300_000L;
     private static final long PING_INTERVAL_SECONDS = 15;
 
@@ -130,13 +131,22 @@ public class StudioAgentController {
         return studioAgentService.cancelRun(runId);
     }
 
-    /** Generation costs money, so the agent only proposes it; this is the user's explicit go-ahead. */
-    @PostMapping("/agent/sessions/{sessionId}/generation-intents/{previewId}/confirm")
-    public Map<String, Object> confirmGenerationIntent(
-            @PathVariable String sessionId,
-            @PathVariable String previewId
-    ) {
-        return studioAgentService.confirmGenerationIntent(sessionId, previewId);
+    /** Open durable APPROVAL waits — the approval cards the host must resolve. */
+    @GetMapping("/agent/sessions/{sessionId}/approvals/pending")
+    public List<Map<String, Object>> pendingApprovals(@PathVariable String sessionId) {
+        return studioAgentService.listPendingApprovals(sessionId);
+    }
+
+    /**
+     * Deliver the user's decision into the durable APPROVAL wait. An approved
+     * request_generation creates the task + freezes credits here; the same harness
+     * execution then resumes on a resume_approval run.
+     */
+    @PostMapping("/agent/sessions/{sessionId}/approvals/{waitId}")
+    public Map<String, Object> deliverApproval(@PathVariable String sessionId,
+                                               @PathVariable String waitId,
+                                               @Valid @RequestBody ApprovalDecisionRequestDTO request) {
+        return studioAgentService.deliverApproval(sessionId, waitId, request);
     }
 
     @PostMapping("/agent/ask-user/{askUserId}/answer")
@@ -198,7 +208,7 @@ public class StudioAgentController {
     }
 
     private static final Set<String> TERMINAL_RUN_STATUSES =
-            Set.of("succeeded", "failed", "cancelled", "waiting_user");
+            Set.of("succeeded", "failed", "cancelled", "waiting_user", "waiting_approval");
 
     /** Pre-bus terminal run (restart / old run): replay a minimal synthetic history, then close. */
     private void streamSyntheticHistory(SseEmitter emitter, AgentRunResponseDTO run, Map<String, Object> bundle) {
@@ -206,10 +216,15 @@ public class StudioAgentController {
             try {
                 send(emitter, run, "run.started", Map.of(), null);
                 Object askUser = bundle.get("askUser");
+                Object approval = bundle.get("approval");
                 if (askUser != null) {
                     send(emitter, run, "ask_user.requested", Map.of("askUser", askUser), null);
                     send(emitter, run, "run.waiting_user",
                             Map.of("askUserId", ((Map<?, ?>) askUser).get("id")), null);
+                } else if (approval != null) {
+                    send(emitter, run, "approval.requested", Map.of("approval", approval), null);
+                    send(emitter, run, "run.waiting_approval",
+                            Map.of("waitId", ((Map<?, ?>) approval).get("waitId")), null);
                 } else {
                     send(emitter, run, "run." + run.status(), Map.of(), null);
                 }

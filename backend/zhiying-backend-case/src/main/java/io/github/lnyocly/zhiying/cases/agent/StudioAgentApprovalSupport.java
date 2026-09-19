@@ -1,0 +1,291 @@
+package io.github.lnyocly.zhiying.cases.agent;
+
+import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
+import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
+import org.springframework.http.HttpStatus;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * H3 durable APPROVAL wait handling: list/find waits for the approval cards and
+ * deliver the host decision back into the harness so the same execution resumes.
+ * Extracted from {@link StudioAgentCaseImpl} to keep that orchestrator within the
+ * source-size budget; callers still go through the case interface.
+ */
+final class StudioAgentApprovalSupport {
+
+    /** Mirror of HostStudioToolExecutor.REQUEST_GENERATION (tool-name contract). */
+    private static final String TOOL_REQUEST_GENERATION = "request_generation";
+
+    private final AgentMessageRepository messages;
+    private final AgentRunRepository runs;
+    private final AgentRuntimePort reactGateway;
+    private final GenerationTaskCaseImpl generationTaskService;
+    private final CreditCaseImpl creditService;
+    private final ModelCatalogRepository modelCatalog;
+    private final StudioAgentSkillSelection skillSelection;
+    private final StudioAgentPayloadMapper payloads;
+    private final StudioAgentTurnRunner turnRunner;
+    /** Post-commit turn submission owned by the case impl (executor + tx sync). */
+    private final Consumer<Runnable> turnSubmitter;
+
+    StudioAgentApprovalSupport(AgentMessageRepository messages,
+                               AgentRunRepository runs,
+                               AgentRuntimePort reactGateway,
+                               GenerationTaskCaseImpl generationTaskService,
+                               CreditCaseImpl creditService,
+                               ModelCatalogRepository modelCatalog,
+                               StudioAgentSkillSelection skillSelection,
+                               StudioAgentPayloadMapper payloads,
+                               StudioAgentTurnRunner turnRunner,
+                               Consumer<Runnable> turnSubmitter) {
+        this.messages = messages;
+        this.runs = runs;
+        this.reactGateway = reactGateway;
+        this.generationTaskService = generationTaskService;
+        this.creditService = creditService;
+        this.modelCatalog = modelCatalog;
+        this.skillSelection = skillSelection;
+        this.payloads = payloads;
+        this.turnRunner = turnRunner;
+        this.turnSubmitter = turnSubmitter;
+    }
+
+    List<Map<String, Object>> listPendingApprovals(AgentSessionEntity session) {
+        return reactGateway.listPendingApprovals(session.getId()).stream()
+                .map(this::withParsedArguments)
+                .toList();
+    }
+
+    /** One open approval view with parsed arguments, or null when absent/resolved/foreign. */
+    Map<String, Object> approvalView(String sessionId, String waitId) {
+        Map<String, Object> wait = reactGateway.findApprovalWait(sessionId, waitId);
+        return wait == null ? null : withParsedArguments(wait);
+    }
+
+    private Map<String, Object> withParsedArguments(Map<String, Object> wait) {
+        Map<String, Object> view = new HashMap<>(wait);
+        view.put("arguments", wait.get("arguments") == null ? Map.of()
+                : payloads.readJson(String.valueOf(wait.get("arguments"))));
+        return view;
+    }
+
+    /**
+     * Deliver the user's decision into a durable APPROVAL wait. The wait — not the
+     * request — carries the tool call, so a client cannot approve an intent the agent
+     * never proposed or one that belongs to another session/user. Side effects happen
+     * here at decision time: an approved request_generation creates exactly one task
+     * (idempotent on waitId) and freezes credits; an approved workspace_propose_ops was
+     * already applied on the canvas by the host. The same harness execution then resumes.
+     */
+    Map<String, Object> deliverApproval(AgentSessionEntity session, String waitId,
+                                        ApprovalDecisionRequestDTO request) {
+        String decision = request == null ? null : request.decision();
+        boolean approved = "approve".equals(decision);
+        if (!approved && !"reject".equals(decision)) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "APPROVAL_DECISION_INVALID",
+                    "decision must be approve or reject", false);
+        }
+        // Idempotency: a second decision for a wait whose parked run already resolved
+        // replays the recorded outcome instead of double-creating tasks/runs.
+        AgentRunEntity parked = runs.findByApprovalWaitId(session.getId(), session.getUserId(), waitId);
+        if (parked != null && !"waiting_approval".equals(parked.getStatus())) {
+            return approvalReplay(waitId, parked);
+        }
+        Map<String, Object> wait = reactGateway.findApprovalWait(session.getId(), waitId);
+        if (wait == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "APPROVAL_NOT_FOUND",
+                    "approval wait not found or already resolved", false);
+        }
+        String toolName = String.valueOf(wait.get("toolName"));
+        Map<String, Object> arguments = wait.get("arguments") == null ? Map.of()
+                : payloads.readJson(String.valueOf(wait.get("arguments")));
+
+        Map<String, Object> delivery = new HashMap<>();
+        delivery.put("waitId", waitId);
+        delivery.put("approved", approved);
+        delivery.put("decision", approved ? "approve" : "reject");
+        if (request.note() != null && !request.note().isBlank()) {
+            delivery.put("note", request.note());
+        }
+        delivery.put("decidedBy", session.getUserId());
+        delivery.put("decidedAtEpochMs", Instant.now().toEpochMilli());
+
+        int chatCost = modelCreditCost(session.getModelId());
+        if (chatCost > 0 && creditService.balance(session.getUserId()) < chatCost) {
+            throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
+                    "积分不足，当前余额 " + creditService.balance(session.getUserId()) + "，需要 " + chatCost, false);
+        }
+        String modelId = null;
+        String prompt = null;
+        if (approved && TOOL_REQUEST_GENERATION.equals(toolName)) {
+            modelId = textOrNull(arguments.get("modelId"));
+            prompt = textOrNull(arguments.get("prompt"));
+            if (prompt == null) {
+                throw new ApiProblem(HttpStatus.BAD_REQUEST, "APPROVAL_PAYLOAD_INVALID",
+                        "approval payload has no prompt", false);
+            }
+        }
+
+        // The parked run's outcome is the delivered decision. Closing it is this
+        // transaction's FIRST write: the status='waiting_approval' guard makes a
+        // concurrent duplicate block on the row lock, observe 0 rows after the
+        // winner commits, and replay the committed result — before it has staged
+        // any message/run/task writes of its own.
+        Instant now = Instant.now();
+        String resumeRunId = payloads.id("run");
+        if (parked != null) {
+            int closed = runs.closeApprovalWait(parked.getId(), parked.getUserId(),
+                    payloads.writeJson(Map.of(
+                            "waitId", waitId, "decision", delivery.get("decision"),
+                            "resumedByRunId", resumeRunId)), now);
+            if (closed == 0) {
+                AgentRunEntity committed = runs.findByApprovalWaitId(
+                        session.getId(), session.getUserId(), waitId);
+                return approvalReplay(waitId, committed == null ? parked : committed);
+            }
+        }
+
+        String taskId = null;
+        if (approved && TOOL_REQUEST_GENERATION.equals(toolName)) {
+            GenerationTaskResponseDTO task = generationTaskService.createFromAgentIntent(
+                    session.getWorkspaceId(), modelId, prompt, textOrNull(arguments.get("aspectRatio")),
+                    session.getId() + ":" + waitId);
+            // Freeze credits against the task — generation spends real money. The ref is the
+            // taskId so the poller can settle (on success) or refund (on failure).
+            int creditCost = modelCreditCost(modelId);
+            if (creditCost > 0) {
+                try {
+                    creditService.freeze(session.getUserId(), creditCost, "gen_freeze", task.taskId());
+                } catch (ApiProblem freezeFailed) {
+                    // The task exists but the user cannot afford it — cancel it so the poller skips it.
+                    generationTaskService.cancel(task.taskId());
+                    throw freezeFailed;
+                }
+            }
+            taskId = task.taskId();
+            delivery.put("taskId", taskId);
+        }
+
+        Map<String, Object> userContent = new HashMap<>();
+        userContent.put("text", decisionText(approved, toolName, arguments));
+        userContent.put("approval", Map.of(
+                "waitId", waitId, "decision", delivery.get("decision"), "toolName", toolName));
+        insertMessage(session, "user", userContent, null, null, now);
+
+        AgentRunEntity run = new AgentRunEntity();
+        run.setId(resumeRunId);
+        run.setSessionId(session.getId());
+        run.setUserId(session.getUserId());
+        run.setStatus("queued");
+        run.setTriggerKind("resume_approval");
+        Map<String, Object> runRequest = new HashMap<>();
+        runRequest.put("waitId", waitId);
+        runRequest.put("decision", delivery.get("decision"));
+        runRequest.put("toolName", toolName);
+        if (taskId != null) runRequest.put("taskId", taskId);
+        run.setRequestJson(payloads.writeJson(runRequest));
+        run.setResultJson("{}");
+        run.setStartedAt(now);
+        runs.insert(run);
+
+        List<String> runtimeSkillNames = skillSelection == null
+                ? List.of() : skillSelection.runtimeNames(readSelectedSkillIds(session));
+        AgentTurnContext.ApprovalGrant grant = new AgentTurnContext.ApprovalGrant(
+                toolName, arguments, approved, delivery);
+        Map<String, Object> snapshot = request.workspaceSnapshot();
+        turnSubmitter.accept(() -> turnRunner.runApproval(session, run, grant, snapshot,
+                chatCost, runtimeSkillNames));
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("ok", true);
+        result.put("waitId", waitId);
+        result.put("decision", delivery.get("decision"));
+        result.put("run", payloads.toRun(run));
+        result.put("streamUrl", "/api/v1/studio/agent/runs/" + run.getId() + "/events");
+        if (taskId != null) result.put("taskId", taskId);
+        return result;
+    }
+
+    /**
+     * Replay the committed outcome of an already-decided wait. When the parked run
+     * recorded which run resumed it, surface that run and its stream so a repeated
+     * click can still attach to the live continuation.
+     */
+    private Map<String, Object> approvalReplay(String waitId, AgentRunEntity parked) {
+        Map<String, Object> replay = new HashMap<>(payloads.readJson(parked.getResultJson()));
+        replay.put("ok", true);
+        replay.put("waitId", waitId);
+        replay.put("idempotent", true);
+        Object resumedId = replay.get("resumedByRunId");
+        AgentRunEntity shown = parked;
+        if (resumedId != null) {
+            AgentRunEntity resumed = runs.findById(String.valueOf(resumedId));
+            if (resumed != null) shown = resumed;
+        }
+        replay.put("run", payloads.toRun(shown));
+        replay.put("streamUrl", "/api/v1/studio/agent/runs/" + shown.getId() + "/events");
+        return replay;
+    }
+
+    /** Transcript-visible text for the user's decision (also feeds fallback history). */
+    private static String decisionText(boolean approved, String toolName, Map<String, Object> arguments) {
+        String label = TOOL_REQUEST_GENERATION.equals(toolName)
+                ? "生成请求「" + textOrNull(arguments.get("modelId")) + "」"
+                : "画布操作「" + (arguments.get("summary") == null ? toolName
+                        : String.valueOf(arguments.get("summary"))) + "」";
+        return approved ? "已批准 " + label : "已拒绝 " + label;
+    }
+
+    private AgentMessageEntity insertMessage(
+            AgentSessionEntity session,
+            String role,
+            Map<String, Object> content,
+            Integer tokenIn,
+            Integer tokenOut,
+            Instant createdAt
+    ) {
+        AgentMessageEntity entity = new AgentMessageEntity();
+        entity.setId(payloads.id("msg"));
+        entity.setSessionId(session.getId());
+        entity.setUserId(session.getUserId());
+        entity.setRole(role);
+        entity.setContentJson(payloads.writeJson(content));
+        entity.setTokenInput(tokenIn);
+        entity.setTokenOutput(tokenOut);
+        entity.setCreatedAt(createdAt);
+        messages.insert(entity);
+        return entity;
+    }
+
+    private int modelCreditCost(String catalogModelId) {
+        if (catalogModelId == null || catalogModelId.isBlank()) return 1;
+        Map<String, Object> model = modelCatalog.findById(catalogModelId);
+        if (model == null) return 1;
+        Object cost = model.get("creditCost");
+        return cost instanceof Number n ? n.intValue() : 1;
+    }
+
+    private List<String> readSelectedSkillIds(AgentSessionEntity session) {
+        return skillSelection == null ? List.of() : skillSelection.read(session);
+    }
+
+    private static String textOrNull(Object value) {
+        return value == null || String.valueOf(value).isBlank() ? null : String.valueOf(value);
+    }
+}

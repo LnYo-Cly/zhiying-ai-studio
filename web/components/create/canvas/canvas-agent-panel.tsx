@@ -31,11 +31,11 @@ type CanvasAgentPanelProps = {
   handleRetryLast?: () => void;
   handleCancelRun?: () => void;
   applyAgentPreview: () => void;
+  /** 拒绝审批：把 reject 决策投递进 durable wait（不是本地丢卡）。 */
+  rejectAgentPreview: () => void;
   approveOpsForSession?: () => void;
   opsAutoApprove?: boolean;
   disableOpsAutoApprove?: () => void;
-  setAgentPreview: (preview: AgentOperationPreview | null) => void;
-  setBanner: (value: string) => void;
   newAgentSession: () => void;
   undoAgentOperation: () => void;
   agentSessions: AgentSessionItem[];
@@ -50,8 +50,8 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview,
-  setAgentPreview, setBanner, newAgentSession, undoAgentOperation, agentSessions,
+  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
+  newAgentSession, undoAgentOperation, agentSessions,
   handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
 }: CanvasAgentPanelProps) {
   return (
@@ -61,7 +61,7 @@ export function CanvasAgentPanel({
         pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} prefill={agentPrefill}
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
-        onCancel={() => { setAgentPreview(null); setBanner("已拒绝 Agent 操作。"); }}
+        onCancel={rejectAgentPreview}
         onApproveSession={approveOpsForSession} opsAutoApprove={opsAutoApprove} onDisableAutoApprove={disableOpsAutoApprove}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}
         onSelectSession={handleSelectSession}

@@ -20,4 +20,10 @@ public class AgentRunRepositoryAdapter implements AgentRunRepository {
     public AgentRunEntity findLatestOpenBySession(String sessionId, String userId) {
         return dao.findLatestOpenBySession(sessionId, userId);
     }
+    public AgentRunEntity findByApprovalWaitId(String sessionId, String userId, String waitId) {
+        return dao.findByApprovalWaitId(sessionId, userId, waitId);
+    }
+    public int closeApprovalWait(String id, String userId, String resultJson, java.time.Instant finishedAt) {
+        return dao.closeApprovalWait(id, userId, resultJson, finishedAt);
+    }
 }

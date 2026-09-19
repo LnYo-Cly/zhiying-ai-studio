@@ -33,7 +33,6 @@ class StudioAgentTurnRunner {
 
     private static final Logger log = LoggerFactory.getLogger(StudioAgentTurnRunner.class);
     private static final String ASK_USER_TOOL = "ask_user";
-    private static final String GENERATION_INTENT_KIND = "generation_intent";
 
     private final AgentSessionRepository sessions;
     private final AgentMessageRepository messages;
@@ -63,10 +62,32 @@ class StudioAgentTurnRunner {
 
     void run(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
              int chatCost, List<String> runtimeSkillNames) {
+        runInternal(session, run, request, null, chatCost, runtimeSkillNames);
+    }
+
+    /**
+     * Approval-resume turn (H3): no new user text. The grant carries the durable
+     * decision; the gateway delivers it into the OPEN APPROVAL wait and the same
+     * harness execution resumes, retrying the approved tool call.
+     */
+    void runApproval(AgentSessionEntity session, AgentRunEntity run,
+                     AgentTurnContext.ApprovalGrant grant, Map<String, Object> workspaceSnapshot,
+                     int chatCost, List<String> runtimeSkillNames) {
+        runInternal(session, run, null, new ApprovalTurn(grant, workspaceSnapshot),
+                chatCost, runtimeSkillNames);
+    }
+
+    /** The resume-turn payload: what was decided, plus the canvas state after the host applied it. */
+    record ApprovalTurn(AgentTurnContext.ApprovalGrant grant, Map<String, Object> workspaceSnapshot) {
+    }
+
+    private void runInternal(AgentSessionEntity session, AgentRunEntity run,
+                             SendMessageRequestDTO request, ApprovalTurn approval,
+                             int chatCost, List<String> runtimeSkillNames) {
         String runId = run.getId();
         try {
             bus.publish(runId, "run.started", Map.of());
-            doRun(session, run, request, chatCost, runtimeSkillNames);
+            doRun(session, run, request, approval, chatCost, runtimeSkillNames);
         } catch (Exception fatal) {
             // Neither the react runtime nor the dial-tone fallback produced a terminal state.
             log.error("agent turn crashed for run {}", runId, fatal);
@@ -78,14 +99,17 @@ class StudioAgentTurnRunner {
     }
 
     private void doRun(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
-                       int chatCost, List<String> runtimeSkillNames) {
+                       ApprovalTurn approval, int chatCost, List<String> runtimeSkillNames) {
         String ai4jSessionId = ensureAi4jSessionId(session);
         AgentPartsCollector collector = new AgentPartsCollector();
         List<Map<String, String>> history = buildFallbackHistory(session);
+        Map<String, Object> turnSnapshot = approval != null
+                ? approval.workspaceSnapshot() : request.workspaceSnapshot();
 
         try {
             AgentTurnContext.set(new AgentTurnContext(
-                    session.getUserId(), session.getWorkspaceId(), session.getId(), request.workspaceSnapshot()));
+                    session.getUserId(), session.getWorkspaceId(), session.getId(), turnSnapshot,
+                    approval == null ? null : approval.grant()));
             // 快照段状态（lambda 持有，数组作可变容器）。
             StringBuilder[] textSegment = { new StringBuilder() };
             int[] segmentIndex = { 0 };
@@ -99,9 +123,10 @@ class StudioAgentTurnRunner {
                             session.getProviderId(),
                             session.getModelId(),
                             session.getProtocol(),
-                            withAttachmentContext(request),
-                            request.workspaceSnapshot(),
-                            runtimeSkillNames
+                            approval == null ? withAttachmentContext(request) : null,
+                            turnSnapshot,
+                            runtimeSkillNames,
+                            approval == null ? null : approval.grant().delivery()
                     ),
                     event -> {
                         // 文本段累积 + 快照净化（契约 §12.1/§12.2）：tool/task 事件切段；
@@ -148,24 +173,6 @@ class StudioAgentTurnRunner {
             run.setFinishedAt(Instant.now());
             if (runs.finish(run) == 0) return;
 
-            // 宿主提议在落库后、终态前作为独立事件补发（契约 §3 workspace.ops.preview）：
-            // 桥只发通用 tool.finished，前端的应用卡由这些事件驱动。
-            if (assistantContent.get("workspaceOpsPreviews") instanceof List<?> previewBatches) {
-                for (Object batch : previewBatches) {
-                    if (batch instanceof Map<?, ?> preview) {
-                        Map<String, Object> payload = new HashMap<>();
-                        payload.put("previewId", preview.get("previewId"));
-                        payload.put("summary", preview.get("summary"));
-                        payload.put("ops", preview.get("ops"));
-                        bus.publish(run.getId(), "workspace.ops.preview", payload);
-                    }
-                }
-            }
-            // 生成提议同样需要宿主确认，补发独立事件让审批卡在 live run 内出现
-            // （此前只有历史水合路径能拿到 generationIntents，审批卡要等刷新）。
-            if (assistantContent.get("generationIntents") instanceof List<?> intents && !intents.isEmpty()) {
-                bus.publish(run.getId(), "generation.intents", Map.of("intents", intents));
-            }
             bus.publish(run.getId(), "sources.message", Map.of("sources", List.of()));
             bus.publish(run.getId(), "assistant.message", Map.of(
                     "messageId", assistant.getId(),
@@ -173,12 +180,50 @@ class StudioAgentTurnRunner {
                     "tokenInput", agentResult.inputTokens() == null ? 0 : agentResult.inputTokens(),
                     "tokenOutput", agentResult.outputTokens() == null ? 0 : agentResult.outputTokens()));
             bus.publish(run.getId(), "run.succeeded", Map.of());
+        } catch (AgentRuntimePort.AgentApprovalRequiredException approvalEx) {
+            handleApprovalWait(session, run, approvalEx);
         } catch (AgentRuntimePort.AgentUserInputRequiredException askEx) {
             handleAskUser(session, run, askEx);
         } catch (Exception ex) {
             log.error("agent turn failed runId={} session={}", run.getId(), session.getId(), ex);
-            dialToneFallback(session, run, request, history, ex);
+            String fallbackText = approval == null
+                    ? request.text() : approvalFallbackText(approval.grant());
+            dialToneFallback(session, run, fallbackText, history, ex);
         }
+    }
+
+    /**
+     * The agent suspended on a durable Wait(APPROVAL): park the run as
+     * waiting_approval and surface the approval card. The run resolves only when
+     * the host delivers the decision — the same harness execution then resumes.
+     */
+    private void handleApprovalWait(AgentSessionEntity session, AgentRunEntity run,
+                                    AgentRuntimePort.AgentApprovalRequiredException approvalEx) {
+        Map<String, Object> arguments = payloads.readJson(approvalEx.getArgumentsJson());
+        Map<String, Object> card = new LinkedHashMap<>();
+        card.put("waitId", approvalEx.getWaitId());
+        card.put("toolName", approvalEx.getToolName());
+        card.put("callId", approvalEx.getCallId());
+        card.put("arguments", arguments);
+
+        run.setStatus("waiting_approval");
+        run.setResultJson(payloads.writeJson(Map.of(
+                "waitId", approvalEx.getWaitId() == null ? "" : approvalEx.getWaitId(),
+                "toolName", approvalEx.getToolName() == null ? "" : approvalEx.getToolName(),
+                "callId", approvalEx.getCallId() == null ? "" : approvalEx.getCallId())));
+        run.setFinishedAt(null);
+        if (runs.finish(run) == 0) return;
+
+        bus.publish(run.getId(), "approval.requested", Map.of("approval", card));
+        bus.publish(run.getId(), "run.waiting_approval", Map.of(
+                "waitId", approvalEx.getWaitId() == null ? "" : approvalEx.getWaitId()));
+    }
+
+    /** What the model sees when a resumed turn crashes before the runtime could continue. */
+    private static String approvalFallbackText(AgentTurnContext.ApprovalGrant grant) {
+        return grant != null && grant.approved()
+                ? "用户批准了工具调用「" + grant.toolName() + "」，请继续。"
+                : "用户拒绝了工具调用「" + (grant == null ? "" : grant.toolName()) + "」。";
     }
 
     private void handleAskUser(AgentSessionEntity session, AgentRunEntity run,
@@ -304,10 +349,10 @@ class StudioAgentTurnRunner {
 
     /** Single-shot dial-tone fallback when the react runtime fails; keeps the turn usable. */
     private void dialToneFallback(AgentSessionEntity session, AgentRunEntity run,
-                                  SendMessageRequestDTO request, List<Map<String, String>> history,
+                                  String fallbackText, List<Map<String, String>> history,
                                   Exception reactError) {
         try {
-            AgentDialTonePort.ChatResult llm = dialTone.chat(session.getUserId(), session.getModelId(), request.text(), history);
+            AgentDialTonePort.ChatResult llm = dialTone.chat(session.getUserId(), session.getModelId(), fallbackText, history);
             Map<String, Object> assistantContent = new HashMap<>();
             assistantContent.put("text", llm.text());
             assistantContent.put("live", llm.live());
@@ -429,25 +474,6 @@ class StudioAgentTurnRunner {
         assistantContent.put("protocol", session.getProtocol());
         assistantContent.put("ai4jSessionId", ai4jSessionId);
         assistantContent.put("steps", agentResult.steps());
-        AgentTurnContext turn = AgentTurnContext.get();
-        if (turn != null) {
-            List<Map<String, Object>> canvasBatches = new ArrayList<>();
-            List<Map<String, Object>> generationBatches = new ArrayList<>();
-            for (Map<String, Object> batch : turn.getProposedOpBatches()) {
-                if (GENERATION_INTENT_KIND.equals(batch.get("kind"))) {
-                    generationBatches.add(batch);
-                } else {
-                    canvasBatches.add(batch);
-                }
-            }
-            if (!canvasBatches.isEmpty()) {
-                assistantContent.put("workspaceOpsPreviews", canvasBatches);
-            }
-            List<Map<String, Object>> generationIntents = StudioAgentIntentSupport.collect(generationBatches);
-            if (!generationIntents.isEmpty()) {
-                assistantContent.put("generationIntents", generationIntents);
-            }
-        }
         return assistantContent;
     }
 
