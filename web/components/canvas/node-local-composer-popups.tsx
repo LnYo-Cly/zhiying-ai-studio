@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { Sparkles, UserRound } from "lucide-react";
 
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
@@ -29,18 +31,30 @@ export function ModelSelectorPopup({ models, currentModel, onSelect }: {
   return (
     <div className="min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-1 shadow-pop">
       <ModelGroup label="官方模型" icon={Sparkles} models={grouped.official} currentModel={currentModel} onSelect={onSelect} />
-      <ModelGroup label="我的模型" icon={UserRound} models={grouped.user} currentModel={currentModel} onSelect={onSelect} emptyLabel="暂无我的模型" />
+      <ModelGroup label="我的模型" icon={UserRound} models={grouped.user} currentModel={currentModel} onSelect={onSelect} emptyContent={<ByokEmptyHint />} />
     </div>
   );
 }
 
-function ModelGroup({ label, icon: Icon, models, currentModel, onSelect, emptyLabel }: {
+/** 「我的模型」空态：BYOK 入口指到设置页凭据配置。 */
+function ByokEmptyHint() {
+  return (
+    <p className="px-2.5 py-2 text-[11px] text-ink-floor">
+      暂无我的模型 ·{" "}
+      <Link href="/settings" className="text-ink-soft underline underline-offset-2 transition hover:text-ink">
+        接入自己的密钥
+      </Link>
+    </p>
+  );
+}
+
+function ModelGroup({ label, icon: Icon, models, currentModel, onSelect, emptyContent }: {
   label: string;
   icon: typeof Sparkles;
   models: ModelCatalogItem[];
   currentModel: string;
   onSelect: (id: string) => void;
-  emptyLabel?: string;
+  emptyContent?: ReactNode;
 }) {
   return (
     <section className="py-1" aria-label={label}>
@@ -53,7 +67,7 @@ function ModelGroup({ label, icon: Icon, models, currentModel, onSelect, emptyLa
           <ModelCostBadge model={model} />
           {typeof model.metadata?.estimatedSeconds === "number" ? <span className="shrink-0 text-[10px] text-ink-floor">{model.metadata.estimatedSeconds}s</span> : null}
         </button>
-      )) : emptyLabel ? <p className="px-2.5 py-2 text-[11px] text-ink-floor">{emptyLabel}</p> : null}
+      )) : emptyContent ?? null}
     </section>
   );
 }

@@ -159,7 +159,7 @@ public class ProviderResolverAdapter implements ProviderResolver {
             ResolvedProvider resolved = new ResolvedProvider(
                     channel.getId(), channel.getPlatformCode(), baseUrl,
                     secretCipher.decrypt(credential.getSecretCiphertext()),
-                    channelName(channel));
+                    channelName(channel), "user:" + credential.getOwnerUserId());
             return resolved.usable() ? resolved : null;
         } catch (RuntimeException e) {
             return null;

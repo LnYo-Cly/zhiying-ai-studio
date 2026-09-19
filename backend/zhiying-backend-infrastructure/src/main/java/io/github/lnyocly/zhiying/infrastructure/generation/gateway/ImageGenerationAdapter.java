@@ -104,7 +104,7 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                 T result = call.execute(credentials);
                 if (callLog != null) {
                     callLog.recordSuccess(model, "image", operation,
-                            candidate.id(), candidate.channelName(), null,
+                            candidate.id(), candidate.channelName(), null, candidate.owner(),
                             System.currentTimeMillis() - start, null);
                 }
                 return result;
@@ -114,7 +114,7 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                         candidate.channelName(), i + 1, attempts, exception.getMessage());
                 if (callLog != null) {
                     callLog.recordFailure(model, "image", operation,
-                            candidate.id(), candidate.channelName(), null,
+                            candidate.id(), candidate.channelName(), null, candidate.owner(),
                             exception.getClass().getSimpleName(), exception.getMessage(),
                             System.currentTimeMillis() - start, null);
                 }

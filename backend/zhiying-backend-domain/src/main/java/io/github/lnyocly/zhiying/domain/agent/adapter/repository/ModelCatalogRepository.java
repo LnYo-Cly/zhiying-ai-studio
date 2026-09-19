@@ -8,6 +8,11 @@ public interface ModelCatalogRepository {
     List<Map<String, Object>> listEnabled(String modality);
     Map<String, Object> findById(String id);
 
+    /** modelId → 该模型全部 enabled 路由渠道的平台码集；无路由的模型不在结果中。 */
+    default Map<String, java.util.Set<String>> enabledRoutePlatformCodes() {
+        return Map.of();
+    }
+
     default Map<String, Object> findById(String id, String operation) {
         return findById(id);
     }

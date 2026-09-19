@@ -114,6 +114,19 @@ public interface IModelCatalogDao {
             """)
     Map<String, Object> findByIdAndOperation(@Param("id") String id, @Param("operation") String operation);
 
+    /**
+     * 每个模型的 enabled 路由渠道覆盖的平台码（model_id → platform_code）。
+     * BYOK catalogScope 判定的服务面真源：一次调用可能经手的渠道就是这些路由。
+     */
+    @Select("""
+            select r.model_id as "modelId", pl.platform_code as "platformCode"
+              from ai_model_route r
+              join ai_provider_instance pi on pi.id = r.provider_instance_id
+              join ai_platform pl on pl.id = pi.platform_id
+             where r.enabled = true
+            """)
+    List<Map<String, Object>> listEnabledRoutePlatforms();
+
     default Map<String, Object> findById(String id) {
         return findByIdAndOperation(id, "generate");
     }

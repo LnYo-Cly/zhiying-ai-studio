@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.api.agent.dto.ModelCatalogItemResponseDTO;
 import io.github.lnyocly.zhiying.api.error.ComposerProblem;
+import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.composer.model.ComposerDraft;
 import io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort;
@@ -15,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 final class ComposerModelPolicy {
     private final ModelCatalogRepository catalog;
@@ -27,16 +29,18 @@ final class ComposerModelPolicy {
         this.objectMapper = objectMapper;
     }
 
-    List<ModelCatalogItemResponseDTO> list(String modality) {
+    List<ModelCatalogItemResponseDTO> list(String modality, Set<String> coveredPlatforms) {
         String requested = normalizeRequestedModality(modality);
         List<Map<String, Object>> rows = new ArrayList<>(catalog.listEnabled(requested));
         if ("text".equals(requested) && rows.stream().noneMatch(row -> Objects.equals(defaultTextModel(), row.get("id")))) {
             rows.add(syntheticTextModel());
         }
-        return rows.stream().map(row -> toResponse(row, requested)).toList();
+        Map<String, Set<String>> routePlatforms = coveredPlatforms.isEmpty()
+                ? Map.of() : catalog.enabledRoutePlatformCodes();
+        return rows.stream().map(row -> toResponse(row, requested, coveredPlatforms, routePlatforms)).toList();
     }
 
-    ResolvedModel resolve(ComposerDraft draft) {
+    ResolvedModel resolve(ComposerDraft draft, Set<String> coveredPlatforms) {
         String modelId = draft.modelId();
         Map<String, Object> row;
         if (modelId == null && "text".equals(draft.modality())) {
@@ -87,14 +91,25 @@ final class ComposerModelPolicy {
                 && !strings(capabilities.get("supportedGenerationTypes")).contains(String.valueOf(generationType))) {
             throw problem("unsupported_operation", "所选模型不支持当前视频生成类型。");
         }
+        boolean userScoped = ByokCatalogScope.userScoped(modelId, catalog.enabledRoutePlatformCodes(),
+                coveredPlatforms);
         return new ResolvedModel(modelId, String.valueOf(row.get("providerId")), modelModality,
                 intValue(row.get("creditCost"), defaultCredit(modelModality)),
-                stringOrNull(row.get("minModelTier")), capabilities);
+                stringOrNull(row.get("minModelTier")), capabilities, userScoped);
     }
 
-    private ModelCatalogItemResponseDTO toResponse(Map<String, Object> row, String requested) {
+    private ModelCatalogItemResponseDTO toResponse(Map<String, Object> row, String requested,
+                                                   Set<String> coveredPlatforms,
+                                                   Map<String, Set<String>> routePlatforms) {
         String modality = normalizeCatalogModality(String.valueOf(row.get("modality")));
+        boolean userScoped = ByokCatalogScope.userScoped(String.valueOf(row.get("id")),
+                routePlatforms, coveredPlatforms);
         Map<String, Object> metadata = metadata(row);
+        if (userScoped) {
+            Map<String, Object> marked = new LinkedHashMap<>(metadata);
+            marked.put("catalogScope", ByokCatalogScope.USER_SCOPE);
+            metadata = Map.copyOf(marked);
+        }
         boolean enabled = asBool(row.getOrDefault("enabled", true));
         if ("text".equals(modality)) {
             enabled = enabled && textProvider.isConfigured(String.valueOf(row.get("id")), "generate");
@@ -104,8 +119,8 @@ final class ComposerModelPolicy {
                 String.valueOf(row.get("protocol")), String.valueOf(row.get("displayName")),
                 row.get("contextWindowTokens") instanceof Number number ? number.intValue() : null,
                 asBool(row.get("supportsVision")), asBool(row.get("supportsTools")), enabled, metadata,
-                intValue(row.get("creditCost"), defaultCredit(modality)), stringOrNull(row.get("minModelTier")),
-                capabilities(row, modality));
+                userScoped ? null : intValue(row.get("creditCost"), defaultCredit(modality)),
+                stringOrNull(row.get("minModelTier")), capabilities(row, modality));
     }
 
     private Map<String, Object> capabilities(Map<String, Object> row, String modality) {
@@ -220,7 +235,9 @@ final class ComposerModelPolicy {
             String modality,
             int creditCost,
             String minModelTier,
-            Map<String, Object> capabilities
+            Map<String, Object> capabilities,
+            /** true = 该模型全部可服务渠道都走用户密钥：不计平台积分。 */
+            boolean userScoped
     ) {
     }
 }

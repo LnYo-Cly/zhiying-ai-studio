@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.cases.agent;
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
+import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
@@ -13,12 +14,14 @@ import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -38,6 +41,7 @@ final class StudioAgentApprovalSupport {
     private final GenerationTaskCaseImpl generationTaskService;
     private final CreditCaseImpl creditService;
     private final ModelCatalogRepository modelCatalog;
+    private final UserProviderCredentialRepository userCredentials;
     private final StudioAgentSkillSelection skillSelection;
     private final StudioAgentPayloadMapper payloads;
     private final StudioAgentTurnRunner turnRunner;
@@ -50,6 +54,7 @@ final class StudioAgentApprovalSupport {
                                GenerationTaskCaseImpl generationTaskService,
                                CreditCaseImpl creditService,
                                ModelCatalogRepository modelCatalog,
+                               UserProviderCredentialRepository userCredentials,
                                StudioAgentSkillSelection skillSelection,
                                StudioAgentPayloadMapper payloads,
                                StudioAgentTurnRunner turnRunner,
@@ -60,6 +65,7 @@ final class StudioAgentApprovalSupport {
         this.generationTaskService = generationTaskService;
         this.creditService = creditService;
         this.modelCatalog = modelCatalog;
+        this.userCredentials = userCredentials;
         this.skillSelection = skillSelection;
         this.payloads = payloads;
         this.turnRunner = turnRunner;
@@ -126,7 +132,7 @@ final class StudioAgentApprovalSupport {
         delivery.put("decidedBy", session.getUserId());
         delivery.put("decidedAtEpochMs", Instant.now().toEpochMilli());
 
-        int chatCost = modelCreditCost(session.getModelId());
+        int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
         if (chatCost > 0 && creditService.balance(session.getUserId()) < chatCost) {
             throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
                     "积分不足，当前余额 " + creditService.balance(session.getUserId()) + "，需要 " + chatCost, false);
@@ -168,7 +174,7 @@ final class StudioAgentApprovalSupport {
                     session.getId() + ":" + waitId);
             // Freeze credits against the task — generation spends real money. The ref is the
             // taskId so the poller can settle (on success) or refund (on failure).
-            int creditCost = modelCreditCost(modelId);
+            int creditCost = modelCreditCost(session.getUserId(), modelId);
             if (creditCost > 0) {
                 try {
                     creditService.freeze(session.getUserId(), creditCost, "gen_freeze", task.taskId());
@@ -273,10 +279,16 @@ final class StudioAgentApprovalSupport {
         return entity;
     }
 
-    private int modelCreditCost(String catalogModelId) {
+    private int modelCreditCost(String userId, String catalogModelId) {
         if (catalogModelId == null || catalogModelId.isBlank()) return 1;
         Map<String, Object> model = modelCatalog.findById(catalogModelId);
         if (model == null) return 1;
+        // BYOK：模型全部可服务渠道走用户密钥 → 平台侧不计积分。
+        Set<String> covered = userCredentials == null
+                ? Set.of() : userCredentials.enabledPlatformCodes(userId);
+        if (ByokCatalogScope.userScoped(catalogModelId, modelCatalog.enabledRoutePlatformCodes(), covered)) {
+            return 0;
+        }
         Object cost = model.get("creditCost");
         return cost instanceof Number n ? n.intValue() : 1;
     }

@@ -11,6 +11,7 @@ import io.github.lnyocly.zhiying.api.agent.dto.OpenSessionRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SendMessageRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SendMessageResponseDTO;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
+import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
@@ -25,6 +26,7 @@ import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentAskUserEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,8 +38,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.time.Instant;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -51,6 +55,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final AgentRunRepository runs;
     private final AgentAskUserRepository asks;
     private final ModelCatalogRepository modelCatalog;
+    private final UserProviderCredentialRepository userCredentials;
     private final AgentRuntimePort reactGateway;
     private final GenerationTaskCaseImpl generationTaskService;
     private final CreditCaseImpl creditService;
@@ -78,6 +83,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             AgentRunRepository runs,
             AgentAskUserRepository asks,
             ModelCatalogRepository modelCatalog,
+            UserProviderCredentialRepository userCredentials,
             AgentDialTonePort dialTone,
             AgentRuntimePort reactGateway,
             GenerationTaskCaseImpl generationTaskService,
@@ -93,6 +99,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.runs = runs;
         this.asks = asks;
         this.modelCatalog = modelCatalog;
+        this.userCredentials = userCredentials;
         this.reactGateway = reactGateway;
         this.generationTaskService = generationTaskService;
         this.creditService = creditService;
@@ -103,7 +110,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
                 reactGateway, creditService, payloads, this.bus);
         this.approvals = new StudioAgentApprovalSupport(messages, runs, reactGateway,
-                generationTaskService, creditService, modelCatalog, skillSelection, payloads,
+                generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
                 this.turnRunner, this::submitTurn);
         this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
                 payloads, this.turnRunner, this::submitTurn);
@@ -123,7 +130,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             SubscriptionCaseImpl subscriptionService,
             ObjectMapper objectMapper
     ) {
-        this(currentUser, sessions, messages, runs, asks, modelCatalog, dialTone, reactGateway,
+        this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
                 generationTaskService, creditService, subscriptionService, null, null, objectMapper);
     }
 
@@ -133,7 +140,38 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     }
 
     public List<ModelCatalogItemResponseDTO> listModels(String modality) {
-        return modelCatalog.listEnabled(modality).stream().map(payloads::toModel).toList();
+        List<Map<String, Object>> rows = modelCatalog.listEnabled(modality);
+        Set<String> covered = byokPlatforms(currentUser.userId());
+        if (covered.isEmpty()) return rows.stream().map(payloads::toModel).toList();
+        Map<String, Set<String>> routePlatforms = modelCatalog.enabledRoutePlatformCodes();
+        return rows.stream().map(row -> payloads.toModel(markByok(row, routePlatforms, covered))).toList();
+    }
+
+    /** 用户已启用 BYOK 凭据覆盖的平台集；测试构造允许 repo 为空。 */
+    private Set<String> byokPlatforms(String userId) {
+        return userCredentials == null ? Set.of() : userCredentials.enabledPlatformCodes(userId);
+    }
+
+    /**
+     * BYOK 派生覆盖（dec_5AD7D15A）：同一 modelId 归入用户域——metadata.catalogScope=user。
+     * 判据是该模型全部 enabled 路由渠道的平台都被覆盖，而非目录声明实例被覆盖。
+     */
+    private Map<String, Object> markByok(Map<String, Object> row, Map<String, Set<String>> routePlatforms,
+                                         Set<String> covered) {
+        Object id = row.get("id");
+        if (!ByokCatalogScope.userScoped(id == null ? null : String.valueOf(id), routePlatforms, covered)) {
+            return row;
+        }
+        Object raw = row.get("metadataJson");
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        if (raw instanceof Map<?, ?> map) {
+            map.forEach((key, value) -> metadata.put(String.valueOf(key), value));
+        } else if (raw != null) {
+            metadata.putAll(payloads.readJson(String.valueOf(raw)));
+        }
+        metadata.put("catalogScope", ByokCatalogScope.USER_SCOPE);
+        row.put("metadataJson", payloads.writeJson(metadata));
+        return row;
     }
 
     @Transactional
@@ -262,7 +300,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         if (request.selectedSkillIds() != null) saveSelectedSkillIds(session, selectedSkillIds);
         // Chat turns cost credits (user-confirmed policy). The amount is small (1 per turn)
         // but without it, unlimited usage drains the API budget.
-        int chatCost = modelCreditCost(session.getModelId());
+        int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
         if (chatCost > 0 && creditService.balance(session.getUserId()) < chatCost) {
             throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
                     "积分不足，当前余额 " + creditService.balance(session.getUserId()) + "，需要 " + chatCost, false);
@@ -484,10 +522,15 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return payloads.normalizeAssistantText(raw);
     }
 
-    private int modelCreditCost(String catalogModelId) {
+    private int modelCreditCost(String userId, String catalogModelId) {
         if (catalogModelId == null || catalogModelId.isBlank()) return 1;
         Map<String, Object> model = modelCatalog.findById(catalogModelId);
         if (model == null) return 1;
+        // BYOK：模型全部可服务渠道走用户密钥 → 平台侧不计积分。
+        if (ByokCatalogScope.userScoped(catalogModelId, modelCatalog.enabledRoutePlatformCodes(),
+                byokPlatforms(userId))) {
+            return 0;
+        }
         Object cost = model.get("creditCost");
         return cost instanceof Number n ? n.intValue() : 1;
     }

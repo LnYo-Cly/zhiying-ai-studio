@@ -18,10 +18,10 @@ public interface IProviderCallLogDao {
     @Insert("""
             insert into provider_call_log
                 (model_id, modality, operation, provider_instance_id, channel_name,
-                 credential_id, status, error_code, error_message, duration_ms, request_id)
+                 credential_id, owner, status, error_code, error_message, duration_ms, request_id)
             values
                 (#{modelId}, #{modality}, #{operation}, #{providerInstanceId}, #{channelName},
-                 #{credentialId}, #{status}, #{errorCode}, #{errorMessage}, #{durationMs}, #{requestId})
+                 #{credentialId}, #{owner}, #{status}, #{errorCode}, #{errorMessage}, #{durationMs}, #{requestId})
             """)
     int insert(@Param("modelId") String modelId,
                @Param("modality") String modality,
@@ -29,6 +29,7 @@ public interface IProviderCallLogDao {
                @Param("providerInstanceId") String providerInstanceId,
                @Param("channelName") String channelName,
                @Param("credentialId") String credentialId,
+               @Param("owner") String owner,
                @Param("status") String status,
                @Param("errorCode") String errorCode,
                @Param("errorMessage") String errorMessage,
@@ -38,7 +39,7 @@ public interface IProviderCallLogDao {
     @Select("""
             select id, created_at as "createdAt", model_id as "modelId", modality, operation,
                    provider_instance_id as "providerInstanceId", channel_name as "channelName",
-                   credential_id as "credentialId", status, error_code as "errorCode",
+                   credential_id as "credentialId", owner, status, error_code as "errorCode",
                    error_message as "errorMessage", duration_ms as "durationMs", request_id as "requestId"
               from provider_call_log
              where (#{modelId} is null or model_id = #{modelId})
