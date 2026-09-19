@@ -101,6 +101,8 @@ final class StudioHarnessSliceSupport {
             payload.put("providerId", request.providerId());
             payload.put("modelId", request.modelId());
             payload.put("protocol", request.protocol());
+            payload.put("selectedSkillNames", request.selectedSkillNames() == null
+                    ? List.of() : List.copyOf(request.selectedSkillNames()));
             return HarnessAdapterState.builder()
                     .adapterType(ADAPTER_TYPE)
                     .sessionId(request.ai4jSessionId())
@@ -154,6 +156,68 @@ final class StudioHarnessSliceSupport {
             builder.metadata(merged);
         }
         return builder.build();
+    }
+
+    /**
+     * Parsed + validated recovery spec from a durable adapter snapshot.
+     * Only non-secret route metadata is persisted; credentials are re-resolved
+     * by the caller for {@link #userId} (the original owner) at open() time.
+     */
+    record RecoveredSlice(String ai4jSessionId, String userId, String workspaceId,
+                          String sessionId, String providerId, String modelId,
+                          String protocolWire, ModelProtocol protocol,
+                          List<String> selectedSkillNames) {
+        /** Host request rebuilt for the recovered slice; no live turn fields exist. */
+        AgentRuntimePort.ChatRequest toChatRequest() {
+            return new AgentRuntimePort.ChatRequest(ai4jSessionId, userId, workspaceId,
+                    sessionId, null, providerId, modelId, protocolWire, null, null,
+                    selectedSkillNames);
+        }
+    }
+
+    /**
+     * Validate a durable snapshot for reopening {@code scope}: adapter type must be ours,
+     * required fields present, and the state must belong to this session. Any violation
+     * is an explicit failure — recovery never guesses or silently degrades.
+     */
+    static RecoveredSlice parseRecoveryState(HarnessAdapterState state, String scope) {
+        if (state == null || !ADAPTER_TYPE.equals(state.getAdapterType())) {
+            throw new IllegalStateException(
+                    "no durable studio slice state to recover session " + scope);
+        }
+        Map<String, Object> payload = state.getPayload() == null ? Map.of() : state.getPayload();
+        String ai4jSessionId = textOrNull(payload.get("ai4jSessionId"));
+        String userId = textOrNull(payload.get("userId"));
+        String workspaceId = textOrNull(payload.get("workspaceId"));
+        String sessionId = textOrNull(payload.get("sessionId"));
+        String providerId = textOrNull(payload.get("providerId"));
+        String modelId = textOrNull(payload.get("modelId"));
+        String protocolWire = textOrNull(payload.get("protocol"));
+        if (ai4jSessionId == null || userId == null || sessionId == null
+                || providerId == null || modelId == null || protocolWire == null) {
+            throw new IllegalStateException("corrupt durable slice state for session " + scope);
+        }
+        if (!sessionId.equals(scope)
+                || (state.getSessionId() != null && !state.getSessionId().equals(ai4jSessionId))) {
+            throw new IllegalStateException(
+                    "durable slice state belongs to a different session: " + scope);
+        }
+        ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
+        if (protocol == null) {
+            throw new IllegalStateException("corrupt durable slice state protocol for session " + scope);
+        }
+        List<String> skills = List.of();
+        if (payload.get("selectedSkillNames") instanceof List<?> names) {
+            List<String> parsed = new ArrayList<>();
+            for (Object name : names) {
+                if (name != null) {
+                    parsed.add(String.valueOf(name));
+                }
+            }
+            skills = List.copyOf(parsed);
+        }
+        return new RecoveredSlice(ai4jSessionId, userId, workspaceId, sessionId,
+                providerId, modelId, protocolWire, protocol, skills);
     }
 
     /** Latest OPEN USER_INPUT wait in one session scope, or null. */
@@ -226,6 +290,6 @@ final class StudioHarnessSliceSupport {
     }
 
     private static String textOrNull(Object value) {
-        return value == null ? null : String.valueOf(value);
+        return value == null || String.valueOf(value).isBlank() ? null : String.valueOf(value);
     }
 }

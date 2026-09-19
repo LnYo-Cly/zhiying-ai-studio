@@ -177,6 +177,10 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         }
     }
 
+    void sessionStore(AgentSessionStore store) {
+        this.sessionStore = store;
+    }
+
     /** Catalog metadata pricing block: {"pricing":{"inputPerMillion":..,"outputPerMillion":..,"currency":..}} */
     private TracePricing resolvePricing(String modelId) {
         if (modelId == null || modelCatalogDao == null) return new TracePricing(null, null, null);
@@ -313,13 +317,24 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                                                HarnessRunBudget budget,
                                                HarnessAdapterState previousState) {
         StudioHarnessSliceSupport.LiveSlice slice = liveSlices.get(context.getSessionId());
-        if (slice == null) {
-            // Orphan/foreign resume has no live route, agent or SSE listener; H1 fails fast.
-            throw new IllegalStateException("no live studio slice for session "
-                    + context.getSessionId());
+        // H2: no in-flight turn owns this session — rebuild from the durable snapshot.
+        boolean recovered = slice == null;
+        if (recovered) {
+            slice = recoverSlice(context, previousState);
         }
         return new StudioHarnessSliceSupport.SliceSession(
-                slice, openAi4jSession(slice), captureSink);
+                slice, openAi4jSession(slice, recovered), captureSink);
+    }
+
+    /** Credentials are re-resolved for the snapshot's owner; no secret is persisted. */
+    private StudioHarnessSliceSupport.LiveSlice recoverSlice(HarnessExecutionContext context,
+                                                           HarnessAdapterState state) {
+        StudioHarnessSliceSupport.RecoveredSlice recovered =
+                StudioHarnessSliceSupport.parseRecoveryState(state, context.getSessionId());
+        ProviderRoute route = resolveRoute(recovered.providerId(), recovered.modelId(), recovered.protocolWire(), recovered.userId());
+        Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
+        return new StudioHarnessSliceSupport.LiveSlice(
+                recovered.toChatRequest(), agent, recovered.protocol(), null);
     }
 
     @Override
@@ -333,11 +348,17 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                 .build();
     }
 
-    private AgentSession openAi4jSession(StudioHarnessSliceSupport.LiveSlice slice) {
+    private AgentSession openAi4jSession(StudioHarnessSliceSupport.LiveSlice slice,
+                                         boolean requireExisting) {
         AgentRuntimePort.ChatRequest request = slice.request();
         Agent agent = slice.agent();
         AgentSession session;
         AgentSessionSnapshot existing = sessionStore.load(request.ai4jSessionId());
+        if (requireExisting && existing == null) {
+            // Recovery must never bootstrap an empty session over a missing durable one.
+            throw new IllegalStateException(
+                    "durable ai4j session missing for recovery: " + request.ai4jSessionId());
+        }
         if (existing != null) {
             session = agent.resumeSession(request.ai4jSessionId());
         } else {
