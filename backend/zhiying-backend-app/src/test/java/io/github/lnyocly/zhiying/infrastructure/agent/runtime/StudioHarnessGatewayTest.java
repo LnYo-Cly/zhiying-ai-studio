@@ -1,10 +1,15 @@
 package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
 import io.github.lnyocly.ai4j.agent.AgentRequest;
+import io.github.lnyocly.ai4j.agent.session.AgentSessionMetadata;
+import io.github.lnyocly.ai4j.agent.session.AgentSessionSnapshot;
+import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
+import io.github.lnyocly.ai4j.agent.session.InMemoryAgentSessionStore;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterDelivery;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterState;
 import io.github.lnyocly.ai4j.harness.HarnessActor;
 import io.github.lnyocly.ai4j.harness.HarnessCommandGateway;
+import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapterSession;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionContext;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionSpec;
 import io.github.lnyocly.ai4j.harness.HarnessPersistence;
@@ -140,6 +145,111 @@ class StudioHarnessGatewayTest {
         assertTrue(ex.getMessage().contains("ses_1"));
     }
 
+    // ---------- H2: durable recovery without a live slice ----------
+
+    private static StudioReactAgentGateway recoveringGateway(AgentSessionStore store) {
+        StudioLlmProperties props = new StudioLlmProperties();
+        props.getOpenai().setApiKey("sk-test");
+        props.getOpenai().setBaseUrl("http://localhost:9/v1/");
+        StudioReactAgentGateway gw = new StudioReactAgentGateway(
+                null, props, null, new ObjectMapper());
+        gw.sessionStore(store);
+        return gw;
+    }
+
+    private static AgentSessionStore storeWithSession(String ai4jSessionId, String ownerUserId) {
+        InMemoryAgentSessionStore store = new InMemoryAgentSessionStore();
+        Map<String, Object> attrs = new java.util.HashMap<>();
+        attrs.put("userId", ownerUserId);
+        store.save(new AgentSessionSnapshot(
+                new AgentSessionMetadata(ai4jSessionId, 1L, 1L, attrs), null, null));
+        return store;
+    }
+
+    private static HarnessAdapterState durableState() {
+        Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        payload.put("ai4jSessionId", "ai4j_ses_1");
+        payload.put("userId", "user_1");
+        payload.put("workspaceId", "ws_1");
+        payload.put("sessionId", "ses_1");
+        payload.put("providerId", "openai");
+        payload.put("modelId", "model_a");
+        payload.put("protocol", "openai_chat_completions");
+        payload.put("selectedSkillNames", List.of("skill_a"));
+        return HarnessAdapterState.builder()
+                .adapterType(StudioHarnessSliceSupport.ADAPTER_TYPE)
+                .sessionId("ai4j_ses_1")
+                .payload(payload)
+                .build();
+    }
+
+    private static HarnessExecutionContext context(HarnessCommandGateway command) {
+        return new HarnessExecutionContext(
+                command, "exe_1", "studio:ses_1", "ses_1", "ses_1", "run_1", ACTOR, null);
+    }
+
+    @Test
+    void openRecoversSliceFromDurableState(@TempDir Path dir) {
+        StudioReactAgentGateway gw = recoveringGateway(storeWithSession("ai4j_ses_1", "user_1"));
+        HarnessExecutionAdapterSession session = gw.open(
+                context(fileGateway(dir)), null, durableState());
+        assertNotNull(session, "a valid durable snapshot must rebuild the slice after restart");
+        HarnessAdapterState roundTrip = session.snapshot();
+        assertEquals("ai4j_ses_1", roundTrip.getSessionId());
+        assertEquals("user_1", roundTrip.getPayload().get("userId"));
+        assertEquals("openai", roundTrip.getPayload().get("providerId"));
+        assertEquals(List.of("skill_a"), roundTrip.getPayload().get("selectedSkillNames"),
+                "recovered slice keeps the durable skill selection");
+    }
+
+    @Test
+    void openRecoveryRejectsForeignAdapterState(@TempDir Path dir) {
+        StudioReactAgentGateway gw = recoveringGateway(storeWithSession("ai4j_ses_1", "user_1"));
+        HarnessAdapterState foreign = durableState().toBuilder()
+                .adapterType("other-adapter").build();
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> gw.open(context(fileGateway(dir)), null, foreign));
+        assertTrue(ex.getMessage().contains("ses_1"));
+    }
+
+    @Test
+    void openRecoveryRejectsCorruptPayload(@TempDir Path dir) {
+        StudioReactAgentGateway gw = recoveringGateway(storeWithSession("ai4j_ses_1", "user_1"));
+        Map<String, Object> payload = new java.util.LinkedHashMap<>(durableState().getPayload());
+        payload.remove("userId");
+        HarnessAdapterState corrupt = durableState().toBuilder().payload(payload).build();
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> gw.open(context(fileGateway(dir)), null, corrupt));
+        assertTrue(ex.getMessage().contains("corrupt"));
+    }
+
+    @Test
+    void openRecoveryRejectsForeignSessionScope(@TempDir Path dir) {
+        StudioReactAgentGateway gw = recoveringGateway(storeWithSession("ai4j_ses_1", "user_1"));
+        Map<String, Object> payload = new java.util.LinkedHashMap<>(durableState().getPayload());
+        payload.put("sessionId", "ses_other");
+        HarnessAdapterState grafted = durableState().toBuilder().payload(payload).build();
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> gw.open(context(fileGateway(dir)), null, grafted));
+        assertTrue(ex.getMessage().contains("different session"));
+    }
+
+    @Test
+    void openRecoveryFailsWhenAi4jSessionMissing(@TempDir Path dir) {
+        StudioReactAgentGateway gw = recoveringGateway(new InMemoryAgentSessionStore());
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> gw.open(context(fileGateway(dir)), null, durableState()));
+        assertTrue(ex.getMessage().contains("ai4j session missing"));
+    }
+
+    @Test
+    void openRecoveryRejectsOwnerMismatch(@TempDir Path dir) {
+        StudioReactAgentGateway gw = recoveringGateway(storeWithSession("ai4j_ses_1", "user_other"));
+        IllegalStateException ex = assertThrows(IllegalStateException.class,
+                () -> gw.open(context(fileGateway(dir)), null, durableState()));
+        assertTrue(ex.getMessage().contains("owner mismatch"));
+    }
+
     @Test
     void snapshotExportsRecoveryPayload() {
         StudioHarnessSliceSupport.LiveSlice slice = new StudioHarnessSliceSupport.LiveSlice(
@@ -153,6 +263,7 @@ class StudioHarnessGatewayTest {
         assertEquals("provider_a", state.getPayload().get("providerId"));
         assertEquals("model_a", state.getPayload().get("modelId"));
         assertEquals("openai_chat_completions", state.getPayload().get("protocol"));
+        assertEquals(List.of("skill_a"), state.getPayload().get("selectedSkillNames"));
     }
 
     @Test
