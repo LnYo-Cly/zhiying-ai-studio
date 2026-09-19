@@ -127,7 +127,7 @@ jobs:
           cache: maven
       - name: Install ai4j snapshot dependencies
         working-directory: ai4j
-        run: mvn -B -ntp -DskipTests -Droot.publish.skip=false -Dspotbugs.skip=true -Djacoco.skip=true -Danimal.sniffer.skip=true -Dcheckstyle.skip=true -pl ai4j,ai4j-agent -am install
+        run: mvn -B -ntp -DskipTests -Droot.publish.skip=false -Dspotbugs.skip=true -Djacoco.skip=true -Danimal.sniffer.skip=true -Dcheckstyle.skip=true -pl ai4j,ai4j-agent,ai4j-harness -am install
       - name: Maven tests
         run: mvn -B -ntp test -f backend/pom.xml
       - name: Build master backend artifact
