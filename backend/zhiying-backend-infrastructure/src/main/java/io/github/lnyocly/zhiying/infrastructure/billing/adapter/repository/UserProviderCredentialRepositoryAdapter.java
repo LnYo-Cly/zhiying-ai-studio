@@ -67,4 +67,3 @@ public class UserProviderCredentialRepositoryAdapter implements UserProviderCred
         return po;
     }
 }
-
