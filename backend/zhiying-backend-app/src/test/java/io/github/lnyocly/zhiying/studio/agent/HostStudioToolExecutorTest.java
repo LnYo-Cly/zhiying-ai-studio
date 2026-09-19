@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -211,6 +212,22 @@ class HostStudioToolExecutorTest {
             assertTrue(!names.contains(closed),
                     "self-governance tool must not be advertised: " + closed);
         }
+    }
+
+    /** The ops vocabulary advertised to the model must include the worldbook reflow op. */
+    @Test
+    void proposeOpsSpecAdvertisesWorldbookUpsert() {
+        for (Object spec : HostStudioToolExecutor.allToolSpecs()) {
+            if (spec instanceof Tool tool && tool.getFunction() != null
+                    && "workspace_propose_ops".equals(tool.getFunction().getName())) {
+                String opsDescription = tool.getFunction().getParameters()
+                        .getProperties().get("ops").getDescription();
+                assertTrue(opsDescription.contains("upsert-worldbook-entry"),
+                        "worldbook reflow op must be advertised to the model: " + opsDescription);
+                return;
+            }
+        }
+        fail("workspace_propose_ops spec missing from advertised tools");
     }
 
     /** fact_record writes a durable fact into the execution's scope; context_get reads it back. */

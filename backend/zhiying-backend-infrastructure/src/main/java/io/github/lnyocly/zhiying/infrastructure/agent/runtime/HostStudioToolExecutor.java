@@ -76,7 +76,9 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                         "summary", prop("string", "Human-readable summary of the proposed changes"),
                         "ops", prop("array", "Array of op objects. kind is one of: add-node {nodeKind, title?, detail?, config?}; "
                                 + "update-node {nodeId, title?, detail?, config?}; delete-node {nodeId}; "
-                                + "connect-nodes {sourceNodeId, targetNodeId, edgeKind?}; select-nodes {nodeIds[] or nodeId}.")
+                                + "connect-nodes {sourceNodeId, targetNodeId, edgeKind?}; select-nodes {nodeIds[] or nodeId}; "
+                                + "upsert-worldbook-entry {entry:{kind:character|scene|relationship|rule|timeline, title, summary, details?, tags?, hard?}} "
+                                + "— promote durable project worldview facts (characters, scenes, rules) into the project worldbook.")
                 ),
                 List.of("summary", "ops")));
         tools.add(tool(LIST_MODELS,

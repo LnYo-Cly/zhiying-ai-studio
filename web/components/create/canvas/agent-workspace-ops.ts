@@ -2,6 +2,25 @@ import { addWorkflowNode, getWorkflowNode, removeWorkflowNode, type WorkflowEdge
 import { getSpawnPosition } from "@/components/create/canvas/canvas-utils";
 import type { AgentOperation } from "@/lib/zhiying/agent-operation-model";
 import type { WorkspaceOp, WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
+import type { WorldbookEntry, WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
+
+const WORLDBOOK_ENTRY_KINDS = new Set<string>(["character", "scene", "relationship", "rule", "timeline"]);
+
+/** 模型给的 entry 缺省补齐为合法 WorldbookEntry；kind 越界归入 rule（最保守的可注入约束类型）。 */
+function worldbookEntryFromPayload(raw: Record<string, unknown>, fallbackId: string): WorldbookEntry {
+  const text = (key: string) => typeof raw[key] === "string" ? String(raw[key]).trim() : "";
+  const kind = WORLDBOOK_ENTRY_KINDS.has(text("kind")) ? text("kind") as WorldbookEntryKind : "rule";
+  return {
+    id: text("id") || fallbackId,
+    kind,
+    title: text("title") || "未命名条目",
+    summary: text("summary"),
+    details: text("details"),
+    tags: Array.isArray(raw.tags) ? raw.tags.filter((tag): tag is string => typeof tag === "string" && tag.trim().length > 0).map((tag) => tag.trim()) : [],
+    hard: raw.hard === true || kind === "rule",
+    updatedAt: new Date().toISOString(),
+  };
+}
 
 /** 应用后的选中语义：added=选中新插入节点；clear=清空；set=选中指定节点（select-nodes）。 */
 export type AgentPlannedSelection =
@@ -35,6 +54,8 @@ export function buildWorkspaceOpsFromAgent(operations: AgentOperation[], current
       touchedNodeIds.add(operation.sourceNodeId); touchedNodeIds.add(operation.targetNodeId);
     } else if (operation.kind === "select-nodes" && operation.targetNodeId) {
       selection = { kind: "set", nodeId: operation.targetNodeId }; touchedNodeIds.add(operation.targetNodeId);
+    } else if (operation.kind === "upsert-worldbook-entry" && operation.payload?.entry && typeof operation.payload.entry === "object") {
+      ops.push({ kind: "upsert-worldbook-entry", entry: worldbookEntryFromPayload(operation.payload.entry as Record<string, unknown>, `world_agent_${Date.now()}_${ops.length}`) });
     } else if (operation.kind === "generate-video") {
       const video = working.nodes.find((node) => node.kind === "video"); if (video) { ops.push({ kind: "update-node", nodeId: video.id, status: "generating" }); touchedNodeIds.add(video.id); }
     }
