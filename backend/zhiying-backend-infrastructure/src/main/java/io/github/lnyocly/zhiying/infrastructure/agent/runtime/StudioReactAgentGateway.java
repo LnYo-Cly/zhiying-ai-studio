@@ -1,15 +1,10 @@
 package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.ai4j.agent.Agent;
-import io.github.lnyocly.ai4j.agent.AgentBuilder;
-import io.github.lnyocly.ai4j.agent.AgentResult;
 import io.github.lnyocly.ai4j.agent.AgentSession;
-import io.github.lnyocly.ai4j.agent.Agents;
 import io.github.lnyocly.ai4j.agent.event.AgentEvent;
 import io.github.lnyocly.ai4j.agent.event.AgentListener;
-import io.github.lnyocly.ai4j.agent.memory.InMemoryAgentMemory;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionMetadata;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionSnapshot;
 import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
@@ -17,18 +12,18 @@ import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStore;
 import io.github.lnyocly.ai4j.agent.session.JdbcAgentSessionStoreConfig;
 import io.github.lnyocly.ai4j.agent.skill.AgentSkillResolver;
 import io.github.lnyocly.ai4j.agent.AgentRequest;
-import io.github.lnyocly.ai4j.agent.tool.StaticToolRegistry;
 import io.github.lnyocly.ai4j.agent.trace.CompositeTraceExporter;
 import io.github.lnyocly.ai4j.agent.trace.ConsoleTraceExporter;
 import io.github.lnyocly.ai4j.agent.trace.TraceConfig;
 import io.github.lnyocly.ai4j.agent.trace.TraceExporter;
-import io.github.lnyocly.ai4j.agent.trace.TracePricing;
-import io.github.lnyocly.ai4j.agent.trace.TracePricingResolver;
 import io.github.lnyocly.ai4j.config.AnthropicConfig;
 import io.github.lnyocly.ai4j.harness.AgentHarness;
+import io.github.lnyocly.ai4j.harness.ExecutionRecord;
+import io.github.lnyocly.ai4j.harness.ExecutionStatus;
 import io.github.lnyocly.ai4j.harness.HarnessActor;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterDelivery;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterState;
+import io.github.lnyocly.ai4j.harness.HarnessConflictException;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapter;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapterSession;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionContext;
@@ -37,6 +32,7 @@ import io.github.lnyocly.ai4j.harness.HarnessRunBudget;
 import io.github.lnyocly.ai4j.harness.HarnessRunRequest;
 import io.github.lnyocly.ai4j.harness.HarnessRunResult;
 import io.github.lnyocly.ai4j.harness.HarnessTaskSpec;
+import io.github.lnyocly.ai4j.harness.TaskRecord;
 import io.github.lnyocly.ai4j.harness.TaskStatus;
 import io.github.lnyocly.ai4j.harness.WaitRecord;
 import io.github.lnyocly.ai4j.harness.WaitType;
@@ -102,9 +98,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     private TraceConfig traceConfig;
     private TraceExporter traceExporter;
     private AgentHarness harness;
-    private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
-    private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
-    /** Per-turn live context keyed by zhiying session id; registered only inside chat(). */
+    private final StudioAgentFactory factory;
+    /** Per-turn live context keyed by zhiying session id; registered inside chat()/resumeExecution(). */
     private final ConcurrentHashMap<String, StudioHarnessSliceSupport.LiveSlice> liveSlices =
             new ConcurrentHashMap<>();
 
@@ -126,6 +121,10 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         this.skillResolver = skillCatalog == null ? null : skillCatalog.agentSkillResolver();
         this.traceSpanDao = traceSpanDao;
         this.modelCatalogDao = modelCatalogDao;
+        this.factory = new StudioAgentFactory(llmProperties, providerResolver, objectMapper,
+                this.skillResolver, modelCatalogDao,
+                () -> this.sessionStore, () -> this.traceConfig,
+                () -> this.traceExporter, () -> this.captureSink);
     }
 
     @PostConstruct
@@ -149,7 +148,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                 .recordToolArgs(traceRecordToolArgs)
                 .recordToolOutput(traceRecordToolOutput)
                 .masker((value) -> value == null ? null : SECRET_PATTERN.matcher(value).replaceAll("***"))
-                .pricingResolver(this::resolvePricing)
+                .pricingResolver(factory::resolvePricing)
                 .build();
         TraceExporter jdbc = traceSpanDao == null ? null : new JdbcAgentTraceExporter(traceSpanDao);
         if (traceConsole) {
@@ -183,24 +182,6 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         this.sessionStore = store;
     }
 
-    /** Catalog metadata pricing block: {"pricing":{"inputPerMillion":..,"outputPerMillion":..,"currency":..}} */
-    private TracePricing resolvePricing(String modelId) {
-        if (modelId == null || modelCatalogDao == null) return new TracePricing(null, null, null);
-        return pricingByModel.computeIfAbsent(modelId, id -> {
-            try {
-                String metadata = modelCatalogDao.findMetadataJson(id);
-                JsonNode pricing = metadata == null ? null : objectMapper.readTree(metadata).path("pricing");
-                if (pricing.isMissingNode() || !pricing.isObject()) return new TracePricing(null, null, null);
-                return new TracePricing(
-                        pricing.path("inputPerMillion").isNumber() ? pricing.path("inputPerMillion").asDouble() : null,
-                        pricing.path("outputPerMillion").isNumber() ? pricing.path("outputPerMillion").asDouble() : null,
-                        pricing.path("currency").isTextual() ? pricing.path("currency").asText() : null);
-            } catch (Exception exception) {
-                return new TracePricing(null, null, null);
-            }
-        });
-    }
-
     /**
      * Whether a catalog entry can actually be driven: the protocol needs a builder branch
      * and the provider needs a key. Callers should refuse the session rather than let every
@@ -208,49 +189,15 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
      */
     @Override
     public String unsupportedReason(String providerId, String protocolWire, String userId) {
-        ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
-        if (protocol == null) {
-            return "unknown protocol: " + protocolWire;
-        }
-        if (!protocol.hasAgentGateway()) {
-            return "protocol has no agent runtime yet: " + protocol.wireName();
-        }
-        if (resolveEndpoint(providerId, userId) == null) {
-            return "no configured provider: " + providerId;
-        }
-        return null;
+        return factory.unsupportedReason(providerId, protocolWire, userId);
     }
-
-    /**
-     * DB provider takes precedence over yml. Yml/env fallback is only allowed when admin has
-     * no row for this id; disabled/unusable DB rows hard-stop. An enabled user credential
-     * overrides the channel key (and base_url when set); an unusable one hard-stops.
-     */
-    private Endpoint resolveEndpoint(String providerId, String userId) {
-        if (providerResolver != null) {
-            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId, userId);
-            ProviderResolver.ResolvedProvider db = lookup.usableOrNull();
-            if (db != null) {
-                return new Endpoint(db.baseUrl(), db.apiKey());
-            }
-            if (!lookup.allowsEnvFallback()) {
-                return null;
-            }
-        }
-        StudioLlmProperties.Provider yml = llmProperties.byId(providerId);
-        if (yml != null && yml.getApiKey() != null && !yml.getApiKey().isBlank()) {
-            return new Endpoint(yml.getBaseUrl(), yml.getApiKey());
-        }
-        return null;
-    }
-
-    private record Endpoint(String baseUrl, String apiKey) { }
 
     @Override
     public AgentRuntimePort.AgentResult chat(AgentRuntimePort.ChatRequest request,
                                              Consumer<AgentRuntimePort.AgentStreamEvent> listener) {
-        ProviderRoute route = resolveRoute(request.providerId(), request.modelId(), request.protocol(), request.userId());
-        Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
+        StudioAgentFactory.ProviderRoute route =
+                factory.resolveRoute(request.providerId(), request.modelId(), request.protocol(), request.userId());
+        Agent agent = factory.agentFor(route);
         List<String> selectedSkillNames = request.selectedSkillNames() == null
                 ? List.of() : List.copyOf(request.selectedSkillNames());
         AgentListener ai4jListener = listener == null ? null : event -> forward(event, listener);
@@ -277,14 +224,16 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
             HarnessRunResult result;
             if (openWait == null) {
                 result = harness.run(newRunRequest(request, agentRequest, scopeKey));
-            } else if (openWait.getType() == WaitType.APPROVAL) {
-                // An APPROVAL wait is only resolvable by its own durable decision;
-                // a plain user message must never deliver into it.
+            } else if (openWait.getType() == WaitType.APPROVAL
+                    || openWait.getType() == WaitType.ASYNC_OPERATION) {
+                // APPROVAL/ASYNC waits are only resolvable by their own durable
+                // delivery; a plain user message must never deliver into them.
                 Map<String, Object> delivery = request.waitDelivery();
                 if (delivery == null
                         || !openWait.getWaitId().equals(String.valueOf(delivery.get("waitId")))) {
                     throw new IllegalStateException(
-                            "pending approval wait requires its own decision: " + openWait.getWaitId());
+                            "pending " + openWait.getType() + " wait requires its own delivery: "
+                                    + openWait.getWaitId());
                 }
                 result = harness.deliver(openWait.getWaitId(), delivery);
             } else {
@@ -292,7 +241,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
             }
             return StudioHarnessSliceSupport.mapResult(result, harness.getGateway());
         } catch (AgentRuntimePort.AgentUserInputRequiredException
-                 | AgentRuntimePort.AgentApprovalRequiredException pause) {
+                 | AgentRuntimePort.AgentApprovalRequiredException
+                 | AgentRuntimePort.AgentAsyncOperationException pause) {
             throw pause;
         } catch (RuntimeException ex) {
             throw ex instanceof IllegalStateException illegal ? illegal
@@ -305,8 +255,17 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     private HarnessRunRequest newRunRequest(AgentRuntimePort.ChatRequest request,
                                             AgentRequest agentRequest,
                                             String scopeKey) {
+        // H4: a session's task is also the wait/execution cancellation unit, so a
+        // cancelled task is terminal forever. Mint a fresh task epoch for the next
+        // turn instead of leaving the session bricked after cancelRun.
         String taskKey = StudioHarnessSliceSupport.TASK_PREFIX + request.sessionId();
-        if (harness.getGateway().getTask(taskKey) == null) {
+        TaskRecord existing = harness.getGateway().getTask(taskKey);
+        if (existing != null && (existing.getStatus() == TaskStatus.CANCELLED
+                || existing.getStatus() == TaskStatus.DONE)) {
+            taskKey = taskKey + ":" + StudioHarnessSliceSupport.newWaitId().substring(5, 13);
+            existing = null;
+        }
+        if (existing == null) {
             harness.getGateway().createTask(HarnessTaskSpec.builder()
                     .taskId(taskKey)
                     .scopeKey(scopeKey)
@@ -347,8 +306,9 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                                                            HarnessAdapterState state) {
         StudioHarnessSliceSupport.RecoveredSlice recovered =
                 StudioHarnessSliceSupport.parseRecoveryState(state, context.getSessionId());
-        ProviderRoute route = resolveRoute(recovered.providerId(), recovered.modelId(), recovered.protocolWire(), recovered.userId());
-        Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
+        StudioAgentFactory.ProviderRoute route = factory.resolveRoute(
+                recovered.providerId(), recovered.modelId(), recovered.protocolWire(), recovered.userId());
+        Agent agent = factory.agentFor(route);
         return new StudioHarnessSliceSupport.LiveSlice(
                 recovered.toChatRequest(), agent, recovered.protocol(), null);
     }
@@ -364,14 +324,29 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         if (wait != null && wait.getType() == WaitType.APPROVAL) {
             boolean approved = input instanceof Map<?, ?> map
                     && Boolean.TRUE.equals(map.get("approved"));
-            String deliveryJson;
-            try {
-                deliveryJson = objectMapper.writeValueAsString(input);
-            } catch (Exception exception) {
-                deliveryJson = String.valueOf(input);
+            // taskId is host-internal (the executor reads it from grant.delivery to
+            // bind the ASYNC wait). Leaking it into the marker lets the model skip
+            // the required tool retry and answer "submitted" without ever parking.
+            Object markerInput = input;
+            if (input instanceof Map<?, ?> map && map.containsKey("taskId")) {
+                Map<String, Object> sanitized = new java.util.LinkedHashMap<>();
+                map.forEach((k, v) -> sanitized.put(String.valueOf(k), v));
+                sanitized.remove("taskId");
+                markerInput = sanitized;
             }
+            String deliveryJson = stringifyDelivery(markerInput);
             boolean patched = StudioHarnessSliceSupport.patchApprovalToolOutput(
                     sessionStore, state, wait, approved, deliveryJson);
+            return HarnessAdapterDelivery.builder()
+                    .state(state)
+                    .replacedPendingResult(patched)
+                    .build();
+        }
+        if (wait != null && wait.getType() == WaitType.ASYNC_OPERATION) {
+            // H4: the delivered terminal task result becomes the tool output the
+            // resumed model reads; the wait itself records the delivery verbatim.
+            boolean patched = StudioHarnessSliceSupport.patchAsyncToolOutput(
+                    sessionStore, state, wait, stringifyDelivery(input));
             return HarnessAdapterDelivery.builder()
                     .state(state)
                     .replacedPendingResult(patched)
@@ -381,6 +356,14 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                 .state(state)
                 .replacedPendingResult(false)
                 .build();
+    }
+
+    private String stringifyDelivery(Object input) {
+        try {
+            return objectMapper.writeValueAsString(input);
+        } catch (Exception exception) {
+            return String.valueOf(input);
+        }
     }
 
     @Override
@@ -394,18 +377,106 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     }
 
     @Override
-    public void cancelPendingApproval(String sessionId, String waitId) {
+    public void cancelOpenWait(String sessionId, String waitId) {
         // Scoping the lookup to the session keeps cross-session wait ids unusable.
+        // The session task is the only public cascade for wait+execution cancel;
+        // the next turn mints a fresh task epoch (see newRunRequest).
         for (WaitRecord wait : harness.getGateway().listOpenWaitsInScope(sessionId)) {
-            if (wait == null || wait.getType() != WaitType.APPROVAL
-                    || !waitId.equals(wait.getWaitId())) {
+            if (wait == null || !waitId.equals(wait.getWaitId())
+                    || (wait.getType() != WaitType.APPROVAL
+                    && wait.getType() != WaitType.ASYNC_OPERATION
+                    && wait.getType() != WaitType.USER_INPUT)) {
                 continue;
             }
             harness.getGateway().transitionTask(wait.getTaskId(), TaskStatus.CANCELLED,
-                    "approval wait cancelled by user");
+                    "wait cancelled by user");
             return;
         }
     }
+
+    @Override
+    public Map<String, Object> findOpenAsyncWait(String sessionId) {
+        return StudioHarnessSliceSupport.findOpenAsyncWait(harness.getGateway(), sessionId);
+    }
+
+    @Override
+    public Map<String, Object> findAsyncWaitByOperationId(String operationId) {
+        return StudioHarnessSliceSupport.findAsyncWaitByOperationId(harness.getGateway(), operationId);
+    }
+
+    @Override
+    public String waitStatus(String sessionId, String waitId) {
+        return StudioHarnessSliceSupport.waitStatus(harness.getGateway(), sessionId, waitId);
+    }
+
+    @Override
+    public Map<String, Object> latestExecutionInfo(String sessionId) {
+        return StudioHarnessSliceSupport.latestExecutionInfo(harness.getGateway(), sessionId);
+    }
+
+    /**
+     * Re-drive the session's latest non-terminal harness execution (READY after a
+     * delivered wait, or a crashed RUNNING whose lease expired). When the request
+     * carries route info the live slice is registered so SSE/parts flow as in a
+     * normal turn; a null providerId resumes headless via the recovered slice.
+     */
+    @Override
+    public AgentRuntimePort.AgentResult resumeExecution(AgentRuntimePort.ChatRequest request,
+                                                        Consumer<AgentRuntimePort.AgentStreamEvent> listener) {
+        String scopeKey = request.sessionId();
+        Map<String, Object> info = latestExecutionInfo(scopeKey);
+        if (info == null || info.get("executionId") == null) {
+            throw new IllegalStateException("no harness execution to resume for session " + scopeKey);
+        }
+        String status = String.valueOf(info.get("status"));
+        if (!"READY".equals(status) && !"RUNNING".equals(status)) {
+            throw new IllegalStateException(
+                    "execution " + info.get("executionId") + " is not resumable: " + status);
+        }
+        boolean registered = false;
+        if (request.providerId() != null && !request.providerId().isBlank()) {
+            StudioAgentFactory.ProviderRoute route = factory.resolveRoute(
+                    request.providerId(), request.modelId(), request.protocol(), request.userId());
+            Agent agent = factory.agentFor(route);
+            AgentListener ai4jListener = listener == null ? null : event -> forward(event, listener);
+            liveSlices.put(scopeKey, new StudioHarnessSliceSupport.LiveSlice(
+                    request, agent, route.protocol(), ai4jListener));
+            registered = true;
+        }
+        try {
+            HarnessRunResult result = harness.resume(String.valueOf(info.get("executionId")));
+            return StudioHarnessSliceSupport.mapResult(result, harness.getGateway());
+        } catch (HarnessConflictException conflict) {
+            throw new AgentRuntimePort.ExecutionConflictException(conflict.getMessage());
+        } catch (AgentRuntimePort.AgentUserInputRequiredException
+                 | AgentRuntimePort.AgentApprovalRequiredException
+                 | AgentRuntimePort.AgentAsyncOperationException pause) {
+            throw pause;
+        } catch (RuntimeException ex) {
+            throw ex instanceof IllegalStateException illegal ? illegal
+                    : new IllegalStateException("agent runtime failed", ex);
+        } finally {
+            if (registered) {
+                liveSlices.remove(scopeKey);
+            }
+        }
+    }
+
+    /**
+     * Reconcile an UNKNOWN execution (expired-lease zombie marked by claimExecution)
+     * to a terminal/ready resolution. Scoped to the session owning the execution.
+     */
+    @Override
+    public void reconcileExecution(String sessionId, String executionId, String resolution, String reason) {
+        ExecutionRecord execution = harness.getGateway().getExecution(executionId);
+        if (execution == null || !sessionId.equals(execution.getScopeKey())) {
+            throw new IllegalStateException("execution not found in session scope: " + executionId);
+        }
+        harness.getGateway().reconcileExecution(executionId,
+                ExecutionStatus.valueOf(resolution), reason, null, HarnessActor.system(HARNESS_ID_SYS));
+    }
+
+    private static final String HARNESS_ID_SYS = StudioHarnessSliceSupport.HARNESS_ID;
 
     private AgentSession openAi4jSession(StudioHarnessSliceSupport.LiveSlice slice,
                                          boolean requireExisting) {
@@ -454,106 +525,4 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         }
     }
 
-    private Agent buildAgent(ProviderRoute route) {
-        AgentBuilder transport = switch (route.protocol()) {
-            case ANTHROPIC_MESSAGES -> Agents.react().anthropicMessages(route.apiKey(), route.baseUrl());
-            case OPENAI_CHAT_COMPLETIONS -> Agents.react().openAiChat(route.apiKey(), route.baseUrl());
-            default -> throw new IllegalStateException("no agent transport for protocol: " + route.protocol().wireName());
-        };
-        AgentBuilder builder = transport;
-        if (skillResolver != null) builder.skillResolver(skillResolver);
-        if (traceConfig != null) builder.traceConfig(traceConfig);
-        if (traceExporter != null) builder.traceExporter(traceExporter);
-        if (captureSink != null) builder.capture(captureSink);
-        return builder
-                .model(route.modelId())
-                .systemPrompt(
-                        "你是知影创作工作台的 Root 创作 Agent，服务短剧/分镜/资产一致性。"
-                                + "你的核心职责是帮用户把创意落地为画布操作和生成任务，而不是长篇大论。"
-                                + "\n\n工具使用规则（优先级从高到低）："
-                                + "\n1. 用户明确要求生成（包含「生成」「视频」「图片」「调用 request_generation」等关键词）时"
-                                + "→ 立即调用 request_generation，不要先给建议或规划。用户已经给了参数就直接执行。"
-                                + "\n2. 用户要求添加/修改/删除/连接/选中画布元素时 → 调用 workspace_propose_ops 提议操作"
-                                + "（kind 词表：add-node、update-node、delete-node、connect-nodes、select-nodes）。"
-                                + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user：用 questions 数组拆成 1-4 个独立小问题，"
-                                + "每题一句话、带 2-4 个简短 choices（需要多选加 multiple:true，可给 defaultChoice）；"
-                                + "禁止把问题清单或编号列表塞进 question 文本。"
-                                + "\n4. 只有在用户要求创意建议、剧本规划等纯文本场景 → 才用文字回复。"
-                                + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）。"
-                                + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
-                )
-                .instructions(
-                        "Use workspace_get_summary before proposing ops when a snapshot exists. "
-                                + "Prefer ask_user when a missing choice blocks a safe action. "
-                                + "Keep final answers concise."
-                )
-                .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
-                .toolExecutor(new HostStudioToolExecutor(objectMapper) {
-                    @Override
-                    public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
-                        try {
-                            return super.execute(call);
-                        } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
-                            // #262: 走 ai4j 控制流通道（executeTool 白名单），携带信封原样抛给宿主。
-                            throw new io.github.lnyocly.ai4j.agent.control.AgentHostInputException(
-                                    ask.getMessage(), ask.getRequestEnvelope(), ask);
-                        }
-                    }
-                })
-                // 不设 codeExecutor 时 ai4j 默认建 GraalVM polyglot 执行器，classpath 缺
-                // org.graalvm.polyglot 会 NoClassDefFoundError 杀死 agent 线程；产品也不开
-                // LLM 跑代码，这里显式注入禁用实现。
-                .codeExecutor(request -> { throw new UnsupportedOperationException("code execution disabled"); })
-                .memorySupplier(InMemoryAgentMemory::new)
-                .sessionStore(sessionStore)
-                .maxOutputTokens(1024)
-                .build();
-    }
-
-    /** Routes off the catalog's providerId/protocol; the model id is never pattern-matched. */
-    private ProviderRoute resolveRoute(String providerId, String modelId, String protocolWire, String userId) {
-        String reason = unsupportedReason(providerId, protocolWire, userId);
-        if (reason != null) {
-            throw new IllegalStateException(reason);
-        }
-        Endpoint endpoint = resolveEndpoint(providerId, userId);
-        ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
-        return new ProviderRoute(
-                providerId,
-                modelId,
-                protocol,
-                normalizeHost(endpoint.baseUrl(), protocol),
-                endpoint.apiKey()
-        );
-    }
-
-    private static String normalizeHost(String baseUrl, ModelProtocol protocol) {
-        if (baseUrl == null || baseUrl.isBlank()) {
-            return protocol == ModelProtocol.OPENAI_CHAT_COMPLETIONS
-                    ? "https://api.openai.com/v1/"
-                    : "https://api.anthropic.com/";
-        }
-        return baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
-    }
-
-    /**
-     * Cache key includes a digest of the effective key material so a BYOK user never reuses
-     * an agent instance built with another user's (or the platform's) credential.
-     */
-    private record ProviderRoute(String providerId, String modelId, ModelProtocol protocol, String baseUrl, String apiKey) {
-        String cacheKey() {
-            return providerId + "|" + protocol.wireName() + "|" + modelId + "|" + baseUrl + "|" + keyDigest(apiKey);
-        }
-
-        private static String keyDigest(String apiKey) {
-            if (apiKey == null || apiKey.isBlank()) return "none";
-            try {
-                byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
-                        .digest(apiKey.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                return java.util.HexFormat.of().formatHex(digest, 0, 8);
-            } catch (java.security.NoSuchAlgorithmException e) {
-                throw new IllegalStateException(e);
-            }
-        }
-    }
 }

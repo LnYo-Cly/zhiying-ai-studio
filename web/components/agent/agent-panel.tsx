@@ -12,7 +12,7 @@ import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill,
+  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [tab, setTab] = useState<"chat" | "history">("chat");
@@ -58,7 +58,7 @@ export function AgentPanel({
   }
 
   function submitPrompt() {
-    if (busy || pendingAskUser || liveRun || preview) return;
+    if (busy || pendingAskUser || liveRun || preview || pendingAsync) return;
     const text = draft.trim();
     const prefix = mentions.map((mention) => `@${mention.label}`).join(" ");
     const payload = [prefix, text].filter(Boolean).join(" ").trim();
@@ -99,14 +99,14 @@ export function AgentPanel({
   }
 
   const streaming = Boolean(liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming"));
-  const composerStatus = streaming ? "streaming" : busy || pendingAskUser || preview ? "submitted" : undefined;
-  const lockedHint = pendingAskUser ? "请先完成问卷" : preview ? "请先处理待审批提议" : composerStatus ? "思考中…" : null;
+  const composerStatus = streaming ? "streaming" : busy || pendingAskUser || preview || pendingAsync ? "submitted" : undefined;
+  const lockedHint = pendingAskUser ? "请先完成问卷" : preview ? "请先处理待审批提议" : pendingAsync ? "生成任务进行中…" : composerStatus ? "思考中…" : null;
 
   // F1 头部连接状态：重连 > 流式 > 等待回答/审批 > 忙 > 就绪。
   const panelStatus: AgentPanelStatus = liveRun?.reconnectingAttempt
     ? { kind: "reconnecting", attempt: liveRun.reconnectingAttempt }
     : streaming ? { kind: "streaming" }
-    : pendingAskUser || preview ? { kind: "waiting" }
+    : pendingAskUser || preview || pendingAsync ? { kind: "waiting" }
     : busy ? { kind: "busy" }
     : { kind: "idle" };
 
@@ -138,7 +138,7 @@ export function AgentPanel({
     {tab === "history" ? (
       <div className="min-h-0 flex-1 overflow-y-auto"><AgentSessionList sessions={sessions ?? []} selectedSessionId={selectedSessionId} onSelectSession={selectSession} onArchiveSession={onArchiveSession} onRestoreSession={onRestoreSession} /></div>
     ) : (
-      <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
+      <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} />
     )}
     <AgentPanelComposer
       draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
@@ -148,7 +148,7 @@ export function AgentPanel({
       attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}
       onSubmit={submitPrompt}
-      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && !preview && lastUserMessage) onSubmit(lastUserMessage.text); }}
+      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && !preview && !pendingAsync && lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}
     />
   </div>;

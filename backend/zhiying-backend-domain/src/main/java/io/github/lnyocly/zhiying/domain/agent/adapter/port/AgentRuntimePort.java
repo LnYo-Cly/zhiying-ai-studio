@@ -25,10 +25,49 @@ public interface AgentRuntimePort {
     Map<String, Object> findApprovalWait(String sessionId, String waitId);
 
     /**
-     * Cancel a still-OPEN APPROVAL wait owned by the session scope (run cancel path).
-     * Cascades the harness wait + execution to CANCELLED; no-op when absent/resolved.
+     * Cancel a still-OPEN resumable wait (APPROVAL or ASYNC_OPERATION) owned by the
+     * session scope (run cancel path). Cascades the harness wait + execution to
+     * CANCELLED; no-op when absent/resolved.
      */
-    void cancelPendingApproval(String sessionId, String waitId);
+    void cancelOpenWait(String sessionId, String waitId);
+
+    /**
+     * OPEN ASYNC_OPERATION wait in one session scope as {waitId, operationId, executionId},
+     * or null. Used by the sendMessage guard: a parked generation must never receive
+     * a fresh user message.
+     */
+    Map<String, Object> findOpenAsyncWait(String sessionId);
+
+    /**
+     * Cross-scope async-wait lookup for the generation poller wake: the wait whose
+     * operationId equals the generation task id, as {waitId, sessionId, executionId},
+     * or null when absent/already resolved.
+     */
+    Map<String, Object> findAsyncWaitByOperationId(String operationId);
+
+    /** Wait status for one session scope ("OPEN"/"DELIVERED"/"CANCELLED"), or null. */
+    String waitStatus(String sessionId, String waitId);
+
+    /**
+     * Latest harness execution info for the session task ({status, outputText}), or null.
+     * Used by the zombie-resume sweeper to decide whether re-driving is safe/needed.
+     */
+    Map<String, Object> latestExecutionInfo(String sessionId);
+
+    /**
+     * Re-drive the session's durable task (a READY delivered execution or a crashed
+     * RUNNING one whose lease expired) without new input. The registered live slice
+     * keeps SSE fan-out; when the execution already re-parked on a wait the result
+     * maps back to the matching pause exception.
+     */
+    AgentResult resumeExecution(ChatRequest request, Consumer<AgentStreamEvent> listener);
+
+    /**
+     * Resolve an UNKNOWN harness execution (expired-lease zombie marked by the next
+     * claim) to READY/SUCCEEDED/FAILED/CANCELLED. Scoped to the owning session;
+     * the sweeper uses FAILED when the interrupted turn's side effects are unknown.
+     */
+    void reconcileExecution(String sessionId, String executionId, String resolution, String reason);
 
     /** SSE-protocol event: type + payload exactly as defined in studio-agent-api-v1 §3/§10.2. */
     record AgentStreamEvent(String type, Map<String, Object> payload) {
@@ -115,5 +154,30 @@ public interface AgentRuntimePort {
         public String getToolName() { return toolName; }
         public String getCallId() { return callId; }
         public String getArgumentsJson() { return argumentsJson; }
+    }
+
+    /** The harness suspended the turn on a durable ASYNC_OPERATION wait (e.g. generation task). */
+    class AgentAsyncOperationException extends RuntimeException {
+        private final String waitId;
+        private final String operationId;
+        private final String toolName;
+
+        public AgentAsyncOperationException(String waitId, String operationId, String toolName) {
+            super("tool call parked on an async operation");
+            this.waitId = waitId;
+            this.operationId = operationId;
+            this.toolName = toolName;
+        }
+
+        public String getWaitId() { return waitId; }
+        public String getOperationId() { return operationId; }
+        public String getToolName() { return toolName; }
+    }
+
+    /** The durable execution is actively claimed by another worker (lease still alive). */
+    class ExecutionConflictException extends RuntimeException {
+        public ExecutionConflictException(String message) {
+            super(message);
+        }
     }
 }

@@ -6,7 +6,7 @@
 import { useEffect, useRef, type FormEvent } from "react";
 import { AlertCircle, Clapperboard, RotateCw } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import type { AskUserAnswerInput, AskUserOption, AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AgentPendingAsync, AskUserAnswerInput, AskUserOption, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Button } from "@/components/ui/button";
@@ -18,8 +18,8 @@ import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
 
-export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
+export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun }: {
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
     {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} onUseSkill={onUseSkill} /> : null}
@@ -30,7 +30,31 @@ export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, onAs
     {liveRun ? <LiveRunRow liveRun={liveRun} onCancelRun={onCancelRun} /> : null}
     {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} /> : null}
     {pendingAskUser ? <AskUserQuestionnaire askUser={pendingAskUser} onAnswer={onAskUserAnswer} /> : null}
+    {pendingAsync ? <PendingAsyncCard pending={pendingAsync} onCancelRun={onCancelRun} /> : null}
   </ConversationContent><ConversationScrollButton /></Conversation>;
+}
+
+/** H4：durable ASYNC wait 的「生成中」卡——任务在服务端跑，poller 唤醒后自动续跑。 */
+function PendingAsyncCard({ pending, onCancelRun }: { pending: AgentPendingAsync; onCancelRun?: () => void }) {
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { cardRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }); }, []);
+  const shortTaskId = pending.taskId && pending.taskId.length > 8 ? `…${pending.taskId.slice(-8)}` : pending.taskId;
+  return (
+    <div ref={cardRef} className="w-full"><Message from="assistant"><MessageContent className="w-full">
+      <div className="rounded-xl border border-line-strong bg-surface-input p-3" role="status">
+        <div className="flex items-center gap-2 text-xs font-semibold">
+          <span className="size-1.5 animate-pulse rounded-full bg-ink-soft" />
+          生成任务进行中{shortTaskId ? `（${shortTaskId}）` : ""}
+        </div>
+        <p className="mt-1 text-[11px] leading-4 text-ink-muted">Agent 已挂起等待生成结果，完成后自动继续，无需停留在本页。</p>
+        {onCancelRun ? (
+          <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" onClick={onCancelRun}>
+            停止等待
+          </Button>
+        ) : null}
+      </div>
+    </MessageContent></Message></div>
+  );
 }
 
 function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void }) {

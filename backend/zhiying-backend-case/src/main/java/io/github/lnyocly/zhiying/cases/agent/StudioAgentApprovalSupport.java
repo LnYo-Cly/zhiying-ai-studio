@@ -103,7 +103,7 @@ final class StudioAgentApprovalSupport {
         }
         // Idempotency: a second decision for a wait whose parked run already resolved
         // replays the recorded outcome instead of double-creating tasks/runs.
-        AgentRunEntity parked = runs.findByApprovalWaitId(session.getId(), session.getUserId(), waitId);
+        AgentRunEntity parked = runs.findByWaitId(session.getId(), session.getUserId(), waitId);
         if (parked != null && !"waiting_approval".equals(parked.getStatus())) {
             return approvalReplay(waitId, parked);
         }
@@ -150,12 +150,12 @@ final class StudioAgentApprovalSupport {
         Instant now = Instant.now();
         String resumeRunId = payloads.id("run");
         if (parked != null) {
-            int closed = runs.closeApprovalWait(parked.getId(), parked.getUserId(),
+            int closed = runs.closeWaitingRun(parked.getId(), parked.getUserId(), "waiting_approval",
                     payloads.writeJson(Map.of(
                             "waitId", waitId, "decision", delivery.get("decision"),
                             "resumedByRunId", resumeRunId)), now);
             if (closed == 0) {
-                AgentRunEntity committed = runs.findByApprovalWaitId(
+                AgentRunEntity committed = runs.findByWaitId(
                         session.getId(), session.getUserId(), waitId);
                 return approvalReplay(waitId, committed == null ? parked : committed);
             }

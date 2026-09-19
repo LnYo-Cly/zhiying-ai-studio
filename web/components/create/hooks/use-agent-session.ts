@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
-import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { initialRunStreamState, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
@@ -15,6 +15,7 @@ import {
   skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, type SessionListItem, type SessionSkill,
 } from "./agent-session-history";
 import { createRunStreamController } from "./agent-run-stream";
+import { usePendingAsyncPoll } from "./agent-async-poll";
 import { agentSkillPrompt } from "./canvas-agent-to-script";
 
 export { messagesFromHistory, loadSessionSnapshot } from "./agent-session-history";
@@ -36,6 +37,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [studioSessionId, setStudioSessionId] = useState<string | null>(initialSessionId);
   const [pendingAskUser, setPendingAskUser] = useState<AskUserPending | null>(null);
+  const [pendingAsync, setPendingAsync] = useState<AgentPendingAsync | null>(null);
   const [agentBusy, setAgentBusy] = useState(false);
   const [liveRun, setLiveRun] = useState<AgentLiveRun | null>(null);
   const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
@@ -45,7 +47,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   const streamRef = useRef<SseSubscription | null>(null);
   const liveStateRef = useRef<RunStreamState>(initialRunStreamState);
   const { startRunStream, finishRun } = createRunStreamController({
-    streamRef, liveStateRef, setLiveRun, setAgentBusy, setAgentMessages, setAgentPreview, setPendingAskUser, setBanner,
+    streamRef, liveStateRef, setLiveRun, setAgentBusy, setAgentMessages, setAgentPreview, setPendingAskUser, setPendingAsync, setBanner,
   });
 
   useEffect(() => () => streamRef.current?.close(), []);
@@ -74,8 +76,10 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>,
     skillIds?: string[],
   ) {
-    if (agentBusy || liveRun || pendingAskUser) {
-      setBanner(pendingAskUser ? "请先完成问卷再发送。" : "上一轮仍在进行，请等待完成或停止生成后再发送。");
+    if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
+      setBanner(pendingAskUser ? "请先完成问卷再发送。"
+        : pendingAsync ? "生成任务仍在进行，完成后 Agent 会自动继续。"
+        : "上一轮仍在进行，请等待完成或停止生成后再发送。");
       return;
     }
     const boundSkillIds = skillIds ?? skillIdsOf(sessionSkills);
@@ -120,12 +124,13 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   async function handleCancelRun() {
-    const runId = liveRun?.runId;
+    const runId = liveRun?.runId ?? pendingAsync?.runId;
     if (!runId) return;
     try {
       await studioAgentApi.cancelRun(runId);
       streamRef.current?.close();
       streamRef.current = null;
+      setPendingAsync(null);
       const cancelled = { ...liveStateRef.current, phase: "done" as const, runStatus: "cancelled" as const };
       liveStateRef.current = cancelled;
       finishRun(runId, cancelled);
@@ -160,6 +165,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setAgentMessages([]);
     setAgentPreview(null);
     setPendingAskUser(null);
+    setPendingAsync(null);
     setLiveRun(null);
     setAgentBusy(false);
   }
@@ -169,6 +175,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setAgentMessages(snap.messages);
     setAgentPreview(snap.preview);
     setPendingAskUser(snap.pendingAskUser);
+    setPendingAsync(snap.pendingAsync);
     setLiveRun(null);
     setAgentBusy(false);
     const open = snap.openRun;
@@ -181,6 +188,12 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       // 审批卡的 wait 已由 loadSessionSnapshot 的 listPendingApprovals 落到 preview；
       // 该 run 的 SSE 早已收线，不订阅，只提示。
       setBanner(snap.preview ? "会话有待审批的提议，批准或拒绝后继续。" : "会话仍在等待审批。");
+      return;
+    }
+    if (open.status === "waiting_async") {
+      // durable ASYNC wait：生成 poller 唤醒后同一条 execution 在 resume_async run 上续跑；
+      // pendingAsync 轮询 effect 负责发现续跑 run 并重挂 SSE。
+      setBanner("生成任务进行中，完成后 Agent 自动继续。");
       return;
     }
     if (open.status === "running" || open.status === "queued") {
@@ -259,6 +272,10 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     }
   }
 
+  usePendingAsyncPoll({
+    pendingAsync, studioSessionId, setPendingAsync, setAgentMessages, setBanner, startRunStream,
+  });
+
   useEffect(() => {
     let cancelled = false;
     const workspaceId = seedWorkflow.projectId || "local-canvas";
@@ -280,6 +297,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   return {
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
+    pendingAsync,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
     handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleRetryLast, handleCancelRun, startRunStream,

@@ -9,6 +9,7 @@ import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionRequestDTO;
 import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
+import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskPoller;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
@@ -99,7 +100,24 @@ class ComposerVideoBridgeTest {
 
     private GenerationTaskPoller poller(ComposerSubmissionFinalizerPort finalizer) {
         return new GenerationTaskPoller(tasks, videoAdapter, featureFlags(),
-                new CreditCaseImpl(accounts, ledger), ledger, storage, finalizer, json);
+                new CreditCaseImpl(accounts, ledger), ledger, storage, finalizer,
+                noAgentCase(), json);
+    }
+
+    /**
+     * Agent wake stub: composer tasks own no ASYNC wait, so the terminal delivery
+     * is a no-op returning false; the sweep is inert.
+     */
+    private static IStudioAgentCase noAgentCase() {
+        return (IStudioAgentCase) java.lang.reflect.Proxy.newProxyInstance(
+                ComposerVideoBridgeTest.class.getClassLoader(),
+                new Class<?>[] { IStudioAgentCase.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "deliverAsyncOperationResult" -> false;
+                    case "sweepStaleRuns" -> 0;
+                    case "listPendingAsync" -> null;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
     }
 
     private ComposerSubmissionFinalizer realFinalizer(ComposerGenerationCaseImpl composer) {

@@ -6,6 +6,7 @@ import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentRunDao;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.List;
 
 @Repository
 public class AgentRunRepositoryAdapter implements AgentRunRepository {
@@ -20,10 +21,16 @@ public class AgentRunRepositoryAdapter implements AgentRunRepository {
     public AgentRunEntity findLatestOpenBySession(String sessionId, String userId) {
         return dao.findLatestOpenBySession(sessionId, userId);
     }
-    public AgentRunEntity findByApprovalWaitId(String sessionId, String userId, String waitId) {
-        return dao.findByApprovalWaitId(sessionId, userId, waitId);
+    public AgentRunEntity findByWaitId(String sessionId, String userId, String waitId) {
+        return dao.findByWaitId(sessionId, userId, waitId);
     }
-    public int closeApprovalWait(String id, String userId, String resultJson, java.time.Instant finishedAt) {
-        return dao.closeApprovalWait(id, userId, resultJson, finishedAt);
+    public int closeWaitingRun(String id, String userId, String expectedStatus, String resultJson, Instant finishedAt) {
+        return dao.closeWaitingRun(id, userId, expectedStatus, resultJson, finishedAt);
+    }
+    public List<AgentRunEntity> findStaleByStatus(String status, Instant before, int limit) {
+        return dao.findStaleByStatus(status, before, limit);
+    }
+    public List<AgentRunEntity> findStaleRunnableByTrigger(String triggerKind, Instant before, int limit) {
+        return dao.findStaleRunnableByTrigger(triggerKind, before, limit);
     }
 }

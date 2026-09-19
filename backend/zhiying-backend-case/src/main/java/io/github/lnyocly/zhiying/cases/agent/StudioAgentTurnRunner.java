@@ -73,21 +73,56 @@ class StudioAgentTurnRunner {
     void runApproval(AgentSessionEntity session, AgentRunEntity run,
                      AgentTurnContext.ApprovalGrant grant, Map<String, Object> workspaceSnapshot,
                      int chatCost, List<String> runtimeSkillNames) {
-        runInternal(session, run, null, new ApprovalTurn(grant, workspaceSnapshot),
+        runInternal(session, run, null,
+                new ResumeTurn(grant, grant.delivery(), workspaceSnapshot,
+                        approvalFallbackText(grant)),
                 chatCost, runtimeSkillNames);
     }
 
-    /** The resume-turn payload: what was decided, plus the canvas state after the host applied it. */
-    record ApprovalTurn(AgentTurnContext.ApprovalGrant grant, Map<String, Object> workspaceSnapshot) {
+    /**
+     * Async-wake turn (H4): the generation poller delivered the terminal task
+     * result into the OPEN ASYNC_OPERATION wait; delivering via chat() resumes the
+     * same harness execution with the patched tool output.
+     */
+    void runAsyncResume(AgentSessionEntity session, AgentRunEntity run,
+                        Map<String, Object> waitDelivery,
+                        int chatCost, List<String> runtimeSkillNames) {
+        runInternal(session, run, null,
+                new ResumeTurn(null, waitDelivery, null,
+                        "生成任务「" + waitDelivery.get("taskId") + "」已结束，请基于结果继续。"),
+                chatCost, runtimeSkillNames);
+    }
+
+    /**
+     * Zombie-resume turn (H4 sweeper): the wait was already DELIVERED but the
+     * execution stayed READY (crash between delivery and resume) — re-drive it
+     * directly; no delivery is pending.
+     */
+    void runExecutionResume(AgentSessionEntity session, AgentRunEntity run,
+                            int chatCost, List<String> runtimeSkillNames) {
+        runInternal(session, run, null,
+                new ResumeTurn(null, null, null, "上一段执行已恢复，请继续。"),
+                chatCost, runtimeSkillNames);
+    }
+
+    /**
+     * The resume-turn payload: durable wait delivery (approval decision or async
+     * result) plus the canvas snapshot/fallback text for the resumed slice. A null
+     * waitDelivery with null grant drives {@code resumeExecution} (zombie resume).
+     */
+    record ResumeTurn(AgentTurnContext.ApprovalGrant grant,
+                      Map<String, Object> waitDelivery,
+                      Map<String, Object> workspaceSnapshot,
+                      String fallbackText) {
     }
 
     private void runInternal(AgentSessionEntity session, AgentRunEntity run,
-                             SendMessageRequestDTO request, ApprovalTurn approval,
+                             SendMessageRequestDTO request, ResumeTurn resume,
                              int chatCost, List<String> runtimeSkillNames) {
         String runId = run.getId();
         try {
             bus.publish(runId, "run.started", Map.of());
-            doRun(session, run, request, approval, chatCost, runtimeSkillNames);
+            doRun(session, run, request, resume, chatCost, runtimeSkillNames);
         } catch (Exception fatal) {
             // Neither the react runtime nor the dial-tone fallback produced a terminal state.
             log.error("agent turn crashed for run {}", runId, fatal);
@@ -99,59 +134,42 @@ class StudioAgentTurnRunner {
     }
 
     private void doRun(AgentSessionEntity session, AgentRunEntity run, SendMessageRequestDTO request,
-                       ApprovalTurn approval, int chatCost, List<String> runtimeSkillNames) {
+                       ResumeTurn resume, int chatCost, List<String> runtimeSkillNames) {
         String ai4jSessionId = ensureAi4jSessionId(session);
         AgentPartsCollector collector = new AgentPartsCollector();
         List<Map<String, String>> history = buildFallbackHistory(session);
-        Map<String, Object> turnSnapshot = approval != null
-                ? approval.workspaceSnapshot() : request.workspaceSnapshot();
+        Map<String, Object> turnSnapshot = resume != null
+                ? resume.workspaceSnapshot() : request.workspaceSnapshot();
 
         try {
             AgentTurnContext.set(new AgentTurnContext(
                     session.getUserId(), session.getWorkspaceId(), session.getId(), turnSnapshot,
-                    approval == null ? null : approval.grant()));
+                    resume == null ? null : resume.grant()));
             // 快照段状态（lambda 持有，数组作可变容器）。
             StringBuilder[] textSegment = { new StringBuilder() };
             int[] segmentIndex = { 0 };
-            AgentRuntimePort.AgentResult agentResult = reactGateway.chat(
-                    new AgentRuntimePort.ChatRequest(
-                            ai4jSessionId,
-                            session.getUserId(),
-                            session.getWorkspaceId(),
-                            session.getId(),
-                            run.getId(),
-                            session.getProviderId(),
-                            session.getModelId(),
-                            session.getProtocol(),
-                            approval == null ? withAttachmentContext(request) : null,
-                            turnSnapshot,
-                            runtimeSkillNames,
-                            approval == null ? null : approval.grant().delivery()
-                    ),
-                    event -> {
-                        // 文本段累积 + 快照净化（契约 §12.1/§12.2）：tool/task 事件切段；
-                        // 快照按 partId 下发，FE 与 collector 以替换语义归并（不再逐事件净化——
-                        // 跨事件信封逐片段处理必然失效）。
-                        String type = event.type();
-                        if (type.startsWith("tool.") || type.startsWith("task.")) {
-                            if (textSegment[0].length() > 0) {
-                                textSegment[0] = new StringBuilder();
-                                segmentIndex[0]++;
-                            }
-                        } else if ("assistant.delta".equals(type) && event.payload().get("text") instanceof String raw) {
-                            textSegment[0].append(raw);
-                            String snapshot = payloads.normalizeAssistantText(textSegment[0].toString());
-                            if (!snapshot.isBlank()) {
-                                AgentRuntimePort.AgentStreamEvent snapshotEvent = new AgentRuntimePort.AgentStreamEvent(
-                                        "assistant.delta", Map.of("text", snapshot, "partId", "text_" + segmentIndex[0]));
-                                bus.publish(run.getId(), snapshotEvent.type(), snapshotEvent.payload());
-                                collector.accept(snapshotEvent);
-                            }
-                            return;
-                        }
-                        bus.publish(run.getId(), type, event.payload());
-                        collector.accept(event);
-                    });
+            AgentRuntimePort.ChatRequest chatRequest = new AgentRuntimePort.ChatRequest(
+                    ai4jSessionId,
+                    session.getUserId(),
+                    session.getWorkspaceId(),
+                    session.getId(),
+                    run.getId(),
+                    session.getProviderId(),
+                    session.getModelId(),
+                    session.getProtocol(),
+                    resume == null ? withAttachmentContext(request) : null,
+                    turnSnapshot,
+                    runtimeSkillNames,
+                    resume == null ? null : resume.waitDelivery());
+            // waitDelivery==null on a resume turn means the wait was already
+            // delivered; re-drive the READY execution instead of a fresh run.
+            boolean zombieResume = resume != null && resume.grant() == null
+                    && resume.waitDelivery() == null;
+            java.util.function.Consumer<AgentRuntimePort.AgentStreamEvent> listener =
+                    event -> forwardEvent(session, run, collector, textSegment, segmentIndex, event);
+            AgentRuntimePort.AgentResult agentResult = (zombieResume
+                    ? reactGateway.resumeExecution(chatRequest, listener)
+                    : reactGateway.chat(chatRequest, listener));
             String text = payloads.normalizeAssistantText(agentResult.outputText());
             Map<String, Object> assistantContent = assistantContent(session, ai4jSessionId, agentResult, text);
 
@@ -180,16 +198,69 @@ class StudioAgentTurnRunner {
                     "tokenInput", agentResult.inputTokens() == null ? 0 : agentResult.inputTokens(),
                     "tokenOutput", agentResult.outputTokens() == null ? 0 : agentResult.outputTokens()));
             bus.publish(run.getId(), "run.succeeded", Map.of());
+        } catch (AgentRuntimePort.AgentAsyncOperationException asyncEx) {
+            handleAsyncWait(session, run, asyncEx);
         } catch (AgentRuntimePort.AgentApprovalRequiredException approvalEx) {
             handleApprovalWait(session, run, approvalEx);
         } catch (AgentRuntimePort.AgentUserInputRequiredException askEx) {
             handleAskUser(session, run, askEx);
         } catch (Exception ex) {
             log.error("agent turn failed runId={} session={}", run.getId(), session.getId(), ex);
-            String fallbackText = approval == null
-                    ? request.text() : approvalFallbackText(approval.grant());
+            String fallbackText = resume == null
+                    ? request.text() : resume.fallbackText();
             dialToneFallback(session, run, fallbackText, history, ex);
         }
+    }
+
+    /**
+     * 事件→SSE/收折管道（契约 §12.1/§12.2）：tool/task 事件切段；快照按 partId
+     * 下发，FE 与 collector 以替换语义归并（不再逐事件净化——跨事件信封逐片段处理必然失效）。
+     */
+    private void forwardEvent(AgentSessionEntity session, AgentRunEntity run,
+                              AgentPartsCollector collector, StringBuilder[] textSegment,
+                              int[] segmentIndex, AgentRuntimePort.AgentStreamEvent event) {
+        String type = event.type();
+        if (type.startsWith("tool.") || type.startsWith("task.")) {
+            if (textSegment[0].length() > 0) {
+                textSegment[0] = new StringBuilder();
+                segmentIndex[0]++;
+            }
+        } else if ("assistant.delta".equals(type) && event.payload().get("text") instanceof String raw) {
+            textSegment[0].append(raw);
+            String snapshot = payloads.normalizeAssistantText(textSegment[0].toString());
+            if (!snapshot.isBlank()) {
+                AgentRuntimePort.AgentStreamEvent snapshotEvent = new AgentRuntimePort.AgentStreamEvent(
+                        "assistant.delta", Map.of("text", snapshot, "partId", "text_" + segmentIndex[0]));
+                bus.publish(run.getId(), snapshotEvent.type(), snapshotEvent.payload());
+                collector.accept(snapshotEvent);
+            }
+            return;
+        }
+        bus.publish(run.getId(), type, event.payload());
+        collector.accept(event);
+    }
+
+    /**
+     * The agent suspended on a durable Wait(ASYNC_OPERATION): park the run as
+     * waiting_async and surface the in-flight generation task. The generation
+     * poller owns the wake; the same harness execution resumes on delivery.
+     */
+    private void handleAsyncWait(AgentSessionEntity session, AgentRunEntity run,
+                                 AgentRuntimePort.AgentAsyncOperationException asyncEx) {
+        run.setStatus("waiting_async");
+        run.setResultJson(payloads.writeJson(Map.of(
+                "waitId", asyncEx.getWaitId() == null ? "" : asyncEx.getWaitId(),
+                "operationId", asyncEx.getOperationId() == null ? "" : asyncEx.getOperationId(),
+                "taskId", asyncEx.getOperationId() == null ? "" : asyncEx.getOperationId())));
+        run.setFinishedAt(null);
+        if (runs.finish(run) == 0) return;
+
+        bus.publish(run.getId(), "generation.submitted", Map.of(
+                "waitId", asyncEx.getWaitId() == null ? "" : asyncEx.getWaitId(),
+                "taskId", asyncEx.getOperationId() == null ? "" : asyncEx.getOperationId()));
+        bus.publish(run.getId(), "run.waiting_async", Map.of(
+                "waitId", asyncEx.getWaitId() == null ? "" : asyncEx.getWaitId(),
+                "operationId", asyncEx.getOperationId() == null ? "" : asyncEx.getOperationId()));
     }
 
     /**

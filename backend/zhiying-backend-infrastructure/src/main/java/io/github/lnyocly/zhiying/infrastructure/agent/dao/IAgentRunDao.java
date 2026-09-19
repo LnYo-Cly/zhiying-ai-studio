@@ -43,7 +43,7 @@ public interface IAgentRunDao {
                 error_code = 'USER_CANCELLED',
                 error_message = #{errorMessage}
             where id = #{id} and user_id = #{userId}
-              and status in ('running', 'queued', 'waiting_approval')
+              and status in ('running', 'queued', 'waiting_approval', 'waiting_async')
             """)
     int cancelIfActive(@Param("id") String id,
                        @Param("userId") String userId,
@@ -65,7 +65,7 @@ public interface IAgentRunDao {
                    error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
             from agent_run
             where session_id = #{sessionId} and user_id = #{userId}
-              and status in ('running', 'queued', 'waiting_user', 'waiting_approval')
+              and status in ('running', 'queued', 'waiting_user', 'waiting_approval', 'waiting_async')
             order by started_at desc
             limit 1
             """)
@@ -73,9 +73,9 @@ public interface IAgentRunDao {
                                            @Param("userId") String userId);
 
     /**
-     * Close a parked approval run exactly once. The {@code status='waiting_approval'}
+     * Close a parked wait run exactly once. The {@code status=#{expectedStatus}}
      * guard is the delivery fence: a concurrent duplicate blocks on the row lock,
-     * then sees 0 rows and replays the committed decision instead of re-running
+     * then sees 0 rows and replays the committed outcome instead of re-running
      * side effects.
      */
     @Update("""
@@ -84,14 +84,15 @@ public interface IAgentRunDao {
                 result_json = cast(#{resultJson} as jsonb),
                 finished_at = #{finishedAt}
             where id = #{id} and user_id = #{userId}
-              and status = 'waiting_approval'
+              and status = #{expectedStatus}
             """)
-    int closeApprovalWait(@Param("id") String id,
-                          @Param("userId") String userId,
-                          @Param("resultJson") String resultJson,
-                          @Param("finishedAt") java.time.Instant finishedAt);
+    int closeWaitingRun(@Param("id") String id,
+                        @Param("userId") String userId,
+                        @Param("expectedStatus") String expectedStatus,
+                        @Param("resultJson") String resultJson,
+                        @Param("finishedAt") java.time.Instant finishedAt);
 
-    /** The run parked on a specific durable approval wait (result_json carries waitId). */
+    /** The run parked on a specific durable wait (result_json carries waitId). */
     @Select("""
             select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,
                    request_json as requestJson, result_json as resultJson, error_code as errorCode,
@@ -102,7 +103,36 @@ public interface IAgentRunDao {
             order by started_at desc
             limit 1
             """)
-    AgentRunEntity findByApprovalWaitId(@Param("sessionId") String sessionId,
-                                        @Param("userId") String userId,
-                                        @Param("waitId") String waitId);
+    AgentRunEntity findByWaitId(@Param("sessionId") String sessionId,
+                                @Param("userId") String userId,
+                                @Param("waitId") String waitId);
+
+    /** Parked/stale runs of one status older than the grace cutoff (zombie sweeper). */
+    @Select("""
+            select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,
+                   request_json as requestJson, result_json as resultJson, error_code as errorCode,
+                   error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
+            from agent_run
+            where status = #{status} and started_at < #{before}
+            order by started_at
+            limit #{limit}
+            """)
+    java.util.List<AgentRunEntity> findStaleByStatus(@Param("status") String status,
+                                                     @Param("before") java.time.Instant before,
+                                                     @Param("limit") int limit);
+
+    /** Stale resumable runs (queued/running) of one trigger kind older than the grace cutoff. */
+    @Select("""
+            select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,
+                   request_json as requestJson, result_json as resultJson, error_code as errorCode,
+                   error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
+            from agent_run
+            where status in ('queued', 'running') and trigger_kind = #{triggerKind}
+              and started_at < #{before}
+            order by started_at
+            limit #{limit}
+            """)
+    java.util.List<AgentRunEntity> findStaleRunnableByTrigger(@Param("triggerKind") String triggerKind,
+                                                              @Param("before") java.time.Instant before,
+                                                              @Param("limit") int limit);
 }

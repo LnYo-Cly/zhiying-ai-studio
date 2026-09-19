@@ -2,6 +2,7 @@ package io.github.lnyocly.zhiying.cases.generation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
@@ -44,6 +45,7 @@ public class GenerationTaskPoller {
     private final CreditLedgerRepository creditLedger;
     private final StorageService storageService;
     private final ComposerSubmissionFinalizerPort composerFinalizer;
+    private final IStudioAgentCase agentCase;
     private final ObjectMapper objectMapper;
 
     public GenerationTaskPoller(
@@ -54,6 +56,7 @@ public class GenerationTaskPoller {
             CreditLedgerRepository creditLedger,
             StorageService storageService,
             ComposerSubmissionFinalizerPort composerFinalizer,
+            IStudioAgentCase agentCase,
             ObjectMapper objectMapper
     ) {
         this.repository = repository;
@@ -63,6 +66,7 @@ public class GenerationTaskPoller {
         this.creditLedger = creditLedger;
         this.storageService = storageService;
         this.composerFinalizer = composerFinalizer;
+        this.agentCase = agentCase;
         this.objectMapper = objectMapper;
     }
 
@@ -83,6 +87,16 @@ public class GenerationTaskPoller {
                 log.warn("generation poll: task {} failed to advance: {}", task.taskId(), exception.toString());
                 fail(task, "generation_provider_error", exception.toString());
             }
+        }
+        // Zombie sweep (H4): reconcile agent runs stranded between wait delivery and
+        // resume — delivered-but-never-resumed executions and expired-lease zombies.
+        try {
+            int swept = agentCase.sweepStaleRuns();
+            if (swept > 0) {
+                log.info("generation poll: agent sweep reconciled {} stale run(s)", swept);
+            }
+        } catch (Exception exception) {
+            log.warn("generation poll: agent sweep failed: {}", exception.toString());
         }
     }
 
@@ -125,14 +139,16 @@ public class GenerationTaskPoller {
             save(task, next, task.providerTaskId(), candidates, null, Instant.now());
             settleCredits(task.taskId());
             finalizeComposerSuccess(task, composerVideo[0]);
+            wakeAgent(task, taskResult(task.taskId(), next, candidates, null));
             return;
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
             String detail = response.error() == null ? "provider status: " + next.value() : response.error().message();
-            save(task, next, task.providerTaskId(), task.candidates(),
-                    new GenerationError("generation_provider_error", detail, false), Instant.now());
+            GenerationError error = new GenerationError("generation_provider_error", detail, false);
+            save(task, next, task.providerTaskId(), task.candidates(), error, Instant.now());
             refundCredits(task.taskId());
             notifyComposerFailure(task, "generation_provider_error", detail);
+            wakeAgent(task, taskResult(task.taskId(), next, task.candidates(), error));
             return;
         }
         if (next != task.status()) save(task, next, task.providerTaskId(), task.candidates(), null, null);
@@ -145,13 +161,53 @@ public class GenerationTaskPoller {
 
     private void fail(GenerationTask task, String code, String message) {
         try {
+            GenerationError error = new GenerationError(code, message, false);
             save(task, GenerationTaskStatus.FAILED, task.providerTaskId(), task.candidates(),
-                    new GenerationError(code, message, false), Instant.now());
+                    error, Instant.now());
             refundCredits(task.taskId());
             notifyComposerFailure(task, code, message);
+            wakeAgent(task, taskResult(task.taskId(), GenerationTaskStatus.FAILED, task.candidates(), error));
         } catch (Exception exception) {
             log.warn("generation poll: cannot persist failure for {}: {}", task.taskId(), exception.toString());
         }
+    }
+
+    /**
+     * Agent wake (H4): a terminal task may own a parked ASYNC_OPERATION wait —
+     * deliver the result so the same harness execution resumes. Contained: a
+     * delivery failure never blocks the poll loop; the sweeper owns recovery.
+     */
+    private void wakeAgent(GenerationTask task, Map<String, Object> result) {
+        try {
+            agentCase.deliverAsyncOperationResult(task.taskId(), result);
+        } catch (Exception exception) {
+            log.warn("generation poll: agent wake failed for {}: {}", task.taskId(), exception.toString());
+        }
+    }
+
+    /** Tool-output-shaped terminal payload the resumed model reads. */
+    private Map<String, Object> taskResult(String taskId, GenerationTaskStatus status,
+                                           List<GenerationCandidate> candidates, GenerationError error) {
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("ok", status == GenerationTaskStatus.SUCCEEDED);
+        out.put("status", status.value());
+        out.put("taskId", taskId);
+        List<Map<String, Object>> items = new java.util.ArrayList<>();
+        if (candidates != null) {
+            for (GenerationCandidate candidate : candidates) {
+                Map<String, Object> item = new java.util.LinkedHashMap<>();
+                item.put("candidateId", candidate.candidateId());
+                item.put("videoUrl", candidate.videoUri());
+                item.put("thumbnailUri", candidate.thumbnailUri());
+                item.put("durationMs", candidate.durationMs());
+                items.add(item);
+            }
+        }
+        out.put("candidates", items);
+        if (error != null) {
+            out.put("error", Map.of("code", error.code(), "message", error.message()));
+        }
+        return out;
     }
 
     /** Composer 桥接任务成功：结果已转存则注册资产推 succeeded，否则按失败退款。 */

@@ -1,6 +1,6 @@
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
-import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
@@ -31,6 +31,8 @@ export type AgentPanelProps = {
   liveRun?: AgentLiveRun | null;
   preview: AgentOperationPreview | null;
   pendingAskUser?: AskUserPending | null;
+  /** durable ASYNC wait（H4）：生成任务进行中，Agent 挂起待 poller 唤醒续跑。 */
+  pendingAsync?: AgentPendingAsync | null;
   onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void;
   /** 发送/切会话/水合中：禁用输入与发送。 */
   busy?: boolean;

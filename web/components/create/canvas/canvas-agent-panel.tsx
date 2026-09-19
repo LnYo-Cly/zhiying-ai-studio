@@ -2,12 +2,13 @@
 
 import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-panel";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import type { AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentLiveRun, AgentPanelPrefill, AgentSessionItem } from "@/components/agent/agent-panel-types";
 import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 type CanvasAgentPanelProps = {
   pendingAskUser: AskUserPending | null;
+  pendingAsync?: AgentPendingAsync | null;
   agentBusy: boolean;
   liveRun: AgentLiveRun | null;
   handleAskUserAnswer: (answers: AskUserAnswerInput[]) => void;
@@ -49,7 +50,7 @@ type CanvasAgentPanelProps = {
 };
 
 export function CanvasAgentPanel({
-  pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
+  pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
   newAgentSession, undoAgentOperation, agentSessions,
   handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
@@ -58,7 +59,7 @@ export function CanvasAgentPanel({
     <div className="flex size-full min-h-0 flex-col">
       <div className="min-h-0 flex-1"><AgentPanel
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
-        pendingAskUser={pendingAskUser} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
+        pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} prefill={agentPrefill}
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
         onCancel={rejectAgentPreview}

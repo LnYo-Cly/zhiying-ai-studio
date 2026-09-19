@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -84,7 +85,7 @@ class HostStudioToolExecutorTest {
     }
 
     @Test
-    void approvedGenerationReturnsTaskId() throws Exception {
+    void approvedGenerationReturnsSubmittedTask() throws Exception {
         HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
         Map<String, Object> args = Map.of("modality", "video", "modelId", "seedance-2.0",
                 "prompt", "转身镜头", "aspectRatio", "9:16");
@@ -93,8 +94,69 @@ class HostStudioToolExecutorTest {
                         Map.of("taskId", "gen_42"))));
         String out = executor.execute(AgentToolCall.builder()
                 .name("request_generation").arguments(GEN_ARGS).build());
-        assertTrue(out.contains("\"approved\""));
+        assertTrue(out.contains("submitted"));
         assertTrue(out.contains("gen_42"));
+    }
+
+    /**
+     * H4: an approved request_generation returns a durable pending execution whose
+     * operationId is the generation taskId — the harness parks the turn on
+     * Wait(ASYNC_OPERATION) and the poller delivers the terminal result.
+     */
+    @Test
+    void approvedGenerationStartReturnsPendingWithTaskId() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> args = Map.of("modality", "video", "modelId", "seedance-2.0",
+                "prompt", "转身镜头", "aspectRatio", "9:16");
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", args, true,
+                        Map.of("taskId", "gen_42"))));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_9").arguments(GEN_ARGS).build());
+        assertTrue(execution.isPending());
+        assertEquals("gen_42", execution.getInitialResult().getOperationId());
+        assertNull(execution.getCompletion(),
+                "a durable pending carries no JVM-local completion — the poller delivers");
+        assertTrue(execution.getInitialResult().getOutput().contains("submitted"));
+    }
+
+    /** Approved grant without a recorded taskId fails the call instead of parking. */
+    @Test
+    void approvedGenerationWithoutTaskIdFailsClosed() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> args = Map.of("modality", "video", "modelId", "seedance-2.0",
+                "prompt", "转身镜头", "aspectRatio", "9:16");
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", args, true, Map.of())));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_9").arguments(GEN_ARGS).build());
+        assertTrue(!execution.isPending());
+        assertTrue(execution.getInitialResult().getOutput().contains("no generation task"));
+    }
+
+    /** A denied generation grant completes with a do-not-retry marker, never pending. */
+    @Test
+    void deniedGenerationStartCompletesDenied() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> args = Map.of("modality", "video", "modelId", "seedance-2.0",
+                "prompt", "转身镜头", "aspectRatio", "9:16");
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", args, false, Map.of())));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_9").arguments(GEN_ARGS).build());
+        assertTrue(!execution.isPending());
+        assertTrue(execution.getInitialResult().getOutput().contains("denied"));
+    }
+
+    /** start() on a non-async tool stays synchronous (completed result). */
+    @Test
+    void syncToolStartCompletesInline() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of()));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("list_models").arguments("{\"modality\":\"video\"}").build());
+        assertTrue(!execution.isPending());
+        assertTrue(execution.getInitialResult().getOutput().contains("seedance-2.0"));
     }
 
     @Test

@@ -1,0 +1,229 @@
+package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.ai4j.agent.Agent;
+import io.github.lnyocly.ai4j.agent.AgentBuilder;
+import io.github.lnyocly.ai4j.agent.Agents;
+import io.github.lnyocly.ai4j.agent.memory.InMemoryAgentMemory;
+import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
+import io.github.lnyocly.ai4j.agent.skill.AgentSkillResolver;
+import io.github.lnyocly.ai4j.agent.tool.StaticToolRegistry;
+import io.github.lnyocly.ai4j.agent.trace.TraceConfig;
+import io.github.lnyocly.ai4j.agent.trace.TraceExporter;
+import io.github.lnyocly.ai4j.agent.trace.TracePricing;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
+import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
+import io.github.lnyocly.zhiying.infrastructure.agent.llm.StudioLlmProperties;
+import io.github.lnyocly.zhiying.infrastructure.agent.replay.PerRunJsonlCaptureSink;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
+
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Supplier;
+
+/**
+ * Agent construction + provider routing for the studio runtime. Extracted from
+ * the gateway so the harness adapter surface stays under the source-size gate;
+ * all state here is immutable config or memoized-by-route caches.
+ */
+final class StudioAgentFactory {
+
+    private final StudioLlmProperties llmProperties;
+    private final ProviderResolver providerResolver;
+    private final ObjectMapper objectMapper;
+    private final AgentSkillResolver skillResolver;
+    private final IModelCatalogDao modelCatalogDao;
+    private final Supplier<AgentSessionStore> sessionStore;
+    private final Supplier<TraceConfig> traceConfig;
+    private final Supplier<TraceExporter> traceExporter;
+    private final Supplier<PerRunJsonlCaptureSink> captureSink;
+    private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
+
+    StudioAgentFactory(StudioLlmProperties llmProperties, ProviderResolver providerResolver,
+                       ObjectMapper objectMapper, AgentSkillResolver skillResolver,
+                       IModelCatalogDao modelCatalogDao, Supplier<AgentSessionStore> sessionStore,
+                       Supplier<TraceConfig> traceConfig, Supplier<TraceExporter> traceExporter,
+                       Supplier<PerRunJsonlCaptureSink> captureSink) {
+        this.llmProperties = llmProperties;
+        this.providerResolver = providerResolver;
+        this.objectMapper = objectMapper;
+        this.skillResolver = skillResolver;
+        this.modelCatalogDao = modelCatalogDao;
+        this.sessionStore = sessionStore;
+        this.traceConfig = traceConfig;
+        this.traceExporter = traceExporter;
+        this.captureSink = captureSink;
+    }
+
+    /** Memoized agent per effective route+credential; never shared across BYOK keys. */
+    Agent agentFor(ProviderRoute route) {
+        return agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
+    }
+
+    /**
+     * Whether a catalog entry can actually be driven: the protocol needs a builder branch
+     * and the provider needs a key. Callers should refuse the session rather than let every
+     * turn degrade into the dial-tone fallback.
+     */
+    String unsupportedReason(String providerId, String protocolWire, String userId) {
+        ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
+        if (protocol == null) {
+            return "unknown protocol: " + protocolWire;
+        }
+        if (!protocol.hasAgentGateway()) {
+            return "protocol has no agent runtime yet: " + protocol.wireName();
+        }
+        if (resolveEndpoint(providerId, userId) == null) {
+            return "no configured provider: " + providerId;
+        }
+        return null;
+    }
+
+    /** Routes off the catalog's providerId/protocol; the model id is never pattern-matched. */
+    ProviderRoute resolveRoute(String providerId, String modelId, String protocolWire, String userId) {
+        String reason = unsupportedReason(providerId, protocolWire, userId);
+        if (reason != null) {
+            throw new IllegalStateException(reason);
+        }
+        Endpoint endpoint = resolveEndpoint(providerId, userId);
+        ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
+        return new ProviderRoute(
+                providerId,
+                modelId,
+                protocol,
+                normalizeHost(endpoint.baseUrl(), protocol),
+                endpoint.apiKey()
+        );
+    }
+
+    /**
+     * DB provider takes precedence over yml. Yml/env fallback is only allowed when admin has
+     * no row for this id; disabled/unusable DB rows hard-stop. An enabled user credential
+     * overrides the channel key (and base_url when set); an unusable one hard-stops.
+     */
+    private Endpoint resolveEndpoint(String providerId, String userId) {
+        if (providerResolver != null) {
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId, userId);
+            ProviderResolver.ResolvedProvider db = lookup.usableOrNull();
+            if (db != null) {
+                return new Endpoint(db.baseUrl(), db.apiKey());
+            }
+            if (!lookup.allowsEnvFallback()) {
+                return null;
+            }
+        }
+        StudioLlmProperties.Provider yml = llmProperties.byId(providerId);
+        if (yml != null && yml.getApiKey() != null && !yml.getApiKey().isBlank()) {
+            return new Endpoint(yml.getBaseUrl(), yml.getApiKey());
+        }
+        return null;
+    }
+
+    private record Endpoint(String baseUrl, String apiKey) { }
+
+    private static String normalizeHost(String baseUrl, ModelProtocol protocol) {
+        if (baseUrl == null || baseUrl.isBlank()) {
+            return protocol == ModelProtocol.OPENAI_CHAT_COMPLETIONS
+                    ? "https://api.openai.com/v1/"
+                    : "https://api.anthropic.com/";
+        }
+        return baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+    }
+
+    /** Catalog metadata pricing block: {"pricing":{"inputPerMillion":..,"outputPerMillion":..,"currency":..}} */
+    TracePricing resolvePricing(String modelId) {
+        if (modelId == null || modelCatalogDao == null) return new TracePricing(null, null, null);
+        return pricingByModel.computeIfAbsent(modelId, id -> {
+            try {
+                String metadata = modelCatalogDao.findMetadataJson(id);
+                JsonNode pricing = metadata == null ? null : objectMapper.readTree(metadata).path("pricing");
+                if (pricing.isMissingNode() || !pricing.isObject()) return new TracePricing(null, null, null);
+                return new TracePricing(
+                        pricing.path("inputPerMillion").isNumber() ? pricing.path("inputPerMillion").asDouble() : null,
+                        pricing.path("outputPerMillion").isNumber() ? pricing.path("outputPerMillion").asDouble() : null,
+                        pricing.path("currency").isTextual() ? pricing.path("currency").asText() : null);
+            } catch (Exception exception) {
+                return new TracePricing(null, null, null);
+            }
+        });
+    }
+
+    private Agent buildAgent(ProviderRoute route) {
+        AgentBuilder transport = switch (route.protocol()) {
+            case ANTHROPIC_MESSAGES -> Agents.react().anthropicMessages(route.apiKey(), route.baseUrl());
+            case OPENAI_CHAT_COMPLETIONS -> Agents.react().openAiChat(route.apiKey(), route.baseUrl());
+            default -> throw new IllegalStateException("no agent transport for protocol: " + route.protocol().wireName());
+        };
+        AgentBuilder builder = transport;
+        if (skillResolver != null) builder.skillResolver(skillResolver);
+        if (traceConfig.get() != null) builder.traceConfig(traceConfig.get());
+        if (traceExporter.get() != null) builder.traceExporter(traceExporter.get());
+        if (captureSink.get() != null) builder.capture(captureSink.get());
+        return builder
+                .model(route.modelId())
+                .systemPrompt(
+                        "你是知影创作工作台的 Root 创作 Agent，服务短剧/分镜/资产一致性。"
+                                + "你的核心职责是帮用户把创意落地为画布操作和生成任务，而不是长篇大论。"
+                                + "\n\n工具使用规则（优先级从高到低）："
+                                + "\n1. 用户明确要求生成（包含「生成」「视频」「图片」「调用 request_generation」等关键词）时"
+                                + "→ 立即调用 request_generation，不要先给建议或规划。用户已经给了参数就直接执行。"
+                                + "\n2. 用户要求添加/修改/删除/连接/选中画布元素时 → 调用 workspace_propose_ops 提议操作"
+                                + "（kind 词表：add-node、update-node、delete-node、connect-nodes、select-nodes）。"
+                                + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user：用 questions 数组拆成 1-4 个独立小问题，"
+                                + "每题一句话、带 2-4 个简短 choices（需要多选加 multiple:true，可给 defaultChoice）；"
+                                + "禁止把问题清单或编号列表塞进 question 文本。"
+                                + "\n4. 只有在用户要求创意建议、剧本规划等纯文本场景 → 才用文字回复。"
+                                + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）。"
+                                + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation。"
+                )
+                .instructions(
+                        "Use workspace_get_summary before proposing ops when a snapshot exists. "
+                                + "Prefer ask_user when a missing choice blocks a safe action. "
+                                + "Keep final answers concise."
+                )
+                .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
+                .toolExecutor(new HostStudioToolExecutor(objectMapper) {
+                    @Override
+                    public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
+                        try {
+                            return super.execute(call);
+                        } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
+                            // #262: 走 ai4j 控制流通道（executeTool 白名单），携带信封原样抛给宿主。
+                            throw new io.github.lnyocly.ai4j.agent.control.AgentHostInputException(
+                                    ask.getMessage(), ask.getRequestEnvelope(), ask);
+                        }
+                    }
+                })
+                // 不设 codeExecutor 时 ai4j 默认建 GraalVM polyglot 执行器，classpath 缺
+                // org.graalvm.polyglot 会 NoClassDefFoundError 杀死 agent 线程；产品也不开
+                // LLM 跑代码，这里显式注入禁用实现。
+                .codeExecutor(request -> { throw new UnsupportedOperationException("code execution disabled"); })
+                .memorySupplier(InMemoryAgentMemory::new)
+                .sessionStore(sessionStore == null ? null : sessionStore.get())
+                .maxOutputTokens(1024)
+                .build();
+    }
+
+    /**
+     * Cache key includes a digest of the effective key material so a BYOK user never reuses
+     * an agent instance built with another user's (or the platform's) credential.
+     */
+    record ProviderRoute(String providerId, String modelId, ModelProtocol protocol, String baseUrl, String apiKey) {
+        String cacheKey() {
+            return providerId + "|" + protocol.wireName() + "|" + modelId + "|" + baseUrl + "|" + keyDigest(apiKey);
+        }
+
+        private static String keyDigest(String apiKey) {
+            if (apiKey == null || apiKey.isBlank()) return "none";
+            try {
+                byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(apiKey.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                return java.util.HexFormat.of().formatHex(digest, 0, 8);
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+}

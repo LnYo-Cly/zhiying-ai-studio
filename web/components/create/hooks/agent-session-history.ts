@@ -1,7 +1,7 @@
 // 会话历史/水合纯函数：不依赖 React，供 use-agent-session 与切会话复用。
 
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
-import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AgentPendingAsync, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentApproval } from "@/lib/zhiying/studio-agent/types";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { previewFromApproval, type AgentMessage } from "@/lib/zhiying/agent-operation-model";
@@ -28,19 +28,24 @@ export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAg
   });
 }
 
-/** 会话水合：历史消息 + pending 问卷 + pending 审批 + 未终态 run（供刷新/切会话复用）。 */
+/** 会话水合：历史消息 + pending 问卷/审批/异步生成 + 未终态 run（供刷新/切会话复用）。 */
 export async function loadSessionSnapshot(sessionId: string) {
-  const [remote, pending, approvals, openRun] = await Promise.all([
+  const [remote, pending, approvals, pendingAsyncWait, openRun] = await Promise.all([
     studioAgentApi.listMessages(sessionId),
     studioAgentApi.listPendingAskUser(sessionId).catch(() => [] as AskUserPending[]),
     studioAgentApi.listPendingApprovals(sessionId).catch(() => [] as AgentApproval[]),
+    studioAgentApi.listPendingAsync(sessionId).catch(() => null as AgentPendingAsync | null),
     studioAgentApi.getOpenRun(sessionId).catch(() => null),
   ]);
   const messages = messagesFromHistory(remote);
   const approval = approvals[0] ?? null;
   const preview = approval ? previewFromApproval(approval) : null;
   const ask = pending.find((item) => item.status === "pending") ?? pending[0] ?? null;
-  return { messages, preview, pendingAskUser: ask, pendingApproval: approval, openRun };
+  // 挂起 run 的 id 是取消目标；openRun 为 waiting_async 时带上。
+  const pendingAsync = pendingAsyncWait
+    ? { ...pendingAsyncWait, runId: openRun?.status === "waiting_async" ? openRun.id : undefined }
+    : null;
+  return { messages, preview, pendingAskUser: ask, pendingApproval: approval, pendingAsync, openRun };
 }
 
 export type SessionListItem = {
