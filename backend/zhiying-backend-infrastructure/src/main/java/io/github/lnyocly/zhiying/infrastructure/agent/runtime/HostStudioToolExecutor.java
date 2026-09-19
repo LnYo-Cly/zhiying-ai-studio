@@ -10,6 +10,10 @@ import io.github.lnyocly.ai4j.agent.tool.AgentToolExecution;
 import io.github.lnyocly.ai4j.agent.tool.AgentToolExecutionStatus;
 import io.github.lnyocly.ai4j.agent.tool.AgentToolResult;
 import io.github.lnyocly.ai4j.agent.tool.AsyncToolExecutor;
+import io.github.lnyocly.ai4j.harness.HarnessExecutionContext;
+import io.github.lnyocly.ai4j.harness.HarnessManagementToolExecutor;
+import io.github.lnyocly.ai4j.harness.HarnessToolNames;
+import io.github.lnyocly.ai4j.harness.HarnessToolRegistry;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 
@@ -35,6 +39,21 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     /** Tools whose calls suspend the turn on a durable Wait(APPROVAL) until the host delivers a decision. */
     public static final Set<String> APPROVAL_GATED_TOOLS = Set.of(WORKSPACE_PROPOSE_OPS, REQUEST_GENERATION);
+
+    /**
+     * H5 whitelist: durable-memory governance tools the studio agent may call.
+     * Read + memory-write surfaces are open; self-governance surfaces
+     * (task_manage/control_request/submission_request) stay closed — an agent
+     * must not manage its own lifecycle, fabricate waits, or submit itself for
+     * review. decision_propose is safe because the ai4j layer already rejects
+     * resolve from an agent actor.
+     */
+    public static final Set<String> HARNESS_TOOLS_ENABLED = Set.of(
+            HarnessToolNames.CONTEXT_GET,
+            HarnessToolNames.FACT_RECORD,
+            HarnessToolNames.DECISION_PROPOSE,
+            HarnessToolNames.EVIDENCE_RECORD,
+            HarnessToolNames.RELATION_MANAGE);
 
     private final ObjectMapper objectMapper;
     private final HostAskUserToolExecutor askUserToolExecutor;
@@ -73,13 +92,34 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                         "aspectRatio", prop("string", "Optional aspect ratio e.g. 9:16")
                 ),
                 List.of("modality", "modelId", "prompt")));
+        tools.addAll(managementToolSpecs());
         return tools;
+    }
+
+    /**
+     * Whitelisted harness_* tool specs reusing ai4j's own definitions; the
+     * closed self-governance names never reach the model's tool list.
+     */
+    private static List<Object> managementToolSpecs() {
+        List<Object> out = new ArrayList<>();
+        for (Object spec : new HarnessToolRegistry(null).getTools()) {
+            if (spec instanceof Tool tool && tool.getFunction() != null
+                    && HARNESS_TOOLS_ENABLED.contains(tool.getFunction().getName())) {
+                out.add(spec);
+            }
+        }
+        return out;
     }
 
     @Override
     public String execute(AgentToolCall call) throws Exception {
         if (call == null || call.getName() == null) {
             throw new IllegalArgumentException("tool call required");
+        }
+        if (HarnessToolNames.isManagementTool(call.getName())) {
+            AgentToolExecution execution = startManagement(call);
+            AgentToolResult result = execution == null ? null : execution.await();
+            return result == null ? "" : result.getOutput();
         }
         return switch (call.getName()) {
             case ASK_USER -> askUserToolExecutor.execute(call);
@@ -89,6 +129,26 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             case REQUEST_GENERATION -> requestGeneration(call);
             default -> throw new IllegalArgumentException("unsupported tool: " + call.getName());
         };
+    }
+
+    /**
+     * Whitelisted harness_* calls delegate to ai4j's management executor under
+     * the current slice's HarnessExecutionContext (published by SliceSession).
+     * Closed names and context-less invocations fail explicitly — a model can
+     * hallucinate a tool name, so the whitelist is enforced at execution time,
+     * not only in the advertised spec list.
+     */
+    private AgentToolExecution startManagement(AgentToolCall call) throws Exception {
+        if (!HARNESS_TOOLS_ENABLED.contains(call.getName())) {
+            throw new IllegalArgumentException(
+                    "harness management tool is not enabled for this agent: " + call.getName());
+        }
+        HarnessExecutionContext context = StudioHarnessRuntime.get();
+        if (context == null) {
+            throw new IllegalStateException(
+                    "harness management tools require a harness-governed execution");
+        }
+        return new HarnessManagementToolExecutor(context).start(call);
     }
 
     /**
@@ -102,6 +162,9 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     public AgentToolExecution start(AgentToolCall call) throws Exception {
         if (call == null || call.getName() == null) {
             throw new IllegalArgumentException("tool call required");
+        }
+        if (HarnessToolNames.isManagementTool(call.getName())) {
+            return startManagement(call);
         }
         if (REQUEST_GENERATION.equals(call.getName())) {
             return startRequestGeneration(call);

@@ -254,7 +254,8 @@ class StudioHarnessGatewayTest {
     void snapshotExportsRecoveryPayload() {
         StudioHarnessSliceSupport.LiveSlice slice = new StudioHarnessSliceSupport.LiveSlice(
                 chatRequest(), null, ModelProtocol.OPENAI_CHAT_COMPLETIONS, null);
-        HarnessAdapterState state = new StudioHarnessSliceSupport.SliceSession(slice, null, null).snapshot();
+        HarnessAdapterState state = new StudioHarnessSliceSupport.SliceSession(
+                slice, null, null, null).snapshot();
         assertEquals(StudioHarnessSliceSupport.ADAPTER_TYPE, state.getAdapterType());
         assertEquals("ai4j_ses_1", state.getSessionId());
         assertEquals("user_1", state.getPayload().get("userId"));

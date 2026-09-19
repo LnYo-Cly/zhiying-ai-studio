@@ -298,7 +298,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
             slice = recoverSlice(context, previousState);
         }
         return new StudioHarnessSliceSupport.SliceSession(
-                slice, openAi4jSession(slice, recovered), captureSink);
+                slice, openAi4jSession(slice, recovered), captureSink, context);
     }
 
     /** Credentials are re-resolved for the snapshot's owner; no secret is persisted. */
