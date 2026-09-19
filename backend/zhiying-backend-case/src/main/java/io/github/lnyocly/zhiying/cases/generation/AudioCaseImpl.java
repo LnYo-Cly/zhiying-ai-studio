@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.cases.generation;
 import io.github.lnyocly.zhiying.api.generation.dto.TtsRequestDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.TtsResponseDTO;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.TextToSpeechPort;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,15 +19,18 @@ public class AudioCaseImpl implements IAudioCase {
     private final String defaultTtsModel;
     private final TextToSpeechPort speech;
     private final StorageService storageService;
+    private final CurrentUserPort currentUser;
 
     public AudioCaseImpl(
             @Value("${zhiying.audio.tts-model:tts-1}") String defaultTtsModel,
             TextToSpeechPort speech,
-            StorageService storageService
+            StorageService storageService,
+            CurrentUserPort currentUser
     ) {
         this.defaultTtsModel = defaultTtsModel;
         this.speech = speech;
         this.storageService = storageService;
+        this.currentUser = currentUser;
     }
 
     public boolean isConfigured() {
@@ -39,7 +43,7 @@ public class AudioCaseImpl implements IAudioCase {
         String format = "mp3";
         double speed = request.speed() == null ? 1.0d : request.speed();
         try {
-            TextToSpeechPort.SpeechAudio audio = speech.synthesize(model, request.text(), voice, format, speed);
+            TextToSpeechPort.SpeechAudio audio = speech.synthesize(currentUser.userId(), model, request.text(), voice, format, speed);
             if (audio == null || audio.content() == null || audio.content().length == 0) {
                 log.warn("TTS returned empty audio for model={} voice={}", model, voice);
                 return null;

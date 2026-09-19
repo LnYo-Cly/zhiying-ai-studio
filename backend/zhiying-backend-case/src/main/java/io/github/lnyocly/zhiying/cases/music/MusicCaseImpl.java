@@ -74,7 +74,7 @@ public class MusicCaseImpl implements IMusicCase {
         try {
             providerTaskId = music.submit(new MusicGenerationPort.MusicSubmission(
                     request.prompt(), request.tags(), request.title(), request.gptDescriptionPrompt(),
-                    request.makeInstrumental(), request.negativeTags(), request.mv()));
+                    request.makeInstrumental(), request.negativeTags(), request.mv()), userId);
         } catch (Exception exception) {
             log.warn("music submit failed: {}", exception.toString());
             throw problem(HttpStatus.BAD_GATEWAY, "music_submit_failed",
@@ -104,7 +104,7 @@ public class MusicCaseImpl implements IMusicCase {
         while (System.currentTimeMillis() < deadline) {
             MusicGenerationPort.MusicTaskSnapshot snapshot;
             try {
-                snapshot = music.poll(task.providerTaskId());
+                snapshot = music.poll(task.providerTaskId(), task.userId());
             } catch (Exception exception) {
                 log.warn("music poll {} failed: {}", task.taskId(), exception.toString());
                 save(task, MusicTaskStatus.FAILED, "music_poll_failed", truncate(exception.toString()), null, null);

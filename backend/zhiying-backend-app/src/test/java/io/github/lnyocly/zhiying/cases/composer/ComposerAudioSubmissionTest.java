@@ -145,7 +145,7 @@ class ComposerAudioSubmissionTest {
 
         public boolean isConfigured() { return true; }
 
-        public StorageService.StoredFile synthesize(String projectId, String model, String input,
+        public StorageService.StoredFile synthesize(String userId, String projectId, String model, String input,
                                                     String voice, String promptAudioUrl) {
             if (failWith != null) throw failWith;
             this.projectId = projectId;
@@ -191,7 +191,7 @@ class ComposerAudioSubmissionTest {
     private static final class FakeTextProvider implements TextGenerationPort {
         public boolean isConfigured() { return true; }
         public String defaultModelId() { return "gpt-5.6-sol"; }
-        public ChatResult chat(String modelId, String userText, List<Map<String, String>> history) {
+        public ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history) {
             return new ChatResult("# ok", "specai", modelId, "openai_chat_completions", 1, 1, true);
         }
     }

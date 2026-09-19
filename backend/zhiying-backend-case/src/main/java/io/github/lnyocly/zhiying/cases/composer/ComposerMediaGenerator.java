@@ -121,13 +121,13 @@ public class ComposerMediaGenerator {
                 while (accumulated.size() < wanted) {
                     int chunk = Math.min(3, wanted - accumulated.size());
                     List<StorageService.StoredFile> batch =
-                            imageProvider.edit(draft.projectId(), modelId, prompt, sources, mask, imageSize(draft.parameters()), chunk, strength);
+                            imageProvider.edit(running.userId(), draft.projectId(), modelId, prompt, sources, mask, imageSize(draft.parameters()), chunk, strength);
                     if (batch.isEmpty()) break;
                     accumulated.addAll(batch);
                 }
                 stored = accumulated;
             } else {
-                stored = imageProvider.generate(draft.projectId(), modelId, prompt,
+                stored = imageProvider.generate(running.userId(), draft.projectId(), modelId, prompt,
                         imageSize(draft.parameters()), imageCount(draft.parameters()));
             }
         } catch (IllegalStateException exception) {
@@ -189,7 +189,7 @@ public class ComposerMediaGenerator {
         long callStart = System.currentTimeMillis();
         StorageService.StoredFile stored;
         try {
-            stored = audioProvider.synthesize(draft.projectId(), modelId, prompt,
+            stored = audioProvider.synthesize(running.userId(), draft.projectId(), modelId, prompt,
                     audioText(draft.parameters(), "voice"), promptAudioUrl);
         } catch (IllegalStateException exception) {
             return Outcome.failure("model_unavailable",

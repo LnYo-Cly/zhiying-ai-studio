@@ -13,6 +13,8 @@ public record GenerationTask(
         String requestFingerprint,
         /** Serialized GenerationRequestDTO. The poller submits asynchronously and needs the prompt. */
         String requestPayloadJson,
+        /** Submitting user; the async poller resolves BYOK credentials against this owner. */
+        String ownerUserId,
         GenerationTaskStatus status,
         String providerTaskId,
         List<GenerationCandidate> candidates,

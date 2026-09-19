@@ -73,4 +73,5 @@ docs/research/competitor-evidence/
 # User-supplied local visual calibration files; source input and copied runtime fixtures stay local.
 web/public/portal-fixtures/
 backend/zhiying-backend-app/data/
+backend/data/
 .claude/worktrees/

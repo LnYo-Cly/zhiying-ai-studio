@@ -33,7 +33,7 @@ class SpecAiTextGenerationAdapterTest {
         StubChatService service = new StubChatService(response("# 标题\n\n- 一项", 4, 6));
         SpecAiTextGenerationAdapter adapter = adapter(service);
 
-        TextGenerationPort.ChatResult result = adapter.chat(null, "写作",
+        TextGenerationPort.ChatResult result = adapter.chat(null, null, "写作",
                 List.of(Map.of("role", "system", "content", "只输出 Markdown")));
 
         assertEquals("# 标题\n\n- 一项", result.text());
@@ -56,7 +56,7 @@ class SpecAiTextGenerationAdapterTest {
         response.setChoices(List.of());
 
         TextGenerationPort.ProviderException exception = assertThrows(TextGenerationPort.ProviderException.class,
-                () -> adapter(new StubChatService(response)).chat(null, "写作", List.of()));
+                () -> adapter(new StubChatService(response)).chat(null, null, "写作", List.of()));
 
         assertEquals("provider_empty_response", exception.code());
     }
@@ -67,7 +67,7 @@ class SpecAiTextGenerationAdapterTest {
         service.failure = new SocketTimeoutException("timeout");
 
         TextGenerationPort.ProviderException exception = assertThrows(TextGenerationPort.ProviderException.class,
-                () -> adapter(service).chat(null, "写作", List.of()));
+                () -> adapter(service).chat(null, null, "写作", List.of()));
 
         assertEquals("provider_timeout", exception.code());
         assertTrue(exception.retryable());
@@ -79,7 +79,7 @@ class SpecAiTextGenerationAdapterTest {
         service.failure = new SpecAiTextGenerationAdapter.ProviderHttpException(429);
 
         TextGenerationPort.ProviderException exception = assertThrows(TextGenerationPort.ProviderException.class,
-                () -> adapter(service).chat(null, "写作", List.of()));
+                () -> adapter(service).chat(null, null, "写作", List.of()));
 
         assertEquals("provider_rate_limited", exception.code());
         assertTrue(exception.retryable());

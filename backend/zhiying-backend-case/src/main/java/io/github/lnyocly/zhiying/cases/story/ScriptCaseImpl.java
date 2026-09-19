@@ -11,6 +11,7 @@ import io.github.lnyocly.zhiying.api.story.dto.ScriptGenerateResponseDTO;
 import io.github.lnyocly.zhiying.api.story.dto.ScriptGenerateResponseDTO.ScriptShotDto;
 import io.github.lnyocly.zhiying.api.story.dto.ScriptGenerateResponseV2;
 import io.github.lnyocly.zhiying.api.story.dto.StoryboardShotDto;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -86,10 +87,13 @@ public class ScriptCaseImpl implements IScriptCase {
 
     private final TextGenerationPort textGeneration;
     private final ObjectMapper objectMapper;
+    private final CurrentUserPort currentUser;
 
-    public ScriptCaseImpl(TextGenerationPort textGeneration, ObjectMapper objectMapper) {
+    public ScriptCaseImpl(TextGenerationPort textGeneration, ObjectMapper objectMapper,
+                          CurrentUserPort currentUser) {
         this.textGeneration = textGeneration;
         this.objectMapper = objectMapper;
+        this.currentUser = currentUser;
     }
 
     public ScriptGenerateResponseDTO generate(ScriptGenerateRequestDTO request) {
@@ -103,7 +107,7 @@ public class ScriptCaseImpl implements IScriptCase {
         userMessage.append("剧情方向：\n").append(request.context());
 
         try {
-            TextGenerationPort.ChatResult result = textGeneration.chat(modelId, userMessage.toString(), List.of());
+            TextGenerationPort.ChatResult result = textGeneration.chat(currentUser.userId(), modelId, userMessage.toString(), List.of());
             String rawText = result.text();
             String model = result.modelId();
 
@@ -140,7 +144,7 @@ public class ScriptCaseImpl implements IScriptCase {
         userMessage.append("剧情方向：\n").append(request.context());
 
         try {
-            TextGenerationPort.ChatResult result = textGeneration.chat(modelId, userMessage.toString(), List.of());
+            TextGenerationPort.ChatResult result = textGeneration.chat(currentUser.userId(), modelId, userMessage.toString(), List.of());
             return parseStructuredScenes(result.text(), result.modelId());
         } catch (IllegalStateException e) {
             throw e;
@@ -171,7 +175,7 @@ public class ScriptCaseImpl implements IScriptCase {
         userMessage.append("镜头参数：\n").append(toComposeShotListJson(request.shots()));
 
         try {
-            TextGenerationPort.ChatResult result = textGeneration.chat(modelId, userMessage.toString(), List.of());
+            TextGenerationPort.ChatResult result = textGeneration.chat(currentUser.userId(), modelId, userMessage.toString(), List.of());
             return parseComposedPrompts(result.text(), request.shots(), result.modelId());
         } catch (IllegalStateException e) {
             throw e;

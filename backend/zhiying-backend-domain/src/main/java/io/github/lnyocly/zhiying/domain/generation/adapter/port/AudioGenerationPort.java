@@ -16,6 +16,6 @@ public interface AudioGenerationPort {
      * @param voice          音色（可选，渠道默认 alloy）
      * @param promptAudioUrl 克隆参考音频（可选）：公网 URL 或 data URI；提供后按参考音色合成
      */
-    StorageService.StoredFile synthesize(String projectId, String model, String input,
+    StorageService.StoredFile synthesize(String userId, String projectId, String model, String input,
                                          String voice, String promptAudioUrl) throws Exception;
 }

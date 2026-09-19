@@ -19,8 +19,8 @@ public class TextGenerationAdapter implements TextGenerationPort {
     }
 
     @Override
-    public ChatResult chat(String modelId, String userText, List<Map<String, String>> history) throws Exception {
-        LlmChatResult result = delegate.chat(modelId, userText, history);
+    public ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history) throws Exception {
+        LlmChatResult result = delegate.chat(userId, modelId, userText, history);
         return new ChatResult(result.text(), result.providerId(), result.modelId(), result.protocol(),
                 result.inputTokens(), result.outputTokens(), result.live());
     }

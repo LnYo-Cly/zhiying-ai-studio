@@ -307,7 +307,7 @@ class StudioAgentTurnRunner {
                                   SendMessageRequestDTO request, List<Map<String, String>> history,
                                   Exception reactError) {
         try {
-            AgentDialTonePort.ChatResult llm = dialTone.chat(session.getModelId(), request.text(), history);
+            AgentDialTonePort.ChatResult llm = dialTone.chat(session.getUserId(), session.getModelId(), request.text(), history);
             Map<String, Object> assistantContent = new HashMap<>();
             assistantContent.put("text", llm.text());
             assistantContent.put("live", llm.live());

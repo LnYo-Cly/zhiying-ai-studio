@@ -88,15 +88,19 @@ public class LlmUsageRecordingAspect {
                 modelId = c.modelId();
             }
 
+            // Dial-tone / text port signature: (userId, modelId, userText, history[, operation]).
+            if (args.length > 0 && args[0] instanceof String s) {
+                userId = s;
+            }
+            if (modelId == null && args.length > 1 && args[1] instanceof String s) {
+                modelId = s;
+            }
             if (userId == null) {
                 try {
                     userId = currentUser.userId();
                 } catch (Exception ignore) {
                     // no request/session context (e.g. async/system call)
                 }
-            }
-            if (modelId == null && args.length > 0 && args[0] instanceof String s) {
-                modelId = s;
             }
 
             String requestId = MDC.get("requestId");

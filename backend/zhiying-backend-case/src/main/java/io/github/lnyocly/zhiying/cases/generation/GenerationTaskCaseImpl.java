@@ -15,6 +15,7 @@ import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import org.springframework.http.HttpStatus;
@@ -45,23 +46,32 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private final FeatureFlagCaseImpl featureFlags;
     private final AuditLogCaseImpl audit;
     private final ModelCatalogRepository modelCatalog;
+    private final CurrentUserPort currentUser;
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
             ObjectMapper objectMapper,
             FeatureFlagCaseImpl featureFlags,
             AuditLogCaseImpl audit,
-            ModelCatalogRepository modelCatalog
+            ModelCatalogRepository modelCatalog,
+            CurrentUserPort currentUser
     ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
         this.featureFlags = featureFlags;
         this.audit = audit;
         this.modelCatalog = modelCatalog;
+        this.currentUser = currentUser;
     }
 
     // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
     public synchronized GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey) {
+        return create(request, headerKey, currentUser.userId());
+    }
+
+    @Override
+    public synchronized GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey,
+                                                         String ownerUserId) {
         if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) {
             audit.record(null, "generation.create", request.projectId(), "denied");
             throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
@@ -92,6 +102,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 request.idempotencyKey(),
                 fingerprint,
                 writeRequestPayload(request),
+                ownerUserId,
                 GenerationTaskStatus.QUEUED,
                 null,
                 List.of(),
@@ -180,9 +191,12 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     }
 
     public GenerationTaskResponseDTO get(String taskId) {
-        return repository.findById(taskId)
-                .map(this::toResponse)
-                .orElseThrow(() -> problem(HttpStatus.NOT_FOUND, "generation_task_not_found", "生成任务不存在", false));
+        GenerationTask task = repository.findById(taskId).orElse(null);
+        // 他人任务一律 404（不泄露存在性）；历史无 owner 行视为遗留共享数据放行
+        if (task == null || (task.ownerUserId() != null && !task.ownerUserId().equals(currentUser.userId()))) {
+            throw problem(HttpStatus.NOT_FOUND, "generation_task_not_found", "生成任务不存在", false);
+        }
+        return toResponse(task);
     }
 
     @Override

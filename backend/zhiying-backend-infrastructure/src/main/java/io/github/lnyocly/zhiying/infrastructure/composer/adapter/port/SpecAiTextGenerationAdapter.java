@@ -107,7 +107,11 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
 
     @Override
     public boolean isConfigured(String modelId, String operation) {
-        return resolveProvider(blankTo(modelId, defaultModel), blankTo(operation, "generate")) != null;
+        try {
+            return resolveProvider(null, blankTo(modelId, defaultModel), blankTo(operation, "generate")) != null;
+        } catch (IllegalStateException deadRoute) {
+            return false;
+        }
     }
 
     @Override
@@ -116,15 +120,15 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
     }
 
     @Override
-    public ChatResult chat(String modelId, String userText, List<Map<String, String>> history) throws Exception {
-        return chat(modelId, userText, history, "generate");
+    public ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history) throws Exception {
+        return chat(userId, modelId, userText, history, "generate");
     }
 
     @Override
-    public ChatResult chat(String modelId, String userText, List<Map<String, String>> history,
+    public ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history,
                            String operation) throws Exception {
         String selectedModel = blankTo(modelId, defaultModel);
-        ProviderCredentials credentials = resolveProvider(selectedModel, operation);
+        ProviderCredentials credentials = resolveProvider(userId, selectedModel, operation);
         if (credentials == null) {
             throw new ProviderException("model_unavailable", "所选文本模型没有可用的数据库路由。", false);
         }
@@ -167,18 +171,18 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
     }
 
     private ProviderCredentials resolveProvider() {
-        return resolveProvider(defaultModel, "generate");
+        return resolveProvider(null, defaultModel, "generate");
     }
 
-    private ProviderCredentials resolveProvider(String modelId, String operation) {
+    private ProviderCredentials resolveProvider(String userId, String modelId, String operation) {
         if (providerResolver != null) {
-            ProviderResolver.ResolvedProvider routed = providerResolver.resolveFor(modelId, "text",
+            ProviderResolver.ResolvedProvider routed = providerResolver.resolveFor(userId, modelId, "text",
                     operation == null || operation.isBlank() ? "generate" : operation, "text");
             if (routed != null && routed.usable() && "openai".equalsIgnoreCase(routed.platformCode())) {
                 return new ProviderCredentials(routed.id(), normalizeBaseUrl(routed.baseUrl()), routed.apiKey());
             }
             // Instance disable must kill env bootstrap for the configured provider id.
-            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId);
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId, userId);
             if (!lookup.allowsEnvFallback()) {
                 return null;
             }

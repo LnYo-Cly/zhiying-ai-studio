@@ -11,6 +11,7 @@ public class GenerationTaskPO {
     private String idempotencyKey;
     private String requestFingerprint;
     private String requestPayloadJson;
+    private String ownerUserId;
     private String model;
     private String status;
     private int candidateCount;
@@ -33,6 +34,8 @@ public class GenerationTaskPO {
     public void setRequestFingerprint(String requestFingerprint) { this.requestFingerprint = requestFingerprint; }
     public String getRequestPayloadJson() { return requestPayloadJson; }
     public void setRequestPayloadJson(String requestPayloadJson) { this.requestPayloadJson = requestPayloadJson; }
+    public String getOwnerUserId() { return ownerUserId; }
+    public void setOwnerUserId(String ownerUserId) { this.ownerUserId = ownerUserId; }
     public String getModel() { return model; }
     public void setModel(String model) { this.model = model; }
     public String getStatus() { return status; }

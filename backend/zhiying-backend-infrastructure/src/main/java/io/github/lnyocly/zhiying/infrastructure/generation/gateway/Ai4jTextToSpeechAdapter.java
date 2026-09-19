@@ -33,7 +33,7 @@ public class Ai4jTextToSpeechAdapter implements TextToSpeechPort {
     }
 
     @Override
-    public SpeechAudio synthesize(String model, String text, String voice, String format, double speed)
+    public SpeechAudio synthesize(String userId, String model, String text, String voice, String format, double speed)
             throws Exception {
         TextToSpeech request = new TextToSpeech();
         request.setModel(model);

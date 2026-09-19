@@ -150,7 +150,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         // protocols with no runtime. Opening a session on those would fail every single turn.
         String unsupported = reactGateway.unsupportedReason(
                 String.valueOf(model.get("providerId")),
-                String.valueOf(model.get("protocol"))
+                String.valueOf(model.get("protocol")),
+                userId
         );
         if (unsupported != null) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "MODEL_PROTOCOL_UNSUPPORTED",

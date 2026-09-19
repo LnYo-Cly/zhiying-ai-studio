@@ -82,7 +82,8 @@ class ComposerVideoBridgeTest {
     @BeforeEach
     void setUp() {
         tasks = new InMemoryGenerationTaskRepository();
-        generationTasks = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog());
+        generationTasks = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
+                () -> "user-1");
         service = composerCase(false);
     }
 
@@ -400,7 +401,7 @@ class ComposerVideoBridgeTest {
         public boolean isConfigured() { return true; }
         public boolean isConfigured(String modelId, String operation) { return true; }
         public String defaultModelId() { return "gpt-5.6-sol"; }
-        public ChatResult chat(String modelId, String userText, List<Map<String, String>> history) {
+        public ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history) {
             return new ChatResult("# ok", "specai", modelId, "openai_chat_completions", 1, 1, true);
         }
     }

@@ -85,11 +85,11 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
      * Success returns immediately; all-fail throws the last exception.
      * Each attempt is logged with channel name and duration.
      */
-    private <T> T withFailover(String model, String operation, ChannelCall<T> call) throws Exception {
-        List<ProviderResolver.ResolvedProvider> candidates = resolveCandidates(model, operation);
+    private <T> T withFailover(String userId, String model, String operation, ChannelCall<T> call) throws Exception {
+        List<ProviderResolver.ResolvedProvider> candidates = resolveCandidates(userId, model, operation);
         if (candidates.isEmpty()) {
             // No routes → legacy single-provider path (preserves existing behavior)
-            Credentials legacy = resolveRouted(model, operation, LEGACY_GENERATE_INSTANCE, baseUrl, apiKey);
+            Credentials legacy = resolveRouted(userId, model, operation, LEGACY_GENERATE_INSTANCE, baseUrl, apiKey);
             if (legacy == null) throw new IllegalStateException("image provider is not configured");
             return call.execute(legacy);
         }
@@ -124,27 +124,27 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
         throw lastError != null ? lastError : new IllegalStateException("all image channels exhausted");
     }
 
-    private List<ProviderResolver.ResolvedProvider> resolveCandidates(String model, String operation) {
+    private List<ProviderResolver.ResolvedProvider> resolveCandidates(String userId, String model, String operation) {
         if (providerResolver == null || model == null || model.isBlank()) return List.of();
-        return providerResolver.resolveAllFor(model, "image", operation, "image");
+        return providerResolver.resolveAllFor(userId, model, "image", operation, "image");
     }
 
     // ── ImageGenerationPort implementation ──────────────────────────────
 
     @Override
     public boolean isConfigured() {
-        return !resolveCandidates(null, "generate").isEmpty() || resolveGenerate(null) != null;
+        return !resolveCandidates(null, null, "generate").isEmpty() || resolveGenerate(null, null) != null;
     }
 
     @Override
     public boolean isEditConfigured() {
-        return !resolveCandidates(null, "generate").isEmpty() || resolveEdit(null) != null;
+        return !resolveCandidates(null, null, "generate").isEmpty() || resolveEdit(null, null) != null;
     }
 
     @Override
-    public List<StorageService.StoredFile> generate(String projectId, String model, String prompt, String size, int n)
+    public List<StorageService.StoredFile> generate(String userId, String projectId, String model, String prompt, String size, int n)
             throws Exception {
-        return withFailover(model, "generate", credentials -> {
+        return withFailover(userId, model, "generate", credentials -> {
             var builder = ImageGeneration.builder()
                     .model(model)
                     .prompt(prompt)
@@ -167,11 +167,11 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     @Override
-    public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+    public List<StorageService.StoredFile> edit(String userId, String projectId, String model, String prompt,
                                                 List<String> sourceImages, String maskImage, String size, int n,
                                                 Double strength)
             throws Exception {
-        return withFailover(model, "generate", credentials -> {
+        return withFailover(userId, model, "generate", credentials -> {
             int count = Math.max(1, Math.min(10, n));
             boolean gptImageFamily = model != null && model.startsWith("gpt-image");
             // gpt-image 系走标准 /v1/images/edits：image=URL/base64 数组（多参考图）+
@@ -297,25 +297,25 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
 
     // ── Legacy resolution (fallback when no routes exist) ──────────────
 
-    private Credentials resolveGenerate(String model) {
-        return resolveRouted(model, "generate", LEGACY_GENERATE_INSTANCE, baseUrl, apiKey);
+    private Credentials resolveGenerate(String userId, String model) {
+        return resolveRouted(userId, model, "generate", LEGACY_GENERATE_INSTANCE, baseUrl, apiKey);
     }
 
-    private Credentials resolveEdit(String model) {
-        return resolveRouted(model, "generate", LEGACY_EDIT_INSTANCE, chatfireBaseUrl, chatfireApiKey);
+    private Credentials resolveEdit(String userId, String model) {
+        return resolveRouted(userId, model, "generate", LEGACY_EDIT_INSTANCE, chatfireBaseUrl, chatfireApiKey);
     }
 
-    private Credentials resolveRouted(String model, String operation, String legacyInstanceId,
+    private Credentials resolveRouted(String userId, String model, String operation, String legacyInstanceId,
                                       String envBaseUrl, String envApiKey) {
         if (providerResolver != null && model != null && !model.isBlank()) {
             ProviderResolver.ResolvedProvider routed =
-                    providerResolver.resolveFor(model, "image", operation, "image");
+                    providerResolver.resolveFor(userId, model, "image", operation, "image");
             if (routed != null) {
                 return new Credentials(routed.baseUrl(), routed.apiKey(), null, routed.id());
             }
         }
         if (providerResolver != null) {
-            ProviderResolver.Lookup lookup = providerResolver.lookup(legacyInstanceId);
+            ProviderResolver.Lookup lookup = providerResolver.lookup(legacyInstanceId, userId);
             ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
             if (provider != null) {
                 return new Credentials(provider.baseUrl(), provider.apiKey(), null, provider.id());

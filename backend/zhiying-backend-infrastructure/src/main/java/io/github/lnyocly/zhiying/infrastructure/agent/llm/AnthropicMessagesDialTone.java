@@ -44,8 +44,8 @@ public class AnthropicMessagesDialTone {
         this.messagesService = new AnthropicMessagesService(configuration);
     }
 
-    public LlmChatResult chat(String modelId, String userText, List<Map<String, String>> history) throws Exception {
-        ProviderEndpoint endpoint = resolve(modelId);
+    public LlmChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history) throws Exception {
+        ProviderEndpoint endpoint = resolve(modelId, userId);
         AnthropicChatCompletion request = new AnthropicChatCompletion();
         request.setModel(modelId);
         request.setMaxTokens(1024);
@@ -75,15 +75,19 @@ public class AnthropicMessagesDialTone {
         return new LlmChatResult(text, endpoint.providerId(), modelId, "anthropic_messages", inTok, outTok, true);
     }
 
-    private ProviderEndpoint resolve(String modelId) {
+    private ProviderEndpoint resolve(String modelId, String userId) {
         String id = modelId == null ? "" : modelId.toLowerCase(Locale.ROOT);
         boolean glmFamily = id.startsWith("glm") || id.contains("glm");
         String providerId = glmFamily ? "glm" : "minimax";
         // DB 配置的提供商（含密钥）优先——与网关同源；dialtone 只读 yml 会在纯 DB 配置下缺密钥。
         if (providerResolver != null) {
-            ProviderResolver.ResolvedProvider db = providerResolver.lookup(providerId).usableOrNull();
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId, userId);
+            ProviderResolver.ResolvedProvider db = lookup.usableOrNull();
             if (db != null) {
                 return new ProviderEndpoint(providerId, normalizeHost(db.baseUrl()), db.apiKey());
+            }
+            if (!lookup.allowsEnvFallback()) {
+                throw new IllegalStateException("missing API key for provider: " + providerId);
             }
         }
         StudioLlmProperties.Provider yml = glmFamily ? properties.getGlm() : properties.getMinimax();

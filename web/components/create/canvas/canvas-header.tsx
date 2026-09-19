@@ -9,6 +9,7 @@ import {
   Download,
   Library,
   LogOut,
+  Settings,
   Share2,
   Trash2,
   UserRound,
@@ -156,6 +157,7 @@ export function CanvasHeader({
                 <span className="tabular-nums text-[11px] font-semibold text-accent-warning">{balance ?? "--"}</span>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-xs" onClick={() => window.location.assign("/settings")}><Settings />设置</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" className="text-xs" onClick={() => void logout().then(() => window.location.assign("/login?returnTo=%2Fcanvas"))}><LogOut />退出登录</DropdownMenuItem>
             </DropdownMenuGroup> : <DropdownMenuGroup><DropdownMenuLabel className="px-3 py-2 text-xs text-ink-muted">登录态由工作区保护</DropdownMenuLabel></DropdownMenuGroup>}
           </DropdownMenuContent>

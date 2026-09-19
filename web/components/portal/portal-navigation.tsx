@@ -1,6 +1,7 @@
 "use client";
 
-import { Blocks, CircleHelp, FolderKanban, LayoutGrid, LogIn, Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { Blocks, CircleHelp, FolderKanban, LayoutGrid, LogIn, Plus, Settings } from "lucide-react";
 import type { AuthUser } from "@/lib/auth/auth-client";
 import { StudioBrand } from "@/components/studio/studio-brand";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -79,6 +80,7 @@ export function PortalTopbar({ authReady, user, onOpenLogin, onOpenProjects, onO
 }
 
 function AccountMenu({ user, onOpenProjects, onOpenPublish, onLogout }: { user: AuthUser; onOpenProjects: () => void; onOpenPublish: () => void; onLogout: () => void }) {
+  const router = useRouter();
   const initial = (user.displayName || user.email || "U").slice(0, 1).toUpperCase();
   return (
     <DropdownMenu>
@@ -93,6 +95,7 @@ function AccountMenu({ user, onOpenProjects, onOpenPublish, onLogout }: { user: 
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onOpenProjects}>项目</DropdownMenuItem>
           <DropdownMenuItem onClick={onOpenPublish}>发布作品</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => router.push("/settings")}><Settings className="size-4" />设置</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={onLogout}>退出登录</DropdownMenuItem>
         </DropdownMenuGroup>

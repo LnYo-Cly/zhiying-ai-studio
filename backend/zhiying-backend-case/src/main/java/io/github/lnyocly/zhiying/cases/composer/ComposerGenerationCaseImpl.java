@@ -369,7 +369,7 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         TextGenerationPort.ChatResult generated;
         try {
             generated = textProvider.chat(
-                    model.id(), drafts.meaningfulText(draft), List.of(Map.of(
+                    running.userId(), model.id(), drafts.meaningfulText(draft), List.of(Map.of(
                             "role", "system", "content", systemInstruction(draft.operation(), draft.parameters()))),
                     draft.operation());
             String markdown = generated.text() == null ? "" : generated.text().trim();
