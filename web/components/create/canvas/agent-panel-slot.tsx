@@ -9,7 +9,7 @@ import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
  */
 export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: WorkflowNodeId | null; agentTargetTitle: string | null }) {
   const {
-    pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
+    pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
     agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
     attachableNode, studioSessionId, agentSessions,
     setAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
@@ -19,7 +19,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
   } = props;
   return (
     <CanvasAgentPanel {...{
-      pendingAskUser, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
+      pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
       agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
       attachableNode: attachableNode ?? (selectedNodeId && agentTargetTitle ? { id: selectedNodeId, label: agentTargetTitle } : null),
       selectedSessionId: studioSessionId,

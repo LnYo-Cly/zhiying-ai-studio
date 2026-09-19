@@ -130,6 +130,21 @@ export function listPendingApprovals(sessionId: string) {
 }
 
 /**
+ * The session's OPEN durable ASYNC_OPERATION wait (H4): the Agent parked on a
+ * running generation task; the generation poller delivers the terminal result
+ * and the same execution resumes on a `resume_async` run. `runId` is the parked
+ * agent run (cancel target); it is attached client-side from the stream/snapshot.
+ */
+export type AgentPendingAsync = { waitId: string; taskId?: string; executionId?: string; runId?: string };
+
+export async function listPendingAsync(sessionId: string): Promise<AgentPendingAsync | null> {
+  const pending = await api<AgentPendingAsync | undefined>(
+    `/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/async/pending`,
+  );
+  return pending ?? null;
+}
+
+/**
  * Deliver the user's decision into a durable APPROVAL wait. An approved
  * request_generation creates the generation task + freezes credits server-side;
  * the parked harness execution then resumes on a `resume_approval` run.

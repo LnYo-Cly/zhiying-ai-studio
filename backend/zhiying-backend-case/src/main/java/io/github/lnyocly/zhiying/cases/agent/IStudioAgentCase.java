@@ -56,4 +56,17 @@ public interface IStudioAgentCase {
 
     /** Deliver the user's decision into the durable APPROVAL wait; resumes the execution. */
     Map<String, Object> deliverApproval(String sessionId, String waitId, ApprovalDecisionRequestDTO request);
+
+    /** The session's OPEN async-operation wait ({waitId, taskId, executionId}), or null. */
+    Map<String, Object> listPendingAsync(String sessionId);
+
+    /**
+     * Generation-poller wake: the task reached a terminal state; deliver its result
+     * into the parked ASYNC_OPERATION wait so the same execution resumes.
+     * @return true when an agent wait owned this taskId (delivered or already resolved).
+     */
+    boolean deliverAsyncOperationResult(String taskId, Map<String, Object> taskResult);
+
+    /** Zombie sweep: reconcile runs stranded between wait delivery and resume. */
+    int sweepStaleRuns();
 }

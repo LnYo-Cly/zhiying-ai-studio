@@ -2,19 +2,21 @@
  * SSE 事件 → assistant 消息 parts 的归并状态机（契约 §10.1/§10.2）。
  * 纯函数：不碰网络、不碰 React，供 use-agent-session 与单测共用。
  */
-import type { AskUserPending } from "./client";
+import type { AgentPendingAsync, AskUserPending } from "./client";
 import type { AgentApproval, AgentMessagePart, AgentSseEvent } from "./types";
 
-export type RunStreamPhase = "idle" | "streaming" | "waiting_user" | "waiting_approval" | "done";
+export type RunStreamPhase = "idle" | "streaming" | "waiting_user" | "waiting_approval" | "waiting_async" | "done";
 
 export type RunStreamState = {
   phase: RunStreamPhase;
-  runStatus: "queued" | "running" | "waiting_user" | "waiting_approval" | "succeeded" | "failed" | "cancelled" | "idle";
+  runStatus: "queued" | "running" | "waiting_user" | "waiting_approval" | "waiting_async" | "succeeded" | "failed" | "cancelled" | "idle";
   parts: AgentMessagePart[];
   /** 当前流式文本/思考段的 partId（契约允许无 partId；变化即开新段）。 */
   openTextKey: string | undefined;
   /** approval.requested 事件里的 durable APPROVAL wait（审批卡数据源）。 */
   pendingApproval: AgentApproval | null;
+  /** generation.submitted/run.waiting_async：durable ASYNC wait（生成中卡片数据源）。 */
+  pendingAsync: AgentPendingAsync | null;
   pendingAskUser: AskUserPending | null;
   error: { code: string; message: string } | null;
 };
@@ -25,6 +27,7 @@ export const initialRunStreamState: RunStreamState = {
   parts: [],
   openTextKey: undefined,
   pendingApproval: null,
+  pendingAsync: null,
   pendingAskUser: null,
   error: null,
 };
@@ -64,6 +67,18 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
     }
     case "run.waiting_approval":
       return { ...state, phase: "waiting_approval", runStatus: "waiting_approval" };
+    case "generation.submitted": {
+      const taskId = strOrUndefined(payload.taskId);
+      const waitId = strOrUndefined(payload.waitId);
+      return { ...state, phase: "waiting_async", runStatus: "waiting_async",
+        pendingAsync: waitId ? { waitId, taskId } : state.pendingAsync };
+    }
+    case "run.waiting_async": {
+      const waitId = strOrUndefined(payload.waitId);
+      const taskId = strOrUndefined(payload.operationId) ?? strOrUndefined(payload.taskId);
+      return { ...state, phase: "waiting_async", runStatus: "waiting_async",
+        pendingAsync: state.pendingAsync ?? (waitId ? { waitId, taskId } : null) };
+    }
     case "ask_user.requested": {
       const askUser = payload.askUser as AskUserPending | undefined;
       return { ...state, phase: "waiting_user", runStatus: "waiting_user", pendingAskUser: askUser ?? null };
@@ -92,9 +107,10 @@ export function isTerminalRunEvent(event: AgentSseEvent) {
   return event.type === "run.succeeded" || event.type === "run.failed" || event.type === "run.cancelled";
 }
 
-/** SSE 收线条件：终态，或 run 暂停等用户输入/审批（契约 §10.3，该流不会再有事件）。 */
+/** SSE 收线条件：终态，或 run 暂停等用户输入/审批/异步生成（契约 §10.3，该流不会再有事件）。 */
 export function isStreamEndEvent(event: AgentSseEvent) {
-  return isTerminalRunEvent(event) || event.type === "run.waiting_user" || event.type === "run.waiting_approval";
+  return isTerminalRunEvent(event) || event.type === "run.waiting_user"
+      || event.type === "run.waiting_approval" || event.type === "run.waiting_async";
 }
 
 // —— 内部：parts 归并 ——

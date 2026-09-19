@@ -158,8 +158,8 @@ export type AgentAssistantContent = {
 export type AgentRun = {
   id: string;
   sessionId: string;
-  status: "queued" | "running" | "waiting_user" | "waiting_approval" | "succeeded" | "failed" | "cancelled";
-  triggerKind: "user_message" | "resume_ask_user" | "resume_approval" | "opening" | "system";
+  status: "queued" | "running" | "waiting_user" | "waiting_approval" | "waiting_async" | "succeeded" | "failed" | "cancelled";
+  triggerKind: "user_message" | "resume_ask_user" | "resume_approval" | "resume_async" | "opening" | "system";
   errorCode?: string | null;
   errorMessage?: string | null;
   startedAt: string;

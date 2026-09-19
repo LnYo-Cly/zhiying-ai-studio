@@ -6,7 +6,10 @@ import io.github.lnyocly.ai4j.agent.permission.AgentApprovalRequiredException;
 import io.github.lnyocly.ai4j.agent.permission.AgentPermissionDecision;
 import io.github.lnyocly.ai4j.agent.permission.AgentPermissionRequest;
 import io.github.lnyocly.ai4j.agent.tool.AgentToolCall;
-import io.github.lnyocly.ai4j.agent.tool.ToolExecutor;
+import io.github.lnyocly.ai4j.agent.tool.AgentToolExecution;
+import io.github.lnyocly.ai4j.agent.tool.AgentToolExecutionStatus;
+import io.github.lnyocly.ai4j.agent.tool.AgentToolResult;
+import io.github.lnyocly.ai4j.agent.tool.AsyncToolExecutor;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 
@@ -22,7 +25,7 @@ import java.util.Set;
  * - workspace_get_summary / workspace_propose_ops (canvas co-pilot)
  * - list_models / request_generation (modality catalog + generation intent)
  */
-public class HostStudioToolExecutor implements ToolExecutor {
+public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     public static final String ASK_USER = "ask_user";
     public static final String WORKSPACE_GET_SUMMARY = "workspace_get_summary";
@@ -86,6 +89,29 @@ public class HostStudioToolExecutor implements ToolExecutor {
             case REQUEST_GENERATION -> requestGeneration(call);
             default -> throw new IllegalArgumentException("unsupported tool: " + call.getName());
         };
+    }
+
+    /**
+     * H4 async boundary: request_generation is a real asynchronous operation.
+     * Once approved it returns a durable pending handle (operationId = taskId) and
+     * NO JVM-local completion — the generation poller delivers the terminal task
+     * result into the wait, so a restart never loses the continuation. Every other
+     * tool stays synchronous and delegates to {@link #execute}.
+     */
+    @Override
+    public AgentToolExecution start(AgentToolCall call) throws Exception {
+        if (call == null || call.getName() == null) {
+            throw new IllegalArgumentException("tool call required");
+        }
+        if (REQUEST_GENERATION.equals(call.getName())) {
+            return startRequestGeneration(call);
+        }
+        return AgentToolExecution.completed(AgentToolResult.builder()
+                .name(call.getName())
+                .callId(call.getCallId())
+                .output(execute(call))
+                .status(AgentToolExecutionStatus.COMPLETED)
+                .build());
     }
 
     private String workspaceGetSummary() throws Exception {
@@ -157,24 +183,53 @@ public class HostStudioToolExecutor implements ToolExecutor {
     }
 
     private String requestGeneration(AgentToolCall call) throws Exception {
+        AgentToolExecution execution = startRequestGeneration(call);
+        AgentToolResult result = execution.await();
+        return result == null ? "" : result.getOutput();
+    }
+
+    /**
+     * Approved generation intent → durable pending handle. The taskId (created at
+     * approval-delivery time) becomes the wait's operationId; the poller owns the
+     * terminal transition and delivers the result, resuming the same execution.
+     */
+    private AgentToolExecution startRequestGeneration(AgentToolCall call) throws Exception {
         Map<String, Object> args = readArgs(call.getArguments());
         AgentTurnContext.ApprovalGrant grant = grantFor(requireCtx(), call, args);
         if (grant == null) {
             throw requireApproval(call, "creating a generation task requires user approval");
         }
         if (!grant.approved()) {
-            return objectMapper.writeValueAsString(Map.of(
-                    "ok", false,
-                    "status", "denied",
-                    "error", "User declined this generation request; do not retry the same request."
-            ));
+            return AgentToolExecution.completed(AgentToolResult.builder()
+                    .name(call.getName())
+                    .callId(call.getCallId())
+                    .output(objectMapper.writeValueAsString(Map.of(
+                            "ok", false,
+                            "status", "denied",
+                            "error", "User declined this generation request; do not retry the same request.")))
+                    .status(AgentToolExecutionStatus.COMPLETED)
+                    .build());
+        }
+        Object rawTaskId = grant.delivery() == null ? null : grant.delivery().get("taskId");
+        String taskId = rawTaskId == null ? null : String.valueOf(rawTaskId);
+        if (taskId == null || taskId.isBlank()) {
+            return AgentToolExecution.completed(AgentToolResult.builder()
+                    .name(call.getName())
+                    .callId(call.getCallId())
+                    .output(objectMapper.writeValueAsString(Map.of(
+                            "ok", false,
+                            "status", "failed",
+                            "error", "approval granted but no generation task was recorded")))
+                    .status(AgentToolExecutionStatus.FAILED)
+                    .build());
         }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
-        out.put("status", "approved");
-        out.put("taskId", grant.delivery() == null ? null : grant.delivery().get("taskId"));
-        out.put("message", "User approved; the host created the generation task.");
-        return objectMapper.writeValueAsString(out);
+        out.put("status", "submitted");
+        out.put("taskId", taskId);
+        out.put("callId", call.getCallId());
+        out.put("message", "Generation task submitted; the host delivers the terminal result asynchronously. Do not retry this call.");
+        return AgentToolExecution.pending(taskId, null, objectMapper.writeValueAsString(out), null, null);
     }
 
     /**

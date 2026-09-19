@@ -36,7 +36,7 @@ public class StudioAgentController {
     /** Terminal SSE types close the stream after delivery. */
     private static final Set<String> TERMINAL_TYPES =
             Set.of("run.succeeded", "run.failed", "run.cancelled", "run.waiting_user",
-                    "run.waiting_approval");
+                    "run.waiting_approval", "run.waiting_async");
     private static final long EMITTER_TIMEOUT_MILLIS = 300_000L;
     private static final long PING_INTERVAL_SECONDS = 15;
 
@@ -137,6 +137,13 @@ public class StudioAgentController {
         return studioAgentService.listPendingApprovals(sessionId);
     }
 
+    /** The session's OPEN durable ASYNC_OPERATION wait ({waitId, taskId}), or 204. */
+    @GetMapping("/agent/sessions/{sessionId}/async/pending")
+    public ResponseEntity<Map<String, Object>> pendingAsync(@PathVariable String sessionId) {
+        Map<String, Object> pending = studioAgentService.listPendingAsync(sessionId);
+        return pending == null ? ResponseEntity.noContent().build() : ResponseEntity.ok(pending);
+    }
+
     /**
      * Deliver the user's decision into the durable APPROVAL wait. An approved
      * request_generation creates the task + freezes credits here; the same harness
@@ -208,7 +215,8 @@ public class StudioAgentController {
     }
 
     private static final Set<String> TERMINAL_RUN_STATUSES =
-            Set.of("succeeded", "failed", "cancelled", "waiting_user", "waiting_approval");
+            Set.of("succeeded", "failed", "cancelled", "waiting_user", "waiting_approval",
+                    "waiting_async");
 
     /** Pre-bus terminal run (restart / old run): replay a minimal synthetic history, then close. */
     private void streamSyntheticHistory(SseEmitter emitter, AgentRunResponseDTO run, Map<String, Object> bundle) {
@@ -225,6 +233,13 @@ public class StudioAgentController {
                     send(emitter, run, "approval.requested", Map.of("approval", approval), null);
                     send(emitter, run, "run.waiting_approval",
                             Map.of("waitId", ((Map<?, ?>) approval).get("waitId")), null);
+                } else if (bundle.get("asyncOperation") instanceof Map<?, ?> asyncOp) {
+                    send(emitter, run, "generation.submitted", Map.of(
+                            "waitId", String.valueOf(asyncOp.get("waitId")),
+                            "taskId", String.valueOf(asyncOp.get("taskId"))), null);
+                    send(emitter, run, "run.waiting_async", Map.of(
+                            "waitId", String.valueOf(asyncOp.get("waitId")),
+                            "operationId", String.valueOf(asyncOp.get("taskId"))), null);
                 } else {
                     send(emitter, run, "run." + run.status(), Map.of(), null);
                 }

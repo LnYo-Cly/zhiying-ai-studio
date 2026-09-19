@@ -59,6 +59,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final StudioAgentPayloadMapper payloads;
     private final StudioAgentTurnRunner turnRunner;
     private final StudioAgentApprovalSupport approvals;
+    private final StudioAgentAsyncSupport asyncOps;
     private final AgentRunEventBus bus;
     // ponytail: fixed 4 worker threads; size per deployment when chat concurrency demands it
     private final ExecutorService turnExecutor =
@@ -104,6 +105,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.approvals = new StudioAgentApprovalSupport(messages, runs, reactGateway,
                 generationTaskService, creditService, modelCatalog, skillSelection, payloads,
                 this.turnRunner, this::submitTurn);
+        this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
+                payloads, this.turnRunner, this::submitTurn);
     }
 
     public StudioAgentCaseImpl(
@@ -247,6 +250,13 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             throw new ApiProblem(HttpStatus.CONFLICT, "APPROVAL_PENDING",
                     "an approval is pending; approve or reject it before sending messages", false);
         }
+        // A durable ASYNC_OPERATION wait owns the execution: the generation task is
+        // still running and the poller will deliver its terminal result. A fresh
+        // user message must never be delivered into that wait.
+        if (reactGateway.findOpenAsyncWait(session.getId()) != null) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "ASYNC_PENDING",
+                    "a generation is still running; wait for it to finish or cancel the run", false);
+        }
         List<String> selectedSkillIds = request.selectedSkillIds() == null
                 ? readSelectedSkillIds(session) : (skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds()));
         if (request.selectedSkillIds() != null) saveSelectedSkillIds(session, selectedSkillIds);
@@ -323,12 +333,24 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
                     bundle.put("approval", approval);
                 }
             }
+        } else if ("waiting_async".equals(run.getStatus())) {
+            Map<String, Object> parked = payloads.readJson(run.getResultJson());
+            Map<String, Object> asyncOperation = new HashMap<>();
+            asyncOperation.put("waitId", parked.get("waitId"));
+            asyncOperation.put("taskId", parked.get("taskId") == null
+                    ? parked.get("operationId") : parked.get("taskId"));
+            bundle.put("asyncOperation", asyncOperation);
         }
         return bundle;
     }
 
     public List<Map<String, Object>> listPendingApprovals(String sessionId) {
         return approvals.listPendingApprovals(requireOwnedSession(sessionId));
+    }
+
+    @Override
+    public Map<String, Object> listPendingAsync(String sessionId) {
+        return asyncOps.pendingAsync(requireOwnedSession(sessionId));
     }
 
     public List<Map<String, Object>> listPendingAskUser(String sessionId) {
@@ -352,12 +374,13 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     @Override
     public AgentRunResponseDTO cancelRun(String runId) {
         AgentRunEntity run = requireOwnedRun(runId);
-        // A parked approval run leaves a durable harness wait behind: cancel that wait
-        // first so a later decision POST cannot resurrect a cancelled execution.
-        if ("waiting_approval".equals(run.getStatus())) {
+        // A parked run leaves a durable harness wait behind: cancel that wait first
+        // so a later decision/delivery cannot resurrect a cancelled execution. The
+        // session task is the cascade unit — the next turn mints a fresh task epoch.
+        if ("waiting_approval".equals(run.getStatus()) || "waiting_async".equals(run.getStatus())) {
             Object waitId = payloads.readJson(run.getResultJson()).get("waitId");
             if (waitId != null) {
-                reactGateway.cancelPendingApproval(run.getSessionId(), String.valueOf(waitId));
+                reactGateway.cancelOpenWait(run.getSessionId(), String.valueOf(waitId));
             }
         }
         Instant now = Instant.now();
@@ -400,6 +423,23 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     public Map<String, Object> deliverApproval(String sessionId, String waitId,
                                                ApprovalDecisionRequestDTO request) {
         return approvals.deliverApproval(requireOwnedSession(sessionId), waitId, request);
+    }
+
+    /**
+     * Generation-poller wake (H4): the task reached a terminal state; deliver its
+     * result into the parked ASYNC_OPERATION wait so the same execution resumes.
+     * Idempotent — a repeated delivery for a resolved wait is a no-op.
+     */
+    @Override
+    @Transactional
+    public boolean deliverAsyncOperationResult(String taskId, Map<String, Object> taskResult) {
+        return asyncOps.deliverAsyncOperationResult(taskId, taskResult);
+    }
+
+    /** Zombie sweep (H4): reconcile runs stranded between wait delivery and resume. */
+    @Override
+    public int sweepStaleRuns() {
+        return asyncOps.sweepStaleRuns();
     }
 
     private AgentRunEntity requireOwnedRun(String runId) {

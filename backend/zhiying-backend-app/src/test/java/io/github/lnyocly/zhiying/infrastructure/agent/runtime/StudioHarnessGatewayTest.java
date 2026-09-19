@@ -306,6 +306,135 @@ class StudioHarnessGatewayTest {
         assertNull(StudioHarnessSliceSupport.findPendingApproval(gw, "other-session", approvalWait.getWaitId()));
     }
 
+    // ---------- H4: durable ASYNC_OPERATION waits ----------
+
+    @Test
+    void mapResultWaitingAsyncRebuildsAsyncException(@TempDir Path dir) {
+        HarnessCommandGateway gw = fileGateway(dir);
+        gw.createTask(HarnessTaskSpec.builder().taskId("studio:ses_1").scopeKey("ses_1").title("t").build());
+        var execution = gw.createExecution(HarnessExecutionSpec.builder()
+                .taskId("studio:ses_1").scopeKey("ses_1").sessionId("ses_1").build());
+        WaitRecord wait = gw.ensureWait(execution.getExecutionId(), "studio:ses_1", null,
+                WaitType.ASYNC_OPERATION, "gen_42", null, Map.of(), ACTOR);
+
+        HarnessRunResult result = HarnessRunResult.builder()
+                .status(HarnessRunStatus.WAITING).waitId(wait.getWaitId()).build();
+        AgentRuntimePort.AgentAsyncOperationException async = assertThrows(
+                AgentRuntimePort.AgentAsyncOperationException.class,
+                () -> StudioHarnessSliceSupport.mapResult(result, gw));
+        assertEquals(wait.getWaitId(), async.getWaitId());
+        assertEquals("gen_42", async.getOperationId());
+    }
+
+    @Test
+    void findAsyncWaitByOperationIdResolvesOwningSession(@TempDir Path dir) {
+        HarnessCommandGateway gw = fileGateway(dir);
+        gw.createTask(HarnessTaskSpec.builder().taskId("studio:ses_1").scopeKey("ses_1").title("t").build());
+        var execution = gw.createExecution(HarnessExecutionSpec.builder()
+                .taskId("studio:ses_1").scopeKey("ses_1").sessionId("ses_1").build());
+        WaitRecord wait = gw.ensureWait(execution.getExecutionId(), "studio:ses_1", null,
+                WaitType.ASYNC_OPERATION, "gen_42", null, Map.of(), ACTOR);
+
+        Map<String, Object> found = StudioHarnessSliceSupport.findAsyncWaitByOperationId(gw, "gen_42");
+        assertNotNull(found);
+        assertEquals(wait.getWaitId(), found.get("waitId"));
+        assertEquals("ses_1", found.get("sessionId"));
+        assertEquals(execution.getExecutionId(), found.get("executionId"));
+
+        // Open-scope view sees the same wait; resolved waits disappear everywhere.
+        assertNotNull(StudioHarnessSliceSupport.findOpenAsyncWait(gw, "ses_1"));
+        assertNull(StudioHarnessSliceSupport.findOpenAsyncWait(gw, "other-session"));
+        gw.deliverWait(wait.getWaitId(), Map.of("ok", true), ACTOR);
+        assertNull(StudioHarnessSliceSupport.findAsyncWaitByOperationId(gw, "gen_42"));
+        assertNull(StudioHarnessSliceSupport.findOpenAsyncWait(gw, "ses_1"));
+        assertNull(StudioHarnessSliceSupport.findAsyncWaitByOperationId(gw, "gen_other"));
+    }
+
+    @Test
+    void patchAsyncToolOutputRewritesPendingCallOutput() {
+        InMemoryAgentSessionStore store = new InMemoryAgentSessionStore();
+        Map<String, Object> pending = new java.util.HashMap<>(Map.of(
+                "type", "function_call_output", "call_id", "call_9",
+                "output", "{\"taskId\":\"gen_42\",\"status\":\"submitted\"}"));
+        Map<String, Object> other = new java.util.HashMap<>(Map.of(
+                "type", "function_call_output", "call_id", "call_1",
+                "output", "{\"taskId\":\"gen_1\",\"status\":\"submitted\"}"));
+        store.save(new AgentSessionSnapshot(
+                new AgentSessionMetadata("ai4j_ses_1", 1L, 1L, Map.of("userId", "user_1")),
+                new io.github.lnyocly.ai4j.agent.memory.MemorySnapshot(
+                        new java.util.ArrayList<>(List.of(pending, other)), null),
+                null));
+        WaitRecord wait = WaitRecord.builder().waitId("w_a")
+                .type(WaitType.ASYNC_OPERATION).operationId("gen_42").build();
+
+        assertTrue(StudioHarnessSliceSupport.patchAsyncToolOutput(
+                store, durableState(), wait, "{\"ok\":true,\"status\":\"succeeded\"}"));
+        assertEquals("{\"ok\":true,\"status\":\"succeeded\"}", pending.get("output"));
+        assertEquals("{\"taskId\":\"gen_1\",\"status\":\"submitted\"}", other.get("output"),
+                "a foreign operationId must never be patched");
+
+        // Already-delivered output no longer carries the operationId — no re-patch.
+        assertFalse(StudioHarnessSliceSupport.patchAsyncToolOutput(
+                store, durableState(), wait, "{\"ok\":true}"));
+    }
+
+    @Test
+    void patchAsyncToolOutputNeverHitsTheApprovalMarker() {
+        // Live-DB regression: the approval marker embeds the SAME taskId in its
+        // delivery JSON; a bare operationId-substring match would patch the
+        // approval round's output instead of the pending call's.
+        InMemoryAgentSessionStore store = new InMemoryAgentSessionStore();
+        Map<String, Object> approvalOut = new java.util.HashMap<>(Map.of(
+                "type", "function_call_output", "call_id", "call_approval",
+                "output", "HARNESS_APPROVAL_GRANTED: retry the approved tool call. "
+                        + "delivery={\"approved\":true,\"taskId\":\"gen_42\"}"));
+        Map<String, Object> pending = new java.util.HashMap<>(Map.of(
+                "type", "function_call_output", "call_id", "call_retry",
+                "output", "{\"ok\":true,\"status\":\"submitted\",\"taskId\":\"gen_42\"}"));
+        store.save(new AgentSessionSnapshot(
+                new AgentSessionMetadata("ai4j_ses_1", 1L, 1L, Map.of("userId", "user_1")),
+                new io.github.lnyocly.ai4j.agent.memory.MemorySnapshot(
+                        new java.util.ArrayList<>(List.of(approvalOut, pending)), null),
+                null));
+        WaitRecord wait = WaitRecord.builder().waitId("w_a")
+                .type(WaitType.ASYNC_OPERATION).operationId("gen_42").build();
+
+        assertTrue(StudioHarnessSliceSupport.patchAsyncToolOutput(
+                store, durableState(), wait, "{\"ok\":false,\"status\":\"failed\"}"));
+        assertTrue(String.valueOf(approvalOut.get("output")).startsWith("HARNESS_APPROVAL_GRANTED"),
+                "the approval marker output must stay untouched");
+        assertEquals("{\"ok\":false,\"status\":\"failed\"}", pending.get("output"));
+    }
+
+    @Test
+    void applyDeliveryAsyncPatchesDurableToolOutput() {
+        StudioReactAgentGateway gw = gateway();
+        InMemoryAgentSessionStore store = new InMemoryAgentSessionStore();
+        Map<String, Object> pending = new java.util.HashMap<>(Map.of(
+                "type", "function_call_output", "call_id", "call_9",
+                "output", "{\"taskId\":\"gen_42\",\"status\":\"submitted\"}"));
+        store.save(new AgentSessionSnapshot(
+                new AgentSessionMetadata("ai4j_ses_1", 1L, 1L, Map.of("userId", "user_1")),
+                new io.github.lnyocly.ai4j.agent.memory.MemorySnapshot(
+                        new java.util.ArrayList<>(List.of(pending)), null),
+                null));
+        gw.sessionStore(store);
+        WaitRecord wait = WaitRecord.builder().waitId("w_a")
+                .type(WaitType.ASYNC_OPERATION).operationId("gen_42").build();
+
+        HarnessAdapterDelivery delivery = gw.applyDelivery(durableState(), wait,
+                Map.of("ok", true, "status", "succeeded", "taskId", "gen_42"));
+        assertTrue(delivery.isReplacedPendingResult(),
+                "the terminal task result replaces the pending tool output");
+        assertTrue(String.valueOf(pending.get("output")).contains("succeeded"));
+
+        // Without the wait's operationId there is nothing to correlate — no patch.
+        WaitRecord anonymous = WaitRecord.builder().waitId("w_b")
+                .type(WaitType.ASYNC_OPERATION).build();
+        assertFalse(gw.applyDelivery(durableState(), anonymous, Map.of("ok", true))
+                .isReplacedPendingResult());
+    }
+
     @Test
     void sliceRunAppliesHostSkillSelectionToBareResumeRequest() {
         // deliver() resumes with a bare AgentRequest(input); the slice must restore

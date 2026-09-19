@@ -5,7 +5,7 @@ import { applyRunStreamEvent, initialRunStreamState, isTerminalRunEvent, type Ru
 import { subscribeRunEvents, type SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
 import { previewFromApproval, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { textFromParts, type AgentLiveRun } from "@/components/agent/agent-panel-types";
-import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
+import type { AgentPendingAsync, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { MutableRefObject } from "react";
 
 type StreamDeps = {
@@ -16,6 +16,7 @@ type StreamDeps = {
   setAgentMessages: (value: AgentMessage[] | ((current: AgentMessage[]) => AgentMessage[])) => void;
   setAgentPreview: (value: AgentOperationPreview | null | ((current: AgentOperationPreview | null) => AgentOperationPreview | null)) => void;
   setPendingAskUser: (value: AskUserPending | null) => void;
+  setPendingAsync: (value: AgentPendingAsync | null) => void;
   setBanner: (value: string) => void;
 };
 
@@ -70,11 +71,34 @@ export function createRunStreamController(deps: StreamDeps) {
     }
   }
 
+  /**
+   * run.waiting_async（H4）：run 挂起在 durable ASYNC_OPERATION wait——生成任务在
+   * 服务端继续跑，生成 poller 投递终态后同一条 execution 在 resume_async run 上续跑。
+   * 收线、落已产出文本、挂「生成中」卡；use-agent-session 的 pendingAsync 轮询负责
+   * 发现续跑 run 并重新订阅其 SSE。
+   */
+  function handleWaitingAsync(runId: string, state: RunStreamState) {
+    deps.streamRef.current?.close();
+    deps.streamRef.current = null;
+    const text = textFromParts(state.parts);
+    if (text || state.parts.length) {
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts }]);
+    }
+    deps.setLiveRun(null);
+    deps.setAgentBusy(false);
+    const pending = state.pendingAsync;
+    if (pending?.waitId) {
+      deps.setPendingAsync({ ...pending, runId });
+      deps.setBanner("生成任务进行中，完成后 Agent 自动继续。");
+    }
+  }
+
   function startRunStream(runId: string, streamUrl: string) {
     deps.streamRef.current?.close();
     deps.liveStateRef.current = initialRunStreamState;
     deps.setLiveRun({ runId, state: initialRunStreamState });
     deps.setAgentBusy(true);
+    deps.setPendingAsync(null);
     deps.streamRef.current = subscribeRunEvents({
       url: streamUrl.startsWith("/api/") ? `/api/backend${streamUrl}` : streamUrl,
       getToken: async () => {
@@ -90,6 +114,7 @@ export function createRunStreamController(deps: StreamDeps) {
         deps.setLiveRun({ runId, state: next, reconnectingAttempt: 0 });
         if (event.type === "approval.requested" || event.type === "run.waiting_approval") { handleWaitingApproval(runId, next); return; }
         if (event.type === "ask_user.requested" || event.type === "run.waiting_user") { handleWaitingUser(runId, next); return; }
+        if (event.type === "run.waiting_async") { handleWaitingAsync(runId, next); return; }
         if (isTerminalRunEvent(event)) finishRun(runId, next);
       },
       onReconnecting: (attempt) => {

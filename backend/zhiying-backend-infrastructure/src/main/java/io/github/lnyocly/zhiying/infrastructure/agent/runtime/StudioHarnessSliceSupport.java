@@ -70,6 +70,18 @@ final class StudioHarnessSliceSupport {
                 io.github.lnyocly.ai4j.agent.AgentResult result =
                         session.runStreamResult(applySliceDefaults(request), slice.listener());
                 session.save();
+                if (result != null && result.getExecutionStatus() == AgentExecutionStatus.WAITING) {
+                    // Async tool boundary (H4): a non-null requested wait id steers the
+                    // outcome to a durable Wait(ASYNC_OPERATION) instead of the generic
+                    // EXTERNAL_EVENT fallback the harness uses for waitId-less results.
+                    return HarnessAdapterExecution.builder()
+                            .status(AgentExecutionStatus.WAITING)
+                            .outputText(result.getOutputText())
+                            .waitId(result.getWaitId() == null || result.getWaitId().isBlank()
+                                    ? newWaitId() : result.getWaitId())
+                            .operationId(result.getOperationId())
+                            .build();
+                }
                 return HarnessAdapterExecution.builder()
                         .status(AgentExecutionStatus.COMPLETED)
                         .outputText(result == null ? null : result.getOutputText())
@@ -225,12 +237,18 @@ final class StudioHarnessSliceSupport {
                 providerId, modelId, protocolWire, protocol, skills);
     }
 
-    /** Latest OPEN resumable wait (USER_INPUT or APPROVAL) in one session scope, or null. */
+    /** Fresh wait id requested by the adapter; the harness persists it verbatim. */
+    static String newWaitId() {
+        return "wait_" + java.util.UUID.randomUUID().toString().replace("-", "");
+    }
+
+    /** Latest OPEN resumable wait (USER_INPUT, APPROVAL or ASYNC_OPERATION) in scope, or null. */
     static WaitRecord findOpenResumableWait(HarnessCommandGateway gateway, String scopeKey) {
         WaitRecord latest = null;
         for (WaitRecord wait : gateway.listOpenWaitsInScope(scopeKey)) {
             if (wait == null || (wait.getType() != WaitType.USER_INPUT
-                    && wait.getType() != WaitType.APPROVAL)) {
+                    && wait.getType() != WaitType.APPROVAL
+                    && wait.getType() != WaitType.ASYNC_OPERATION)) {
                 continue;
             }
             if (latest == null || wait.getCreatedAtEpochMs() >= latest.getCreatedAtEpochMs()) {
@@ -238,6 +256,99 @@ final class StudioHarnessSliceSupport {
             }
         }
         return latest;
+    }
+
+    /** OPEN ASYNC_OPERATION wait in one session scope ({waitId, operationId, executionId}), or null. */
+    static Map<String, Object> findOpenAsyncWait(HarnessCommandGateway gateway, String scopeKey) {
+        WaitRecord latest = null;
+        for (WaitRecord wait : gateway.listOpenWaitsInScope(scopeKey)) {
+            if (wait == null || wait.getType() != WaitType.ASYNC_OPERATION) {
+                continue;
+            }
+            if (latest == null || wait.getCreatedAtEpochMs() >= latest.getCreatedAtEpochMs()) {
+                latest = wait;
+            }
+        }
+        return asyncWaitView(latest);
+    }
+
+    /**
+     * Cross-scope lookup for the generation poller: the OPEN ASYNC_OPERATION wait whose
+     * operationId equals the task id, as {waitId, sessionId, executionId}, or null.
+     */
+    static Map<String, Object> findAsyncWaitByOperationId(HarnessCommandGateway gateway,
+                                                          String operationId) {
+        if (operationId == null || operationId.isBlank()) {
+            return null;
+        }
+        for (WaitRecord wait : gateway.listOpenWaits()) {
+            if (wait == null || wait.getType() != WaitType.ASYNC_OPERATION
+                    || !operationId.equals(wait.getOperationId())) {
+                continue;
+            }
+            var execution = gateway.getExecution(wait.getExecutionId());
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("waitId", wait.getWaitId());
+            out.put("operationId", wait.getOperationId());
+            out.put("executionId", wait.getExecutionId());
+            out.put("sessionId", execution == null ? null : execution.getScopeKey());
+            return out;
+        }
+        return null;
+    }
+
+    private static Map<String, Object> asyncWaitView(WaitRecord wait) {
+        if (wait == null) {
+            return null;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("waitId", wait.getWaitId());
+        out.put("operationId", wait.getOperationId());
+        out.put("executionId", wait.getExecutionId());
+        return out;
+    }
+
+    /** Wait status name owned by one session scope, or null when absent/foreign. */
+    static String waitStatus(HarnessCommandGateway gateway, String scopeKey, String waitId) {
+        if (waitId == null || waitId.isBlank()) {
+            return null;
+        }
+        WaitRecord wait = gateway.getWait(waitId);
+        if (wait == null) {
+            return null;
+        }
+        io.github.lnyocly.ai4j.harness.ExecutionRecord execution =
+                gateway.getExecution(wait.getExecutionId());
+        if (execution == null || !scopeKey.equals(execution.getScopeKey())) {
+            return null;
+        }
+        return wait.getStatus() == null ? null : wait.getStatus().name();
+    }
+
+    /** Latest execution across the session's task epochs: {status, outputText, ...}, or null. */
+    static Map<String, Object> latestExecutionInfo(HarnessCommandGateway gateway, String sessionId) {
+        String base = TASK_PREFIX + sessionId;
+        io.github.lnyocly.ai4j.harness.ExecutionRecord latest = null;
+        for (io.github.lnyocly.ai4j.harness.ExecutionRecord candidate : gateway.listExecutions()) {
+            // Task epochs mint "<base>:<suffix>" after a cancellation (see newRunRequest).
+            if (candidate == null || !(base.equals(candidate.getTaskId())
+                    || (candidate.getTaskId() != null && candidate.getTaskId().startsWith(base + ":")))) {
+                continue;
+            }
+            if (latest == null || candidate.getUpdatedAtEpochMs() >= latest.getUpdatedAtEpochMs()) {
+                latest = candidate;
+            }
+        }
+        if (latest == null) {
+            return null;
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("executionId", latest.getExecutionId());
+        out.put("status", latest.getStatus() == null ? null : latest.getStatus().name());
+        out.put("outputText", latest.getOutputText());
+        out.put("waitId", latest.getWaitId());
+        out.put("operationId", latest.getOperationId());
+        return out;
     }
 
     /** OPEN APPROVAL waits in one session scope, mapped for the host approval API. */
@@ -302,6 +413,10 @@ final class StudioHarnessSliceSupport {
                     ? null : gateway.getWait(result.getWaitId());
             if (wait != null && wait.getType() == WaitType.APPROVAL) {
                 throw approvalException(wait);
+            }
+            if (wait != null && wait.getType() == WaitType.ASYNC_OPERATION) {
+                throw new AgentRuntimePort.AgentAsyncOperationException(
+                        wait.getWaitId(), wait.getOperationId(), null);
             }
             throw askException(wait);
         }
@@ -381,7 +496,8 @@ final class StudioHarnessSliceSupport {
             return false;
         }
         String output = approved
-                ? "HARNESS_APPROVAL_GRANTED: retry the approved tool call. delivery=" + deliveryJson
+                ? "HARNESS_APPROVAL_GRANTED: you MUST re-invoke the same approved tool call now "
+                        + "to complete the operation; do not answer in text instead. delivery=" + deliveryJson
                 : "HARNESS_APPROVAL_DENIED: do not retry the denied tool call. delivery=" + deliveryJson;
         for (Object item : snapshot.getMemory().getItems()) {
             if (item instanceof Map<?, ?> entry
@@ -395,6 +511,53 @@ final class StudioHarnessSliceSupport {
             }
         }
         return false;
+    }
+
+    /**
+     * ASYNC_OPERATION delivery (H4): rewrite the pending function_call_output whose
+     * submitted payload carries this wait's operationId so the resumed model reads
+     * the terminal generation result as tool output. Adapter-created waits carry no
+     * payload, so the operationId embedded in the output is the match key.
+     */
+    static boolean patchAsyncToolOutput(AgentSessionStore sessionStore,
+                                        HarnessAdapterState state,
+                                        WaitRecord wait, String deliveryJson) {
+        if (state == null || state.getPayload() == null || wait == null
+                || wait.getOperationId() == null || wait.getOperationId().isBlank()) {
+            return false;
+        }
+        String ai4jSessionId = textOrNull(state.getPayload().get("ai4jSessionId"));
+        if (ai4jSessionId == null || sessionStore == null) {
+            return false;
+        }
+        AgentSessionSnapshot snapshot = sessionStore.load(ai4jSessionId);
+        if (snapshot == null || snapshot.getMemory() == null
+                || snapshot.getMemory().getItems() == null) {
+            return false;
+        }
+        String operationId = wait.getOperationId();
+        for (Object item : snapshot.getMemory().getItems()) {
+            // The match must hit the PENDING tool output ({"status":"submitted",...}),
+            // never an earlier approval marker that merely mentions the taskId.
+            if (item instanceof Map<?, ?> entry
+                    && "function_call_output".equals(String.valueOf(entry.get("type")))
+                    && isPendingAsyncOutput(String.valueOf(entry.get("output")), operationId)) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) item;
+                mutable.put("output", deliveryJson);
+                sessionStore.save(snapshot);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** The durable pending handle this execution parked on: a JSON tool output with status=submitted. */
+    private static boolean isPendingAsyncOutput(String output, String operationId) {
+        String trimmed = output == null ? "" : output.strip();
+        return trimmed.startsWith("{")
+                && trimmed.contains("\"status\":\"submitted\"")
+                && trimmed.contains(operationId);
     }
 
     private static String textOrNull(Object value) {
