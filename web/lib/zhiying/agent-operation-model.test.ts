@@ -114,6 +114,41 @@ test("connect-nodes without both endpoints is dropped, not guessed", () => {
   assert.equal(preview, null);
 });
 
+test("upsert-worldbook-entry maps to a worldbook op with the proposed entry intact", () => {
+  // H5 reflow: the agent promotes a session fact into a project-level worldbook entry;
+  // the approval card must surface it instead of silently dropping the op.
+  const preview = previewFromBackendWorkspaceOps(
+    opsBatch([
+      {
+        kind: "upsert-worldbook-entry",
+        entry: { kind: "character", title: "林晚", summary: "冷峻黑发的调查员", details: "黑色短发、左眉有疤", tags: ["主角"], hard: true },
+      },
+      // 模型可能拍平字段不带 entry 包装——同样要能进审批卡。
+      { kind: "addWorldbookEntry", kind2: "ignored", title: "雨夜天台", summary: "旧城区天台" },
+    ]),
+    "reply",
+  );
+
+  assert.ok(preview);
+  assert.equal(preview.operations.length, 2);
+  assert.equal(preview.operations[0].kind, "upsert-worldbook-entry");
+  assert.equal(preview.operations[0].title, "世界书·林晚");
+  const entry = preview.operations[0].payload?.entry as Record<string, unknown>;
+  assert.equal(entry.title, "林晚");
+  assert.equal(entry.hard, true);
+  assert.equal(preview.operations[1].kind, "upsert-worldbook-entry");
+  assert.equal(preview.operations[1].title, "世界书·雨夜天台");
+});
+
+test("upsert-worldbook-entry without a title is dropped, not guessed", () => {
+  const preview = previewFromBackendWorkspaceOps(
+    opsBatch([{ kind: "upsert-worldbook-entry", entry: { kind: "scene", summary: "没标题" } }]),
+    "reply",
+  );
+
+  assert.equal(preview, null);
+});
+
 test("generation intents are not canvas ops", () => {
   // request_generation records a batch shaped {kind, previewId, payload} with no ops array.
   const preview = previewFromBackendWorkspaceOps(

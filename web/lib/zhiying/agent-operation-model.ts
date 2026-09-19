@@ -112,6 +112,7 @@ export function previewFromBackendWorkspaceOps(
         /^(update|modify|updatenode|modifynode)$/.test(kindKey) ? "update-node" :
         /^(connect|link|connectnodes?|connectedges?|linknodes?|addedge|addedges|createedge|edges?)$/.test(kindKey) ? "connect-nodes" :
         /^(select|focus|selectnodes?|focusnodes?)$/.test(kindKey) ? "select-nodes" :
+        /^(upsertworldbookentry|worldbookentry|addworldbookentry|updateworldbookentry)$/.test(kindKey) ? "upsert-worldbook-entry" :
         /^generatevideo$/.test(kindKey) ? "generate-video" :
         kindKey;
       const id = `be_op_${batch.previewId || Date.now()}_${operations.length}`;
@@ -182,6 +183,19 @@ export function previewFromBackendWorkspaceOps(
             summary: String(op.detail || batch.summary || "后端 Agent 提议在画布上选中节点"),
             targetNodeId: nodeIds[0],
             payload: { nodeIds },
+            confirmRequired: false,
+          });
+        }
+      } else if (kindRaw === "upsert-worldbook-entry") {
+        const entry = isRecord(op.entry) ? op.entry : op;
+        const title = trimmed(entry.title);
+        if (title) {
+          operations.push({
+            id,
+            kind: "upsert-worldbook-entry",
+            title: `世界书·${title}`,
+            summary: String(trimmed(entry.summary) || batch.summary || "后端 Agent 提议写入世界书条目"),
+            payload: { entry },
             confirmRequired: false,
           });
         }
