@@ -1,0 +1,231 @@
+package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
+
+import io.github.lnyocly.ai4j.agent.Agent;
+import io.github.lnyocly.ai4j.agent.AgentExecutionStatus;
+import io.github.lnyocly.ai4j.agent.AgentRequest;
+import io.github.lnyocly.ai4j.agent.AgentSession;
+import io.github.lnyocly.ai4j.agent.control.AgentHostInputException;
+import io.github.lnyocly.ai4j.agent.event.AgentListener;
+import io.github.lnyocly.ai4j.harness.HarnessAdapterExecution;
+import io.github.lnyocly.ai4j.harness.HarnessAdapterState;
+import io.github.lnyocly.ai4j.harness.HarnessCommandGateway;
+import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapterSession;
+import io.github.lnyocly.ai4j.harness.HarnessRunResult;
+import io.github.lnyocly.ai4j.harness.HarnessRunStatus;
+import io.github.lnyocly.ai4j.harness.WaitRecord;
+import io.github.lnyocly.ai4j.harness.WaitType;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
+import io.github.lnyocly.zhiying.infrastructure.agent.replay.PerRunJsonlCaptureSink;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * H1 wiring for the ai4j-harness durable execution wrapper around the studio
+ * ReAct runtime. The harness owns Execution/lease/wait/checkpoint lifecycle;
+ * this file owns the per-turn live context the adapter needs but the ledger
+ * must not persist (route, agent, SSE listener) plus pure result mapping.
+ */
+final class StudioHarnessSliceSupport {
+
+    static final String ADAPTER_TYPE = "zhiying-studio-agent";
+    static final String HARNESS_ID = "zhiying-studio";
+    static final String TASK_PREFIX = "studio:";
+
+    private StudioHarnessSliceSupport() {
+    }
+
+    /** Live per-turn context registered by chat(); never written to the harness ledger. */
+    record LiveSlice(AgentRuntimePort.ChatRequest request,
+                     Agent agent,
+                     ModelProtocol protocol,
+                     AgentListener listener) {
+    }
+
+    /**
+     * One bounded adapter session: opens no resources itself; run() executes a
+     * single ai4j slice and snapshot() exports the durable recovery payload.
+     */
+    static final class SliceSession implements HarnessExecutionAdapterSession {
+        private final LiveSlice slice;
+        private final AgentSession session;
+        private final PerRunJsonlCaptureSink captureSink;
+
+        SliceSession(LiveSlice slice, AgentSession session, PerRunJsonlCaptureSink captureSink) {
+            this.slice = slice;
+            this.session = session;
+            this.captureSink = captureSink;
+        }
+
+        @Override
+        public HarnessAdapterExecution run(AgentRequest request) throws Exception {
+            try {
+                io.github.lnyocly.ai4j.agent.AgentResult result =
+                        session.runStreamResult(applySliceDefaults(request), slice.listener());
+                session.save();
+                return HarnessAdapterExecution.builder()
+                        .status(AgentExecutionStatus.COMPLETED)
+                        .outputText(result == null ? null : result.getOutputText())
+                        .result(result == null ? null : new AgentRuntimePort.AgentResult(
+                                result.getOutputText(), result.getSteps(),
+                                result.getInputTokens(), result.getOutputTokens()))
+                        .build();
+            } catch (AgentHostInputException | AgentRuntimePort.AgentUserInputRequiredException pause) {
+                // ai4j control-flow pause: persist partial memory so the resumed
+                // slice keeps context, then let the harness record the wait.
+                try {
+                    session.save();
+                } catch (Exception ignored) {
+                    // still surface the pause to the harness
+                }
+                throw pause;
+            }
+        }
+
+        private AgentRequest applySliceDefaults(AgentRequest request) {
+            return StudioHarnessSliceSupport.applySliceDefaults(request, slice.request());
+        }
+
+        /** Durable recovery payload for a later open(); session memory stays in ai4j_agent_session. */
+        @Override
+        public HarnessAdapterState snapshot() {
+            AgentRuntimePort.ChatRequest request = slice.request();
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("ai4jSessionId", request.ai4jSessionId());
+            payload.put("userId", request.userId());
+            payload.put("workspaceId", request.workspaceId());
+            payload.put("sessionId", request.sessionId());
+            payload.put("providerId", request.providerId());
+            payload.put("modelId", request.modelId());
+            payload.put("protocol", request.protocol());
+            return HarnessAdapterState.builder()
+                    .adapterType(ADAPTER_TYPE)
+                    .sessionId(request.ai4jSessionId())
+                    .payload(payload)
+                    .build();
+        }
+
+        @Override
+        public void close() {
+            if (captureSink != null) {
+                captureSink.closeRun(session.getRunId());
+            }
+        }
+    }
+
+    /**
+     * The harness builds a bare AgentRequest on the deliver path; restore the
+     * host turn's skill selection and run/session correlation ids when absent
+     * so a resumed slice keeps its tools and trace/run attribution.
+     */
+    static AgentRequest applySliceDefaults(AgentRequest request,
+                                           AgentRuntimePort.ChatRequest chat) {
+        if (request == null || chat == null) {
+            return request;
+        }
+        boolean needsSkills = (request.getSelectedSkills() == null || request.getSelectedSkills().isEmpty())
+                && chat.selectedSkillNames() != null && !chat.selectedSkillNames().isEmpty();
+        Map<String, Object> metadata = request.getMetadata();
+        boolean needsRun = chat.runId() != null && !chat.runId().isBlank()
+                && (metadata == null || metadata.get(AgentRequest.METADATA_KEY_RUN_ID) == null);
+        boolean needsSession = chat.sessionId() != null && !chat.sessionId().isBlank()
+                && (metadata == null || metadata.get(AgentRequest.METADATA_KEY_SESSION_ID) == null);
+        if (!needsSkills && !needsRun && !needsSession) {
+            return request;
+        }
+        AgentRequest.AgentRequestBuilder builder = request.toBuilder();
+        if (needsSkills) {
+            builder.selectedSkills(List.copyOf(chat.selectedSkillNames()));
+        }
+        if (needsRun || needsSession) {
+            Map<String, Object> merged = new LinkedHashMap<>();
+            if (metadata != null) {
+                merged.putAll(metadata);
+            }
+            if (needsRun) {
+                merged.put(AgentRequest.METADATA_KEY_RUN_ID, chat.runId());
+            }
+            if (needsSession) {
+                merged.put(AgentRequest.METADATA_KEY_SESSION_ID, chat.sessionId());
+            }
+            builder.metadata(merged);
+        }
+        return builder.build();
+    }
+
+    /** Latest OPEN USER_INPUT wait in one session scope, or null. */
+    static WaitRecord findOpenUserWait(HarnessCommandGateway gateway, String scopeKey) {
+        WaitRecord latest = null;
+        for (WaitRecord wait : gateway.listOpenWaitsInScope(scopeKey)) {
+            if (wait == null || wait.getType() != WaitType.USER_INPUT) {
+                continue;
+            }
+            if (latest == null || wait.getCreatedAtEpochMs() >= latest.getCreatedAtEpochMs()) {
+                latest = wait;
+            }
+        }
+        return latest;
+    }
+
+    /**
+     * Map a bounded harness result back onto the AgentRuntimePort contract:
+     * COMPLETED -> adapter result, WAITING -> rebuilt ask_user exception,
+     * anything else -> explicit failure.
+     */
+    static AgentRuntimePort.AgentResult mapResult(HarnessRunResult result,
+                                                  HarnessCommandGateway gateway) {
+        if (result == null) {
+            throw new IllegalStateException("studio agent harness returned no result");
+        }
+        if (result.getStatus() == HarnessRunStatus.COMPLETED) {
+            if (result.getAdapterResult() instanceof AgentRuntimePort.AgentResult agentResult) {
+                return agentResult;
+            }
+            // Idempotent re-read of a delivered wait exposes outputText only.
+            return new AgentRuntimePort.AgentResult(result.getOutputText(), null, null, null);
+        }
+        if (result.getStatus() == HarnessRunStatus.WAITING) {
+            WaitRecord wait = result.getWaitId() == null
+                    ? null : gateway.getWait(result.getWaitId());
+            throw askException(wait);
+        }
+        throw new IllegalStateException("studio agent harness slice failed: "
+                + (result.getError() == null ? result.getStatus() : result.getError()));
+    }
+
+    /** Rebuild the host pause exception from the durable wait's stored ask_user envelope. */
+    @SuppressWarnings("unchecked")
+    static AgentRuntimePort.AgentUserInputRequiredException askException(WaitRecord wait) {
+        Map<String, Object> payload = wait == null ? null : wait.getPayload();
+        Object raw = payload == null ? null : payload.get("request");
+        if (!(raw instanceof Map)) {
+            throw new IllegalStateException("studio harness wait without ask_user envelope: "
+                    + (wait == null ? null : wait.getWaitId()));
+        }
+        Map<String, Object> envelope = (Map<String, Object>) raw;
+        List<String> choices = new ArrayList<>();
+        if (envelope.get("choices") instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    choices.add(String.valueOf(item));
+                }
+            }
+        }
+        return new AgentRuntimePort.AgentUserInputRequiredException(
+                textOrNull(envelope.get("callId")),
+                textOrNull(envelope.get("question")),
+                textOrNull(envelope.get("reason")),
+                choices,
+                textOrNull(envelope.get("defaultChoice")),
+                textOrNull(envelope.get("argumentsRaw")),
+                envelope
+        );
+    }
+
+    private static String textOrNull(Object value) {
+        return value == null ? null : String.valueOf(value);
+    }
+}

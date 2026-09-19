@@ -47,6 +47,7 @@
             <dependency><groupId>software.amazon.awssdk</groupId><artifactId>url-connection-client</artifactId><version>${aws-sdk.version}</version></dependency>
             <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j</artifactId><version>${ai4j.version}</version></dependency>
             <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-agent</artifactId><version>${ai4j.version}</version></dependency>
+            <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-harness</artifactId><version>${ai4j.version}</version></dependency>
         </dependencies>
     </dependencyManagement>
     <build>
