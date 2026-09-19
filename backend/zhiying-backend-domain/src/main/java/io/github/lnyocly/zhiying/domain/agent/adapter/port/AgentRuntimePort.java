@@ -5,7 +5,12 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 public interface AgentRuntimePort {
-    String unsupportedReason(String providerId, String protocol);
+    default String unsupportedReason(String providerId, String protocol) {
+        return unsupportedReason(providerId, protocol, null);
+    }
+
+    /** User-aware variant: BYOK credentials may satisfy a provider the platform row cannot. */
+    String unsupportedReason(String providerId, String protocol, String userId);
 
     /**
      * Streams normalized agent events (already in studio-agent-api v1.1 SSE vocabulary) while

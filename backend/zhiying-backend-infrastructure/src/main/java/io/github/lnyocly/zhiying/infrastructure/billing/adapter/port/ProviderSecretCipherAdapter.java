@@ -22,11 +22,15 @@ public class ProviderSecretCipherAdapter implements ProviderSecretCipher {
     public ProviderSecretCipherAdapter(
             @Value("${zhiying.provider.master-key:${ZY_PROVIDER_MASTER_KEY:}}") String masterKey
     ) {
-        String effective = masterKey == null || masterKey.isBlank()
-                ? "zhiying-dev-fallback-key-CHANGE-ME" : masterKey;
+        if (masterKey == null || masterKey.isBlank()) {
+            // 加密密钥是承重配置：缺失必须启动即失败，绝不允许用源码内的公开值
+            // 加密真实用户凭据（那等于把密文当明文存）。
+            throw new IllegalStateException(
+                    "zhiying.provider.master-key / ZY_PROVIDER_MASTER_KEY is required for provider credential encryption");
+        }
         try {
             byte[] hashed = MessageDigest.getInstance("SHA-256")
-                    .digest(effective.getBytes(StandardCharsets.UTF_8));
+                    .digest(masterKey.getBytes(StandardCharsets.UTF_8));
             this.keySpec = new SecretKeySpec(hashed, "AES");
         } catch (Exception exception) {
             throw new IllegalStateException("SHA-256 unavailable", exception);

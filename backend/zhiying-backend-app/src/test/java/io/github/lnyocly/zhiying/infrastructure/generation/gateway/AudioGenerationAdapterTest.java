@@ -26,7 +26,7 @@ class AudioGenerationAdapterTest {
         FakeStorage storage = new FakeStorage();
         AudioGenerationAdapter adapter = new AudioGenerationAdapter(storage, resolver, null, audioService);
 
-        StorageService.StoredFile stored = adapter.synthesize("project-1", "local-chatterbox",
+        StorageService.StoredFile stored = adapter.synthesize("user-1", "project-1", "local-chatterbox",
                 "旁白", "narrator", "https://pub.example/ref.wav");
 
         assertEquals("https://tts.example/", audioService.lastBaseUrl); // 渠道实例 baseUrl/apiKey 注入
@@ -47,7 +47,7 @@ class AudioGenerationAdapterTest {
         AudioGenerationAdapter adapter = new AudioGenerationAdapter(
                 new FakeStorage(), new FakeResolver(null), null, new FakeAudioService("x"));
         try {
-            adapter.synthesize("p", "local-chatterbox", "t", null, null);
+            adapter.synthesize("user-1", "p", "local-chatterbox", "t", null, null);
             throw new AssertionError("expected failure");
         } catch (Exception expected) {
             assertEquals("audio provider is not configured", expected.getMessage());

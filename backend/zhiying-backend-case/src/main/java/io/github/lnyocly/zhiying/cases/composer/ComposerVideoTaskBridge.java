@@ -51,7 +51,9 @@ public class ComposerVideoTaskBridge {
                     "generation-request.v1", draft.projectId(),
                     "composer_" + running.submissionId(), modelId, 1,
                     buildPackage(running, draft, prompt));
-            return new Deferral(generationTasks.create(request, request.idempotencyKey()).taskId(), null, null);
+            return new Deferral(
+                    generationTasks.create(request, request.idempotencyKey(), running.userId()).taskId(),
+                    null, null);
         } catch (ApiProblem problem) {
             return Deferral.failure(problem.code(),
                     problem.getMessage() == null ? "视频生成任务创建失败。" : problem.getMessage());

@@ -6,6 +6,15 @@ public interface ProviderResolver {
     ResolvedProvider resolve(String providerId);
 
     /**
+     * User-aware variant: when {@code userId} has an enabled BYOK credential for the
+     * resolved platform it overrides the channel key (and base_url when set).
+     * Default ignores the user dimension so platform-only implementations keep compiling.
+     */
+    default ResolvedProvider resolve(String providerId, String userId) {
+        return resolve(providerId);
+    }
+
+    /**
      * Distinguish missing vs disabled vs usable so callers can honor admin disable
      * without silently falling back to env credentials.
      */
@@ -14,11 +23,22 @@ public interface ProviderResolver {
         return resolved == null ? Lookup.missing() : Lookup.ok(resolved);
     }
 
+    /** User-aware lookup; default falls back to the platform-only lookup. */
+    default Lookup lookup(String providerId, String userId) {
+        return lookup(providerId);
+    }
+
     /** All candidate providers for a model, ordered by priority then weight. For failover. */
     default java.util.List<ResolvedProvider> resolveAllFor(
             String modelId, String modality, String operation, String credentialPurpose) {
         ResolvedProvider single = resolveFor(modelId, modality, operation, credentialPurpose);
         return single == null ? java.util.List.of() : java.util.List.of(single);
+    }
+
+    /** User-aware variant of {@link #resolveAllFor}; default falls back to platform-only. */
+    default java.util.List<ResolvedProvider> resolveAllFor(
+            String userId, String modelId, String modality, String operation, String credentialPurpose) {
+        return resolveAllFor(modelId, modality, operation, credentialPurpose);
     }
 
     default ResolvedProvider resolveFor(String modelId, String modality, String operation) {
@@ -32,6 +52,17 @@ public interface ProviderResolver {
             String credentialPurpose
     ) {
         return null;
+    }
+
+    /** User-aware variant of {@link #resolveFor}; default falls back to platform-only. */
+    default ResolvedProvider resolveFor(
+            String userId,
+            String modelId,
+            String modality,
+            String operation,
+            String credentialPurpose
+    ) {
+        return resolveFor(modelId, modality, operation, credentialPurpose);
     }
 
     enum Presence {

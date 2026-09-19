@@ -129,13 +129,13 @@ class MusicCaseImplTest {
 
         public boolean isConfigured() { return true; }
 
-        public String submit(MusicSubmission submission) {
+        public String submit(MusicSubmission submission, String userId) {
             if (failSubmit) throw new IllegalStateException("suno channel down");
             this.lastSubmission = submission;
             return "suno-1";
         }
 
-        public MusicTaskSnapshot poll(String providerTaskId) {
+        public MusicTaskSnapshot poll(String providerTaskId, String userId) {
             if (pollScript.isEmpty()) return new MusicTaskSnapshot("running", null, null);
             return pollScript.remove(0);
         }

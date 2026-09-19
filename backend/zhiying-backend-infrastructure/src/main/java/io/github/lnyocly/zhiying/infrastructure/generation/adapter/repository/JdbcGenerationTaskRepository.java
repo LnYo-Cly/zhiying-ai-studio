@@ -70,6 +70,7 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         entity.setIdempotencyKey(task.idempotencyKey());
         entity.setRequestFingerprint(task.requestFingerprint());
         entity.setRequestPayloadJson(task.requestPayloadJson() == null ? "{}" : task.requestPayloadJson());
+        entity.setOwnerUserId(task.ownerUserId());
         entity.setModel(task.model());
         // The status check constraint stores wire values ("queued"), not enum names.
         entity.setStatus(task.status().value());
@@ -93,6 +94,7 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
                 entity.getIdempotencyKey(),
                 entity.getRequestFingerprint(),
                 entity.getRequestPayloadJson(),
+                entity.getOwnerUserId(),
                 parseStatus(entity.getStatus()),
                 entity.getProviderTaskId(),
                 readCandidates(entity.getCandidatesJson()),

@@ -200,7 +200,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
      * and the provider needs a key. Callers should refuse the session rather than let every
      * turn degrade into the dial-tone fallback.
      */
-    public String unsupportedReason(String providerId, String protocolWire) {
+    @Override
+    public String unsupportedReason(String providerId, String protocolWire, String userId) {
         ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
         if (protocol == null) {
             return "unknown protocol: " + protocolWire;
@@ -208,7 +209,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         if (!protocol.hasAgentGateway()) {
             return "protocol has no agent runtime yet: " + protocol.wireName();
         }
-        if (resolveEndpoint(providerId) == null) {
+        if (resolveEndpoint(providerId, userId) == null) {
             return "no configured provider: " + providerId;
         }
         return null;
@@ -216,11 +217,12 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
 
     /**
      * DB provider takes precedence over yml. Yml/env fallback is only allowed when admin has
-     * no row for this id; disabled/unusable DB rows hard-stop.
+     * no row for this id; disabled/unusable DB rows hard-stop. An enabled user credential
+     * overrides the channel key (and base_url when set); an unusable one hard-stops.
      */
-    private Endpoint resolveEndpoint(String providerId) {
+    private Endpoint resolveEndpoint(String providerId, String userId) {
         if (providerResolver != null) {
-            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId);
+            ProviderResolver.Lookup lookup = providerResolver.lookup(providerId, userId);
             ProviderResolver.ResolvedProvider db = lookup.usableOrNull();
             if (db != null) {
                 return new Endpoint(db.baseUrl(), db.apiKey());
@@ -241,7 +243,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     @Override
     public AgentRuntimePort.AgentResult chat(AgentRuntimePort.ChatRequest request,
                                              Consumer<AgentRuntimePort.AgentStreamEvent> listener) {
-        ProviderRoute route = resolveRoute(request.providerId(), request.modelId(), request.protocol());
+        ProviderRoute route = resolveRoute(request.providerId(), request.modelId(), request.protocol(), request.userId());
         Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
         List<String> selectedSkillNames = request.selectedSkillNames() == null
                 ? List.of() : List.copyOf(request.selectedSkillNames());
@@ -429,12 +431,12 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     }
 
     /** Routes off the catalog's providerId/protocol; the model id is never pattern-matched. */
-    private ProviderRoute resolveRoute(String providerId, String modelId, String protocolWire) {
-        String reason = unsupportedReason(providerId, protocolWire);
+    private ProviderRoute resolveRoute(String providerId, String modelId, String protocolWire, String userId) {
+        String reason = unsupportedReason(providerId, protocolWire, userId);
         if (reason != null) {
             throw new IllegalStateException(reason);
         }
-        Endpoint endpoint = resolveEndpoint(providerId);
+        Endpoint endpoint = resolveEndpoint(providerId, userId);
         ModelProtocol protocol = ModelProtocol.fromWireOrNull(protocolWire);
         return new ProviderRoute(
                 providerId,
@@ -454,9 +456,24 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         return baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
     }
 
+    /**
+     * Cache key includes a digest of the effective key material so a BYOK user never reuses
+     * an agent instance built with another user's (or the platform's) credential.
+     */
     private record ProviderRoute(String providerId, String modelId, ModelProtocol protocol, String baseUrl, String apiKey) {
         String cacheKey() {
-            return providerId + "|" + protocol.wireName() + "|" + modelId + "|" + baseUrl;
+            return providerId + "|" + protocol.wireName() + "|" + modelId + "|" + baseUrl + "|" + keyDigest(apiKey);
+        }
+
+        private static String keyDigest(String apiKey) {
+            if (apiKey == null || apiKey.isBlank()) return "none";
+            try {
+                byte[] digest = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(apiKey.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                return java.util.HexFormat.of().formatHex(digest, 0, 8);
+            } catch (java.security.NoSuchAlgorithmException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 }

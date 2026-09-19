@@ -434,7 +434,7 @@ class ComposerGenerationCaseTest {
         private CountDownLatch gate;
         public boolean isConfigured() { return true; }
         public String defaultModelId() { return "gpt-5.6-sol"; }
-        public ChatResult chat(String modelId, String userText, List<Map<String, String>> history) throws Exception {
+        public ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history) throws Exception {
             calls.incrementAndGet();
             if (gate != null) gate.await();
             if (failure != null) throw failure;
@@ -710,7 +710,7 @@ class ComposerGenerationCaseTest {
         public boolean isConfigured() { return true; }
         public boolean isEditConfigured() { return true; }
 
-        public List<StorageService.StoredFile> generate(String projectId, String model, String prompt,
+        public List<StorageService.StoredFile> generate(String userId, String projectId, String model, String prompt,
                                                         String size, int count) {
             if (failWith != null) throw failWith;
             this.projectId = projectId;
@@ -721,12 +721,12 @@ class ComposerGenerationCaseTest {
 
         private String lastEditSource;
         private Double lastEditStrength;
-        public List<StorageService.StoredFile> edit(String projectId, String model, String prompt,
+        public List<StorageService.StoredFile> edit(String userId, String projectId, String model, String prompt,
                                                     List<String> sourceImages, String maskImage, String size, int n,
                                                     Double strength) {
             this.lastEditSource = sourceImages.isEmpty() ? null : sourceImages.get(0);
             this.lastEditStrength = strength;
-            return generate(projectId, model, prompt, size, n);
+            return generate(userId, projectId, model, prompt, size, n);
         }
     }
 

@@ -116,7 +116,11 @@ public class VideoGenerationAdapter {
     }
 
     public boolean supports(String adapterModel) {
-        return resolve(adapterModel) != null;
+        try {
+            return resolve(adapterModel, null) != null;
+        } catch (IllegalStateException deadRoute) {
+            return false;
+        }
     }
 
     /** Every targeted gateway accepts a first frame / reference images. */
@@ -126,7 +130,7 @@ public class VideoGenerationAdapter {
 
     /** Submit and return the provider-side task id. */
     public String submit(GenerationTask task) throws Exception {
-        Resolved resolved = resolve(task.model());
+        Resolved resolved = resolve(task.model(), task.ownerUserId());
         if (resolved == null) {
             throw new IllegalStateException("video generation provider is not configured");
         }
@@ -158,7 +162,7 @@ public class VideoGenerationAdapter {
     }
 
     public ProviderTaskStatus poll(GenerationTask task) throws Exception {
-        Resolved resolved = resolve(task.model());
+        Resolved resolved = resolve(task.model(), task.ownerUserId());
         if (resolved == null) {
             throw new IllegalStateException("video generation provider is not configured");
         }
@@ -194,16 +198,16 @@ public class VideoGenerationAdapter {
         return defaultVideoModel;
     }
 
-    private Resolved resolve(String model) {
+    private Resolved resolve(String model, String userId) {
         if (providerResolver != null && model != null && !model.isBlank()) {
             ProviderResolver.ResolvedProvider routed =
-                    providerResolver.resolveFor(model, "video", "generate", "video");
+                    providerResolver.resolveFor(userId, model, "video", "generate", "video");
             if (routed != null) {
                 return new Resolved(routed.id(), routed.baseUrl(), routed.apiKey(), serviceFor(routed.id()), true);
             }
         }
         if (providerResolver != null) {
-            ProviderResolver.Lookup lookup = providerResolver.lookup(LEGACY_INSTANCE);
+            ProviderResolver.Lookup lookup = providerResolver.lookup(LEGACY_INSTANCE, userId);
             ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
             if (provider != null) {
                 return new Resolved(provider.id(), provider.baseUrl(), provider.apiKey(),

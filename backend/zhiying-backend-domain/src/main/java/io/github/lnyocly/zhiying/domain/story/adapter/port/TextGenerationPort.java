@@ -4,11 +4,12 @@ import java.util.List;
 import java.util.Map;
 
 public interface TextGenerationPort {
-    ChatResult chat(String modelId, String userText, List<Map<String, String>> history) throws Exception;
+    /** {@code userId} is the credential owner used for BYOK provider resolution. */
+    ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history) throws Exception;
 
-    default ChatResult chat(String modelId, String userText, List<Map<String, String>> history,
+    default ChatResult chat(String userId, String modelId, String userText, List<Map<String, String>> history,
                             String operation) throws Exception {
-        return chat(modelId, userText, history);
+        return chat(userId, modelId, userText, history);
     }
 
     default boolean isConfigured() {

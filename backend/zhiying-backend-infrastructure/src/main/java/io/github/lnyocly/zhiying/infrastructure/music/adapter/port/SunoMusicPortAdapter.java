@@ -42,12 +42,12 @@ public class SunoMusicPortAdapter implements MusicGenerationPort {
 
     @Override
     public boolean isConfigured() {
-        return resolve() != null;
+        return resolve(null) != null;
     }
 
     @Override
-    public String submit(MusicSubmission submission) throws Exception {
-        Credentials credentials = requireCredentials();
+    public String submit(MusicSubmission submission, String userId) throws Exception {
+        Credentials credentials = requireCredentials(userId);
         SunoMusicRequest request = SunoMusicRequest.builder()
                 .prompt(submission.prompt())
                 .tags(submission.tags())
@@ -66,8 +66,8 @@ public class SunoMusicPortAdapter implements MusicGenerationPort {
     }
 
     @Override
-    public MusicTaskSnapshot poll(String providerTaskId) throws Exception {
-        Credentials credentials = requireCredentials();
+    public MusicTaskSnapshot poll(String providerTaskId, String userId) throws Exception {
+        Credentials credentials = requireCredentials(userId);
         SunoFetchResponse response = musicService.fetch(credentials.baseUrl(), credentials.apiKey(), providerTaskId);
         if (response == null || response.getData() == null) {
             return new MusicTaskSnapshot("running", null, null);
@@ -108,17 +108,17 @@ public class SunoMusicPortAdapter implements MusicGenerationPort {
         };
     }
 
-    private Credentials requireCredentials() {
-        Credentials credentials = resolve();
+    private Credentials requireCredentials(String userId) {
+        Credentials credentials = resolve(userId);
         if (credentials == null) {
             throw new IllegalStateException("suno channel is not configured");
         }
         return credentials;
     }
 
-    private Credentials resolve() {
+    private Credentials resolve(String userId) {
         if (providerResolver != null) {
-            ProviderResolver.Lookup lookup = providerResolver.lookup(LEGACY_INSTANCE);
+            ProviderResolver.Lookup lookup = providerResolver.lookup(LEGACY_INSTANCE, userId);
             ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
             if (provider != null) {
                 return new Credentials(provider.baseUrl(), provider.apiKey());

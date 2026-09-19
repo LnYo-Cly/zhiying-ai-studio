@@ -17,9 +17,9 @@ class ScriptCaseImplTest {
     private final ObjectMapper json = new ObjectMapper();
 
     private ScriptCaseImpl caseWith(String llmOutput) {
-        TextGenerationPort port = (modelId, userText, history) -> new TextGenerationPort.ChatResult(
+        TextGenerationPort port = (userId, modelId, userText, history) -> new TextGenerationPort.ChatResult(
                 llmOutput, "test", modelId, "http", 1, 1, true);
-        return new ScriptCaseImpl(port, json);
+        return new ScriptCaseImpl(port, json, () -> "user-1");
     }
 
     private ScriptGenerateResponseV2 generate(String llmOutput) {

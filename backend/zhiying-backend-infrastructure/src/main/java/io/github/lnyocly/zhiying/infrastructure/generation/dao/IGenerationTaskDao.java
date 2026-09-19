@@ -14,7 +14,7 @@ public interface IGenerationTaskDao {
     String COLUMNS = """
             task_id as taskId, project_id as projectId, shot_id as shotId,
             idempotency_key as idempotencyKey, request_fingerprint as requestFingerprint,
-            request_payload as requestPayloadJson,
+            request_payload as requestPayloadJson, owner_user_id as ownerUserId,
             model, status, candidate_count as candidateCount, provider_task_id as providerTaskId,
             candidates as candidatesJson, error_payload as errorJson,
             created_at as createdAt, updated_at as updatedAt, completed_at as completedAt
@@ -27,11 +27,12 @@ public interface IGenerationTaskDao {
     @org.apache.ibatis.annotations.Insert("""
             insert into generation_task(
               task_id, project_id, shot_id, idempotency_key, request_fingerprint, request_payload,
+              owner_user_id,
               model, status, candidate_count, provider_task_id, candidates, error_payload,
               created_at, updated_at, completed_at
             ) values (
               #{taskId}, #{projectId}, #{shotId}, #{idempotencyKey}, #{requestFingerprint},
-              cast(#{requestPayloadJson} as jsonb),
+              cast(#{requestPayloadJson} as jsonb), #{ownerUserId},
               #{model}, #{status}, #{candidateCount}, #{providerTaskId},
               cast(#{candidatesJson} as jsonb), cast(#{errorJson} as jsonb),
               #{createdAt}, #{updatedAt}, #{completedAt}

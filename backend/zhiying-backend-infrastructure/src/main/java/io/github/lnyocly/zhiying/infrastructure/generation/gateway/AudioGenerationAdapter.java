@@ -64,13 +64,17 @@ public class AudioGenerationAdapter implements AudioGenerationPort {
     @Override
     public boolean isConfigured() {
         // 探测默认 seed 模型的路由（本地 TTS 渠道）；真实合成按请求模型解析。
-        return !resolveCandidates("local-chatterbox").isEmpty() || legacyCredentials() != null;
+        try {
+            return !resolveCandidates(null, "local-chatterbox").isEmpty() || legacyCredentials() != null;
+        } catch (IllegalStateException deadRoute) {
+            return false;
+        }
     }
 
     @Override
-    public StorageService.StoredFile synthesize(String projectId, String model, String input,
+    public StorageService.StoredFile synthesize(String userId, String projectId, String model, String input,
                                                 String voice, String promptAudioUrl) throws Exception {
-        return withFailover(model, credentials -> {
+        return withFailover(userId, model, credentials -> {
             var request = TextToSpeech.builder()
                     .model(model)
                     .input(input)
@@ -85,8 +89,8 @@ public class AudioGenerationAdapter implements AudioGenerationPort {
         });
     }
 
-    private <T> T withFailover(String model, ChannelCall<T> call) throws Exception {
-        List<ProviderResolver.ResolvedProvider> candidates = resolveCandidates(model);
+    private <T> T withFailover(String userId, String model, ChannelCall<T> call) throws Exception {
+        List<ProviderResolver.ResolvedProvider> candidates = resolveCandidates(userId, model);
         if (candidates.isEmpty()) {
             Credentials legacy = legacyCredentials();
             if (legacy == null) throw new IllegalStateException("audio provider is not configured");
@@ -121,9 +125,9 @@ public class AudioGenerationAdapter implements AudioGenerationPort {
         throw lastError != null ? lastError : new IllegalStateException("all audio channels exhausted");
     }
 
-    private List<ProviderResolver.ResolvedProvider> resolveCandidates(String model) {
+    private List<ProviderResolver.ResolvedProvider> resolveCandidates(String userId, String model) {
         if (providerResolver == null || model == null || model.isBlank()) return List.of();
-        return providerResolver.resolveAllFor(model, "audio", "generate", "audio");
+        return providerResolver.resolveAllFor(userId, model, "audio", "generate", "audio");
     }
 
     private Credentials legacyCredentials() {

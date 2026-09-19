@@ -65,7 +65,7 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
         tasks.computeIfPresent(taskId, (id, task) -> new GenerationTask(
                 task.taskId(), task.projectId(), task.shotId(), task.model(),
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(),
-                task.requestPayloadJson(),
+                task.requestPayloadJson(), task.ownerUserId(),
                 GenerationTaskStatus.CANCELLED, task.providerTaskId(), task.candidates(),
                 task.error(), task.createdAt(), Instant.now(), Instant.now()
         ));

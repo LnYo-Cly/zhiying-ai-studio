@@ -8,11 +8,11 @@ public interface MusicGenerationPort {
 
     boolean isConfigured();
 
-    /** 提交生成，返回渠道任务 id。 */
-    String submit(MusicSubmission submission) throws Exception;
+    /** 提交生成，返回渠道任务 id。{@code userId} 为 BYOK 凭据归属用户。 */
+    String submit(MusicSubmission submission, String userId) throws Exception;
 
-    /** 轮询渠道任务；未终态时 audioUrl/failReason 为 null。 */
-    MusicTaskSnapshot poll(String providerTaskId) throws Exception;
+    /** 轮询渠道任务；未终态时 audioUrl/failReason 为 null。轮询在独立线程执行，必须显式传归属用户。 */
+    MusicTaskSnapshot poll(String providerTaskId, String userId) throws Exception;
 
     /** BGM 创作参数（字段与渠道 SunoMusicRequest 核心集对齐）。 */
     record MusicSubmission(

@@ -37,7 +37,8 @@ class GenerationTaskServiceTest {
     @BeforeEach
     void setUp() {
         repository = new InMemoryGenerationTaskRepository();
-        service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog());
+        service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
+                () -> "user-1");
     }
 
     /** Catalog-driven video models: the enabled list is what create() validates against. */
@@ -209,6 +210,39 @@ class GenerationTaskServiceTest {
         GenerationProblem problem = assertThrows(GenerationProblem.class, () -> service.get("gen_missing"));
 
         assertEquals("generation_task_not_found", problem.code());
+    }
+
+    @Test
+    void writesAuthenticatedUserAsTaskOwner() {
+        GenerationTaskResponseDTO created = service.create(request("shot_01", "回头"), "idem-01");
+
+        assertEquals("user-1", repository.findById(created.taskId()).orElseThrow().ownerUserId());
+    }
+
+    /** 用户面 get 必须挡他人任务；一律 404 不泄露存在性。 */
+    @Test
+    void rejectsCrossUserReadWithNotFound() {
+        repository.save(taskOwnedBy("gen_other", "user-2"));
+
+        GenerationProblem problem = assertThrows(GenerationProblem.class, () -> service.get("gen_other"));
+
+        assertEquals("generation_task_not_found", problem.code());
+    }
+
+    /** 历史无 owner 行视为遗留共享数据，仍可读。 */
+    @Test
+    void allowsReadOfLegacyTaskWithoutOwner() {
+        repository.save(taskOwnedBy("gen_legacy", null));
+
+        assertEquals("gen_legacy", service.get("gen_legacy").taskId());
+    }
+
+    private io.github.lnyocly.zhiying.domain.generation.model.GenerationTask taskOwnedBy(String taskId, String ownerUserId) {
+        Instant now = Instant.now();
+        return new io.github.lnyocly.zhiying.domain.generation.model.GenerationTask(
+                taskId, "project_demo", "shot_x", "seedance", 1, "idem-x", "fp", "{}",
+                ownerUserId, io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus.QUEUED,
+                null, List.of(), null, now, now, null);
     }
 
     @Test

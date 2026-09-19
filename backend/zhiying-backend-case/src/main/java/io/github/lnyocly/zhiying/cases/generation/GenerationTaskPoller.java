@@ -215,7 +215,7 @@ public class GenerationTaskPoller {
                       List<GenerationCandidate> candidates, GenerationError error, Instant completedAt) {
         repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(), task.model(),
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.requestPayloadJson(),
-                status, providerTaskId, candidates == null ? List.of() : candidates, error,
+                task.ownerUserId(), status, providerTaskId, candidates == null ? List.of() : candidates, error,
                 task.createdAt(), Instant.now(), completedAt));
     }
 }

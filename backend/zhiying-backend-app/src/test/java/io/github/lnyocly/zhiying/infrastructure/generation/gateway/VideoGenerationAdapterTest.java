@@ -103,7 +103,7 @@ class VideoGenerationAdapterTest {
                 + "{\"url\":\"https://pub.example/ref.png\",\"refType\":\"reference\"},"
                 + "{\"url\":\"https://pub.example/beat.mp3\",\"refType\":\"audio\"}]}}";
         return new GenerationTask("task-1", "project-1", "shot-1", model, 1,
-                "idem-1", null, payload, null, providerTaskId, null, null, null, null, null);
+                "idem-1", null, payload, "user-1", null, providerTaskId, null, null, null, null, null);
     }
 
     private record FakeResolver(String instanceId, String baseUrl, String apiKey) implements ProviderResolver {
