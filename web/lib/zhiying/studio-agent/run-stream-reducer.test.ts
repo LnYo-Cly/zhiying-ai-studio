@@ -79,10 +79,15 @@ describe("SSE → parts 归并", () => {
     expect(isTerminalRunEvent(event("run.waiting_user"))).toBe(false);
   });
 
-  test("workspace.ops.preview 落 opsPreviews 而非 parts", () => {
-    const state = run([event("workspace.ops.preview", { previewId: "prev_1", ops: [{ kind: "add-node", nodeKind: "shot" }], summary: "加一个分镜" })]);
-    expect(state.parts).toEqual([]);
-    expect(state.opsPreviews).toEqual([{ previewId: "prev_1", ops: [{ kind: "add-node", nodeKind: "shot" }], summary: "加一个分镜" }]);
+  test("approval.requested 暂停为 waiting_approval 并携带 durable wait", () => {
+    const approval = { waitId: "wait_1", toolName: "workspace_propose_ops", callId: "c1", arguments: { summary: "加一个分镜", ops: [{ kind: "add-node" }] } };
+    const state = run([event("run.started"), event("approval.requested", { approval }), event("run.waiting_approval", { waitId: "wait_1" })]);
+    expect(state.phase).toBe("waiting_approval");
+    expect(state.runStatus).toBe("waiting_approval");
+    expect(state.pendingApproval).toEqual(approval);
+    // waiting_approval 是流收线条件（不重连），但不是 run 终态（不触发 finishRun）。
+    expect(isStreamEndEvent(event("run.waiting_approval"))).toBe(true);
+    expect(isTerminalRunEvent(event("run.waiting_approval"))).toBe(false);
   });
 
   test("sources.message 追加 source parts", () => {

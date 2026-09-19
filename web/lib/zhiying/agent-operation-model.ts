@@ -1,5 +1,5 @@
 import type { WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
-import type { AgentGenerationIntent, AgentMessagePart, WorkspaceOpsPreview } from "@/lib/zhiying/studio-agent/types";
+import type { AgentApproval, AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
 
 /** Structural kinds align with workspace-ops; confirm kinds stay agent-only. */
 export type AgentOperationKind =
@@ -49,6 +49,9 @@ export interface AgentOperationPreview {
   operations: AgentOperation[];
   status: AgentPreviewStatus;
   createdAt: string;
+  /** Durable APPROVAL wait backing this card (H3): approve/reject delivers into it. */
+  waitId?: string;
+  toolName?: string;
 }
 
 export function operationNeedsConfirmation(kind: AgentOperationKind) {
@@ -91,7 +94,7 @@ export function inferAgentNodeKind(text: string): Exclude<WorkflowNodeKind, "sta
  * arrive separately as `generationTasks` and are ignored here.
  */
 export function previewFromBackendWorkspaceOps(
-  previews: WorkspaceOpsPreview[],
+  previews: Array<{ previewId?: string; summary?: string; ops?: unknown[] }>,
   text: string,
 ): AgentOperationPreview | null {
   const operations: AgentOperation[] = [];
@@ -205,34 +208,56 @@ export function previewFromBackendWorkspaceOps(
 }
 
 /**
- * Agent-proposed generations, as confirm-required operations. Applying one calls the backend
- * confirm endpoint; `payload.generationPreviewId` is what identifies it there.
+ * One durable APPROVAL wait → the approval card. `workspace_propose_ops` maps its
+ * `ops` through the canvas-op table; `request_generation` renders as a single
+ * confirm-required generation op; unknown gated tools fall back to a generic
+ * display-only op so the card never silently disappears.
  */
-export function operationsFromGenerationIntents(intents: AgentGenerationIntent[]): AgentOperation[] {
-  return intents.map((intent) => ({
-    id: `be_gen_${intent.previewId}`,
-    kind: "generate-video" as const,
-    title: `生成${intent.modality === "image" ? "图片" : "视频"}`,
-    summary: [intent.prompt, intent.modelId, intent.aspectRatio].filter(Boolean).join(" · ")
-      || "后端 Agent 提议发起一次生成",
-    payload: { generationPreviewId: intent.previewId, modelId: intent.modelId, prompt: intent.prompt },
-    confirmRequired: true,
-  }));
-}
-
-/**
- * Live `generation.intents` SSE → merge confirm-required ops into the pending preview.
- * A run may emit canvas ops first (or nothing); generation ops append to whatever is pending.
- */
-export function mergeGenerationIntentsIntoPreview(
-  current: AgentOperationPreview | null,
-  intents: AgentGenerationIntent[],
-  text: string,
-): AgentOperationPreview | null {
-  const genOps = operationsFromGenerationIntents(intents);
-  if (!genOps.length) return current;
-  if (current) return { ...current, operations: [...current.operations, ...genOps] };
-  return { id: `be_preview_${Date.now()}`, text, operations: genOps, status: "pending", createdAt: new Date().toISOString() };
+export function previewFromApproval(approval: AgentApproval): AgentOperationPreview | null {
+  const args = approval.arguments ?? {};
+  const base = {
+    id: `approval_${approval.waitId}`,
+    waitId: approval.waitId,
+    toolName: approval.toolName,
+    status: "pending" as const,
+    createdAt: approval.createdAtEpochMs
+      ? new Date(approval.createdAtEpochMs).toISOString() : new Date().toISOString(),
+  };
+  if (approval.toolName === "workspace_propose_ops") {
+    const preview = previewFromBackendWorkspaceOps(
+      [{ previewId: approval.waitId, summary: typeof args.summary === "string" ? args.summary : undefined, ops: Array.isArray(args.ops) ? args.ops : [] }],
+      typeof args.summary === "string" ? args.summary : "",
+    );
+    return preview == null ? null : { ...preview, ...base };
+  }
+  if (approval.toolName === "request_generation") {
+    const modality = typeof args.modality === "string" ? args.modality : "video";
+    return {
+      ...base,
+      text: typeof args.prompt === "string" ? args.prompt : "",
+      operations: [{
+        id: `approval_op_${approval.waitId}`,
+        kind: "generate-video",
+        title: `生成${modality === "image" ? "图片" : "视频"}`,
+        summary: [args.prompt, args.modelId, args.aspectRatio]
+            .filter((v): v is string => typeof v === "string" && v.length > 0).join(" · ")
+          || "后端 Agent 提议发起一次生成",
+        payload: { ...args },
+        confirmRequired: true,
+      }],
+    };
+  }
+  return {
+    ...base,
+    text: approval.toolName ?? "",
+    operations: [{
+      id: `approval_op_${approval.waitId}`,
+      kind: "select-nodes",
+      title: approval.toolName ?? "工具调用",
+      summary: "Agent 请求执行一项需要审批的操作。",
+      confirmRequired: true,
+    }],
+  };
 }
 
 const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));

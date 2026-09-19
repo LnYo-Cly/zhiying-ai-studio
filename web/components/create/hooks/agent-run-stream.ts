@@ -3,8 +3,7 @@
 import { getAccessToken, ensureSession } from "@/lib/auth/auth-client";
 import { applyRunStreamEvent, initialRunStreamState, isTerminalRunEvent, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import { subscribeRunEvents, type SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
-import { mergeGenerationIntentsIntoPreview, previewFromBackendWorkspaceOps, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
-import type { AgentGenerationIntent } from "@/lib/zhiying/studio-agent/types";
+import { previewFromApproval, type AgentMessage, type AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { textFromParts, type AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { MutableRefObject } from "react";
@@ -51,6 +50,26 @@ export function createRunStreamController(deps: StreamDeps) {
     deps.setPendingAskUser(state.pendingAskUser);
   }
 
+  /**
+   * approval.requested：run 挂起在 durable APPROVAL wait 上——收线、落已产出文本，
+   * 并把 wait 映射成审批卡（wait 是唯一事实源，批准后后端续跑同一条 execution）。
+   */
+  function handleWaitingApproval(runId: string, state: RunStreamState) {
+    deps.streamRef.current?.close();
+    deps.streamRef.current = null;
+    const text = textFromParts(state.parts);
+    if (text || state.parts.length) {
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts }]);
+    }
+    deps.setLiveRun(null);
+    deps.setAgentBusy(false);
+    const approval = state.pendingApproval;
+    if (approval) {
+      deps.setAgentPreview(previewFromApproval(approval));
+      deps.setBanner("创作 Agent 提议待审批，批准后生效。");
+    }
+  }
+
   function startRunStream(runId: string, streamUrl: string) {
     deps.streamRef.current?.close();
     deps.liveStateRef.current = initialRunStreamState;
@@ -69,22 +88,8 @@ export function createRunStreamController(deps: StreamDeps) {
         const next = applyRunStreamEvent(deps.liveStateRef.current, event);
         deps.liveStateRef.current = next;
         deps.setLiveRun({ runId, state: next, reconnectingAttempt: 0 });
-        if (event.type === "generation.intents") {
-          const intents = Array.isArray(event.payload.intents) ? (event.payload.intents as AgentGenerationIntent[]) : [];
-          deps.setAgentPreview((current) => mergeGenerationIntentsIntoPreview(current, intents, textFromParts(next.parts)));
-          if (intents.length) deps.setBanner("创作 Agent 提议了生成任务，确认后下发。");
-        }
-        if (event.type === "workspace.ops.preview") {
-          const preview = previewFromBackendWorkspaceOps(
-            [{ previewId: String(event.payload.previewId ?? ""), summary: String(event.payload.summary ?? ""), ops: Array.isArray(event.payload.ops) ? event.payload.ops : [] }],
-            textFromParts(next.parts),
-          );
-          if (preview) {
-            deps.setAgentPreview(preview);
-            deps.setBanner("创作 Agent 提议了 " + preview.operations.length + " 项变更，确认后生效。");
-          }
-        }
-        if (event.type === "ask_user.requested") { handleWaitingUser(runId, next); return; }
+        if (event.type === "approval.requested" || event.type === "run.waiting_approval") { handleWaitingApproval(runId, next); return; }
+        if (event.type === "ask_user.requested" || event.type === "run.waiting_user") { handleWaitingUser(runId, next); return; }
         if (isTerminalRunEvent(event)) finishRun(runId, next);
       },
       onReconnecting: (attempt) => {

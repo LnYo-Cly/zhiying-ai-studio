@@ -6,6 +6,10 @@ import io.github.lnyocly.ai4j.agent.AgentRequest;
 import io.github.lnyocly.ai4j.agent.AgentSession;
 import io.github.lnyocly.ai4j.agent.control.AgentHostInputException;
 import io.github.lnyocly.ai4j.agent.event.AgentListener;
+import io.github.lnyocly.ai4j.agent.permission.AgentApprovalRequiredException;
+import io.github.lnyocly.ai4j.agent.session.AgentSessionSnapshot;
+import io.github.lnyocly.ai4j.agent.session.AgentSessionStore;
+import io.github.lnyocly.ai4j.agent.tool.AgentToolCall;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterExecution;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterState;
 import io.github.lnyocly.ai4j.harness.HarnessCommandGateway;
@@ -73,7 +77,8 @@ final class StudioHarnessSliceSupport {
                                 result.getOutputText(), result.getSteps(),
                                 result.getInputTokens(), result.getOutputTokens()))
                         .build();
-            } catch (AgentHostInputException | AgentRuntimePort.AgentUserInputRequiredException pause) {
+            } catch (AgentHostInputException | AgentRuntimePort.AgentUserInputRequiredException
+                     | AgentApprovalRequiredException pause) {
                 // ai4j control-flow pause: persist partial memory so the resumed
                 // slice keeps context, then let the harness record the wait.
                 try {
@@ -220,11 +225,12 @@ final class StudioHarnessSliceSupport {
                 providerId, modelId, protocolWire, protocol, skills);
     }
 
-    /** Latest OPEN USER_INPUT wait in one session scope, or null. */
-    static WaitRecord findOpenUserWait(HarnessCommandGateway gateway, String scopeKey) {
+    /** Latest OPEN resumable wait (USER_INPUT or APPROVAL) in one session scope, or null. */
+    static WaitRecord findOpenResumableWait(HarnessCommandGateway gateway, String scopeKey) {
         WaitRecord latest = null;
         for (WaitRecord wait : gateway.listOpenWaitsInScope(scopeKey)) {
-            if (wait == null || wait.getType() != WaitType.USER_INPUT) {
+            if (wait == null || (wait.getType() != WaitType.USER_INPUT
+                    && wait.getType() != WaitType.APPROVAL)) {
                 continue;
             }
             if (latest == null || wait.getCreatedAtEpochMs() >= latest.getCreatedAtEpochMs()) {
@@ -232,6 +238,46 @@ final class StudioHarnessSliceSupport {
             }
         }
         return latest;
+    }
+
+    /** OPEN APPROVAL waits in one session scope, mapped for the host approval API. */
+    static List<Map<String, Object>> listPendingApprovals(HarnessCommandGateway gateway,
+                                                          String scopeKey) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (WaitRecord wait : gateway.listOpenWaitsInScope(scopeKey)) {
+            if (wait == null || wait.getType() != WaitType.APPROVAL) {
+                continue;
+            }
+            out.add(approvalView(wait));
+        }
+        return out;
+    }
+
+    /** One OPEN APPROVAL wait in scope, or null when absent/resolved/foreign. */
+    static Map<String, Object> findPendingApproval(HarnessCommandGateway gateway,
+                                                   String scopeKey, String waitId) {
+        for (Map<String, Object> view : listPendingApprovals(gateway, scopeKey)) {
+            if (waitId != null && waitId.equals(view.get("waitId"))) {
+                return view;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The durable wait payload is the approval card contract: toolName/callId plus the
+     * raw tool-call arguments JSON the host renders and re-verifies before applying.
+     */
+    private static Map<String, Object> approvalView(WaitRecord wait) {
+        Map<String, Object> payload = wait.getPayload() == null ? Map.of() : wait.getPayload();
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("waitId", wait.getWaitId());
+        out.put("executionId", wait.getExecutionId());
+        out.put("toolName", payload.get("toolName"));
+        out.put("callId", payload.get("callId"));
+        out.put("arguments", payload.get("arguments"));
+        out.put("createdAtEpochMs", wait.getCreatedAtEpochMs());
+        return out;
     }
 
     /**
@@ -254,6 +300,9 @@ final class StudioHarnessSliceSupport {
         if (result.getStatus() == HarnessRunStatus.WAITING) {
             WaitRecord wait = result.getWaitId() == null
                     ? null : gateway.getWait(result.getWaitId());
+            if (wait != null && wait.getType() == WaitType.APPROVAL) {
+                throw approvalException(wait);
+            }
             throw askException(wait);
         }
         throw new IllegalStateException("studio agent harness slice failed: "
@@ -287,6 +336,65 @@ final class StudioHarnessSliceSupport {
                 textOrNull(envelope.get("argumentsRaw")),
                 envelope
         );
+    }
+
+    /** Rebuild the host approval exception from the durable wait's tool-call fields. */
+    static AgentRuntimePort.AgentApprovalRequiredException approvalException(WaitRecord wait) {
+        Map<String, Object> payload = wait.getPayload();
+        if (payload == null || payload.get("toolName") == null) {
+            throw new IllegalStateException("studio harness wait without approval payload: "
+                    + wait.getWaitId());
+        }
+        return new AgentRuntimePort.AgentApprovalRequiredException(
+                wait.getWaitId(),
+                textOrNull(payload.get("toolName")),
+                textOrNull(payload.get("callId")),
+                payload.get("arguments") == null ? null : String.valueOf(payload.get("arguments")));
+    }
+
+    /**
+     * APPROVAL delivery: rewrite the suspended call's tool output inside the durable
+     * ai4j session memory to the harness marker (granted -> retry, denied -> do not
+     * retry) so the resumed slice sees the decision as tool output, not user text.
+     * Returns true when the marker was written.
+     */
+    static boolean patchApprovalToolOutput(AgentSessionStore sessionStore,
+                                           HarnessAdapterState state,
+                                           WaitRecord wait, boolean approved,
+                                           String deliveryJson) {
+        if (state == null || state.getPayload() == null || wait == null
+                || wait.getPayload() == null) {
+            return false;
+        }
+        String ai4jSessionId = textOrNull(state.getPayload().get("ai4jSessionId"));
+        Object rawCallId = wait.getPayload().get(AgentToolCall.METADATA_KEY_PARENT_CALL_ID);
+        if (rawCallId == null) {
+            rawCallId = wait.getPayload().get("callId");
+        }
+        String callId = textOrNull(rawCallId);
+        if (ai4jSessionId == null || callId == null) {
+            return false;
+        }
+        AgentSessionSnapshot snapshot = sessionStore.load(ai4jSessionId);
+        if (snapshot == null || snapshot.getMemory() == null
+                || snapshot.getMemory().getItems() == null) {
+            return false;
+        }
+        String output = approved
+                ? "HARNESS_APPROVAL_GRANTED: retry the approved tool call. delivery=" + deliveryJson
+                : "HARNESS_APPROVAL_DENIED: do not retry the denied tool call. delivery=" + deliveryJson;
+        for (Object item : snapshot.getMemory().getItems()) {
+            if (item instanceof Map<?, ?> entry
+                    && "function_call_output".equals(String.valueOf(entry.get("type")))
+                    && callId.equals(String.valueOf(entry.get("call_id")))) {
+                @SuppressWarnings("unchecked")
+                Map<String, Object> mutable = (Map<String, Object>) item;
+                mutable.put("output", output);
+                sessionStore.save(snapshot);
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String textOrNull(Object value) {

@@ -37,7 +37,9 @@ import io.github.lnyocly.ai4j.harness.HarnessRunBudget;
 import io.github.lnyocly.ai4j.harness.HarnessRunRequest;
 import io.github.lnyocly.ai4j.harness.HarnessRunResult;
 import io.github.lnyocly.ai4j.harness.HarnessTaskSpec;
+import io.github.lnyocly.ai4j.harness.TaskStatus;
 import io.github.lnyocly.ai4j.harness.WaitRecord;
+import io.github.lnyocly.ai4j.harness.WaitType;
 import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentTraceSpanDao;
@@ -270,14 +272,28 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         liveSlices.put(scopeKey, new StudioHarnessSliceSupport.LiveSlice(
                 request, agent, route.protocol(), ai4jListener));
         try {
-            WaitRecord openWait = StudioHarnessSliceSupport.findOpenUserWait(
+            WaitRecord openWait = StudioHarnessSliceSupport.findOpenResumableWait(
                     harness.getGateway(), scopeKey);
-            HarnessRunResult result = openWait != null
-                    ? harness.deliver(openWait.getWaitId(), request.userText())
-                    : harness.run(newRunRequest(request, agentRequest, scopeKey));
+            HarnessRunResult result;
+            if (openWait == null) {
+                result = harness.run(newRunRequest(request, agentRequest, scopeKey));
+            } else if (openWait.getType() == WaitType.APPROVAL) {
+                // An APPROVAL wait is only resolvable by its own durable decision;
+                // a plain user message must never deliver into it.
+                Map<String, Object> delivery = request.waitDelivery();
+                if (delivery == null
+                        || !openWait.getWaitId().equals(String.valueOf(delivery.get("waitId")))) {
+                    throw new IllegalStateException(
+                            "pending approval wait requires its own decision: " + openWait.getWaitId());
+                }
+                result = harness.deliver(openWait.getWaitId(), delivery);
+            } else {
+                result = harness.deliver(openWait.getWaitId(), request.userText());
+            }
             return StudioHarnessSliceSupport.mapResult(result, harness.getGateway());
-        } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
-            throw ask;
+        } catch (AgentRuntimePort.AgentUserInputRequiredException
+                 | AgentRuntimePort.AgentApprovalRequiredException pause) {
+            throw pause;
         } catch (RuntimeException ex) {
             throw ex instanceof IllegalStateException illegal ? illegal
                     : new IllegalStateException("agent runtime failed", ex);
@@ -342,10 +358,53 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
                                                 WaitRecord wait,
                                                 Object input) {
         // USER_INPUT waits resume with the delivered value as the next slice input.
+        // APPROVAL waits carry no user text; instead the suspended call's durable
+        // tool output is rewritten to the granted/denied marker so the resumed
+        // slice re-invokes (or abandons) the gated tool.
+        if (wait != null && wait.getType() == WaitType.APPROVAL) {
+            boolean approved = input instanceof Map<?, ?> map
+                    && Boolean.TRUE.equals(map.get("approved"));
+            String deliveryJson;
+            try {
+                deliveryJson = objectMapper.writeValueAsString(input);
+            } catch (Exception exception) {
+                deliveryJson = String.valueOf(input);
+            }
+            boolean patched = StudioHarnessSliceSupport.patchApprovalToolOutput(
+                    sessionStore, state, wait, approved, deliveryJson);
+            return HarnessAdapterDelivery.builder()
+                    .state(state)
+                    .replacedPendingResult(patched)
+                    .build();
+        }
         return HarnessAdapterDelivery.builder()
                 .state(state)
                 .replacedPendingResult(false)
                 .build();
+    }
+
+    @Override
+    public List<Map<String, Object>> listPendingApprovals(String sessionId) {
+        return StudioHarnessSliceSupport.listPendingApprovals(harness.getGateway(), sessionId);
+    }
+
+    @Override
+    public Map<String, Object> findApprovalWait(String sessionId, String waitId) {
+        return StudioHarnessSliceSupport.findPendingApproval(harness.getGateway(), sessionId, waitId);
+    }
+
+    @Override
+    public void cancelPendingApproval(String sessionId, String waitId) {
+        // Scoping the lookup to the session keeps cross-session wait ids unusable.
+        for (WaitRecord wait : harness.getGateway().listOpenWaitsInScope(sessionId)) {
+            if (wait == null || wait.getType() != WaitType.APPROVAL
+                    || !waitId.equals(wait.getWaitId())) {
+                continue;
+            }
+            harness.getGateway().transitionTask(wait.getTaskId(), TaskStatus.CANCELLED,
+                    "approval wait cancelled by user");
+            return;
+        }
     }
 
     private AgentSession openAi4jSession(StudioHarnessSliceSupport.LiveSlice slice,

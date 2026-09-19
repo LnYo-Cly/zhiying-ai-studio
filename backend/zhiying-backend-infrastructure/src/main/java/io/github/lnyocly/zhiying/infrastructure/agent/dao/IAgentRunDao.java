@@ -35,7 +35,7 @@ public interface IAgentRunDao {
             """)
     int finish(AgentRunEntity entity);
 
-    /** Soft-cancel an in-flight run; no-op if already terminal/waiting_user. */
+    /** Soft-cancel an in-flight/parked run; no-op if already terminal or waiting_user. */
     @Update("""
             update agent_run
             set status = 'cancelled',
@@ -43,7 +43,7 @@ public interface IAgentRunDao {
                 error_code = 'USER_CANCELLED',
                 error_message = #{errorMessage}
             where id = #{id} and user_id = #{userId}
-              and status in ('running', 'queued')
+              and status in ('running', 'queued', 'waiting_approval')
             """)
     int cancelIfActive(@Param("id") String id,
                        @Param("userId") String userId,
@@ -65,10 +65,44 @@ public interface IAgentRunDao {
                    error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
             from agent_run
             where session_id = #{sessionId} and user_id = #{userId}
-              and status in ('running', 'queued', 'waiting_user')
+              and status in ('running', 'queued', 'waiting_user', 'waiting_approval')
             order by started_at desc
             limit 1
             """)
     AgentRunEntity findLatestOpenBySession(@Param("sessionId") String sessionId,
                                            @Param("userId") String userId);
+
+    /**
+     * Close a parked approval run exactly once. The {@code status='waiting_approval'}
+     * guard is the delivery fence: a concurrent duplicate blocks on the row lock,
+     * then sees 0 rows and replays the committed decision instead of re-running
+     * side effects.
+     */
+    @Update("""
+            update agent_run
+            set status = 'succeeded',
+                result_json = cast(#{resultJson} as jsonb),
+                finished_at = #{finishedAt}
+            where id = #{id} and user_id = #{userId}
+              and status = 'waiting_approval'
+            """)
+    int closeApprovalWait(@Param("id") String id,
+                          @Param("userId") String userId,
+                          @Param("resultJson") String resultJson,
+                          @Param("finishedAt") java.time.Instant finishedAt);
+
+    /** The run parked on a specific durable approval wait (result_json carries waitId). */
+    @Select("""
+            select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,
+                   request_json as requestJson, result_json as resultJson, error_code as errorCode,
+                   error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
+            from agent_run
+            where session_id = #{sessionId} and user_id = #{userId}
+              and result_json ->> 'waitId' = #{waitId}
+            order by started_at desc
+            limit 1
+            """)
+    AgentRunEntity findByApprovalWaitId(@Param("sessionId") String sessionId,
+                                        @Param("userId") String userId,
+                                        @Param("waitId") String waitId);
 }

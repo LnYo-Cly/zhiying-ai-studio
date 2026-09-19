@@ -1,7 +1,8 @@
 import type {
-  AgentGenerationTask,
+  AgentApproval,
   AgentMessage,
   AgentSession,
+  ApprovalDecisionResult,
   ModelCatalogItem,
   SendMessageResponse,
 } from "./types";
@@ -121,11 +122,26 @@ export function sendMessage(
   });
 }
 
-/** Turn an agent-proposed generation into a real queued task. Costs credits. */
-export function confirmGenerationIntent(sessionId: string, previewId: string) {
-  return api<AgentGenerationTask>(
-    `/api/v1/studio/agent/sessions/${sessionId}/generation-intents/${previewId}/confirm`,
-    { method: "POST" },
+/** Open durable APPROVAL waits — the approval cards this session must resolve. */
+export function listPendingApprovals(sessionId: string) {
+  return api<AgentApproval[]>(
+    `/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/approvals/pending`,
+  );
+}
+
+/**
+ * Deliver the user's decision into a durable APPROVAL wait. An approved
+ * request_generation creates the generation task + freezes credits server-side;
+ * the parked harness execution then resumes on a `resume_approval` run.
+ */
+export function deliverApproval(
+  sessionId: string,
+  waitId: string,
+  body: { decision: "approve" | "reject"; note?: string; workspaceSnapshot?: Record<string, unknown> },
+) {
+  return api<ApprovalDecisionResult>(
+    `/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(waitId)}`,
+    { method: "POST", body },
   );
 }
 

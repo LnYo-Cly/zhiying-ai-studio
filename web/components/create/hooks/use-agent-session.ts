@@ -17,7 +17,7 @@ import {
 import { createRunStreamController } from "./agent-run-stream";
 import { agentSkillPrompt } from "./canvas-agent-to-script";
 
-export { messagesFromHistory, previewFromAssistantContent, loadSessionSnapshot } from "./agent-session-history";
+export { messagesFromHistory, loadSessionSnapshot } from "./agent-session-history";
 
 type Args = {
   initialPrompt: string;
@@ -177,6 +177,12 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       if (!snap.pendingAskUser) setBanner("会话仍在等待回答，请完成问卷。");
       return;
     }
+    if (open.status === "waiting_approval") {
+      // 审批卡的 wait 已由 loadSessionSnapshot 的 listPendingApprovals 落到 preview；
+      // 该 run 的 SSE 早已收线，不订阅，只提示。
+      setBanner(snap.preview ? "会话有待审批的提议，批准或拒绝后继续。" : "会话仍在等待审批。");
+      return;
+    }
     if (open.status === "running" || open.status === "queued") {
       startRunStream(open.id, `/api/v1/studio/agent/runs/${open.id}/events`);
       setBanner("已恢复进行中的生成…");
@@ -276,6 +282,6 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
     handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
-    handleRenameSession, handleRetryLast, handleCancelRun,
+    handleRenameSession, handleRetryLast, handleCancelRun, startRunStream,
   };
 }

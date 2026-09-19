@@ -17,7 +17,7 @@ export function useAgentWorkspace({ initialPrompt, initialSessionId, seedWorkflo
   const [agentPrefill, setAgentPrefill] = useState<AgentPanelPrefill | null>(null);
   const [highlightedNodeIds, setHighlightedNodeIds] = useState<Set<WorkflowNodeId>>(new Set());
   const session = useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, worldbook, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner });
-  const preview = useAgentPreview({ workflow, worldbook, agentPreview, setAgentPreview, selectedNodeId, setSelectedNodeId, studioSessionId: session.studioSessionId, agentSnapshots, setAgentSnapshots, setWorkflow, setWorldbook, setAgentMessages: session.setAgentMessages, setBanner, setHighlightedNodeIds, scrollNodesIntoView, readString: (value) => readString(value) ?? "" });
+  const preview = useAgentPreview({ workflow, worldbook, agentPreview, setAgentPreview, selectedNodeId, setSelectedNodeId, studioSessionId: session.studioSessionId, agentSnapshots, setAgentSnapshots, setWorkflow, setWorldbook, setAgentMessages: session.setAgentMessages, setBanner, setHighlightedNodeIds, scrollNodesIntoView, readString: (value) => readString(value) ?? "", startRunStream: session.startRunStream });
   return { ...session, ...preview, agentPreview, setAgentPreview, agentSnapshots, setAgentSnapshots, agentFocusToken, setAgentFocusToken, agentPrefill, setAgentPrefill, highlightedNodeIds, currentModel };
 }
 

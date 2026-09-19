@@ -3,18 +3,18 @@
  * 纯函数：不碰网络、不碰 React，供 use-agent-session 与单测共用。
  */
 import type { AskUserPending } from "./client";
-import type { AgentMessagePart, AgentSseEvent } from "./types";
+import type { AgentApproval, AgentMessagePart, AgentSseEvent } from "./types";
 
-export type RunStreamPhase = "idle" | "streaming" | "waiting_user" | "done";
+export type RunStreamPhase = "idle" | "streaming" | "waiting_user" | "waiting_approval" | "done";
 
 export type RunStreamState = {
   phase: RunStreamPhase;
-  runStatus: "queued" | "running" | "waiting_user" | "succeeded" | "failed" | "cancelled" | "idle";
+  runStatus: "queued" | "running" | "waiting_user" | "waiting_approval" | "succeeded" | "failed" | "cancelled" | "idle";
   parts: AgentMessagePart[];
   /** 当前流式文本/思考段的 partId（契约允许无 partId；变化即开新段）。 */
   openTextKey: string | undefined;
-  /** workspace.ops.preview 事件原文（宿主侧画布预览用，不是 part）。 */
-  opsPreviews: Array<{ previewId: string; ops: unknown[]; summary: string }>;
+  /** approval.requested 事件里的 durable APPROVAL wait（审批卡数据源）。 */
+  pendingApproval: AgentApproval | null;
   pendingAskUser: AskUserPending | null;
   error: { code: string; message: string } | null;
 };
@@ -24,7 +24,7 @@ export const initialRunStreamState: RunStreamState = {
   runStatus: "idle",
   parts: [],
   openTextKey: undefined,
-  opsPreviews: [],
+  pendingApproval: null,
   pendingAskUser: null,
   error: null,
 };
@@ -58,12 +58,12 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
       });
       return { ...state, phase: "streaming", parts: [...state.parts, ...sourceParts] };
     }
-    case "workspace.ops.preview":
-      return {
-        ...state,
-        phase: "streaming",
-        opsPreviews: [...state.opsPreviews, { previewId: str(payload.previewId), ops: Array.isArray(payload.ops) ? payload.ops : [], summary: str(payload.summary) }],
-      };
+    case "approval.requested": {
+      const approval = payload.approval as AgentApproval | undefined;
+      return { ...state, phase: "waiting_approval", runStatus: "waiting_approval", pendingApproval: approval ?? null };
+    }
+    case "run.waiting_approval":
+      return { ...state, phase: "waiting_approval", runStatus: "waiting_approval" };
     case "ask_user.requested": {
       const askUser = payload.askUser as AskUserPending | undefined;
       return { ...state, phase: "waiting_user", runStatus: "waiting_user", pendingAskUser: askUser ?? null };
@@ -92,9 +92,9 @@ export function isTerminalRunEvent(event: AgentSseEvent) {
   return event.type === "run.succeeded" || event.type === "run.failed" || event.type === "run.cancelled";
 }
 
-/** SSE 收线条件：终态，或 run 暂停等用户输入（契约 §10.3，该流不会再有事件）。 */
+/** SSE 收线条件：终态，或 run 暂停等用户输入/审批（契约 §10.3，该流不会再有事件）。 */
 export function isStreamEndEvent(event: AgentSseEvent) {
-  return isTerminalRunEvent(event) || event.type === "run.waiting_user";
+  return isTerminalRunEvent(event) || event.type === "run.waiting_user" || event.type === "run.waiting_approval";
 }
 
 // —— 内部：parts 归并 ——

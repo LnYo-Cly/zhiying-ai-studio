@@ -267,23 +267,43 @@ class StudioHarnessGatewayTest {
     }
 
     @Test
-    void findOpenUserWaitScopesAndFilters(@TempDir Path dir) {
+    void findOpenResumableWaitScopesAndFilters(@TempDir Path dir) {
         HarnessCommandGateway gw = fileGateway(dir);
         gw.createTask(HarnessTaskSpec.builder().taskId("studio:ses_1").scopeKey("ses_1").title("t").build());
         var execution = gw.createExecution(HarnessExecutionSpec.builder()
                 .taskId("studio:ses_1").scopeKey("ses_1").sessionId("ses_1").build());
-        assertNull(StudioHarnessSliceSupport.findOpenUserWait(gw, "ses_1"));
+        assertNull(StudioHarnessSliceSupport.findOpenResumableWait(gw, "ses_1"));
 
         WaitRecord userWait = gw.ensureWait(execution.getExecutionId(), "studio:ses_1", null,
                 WaitType.USER_INPUT, null, null, Map.of("request", Map.of("callId", "c1")), ACTOR);
         gw.ensureWait(execution.getExecutionId(), "studio:ses_1", null,
                 WaitType.EXTERNAL_EVENT, "op_1", null, Map.of(), ACTOR);
 
-        WaitRecord found = StudioHarnessSliceSupport.findOpenUserWait(gw, "ses_1");
+        WaitRecord found = StudioHarnessSliceSupport.findOpenResumableWait(gw, "ses_1");
         assertNotNull(found);
         assertEquals(userWait.getWaitId(), found.getWaitId());
-        assertNull(StudioHarnessSliceSupport.findOpenUserWait(gw, "other-session"),
+
+        // Once the USER_INPUT wait resolves, an APPROVAL wait is the next resumable.
+        gw.deliverWait(userWait.getWaitId(), "answer", ACTOR);
+        WaitRecord approvalWait = gw.requestApproval(execution.getExecutionId(), "studio:ses_1",
+                "workspace_propose_ops", "call_1", "{\"summary\":\"s\"}", ACTOR);
+        found = StudioHarnessSliceSupport.findOpenResumableWait(gw, "ses_1");
+        assertNotNull(found);
+        assertEquals(approvalWait.getWaitId(), found.getWaitId());
+        assertNull(StudioHarnessSliceSupport.findOpenResumableWait(gw, "other-session"),
                 "waits must be scoped to their own session");
+
+        // Approval listing surfaces only APPROVAL waits, with the card payload intact.
+        var pending = StudioHarnessSliceSupport.listPendingApprovals(gw, "ses_1");
+        assertEquals(1, pending.size());
+        assertEquals(approvalWait.getWaitId(), pending.get(0).get("waitId"));
+        assertEquals("workspace_propose_ops", pending.get(0).get("toolName"));
+        assertEquals("call_1", pending.get(0).get("callId"));
+        assertEquals("{\"summary\":\"s\"}", pending.get(0).get("arguments"));
+        assertNotNull(StudioHarnessSliceSupport.findPendingApproval(gw, "ses_1", approvalWait.getWaitId()));
+        assertNull(StudioHarnessSliceSupport.findPendingApproval(gw, "ses_1", userWait.getWaitId()),
+                "a USER_INPUT wait must not surface through the approvals view");
+        assertNull(StudioHarnessSliceSupport.findPendingApproval(gw, "other-session", approvalWait.getWaitId()));
     }
 
     @Test
