@@ -25,6 +25,19 @@ import io.github.lnyocly.ai4j.agent.trace.TraceExporter;
 import io.github.lnyocly.ai4j.agent.trace.TracePricing;
 import io.github.lnyocly.ai4j.agent.trace.TracePricingResolver;
 import io.github.lnyocly.ai4j.config.AnthropicConfig;
+import io.github.lnyocly.ai4j.harness.AgentHarness;
+import io.github.lnyocly.ai4j.harness.HarnessActor;
+import io.github.lnyocly.ai4j.harness.HarnessAdapterDelivery;
+import io.github.lnyocly.ai4j.harness.HarnessAdapterState;
+import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapter;
+import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapterSession;
+import io.github.lnyocly.ai4j.harness.HarnessExecutionContext;
+import io.github.lnyocly.ai4j.harness.HarnessPersistence;
+import io.github.lnyocly.ai4j.harness.HarnessRunBudget;
+import io.github.lnyocly.ai4j.harness.HarnessRunRequest;
+import io.github.lnyocly.ai4j.harness.HarnessRunResult;
+import io.github.lnyocly.ai4j.harness.HarnessTaskSpec;
+import io.github.lnyocly.ai4j.harness.WaitRecord;
 import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentTraceSpanDao;
@@ -37,6 +50,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.infrastructure.agent.trace.JdbcAgentTraceExporter;
 import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -54,7 +68,7 @@ import java.util.regex.Pattern;
  * Multi-user ReAct gateway with host-mediated ask_user function call.
  */
 @Component
-public class StudioReactAgentGateway implements AgentRuntimePort {
+public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecutionAdapter {
 
     private static final Pattern SECRET_PATTERN =
             Pattern.compile("(sk-[A-Za-z0-9_-]{8,}|Bearer\\s+\\S+)");
@@ -85,8 +99,12 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
     private PerRunJsonlCaptureSink captureSink;
     private TraceConfig traceConfig;
     private TraceExporter traceExporter;
+    private AgentHarness harness;
     private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
+    /** Per-turn live context keyed by zhiying session id; registered only inside chat(). */
+    private final ConcurrentHashMap<String, StudioHarnessSliceSupport.LiveSlice> liveSlices =
+            new ConcurrentHashMap<>();
 
     public StudioReactAgentGateway(DataSource dataSource, StudioLlmProperties llmProperties,
                                    ProviderResolver providerResolver, ObjectMapper objectMapper) {
@@ -142,6 +160,20 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
             this.captureSink = new PerRunJsonlCaptureSink(Path.of(captureDir));
         } catch (Exception exception) {
             throw new IllegalStateException("cannot initialize agent capture dir: " + captureDir, exception);
+        }
+        // H1: durable outer loop. The harness owns Execution/lease/wait/checkpoint
+        // lifecycle in ai4j_harness_*; the gateway itself is the execution adapter.
+        this.harness = AgentHarness.builder()
+                .executionAdapter(this)
+                .persistence(HarnessPersistence.jdbc(dataSource, StudioHarnessSliceSupport.HARNESS_ID))
+                .actor(HarnessActor.agent(StudioHarnessSliceSupport.HARNESS_ID))
+                .build();
+    }
+
+    @PreDestroy
+    void shutdown() {
+        if (harness != null) {
+            harness.close();
         }
     }
 
@@ -213,7 +245,95 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
         Agent agent = agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
         List<String> selectedSkillNames = request.selectedSkillNames() == null
                 ? List.of() : List.copyOf(request.selectedSkillNames());
+        AgentListener ai4jListener = listener == null ? null : event -> forward(event, listener);
+        Map<String, Object> requestMeta = new LinkedHashMap<>();
+        // 宿主 run/session id 注入 ai4j 事件关联键（#264 消费方对齐 agent_run）
+        if (request.runId() != null && !request.runId().isBlank()) {
+            requestMeta.put(AgentRequest.METADATA_KEY_RUN_ID, request.runId());
+        }
+        if (request.sessionId() != null && !request.sessionId().isBlank()) {
+            requestMeta.put(AgentRequest.METADATA_KEY_SESSION_ID, request.sessionId());
+        }
+        AgentRequest agentRequest = AgentRequest.builder()
+                .input(request.userText())
+                .selectedSkills(selectedSkillNames)
+                .metadata(requestMeta.isEmpty() ? null : requestMeta)
+                .build();
 
+        String scopeKey = request.sessionId();
+        liveSlices.put(scopeKey, new StudioHarnessSliceSupport.LiveSlice(
+                request, agent, route.protocol(), ai4jListener));
+        try {
+            WaitRecord openWait = StudioHarnessSliceSupport.findOpenUserWait(
+                    harness.getGateway(), scopeKey);
+            HarnessRunResult result = openWait != null
+                    ? harness.deliver(openWait.getWaitId(), request.userText())
+                    : harness.run(newRunRequest(request, agentRequest, scopeKey));
+            return StudioHarnessSliceSupport.mapResult(result, harness.getGateway());
+        } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
+            throw ask;
+        } catch (RuntimeException ex) {
+            throw ex instanceof IllegalStateException illegal ? illegal
+                    : new IllegalStateException("agent runtime failed", ex);
+        } finally {
+            liveSlices.remove(scopeKey);
+        }
+    }
+
+    private HarnessRunRequest newRunRequest(AgentRuntimePort.ChatRequest request,
+                                            AgentRequest agentRequest,
+                                            String scopeKey) {
+        String taskKey = StudioHarnessSliceSupport.TASK_PREFIX + request.sessionId();
+        if (harness.getGateway().getTask(taskKey) == null) {
+            harness.getGateway().createTask(HarnessTaskSpec.builder()
+                    .taskId(taskKey)
+                    .scopeKey(scopeKey)
+                    .title("studio agent session " + request.sessionId())
+                    .idempotencyKey("task:" + taskKey)
+                    .build());
+        }
+        return HarnessRunRequest.builder()
+                .taskId(taskKey)
+                .scopeKey(scopeKey)
+                .sessionId(request.sessionId())
+                .agentRequest(agentRequest)
+                .idempotencyKey("turn:" + request.runId())
+                .build();
+    }
+
+    @Override
+    public String getAdapterType() {
+        return StudioHarnessSliceSupport.ADAPTER_TYPE;
+    }
+
+    @Override
+    public HarnessExecutionAdapterSession open(HarnessExecutionContext context,
+                                               HarnessRunBudget budget,
+                                               HarnessAdapterState previousState) {
+        StudioHarnessSliceSupport.LiveSlice slice = liveSlices.get(context.getSessionId());
+        if (slice == null) {
+            // Orphan/foreign resume has no live route, agent or SSE listener; H1 fails fast.
+            throw new IllegalStateException("no live studio slice for session "
+                    + context.getSessionId());
+        }
+        return new StudioHarnessSliceSupport.SliceSession(
+                slice, openAi4jSession(slice), captureSink);
+    }
+
+    @Override
+    public HarnessAdapterDelivery applyDelivery(HarnessAdapterState state,
+                                                WaitRecord wait,
+                                                Object input) {
+        // USER_INPUT waits resume with the delivered value as the next slice input.
+        return HarnessAdapterDelivery.builder()
+                .state(state)
+                .replacedPendingResult(false)
+                .build();
+    }
+
+    private AgentSession openAi4jSession(StudioHarnessSliceSupport.LiveSlice slice) {
+        AgentRuntimePort.ChatRequest request = slice.request();
+        Agent agent = slice.agent();
         AgentSession session;
         AgentSessionSnapshot existing = sessionStore.load(request.ai4jSessionId());
         if (existing != null) {
@@ -224,8 +344,8 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
             attrs.put("workspaceId", request.workspaceId());
             attrs.put("sessionId", request.sessionId());
             attrs.put("modelId", request.modelId());
-            attrs.put("providerId", route.providerId());
-            attrs.put("protocol", route.protocol());
+            attrs.put("providerId", request.providerId());
+            attrs.put("protocol", slice.protocol());
             long now = System.currentTimeMillis();
             AgentSessionMetadata metadata = new AgentSessionMetadata(request.ai4jSessionId(), now, now, attrs);
             AgentSessionSnapshot bootstrap = new AgentSessionSnapshot(metadata, null, null);
@@ -238,56 +358,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort {
         }
         session.putMetadata("userId", request.userId());
         session.putMetadata("workspaceId", request.workspaceId());
-
-        AgentListener ai4jListener = listener == null ? null : event -> forward(event, listener);
-        try {
-            Map<String, Object> requestMeta = new LinkedHashMap<>();
-            // 宿主 run/session id 注入 ai4j 事件关联键（#264 消费方对齐 agent_run）
-            if (request.runId() != null && !request.runId().isBlank()) {
-                requestMeta.put(AgentRequest.METADATA_KEY_RUN_ID, request.runId());
-            }
-            if (request.sessionId() != null && !request.sessionId().isBlank()) {
-                requestMeta.put(AgentRequest.METADATA_KEY_SESSION_ID, request.sessionId());
-            }
-            AgentRequest agentRequest = AgentRequest.builder()
-                    .input(request.userText())
-                    .selectedSkills(selectedSkillNames)
-                    .metadata(requestMeta.isEmpty() ? null : requestMeta)
-                    .build();
-            io.github.lnyocly.ai4j.agent.AgentResult result = session.runStreamResult(agentRequest, ai4jListener);
-            session.save();
-            return new AgentRuntimePort.AgentResult(
-                    result.getOutputText(),
-                    result.getSteps(),
-                    result.getInputTokens(),
-                    result.getOutputTokens()
-            );
-        } catch (io.github.lnyocly.ai4j.agent.control.AgentHostInputException hostInput) {
-            // ai4j 控制流通道（#262）：还原宿主工具的原生暂停异常，交 TurnRunner 转 waiting_user。
-            try {
-                session.save();
-            } catch (Exception ignored) {
-                // still surface ask-user to host
-            }
-            if (hostInput.getCause() instanceof AgentRuntimePort.AgentUserInputRequiredException ask) {
-                throw ask;
-            }
-            throw new IllegalStateException("host input request without zhiying envelope", hostInput);
-        } catch (AgentRuntimePort.AgentUserInputRequiredException ask) {
-            // Persist partial memory so resume keeps context.
-            try {
-                session.save();
-            } catch (Exception ignored) {
-                // still surface ask-user to host
-            }
-            throw ask;
-        } catch (Exception ex) {
-            throw new IllegalStateException("agent runtime failed", ex);
-        } finally {
-            if (captureSink != null) {
-                captureSink.closeRun(session.getRunId());
-            }
-        }
+        return session;
     }
 
     /** A broken SSE consumer must never abort the agent loop. */
