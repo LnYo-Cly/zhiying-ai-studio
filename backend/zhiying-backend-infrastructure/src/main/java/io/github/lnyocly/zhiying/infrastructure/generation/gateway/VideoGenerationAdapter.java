@@ -150,13 +150,21 @@ public class VideoGenerationAdapter {
         }
         applyReferences(task, request);
 
-        VideoResponse response = resolved.service()
-                .create(resolved.baseUrl(), resolved.apiKey(), request);
+        VideoResponse response;
+        try {
+            response = resolved.service()
+                    .create(resolved.baseUrl(), resolved.apiKey(), request);
+        } catch (Exception e) {
+            throw ImageGenerationAdapter.attributeOwner(e, resolved.owner(), resolved.instanceId());
+        }
         String taskId = response == null ? null : response.getTaskId();
         if (taskId == null || taskId.isBlank()) {
             String error = response == null ? null : response.getErrorMessage();
-            throw new IllegalStateException("provider returned no video task id"
-                    + (error == null ? "" : ": " + error));
+            String message = "provider returned no video task id" + (error == null ? "" : ": " + error);
+            if (resolved.userOwned()) {
+                message = "你的密钥（" + resolved.instanceId() + "）调用失败：" + message;
+            }
+            throw new IllegalStateException(message);
         }
         return taskId;
     }
@@ -178,6 +186,9 @@ public class VideoGenerationAdapter {
         String errorMessage = response.getErrorMessage();
         if (errorMessage != null && (status == null || status.isBlank())) {
             status = "failed";
+        }
+        if (errorMessage != null && resolved.userOwned()) {
+            errorMessage = "你的密钥（" + resolved.instanceId() + "）任务失败：" + errorMessage;
         }
         return new ProviderTaskStatus(status, response.getVideoUrl(), errorMessage);
     }
@@ -203,7 +214,7 @@ public class VideoGenerationAdapter {
             ProviderResolver.ResolvedProvider routed =
                     providerResolver.resolveFor(userId, model, "video", "generate", "video");
             if (routed != null) {
-                return new Resolved(routed.id(), routed.baseUrl(), routed.apiKey(), serviceFor(routed.id()), true);
+                return new Resolved(routed.id(), routed.baseUrl(), routed.apiKey(), serviceFor(routed.id()), true, routed.owner());
             }
         }
         if (providerResolver != null) {
@@ -211,7 +222,7 @@ public class VideoGenerationAdapter {
             ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
             if (provider != null) {
                 return new Resolved(provider.id(), provider.baseUrl(), provider.apiKey(),
-                        serviceFor(provider.id()), false);
+                        serviceFor(provider.id()), false, provider.owner());
             }
             if (!lookup.allowsEnvFallback()) {
                 return null;
@@ -220,7 +231,7 @@ public class VideoGenerationAdapter {
         if (chatfireApiKey != null && !chatfireApiKey.isBlank()
                 && chatfireBaseUrl != null && !chatfireBaseUrl.isBlank()) {
             return new Resolved(LEGACY_INSTANCE, chatfireBaseUrl, chatfireApiKey,
-                    openAiVideoService, false);
+                    openAiVideoService, false, null);
         }
         return null;
     }
@@ -242,7 +253,10 @@ public class VideoGenerationAdapter {
     }
 
     private record Resolved(String instanceId, String baseUrl, String apiKey,
-                            IVideoService service, boolean routed) {
+                            IVideoService service, boolean routed, String owner) {
+        boolean userOwned() {
+            return owner != null && owner.startsWith("user:");
+        }
     }
 
     public static GenerationTaskStatus mapStatus(String providerStatus) {

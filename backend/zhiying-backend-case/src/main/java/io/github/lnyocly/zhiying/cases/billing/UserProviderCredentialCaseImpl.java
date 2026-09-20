@@ -1,10 +1,15 @@
 package io.github.lnyocly.zhiying.cases.billing;
 
+import io.github.lnyocly.zhiying.api.billing.dto.ProviderCredentialTestResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SaveUserProviderCredentialRequestDTO;
+import io.github.lnyocly.zhiying.api.billing.dto.TestProviderCredentialRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.UserProviderCredentialResponseDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderConnectivityProbe;
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderConnectivityProbe.ProbeResult;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderSecretCipher;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.PlatformRepository;
+import io.github.lnyocly.zhiying.domain.billing.adapter.repository.ProviderRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
 import io.github.lnyocly.zhiying.domain.billing.model.Platform;
 import io.github.lnyocly.zhiying.domain.billing.model.UserProviderCredential;
@@ -24,16 +29,22 @@ public class UserProviderCredentialCaseImpl implements IUserProviderCredentialCa
 
     private final UserProviderCredentialRepository credentials;
     private final PlatformRepository platforms;
+    private final ProviderRepository providers;
     private final ProviderSecretCipher crypto;
+    private final ProviderConnectivityProbe connectivityProbe;
     private final CurrentUserPort currentUser;
 
     public UserProviderCredentialCaseImpl(UserProviderCredentialRepository credentials,
                                           PlatformRepository platforms,
+                                          ProviderRepository providers,
                                           ProviderSecretCipher crypto,
+                                          ProviderConnectivityProbe connectivityProbe,
                                           CurrentUserPort currentUser) {
         this.credentials = credentials;
         this.platforms = platforms;
+        this.providers = providers;
         this.crypto = crypto;
+        this.connectivityProbe = connectivityProbe;
         this.currentUser = currentUser;
     }
 
@@ -76,6 +87,47 @@ public class UserProviderCredentialCaseImpl implements IUserProviderCredentialCa
                 userId, platform.platformCode(), baseUrl, cipher, last4, enabled,
                 existing == null ? now : existing.createdAt(), now));
         return toResponse(platform, stored);
+    }
+
+    @Override
+    public ProviderCredentialTestResponseDTO test(String platformCode, TestProviderCredentialRequestDTO request) {
+        String userId = currentUser.userId();
+        Platform platform = requirePlatform(platformCode);
+        UserProviderCredential stored = credentials.find(userId, platform.platformCode()).orElse(null);
+
+        String apiKey = request != null && request.apiKey() != null && !request.apiKey().isBlank()
+                ? request.apiKey().trim() : null;
+        if (apiKey == null) {
+            if (stored == null) {
+                throw new ApiProblem(HttpStatus.BAD_REQUEST, "credential_not_configured",
+                        "请先填写 API Key 或保存凭据后再测试", false);
+            }
+            apiKey = crypto.decrypt(stored.secretCiphertext());
+            if (apiKey == null || apiKey.isBlank()) {
+                throw new ApiProblem(HttpStatus.BAD_REQUEST, "credential_unusable",
+                        "已存凭据无法解密，请重新填写 API Key", false);
+            }
+        }
+
+        String baseUrl = normalizeBaseUrl(request == null ? null : request.baseUrl());
+        if (baseUrl == null && stored != null) {
+            baseUrl = stored.baseUrl();
+        }
+        if (baseUrl == null) {
+            baseUrl = providers.listEnabled().stream()
+                    .filter(provider -> platform.platformCode().equals(provider.getPlatformCode()))
+                    .map(io.github.lnyocly.zhiying.domain.billing.model.entity.ProviderEntity::getBaseUrl)
+                    .filter(url -> url != null && !url.isBlank())
+                    .findFirst().orElse(null);
+        }
+        if (baseUrl == null) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "base_url_required",
+                    "该平台无默认地址，请填写 Base URL", false);
+        }
+
+        ProbeResult result = connectivityProbe.probe(platform.protocol(), baseUrl, apiKey);
+        return new ProviderCredentialTestResponseDTO(
+                result.status().name().toLowerCase(java.util.Locale.ROOT), result.message(), result.latencyMs());
     }
 
     @Override
