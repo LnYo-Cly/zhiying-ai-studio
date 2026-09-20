@@ -14,6 +14,7 @@ import java.io.InputStream;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** TTS 网关适配：url 模式合成 → 渠道回 URL → 环回地址改写 → storeFromUrl 转存。 */
 class AudioGenerationAdapterTest {
@@ -54,6 +55,23 @@ class AudioGenerationAdapterTest {
         }
     }
 
+    @Test
+    void byokChannelFailureIsAttributedToUserCredential() {
+        // 用户密钥渠道耗尽后，抛出消息必须归因到「你的密钥」而非平台故障
+        FakeResolver resolver = new FakeResolver("https://tts.example/");
+        resolver.owner = "user:user-1";
+        AudioGenerationAdapter adapter = new AudioGenerationAdapter(
+                new FakeStorage(), resolver, null, new FakeAudioService(null));
+
+        try {
+            adapter.synthesize("user-1", "p", "local-chatterbox", "t", null, null);
+            throw new AssertionError("expected failure");
+        } catch (Exception expected) {
+            assertTrue(expected.getMessage().startsWith("你的密钥（"));
+            assertTrue(expected.getMessage().contains("boom"));
+        }
+    }
+
     private static final class FakeAudioService implements IAudioService {
         private final String url;
         private String lastBaseUrl;
@@ -66,6 +84,7 @@ class AudioGenerationAdapterTest {
             this.lastBaseUrl = baseUrl;
             this.lastApiKey = apiKey;
             this.lastRequest = textToSpeech;
+            if (url == null) throw new IllegalStateException("boom");
             return url;
         }
 
@@ -80,6 +99,7 @@ class AudioGenerationAdapterTest {
 
     private static final class FakeResolver implements ProviderResolver {
         private final String baseUrl;
+        private String owner = "platform";
         private FakeResolver(String baseUrl) { this.baseUrl = baseUrl; }
 
         public ResolvedProvider resolve(String providerId) { return null; }
@@ -88,7 +108,7 @@ class AudioGenerationAdapterTest {
         public List<ResolvedProvider> resolveAllFor(String modelId, String modality, String operation,
                                                     String credentialPurpose) {
             return baseUrl == null ? List.of() : List.of(
-                    new ResolvedProvider("local-tts", "openai", baseUrl, "local", "本地 TTS"));
+                    new ResolvedProvider("local-tts", "openai", baseUrl, "local", "本地 TTS", owner));
         }
     }
 

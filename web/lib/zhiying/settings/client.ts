@@ -35,3 +35,21 @@ export function deleteProviderCredential(platformCode: string) {
     { method: "DELETE" }
   );
 }
+
+/** POST /{platformCode}/test 响应 —— status: ok | invalid_key | unreachable | unsupported | error */
+export type ProviderCredentialTestResult = {
+  status: "ok" | "invalid_key" | "unreachable" | "unsupported" | "error";
+  message: string;
+  latencyMs: number;
+};
+
+/** 连通性测试；apiKey/baseUrl 留空时使用已存凭据与渠道默认地址 */
+export function testProviderCredential(
+  platformCode: string,
+  body: { apiKey?: string; baseUrl?: string } = {}
+) {
+  return api<ProviderCredentialTestResult>(
+    `/api/v1/me/provider-credentials/${encodeURIComponent(platformCode)}/test`,
+    { method: "POST", body }
+  );
+}

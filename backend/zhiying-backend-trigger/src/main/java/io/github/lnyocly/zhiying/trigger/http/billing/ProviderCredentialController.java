@@ -1,11 +1,14 @@
 package io.github.lnyocly.zhiying.trigger.http.billing;
 
+import io.github.lnyocly.zhiying.api.billing.dto.ProviderCredentialTestResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.SaveUserProviderCredentialRequestDTO;
+import io.github.lnyocly.zhiying.api.billing.dto.TestProviderCredentialRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.UserProviderCredentialResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.IUserProviderCredentialCase;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -37,6 +40,12 @@ public class ProviderCredentialController {
                 request == null ? null : request.apiKey(),
                 request == null ? null : request.baseUrl(),
                 request == null ? null : request.enabled()));
+    }
+
+    @PostMapping("/{platformCode}/test")
+    public ProviderCredentialTestResponseDTO test(@PathVariable String platformCode,
+                                                  @RequestBody(required = false) TestProviderCredentialRequestDTO request) {
+        return credentials.test(platformCode, request);
     }
 
     @DeleteMapping("/{platformCode}")

@@ -94,9 +94,11 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
             return call.execute(legacy);
         }
         Exception lastError = null;
+        ProviderResolver.ResolvedProvider lastCandidate = null;
         int attempts = Math.min(candidates.size(), MAX_FAILOVER_ATTEMPTS);
         for (int i = 0; i < attempts; i++) {
             ProviderResolver.ResolvedProvider candidate = candidates.get(i);
+            lastCandidate = candidate;
             Credentials credentials = new Credentials(candidate.baseUrl(), candidate.apiKey(),
                     candidate.channelName(), candidate.id());
             long start = System.currentTimeMillis();
@@ -121,7 +123,25 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                 // Continue to next channel
             }
         }
-        throw lastError != null ? lastError : new IllegalStateException("all image channels exhausted");
+        if (lastError == null) {
+            throw new IllegalStateException("all image channels exhausted");
+        }
+        throw attributeOwner(lastError,
+                lastCandidate == null ? null : lastCandidate.owner(),
+                lastCandidate == null ? null : lastCandidate.channelName());
+    }
+
+    /**
+     * BYOK failures must read as the user's own credential problem, not a platform
+     * outage: prefix the surfaced message when the failing channel ran on a
+     * user-owned credential.
+     */
+    static Exception attributeOwner(Exception error, String owner, String channelName) {
+        if (owner != null && owner.startsWith("user:")) {
+            return new RuntimeException("你的密钥（" + channelName + "）调用失败："
+                    + error.getMessage(), error);
+        }
+        return error;
     }
 
     private List<ProviderResolver.ResolvedProvider> resolveCandidates(String userId, String model, String operation) {

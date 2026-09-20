@@ -97,9 +97,11 @@ public class AudioGenerationAdapter implements AudioGenerationPort {
             return call.execute(legacy);
         }
         Exception lastError = null;
+        ProviderResolver.ResolvedProvider lastCandidate = null;
         int attempts = Math.min(candidates.size(), MAX_FAILOVER_ATTEMPTS);
         for (int i = 0; i < attempts; i++) {
             ProviderResolver.ResolvedProvider candidate = candidates.get(i);
+            lastCandidate = candidate;
             Credentials credentials = new Credentials(candidate.baseUrl(), candidate.apiKey());
             long start = System.currentTimeMillis();
             try {
@@ -122,7 +124,12 @@ public class AudioGenerationAdapter implements AudioGenerationPort {
                 }
             }
         }
-        throw lastError != null ? lastError : new IllegalStateException("all audio channels exhausted");
+        if (lastError == null) {
+            throw new IllegalStateException("all audio channels exhausted");
+        }
+        throw ImageGenerationAdapter.attributeOwner(lastError,
+                lastCandidate == null ? null : lastCandidate.owner(),
+                lastCandidate == null ? null : lastCandidate.channelName());
     }
 
     private List<ProviderResolver.ResolvedProvider> resolveCandidates(String userId, String model) {
