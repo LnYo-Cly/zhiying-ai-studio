@@ -23,7 +23,7 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   setSelectedEdgeId: (value: null) => void;
   setComposerNodeId: import("react").Dispatch<import("react").SetStateAction<WorkflowNodeId | null>>;
   setBanner: (message: string) => void;
-  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId"> }) => void;
+  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; deriveToNewNode?: boolean }) => void;
 }) {
   useEffect(() => attachComposerEditIntentListener({
     workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,

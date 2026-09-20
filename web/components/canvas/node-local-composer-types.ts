@@ -1,4 +1,5 @@
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerDraft, ComposerModality, ComposerReference, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { CreativeCatalogItem } from "@/lib/zhiying/creative-catalog-api";
 import {
   getImageContentUrls,
   getTextContentPlainText,
@@ -53,6 +54,64 @@ export function getComposerModels(models: ModelCatalogItem[], modality: Workflow
 export function getAvailableGenerationTypes(models: ModelCatalogItem[], currentModel: string) {
   const supported = models.find((model) => model.id === currentModel)?.composerCapabilities?.supportedGenerationTypes;
   return supported?.length ? GEN_TYPES.filter((type) => supported.includes(type.value as NonNullable<typeof supported>[number])) : GEN_TYPES;
+}
+
+/** 节点 Composer 草稿构建（dec_1DE650D7/CH3）：参数 schema 的单点组装处——
+ *  Composer 底栏 popup 与存量 config 卡面共享同一份 settings 类型与字段语义。 */
+export function buildComposerDraft(args: {
+  node: WorkflowNode;
+  projectId?: string;
+  modality: ComposerModality;
+  prompt: string;
+  references: ComposerReference[];
+  modelId?: string;
+  genType: VideoGenerationType;
+  imageSettings: ImageSettings;
+  videoSettings: VideoSettings;
+  advanced: { autoValidateAssets: boolean; autoLinkReferences: boolean };
+  markOn: boolean;
+  marks: { referenceId: string; x: number; y: number; w: number; h: number }[];
+  selectedEffect?: CreativeCatalogItem | null;
+  selectedCamera?: CreativeCatalogItem | null;
+  selectedStyle?: CreativeCatalogItem | null;
+  pickableNodes: WorkflowNode[];
+  modelIgnoresSize: boolean;
+}): Omit<ComposerDraft, "clientRequestId"> {
+  const { node, modality } = args;
+  const isImage = modality === "image";
+  const isVideo = modality === "video";
+  return {
+    schemaVersion: "1",
+    projectId: args.projectId ?? "local-canvas",
+    nodeId: node.id,
+    nodeKind: modality,
+    modality,
+    operation: "generate",
+    prompt: args.prompt || undefined,
+    references: args.references,
+    modelId: args.modelId,
+    parameters: {
+      generationType: isVideo ? args.genType : undefined,
+      image: isImage
+        ? {
+            ...(args.modelIgnoresSize ? { count: args.imageSettings.count, referenceStrength: args.imageSettings.referenceStrength } : args.imageSettings),
+            // 图生图/编辑源图（edit 路径）：编辑意图优先，否则取引用图片资产
+            sourceAssetIds: resolveEditSources(node, args.pickableNodes, args.references),
+          }
+        : undefined,
+      video: isVideo ? args.videoSettings : undefined,
+      autoValidateAssets: args.advanced.autoValidateAssets,
+      autoLinkReferences: args.advanced.autoLinkReferences,
+      marks: args.markOn ? args.marks.map(({ referenceId, x, y, w, h }) => ({ referenceId, x, y, w, h })) : undefined,
+      effectId: args.selectedEffect?.id,
+      cameraMoveId: args.selectedCamera?.id,
+      styleId: args.selectedStyle?.id,
+      effectPrompt: args.selectedEffect?.promptPayload?.promptFragment,
+      cameraPrompt: args.selectedCamera?.promptPayload?.promptFragment,
+      stylePrompt: args.selectedStyle?.promptPayload?.promptFragment,
+      workspaceNodes: args.pickableNodes.slice(0, 80).map((item) => ({ id: item.id, title: item.title, kind: item.kind === "image" || item.kind === "video" || item.kind === "audio" ? item.kind : "text" as const })),
+    },
+  };
 }
 
 export function isLocalComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {

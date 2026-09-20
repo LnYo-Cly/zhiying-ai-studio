@@ -93,7 +93,7 @@ export type CanvasStageNodeLayerProps = {
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
   onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
-  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number }) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number; deriveToNewNode?: boolean }) => void;
   onArrangeSelection: () => void;
   onDuplicateSelection: () => void;
   onGroupSelection: () => void;
@@ -209,7 +209,7 @@ export function CanvasStageNodeLayer({
           onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
           onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
           onReferencePickModeChange={onReferencePickModeChange}
-          onSubmissionChange={(submission, prompt, draft) => onComposerSubmission(selectedNode.id, submission, prompt, { draft })}
+          onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })}
         />
       ) : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isInstructionComposerNode(selectedNode) ? (

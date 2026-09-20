@@ -130,12 +130,12 @@ describe("applyComposerSubmissionImpl", () => {
 
 describe("applyComposerSubmissionImpl derivation (D2)", () => {
   const visible = (workflow: WorkflowDocument) => workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
-  function run(workflow: WorkflowDocument, nodeId: WorkflowNodeId, next: ComposerSubmission) {
+  function run(workflow: WorkflowDocument, nodeId: WorkflowNodeId, next: ComposerSubmission, options?: Parameters<typeof applyComposerSubmissionImpl>[4]) {
     let current = workflow;
     const setWorkflow = (update: WorkflowDocument | ((value: WorkflowDocument) => WorkflowDocument)) => {
       current = typeof update === "function" ? update(current) : update;
     };
-    applyComposerSubmissionImpl({ workflow, setWorkflow, setComposerNodeId: () => undefined, setBanner: () => undefined }, nodeId, next, "雨夜街头");
+    applyComposerSubmissionImpl({ workflow, setWorkflow, setComposerNodeId: () => undefined, setBanner: () => undefined }, nodeId, next, "雨夜街头", options);
     return current;
   }
 
@@ -174,6 +174,32 @@ describe("applyComposerSubmissionImpl derivation (D2)", () => {
     const node = visible(next)[0];
     expect(node.status).toBe("generating");
     expect(node.content?.kind === "image" && node.content.submissionId).toBe("sub_new");
+  });
+
+  test("explicit deriveToNewNode on an empty source → derived node + result edge, source untouched", () => {
+    const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+    const nodeId = created.nodeId as WorkflowNodeId;
+    const next = run(created.workflow, nodeId, submission("queued", { submissionId: "sub_new" }), { deriveToNewNode: true });
+
+    const source = next.nodes.find((node) => node.id === nodeId)!;
+    expect(source.status).toBe("default");
+    expect(source.content).toBeUndefined();
+
+    const derived = visible(next).find((node) => node.id !== nodeId)!;
+    expect(derived.kind).toBe("image");
+    expect(derived.status).toBe("generating");
+    expect(derived.config?.derivedFrom).toBe(nodeId);
+    expect(derived.content?.kind === "image" && derived.content.submissionId).toBe("sub_new");
+    const edge = next.edges.find((item) => item.source.nodeId === nodeId && item.target.nodeId === derived.id);
+    expect(edge?.kind).toBe("result");
+  });
+
+  test("deriveToNewNode without submitted status → stays in place", () => {
+    const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+    const nodeId = created.nodeId as WorkflowNodeId;
+    const next = run(created.workflow, nodeId, submission("failed", { error: { code: "x", message: "拒绝" } }), { deriveToNewNode: true });
+    expect(visible(next)).toHaveLength(1);
+    expect(visible(next)[0].status).toBe("error");
   });
 
   test("second apply of the same submission stays in place (no double derive)", () => {

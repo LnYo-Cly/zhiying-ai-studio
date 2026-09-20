@@ -21,6 +21,9 @@ import { hydrateSubmissionMedia } from "./canvas-submission-hydration";
 export type ComposerSubmissionOptions = {
   imageIndex?: number;
   draft?: Omit<ComposerDraft, "clientRequestId">;
+  /** 显式派生（dec_1DE650D7）：用户在 Composer 选「生成到新节点」，
+   *  不看完稿内容直接派生结果节点；隐式 D2 分支仍要求源节点已有完稿。 */
+  deriveToNewNode?: boolean;
 };
 
 type Args = {
@@ -233,7 +236,8 @@ export function applyComposerSubmissionImpl(
     && (Boolean(submission.result?.markdown?.trim()) || Boolean(submission.result?.richText));
   const assetIds = submission.result?.assetIds?.filter(Boolean) ?? [];
 
-  // D2 派生语义：有完稿内容的节点收到"别人的"新 submission → 右侧派生结果节点，
+  // D2 派生语义：有完稿内容的节点收到"别人的"新 submission → 右侧派生结果节点；
+  // 或用户显式选「生成到新节点」（deriveToNewNode）→ 无条件派生。
   // 本次及后续写入全部落到新节点（轮询按 content.submissionId 路由自然跟上）。
   // 幂等守卫：submissionId 已被某节点持有时，说明派生已发生——把游离的 apply
   // 重定向回持有者节点，绝不二次派生。imageIndex 槽位重试是同一节点的局部
@@ -243,7 +247,7 @@ export function applyComposerSubmissionImpl(
   const source = workflow.nodes.find((node) => node.id === nodeId);
   if (ownerId && ownerId !== nodeId) {
     targetNodeId = ownerId;
-  } else if (!ownerId && source && options?.imageIndex === undefined && submitted && DERIVABLE_KINDS.has(source.kind) && hasCompletedContent(source)) {
+  } else if (!ownerId && source && options?.imageIndex === undefined && submitted && DERIVABLE_KINDS.has(source.kind) && (options?.deriveToNewNode === true || hasCompletedContent(source))) {
     targetNodeId = spawnGenerationResultNode(setWorkflow, workflow, source) ?? nodeId;
   }
 

@@ -1,22 +1,33 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, FileText, Film, ImageIcon, Play, Volume2 } from "lucide-react";
+import { ArrowRightLeft, ChevronDown, FileText, Film, ImageIcon, Play, SlidersHorizontal, Volume2 } from "lucide-react";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerModality } from "@/lib/zhiying/studio-agent/types";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { ImageSettingsPopup, VideoSettingsPopup } from "@/components/canvas/node-local-composer-popups";
+import {
+  DEFAULT_IMAGE_SETTINGS,
+  DEFAULT_VIDEO_SETTINGS,
+  GEN_TYPES,
+  type ImageSettings,
+  type VideoSettings,
+} from "@/components/canvas/node-local-composer-types";
 
 /**
- * 生成配置节点卡体（D1）：卡面即生成器——模式 segment + 上游输入统计 chip +
- * 模型选择 + 参数 chip + 生成键。配置持久化在 node.config（扁平 Record），
- * 写回走 zhiying:config-node-update，提交走 zhiying:config-generate——
- * 两个事件由 canvas-config-node.ts 监听统一处理，卡片不直接碰 setWorkflow。
+ * 存量生成配置节点卡体（dec_1DE650D7/CH2 兼容面）：
+ * 新建入口已下架，本卡只服务已持久化工作区——可读、可跑、可迁。
+ * 参数区与 Composer 同源（ImageSettingsPopup/VideoSettingsPopup），
+ * 配置持久化在 node.config（扁平 Record）；「转为普通节点」走
+ * zhiying:config-node-migrate，三个事件由 canvas-config-node.ts 统一处理。
  */
 
 export const CONFIG_NODE_UPDATE_EVENT = "zhiying:config-node-update";
 export const CONFIG_NODE_GENERATE_EVENT = "zhiying:config-generate";
+export const CONFIG_NODE_MIGRATE_EVENT = "zhiying:config-node-migrate";
 
 const MODES: Array<{ id: ComposerModality; label: string; icon: typeof ImageIcon }> = [
   { id: "image", label: "图", icon: ImageIcon },
@@ -42,17 +53,61 @@ function configNumber(node: WorkflowNode, key: string, fallback: number): number
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
-function updateConfig(nodeId: string, patch: Record<string, string | number>) {
+type ConfigPatch = Record<string, string | number | boolean | undefined>;
+
+function updateConfig(nodeId: string, patch: ConfigPatch) {
   window.dispatchEvent(new CustomEvent(CONFIG_NODE_UPDATE_EVENT, { detail: { nodeId, patch } }));
+}
+
+/** node.config 扁平键 ↔ Composer 结构化 settings（同一份参数 schema 的两种持久化形态）。 */
+function toImageSettings(node: WorkflowNode): ImageSettings {
+  const count = configNumber(node, "imageCount", DEFAULT_IMAGE_SETTINGS.count);
+  const strength = Number(node.config?.referenceStrength);
+  return {
+    ratio: configString(node, "imageRatio", DEFAULT_IMAGE_SETTINGS.ratio),
+    resolution: (configString(node, "imageResolution") || DEFAULT_IMAGE_SETTINGS.resolution) as ImageSettings["resolution"],
+    count: (count === 2 || count === 4 ? count : 1) as ImageSettings["count"],
+    referenceStrength: Number.isFinite(strength) && strength >= 0 ? strength : undefined,
+  };
+}
+
+function fromImageSettings(settings: ImageSettings): ConfigPatch {
+  return {
+    imageRatio: settings.ratio,
+    imageResolution: settings.resolution,
+    imageCount: settings.count,
+    referenceStrength: settings.referenceStrength,
+  };
+}
+
+function toVideoSettings(node: WorkflowNode): VideoSettings {
+  const count = configNumber(node, "videoCount", DEFAULT_VIDEO_SETTINGS.count);
+  const quality = configString(node, "videoQuality") || DEFAULT_VIDEO_SETTINGS.quality;
+  return {
+    ratio: configString(node, "videoRatio", DEFAULT_VIDEO_SETTINGS.ratio),
+    quality: (["480p", "720p", "1080p", "4k"].includes(quality) ? quality : "720p") as VideoSettings["quality"],
+    durationSeconds: configNumber(node, "videoDuration", DEFAULT_VIDEO_SETTINGS.durationSeconds),
+    generateAudio: node.config?.generateAudio !== false,
+    count: (count === 2 || count === 4 ? count : 1) as VideoSettings["count"],
+  };
+}
+
+function fromVideoSettings(settings: VideoSettings): ConfigPatch {
+  return {
+    videoRatio: settings.ratio,
+    videoQuality: settings.quality,
+    videoDuration: settings.durationSeconds,
+    generateAudio: settings.generateAudio,
+    videoCount: settings.count,
+  };
 }
 
 export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: ComposerReferenceCard[] }) {
   const mode = (MODES.some((item) => item.id === node.config?.mode) ? configString(node, "mode") : "image") as ComposerModality;
   const prompt = configString(node, "prompt");
-  const imageCount = configNumber(node, "imageCount", 1);
-  const videoDuration = configNumber(node, "videoDuration", 5);
   const [models, setModels] = useState<ModelCatalogItem[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const counts = useMemo(() => {
     const tally = { text: 0, image: 0, video: 0, audio: 0 } as Record<ComposerModality, number>;
@@ -76,6 +131,14 @@ export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: C
   const modelLabel = enabledModels.find((model) => model.id === effectiveModel)?.displayName ?? effectiveModel ?? "自动";
   const canGenerate = Boolean(prompt.trim() || inputs.length) && !submitting;
 
+  const imageSettings = toImageSettings(node);
+  const videoSettings = toVideoSettings(node);
+  const settingsLabel = mode === "image"
+    ? `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张`
+    : mode === "video"
+      ? `${videoSettings.ratio} · ${videoSettings.quality.toUpperCase()} · ${videoSettings.durationSeconds}s`
+      : null;
+
   const generate = () => {
     if (!canGenerate) return;
     // 提交前把模型选择固化进 config，handler 只读 node.config（单一事实源）。
@@ -91,11 +154,25 @@ export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: C
     window.setTimeout(() => setSubmitting(false), 3000);
   };
 
+  const migrate = () => {
+    window.dispatchEvent(new CustomEvent(CONFIG_NODE_MIGRATE_EVENT, { detail: { nodeId: node.id } }));
+  };
+
   return (
     <div className="flex size-full flex-col gap-1.5 bg-surface-deep p-2.5" data-config-node-body>
-      {/* 模式 segment */}
+      {/* 模式 segment + 迁移 CTA */}
       <div className="flex items-center gap-1">
         <span className="mr-auto text-[11px] font-semibold text-ink">生成配置</span>
+        <button
+          type="button"
+          title="转为普通节点：配置与连线迁移到同类型节点，此后用节点 Composer 生成"
+          aria-label="转为普通节点"
+          className="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium text-ink-floor transition-colors duration-150 hover:bg-surface-hover hover:text-ink-muted"
+          onClick={(event) => { event.stopPropagation(); migrate(); }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <ArrowRightLeft className="size-3" />转普通
+        </button>
         <div className="flex rounded-md border border-line-soft bg-surface-node p-0.5" role="group" aria-label="生成模式">
           {MODES.map((item) => {
             const active = item.id === mode;
@@ -138,7 +215,7 @@ export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: C
         onPointerDown={(event) => event.stopPropagation()}
       />
 
-      {/* 模型 + 参数 */}
+      {/* 模型 + 参数（与 Composer 同源的设置弹层） */}
       <div className="flex items-center gap-1">
         <div className="relative min-w-0 flex-1">
           <select
@@ -154,27 +231,40 @@ export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: C
           </select>
           <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-3 -translate-y-1/2 text-ink-floor" aria-hidden="true" />
         </div>
-        {mode === "image" ? (
-          <select
-            value={imageCount}
-            aria-label="生成张数"
-            className="rounded-md border border-line-soft bg-surface-node px-1.5 py-1 text-[10px] text-ink-muted focus:border-line-strong focus:outline-none"
-            onChange={(event) => updateConfig(node.id, { imageCount: Number(event.target.value) })}
-            onPointerDown={(event) => event.stopPropagation()}
-          >
-            {[1, 2, 4].map((count) => <option key={count} value={count}>{count} 张</option>)}
-          </select>
-        ) : null}
         {mode === "video" ? (
           <select
-            value={videoDuration}
-            aria-label="视频时长"
-            className="rounded-md border border-line-soft bg-surface-node px-1.5 py-1 text-[10px] text-ink-muted focus:border-line-strong focus:outline-none"
-            onChange={(event) => updateConfig(node.id, { videoDuration: Number(event.target.value) })}
+            value={configString(node, "generationType") || "text-to-video"}
+            aria-label="视频生成类型"
+            className="shrink-0 rounded-md border border-line-soft bg-surface-node px-1.5 py-1 text-[10px] text-ink-muted focus:border-line-strong focus:outline-none"
+            onChange={(event) => updateConfig(node.id, { generationType: event.target.value })}
             onPointerDown={(event) => event.stopPropagation()}
           >
-            {[5, 10].map((seconds) => <option key={seconds} value={seconds}>{seconds}s</option>)}
+            {GEN_TYPES.map((type) => <option key={type.value} value={type.value}>{type.label}</option>)}
           </select>
+        ) : null}
+        {settingsLabel ? (
+          <Popover open={settingsOpen} onOpenChange={setSettingsOpen}>
+            <PopoverTrigger
+              render={(
+                <button
+                  type="button"
+                  aria-label="生成参数"
+                  className="flex shrink-0 items-center gap-1 rounded-md border border-line-soft bg-surface-node px-1.5 py-1 text-[10px] text-ink-muted transition-colors duration-150 hover:text-ink focus:border-line-strong focus:outline-none"
+                  onPointerDown={(event) => event.stopPropagation()}
+                />
+              )}
+            >
+              <SlidersHorizontal className="size-3" /><span className="max-w-[92px] truncate">{settingsLabel}</span>
+            </PopoverTrigger>
+            <PopoverContent side="top" align="end" className="w-auto p-0">
+              {mode === "image"
+                ? <ImageSettingsPopup settings={imageSettings} onChange={(next) => updateConfig(node.id, fromImageSettings(next))} />
+                : null}
+              {mode === "video"
+                ? <VideoSettingsPopup settings={videoSettings} onChange={(next) => updateConfig(node.id, fromVideoSettings(next))} />
+                : null}
+            </PopoverContent>
+          </Popover>
         ) : null}
       </div>
 

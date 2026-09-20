@@ -15,9 +15,8 @@ import { ComposerIconButton, ComposerSurface } from "./composer-shell";
 import { useComposerGeneration } from "./use-composer-generation";
 import { remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
-  DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
+  buildComposerDraft, DEFAULT_VIDEO_SETTINGS, getAvailableGenerationTypes, getComposerModels,
   getComposerPrompt, seedImageSettings, type ImageSettings, type PromptTarget, type VideoSettings,
-  resolveEditSources,
 } from "./node-local-composer-types";
 import dynamic from "next/dynamic";
 // 特效/风格/运镜广场：低频大弹层 lazy（打开时才拉 chunk）。
@@ -63,7 +62,7 @@ export function NodeLocalComposer({
   onCreateOutput?: (target: PromptTarget, prompt: string) => void;
   onPromptCommit: (prompt: string) => void;
   onSwitchModel: (modelId: string) => void;
-  onSubmissionChange?: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">) => void;
+  onSubmissionChange?: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
   screenWidth?: number;
   style?: CSSProperties;
 }) {
@@ -99,46 +98,25 @@ export function NodeLocalComposer({
   const modelIgnoresSize = currentModelItem?.metadata?.ignoresAspectRatio === true;
   const settingsLabel = isImage ? (modelIgnoresSize ? `${imageSettings.count}张` : `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张`) : isVideo ? `${videoSettings.ratio} · ${videoSettings.quality.toUpperCase()} · ${videoSettings.durationSeconds}s` : null;
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
-  const draft: Omit<ComposerDraft, "clientRequestId"> = useMemo(() => ({
-    schemaVersion: "1" as const,
-    projectId: projectId ?? "local-canvas",
-    nodeId: node.id,
-    nodeKind: modality,
-    modality,
-    operation: "generate" as const,
-    prompt: prompt || undefined,
-    references: composerReferences,
-    modelId: effectiveModel,
-    parameters: {
-      generationType: isVideo ? genType : undefined,
-      image: isImage
-        ? {
-            ...(modelIgnoresSize ? { count: imageSettings.count, referenceStrength: imageSettings.referenceStrength } : imageSettings),
-            // 图生图/编辑源图（edit 路径）：编辑意图优先，否则取引用图片资产
-            sourceAssetIds: resolveEditSources(node, pickableNodes, composerReferences),
-          }
-        : undefined,
-      video: isVideo ? videoSettings : undefined,
-      autoValidateAssets: advanced.autoValidateAssets,
-      autoLinkReferences: advanced.autoLinkReferences,
-      marks: markOn ? marks.map(({ referenceId, x, y, w, h }) => ({ referenceId, x, y, w, h })) : undefined,
-      effectId: selectedEffect?.id,
-      cameraMoveId: selectedCamera?.id,
-      styleId: selectedStyle?.id,
-      effectPrompt: selectedEffect?.promptPayload?.promptFragment,
-      cameraPrompt: selectedCamera?.promptPayload?.promptFragment,
-      stylePrompt: selectedStyle?.promptPayload?.promptFragment,
-      workspaceNodes: pickableNodes.slice(0, 80).map((item) => ({ id: item.id, title: item.title, kind: modalityFor(item) })),
-    },
-  }), [advanced.autoLinkReferences, advanced.autoValidateAssets, composerReferences, effectiveModel, genType, imageSettings, isImage, isVideo, markOn, modelIgnoresSize, marks, modality, node.config, node.id, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
+  const draft: Omit<ComposerDraft, "clientRequestId"> = useMemo(() => buildComposerDraft({
+    node, projectId, modality, prompt,
+    references: composerReferences, modelId: effectiveModel, genType,
+    imageSettings, videoSettings, advanced, markOn, marks,
+    selectedEffect, selectedCamera, selectedStyle, pickableNodes, modelIgnoresSize,
+  }), [advanced, composerReferences, effectiveModel, genType, imageSettings, markOn, modelIgnoresSize, marks, modality, node, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
 
   useEffect(() => {
     onReferencePickModeChange?.(referenceOn);
     return () => onReferencePickModeChange?.(false);
   }, [onReferencePickModeChange, referenceOn]);
   const lockedModel = Boolean(selectedStyle?.modelConstraints?.length);
+  // 显式派生标志：点击「生成到新节点」置位，随首个 submission 生效；
+  // 后续轮询经 submissionId owner 路由自然回落到派生节点（幂等）。
+  const deriveNextRef = useRef(false);
   const handleSubmissionChange = (submission: ComposerSubmission) => {
-    onSubmissionChange?.(submission, prompt, draft);
+    const derive = deriveNextRef.current;
+    deriveNextRef.current = false;
+    onSubmissionChange?.(submission, prompt, draft, derive ? { deriveToNewNode: true } : undefined);
     if (submission.status !== "succeeded") return;
     const submissionId = submission.submissionId || `local_${Date.now()}`;
     for (const item of [selectedEffect, selectedCamera, selectedStyle]) {
@@ -216,7 +194,14 @@ export function NodeLocalComposer({
   }, [expanded]);
 
   const commit = () => { if (!isText) onPromptCommit(prompt); };
-  const handleSend = () => { commit(); void submit(); };
+  const handleSend = () => { deriveNextRef.current = false; commit(); void submit(); };
+  const handleSendToNewNode = () => {
+    if (!canSubmit) return;
+    deriveNextRef.current = true;
+    commit();
+    // submit 提前返回/失败时不发 submission 事件——清旗防污染下次发送。
+    void submit().then((result) => { if (!result) deriveNextRef.current = false; });
+  };
   const handleTranslate = async () => {
     await translate();
   };
@@ -258,7 +243,7 @@ export function NodeLocalComposer({
     assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
     pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
   />;
-  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = buildMentionOptions(pickableNodes, assetLibrary);
   const promptPlaceholder = isText

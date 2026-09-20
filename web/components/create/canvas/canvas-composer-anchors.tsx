@@ -57,7 +57,7 @@ export function ComposerAnchor({
   onExpandTextEditor: () => void;
   onSwitchModel: (modelId: string) => void | Promise<void>;
   onReferencePickModeChange: (active: boolean) => void;
-  onSubmissionChange: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">) => void;
+  onSubmissionChange: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
 }) {
   return (
     <div

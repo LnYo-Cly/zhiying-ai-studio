@@ -4,12 +4,14 @@ import type { ComposerDraft, ComposerModality, ComposerSubmission } from "@/lib/
 import {
   addWorkflowNode,
   connectWorkflowNodes,
+  removeWorkflowNode,
+  type NodeContent,
   type WorkflowDocument,
   type WorkflowNode,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
 import { getIncomingComposerReferences, remapComposerReferenceSlots } from "@/components/canvas/composer-reference-utils";
-import { CONFIG_NODE_GENERATE_EVENT, CONFIG_NODE_UPDATE_EVENT } from "../canvas/config-node-body";
+import { CONFIG_NODE_GENERATE_EVENT, CONFIG_NODE_MIGRATE_EVENT, CONFIG_NODE_UPDATE_EVENT } from "../canvas/config-node-body";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 
 /**
@@ -43,6 +45,21 @@ function configNumber(node: WorkflowNode, key: string, fallback: number): number
   return Number.isFinite(value) && value > 0 ? value : fallback;
 }
 
+function configString(node: WorkflowNode, key: string, fallback: string): string {
+  const value = node.config?.[key];
+  return typeof value === "string" && value ? value : fallback;
+}
+
+function configOptionalNumber(node: WorkflowNode, key: string): number | undefined {
+  const value = Number(node.config?.[key]);
+  return Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+
+function configBoolean(node: WorkflowNode, key: string, fallback: boolean): boolean {
+  const value = node.config?.[key];
+  return typeof value === "boolean" ? value : fallback;
+}
+
 function buildConfigDraft(node: WorkflowNode, resultNodeId: WorkflowNodeId, workflow: WorkflowDocument, projectId: string): ComposerDraft {
   const modality = modalityOf(node);
   const references = remapComposerReferenceSlots(
@@ -51,6 +68,7 @@ function buildConfigDraft(node: WorkflowNode, resultNodeId: WorkflowNodeId, work
   );
   const prompt = typeof node.config?.prompt === "string" ? node.config.prompt.trim() : "";
   const modelId = typeof node.config?.modelId === "string" && node.config.modelId ? node.config.modelId : undefined;
+  const generationType = typeof node.config?.generationType === "string" ? node.config.generationType : undefined;
   return {
     schemaVersion: "1",
     projectId,
@@ -62,11 +80,23 @@ function buildConfigDraft(node: WorkflowNode, resultNodeId: WorkflowNodeId, work
     references,
     modelId,
     parameters: {
+      generationType: modality === "video" ? generationType : undefined,
       image: modality === "image"
-        ? { ratio: "16:9", resolution: "1k", count: configNumber(node, "imageCount", 1) }
+        ? {
+            ratio: configString(node, "imageRatio", "16:9"),
+            resolution: configString(node, "imageResolution", "1k") as "1k" | "2k" | "4k",
+            count: configNumber(node, "imageCount", 1),
+            referenceStrength: configOptionalNumber(node, "referenceStrength"),
+          }
         : undefined,
       video: modality === "video"
-        ? { ratio: "16:9", quality: "720p", durationSeconds: configNumber(node, "videoDuration", 5), generateAudio: true, count: 1 }
+        ? {
+            ratio: configString(node, "videoRatio", "16:9"),
+            quality: configString(node, "videoQuality", "720p"),
+            durationSeconds: configNumber(node, "videoDuration", 5),
+            generateAudio: configBoolean(node, "generateAudio", true),
+            count: configNumber(node, "videoCount", 1),
+          }
         : undefined,
       autoValidateAssets: true,
       autoLinkReferences: true,
@@ -91,16 +121,61 @@ function spawnConfigResultNode(args: Args, node: WorkflowNode, modality: Compose
   return inserted.nodeId;
 }
 
+/**
+ * 存量 config 节点迁移（dec_1DE650D7/CH2）：转为同模态普通节点——
+ * 复制 config + seed content.prompt（Composer 读 content 而非 config），
+ * 入边/出边按原 kind 重接到新节点，旧 config 节点移除。
+ */
+function migrateConfigNode(args: Args, nodeId: WorkflowNodeId): void {
+  const node = args.workflow.nodes.find((item) => item.id === nodeId);
+  if (!node || node.kind !== "config") return;
+  const modality = modalityOf(node);
+  const prompt = typeof node.config?.prompt === "string" ? node.config.prompt : "";
+  const config = { ...(node.config ?? {}) };
+  delete config.mode;
+  const content: NodeContent = modality === "text"
+    ? { kind: "text", body: "", prompt }
+    : modality === "audio"
+      ? { kind: "audio", text: prompt }
+      : ({ kind: modality, prompt } as NodeContent);
+  const inbound = args.workflow.edges.filter((edge) => edge.target.nodeId === node.id);
+  const outbound = args.workflow.edges.filter((edge) => edge.source.nodeId === node.id);
+  let next = removeWorkflowNode(args.workflow, node.id);
+  const inserted = addWorkflowNode(next, modality, { x: node.box.x, y: node.box.y }, {
+    title: node.title,
+    config,
+    content,
+  });
+  if (!inserted.nodeId) return;
+  next = inserted.workflow;
+  for (const edge of inbound) {
+    next = connectWorkflowNodes(next, edge.source.nodeId, inserted.nodeId, edge.kind).workflow;
+  }
+  for (const edge of outbound) {
+    next = connectWorkflowNodes(next, inserted.nodeId, edge.target.nodeId, edge.kind).workflow;
+  }
+  args.pushCanvasSnapshot("配置节点转普通节点");
+  args.setWorkflow(next);
+  args.setSelectedNodeId(inserted.nodeId);
+  args.setBanner("已转为普通节点：配置与连线已迁移。");
+}
+
 export function attachConfigNodeListeners(args: Args) {
   const onUpdate = (event: Event) => {
-    const detail = (event as CustomEvent<{ nodeId?: string; patch?: Record<string, string | number> }>).detail;
+    const detail = (event as CustomEvent<{ nodeId?: string; patch?: Record<string, string | number | boolean | undefined> }>).detail;
     if (!detail?.nodeId || !detail.patch) return;
     args.setWorkflow((current) => ({
       ...current,
       updatedAt: new Date().toISOString(),
-      nodes: current.nodes.map((node) => node.id === detail.nodeId
-        ? { ...node, config: { ...node.config, ...detail.patch } } as WorkflowNode
-        : node),
+      nodes: current.nodes.map((node) => {
+        if (node.id !== detail.nodeId) return node;
+        const config = { ...node.config };
+        // undefined = 清键（参数重置，如 referenceStrength 回落渠道默认）
+        for (const [key, value] of Object.entries(detail.patch!)) {
+          if (value === undefined) delete config[key]; else config[key] = value;
+        }
+        return { ...node, config } as WorkflowNode;
+      }),
     }));
   };
 
@@ -136,10 +211,18 @@ export function attachConfigNodeListeners(args: Args) {
     })();
   };
 
+  const onMigrate = (event: Event) => {
+    const detail = (event as CustomEvent<{ nodeId?: string }>).detail;
+    if (!detail?.nodeId) return;
+    migrateConfigNode(args, detail.nodeId as WorkflowNodeId);
+  };
+
   window.addEventListener(CONFIG_NODE_UPDATE_EVENT, onUpdate);
   window.addEventListener(CONFIG_NODE_GENERATE_EVENT, onGenerate);
+  window.addEventListener(CONFIG_NODE_MIGRATE_EVENT, onMigrate);
   return () => {
     window.removeEventListener(CONFIG_NODE_UPDATE_EVENT, onUpdate);
     window.removeEventListener(CONFIG_NODE_GENERATE_EVENT, onGenerate);
+    window.removeEventListener(CONFIG_NODE_MIGRATE_EVENT, onMigrate);
   };
 }

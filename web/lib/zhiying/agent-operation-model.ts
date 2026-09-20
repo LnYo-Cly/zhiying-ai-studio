@@ -274,7 +274,9 @@ export function previewFromApproval(approval: AgentApproval): AgentOperationPrev
   };
 }
 
-const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));
+// dec_1DE650D7：config 下架新建入口——agent 声明 "config" 不再直认，落入启发式；
+// agentNodeLabels 仍保留该标签用于存量节点展示。
+const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels).filter((kind) => kind !== "config"));
 
 function firstId(op: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
