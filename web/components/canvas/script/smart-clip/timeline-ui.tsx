@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
-import { AlertTriangle, CircleHelp, Download, Music, Redo2, Scissors, Undo2 } from "lucide-react";
+import { AlertTriangle, CircleHelp, Download, Music, PanelRight, Redo2, Scissors, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -59,6 +59,9 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
   onDropAsset?: (assetId: string, at: { trackId: string; start: number }) => void;
 }) {
   const [selection, setSelection] = useState<TimelineSelection>(null);
+  // ChatCut 语法：检查器是按需浮层——有选中自动出现；无选中时经工具条「详情」钮开合。
+  const [inspectorPinned, setInspectorPinned] = useState(false);
+  const inspectorVisible = Boolean(selection?.ids?.length) || inspectorPinned;
   const [zoom, setZoom] = useState(60);
   const [seek, setSeek] = useState({ t: 0, nonce: 0 });
   const [trackHeights, setTrackHeights] = useState<Record<string, number>>({});
@@ -259,6 +262,14 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
         >
           <Download className="size-3" /> 导出成片
         </Button>
+        <Button
+          type="button" size="sm" variant="ghost" className="size-7 p-0"
+          aria-label="详情面板" aria-pressed={inspectorVisible} data-timeline-inspector-toggle
+          onClick={() => setInspectorPinned((v) => !v)}
+          title="详情面板（选中片段时自动出现）"
+        >
+          <PanelRight className="size-3.5" />
+        </Button>
         <Popover>
           <PopoverTrigger
             render={<Button type="button" size="sm" variant="ghost" className="size-7 p-0" aria-label="操作说明" />}
@@ -280,8 +291,8 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
         </Popover>
       </div>
 
-      {/* 主区：左=预览+轨道画布，右=检查器 */}
-      <div className="flex min-h-0 flex-1">
+      {/* 主区：Viewer 主导 + 时间线贴底；检查器为右缘按需浮层，不占布局宽。 */}
+      <div className="relative flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <PreviewPlayer project={project} seekSignal={seek} controlsRef={previewControlsRef} onPlayheadMove={movePlayhead} />
           <TimelineCanvas
@@ -300,15 +311,19 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
             onDropAsset={onDropAsset}
           />
         </div>
-        <TimelineInspector
-          project={project}
-          selection={selection}
-          readOnly={readOnly}
-          onCommit={commit}
-          onSelect={setSelection}
-          nodeTitle={nodeTitle}
-          onLocateNode={onLocateNode}
-        />
+        {inspectorVisible ? (
+          <div className="absolute inset-y-2 right-2 z-30 w-64 overflow-hidden rounded-xl border border-line-soft bg-surface-panel/95 shadow-pop backdrop-blur-xl" data-timeline-inspector-overlay>
+            <TimelineInspector
+              project={project}
+              selection={selection}
+              readOnly={readOnly}
+              onCommit={commit}
+              onSelect={setSelection}
+              nodeTitle={nodeTitle}
+              onLocateNode={onLocateNode}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import {
-  Bot,
   ChevronDown,
   Coins,
   Download,
@@ -32,8 +31,6 @@ export function CanvasHeader({
   persistenceLabel,
   projectId,
   presenceAvatars,
-  agentOpen,
-  onToggleAgent,
   onExportWorkflow,
   onClearCanvas,
   onOpenHistory,
@@ -49,8 +46,6 @@ export function CanvasHeader({
   projectId: string;
   /** 协作 P2：presence 头像（follow 入口）。 */
   presenceAvatars?: ReactNode;
-  agentOpen: boolean;
-  onToggleAgent: () => void;
   onExportWorkflow: () => void;
   onClearCanvas: () => void;
   /** P2 版本历史入口。 */
@@ -101,6 +96,7 @@ export function CanvasHeader({
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" className="w-44">
               <DropdownMenuItem onClick={onOpenHistory}><HistoryIcon className="size-4" />版本历史</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => void copyShareLink()}><Share2 />分享画布</DropdownMenuItem>
               <DropdownMenuItem onClick={onExportWorkflow}><Download />导出工作流</DropdownMenuItem>
               <DropdownMenuItem variant="destructive" onClick={onClearCanvas}><Trash2 />清空画布</DropdownMenuItem>
             </DropdownMenuContent>
@@ -136,11 +132,6 @@ export function CanvasHeader({
           <MessageSquare className="size-4" />
         </button>
         <span className="hidden xl:block"><CanvasMemberMenu projectId={projectId} /></span>
-        <span className="mx-1 hidden h-5 w-px bg-line sm:block" aria-hidden />
-        <HeaderIconButton displayClass="hidden xl:grid" label="分享画布" onClick={() => void copyShareLink()}><Share2 className="size-4" /></HeaderIconButton>
-        <button type="button" onClick={onToggleAgent} aria-pressed={agentOpen} aria-label={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} title={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} className={`grid size-9 place-items-center rounded-lg transition-colors ${agentOpen ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}>
-          <Bot className="size-4" />
-        </button>
         <DropdownMenu>
           <DropdownMenuTrigger render={<button type="button" className="grid size-9 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink" aria-label="账户菜单" />}>
             {user ? <span className="grid size-7 place-items-center rounded-full bg-ink/10 text-[11px] font-black text-ink">{(user.displayName || user.email || "U").slice(0, 1).toUpperCase()}</span> : <UserRound className="size-4" />}
@@ -170,10 +161,6 @@ export function CanvasHeader({
 
 function ViewButton({ active, label, onClick, children }: { active: boolean; label: string; onClick: () => void; children: ReactNode }) {
   return <button type="button" role="tab" aria-selected={active} aria-label={label} title={label} onClick={onClick} className={`grid size-9 place-items-center rounded-lg transition-colors ${active ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}`}>{children}</button>;
-}
-
-function HeaderIconButton({ label, onClick, displayClass = "grid", children }: { label: string; onClick: () => void; displayClass?: string; children: ReactNode }) {
-  return <button type="button" className={`${displayClass} size-9 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink`} onClick={onClick} aria-label={label} title={label}>{children}</button>;
 }
 
 function EditableProjectTitle({ value, onCommit }: { value: string; onCommit: (title: string) => void }) {

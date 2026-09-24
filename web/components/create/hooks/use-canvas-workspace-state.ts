@@ -23,8 +23,9 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
   const [directorDesk, setDirectorDesk] = useState<DirectorDeskState | null>(null);
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>("workflow");
   // SSR/CSR 同构默认值；localStorage 只在 mount 后恢复，避免水合不匹配。
-  const [leftOpen, setLeftOpen] = useState(true);
-  const [agentOpen, setAgentOpen] = useState(true);
+  // LibTV 语法：首屏即画布，面板按需浮出——默认收起（持久化偏好仍会恢复用户上次状态）。
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [agentOpen, setAgentOpen] = useState(false);
   const [mobileLeftOpen, setMobileLeftOpen] = useState(false);
   const [mobileAgentOpen, setMobileAgentOpen] = useState(false);
   const [worldbook, setWorldbook] = useState(seedWorldbook);
@@ -92,7 +93,7 @@ export function useCanvasWorkspaceState(seedWorkflow: WorkflowDocument, seedWorl
 
 
 function readCanvasUiPrefs(): { leftOpen: boolean; agentOpen: boolean; hideEdges: boolean; gridSnap: boolean } {
-  const fallback = { leftOpen: true, agentOpen: true, hideEdges: false, gridSnap: false };
+  const fallback = { leftOpen: false, agentOpen: false, hideEdges: false, gridSnap: false };
   if (typeof window === "undefined") return fallback;
   try {
     const raw = window.localStorage.getItem("zhiying.canvas.ui");

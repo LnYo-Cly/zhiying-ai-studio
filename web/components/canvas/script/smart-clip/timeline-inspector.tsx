@@ -39,7 +39,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
   if (ids.length > 1) {
     const hits = ids.map((id) => findClip(project, id)).filter((hit): hit is NonNullable<typeof hit> => Boolean(hit));
     return (
-      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="multi">
+      <aside className="flex size-full flex-col gap-3 overflow-y-auto p-3" data-timeline-inspector="multi">
         <p className="text-xs font-bold text-ink">已选 {hits.length} 个片段</p>
         <div className="flex flex-wrap gap-1.5 text-[11px] text-ink-muted">
           {(["video", "audio", "caption"] as const).map((kind) => {
@@ -65,7 +65,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
     const mediaType = clip.mediaType ?? (track.kind === "audio" ? "audio" : track.kind === "caption" ? "caption" : "video");
     const sourceTitle = clip.sourceNodeId ? nodeTitle?.(clip.sourceNodeId) : undefined;
     return (
-      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="clip">
+      <aside className="flex size-full flex-col gap-3 overflow-y-auto p-3" data-timeline-inspector="clip">
         <div className="flex items-center justify-between gap-2">
           <p className="min-w-0 truncate text-xs font-bold text-ink">
             {TRACK_KIND_LABELS[track.kind]} · {track.name}
@@ -151,7 +151,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
   }
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="none">
+    <aside className="flex size-full flex-col gap-3 overflow-y-auto p-3" data-timeline-inspector="none">
       <p className="text-xs font-bold text-ink">时间线</p>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
         <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{trackClipCount(project)} 段</Badge>
