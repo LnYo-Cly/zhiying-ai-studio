@@ -75,6 +75,8 @@ export function WorkspaceShell({
 }) {
   const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
   const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
+  // 剪辑/故事板视图中央面需要全宽：Agent 坞切换为右缘浮层，不参与三栏分配。
+  const agentDockOverlay = view === "editing" || view === "storyboard";
 
   useEffect(() => {
     const restore = (key: string, min: number, max: number, fallback: number) => {
@@ -148,6 +150,17 @@ export function WorkspaceShell({
           commentMode={commentMode}
           onToggleCommentMode={onToggleCommentMode}
         />
+        {/* 剪辑/故事板吃满中央列：Agent 坞改为右缘浮层，不再挤压时间线/资产格宽度。 */}
+        {agentDockOverlay && agentOpen ? (
+          <aside className="absolute inset-y-0 right-0 z-[60] hidden flex-col border-l border-line-soft bg-surface-panel shadow-pop lg:flex" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">
+            <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
+            <div
+              onPointerDown={startResize({ key: AGENT_KEY, min: AGENT_MIN, max: AGENT_MAX, side: "right", setWidth: setAgentWidth })}
+              aria-hidden="true"
+              className="absolute inset-y-0 left-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-surface-hover"
+            />
+          </aside>
+        ) : null}
       </div>
 
       {/* <lg 兜底：侧栏 hidden lg:flex 直接消失会让资产/Agent 在窄屏不可达（此前
@@ -165,7 +178,7 @@ export function WorkspaceShell({
         </SheetContent>
       </Sheet>
 
-      {agentOpen ? (
+      {agentOpen && !agentDockOverlay ? (
         <aside className="relative hidden shrink-0 flex-col border-l border-line-soft bg-surface-panel lg:flex" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">
           <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
           <div

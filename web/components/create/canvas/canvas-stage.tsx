@@ -187,7 +187,7 @@ function CanvasStageImpl({
         ) : null}
       {gridStyle !== "none" ? (
         <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}>{gridStyle === "line" ? (
-          <path ref={dotRef as RefObject<SVGPathElement>} d={`M ${canvasGridSize} 0 L 0 0 0 ${canvasGridSize}`} fill="none" strokeWidth={1} className="stroke-ink-floor/30 dark:stroke-[#33302a]" />
+          <path ref={dotRef as RefObject<SVGPathElement>} d={`M ${canvasGridSize} 0 L 0 0 0 ${canvasGridSize}`} fill="none" strokeWidth={1} className="stroke-ink-floor/30 dark:stroke-[#2a2f36]" />
         ) : (
           <circle ref={dotRef as RefObject<SVGCircleElement>} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" />
         )}</pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>

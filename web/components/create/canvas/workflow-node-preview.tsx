@@ -257,7 +257,15 @@ export function renderMiniPreview(
     return (
       <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : `bg-gradient-to-br p-2.5 pb-2 ${kindTint}`}`} data-node-empty-preview>
         <div className="flex flex-1 items-center justify-center">
-          {TypeIcon ? <TypeIcon className={isTextEmpty ? "size-12 text-ink/10" : "size-8 text-white/25"} /> : null}
+          {TypeIcon ? (
+            isTextEmpty ? (
+              <TypeIcon className="size-12 text-ink/10" />
+            ) : (
+              <span className="grid size-12 place-items-center rounded-2xl border border-white/10 bg-white/5">
+                <TypeIcon className="size-5 text-white/45" />
+              </span>
+            )
+          ) : null}
         </div>
         <div>
           <span className={isTextEmpty ? "text-[14px] text-ink-muted" : "text-[10px] text-ink-floor"}>尝试：</span>
@@ -281,8 +289,10 @@ export function renderMiniPreview(
     const TypeIcon = node.kind === "audio" ? Music : node.kind === "video" ? Film : node.kind === "image" ? ImageIcon : FileText;
     const kindTint = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.preview ?? "from-surface-node to-surface-deep";
     return (
-      <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br text-white/25 ${kindTint}`} data-node-empty-icon>
-        <TypeIcon className="size-10" />
+      <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br text-white/40 ${kindTint}`} data-node-empty-icon>
+        <span className="grid size-12 place-items-center rounded-2xl border border-white/10 bg-white/5">
+          <TypeIcon className="size-5" />
+        </span>
       </div>
     );
   }
