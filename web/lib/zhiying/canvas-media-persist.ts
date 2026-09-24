@@ -55,9 +55,9 @@ export async function uploadBase64ToStorage(input: {
  * deliveryUrl 由后端签发为站内相对路径（/api/v1/...）；浏览器必须经 Next 的
  * /api/backend 代理访问，直连 3000 端口会 404。绝对地址（OSS 直链）原样返回。
  */
-function toBrowserAssetUrl(url: string): string {
-  if (/^https?:\/\//i.test(url)) return url;
-  return url.startsWith("/api/backend") ? url : `/api/backend${url}`;
+export function toBrowserAssetUrl(url: string): string {
+  if (url.startsWith("/api/backend")) return url;
+  return url.startsWith("/api/") ? `/api/backend${url}` : url;
 }
 
 /** 按 assetId 拉 deliveryUrl（生成回写 hydrate）。 */

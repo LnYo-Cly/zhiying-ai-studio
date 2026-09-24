@@ -6,6 +6,7 @@ import type { NodeContent, WorkflowDocument, WorkflowNode, WorkflowNodeId, Workf
 import { readScriptContent } from "@/lib/zhiying/script-storyboard";
 import { connectedMediaInputs, filmAspectRatio, storyboardFilmRows } from "../film-tab-rows";
 import { createTimelineFromRows, migrateTimelineDocument, storyboardRowsKey } from "./timeline-io";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { addClipToTrack, createTrack, newClipId } from "./timeline-ops";
 import {
   DEFAULT_CLIP_SECONDS, DEFAULT_DISSOLVE_MS, firstTrackOfKind, MIN_CLIP_SECONDS, roundTime, trackOf,
@@ -67,7 +68,7 @@ export function initTimelineForNode(workflow: WorkflowDocument, nodeId: Workflow
   for (const input of nodeId ? connectedMediaInputs(workflow, nodeId) : []) {
     const duration = Math.max(MIN_CLIP_SECONDS, roundTime(input.durationSeconds ?? DEFAULT_CLIP_SECONDS));
     const clip: TrackClip = {
-      id: newClipId(), sourceNodeId: input.nodeId, assetId: input.assetId ?? "", srcUrl: input.url,
+      id: newClipId(), sourceNodeId: input.nodeId, assetId: input.assetId ?? "", srcUrl: toBrowserAssetUrl(input.url),
       mediaType: input.kind === "video" ? "video" : input.kind,
       start: input.kind === "audio" ? 0 : roundTime(cursor),
       inPoint: 0, outPoint: duration,
@@ -132,7 +133,9 @@ export function resolveDeliverableAsset(workflow: WorkflowDocument, library: Ass
     if (c.kind === "audio") return { assetId, mediaType: "audio", url: c.audioUrl as string, title: node.title, sourceNodeId: node.id, durationSeconds: c.durationMs ? c.durationMs / 1000 : undefined };
   }
   const ref = library?.referenceImages.find((item) => item.id === assetId);
-  if (ref?.uri) return { assetId, mediaType: "image", url: ref.uri, title: ref.label };
+  // 资产库引用 id 是 ref_/frame_ 前缀的客户端合成 id；clip 需记后端真实 assetId，
+  // 否则签名 URL 过期后按 ref_ 前缀重签会 404。
+  if (ref?.uri) return { assetId: assetId.replace(/^(ref_|frame_)/, ""), mediaType: "image", url: toBrowserAssetUrl(ref.uri), title: ref.label };
   return null;
 }
 

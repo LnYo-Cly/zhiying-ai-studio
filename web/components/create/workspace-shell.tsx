@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CanvasHeader } from "./canvas/canvas-header";
@@ -132,7 +132,7 @@ export function WorkspaceShell({
         </aside>
       )}
 
-      <div className="relative min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1" style={{ "--agent-overlay-w": agentDockOverlay && agentOpen ? `min(90vw, ${agentWidth}px)` : "0px" } as CSSProperties}>
         {canvas}
         <CanvasHeader
           view={view}

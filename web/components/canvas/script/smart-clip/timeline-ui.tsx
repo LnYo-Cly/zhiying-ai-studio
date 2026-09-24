@@ -188,7 +188,7 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
   return (
     <div className="flex size-full min-h-0 flex-col" data-timeline-editor>
       {/* 工具条：时间线切换 + 时长/画幅 + 撤销重做/切分 + 故事板同步 + BGM + 导出 */}
-      <div className="flex shrink-0 items-center gap-1.5 border-b border-line-soft px-2 py-1.5" data-timeline-toolbar>
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-line-soft px-2 py-1.5 pe-[var(--agent-overlay-w,0px)]" data-timeline-toolbar>
         <TimelineSwitcher
           timelines={timelines}
           activeId={activeTimelineId}
