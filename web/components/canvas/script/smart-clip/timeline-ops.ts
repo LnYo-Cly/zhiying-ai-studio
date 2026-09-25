@@ -272,6 +272,20 @@ export function updateClip(
   return replaceTrackClips(project, track.id, clips);
 }
 
+/** 媒体替换（G6 定点重拍）：只换 clip 的媒体指针，时间窗/转场/音量原样保留。 */
+export function replaceClipMedia(
+  project: TimelineProject,
+  clipId: string,
+  media: { srcUrl: string; assetId?: string; mediaType?: TrackClip["mediaType"] },
+): TimelineProject {
+  const hit = findClip(project, clipId);
+  if (!hit || hit.track.locked) return project;
+  const clips = hit.track.clips.map((item, i) => (i === hit.clipIndex
+    ? { ...item, srcUrl: media.srcUrl, assetId: media.assetId ?? item.assetId, mediaType: media.mediaType ?? item.mediaType }
+    : item));
+  return replaceTrackClips(project, hit.track.id, clips);
+}
+
 /** 字幕轨落一条字幕 clip（无字幕轨时自动创建）。 */
 export function addCaptionItem(project: TimelineProject, item: { start: number; duration: number; text: string; title?: string }): TimelineProject {
   const track = firstTrackOfKind(project, "caption") ?? createTrack("caption", "字幕轨 1");

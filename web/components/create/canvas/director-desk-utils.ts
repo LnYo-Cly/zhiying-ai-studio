@@ -62,6 +62,8 @@ export function buildDirectorDeskContext(workflow: WorkflowDocument, nodeId: Wor
         }
       : undefined,
     outputTargetTitle: getDirectorOutputTargetTitle(workflow, nodeId),
+    referenceTargets: getMutableDownstreamVideoNodeIds(workflow, nodeId)
+      .map((id) => ({ id, title: getNodeTitle(workflow, id) })),
   };
 }
 

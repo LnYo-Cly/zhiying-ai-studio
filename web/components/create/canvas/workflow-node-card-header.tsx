@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { NodeRefineAction } from "./node-refine-actions";
 
 export function NodeTitleDisplay({
   nodeId,
@@ -115,10 +116,13 @@ export function TextNodeContentToolbar({
 export function MediaNodeContentToolbar({
   kind,
   canvasZoom,
+  refineActions,
   onAction,
 }: {
   kind: "image" | "video";
   canvasZoom: number;
+  /** G11 节点级 refine 动作（refine:* id，注册表 node-refine-actions.ts） */
+  refineActions?: NodeRefineAction[];
   onAction: (action: string) => void;
 }) {
   const safeZoom = canvasZoom > 0 ? canvasZoom : 1;
@@ -160,6 +164,25 @@ export function MediaNodeContentToolbar({
             >
               <Icon className="size-3.5 shrink-0 opacity-90" />
               {item.iconOnly ? null : <span className="whitespace-nowrap">{item.label}</span>}
+            </button>
+          );
+        })}
+        {refineActions?.map((action) => {
+          const Icon = action.icon;
+          return (
+            <button
+              key={action.id}
+              type="button"
+              className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink transition hover:bg-surface-hover"
+              aria-label={action.label}
+              title={action.hint ?? action.label}
+              onClick={(event) => {
+                event.stopPropagation();
+                onAction(action.id);
+              }}
+            >
+              <Icon className="size-3.5 shrink-0 opacity-90" />
+              <span className="whitespace-nowrap">{action.label}</span>
             </button>
           );
         })}

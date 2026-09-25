@@ -1,6 +1,6 @@
 "use client";
 
-import { Crosshair, Music, Trash2 } from "lucide-react";
+import { Crosshair, Music, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,7 +22,7 @@ type Commit = (mutate: (project: TimelineProject) => TimelineProject, tag?: stri
  * - 无选中：时间线概览 + 操作提示。
  * 全部走 onCommit（编辑器历史栈记账）。
  */
-export function TimelineInspector({ project, selection, readOnly, onCommit, onSelect, nodeTitle, onLocateNode }: {
+export function TimelineInspector({ project, selection, readOnly, onCommit, onSelect, nodeTitle, onLocateNode, onRegenerateClip }: {
   project: TimelineProject;
   selection: TimelineSelection;
   readOnly?: boolean;
@@ -32,6 +32,8 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
   nodeTitle?: (nodeId: string) => string | undefined;
   /** 「回到来源节点」→ 工作区定位画布节点 */
   onLocateNode?: (nodeId: string) => void;
+  /** G6 定点重拍：clip.sourceNodeId 参数重生成，完成后原位替换媒体 */
+  onRegenerateClip?: (clipId: string) => void;
 }) {
   const ids = selection?.ids ?? [];
   const total = timelineDuration(project);
@@ -137,9 +139,22 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
         <div className="flex flex-col gap-1 rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted" data-timeline-source>
           <span className="truncate">资产 <span className="font-mono text-[10px] text-ink-floor">{clip.assetId || "—"}</span></span>
           {clip.sourceNodeId ? (
-            <Button type="button" size="sm" variant="outline" className="h-6 gap-1 self-start px-1.5 text-[11px]" onClick={() => onLocateNode?.(clip.sourceNodeId!)} disabled={!onLocateNode} title="在工作流画布上定位来源节点">
-              <Crosshair className="size-3" /> 回画布：{sourceTitle ?? clip.sourceNodeId}
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => onLocateNode?.(clip.sourceNodeId!)} disabled={!onLocateNode} title="在工作流画布上定位来源节点">
+                <Crosshair className="size-3" /> 回画布：{sourceTitle ?? clip.sourceNodeId}
+              </Button>
+              {!readOnly && !track.locked && mediaType !== "caption" && onRegenerateClip ? (
+                <Button
+                  type="button" size="sm" variant="outline"
+                  className="h-6 gap-1 px-1.5 text-[11px]"
+                  onClick={() => onRegenerateClip(clip.id)}
+                  title="沿用来源节点参数整段重生成（非破坏：完成后才原位替换，源节点派生新结果）"
+                  data-regenerate-clip={clip.id}
+                >
+                  <RefreshCw className="size-3" /> 重生成片段
+                </Button>
+              ) : null}
+            </div>
           ) : mediaType === "image" ? (
             <span className="text-[10px] text-ink-floor">静帧资产（资产投递进轨）</span>
           ) : (

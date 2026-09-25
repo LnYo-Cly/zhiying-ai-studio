@@ -32,7 +32,7 @@ const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable=true], [rol
  * - 播放头由预览 rAF 经 playheadTRef/直写 transform 驱动，React 不逐帧渲染。
  * - 导出无实链时按钮禁用并给原因（exportDisabledReason），不做假按钮。
  */
-export function TimelineEditor({ project, timelines, activeTimelineId, storyboardStale, readOnly, active, bgmOptions, exportDisabledReason, nodeTitle, playheadTRef: playheadTProp, onProjectChange, onSelectTimeline, onCreateTimeline, onRenameTimeline, onDeleteTimeline, onSyncStoryboard, onLocateNode, onExport, onDropAsset }: {
+export function TimelineEditor({ project, timelines, activeTimelineId, storyboardStale, readOnly, active, bgmOptions, exportDisabledReason, nodeTitle, playheadTRef: playheadTProp, onProjectChange, onSelectTimeline, onCreateTimeline, onRenameTimeline, onDeleteTimeline, onSyncStoryboard, onLocateNode, onRegenerateClip, onExport, onDropAsset }: {
   project: TimelineProject;
   /** 全部成片时间线（smart-clip 节点） */
   timelines: TimelineListItem[];
@@ -55,6 +55,8 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
   onDeleteTimeline?: (id: string) => void;
   onSyncStoryboard?: () => void;
   onLocateNode?: (nodeId: string) => void;
+  /** G6 定点重拍：来源节点参数整段重生成，完成后原位替换 clip 媒体 */
+  onRegenerateClip?: (clipId: string) => void;
   onExport?: () => void;
   onDropAsset?: (assetId: string, at: { trackId: string; start: number }) => void;
 }) {
@@ -321,6 +323,7 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
               onSelect={setSelection}
               nodeTitle={nodeTitle}
               onLocateNode={onLocateNode}
+              onRegenerateClip={onRegenerateClip}
             />
           </div>
         ) : null}

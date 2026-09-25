@@ -143,6 +143,8 @@ export type DirectorDeskContext = {
     fileName: string;
   };
   outputTargetTitle: string;
+  /** G15：当前帧导出后可接入的下游视频节点（宿主侧菜单项，不下发 iframe）。 */
+  referenceTargets?: { id: WorkflowNodeId; title: string }[];
 };
 
 export type DirectorDeskState = {

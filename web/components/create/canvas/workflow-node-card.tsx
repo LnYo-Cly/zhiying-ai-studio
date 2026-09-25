@@ -15,8 +15,9 @@ import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle, MediaNo
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
-import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
 import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
+import { refineActionsFor } from "./node-refine-actions";
+import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
 function titleMeta(node: WorkflowNode): string | undefined {
@@ -257,41 +258,11 @@ function WorkflowNodeCardImpl({
         <MediaNodeContentToolbar
           kind={node.kind}
           canvasZoom={canvasZoom}
-          onAction={(action) => {
-            if (action === "download") {
-              void downloadMediaItems(collectNodeMedia(node));
-              return;
-            }
-            if (action === "inpaint") {
-              // 局部重绘：打开涂抹弹层（mask 合成+上传后经 zhiying:canvas-inpaint headless 提交）。
-              const c = node.content?.kind === "image" ? node.content : null;
-              if (c?.assetIds?.length) setInpaintOpen(true);
-              return;
-            }
-            if (action.startsWith("outpaint|")) return void window.dispatchEvent(new CustomEvent("zhiying:canvas-outpaint", { detail: { nodeId: node.id, mode: action.slice(9) } }));
-            if (action === "hd" || action === "vary") {
-              // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
-              const content = node.content?.kind === "image" ? node.content : null;
-              const sourceAssetId = content?.assetIds?.[0];
-              if (sourceAssetId) {
-                window.dispatchEvent(new CustomEvent("zhiying:composer-edit", {
-                  detail: {
-                    nodeId: node.id,
-                    preset: action === "hd"
-                      ? "提升这张图的分辨率与细节清晰度，保持构图、人物与风格完全不变"
-                      : "基于这张图生成一个风格延续的变体，调整光影与细节，保持主体特征",
-                    sourceAssetIds: [sourceAssetId],
-                  },
-                }));
-              }
-              return;
-            }
-            if (action === "expand") {
-              // requestFullscreen 在 transform 缩放的画布内不可用；改用 portal 查看层。
-              openMediaLightbox();
-              return;
-            }
-          }}
+          refineActions={refineActionsFor(node)}
+          onAction={(action) => dispatchMediaToolbarAction(node, action, {
+            onInpaint: () => setInpaintOpen(true),
+            onExpand: openMediaLightbox,
+          })}
         />
         </div>
       ) : null}

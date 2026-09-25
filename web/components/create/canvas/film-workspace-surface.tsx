@@ -16,9 +16,12 @@ import {
   nodeStoryboardKey, nodeTimeline, resolveDeliverableAsset, smartClipContentWith, storyboardAspectRatio,
 } from "@/components/canvas/script/smart-clip/film-timeline-store";
 import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
+import { dispatchClipRegenerate } from "@/components/canvas/script/smart-clip/clip-regenerate";
 
-/** clip srcUrl 的签名 expires（秒级 unix）；非签名 URL 视为不过期。提前 60s 刷新。 */
-function clipUrlExpired(srcUrl: string): boolean {
+/** clip.srcUrl 需按 assetId 重签：storage:// 等浏览器不可达 scheme、空值（重签失败残留），
+ *  或签名 expires（秒级 unix）临近——提前 60s 刷新；非签名 URL 视为不过期。 */
+function clipUrlStale(srcUrl: string): boolean {
+  if (!srcUrl || srcUrl.startsWith("storage://")) return true;
   const match = /[?&]expires=(\d+)/.exec(srcUrl);
   return match ? Number(match[1]) * 1000 < Date.now() + 60_000 : false;
 }
@@ -108,12 +111,12 @@ export function FilmWorkspaceSurface({ workflow, active, readOnly, assetLibrary,
   }, [active, readOnly, timelines, aspectRatio, pushCanvasSnapshot, setWorkflowSynced, writeProject]);
 
   // clip.srcUrl 是投递时固化的签名 URL，过期后资产 403（节点侧由 assets 元数据刷新）。
-  // 进入/切换时间线时把过期 clip 的 srcUrl 重解析为新 deliveryUrl 写回——
+  // 进入/切换时间线时把过期或不可达（storage://）clip 的 srcUrl 重解析为新 deliveryUrl 写回——
   // 只在有过期 clip 时发请求、有差异才写回，普通编辑不产生额外持久化。
   const projectId = workflow.projectId;
   useEffect(() => {
     if (!project || !activeNode) return;
-    const stale = project.tracks.flatMap((t) => t.clips).filter((c) => c.assetId && clipUrlExpired(c.srcUrl));
+    const stale = project.tracks.flatMap((t) => t.clips).filter((c) => c.assetId && clipUrlStale(c.srcUrl));
     if (!stale.length) return;
     let alive = true;
     void resolveAssetDeliveryUrls(projectId, stale.map((c) => c.assetId)).then((urls) => {
@@ -286,6 +289,7 @@ export function FilmWorkspaceSurface({ workflow, active, readOnly, assetLibrary,
         onDeleteTimeline={readOnly ? undefined : (id) => { onDeleteNode(id as WorkflowNodeId); if (id === activeNode.id) setActiveId(undefined); }}
         onSyncStoryboard={handleSyncStoryboard}
         onLocateNode={handleLocateSource}
+        onRegenerateClip={readOnly ? undefined : dispatchClipRegenerate}
         onExport={runExport}
         onDropAsset={handleLaneDrop}
       />

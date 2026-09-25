@@ -11,6 +11,8 @@ import type {
   DirectorDeskReferenceVideo,
   StorageUploadResponse,
 } from "./canvas-types";
+import { DirectorDeskExportBar } from "./director-desk-export-bar";
+import { useDirectorFrameExport } from "../hooks/use-director-frame-export";
 
 export function DirectorDeskHost({
   nodeId,
@@ -33,6 +35,8 @@ export function DirectorDeskHost({
 }) {
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const embeddedCaptureFingerprintRef = useRef("");
+  // G15 帧导出：一次一个在途 export.frame 请求，超时/失败在操作条上反馈。
+  const { frameExport, request: requestFrameExport, handleResponse } = useDirectorFrameExport(nodeId, iframeRef);
   const directorUrl = `/director-desk/index.html?theme=dark&embed=canvas&instanceId=${encodeURIComponent(nodeId)}`;
 
   useEffect(() => {
@@ -63,6 +67,11 @@ export function DirectorDeskHost({
       if (event.data?.type === "storyai:director-desk-ready") {
         sendDirectorDeskContext(iframeRef.current, nodeId, context);
         window.setTimeout(syncEmbeddedCaptures, 160);
+        return;
+      }
+
+      if (event.data?.type === "storyai:director-desk:response") {
+        handleResponse(event.data.payload);
         return;
       }
 
@@ -143,7 +152,7 @@ export function DirectorDeskHost({
       window.clearInterval(captureSyncTimer);
       window.removeEventListener("message", handleMessage);
     };
-  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onProjectSync, onReferenceVideo, onRouteSync]);
+  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onProjectSync, onReferenceVideo, onRouteSync, handleResponse]);
 
   return (
     <section className="fixed inset-0 z-[80] bg-[#050505] text-white">
@@ -153,6 +162,12 @@ export function DirectorDeskHost({
         src={directorUrl}
         className="size-full border-0"
         allow="fullscreen"
+      />
+      <DirectorDeskExportBar
+        targets={context.referenceTargets ?? []}
+        busy={frameExport.busy}
+        message={frameExport.message}
+        onExport={requestFrameExport}
       />
     </section>
   );

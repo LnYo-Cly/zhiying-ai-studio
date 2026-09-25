@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { addWorkflowNode, appendDirectorVideoExport, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
 import { DirectorDeskHost, getMutableDownstreamVideoNodeIds } from "./create-flow";
+import { buildDirectorDeskContext } from "./canvas/director-desk-utils";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -138,4 +139,84 @@ test("does not treat archived director exports as mutable capture destinations",
   expect(exported.nodeId).toBeDefined();
   expect(getMutableDownstreamVideoNodeIds(exported.workflow, createdDirector.nodeId!)).toEqual([createdWorkingVideo.nodeId]);
   expect(getMutableDownstreamVideoNodeIds(exported.workflow, createdDirector.nodeId!)).not.toContain(exported.nodeId);
+});
+
+test("G15：context.referenceTargets 只列可变下游视频节点（导出归档件排除）", () => {
+  const createdDirector = addWorkflowNode(createEmptyWorkflow(), "director", { x: 120, y: 160 });
+  const createdWorkingVideo = addWorkflowNode(createdDirector.workflow, "video", { x: 520, y: 160 }, {
+    connectFromNodeId: createdDirector.nodeId,
+  });
+  const exported = appendDirectorVideoExport(createdWorkingVideo.workflow, createdDirector.nodeId!, {
+    exportId: "archived-export", storageUri: "storage://x/archived.mp4", fileName: "a.mp4",
+    mimeType: "video/mp4", durationMs: 1200, fps: 24, width: 1280, height: 720, cameraPath: [],
+  });
+  const context = buildDirectorDeskContext(exported.workflow, createdDirector.nodeId!);
+  expect(context.referenceTargets?.map((target) => target.id)).toEqual([createdWorkingVideo.nodeId]);
+});
+
+test("G15：导出为参考 → export.frame 请求 → 响应 dataUrl 派发画布事件", () => {
+  const received: CustomEvent[] = [];
+  const listener = (event: Event) => received.push(event as CustomEvent);
+  window.addEventListener("zhiying:director-export-frame", listener);
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  try {
+    act(() => {
+      root?.render(
+        <DirectorDeskHost
+          nodeId="node_director-node"
+          context={{ inputs: [], outputTargetTitle: "视频节点", prompt: "", referenceTargets: [{ id: "node_video-1" as never, title: "下游视频" }] }}
+          onClose={vi.fn()}
+          onCaptures={vi.fn()}
+          onProjectSync={vi.fn()}
+          onReferenceVideo={vi.fn().mockResolvedValue({ exportId: "unused", ok: true, message: "ok" })}
+          onPanoramaRemoved={vi.fn()}
+          onRouteSync={vi.fn()}
+        />,
+      );
+    });
+    const iframe = container.querySelector("iframe")!;
+    const postSpy = vi.spyOn(iframe.contentWindow!, "postMessage").mockImplementation(() => undefined);
+    act(() => { container!.querySelector<HTMLElement>("[data-export-frame]")!.click(); });
+    const request = postSpy.mock.calls.map((call) => call[0])
+      .find((message) => message?.payload?.action === "export.frame") as { payload: { requestId: string } } | undefined;
+    expect(request?.payload.requestId).toBeTruthy();
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", {
+        origin: window.location.origin,
+        source: iframe.contentWindow,
+        data: {
+          type: "storyai:director-desk:response",
+          payload: {
+            requestId: request!.payload.requestId,
+            action: "export.frame",
+            ok: true,
+            data: { dataUrl: "data:image/png;base64,AAA", fileName: "director-frame.png" },
+          },
+        },
+      }));
+    });
+    expect(received).toHaveLength(1);
+    expect(received[0].detail).toMatchObject({
+      directorNodeId: "node_director-node",
+      capture: { dataUrl: "data:image/png;base64,AAA", fileName: "director-frame.png" },
+    });
+    // 错误响应 → 不再派发事件，操作条给出错误文案
+    act(() => { container!.querySelector<HTMLElement>("[data-export-frame]")!.click(); });
+    const retry = postSpy.mock.calls.map((call) => call[0])
+      .filter((message) => message?.payload?.action === "export.frame")
+      .at(-1) as { payload: { requestId: string } };
+    act(() => {
+      window.dispatchEvent(new MessageEvent("message", {
+        origin: window.location.origin,
+        source: iframe.contentWindow,
+        data: { type: "storyai:director-desk:response", payload: { requestId: retry.payload.requestId, action: "export.frame", ok: false, error: { message: "渲染器未就绪" } } },
+      }));
+    });
+    expect(received).toHaveLength(1);
+    expect(container.textContent).toContain("渲染器未就绪");
+  } finally {
+    window.removeEventListener("zhiying:director-export-frame", listener);
+  }
 });
