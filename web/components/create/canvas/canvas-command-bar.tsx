@@ -2,16 +2,18 @@
 
 import { ArrowUp, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from "react";
-import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
+import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { ComposerChip } from "@/components/canvas/composer-shell";
 import { commandBarMentionQuery, filterCommandBarRefs, type CommandBarRefItem } from "./command-bar-refs";
+import { CommandBarModelPicker } from "./command-bar-model-picker";
 
 type DraftAttachment = { id: string; name: string; previewUrl: string; attachment: AgentSendAttachment | null };
 
 /** 底部居中命令条（LibTV 签名元素）：画布的主输入面。
  *  提交即派发给工作区 Agent（同时展开右缘浮层展示进度）；+ 号打开节点创建菜单；
  *  有选中集时出删除钮（原底栏上下文动作迁移至此）。
- *  G1①：@ 唤起节点/资产引用选择器（chip 随提交走 §2.4 attachments），Ctrl+V 贴图入草稿附件。 */
+ *  G1①：@ 唤起节点/资产引用选择器（chip 随提交走 §2.4 attachments），Ctrl+V 贴图入草稿附件。
+ *  G1②：发送钮左侧模型档位钮（与 AgentPanel 同一 modelCatalog/handleSwitchModel）。 */
 export function CanvasCommandBar({
   onOpenAdd,
   onSubmit,
@@ -20,6 +22,9 @@ export function CanvasCommandBar({
   onDeleteSelected,
   refItems = [],
   onUploadDraft,
+  models,
+  currentModel,
+  onSwitchModel,
 }: {
   onOpenAdd: React.MouseEventHandler<HTMLButtonElement>;
   onSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
@@ -30,6 +35,10 @@ export function CanvasCommandBar({
   refItems?: CommandBarRefItem[];
   /** 粘贴图片 → 资产附件（懒上传，对齐 ChatCut 贴图入草稿）；缺省时贴图不入草稿。 */
   onUploadDraft?: (file: File) => Promise<AgentSendAttachment>;
+  /** G1② 模型档位：与 AgentPanel 选择器同一份目录/同一切换函数；三者缺一不渲染。 */
+  models?: ModelCatalogItem[];
+  currentModel?: string;
+  onSwitchModel?: (modelId: string) => void;
 }) {
   const [text, setText] = useState("");
   const [refs, setRefs] = useState<CommandBarRefItem[]>([]);
@@ -162,6 +171,9 @@ export function CanvasCommandBar({
           >
             <Trash2 className="size-4" />
           </button>
+        ) : null}
+        {models && models.length > 0 && onSwitchModel && currentModel ? (
+          <CommandBarModelPicker models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} />
         ) : null}
         <button
           type="submit"

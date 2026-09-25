@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 
-import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
+import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { CanvasCommandBar } from "./canvas-command-bar";
 import { attachRefTargets, commandBarMentionQuery, filterCommandBarRefs } from "./command-bar-refs";
 
@@ -137,6 +137,44 @@ test("纯函数：@query 解析与候选过滤", () => {
   expect(commandBarMentionQuery("abc")).toBeNull();
   expect(commandBarMentionQuery("abc @镜 后")).toBeNull();
   expect(filterCommandBarRefs(REF_ITEMS, "女").map((item) => item.id)).toEqual(["ref_a1"]);
+});
+
+const MODELS: ModelCatalogItem[] = [
+  { id: "m1", modality: "chat", providerId: "p1", protocol: "openai_chat_completions", displayName: "MiniMax M3", supportsVision: false, supportsTools: true, enabled: true, creditCost: 3 },
+  { id: "m2", modality: "chat", providerId: "p1", protocol: "openai_chat_completions", displayName: "DeepSeek V4", supportsVision: false, supportsTools: true, enabled: true },
+  { id: "m3", modality: "chat", providerId: "p2", protocol: "openai_chat_completions", displayName: "My Llama", supportsVision: false, supportsTools: true, enabled: true, metadata: { catalogScope: "user" } },
+];
+
+test("G1②：模型钮列目录项（官方/我的分组同 AgentPanel 规则），选中回调 onSwitchModel", () => {
+  const onSwitchModel = vi.fn();
+  mountBar({ models: MODELS, currentModel: "m1", onSwitchModel });
+
+  const trigger = host!.querySelector<HTMLButtonElement>('button[aria-label="选择模型"]')!;
+  expect(trigger.textContent).toContain("MiniMax M3");
+
+  act(() => { trigger.click(); });
+  const popup = document.body.querySelector('[data-slot="popover-content"]')!;
+  expect(popup).toBeTruthy();
+  const labels = [...popup.querySelectorAll("section")].map((section) => section.getAttribute("aria-label"));
+  expect(labels).toEqual(["官方模型", "我的模型"]);
+  const items = [...popup.querySelectorAll("button")].map((button) => button.textContent ?? "");
+  expect(items.some((text) => text.includes("MiniMax M3"))).toBe(true);
+  expect(items.some((text) => text.includes("DeepSeek V4"))).toBe(true);
+  expect(items.some((text) => text.includes("My Llama"))).toBe(true);
+
+  const target = [...popup.querySelectorAll("button")].find((button) => button.textContent?.includes("DeepSeek V4"))!;
+  act(() => { target.click(); });
+  expect(onSwitchModel).toHaveBeenCalledWith("m2");
+  // 选中即关（data-closed 期间节点仍留 DOM 跑退场动画）。
+  expect(document.body.querySelector('[data-slot="popover-content"]')!.hasAttribute("data-closed")).toBe(true);
+});
+
+test("无模型目录时不渲染档位钮，提交链路不变", () => {
+  const { onSubmit } = mountBar();
+  expect(host!.querySelector('button[aria-label="选择模型"]')).toBeNull();
+  typeText("只发文本");
+  submitForm();
+  expect(onSubmit).toHaveBeenCalledWith("只发文本", undefined);
 });
 
 test("attachRefTargets：命中节点/资产集的条目带出附件映射", () => {

@@ -229,6 +229,9 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             hasSelection={selectedNodeIds.size > 0 || Boolean(selectedEdgeId)}
             onDeleteSelected={() => { deleteSelection(); }}
             refItems={commandBarRefItems}
+            models={modelCatalog}
+            currentModel={currentModel}
+            onSwitchModel={handleSwitchModel}
             onUploadDraft={canUploadDraft ? (file: File) => uploadCommandBarDraft(workflow.projectId, file) : undefined}
             onSubmit={(text, attachments) => {
               if (window.matchMedia("(max-width: 1023px)").matches) setMobileAgentOpen(true); else setAgentOpen(true);
