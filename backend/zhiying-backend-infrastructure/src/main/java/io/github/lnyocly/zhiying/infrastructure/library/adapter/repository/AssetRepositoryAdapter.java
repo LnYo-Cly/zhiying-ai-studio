@@ -36,6 +36,12 @@ public class AssetRepositoryAdapter implements AssetRepository {
     }
 
     @Override
+    public AssetEntity findReadable(String assetId, String userId) {
+        AssetPO asset = dao.findReadable(assetId, userId);
+        return asset == null ? null : toEntity(asset);
+    }
+
+    @Override
     public List<AssetEntity> listVideoMissingPreview(int limit) {
         return dao.listVideoMissingPreview(limit).stream().map(this::toEntity).toList();
     }

@@ -101,6 +101,11 @@ zhiying:
         base-url: ${ZY_GEN_KLING_BASE_URL:}
         api-key: ${ZY_GEN_KLING_API_KEY:}
         model: ${ZY_GEN_KLING_VIDEO_MODEL:}
+  # ASR 转写（P1；契约 transcription-v1）。env 缺 key 时 POST /transcription 抛 asr_provider_unavailable，不静默降级。
+  asr:
+    api-key: ${ZY_ASR_SILICONFLOW_API_KEY:}
+    base-url: ${ZY_ASR_SILICONFLOW_BASE_URL:}
+    model: ${ZY_ASR_SILICONFLOW_MODEL:}
   flags:
     registration-enabled: ${ZY_REGISTRATION_ENABLED:true}
     auth-login-enabled: ${ZY_AUTH_LOGIN_ENABLED:true}

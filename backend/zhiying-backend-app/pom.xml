@@ -31,8 +31,8 @@
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
   </dependencies>
   <profiles><profile><id>ai4j-local</id><dependencies>
-    <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-spring-boot-starter</artifactId><version>${ai4j.version}</version></dependency>
-    <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-plugin-ask-user</artifactId><version>${ai4j.version}</version></dependency>
+    <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-spring-boot-starter</artifactId><version>${ai4j-starter.version}</version></dependency>
+    <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-plugin-ask-user</artifactId><version>${ai4j-starter.version}</version></dependency>
   </dependencies></profile></profiles>
   <build><finalName>zhiying-backend-app</finalName><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId><configuration><mainClass>io.github.lnyocly.zhiying.ZhiyingBackendApplication</mainClass></configuration></plugin></plugins></build>
 </project>

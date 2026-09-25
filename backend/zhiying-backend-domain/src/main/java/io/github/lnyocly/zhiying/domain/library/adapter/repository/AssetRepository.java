@@ -14,6 +14,14 @@ public interface AssetRepository {
     }
 
     /**
+     * 顶层 /assets/{id} 端点的读校验：owner 或项目成员（v_project_access）可见。
+     * 行内带 ownerUserId，写操作由调用方再比 owner。
+     */
+    default AssetEntity findReadable(String assetId, String userId) {
+        return null;
+    }
+
+    /**
      * 海报帧回填：预览缺失且带源文件的现存视频资产（后台 worker 无用户域，按创建时间正序）。
      */
     default List<AssetEntity> listVideoMissingPreview(int limit) {
