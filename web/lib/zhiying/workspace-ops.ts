@@ -10,6 +10,7 @@ import {
   getWorkflowNode,
   removeWorkflowEdge,
   removeWorkflowNode,
+  type NodeContent,
   type WorkflowDocument,
   type WorkflowEdgeId,
   type WorkflowEdgeKind,
@@ -49,6 +50,8 @@ export type WorkspaceOp =
       summary?: string;
       detail?: string;
       config?: Record<string, string | number | boolean | string[]>;
+      /** 节点 content 整体写回（agent 时间线桥把剪辑工程写进 smart-clip.content.timeline）。 */
+      content?: NodeContent;
     }
   | {
       kind: "connect-nodes";
@@ -122,6 +125,7 @@ function applyOne(snapshot: WorkspaceSnapshot, op: WorkspaceOp): WorkspaceSnapsh
               ...(op.summary !== undefined ? { summary: op.summary } : {}),
               ...(op.detail !== undefined ? { detail: op.detail } : {}),
               ...(op.config !== undefined ? { config: { ...node.config, ...op.config } } : {}),
+              ...(op.content !== undefined ? { content: op.content } : {}),
             };
           }),
         },

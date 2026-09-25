@@ -78,7 +78,16 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                                 + "update-node {nodeId, title?, detail?, config?}; delete-node {nodeId}; "
                                 + "connect-nodes {sourceNodeId, targetNodeId, edgeKind?}; select-nodes {nodeIds[] or nodeId}; "
                                 + "upsert-worldbook-entry {entry:{kind:character|scene|relationship|rule|timeline, title, summary, details?, tags?, hard?}} "
-                                + "— promote durable project worldview facts (characters, scenes, rules) into the project worldbook.")
+                                + "— promote durable project worldview facts (characters, scenes, rules) into the project worldbook; "
+                                + "timeline ops edit the TimelineProject inside a smart-clip node (tracks[]→clips[], times in seconds): "
+                                + "timeline.split {nodeId, atSeconds, clipIds?}; "
+                                + "timeline.trim {nodeId, clipId, edge:\"start\"|\"end\", toSeconds}; "
+                                + "timeline.removeClips {nodeId, clipIds[]}; "
+                                + "timeline.moveClip {nodeId, clipId, trackId?, startSeconds}; "
+                                + "timeline.duplicateClips {nodeId, clipIds[], dtSeconds}; "
+                                + "timeline.updateClip {nodeId, clipId, patch{title?,start?,duration?}}; "
+                                + "timeline.addCaption {nodeId, start, duration, text, title?}; "
+                                + "timeline.setTrackFlag {nodeId, trackId, muted?, hidden?, locked?, name?}")
                 ),
                 List.of("summary", "ops")));
         tools.add(tool(LIST_MODELS,
@@ -206,6 +215,16 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             return objectMapper.writeValueAsString(Map.of(
                     "ok", false,
                     "error", "ops array is required and must not be empty"
+            ));
+        }
+        // Fail fast on malformed ops before parking an approval — the host applies
+        // these verbatim, so a shape violation must bounce back to the model here
+        // instead of reaching the approval card (or worse, the canvas).
+        String invalidOp = StudioWorkspaceOps.validate(list);
+        if (invalidOp != null) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "error", invalidOp
             ));
         }
         AgentTurnContext.ApprovalGrant grant = grantFor(ctx, call, args);

@@ -286,9 +286,10 @@ export function replaceClipMedia(
   return replaceTrackClips(project, hit.track.id, clips);
 }
 
-/** 字幕轨落一条字幕 clip（无字幕轨时自动创建）。 */
-export function addCaptionItem(project: TimelineProject, item: { start: number; duration: number; text: string; title?: string }): TimelineProject {
-  const track = firstTrackOfKind(project, "caption") ?? createTrack("caption", "字幕轨 1");
+/** 字幕轨落一条字幕 clip（trackId 指定目标字幕轨，缺省取首条；无字幕轨时自动创建）。 */
+export function addCaptionItem(project: TimelineProject, item: { start: number; duration: number; text: string; title?: string }, trackId?: string): TimelineProject {
+  const requested = trackId ? trackOf(project, trackId) : undefined;
+  const track = (requested?.kind === "caption" ? requested : undefined) ?? firstTrackOfKind(project, "caption") ?? createTrack("caption", "字幕轨 1");
   const withTrack = trackOf(project, track.id) ? project : { ...project, tracks: [...project.tracks, track] };
   const clip: TrackClip = {
     id: newClipId(),

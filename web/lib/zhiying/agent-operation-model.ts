@@ -1,6 +1,38 @@
 import type { WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import type { AgentApproval, AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
 
+/**
+ * timeline.* 词表（对话式剪辑）：kind 词汇的唯一来源。
+ * payload 字段约定见 agent-timeline-ops.ts 头注释；后端校验在 StudioWorkspaceOps。
+ */
+export const TIMELINE_AGENT_OP_KINDS = [
+  "timeline.split",
+  "timeline.trim",
+  "timeline.removeClips",
+  "timeline.moveClip",
+  "timeline.duplicateClips",
+  "timeline.updateClip",
+  "timeline.addCaption",
+  "timeline.setTrackFlag",
+] as const;
+
+export type TimelineAgentOpKind = (typeof TIMELINE_AGENT_OP_KINDS)[number];
+
+export function isTimelineAgentOpKind(kind: string): kind is TimelineAgentOpKind {
+  return (TIMELINE_AGENT_OP_KINDS as readonly string[]).includes(kind);
+}
+
+const TIMELINE_OP_TITLES: Record<TimelineAgentOpKind, string> = {
+  "timeline.split": "时间线·劈切",
+  "timeline.trim": "时间线·修剪",
+  "timeline.removeClips": "时间线·删除片段",
+  "timeline.moveClip": "时间线·移动片段",
+  "timeline.duplicateClips": "时间线·复制片段",
+  "timeline.updateClip": "时间线·更新片段",
+  "timeline.addCaption": "时间线·加字幕",
+  "timeline.setTrackFlag": "时间线·轨道设置",
+};
+
 /** Structural kinds align with workspace-ops; confirm kinds stay agent-only. */
 export type AgentOperationKind =
   | "add-node"
@@ -14,7 +46,8 @@ export type AgentOperationKind =
   | "replace-workspace"
   | "generate-video"
   | "charge-credits"
-  | "delete-asset";
+  | "delete-asset"
+  | TimelineAgentOpKind;
 
 export type AgentPreviewStatus = "pending" | "applied" | "cancelled";
 
@@ -208,6 +241,20 @@ export function previewFromBackendWorkspaceOps(
           confirmRequired: true,
           payload: op,
         });
+      } else if (isTimelineAgentOpKind(kindRaw)) {
+        // timeline.*：payload 透传原始 op（clipId/at/... 字段在顶层），nodeId 定位目标 smart-clip 节点。
+        const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
+        if (nodeId) {
+          operations.push({
+            id,
+            kind: kindRaw,
+            title: TIMELINE_OP_TITLES[kindRaw],
+            summary: String(op.detail || batch.summary || "后端 Agent 提议时间线编辑"),
+            targetNodeId: nodeId as WorkflowNodeId,
+            payload: op,
+            confirmRequired: false,
+          });
+        }
       }
     }
   }

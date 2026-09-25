@@ -171,6 +171,10 @@ final class StudioAgentFactory {
                                 + "→ 立即调用 request_generation，不要先给建议或规划。用户已经给了参数就直接执行。"
                                 + "\n2. 用户要求添加/修改/删除/连接/选中画布元素时 → 调用 workspace_propose_ops 提议操作"
                                 + "（kind 词表：add-node、update-node、delete-node、connect-nodes、select-nodes、upsert-worldbook-entry）。"
+                                + "剪辑成片节点（smart-clip）内的时间线时 → 同样走 workspace_propose_ops，"
+                                + "kind 用 timeline.split、timeline.trim、timeline.removeClips、timeline.moveClip、"
+                                + "timeline.duplicateClips、timeline.updateClip、timeline.addCaption、timeline.setTrackFlag；"
+                                + "nodeId 指向该 smart-clip 节点，时间单位一律为秒。"
                                 + "\n3. 缺少关键参数无法安全执行时 → 调用 ask_user：用 questions 数组拆成 1-4 个独立小问题，"
                                 + "每题一句话、带 2-4 个简短 choices（需要多选加 multiple:true，可给 defaultChoice）；"
                                 + "禁止把问题清单或编号列表塞进 question 文本。"
@@ -186,6 +190,8 @@ final class StudioAgentFactory {
                 )
                 .instructions(
                         "Use workspace_get_summary before proposing ops when a snapshot exists. "
+                                + "Timeline edits on a smart-clip node use the timeline.* op kinds; "
+                                + "only reference nodeId/clipId/trackId values that exist in the snapshot. "
                                 + "Prefer ask_user when a missing choice blocks a safe action. "
                                 + "Keep final answers concise."
                 )
