@@ -2,18 +2,17 @@
 
 import { Bot, Box, X } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import type { WorkflowNode, WorkflowNodeId, NodeContent, ComfyUIWorkflowContent } from "@/lib/zhiying/workflow-model";
+import type { WorkflowNode, WorkflowNodeId, NodeContent } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 import { ComposerReferenceCards } from "@/components/canvas/composer-reference-cards";
 import { ComposerRichInput } from "@/components/canvas/composer-rich-input";
 import { ComposerControls, ComposerIconButton, ComposerSendButton, ComposerSurface } from "@/components/canvas/composer-shell";
 import { buildMentionOptions, getComposerPrompt } from "@/components/canvas/node-local-composer-types";
-import { ComfyUIWorkflowPicker } from "./comfyui-workflow-picker";
 import { COMPOSER_SCREEN_WIDTH } from "@/components/canvas/composer-geometry";
 
 export function NodeInstructionComposer({
-  node, references = [], pickableNodes = [], assetLibrary, onClose, onPromptCommit, onSubmitInstruction, onOpenDirector, onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onContentChange, style,
+  node, references = [], pickableNodes = [], assetLibrary, onClose, onPromptCommit, onSubmitInstruction, onOpenDirector, onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, style,
   screenWidth = COMPOSER_SCREEN_WIDTH,
 }: {
   node: WorkflowNode;
@@ -33,7 +32,6 @@ export function NodeInstructionComposer({
 }) {
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
   const mentionItems = useMemo(() => buildMentionOptions(pickableNodes, assetLibrary), [assetLibrary, pickableNodes]);
-  const comfyContent = node.kind === "comfyui" && node.content?.kind === "comfyui" ? node.content : { kind: "comfyui" as const, outputKind: "image" as const };
 
   const savedPrompt = getComposerPrompt(node);
   useEffect(() => { setPrompt(savedPrompt); }, [node.id, savedPrompt]);
@@ -48,10 +46,6 @@ export function NodeInstructionComposer({
     if (!value) return;
     onPromptCommit(value);
     onSubmitInstruction(node.id, value);
-  }
-
-  function changeComfyContent(content: ComfyUIWorkflowContent) {
-    onContentChange?.(node.id, content);
   }
 
   const nodeLabel = node.kind === "director" ? "导演台" : node.kind === "smart-clip" ? "智能剪辑" : "ComfyUI";
@@ -72,7 +66,6 @@ export function NodeInstructionComposer({
           <ComposerIconButton label="关闭 Composer" className="size-8" onClick={onClose}><X className="size-3.5" /></ComposerIconButton>
         </div>
       </div>
-      {node.kind === "comfyui" ? <ComfyUIWorkflowPicker content={comfyContent} nodes={pickableNodes} onChange={changeComfyContent} /> : null}
       <ComposerReferenceCards references={references} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
       <div className="min-h-[64px] flex-1 px-2 pt-1">
         <ComposerRichInput

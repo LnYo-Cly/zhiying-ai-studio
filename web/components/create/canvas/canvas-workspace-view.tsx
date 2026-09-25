@@ -92,7 +92,6 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
               onClosePanel={() => setCanvasPanel(null)}
               agentOpen={agentOpen}
               onToggleAgent={toggleAgent}
-              onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
               moveToolActive={moveToolActive}
               onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
               canUndo={canvasUndoStack.length > 0}

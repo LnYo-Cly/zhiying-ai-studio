@@ -192,7 +192,9 @@ export const TEXT_NODE_MIN_HEIGHT = 200;
 /** User-facing creation surface. Historical node kinds remain readable but are
  * intentionally absent from menus and quick-connect suggestions.
  * dec_1DE650D7: "config" 下架——生成语义收敛为任意节点 Composer + 派生落点；
- * 存量 config 节点仍可渲染/运行，类型注册保留于 workflow-templates。 */
+ * 存量 config 节点仍可渲染/运行，类型注册保留于 workflow-templates。
+ * "comfyui" 下架——后端无任何 ComfyUI 执行面（picker/导入只是前端空壳）；
+ * 存量节点仍可渲染，类型注册保留。 */
 export const CANVAS_CREATABLE_NODE_KINDS = [
   "text",
   "image",
@@ -200,7 +202,6 @@ export const CANVAS_CREATABLE_NODE_KINDS = [
   "audio",
   "director",
   "smart-clip",
-  "comfyui",
 ] as const satisfies readonly Exclude<WorkflowNodeKind, "start" | "end">[];
 export type CanvasCreatableNodeKind = typeof CANVAS_CREATABLE_NODE_KINDS[number];
 

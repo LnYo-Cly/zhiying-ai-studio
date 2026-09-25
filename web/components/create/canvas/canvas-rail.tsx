@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, FolderOpen, GraduationCap, Hand, History, Keyboard, Layers, LibraryBig, Users } from "lucide-react";
+import { Bot, FolderOpen, Hand, History, Keyboard, Layers, LibraryBig, Users } from "lucide-react";
 import type { ReactElement } from "react";
 import type { WorkspaceView } from "@/components/create/workspace-shell";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -18,7 +18,6 @@ export function CanvasRail({
   onClosePanel,
   agentOpen,
   onToggleAgent,
-  onShowTutorial,
   moveToolActive,
   onToggleMoveTool,
   canUndo,
@@ -36,7 +35,6 @@ export function CanvasRail({
   onClosePanel: () => void;
   agentOpen: boolean;
   onToggleAgent: () => void;
-  onShowTutorial: () => void;
   /** 抓手/选择工具切换（H/V）。 */
   moveToolActive: boolean;
   onToggleMoveTool: () => void;
@@ -99,7 +97,6 @@ export function CanvasRail({
       <span aria-hidden="true" className="mt-auto" />
       {divider}
       <Tip label={agentOpen ? "收起 Agent" : "展开 Agent"}><button type="button" onClick={onToggleAgent} aria-label={agentOpen ? "收起 Agent 面板" : "展开 Agent 面板"} aria-pressed={agentOpen} className={`${item} ${agentOpen ? active : ""}`}><Bot className="size-4" /></button></Tip>
-      <Tip label="教程"><button type="button" onClick={onShowTutorial} aria-label="教程" className={item}><GraduationCap className="size-4" /></button></Tip>
     </>
   );
 }
