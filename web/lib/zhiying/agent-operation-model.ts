@@ -61,6 +61,8 @@ export interface AgentMessage {
   tokenInput?: number | null;
   /** run 失败/调用失败时的结构化错误（UI 错误卡 + 重试）。 */
   error?: { code: string; message: string } | null;
+  /** 非错误的温和警示（UI 渲染为 amber Badge），如部分操作被跳过。 */
+  warning?: string;
 }
 
 export interface AgentOperation {

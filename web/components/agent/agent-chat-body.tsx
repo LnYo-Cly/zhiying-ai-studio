@@ -9,6 +9,7 @@ import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-op
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserOption, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
@@ -76,6 +77,7 @@ function MessageRow({ message, onRetry }: { message: AgentMessage; onRetry?: () 
   return <Message from={isUser ? "user" : "assistant"}><MessageContent>
     {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : message.text ? <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div> : null}
     {message.error ? <AgentErrorCard error={message.error} onRetry={onRetry} /> : null}
+    {message.warning ? <Badge variant="outline" className="mt-1.5 text-[10px] text-accent-warning" role="status">{message.warning}</Badge> : null}
     {scriptText.length > 20 ? (
       <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" data-agent-to-script onClick={() => dispatchAgentToScript(scriptText)}>
         <Clapperboard className="size-3" />

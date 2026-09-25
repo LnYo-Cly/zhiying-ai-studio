@@ -118,6 +118,7 @@ export function useAgentPreview({
         workspaceSnapshot: postApplySnapshot,
       });
       setAgentPreview(null);
+      const skippedNote = planned.skipped ? `${planned.skipped} 项操作被跳过（类型不支持）` : "";
       setAgentMessages((current) => [...current, {
         id: `agent_message_${Date.now()}_approved`,
         role: "assistant",
@@ -126,8 +127,9 @@ export function useAgentPreview({
           : planned.ops.length
             ? "已批准并应用到画布，生成了可撤销快照。"
             : "已批准。",
+        ...(skippedNote ? { warning: skippedNote } : {}),
       }]);
-      setBanner(isGeneration ? "生成任务已创建，Agent 继续执行。" : "Agent 操作已批准并应用。");
+      setBanner(isGeneration ? "生成任务已创建，Agent 继续执行。" : skippedNote ? `Agent 操作已批准并应用；${skippedNote}。` : "Agent 操作已批准并应用。");
       startRunStream(result.run.id, result.streamUrl);
     } catch (error) {
       // 投递失败：wait 未决议，把乐观应用的画布改动还原，卡片保留可重试。
