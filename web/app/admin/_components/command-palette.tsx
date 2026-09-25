@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { CornerDownLeft } from "lucide-react";
 
 import {
+  Command,
   CommandDialog,
   CommandEmpty,
   CommandGroup,
@@ -36,39 +37,41 @@ export function AdminCommandPalette({
       description="跳转区块或执行高频操作"
       className="sm:max-w-md"
     >
-      <CommandInput placeholder="搜索区块或操作…" />
-      <CommandList>
-        <CommandEmpty>无匹配项。</CommandEmpty>
-        {ADMIN_NAV_GROUPS.map((group) => (
-          <CommandGroup key={group.label} heading={group.label}>
-            {group.items.map((item) => (
+      <Command>
+        <CommandInput placeholder="搜索区块或操作…" />
+        <CommandList>
+          <CommandEmpty>无匹配项。</CommandEmpty>
+          {ADMIN_NAV_GROUPS.map((group) => (
+            <CommandGroup key={group.label} heading={group.label}>
+              {group.items.map((item) => (
+                <CommandItem
+                  key={item.href}
+                  value={item.label}
+                  keywords={[item.href, item.href.replace("/admin/", "")]}
+                  onSelect={() => go(item.href)}
+                >
+                  <item.icon className="size-3.5 text-muted-foreground" />
+                  <span>{item.label}</span>
+                  <CommandShortcut>g {item.key}</CommandShortcut>
+                </CommandItem>
+              ))}
+            </CommandGroup>
+          ))}
+          <CommandGroup heading="操作">
+            {ADMIN_ACTIONS.map((action) => (
               <CommandItem
-                key={item.href}
-                value={item.label}
-                keywords={[item.href, item.href.replace("/admin/", "")]}
-                onSelect={() => go(item.href)}
+                key={action.label}
+                value={action.label}
+                keywords={[action.href]}
+                onSelect={() => go(action.href)}
               >
-                <item.icon className="size-3.5 text-muted-foreground" />
-                <span>{item.label}</span>
-                <CommandShortcut>g {item.key}</CommandShortcut>
+                <CornerDownLeft className="size-3.5 text-muted-foreground" />
+                <span>{action.label}</span>
               </CommandItem>
             ))}
           </CommandGroup>
-        ))}
-        <CommandGroup heading="操作">
-          {ADMIN_ACTIONS.map((action) => (
-            <CommandItem
-              key={action.label}
-              value={action.label}
-              keywords={[action.href]}
-              onSelect={() => go(action.href)}
-            >
-              <CornerDownLeft className="size-3.5 text-muted-foreground" />
-              <span>{action.label}</span>
-            </CommandItem>
-          ))}
-        </CommandGroup>
-      </CommandList>
+        </CommandList>
+      </Command>
       <div className="flex items-center gap-3 border-t border-border/60 px-3 py-2 text-[11px] text-muted-foreground">
         <span>
           <kbd className="rounded border border-border/60 bg-muted/40 px-1">g</kbd>+字母 跳区块
