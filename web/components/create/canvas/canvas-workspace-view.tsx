@@ -19,6 +19,8 @@ import { useCollabBring, useCollabFollow } from "../hooks/use-collab-follow";
 import { dispatchTimelineDeliver } from "./editing-surface-slot";
 import { AgentPanelSlot } from "./agent-panel-slot";
 import { WorkspaceHistoryDialog } from "./workspace-history-dialog";
+import { restoreHistoryNodeToCanvas } from "./canvas-history-restore";
+import type { HistorySnapshotNode } from "@/lib/zhiying/workspace-history-api";
 import { CanvasCommentsLayer } from "./canvas-comments-layer";
 import { useCommentMode } from "../hooks/use-comment-mode";
 import { CanvasViewSlot } from "./canvas-view-slot";
@@ -53,6 +55,22 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     if (window.matchMedia("(max-width: 1023px)").matches) { setMobileAgentOpen((current: boolean) => !current); return; }
     setAgentOpen((current: boolean) => !current);
   }, [setAgentOpen, setMobileAgentOpen]);
+
+  // G4「回画布」：历史快照节点克隆落视口中心 → 聚焦（不走 insertNode——
+  // 它只按 kind 建空节点；这里需要整份快照内容）。
+  const restoreHistoryNode = (node: HistorySnapshotNode) => {
+    const result = restoreHistoryNodeToCanvas(workflow, node, props.getCanvasCenterPoint());
+    if (!result) {
+      setBanner("该节点类型在当前版本已不可用。");
+      return;
+    }
+    props.pushCanvasSnapshot();
+    props.setWorkflowSynced(result.workflow);
+    setHistoryOpen(false);
+    if (workspaceView !== "workflow") setWorkspaceView("workflow");
+    locateNode(result.nodeId);
+    setBanner(`已把「${node.title}」放回画布。`);
+  };
 
   return (
     <main className="relative h-dvh overflow-hidden bg-surface-app text-ink">
@@ -106,7 +124,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
         />
       </section>
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
-      <WorkspaceHistoryDialog projectId={workflow.projectId} open={historyOpen} onOpenChange={setHistoryOpen} />
+      <WorkspaceHistoryDialog projectId={workflow.projectId} open={historyOpen} onOpenChange={setHistoryOpen} onRestoreNode={props.launch?.readOnly ? undefined : restoreHistoryNode} />
       {props.launch?.localFixture ? null : <CanvasCommentsLayer projectId={workflow.projectId} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />}
 
       {persistenceState === "conflict" ? (

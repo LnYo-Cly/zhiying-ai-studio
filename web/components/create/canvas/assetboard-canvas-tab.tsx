@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getImageContentUrls, getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { nodeKindMeta } from "./canvas-types";
 import { dispatchTimelineDeliver } from "./film-workspace-surface";
 
@@ -54,9 +55,11 @@ export function getCanvasNodeGroups(workflow: WorkflowDocument, filter: CanvasNo
 
 function nodeThumbnail(node: WorkflowNode) {
   const content = node.content;
-  if (content?.kind === "image") return content.url ?? getImageContentUrls(content.urls)[0] ?? content.base64 ?? null;
-  if (content?.kind === "video") return content.thumbnailUrl ?? null;
-  return node.preview.assets?.[0] ?? null;
+  // 与资产列表同一归一化：/api/ → /api/backend 代理；storage:// 等不可达 scheme → null 走图标占位（D1）。
+  const resolve = (value: string | null | undefined) => (value ? toBrowserAssetUrl(value) || null : null);
+  if (content?.kind === "image") return resolve(content.url ?? getImageContentUrls(content.urls)[0] ?? content.base64);
+  if (content?.kind === "video") return resolve(content.thumbnailUrl);
+  return resolve(node.preview.assets?.[0]);
 }
 
 function nodeMetadata(node: WorkflowNode) {

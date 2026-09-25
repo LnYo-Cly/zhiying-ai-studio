@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import type { WorkspaceView } from "@/components/create/workspace-shell";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { formatShortcut } from "@/lib/zhiying/format-shortcut";
 
 /** 左缘浮动窄轨（LibTV 语法）：唯一常驻 chrome。
  *  上段=左面板 tab（画布/资产/世界书）；中段=画布工具（角色库/历史/快捷键）；
@@ -67,8 +68,8 @@ export function CanvasRail({
             <PopoverContent side="right" align="start" className="w-[280px] rounded-[12px] p-3 text-ink-soft">
               <div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">历史记录</span></div>
               <div className="flex gap-2">
-                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button>
-                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button>
+                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 {formatShortcut("⌘Z")}</button>
+                <button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 {formatShortcut("⇧⌘Z")}</button>
               </div>
               <p className="mt-2 text-[11px] text-ink-muted">画布级快照最多保留 20 步。</p>
             </PopoverContent>
@@ -84,7 +85,7 @@ export function CanvasRail({
                 <div className="flex justify-between"><dt>缩放画布</dt><dd className="text-ink-muted">Ctrl + 滚轮</dd></div>
                 <div className="flex justify-between"><dt>整理画布</dt><dd className="text-ink-muted">Alt+Shift+F / 0</dd></div>
                 <div className="flex justify-between"><dt>恢复 100%</dt><dd className="text-ink-muted">1</dd></div>
-                <div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-ink-muted">⌘Z / ⇧⌘Z</dd></div>
+                <div className="flex justify-between"><dt>撤销 / 重做</dt><dd className="text-ink-muted">{formatShortcut("⌘Z")} / {formatShortcut("⇧⌘Z")}</dd></div>
                 <div className="flex justify-between"><dt>删除选中</dt><dd className="text-ink-muted">Delete</dd></div>
                 <div className="flex justify-between"><dt>关闭面板</dt><dd className="text-ink-muted">Esc</dd></div>
               </dl>

@@ -8,7 +8,7 @@
 // FORM: LibTV canvas-first grammar（用户钉选）；Challenger: 三栏 dock（IDE 语法，已否决——用户认定其「还是原来的界面」）。
 // FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
 
-import { useEffect, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CanvasHeader } from "./canvas/canvas-header";
@@ -82,6 +82,26 @@ export function WorkspaceShell({
 }) {
   const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
   const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
+  const leftRailRef = useRef<HTMLElement | null>(null);
+  const leftPanelRef = useRef<HTMLElement | null>(null);
+
+  // D3：浮层外 pointerdown 关闭左面板——目标在面板外且在左缘窄轨外才触发；
+  // 不 preventDefault/stopPropagation，同一按下照常走画布平移/框选/节点选中。
+  // <lg 时面板 display:none（Sheet 兜底），computed 守卫跳过避免误清展开态。
+  useEffect(() => {
+    if (!leftOpen) return;
+    function handlePointerDown(event: PointerEvent) {
+      const panel = leftPanelRef.current;
+      if (!panel || window.getComputedStyle(panel).display === "none") return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (panel.contains(target)) return;
+      if (leftRailRef.current?.contains(target)) return;
+      onToggleLeft();
+    }
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => window.removeEventListener("pointerdown", handlePointerDown);
+  }, [leftOpen, onToggleLeft]);
 
   useEffect(() => {
     const restore = (key: string, min: number, max: number, fallback: number) => {
@@ -123,6 +143,7 @@ export function WorkspaceShell({
 
       {/* 左缘浮动窄轨：唯一常驻 chrome（展开面板/工具/Agent 入口）。 */}
       <aside
+        ref={leftRailRef}
         className="absolute left-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-line-soft bg-surface-toolbar/90 p-1 shadow-pop backdrop-blur-xl lg:flex"
         aria-label="画布工具栏"
       >
@@ -132,6 +153,7 @@ export function WorkspaceShell({
       {/* 左面板：按需浮层（覆盖画布，不参与布局）。 */}
       {leftOpen ? (
         <aside
+          ref={leftPanelRef}
           className="absolute bottom-4 left-16 top-14 z-30 hidden flex-col overflow-hidden rounded-2xl border border-line-soft bg-surface-panel/95 shadow-pop backdrop-blur-xl lg:flex"
           style={{ width: `min(88vw, ${leftWidth}px)` }}
           aria-label={view === "worldbook" ? "世界书" : "画布和资产"}

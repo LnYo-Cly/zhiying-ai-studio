@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
-import { rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist } from "@/lib/zhiying/canvas-media-persist";
+import { rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist, toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { patchNodeMedia } from "@/components/create/hooks/canvas-node-media-actions";
 
 vi.mock("@/lib/auth/auth-client", () => ({
@@ -10,6 +10,19 @@ vi.mock("@/lib/auth/auth-client", () => ({
     throw new Error("missing");
   }),
 }));
+
+describe("toBrowserAssetUrl", () => {
+  test("proxies api-relative urls and passes absolute urls through", () => {
+    expect(toBrowserAssetUrl("/api/v1/projects/p/assets/a/files/f/content?expires=1")).toBe("/api/backend/api/v1/projects/p/assets/a/files/f/content?expires=1");
+    expect(toBrowserAssetUrl("/api/backend/api/v1/x")).toBe("/api/backend/api/v1/x");
+    expect(toBrowserAssetUrl("https://cdn.example/f.png")).toBe("https://cdn.example/f.png");
+    expect(toBrowserAssetUrl("blob:http://localhost/abc")).toBe("blob:http://localhost/abc");
+  });
+
+  test("returns empty for storage:// uris that browsers cannot load", () => {
+    expect(toBrowserAssetUrl("storage://projects/p/assets/a/preview/f.png")).toBe("");
+  });
+});
 
 describe("sanitizeWorkflowMediaForPersist", () => {
   test("strips blob urls but keeps assetIds", () => {

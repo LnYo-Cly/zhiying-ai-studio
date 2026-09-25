@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createTextNodeContent, markTextEditOpened, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { AgentPanelPrefill } from "@/components/agent/agent-panel-types";
 import { CanvasDetailOverlays } from "./canvas-detail-overlays";
@@ -22,6 +22,8 @@ import { CanvasEmptyState } from "./canvas-empty-state";
 import { StoryboardView } from "./storyboard-view";
 import { useStoryboardActions } from "./storyboard-actions";
 import { CanvasViewSurface } from "./canvas-view-surface";
+import { CanvasNodeSearch } from "./canvas-node-search";
+import { attachRefTargets, uploadCommandBarDraft } from "./command-bar-refs";
 
 // 画布插槽：工作流/故事板/剪辑/世界书四视图 + stage 派生回调。
 // 从 workspace-view 拆出以满足规模上限；shell 装配（rail/面板/header）留在主文件。
@@ -48,7 +50,7 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
     handleContextAction, deleteSelection,
-    remotePresences, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
+    remotePresences, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction, agentMentionItems,
   } = props;
   const handleStageFocusAgent = useCallback((nodeId: string) => {
     focusAgentOnNode(nodeId as WorkflowNodeId, false);
@@ -78,6 +80,27 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
   const { appearance, setAppearance } = useCanvasAppearance();
   // 成片节点卡双击 → 剪辑页签（surface 同一事件里激活对应时间线）。
   useTimelineOpenEvent(useCallback(() => setWorkspaceView("editing"), [setWorkspaceView]));
+
+  // G5：搜索 Enter 的瞬态高亮——本地叠加在 Agent 高亮集上（不动 use-agent-workspace），定时消退。
+  const [searchHighlightIds, setSearchHighlightIds] = useState<Set<WorkflowNodeId>>(() => new Set());
+  const searchHighlightTimer = useRef(0);
+  useEffect(() => () => window.clearTimeout(searchHighlightTimer.current), []);
+  const mergedHighlightedNodeIds = useMemo(
+    () => (searchHighlightIds.size ? new Set<WorkflowNodeId>([...highlightedNodeIds, ...searchHighlightIds]) : highlightedNodeIds),
+    [highlightedNodeIds, searchHighlightIds],
+  );
+  const handleSearchLocate = useCallback((nodeId: WorkflowNodeId) => {
+    locateNode(nodeId);
+    window.clearTimeout(searchHighlightTimer.current);
+    setSearchHighlightIds(new Set([nodeId]));
+    searchHighlightTimer.current = window.setTimeout(() => setSearchHighlightIds(new Set()), 1600);
+  }, [locateNode]);
+  // G1：命令条 @ 引用项 = Agent mention 集 + 节点/资产结构化附件标注。
+  const commandBarRefItems = useMemo(() => attachRefTargets(agentMentionItems ?? [], {
+    nodeIds: nodeMap,
+    assetIds: new Set((assetLibrary.referenceImages ?? []).map((asset: { id: string }) => asset.id)),
+  }), [agentMentionItems, nodeMap, assetLibrary]);
+  const canUploadDraft = Boolean(workflow.projectId && workflow.projectId !== "local-canvas");
   return (
     <CanvasViewSurface
       view={workspaceView}
@@ -106,7 +129,7 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             selectedEdgeId={selectedEdgeId}
             selectedNodeId={selectedNodeId}
             visibleNodes={stageVisibleNodes}
-            highlightedNodeIds={highlightedNodeIds}
+            highlightedNodeIds={mergedHighlightedNodeIds}
             connectionDraft={connectionDraft}
             connectionPreview={displayedConnectionPreview}
             dragDraft={dragDraft} multiDragDraft={multiDragDraft}
@@ -205,9 +228,11 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             onOpenAdd={openToolbarMenu}
             hasSelection={selectedNodeIds.size > 0 || Boolean(selectedEdgeId)}
             onDeleteSelected={() => { deleteSelection(); }}
-            onSubmit={(text) => {
+            refItems={commandBarRefItems}
+            onUploadDraft={canUploadDraft ? (file: File) => uploadCommandBarDraft(workflow.projectId, file) : undefined}
+            onSubmit={(text, attachments) => {
               if (window.matchMedia("(max-width: 1023px)").matches) setMobileAgentOpen(true); else setAgentOpen(true);
-              handleAgentSubmit(text);
+              handleAgentSubmit(text, attachments);
             }}
           />
           <CanvasDetailOverlays
@@ -224,6 +249,8 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             onOpenEditor={() => { setDetailNodeId(null); setWorkspaceView("editing"); }}
             onCloseRichText={closeRichTextEdit}
           />
+          {/* G5：Ctrl/Cmd+F 节点搜索浮层（仅 workflow 视图挂载，自挂快捷键；搜 stage 实际可见节点——折叠组成员不可定位）。 */}
+          <CanvasNodeSearch nodes={stageVisibleNodes} onLocate={handleSearchLocate} />
           <CanvasContextMenuLayer
             contextMenu={contextMenu}
             canUndo={canvasUndoStack.length > 0}

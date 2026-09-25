@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { AssetLibrary, ReferenceImageAsset } from "@/lib/zhiying/asset-model";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 
 type AssetFolderId = "reference-images" | "characters" | "scenes" | "storyboard-shots";
 type AssetIcon = ComponentType<{ className?: string }>;
@@ -59,13 +60,19 @@ function referenceRoleLabel(asset: ReferenceImageAsset) {
   return labels[asset.role];
 }
 
+/** 列表缩略图归一化：/api/ → /api/backend 代理；storage:// 等不可达 scheme → null 走图标占位（D1）。 */
+function thumb(uri: string | undefined): string | null {
+  if (!uri) return null;
+  return toBrowserAssetUrl(uri) || null;
+}
+
 function referenceEntry(asset: ReferenceImageAsset): AssetEntry {
   return {
     id: asset.id,
     label: asset.label,
     kindLabel: referenceRoleLabel(asset),
     summary: [asset.notes, ...asset.tags].filter(Boolean).join(" "),
-    thumbnail: asset.uri || null,
+    thumbnail: thumb(asset.uri),
     icon: ImageIcon,
     canCreateNode: true,
   };
@@ -89,7 +96,7 @@ export function getAssetboardFolders(library: AssetLibrary, query: string): Asse
         label: character.name,
         kindLabel: "角色卡",
         summary: [character.oneLine, character.visualIdentity, character.personality].filter(Boolean).join(" "),
-        thumbnail: referenceById.get(character.referenceImageIds.front)?.uri || null,
+        thumbnail: thumb(referenceById.get(character.referenceImageIds.front)?.uri),
         icon: UserRound,
         canCreateNode: false,
       })),
@@ -102,7 +109,7 @@ export function getAssetboardFolders(library: AssetLibrary, query: string): Asse
         label: scene.name,
         kindLabel: "场景卡",
         summary: [scene.location, scene.mood, scene.lighting, scene.style].filter(Boolean).join(" · "),
-        thumbnail: referenceById.get(scene.backgroundRefId)?.uri || null,
+        thumbnail: thumb(referenceById.get(scene.backgroundRefId)?.uri),
         icon: MapPin,
         canCreateNode: false,
       })),

@@ -49,7 +49,7 @@ export function WorkflowNodeMenu({
         {query ? <button type="button" className="grid size-4 place-items-center rounded hover:bg-surface-hover hover:text-ink" onClick={() => setQuery("")} aria-label="清空搜索"><X className="size-3" /></button> : null}
       </label>
       <div className="max-h-[308px] overflow-auto p-1">
-        {[{ title: "添加节点", templates: visibleTemplates }].map((group) => {
+        {[{ title: "节点类型", templates: visibleTemplates }].map((group) => {
           const templates = group.templates;
           if (templates.length === 0) return null;
           return (

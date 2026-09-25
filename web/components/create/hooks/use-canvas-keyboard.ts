@@ -11,6 +11,8 @@ type Args = {
   menuOpen: boolean;
   zoomMenuOpen: boolean;
   canvasPanel: null | "shortcuts" | "history";
+  /** 左浮层（素材库/世界书侧栏）开态：Escape 级联在 canvasPanel 之后关它。 */
+  leftOpen?: boolean;
   setConnectionDraft: (value: null) => void;
   setConnectionPreview: (value: null) => void;
   setMenuOpen: (value: boolean) => void;
@@ -18,6 +20,7 @@ type Args = {
   setMenuPosition: (value: null) => void;
   setZoomMenuOpen: (value: boolean) => void;
   setCanvasPanel: (value: null) => void;
+  setLeftOpen?: (value: boolean) => void;
   setEditingTextNodeId: (value: null) => void;
   setBanner: (value: string) => void;
   closeRichTextEdit: () => void;
@@ -43,9 +46,9 @@ type Args = {
 
 export function useCanvasKeyboard({
   workspaceView,
-  richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel,
+  richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, leftOpen,
   setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition,
-  setZoomMenuOpen, setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit,
+  setZoomMenuOpen, setCanvasPanel, setLeftOpen, setEditingTextNodeId, setBanner, closeRichTextEdit,
   clearWorkspaceSelection, deleteSelection, undoCanvasOp, redoCanvasOp, organizeCanvas,
   resetCanvasZoom, fitCanvas, selectAll, nudge, copySelection, pasteClipboard, duplicateSelection,
   toggleGroup, setMoveToolActive, followNodeId, setFollowNodeId, spacePressedRef,
@@ -64,6 +67,7 @@ export function useCanvasKeyboard({
         else if (menuOpen) { setMenuOpen(false); setMenuAnchorNodeId(null); setMenuPosition(null); setBanner("已关闭节点菜单。"); }
         else if (zoomMenuOpen) setZoomMenuOpen(false);
         else if (canvasPanel) setCanvasPanel(null);
+        else if (leftOpen && setLeftOpen) setLeftOpen(false);
         else if (followNodeId) { setFollowNodeId(null); setBanner("已退出跟随。"); }
         else clearWorkspaceSelection();
         return;
@@ -84,7 +88,6 @@ export function useCanvasKeyboard({
         const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
         if (dx || dy) { event.preventDefault(); nudge(dx, dy); return; }
       }
-      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); redoCanvasOp(); return; }
       if (event.altKey && event.shiftKey && event.key.toLowerCase() === "f" || event.key === "0") { event.preventDefault(); organizeCanvas(); return; }
       if (event.key === "1" && event.shiftKey) { event.preventDefault(); fitCanvas(); return; }
       if (event.key === "1") { event.preventDefault(); resetCanvasZoom(); setBanner("已恢复 100% 缩放。"); return; }

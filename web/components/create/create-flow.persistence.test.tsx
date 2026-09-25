@@ -38,6 +38,7 @@ test("creates a project and saves the first workspace revision", async () => {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ path, method, body });
 
+    if (path === "/api/backend/api/v1/portal/summary") return portalSummary();
     if (path === "/api/backend/api/v1/projects" && method === "POST") {
       return json({
         schemaVersion: "project.v1",
@@ -92,6 +93,7 @@ test("uses an existing remote workspace instead of the local recovery copy", asy
     const method = request?.method ?? init?.method ?? "GET";
     requests.push({ path, method });
 
+    if (path === "/api/backend/api/v1/portal/summary") return portalSummary();
     if (path === "/api/backend/api/v1/projects" && method === "POST") return canvasProject();
     if (path.endsWith("/workspace") && method === "GET") {
       return json({ schemaVersion: "workspace-document.v1", projectId, revision: 4, workflow: remoteWorkflow, worldbook: remoteWorldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
@@ -118,6 +120,7 @@ test("keeps the status saving until a newer queued edit reaches the server", asy
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ path, method, body });
 
+    if (path === "/api/backend/api/v1/portal/summary") return portalSummary();
     if (path === "/api/backend/api/v1/projects" && method === "POST") return canvasProject();
     if (path.endsWith("/workspace") && method === "GET") return workspaceMissing();
     if (path.endsWith("/workspace") && method === "PUT") {
@@ -160,6 +163,7 @@ test("lets an explicit conflict overwrite resume remote persistence", async () =
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     requests.push({ path, method, body });
 
+    if (path === "/api/backend/api/v1/portal/summary") return portalSummary();
     if (path === "/api/backend/api/v1/projects" && method === "POST") return canvasProject();
     if (path.endsWith("/workspace") && method === "GET") {
       if (!firstWorkspace) return workspaceMissing();
@@ -195,6 +199,20 @@ test("lets an explicit conflict overwrite resume remote persistence", async () =
 
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
+}
+
+// 裸 /canvas 续接流程会先拉最近项目列表；空列表 → 走回原有的自动新建路径。
+function portalSummary() {
+  return json({
+    schemaVersion: "1",
+    auth: { authenticated: true, loginRequired: false },
+    banners: [],
+    skills: [],
+    categories: [],
+    recentProjects: [],
+    works: { items: [], hasMore: false },
+    composer: { enabled: true, placeholder: "", maxLength: 500 },
+  });
 }
 
 function canvasProject() {

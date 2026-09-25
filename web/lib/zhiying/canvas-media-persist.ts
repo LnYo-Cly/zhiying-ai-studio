@@ -54,8 +54,11 @@ export async function uploadBase64ToStorage(input: {
 /**
  * deliveryUrl 由后端签发为站内相对路径（/api/v1/...）；浏览器必须经 Next 的
  * /api/backend 代理访问，直连 3000 端口会 404。绝对地址（OSS 直链）原样返回。
+ * storage:// 是服务端内部存储 scheme、浏览器不可达（library_asset.preview_uri 即此形态，
+ * 见 ux-gap D1）；返回 "" 让调用方走占位/按 assetId 重签，而不是渲染黑块。
  */
 export function toBrowserAssetUrl(url: string): string {
+  if (url.startsWith("storage://")) return "";
   if (url.startsWith("/api/backend")) return url;
   return url.startsWith("/api/") ? `/api/backend${url}` : url;
 }

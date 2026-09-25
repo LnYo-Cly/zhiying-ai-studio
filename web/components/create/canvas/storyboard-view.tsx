@@ -5,6 +5,7 @@ import { FileText, Image as ImageIcon, MessageSquarePlus, Music2, PanelTopOpen, 
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { deriveStoryboardColumns, type StoryboardColumnKind, type StoryboardItem } from "./storyboard-data";
 
 export function StoryboardView({ workflow, onAddToChat, onOpenDetails }: {
@@ -106,18 +107,31 @@ function TextPreview({ item }: { item: StoryboardItem }) {
 function MediaPreview({ item }: { item: StoryboardItem }) {
   if (item.kind === "text") return null;
   if (item.placeholder) return <Placeholder kind={item.kind} />;
+  // 归一化媒体地址：/api/ 走 /api/backend 代理；storage:// 等浏览器不可达的 scheme 归一为空 → 占位而非黑块（D1）。
+  const src = item.url ? toBrowserAssetUrl(item.url) : "";
+  const poster = item.thumbnailUrl ? toBrowserAssetUrl(item.thumbnailUrl) : undefined;
+  if (!src) return <Placeholder kind={item.kind} />;
   if (item.kind === "image") {
-    return <div className="relative aspect-video overflow-hidden bg-surface-deep"><Image src={item.url ?? ""} alt={item.title} fill sizes="320px" unoptimized className="object-cover" /></div>;
+    return <div className="relative aspect-video overflow-hidden bg-surface-deep"><Image src={src} alt={item.title} fill sizes="320px" unoptimized className="object-cover" /></div>;
   }
   if (item.kind === "video") {
+    // preview_uri=NULL 的视频没有海报帧：无 poster 的 <video> 渲成黑块，
+    // 退化为既有播放钮占位视觉（后端海报帧另行处理）。
+    if (!poster) {
+      return (
+        <div className="relative grid aspect-video place-items-center bg-surface-deep" aria-label={item.title}>
+          <span className="grid size-10 place-items-center rounded-full bg-black/55 text-white shadow-lg"><Play className="size-5 translate-x-px" fill="currentColor" /></span>
+        </div>
+      );
+    }
     return (
       <div className="relative aspect-video overflow-hidden bg-black">
-        <video src={item.url} poster={item.thumbnailUrl} muted playsInline preload="metadata" className="size-full object-cover" aria-label={item.title} />
+        <video src={src} poster={poster} muted playsInline preload="metadata" className="size-full object-cover" aria-label={item.title} />
         <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-10 place-items-center rounded-full bg-black/55 text-white shadow-lg"><Play className="size-5 translate-x-px" fill="currentColor" /></span></span>
       </div>
     );
   }
-  return <div className="relative flex aspect-video items-center justify-center bg-surface-deep"><Music2 className="size-10 text-ink-muted" aria-hidden="true" /><audio src={item.url} controls className="absolute inset-x-3 bottom-3 w-[calc(100%-1.5rem)]" aria-label={item.title} /></div>;
+  return <div className="relative flex aspect-video items-center justify-center bg-surface-deep"><Music2 className="size-10 text-ink-muted" aria-hidden="true" /><audio src={src} controls className="absolute inset-x-3 bottom-3 w-[calc(100%-1.5rem)]" aria-label={item.title} /></div>;
 }
 
 function Placeholder({ kind }: { kind: Exclude<StoryboardColumnKind, "text"> }) {

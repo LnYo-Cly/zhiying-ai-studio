@@ -48,6 +48,7 @@ test("selecting a content text node only highlights it and never shows the compo
     const request = input instanceof Request ? input : null;
     const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
     const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/portal/summary") return json(portalSummary());
     if (path === "/api/backend/api/v1/projects" && method === "POST") return json(project(projectId));
     if (path.endsWith("/workspace") && method === "GET") return json({ schemaVersion: "workspace-document.v1", projectId, revision: 1, workflow: withContent, worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
     if (path.endsWith("/workspace") && method === "PUT") {
@@ -125,6 +126,7 @@ test("selecting an empty text node shows the composer; selecting a content text 
     const request = input instanceof Request ? input : null;
     const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
     const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/portal/summary") return json(portalSummary());
     if (path === "/api/backend/api/v1/projects" && method === "POST") return json(project(projectId));
     if (path.endsWith("/workspace") && method === "GET") return json({ schemaVersion: "workspace-document.v1", projectId, revision: 1, workflow: added.workflow, worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
     if (path.endsWith("/workspace") && method === "PUT") {
@@ -213,6 +215,7 @@ test("selecting a generating text node keeps the composer hidden and shows node 
     const request = input instanceof Request ? input : null;
     const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
     const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/portal/summary") return json(portalSummary());
     if (path === "/api/backend/api/v1/projects" && method === "POST") return json(project(projectId));
     if (path.endsWith("/workspace") && method === "GET") return json({ schemaVersion: "workspace-document.v1", projectId, revision: 1, workflow, worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
     if (path.endsWith("/workspace") && method === "PUT") {
@@ -245,6 +248,7 @@ test("expanding the empty Composer opens its own overlay and returns to the Comp
     const request = input instanceof Request ? input : null;
     const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
     const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/portal/summary") return json(portalSummary());
     if (path === "/api/backend/api/v1/projects" && method === "POST") return json(project(projectId));
     if (path.endsWith("/workspace") && method === "GET") return json({ schemaVersion: "workspace-document.v1", projectId, revision: 1, workflow: added.workflow, worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
     if (path.endsWith("/workspace") && method === "PUT") {
@@ -281,6 +285,20 @@ test("expanding the empty Composer opens its own overlay and returns to the Comp
   expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
   expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
 });
+
+// 裸 /canvas 续接流程先拉最近项目列表；空列表 → 走回原有的自动新建路径。
+function portalSummary() {
+  return {
+    schemaVersion: "1",
+    auth: { authenticated: true, loginRequired: false },
+    banners: [],
+    skills: [],
+    categories: [],
+    recentProjects: [],
+    works: { items: [], hasMore: false },
+    composer: { enabled: true, placeholder: "", maxLength: 500 },
+  };
+}
 
 function project(projectId: string) {
   return {
