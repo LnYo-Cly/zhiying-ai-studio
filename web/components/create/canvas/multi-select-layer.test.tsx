@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
 import { addWorkflowNode, createEmptyWorkflow, type NodeGroup, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { PILE_OPEN_EVENT, PILE_SELECTION_EVENT } from "../hooks/canvas-pile-actions";
 import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -82,4 +83,47 @@ test("group layer renders one backdrop per group around member bounds", () => {
   const backdrop = host.querySelector("[data-node-group=grp_1]");
   expect(backdrop).not.toBeNull();
   expect(backdrop?.textContent).toContain("分组 1");
+});
+
+// G2 ③ 堆叠：多选栏「堆叠」发 pile-selection；kind:"pile" 折叠组渲成堆叠卡，点卡发 pile-open。
+test("打组菜单「堆叠」项发 PILE_SELECTION_EVENT（全量选中 id）", async () => {
+  const nodes = makeNodes();
+  const received: CustomEvent[] = [];
+  const listener = (event: Event) => received.push(event as CustomEvent);
+  window.addEventListener(PILE_SELECTION_EVENT, listener);
+  render(<MultiSelectLayer nodes={nodes} zoom={1} {...CALLBACKS} />);
+  const trigger = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("打组"));
+  act(() => trigger!.click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === "堆叠");
+  assert(item, "堆叠 menu item missing");
+  act(() => (item as HTMLElement).click());
+  window.removeEventListener(PILE_SELECTION_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0]!.detail, { nodeIds: nodes.map((node) => node.id) });
+});
+
+test("pile 折叠组渲成堆叠卡（data-pile-stack），点击发 PILE_OPEN_EVENT", () => {
+  const nodes = makeNodes();
+  const groups: NodeGroup[] = [{ id: "pile_1", title: "堆叠 1", nodeIds: nodes.map((node) => node.id), collapsed: true, kind: "pile" }];
+  const received: CustomEvent[] = [];
+  const listener = (event: Event) => received.push(event as CustomEvent);
+  window.addEventListener(PILE_OPEN_EVENT, listener);
+  const host = render(<GroupLayer groups={groups} nodesById={new Map(nodes.map((node) => [node.id, node]))} />);
+  const card = host.querySelector<HTMLElement>("[data-pile-stack=pile_1]");
+  expect(card).not.toBeNull();
+  expect(card?.textContent).toContain("堆叠 1");
+  expect(card?.textContent).toContain("2 项");
+  act(() => card!.click());
+  window.removeEventListener(PILE_OPEN_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0]!.detail, { groupId: "pile_1" });
+});
+
+test("非 pile 折叠组仍渲普通折叠卡（不出现堆叠卡）", () => {
+  const nodes = makeNodes();
+  const groups: NodeGroup[] = [{ id: "grp_2", title: "分组 2", nodeIds: nodes.map((node) => node.id), collapsed: true }];
+  const host = render(<GroupLayer groups={groups} nodesById={new Map(nodes.map((node) => [node.id, node]))} />);
+  expect(host.querySelector("[data-pile-stack]")).toBeNull();
+  expect(host.querySelector("[data-node-group=grp_2]")).not.toBeNull();
 });

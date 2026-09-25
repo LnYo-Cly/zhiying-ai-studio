@@ -414,6 +414,8 @@ export interface NodeGroup {
   title: string;
   nodeIds: WorkflowNodeId[];
   collapsed: boolean;
+  /** G2 堆叠标记：pile = TapNow Stack 语义（折叠堆叠单元 + 画廊/整堆送 Agent）；普通分组无此字段。 */
+  kind?: "pile";
 }
 
 

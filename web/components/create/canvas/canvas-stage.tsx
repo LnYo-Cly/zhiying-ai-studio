@@ -10,6 +10,7 @@ import {
 } from "@/lib/zhiying/workflow-model";
 import type { CanvasStageProps } from "./canvas-stage-types";
 import { CanvasStageNodeLayer } from "./canvas-stage-node-layer";
+import { PileGalleryMount } from "./pile-gallery-overlay";
 import { getComposerScreenWidth } from "@/components/canvas/composer-geometry";
 
 import { applyCanvasPatternAttributes, cullEdges, cullNodes, worldViewportRect } from "./canvas-viewport-utils";
@@ -274,6 +275,8 @@ function CanvasStageImpl({
           onPickQuickConnect={onPickQuickConnect}
         />
       </div>
+      {/* G2 ③ 堆叠画廊：堆叠卡 PILE_OPEN_EVENT 开网格浮层（屏幕坐标，不参与世界缩放）。 */}
+      <PileGalleryMount groups={groups} nodeMap={nodeMap} onGroupAction={onGroupAction} />
     </div>
   );
 }

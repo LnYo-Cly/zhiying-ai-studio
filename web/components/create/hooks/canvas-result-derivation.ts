@@ -9,6 +9,7 @@ import {
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
 import { appendNodeGroup } from "@/lib/zhiying/group-ops";
+import { createPileGroup } from "@/lib/zhiying/pile-ops";
 import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { getCanvasAppearance } from "./use-canvas-appearance";
@@ -31,8 +32,9 @@ export function hasCompletedContent(node: WorkflowNode): boolean {
 }
 
 /**
- * G2 批量结果排布：pile = 同源派生结果收进折叠组（复用 NodeGroup 折叠卡这个
- * 既有 pile 原语——折叠组渲染就是层叠卡面，不另造堆叠数据结构）。
+ * G2 批量结果排布 ③：pile = 同源派生结果收进带 kind:"pile" 标记的折叠组
+ * （TapNow Stack 语义——成员仍是真实节点，堆叠卡点开画廊逐张看/整堆送 Agent）；
+ * 成员上限 PILE_MAX_MEMBERS，超出结果留在堆外正常可见。
  * spread 或只有单个派生结果时不动（单结果先铺开，第二个起才收堆叠）。
  */
 export function applyResultLayout(workflow: WorkflowDocument, source: WorkflowNode): WorkflowDocument {
@@ -42,12 +44,11 @@ export function applyResultLayout(workflow: WorkflowDocument, source: WorkflowNo
     .map((node) => node.id);
   if (derivedIds.length < 2) return workflow;
   const pile = workflow.groups?.find((group) => group.nodeIds.some((id) => derivedIds.includes(id)));
-  return appendNodeGroup(workflow, {
+  return appendNodeGroup(workflow, createPileGroup({
     id: pile?.id ?? `pile_${source.id}`,
     title: pile?.title ?? `${source.title} · 生成堆叠`,
     nodeIds: derivedIds,
-    collapsed: true,
-  });
+  }));
 }
 
 /**
