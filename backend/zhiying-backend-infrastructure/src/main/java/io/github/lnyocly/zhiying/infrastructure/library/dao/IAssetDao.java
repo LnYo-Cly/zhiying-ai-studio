@@ -59,6 +59,32 @@ public interface IAssetDao {
             @Param("assetId") String assetId
     );
 
+    @Select("""
+            select id, project_id, owner_user_id, type, name, status, tags, metadata,
+                   storage_uri, preview_uri, deleted_at, created_at, updated_at
+            from library_asset
+            where type = 'video'
+              and preview_uri is null
+              and storage_uri is not null
+              and deleted_at is null
+            order by created_at asc
+            limit #{limit}
+            """)
+    List<AssetPO> listVideoMissingPreview(@Param("limit") int limit);
+
+    @Update("""
+            update library_asset
+            set preview_uri = #{previewUri},
+                updated_at = #{updatedAt}
+            where id = #{assetId}
+              and preview_uri is null
+            """)
+    int updatePreviewUriIfAbsent(
+            @Param("assetId") String assetId,
+            @Param("previewUri") String previewUri,
+            @Param("updatedAt") Instant updatedAt
+    );
+
     @Insert("""
             insert into library_asset (
                 id, project_id, owner_user_id, type, name, status, tags, metadata,

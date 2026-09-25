@@ -60,6 +60,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Composer 视频模态桥接：submit 创建 generation 任务（不进 media.generate、不同步轮询）、
@@ -101,7 +102,7 @@ class ComposerVideoBridgeTest {
     private GenerationTaskPoller poller(ComposerSubmissionFinalizerPort finalizer) {
         return new GenerationTaskPoller(tasks, videoAdapter, featureFlags(),
                 new CreditCaseImpl(accounts, ledger), ledger, storage, finalizer,
-                noAgentCase(), json);
+                new GeneratedAssetRegistrar(assets, assetFiles), noAgentCase(), json);
     }
 
     /**
@@ -298,6 +299,29 @@ class ComposerVideoBridgeTest {
 
         assertEquals(0, recorder.succeededCalls + recorder.failedCalls);
         assertEquals(GenerationTaskStatus.SUCCEEDED, tasks.findById(pending.get(0).taskId()).orElseThrow().status());
+    }
+
+    /** Agent 任务终态：产物登记为项目资产并归 Agent 域（tags/metadata.source），不混进个人资产。 */
+    @Test
+    void agentTaskRegistersAgentScopedAsset() {
+        RecordingFinalizer recorder = new RecordingFinalizer();
+        GenerationTaskPoller poller = poller(recorder);
+        generationTasks.createFromAgentIntent("project-1", null, "一只猫在窗台", null, "ses_1:w1");
+
+        poller.tick();
+        poller.tick();
+
+        assertEquals(1, assets.rows.size());
+        AssetEntity asset = assets.rows.get(0);
+        assertEquals("video", asset.getType());
+        assertEquals("project-1", asset.getProjectId());
+        assertEquals("user-1", asset.getOwnerUserId());
+        assertEquals("一只猫在窗台", asset.getName());
+        assertTrue(asset.getTags().contains("agent"), "agent asset tags: " + asset.getTags());
+        assertTrue(asset.getMetadata().contains("agent_generation"),
+                "agent asset metadata: " + asset.getMetadata());
+        assertEquals("storage://project-1/video/v.mp4", asset.getStorageUri());
+        assertEquals(1, assetFiles.rows.size());
     }
 
     private ComposerDraftRequestDTO videoDraft(String requestId, boolean withFirstFrame) {

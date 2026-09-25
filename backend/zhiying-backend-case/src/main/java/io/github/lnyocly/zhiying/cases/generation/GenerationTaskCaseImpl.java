@@ -151,6 +151,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         scene.set("references", objectMapper.createArrayNode());
 
         ObjectNode reference = objectMapper.createObjectNode();
+        // 终态入库时的来源标记：poller 据此把产物登记进 Agent 资产域而非混进个人资产。
+        reference.put("origin", "agent");
         reference.set("shot", shot);
         reference.set("characters", objectMapper.createArrayNode());
         reference.set("looseReferences", objectMapper.createArrayNode());
