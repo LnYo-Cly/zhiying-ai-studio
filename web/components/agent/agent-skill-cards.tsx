@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Clapperboard, Landmark, RefreshCw, Search, UserRound } from "lucide-react";
 import { api } from "@/lib/auth/auth-client";
+import { Card } from "@/components/ui/card";
 
 export type PortalSkill = {
   id: string;
@@ -75,10 +76,10 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
     return (
       <div className="grid w-full max-w-[357px] grid-cols-2 gap-2" data-skill-cards="loading" aria-label="Skill 目录加载中">
         {Array.from({ length: 4 }, (_, i) => (
-          <div key={i} className="flex h-[63px] animate-pulse flex-col justify-center gap-1.5 rounded-2xl border border-line-strong bg-surface-input px-3 py-2">
+          <Card key={i} className="h-[63px] animate-pulse justify-center gap-1.5 rounded-2xl border border-line-strong bg-surface-input px-3 py-2 ring-0">
             <span className="flex items-center gap-2"><span className="size-6 rounded-md bg-surface-hover" /><span className="h-3 w-20 rounded bg-surface-hover" /></span>
             <span className="h-2.5 w-28 rounded bg-surface-hover/70" />
-          </div>
+          </Card>
         ))}
       </div>
     );
@@ -127,22 +128,26 @@ export function AgentSkillCards({ onUse }: { onUse: (skill: PortalSkill) => void
       ) : null}
       <div className="grid grid-cols-2 gap-2">
         {skills.map((skill) => (
-          <button
+          <Card
             key={skill.id}
-            type="button"
-            className="flex h-[63px] flex-col justify-center gap-1 rounded-2xl border border-line-strong bg-surface-input px-3 py-2 text-left transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96]"
-            onClick={() => onUse(skill)}
-            aria-label={`使用 Skill ${skill.name}`}
+            className="h-[63px] justify-center rounded-2xl border border-line-strong bg-surface-input p-0 ring-0 transition-[background-color,transform] duration-150 hover:bg-surface-hover active:scale-[0.96]"
           >
-            <span className="flex w-full items-center gap-2">
-              <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-hover">
-                {skillIconUrl(skill.iconAssetId) ? <img src={skillIconUrl(skill.iconAssetId)!} alt="" className="size-full object-contain" /> : <CategoryIcon category={skill.category} name={skill.name} />}
+            <button
+              type="button"
+              className="flex size-full flex-col justify-center gap-1 rounded-2xl px-3 py-2 text-left"
+              onClick={() => onUse(skill)}
+              aria-label={`使用 Skill ${skill.name}`}
+            >
+              <span className="flex w-full items-center gap-2">
+                <span className="grid size-6 shrink-0 place-items-center overflow-hidden rounded-md bg-surface-hover">
+                  {skillIconUrl(skill.iconAssetId) ? <img src={skillIconUrl(skill.iconAssetId)!} alt="" className="size-full object-contain" /> : <CategoryIcon category={skill.category} name={skill.name} />}
+                </span>
+                <span className="truncate text-xs font-bold text-ink">{skill.name}</span>
               </span>
-              <span className="truncate text-xs font-bold text-ink">{skill.name}</span>
-            </span>
-            {/* ponytail: LibTV 174×63 卡只放得下单行描述；更长文案由数据侧收敛 */}
-            <span className="line-clamp-3 text-[11px] leading-4 text-ink-floor">{skill.description ?? "点击直接使用该 Skill"}</span>
-          </button>
+              {/* ponytail: LibTV 174×63 卡只放得下单行描述；更长文案由数据侧收敛 */}
+              <span className="line-clamp-3 text-[11px] leading-4 text-ink-floor">{skill.description ?? "点击直接使用该 Skill"}</span>
+            </button>
+          </Card>
         ))}
       </div>
     </div>

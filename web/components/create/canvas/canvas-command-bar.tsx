@@ -6,6 +6,7 @@ import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio
 import { ComposerChip } from "@/components/canvas/composer-shell";
 import { commandBarMentionQuery, filterCommandBarRefs, type CommandBarRefItem } from "./command-bar-refs";
 import { CommandBarModelPicker } from "./command-bar-model-picker";
+import { SuggestionListbox, type SuggestionListboxHandle } from "@/components/canvas/suggestion-listbox";
 
 type DraftAttachment = { id: string; name: string; previewUrl: string; attachment: AgentSendAttachment | null };
 
@@ -44,6 +45,7 @@ export function CanvasCommandBar({
   const [refs, setRefs] = useState<CommandBarRefItem[]>([]);
   const [drafts, setDrafts] = useState<DraftAttachment[]>([]);
   const [mentionIndex, setMentionIndex] = useState(0);
+  const listboxRef = useRef<SuggestionListboxHandle | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const draftSeq = useRef(0);
   const draftsRef = useRef(drafts);
@@ -110,9 +112,7 @@ export function CanvasCommandBar({
     // IME 组词按键不属于提交/导航（AgentPanel 同规则）。
     if (event.nativeEvent.isComposing) return;
     if (suggestions.length) {
-      if (event.key === "ArrowDown") { event.preventDefault(); setMentionIndex((i) => (i + 1) % suggestions.length); return; }
-      if (event.key === "ArrowUp") { event.preventDefault(); setMentionIndex((i) => (i - 1 + suggestions.length) % suggestions.length); return; }
-      if (event.key === "Enter") { event.preventDefault(); pickRef(suggestions[Math.min(mentionIndex, suggestions.length - 1)]); return; }
+      if (listboxRef.current?.onKeyDown(event.nativeEvent)) { event.preventDefault(); return; }
       if (event.key === "Escape") { event.preventDefault(); setText((current) => current.replace(/@([^\s@]*)$/u, "")); return; }
     }
     if (event.key === "Backspace" && !text && refs.length) { event.preventDefault(); setRefs((current) => current.slice(0, -1)); return; }
@@ -186,29 +186,26 @@ export function CanvasCommandBar({
         </button>
       </div>
       {suggestions.length > 0 ? (
-        <div
+        <SuggestionListbox
           id="command-bar-ref-listbox"
-          role="listbox"
+          handleRef={listboxRef}
+          items={suggestions}
+          activeIndex={mentionIndex}
+          onActiveIndexChange={setMentionIndex}
+          onSelect={pickRef}
           aria-label="引用建议"
           className="absolute bottom-[calc(100%+10px)] left-0 right-0 z-40 overflow-hidden rounded-xl border border-line-soft bg-surface-popover p-1 shadow-pop"
-        >
-          {suggestions.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              role="option"
-              aria-selected={index === mentionIndex}
-              id={`command-bar-ref-${index}`}
-              onMouseEnter={() => setMentionIndex(index)}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => pickRef(item)}
-              className={`flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition ${index === mentionIndex ? "bg-surface-card text-ink" : "text-ink-soft hover:bg-surface-card"}`}
-            >
+          getOptionProps={(_item, { active, index }) => ({
+            id: `command-bar-ref-${index}`,
+            className: `justify-between gap-2 rounded-lg px-3 py-2 text-xs transition ${active ? "bg-surface-card text-ink" : "text-ink-soft hover:bg-surface-card"}`,
+          })}
+          renderItem={(item) => (
+            <>
               <span className="truncate">@{item.label}</span>
               <span className="shrink-0 text-[10px] text-ink-floor">{item.kind}</span>
-            </button>
-          ))}
-        </div>
+            </>
+          )}
+        />
       ) : null}
     </form>
   );

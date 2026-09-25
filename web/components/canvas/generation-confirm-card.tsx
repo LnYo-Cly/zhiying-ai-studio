@@ -4,6 +4,7 @@ import { Zap } from "lucide-react";
 import { useState } from "react";
 import type { ComposerDraft, ComposerQuote } from "@/lib/zhiying/studio-agent/types";
 import { cn } from "@/lib/utils";
+import { Card } from "@/components/ui/card";
 import { readGenerationAutoAllow, writeGenerationAutoAllow } from "./generation-confirm-prefs";
 
 /**
@@ -71,9 +72,9 @@ export function GenerationConfirmCard({
 }) {
   const [autoAllow, setAutoAllow] = useState(() => readGenerationAutoAllow());
   return (
-    <div
+    <Card
       data-generation-confirm
-      className="flex size-full flex-col justify-center gap-3 rounded-[16px] border border-line bg-surface-card p-4 shadow-pop"
+      className="size-full justify-center gap-3 rounded-[16px] border border-line bg-surface-card p-4 shadow-pop ring-0"
       role="alertdialog"
       aria-label={title}
     >
@@ -142,7 +143,7 @@ export function GenerationConfirmCard({
           {busy ? "提交中…" : "确认生成"}
         </button>
       </div>
-    </div>
+    </Card>
   );
 }
 

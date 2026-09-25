@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { getImageContentAssets, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
+import { SuggestionListbox } from "./suggestion-listbox";
 
 export type AssetPickItem = {
   id: string;
@@ -46,7 +47,7 @@ export function ComposerAssetPicker({
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-pop" data-composer-asset-picker role="listbox" aria-label={mode === "character" ? "角色库" : "素材引用"}>
+    <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-pop" data-composer-asset-picker>
       <div className="flex gap-1 border-b border-line-soft p-1.5">
         {mode === "character" ? (
           <span className="px-1.5 py-0.5 text-[10px] text-ink-soft">角色</span>
@@ -59,28 +60,33 @@ export function ComposerAssetPicker({
         )}
         <button type="button" className="ml-auto text-[10px] text-ink-floor hover:text-ink" onClick={onClose}>关闭</button>
       </div>
-      <div className="max-h-[224px] overflow-auto p-1">
-        {!visible.length ? <p className="px-2 py-6 text-center text-[11px] text-ink-floor">{mode === "character" ? "暂无角色资产" : "暂无可引用素材"}</p> : null}
-        {visible.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="option"
-            className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-surface-hover"
-            onClick={() => onPick(item)}
-          >
-            <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-surface-node text-[9px] text-ink-muted" style={item.previewUrl ? { backgroundImage: `url(${JSON.stringify(item.previewUrl)})`, backgroundSize: "cover" } : undefined}>
-              {!item.previewUrl ? (item.kind === "character" ? "角" : item.kind.slice(0, 1).toUpperCase()) : null}
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate text-[11px] text-ink">{item.label}</span>
-              <span className="block text-[10px] text-ink-floor">
-                {item.source === "node" ? "画布节点" : item.source === "character" ? "角色库" : "资产库"}
+      {!visible.length ? (
+        <p className="m-1 px-2 py-6 text-center text-[11px] text-ink-floor">{mode === "character" ? "暂无角色资产" : "暂无可引用素材"}</p>
+      ) : (
+        <SuggestionListbox
+          items={visible}
+          activeIndex={null}
+          onSelect={(item) => onPick(item)}
+          aria-label={mode === "character" ? "角色库" : "素材引用"}
+          className="max-h-[224px] overflow-auto p-1"
+          getOptionProps={() => ({
+            className: "gap-2 rounded-lg px-2 py-1.5 hover:bg-surface-hover",
+          })}
+          renderItem={(item) => (
+            <>
+              <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-surface-node text-[9px] text-ink-muted" style={item.previewUrl ? { backgroundImage: `url(${JSON.stringify(item.previewUrl)})`, backgroundSize: "cover" } : undefined}>
+                {!item.previewUrl ? (item.kind === "character" ? "角" : item.kind.slice(0, 1).toUpperCase()) : null}
               </span>
-            </span>
-          </button>
-        ))}
-      </div>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[11px] text-ink">{item.label}</span>
+                <span className="block text-[10px] text-ink-floor">
+                  {item.source === "node" ? "画布节点" : item.source === "character" ? "角色库" : "资产库"}
+                </span>
+              </span>
+            </>
+          )}
+        />
+      )}
     </div>
   );
 }
