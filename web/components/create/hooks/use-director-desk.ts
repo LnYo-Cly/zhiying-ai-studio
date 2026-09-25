@@ -6,6 +6,8 @@ import {
   type WorkflowDocument,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
+import { ENTITLEMENT_DIRECTOR_BOX } from "@/lib/zhiying/entitlements";
+import { useEntitlements } from "@/hooks/use-entitlements";
 import { withDirectorPromptPrefix } from "@/lib/zhiying/director-prompt-map";
 import {
   getDirectorOutputTargetTitle,
@@ -47,8 +49,15 @@ export function useDirectorDesk({
   exportPromises,
   buildContext,
 }: Args) {
+  // entitlements-v1：director_box_enabled=false 时入口拒开并说明；未解析不封锁。
+  const ent = useEntitlements();
+  const directorDenied = ent.resolved && !ent.enabled(ENTITLEMENT_DIRECTOR_BOX);
   // 千节点性能 L0：onOpenDirector 直通 WorkflowNodeCard memo 链。
   const openDirectorDesk = useCallback((nodeId: WorkflowNodeId) => {
+    if (directorDenied) {
+      setBanner("当前套餐未开放 3D-BOX 导演台，升级套餐后可用。");
+      return;
+    }
     const context = buildContext(workflow, nodeId);
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
@@ -56,7 +65,7 @@ export function useDirectorDesk({
     setConnectionDraft(null);
     setDirectorDesk({ nodeId });
     setBanner(`已进入 3D-BOX，已准备 ${context.inputs.length} 个上游资产。`);
-  }, [workflow, buildContext, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
+  }, [workflow, buildContext, directorDenied, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
 
   function closeDirectorDesk() {
     setDirectorDesk(null);

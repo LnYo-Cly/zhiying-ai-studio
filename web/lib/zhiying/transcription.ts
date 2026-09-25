@@ -35,7 +35,8 @@ export type TranscriptionErrorCode =
   | "asset_not_transcribable"
   | "asr_provider_unavailable"
   | "asr_provider_rejected"
-  | "provider_schema_invalid";
+  | "provider_schema_invalid"
+  | "entitlement_denied";
 
 const ERROR_COPY: Record<TranscriptionErrorCode, string> = {
   transcript_not_found: "该资产还没有转写记录",
@@ -43,6 +44,8 @@ const ERROR_COPY: Record<TranscriptionErrorCode, string> = {
   asr_provider_unavailable: "转写服务暂时不可用，请稍后重试",
   asr_provider_rejected: "转写服务拒绝了本次请求",
   provider_schema_invalid: "转写服务返回了无法识别的结果格式",
+  // entitlements-v1：transcription_enabled=false 时 POST 被拒（403）。
+  entitlement_denied: "当前套餐未开放语音转写，升级套餐后可用",
 };
 
 /** 错误码 → 面板友好文案；asr_provider_rejected 附带供应商透传 message。 */

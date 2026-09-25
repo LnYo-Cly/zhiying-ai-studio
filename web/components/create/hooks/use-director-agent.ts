@@ -19,6 +19,8 @@ import {
   readDirectorOpsReceipt,
   type DirectorAgentOpIssue,
 } from "@/lib/zhiying/director-agent-ops";
+import { ENTITLEMENT_DIRECTOR_BOX } from "@/lib/zhiying/entitlements";
+import { useEntitlements } from "@/hooks/use-entitlements";
 
 export type DirectorAgentResultPayload = {
   ok: boolean;
@@ -57,6 +59,9 @@ export function useDirectorAgent({
   modelId?: string;
 }) {
   const [agentBusy, setAgentBusy] = useState(false);
+  // entitlements-v1：director_box_enabled=false 时 agent-request 触发面直接回执拒绝；未解析不封锁。
+  const ent = useEntitlements();
+  const directorDenied = ent.resolved && !ent.enabled(ENTITLEMENT_DIRECTOR_BOX);
   const seqRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const sseRef = useRef<SseSubscription | null>(null);
@@ -167,6 +172,10 @@ export function useDirectorAgent({
     if (!isRecord(payload)) return;
     const text = typeof payload.text === "string" ? payload.text.trim() : "";
     if (!text) return;
+    if (directorDenied) {
+      replyAgentResult({ ok: false, text: "当前套餐未开放 3D-BOX agent，升级套餐后可用。", applied: 0, errors: [] });
+      return;
+    }
     const selectionContext = isRecord(payload.selectionContext) ? payload.selectionContext : undefined;
 
     const seq = ++seqRef.current;
@@ -240,7 +249,7 @@ export function useDirectorAgent({
         if (seqRef.current === seq) setAgentBusy(false);
       }
     })();
-  }, [iframeRef, replyAgentResult, requestDirectorAction, waitAssistantText, workspaceId, title, modelId]);
+  }, [iframeRef, replyAgentResult, requestDirectorAction, waitAssistantText, workspaceId, title, modelId, directorDenied]);
 
   // 卸载兜底：invalidate 在途链路 + abort + 收线 + 清 pending 计时。
   useEffect(() => () => {

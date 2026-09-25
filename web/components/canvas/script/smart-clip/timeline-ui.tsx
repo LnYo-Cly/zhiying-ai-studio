@@ -18,6 +18,8 @@ import {
   EMPTY_TIMELINE_HISTORY, pushTimelineHistory, redoTimeline, removeClips, setBgmClip, splitClipsAt, undoTimeline,
   type TimelineHistory,
 } from "./timeline-ops";
+import { ENTITLEMENT_TRANSCRIPTION } from "@/lib/zhiying/entitlements";
+import { useEntitlements } from "@/hooks/use-entitlements";
 
 export type { TimelineProject, TimelineSelection } from "./timeline-model";
 export type { TimelineBgmOption } from "./timeline-bgm-picker";
@@ -68,6 +70,9 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
   const inspectorVisible = Boolean(selection?.ids?.length) || inspectorPinned;
   const [transcriptOpen, setTranscriptOpen] = useState(false);
   const transcriptAssetId = transcriptAssetIdOf(project, selection);
+  // entitlements-v1：transcription_enabled=false → 入口禁用带说明；未解析不封锁。
+  const ent = useEntitlements();
+  const transcriptDenied = ent.resolved && !ent.enabled(ENTITLEMENT_TRANSCRIPTION);
   const [zoom, setZoom] = useState(60);
   const [seek, setSeek] = useState({ t: 0, nonce: 0 });
   const [trackHeights, setTrackHeights] = useState<Record<string, number>>({});
@@ -226,9 +231,11 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
         <Button
           type="button" size="sm" variant="ghost" className="size-7 p-0"
           aria-label="转写面板" aria-pressed={transcriptOpen} data-timeline-transcript-toggle
-          disabled={!transcriptAssetId}
+          disabled={!transcriptAssetId || transcriptDenied}
           onClick={() => setTranscriptOpen((v) => !v)}
-          title={transcriptAssetId ? "转写面板（语音转文字，点段定位播放头）" : "转写面板（时间线暂无可转写的视/音频片段）"}
+          title={transcriptDenied
+            ? "转写面板（当前套餐未开放语音转写，升级套餐后可用）"
+            : transcriptAssetId ? "转写面板（语音转文字，点段定位播放头）" : "转写面板（时间线暂无可转写的视/音频片段）"}
         >
           <ScrollText className="size-3.5" />
         </Button>

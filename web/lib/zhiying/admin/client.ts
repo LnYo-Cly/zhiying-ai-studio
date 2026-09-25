@@ -48,6 +48,8 @@ export type PlanUpsertBody = {
   maxConcurrentGen: number;
   enabled: boolean;
   sortOrder: number;
+  /** plan→feature 门（entitlements-v1）旗标映射。 */
+  entitlements: Record<string, boolean>;
 };
 
 /* ── Provider ── */

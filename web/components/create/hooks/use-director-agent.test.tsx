@@ -33,6 +33,10 @@ vi.mock("@/lib/zhiying/studio-agent/sse-client", () => ({
 vi.mock("@/lib/auth/auth-client", () => ({
   getAccessToken: () => "token",
   ensureSession: async () => undefined,
+  // entitlement 旗标全开（推广期默认），走通 director_box_enabled 门。
+  api: async () => ({
+    entitlements: { byok_enabled: true, transcription_enabled: true, director_box_enabled: true },
+  }),
 }));
 
 let container: HTMLDivElement | null = null;

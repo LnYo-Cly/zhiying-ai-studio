@@ -15,6 +15,8 @@ import {
   saveProviderCredential,
   type UserProviderCredentialRow,
 } from "@/lib/zhiying/settings/client";
+import { ENTITLEMENT_BYOK } from "@/lib/zhiying/entitlements";
+import { useEntitlements } from "@/hooks/use-entitlements";
 
 type PageState =
   | { status: "loading" }
@@ -22,6 +24,9 @@ type PageState =
   | { status: "ok"; rows: UserProviderCredentialRow[] };
 
 export function SettingsPage() {
+  const ent = useEntitlements();
+  // entitlements-v1：byok_enabled=false 时管理面整体关闭——未解析（加载中/失败）不封锁。
+  const byokDenied = ent.resolved && !ent.enabled(ENTITLEMENT_BYOK);
   const [state, setState] = useState<PageState>({ status: "loading" });
   const [editingCode, setEditingCode] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
@@ -42,8 +47,8 @@ export function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    if (!byokDenied) load();
+  }, [load, byokDenied]);
 
   const editingRow =
     state.status === "ok"
@@ -111,18 +116,23 @@ export function SettingsPage() {
           ) : null}
 
           <div className="mt-5 space-y-3">
-            {state.status === "loading" ? (
+            {byokDenied ? (
+              <div className="rounded-xl border border-line-soft bg-surface-card px-4 py-6 text-xs leading-relaxed text-ink-muted">
+                当前套餐未开放自有密钥（BYOK）——升级套餐后可在此配置各模型平台的 API Key。
+              </div>
+            ) : null}
+            {!byokDenied && state.status === "loading" ? (
               <div className="flex items-center gap-2 rounded-xl border border-line-soft bg-surface-card px-4 py-6 text-xs text-ink-muted">
                 <LoaderCircle className="size-4 animate-spin" /> 加载中…
               </div>
             ) : null}
-            {state.status === "error" ? (
+            {!byokDenied && state.status === "error" ? (
               <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-6 text-xs text-destructive">
                 {state.message}
                 <Button variant="outline" size="sm" className="ml-3" onClick={load}>重试</Button>
               </div>
             ) : null}
-            {state.status === "ok"
+            {!byokDenied && state.status === "ok"
               ? state.rows.map((row) => (
                   <CredentialRow
                     key={row.platformCode}

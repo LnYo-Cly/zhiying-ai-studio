@@ -28,6 +28,10 @@ import {
   type PlanUpsertBody,
 } from "@/lib/zhiying/admin/client";
 import type { PlanRow } from "@/lib/zhiying/billing/types";
+import {
+  DEFAULT_PLAN_ENTITLEMENTS,
+  ENTITLEMENT_FLAG_DEFS,
+} from "@/lib/zhiying/entitlements";
 
 const EMPTY_FORM: PlanUpsertBody = {
   id: "",
@@ -38,6 +42,8 @@ const EMPTY_FORM: PlanUpsertBody = {
   maxConcurrentGen: 1,
   enabled: true,
   sortOrder: 0,
+  // 新套餐默认全开（与 V58 回填/dec_61749EF5 推广期一致），收档由 admin 逐键关闭。
+  entitlements: { ...DEFAULT_PLAN_ENTITLEMENTS },
 };
 
 type PageState =
@@ -86,6 +92,7 @@ export default function AdminPlansPage() {
       maxConcurrentGen: plan.maxConcurrentGen,
       enabled: plan.enabled,
       sortOrder: plan.sortOrder,
+      entitlements: { ...(plan.entitlements ?? {}) },
     });
     setShowForm(true);
     setActionError("");
@@ -329,6 +336,35 @@ export default function AdminPlansPage() {
                 </label>
               </FormField>
             </div>
+
+            {/* entitlements-v1：plan→feature 门；勾选=该套餐开放此功能。 */}
+            <FormField label="功能开关（entitlements）">
+              <div className="grid gap-1.5 rounded-md border border-border/60 px-3 py-2">
+                {ENTITLEMENT_FLAG_DEFS.map((flag) => (
+                  <label
+                    key={flag.key}
+                    className="flex items-center gap-2 text-xs text-foreground"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.entitlements[flag.key] === true}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          entitlements: {
+                            ...form.entitlements,
+                            [flag.key]: e.target.checked,
+                          },
+                        })
+                      }
+                      className="size-4 accent-foreground"
+                    />
+                    {flag.label}
+                    <span className="text-muted-foreground/70">{flag.key}</span>
+                  </label>
+                ))}
+              </div>
+            </FormField>
 
             {actionError ? (
               <div className="flex items-start gap-2 text-xs text-destructive">
