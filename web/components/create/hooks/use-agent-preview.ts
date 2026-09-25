@@ -8,6 +8,7 @@ import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } fro
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { workspaceSnapshotPayload } from "./agent-session-history";
+import { readGenerationAutoAllow } from "@/components/canvas/generation-confirm-prefs";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -51,7 +52,8 @@ export function useAgentPreview({
 }: Args) {
   const [previewBusy, setPreviewBusy] = useState(false);
   // 「本会话批准」：会话级自动应用开关，绑定 studioSessionId，切会话即失效（防越权批准）。
-  // 只对画布操作生效——生成请求花积分，永远走人工确认。
+  // 只对画布操作生效——生成请求花积分，默认走人工确认卡；用户在确认卡上勾
+  // 「不再询问」（zhiying.generation.autoAllow）后 request_generation 才自动放行。
   const [opsAutoApprove, setOpsAutoApprove] = useState(false);
   useEffect(() => { setOpsAutoApprove(false); }, [studioSessionId]);
 
@@ -157,12 +159,16 @@ export function useAgentPreview({
     }
   }
 
-  // 自动应用：会话开关打开时画布操作卡直接进批准管线；失败则退回手动卡（关开关防重试风暴）。
+  // 自动应用：画布操作卡看会话开关；生成卡看持久化「不再询问」偏好（G8 Auto-Allow）。
+  // 失败则退回手动卡（画布开关关闭防重试风暴；生成偏好保留，由用户手动确认兜底）。
   useEffect(() => {
-    if (!agentPreview || !opsAutoApprove || previewBusy) return;
-    if (agentPreview.toolName !== "workspace_propose_ops") return;
+    if (!agentPreview || previewBusy) return;
+    const autoAllowed = agentPreview.toolName === "workspace_propose_ops" ? opsAutoApprove
+      : agentPreview.toolName === "request_generation" ? readGenerationAutoAllow()
+        : false;
+    if (!autoAllowed) return;
     applyAgentPreview().catch((error: unknown) => {
-      setOpsAutoApprove(false);
+      if (agentPreview.toolName === "workspace_propose_ops") setOpsAutoApprove(false);
       setBanner(`自动应用失败（${error instanceof Error ? error.message : "未知错误"}），请手动确认。`);
     });
   }, [agentPreview, opsAutoApprove, previewBusy]);

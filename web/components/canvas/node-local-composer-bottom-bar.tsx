@@ -61,8 +61,8 @@ export function ComposerBottomBar({
         </PopoverContent>
       </Popover> : null}
       {settingsLabel ? <Popover open={showSettings} onOpenChange={setShowSettings}>
-        <PopoverTrigger render={<ComposerSelectorButton aria-label="打开生成设置" />}>
-          <SlidersHorizontal className="size-3.5 shrink-0" /><span className="max-w-[110px] truncate">{settingsLabel}</span>{showSettings ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
+        <PopoverTrigger render={<ComposerSelectorButton aria-label="参数" />}>
+          <SlidersHorizontal className="size-3.5 shrink-0" /><span>参数</span><span className="max-w-[96px] truncate text-ink-floor">{settingsLabel}</span>{showSettings ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
         </PopoverTrigger>
         {/* Portal 出壳：设置面板不再被 Composer 固定高度/overflow-hidden 裁切 */}
         <PopoverContent side="top" align="start" className="w-auto p-1">

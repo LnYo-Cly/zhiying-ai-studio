@@ -22,6 +22,41 @@ export const optionButtonClass = (active: boolean) =>
       : "border-line-soft bg-surface-hover text-ink-soft hover:bg-surface-hover"
   }`;
 
+/** 比例图示组（LibTV §G12）：小方框直观标示长宽比，Auto 用 A 字母。 */
+const RATIO_DIMS: Record<string, [number, number]> = {
+  "16:9": [16, 9],
+  "9:16": [9, 16],
+  "1:1": [12, 12],
+  "3:4": [9, 12],
+  "4:3": [12, 9],
+  "21:9": [16, 7],
+};
+
+function RatioButton({ ratio, active, disabled, onClick }: {
+  ratio: string;
+  active: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const dims = RATIO_DIMS[ratio];
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      title={ratio === "Auto" ? "自动" : ratio}
+      className={`${optionButtonClass(active)} flex w-12 flex-col items-center gap-1 px-1.5 py-1.5 disabled:cursor-not-allowed disabled:opacity-40`}
+      onClick={onClick}
+    >
+      <span className="flex h-4 items-center justify-center" aria-hidden="true">
+        {dims
+          ? <span className="block rounded-[2px] border-[1.5px] border-current" style={{ width: dims[0], height: dims[1] }} />
+          : <span className="text-[10px] font-bold leading-none">A</span>}
+      </span>
+      <span className="text-[10px] font-normal leading-none">{ratio === "Auto" ? "自动" : ratio}</span>
+    </button>
+  );
+}
+
 export function ModelSelectorPopup({ models, currentModel, onSelect }: {
   models: ModelCatalogItem[];
   currentModel: string;
@@ -90,7 +125,7 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">
         比例{ignoresSize ? <span className="normal-case tracking-normal text-ink-floor">当前模型不支持</span> : null}
       </p>
-      <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <button key={ratio} type="button" disabled={ignoresSize} className={`${optionButtonClass(settings.ratio === ratio)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
+      <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <RatioButton key={ratio} ratio={ratio} active={settings.ratio === ratio} disabled={ignoresSize} onClick={() => onChange({ ...settings, ratio })} />)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
       <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
       {/* 参考强度（图生图遵循度，即梦式 0~100）：默认不传（渠道默认），拖动即启用。 */}
@@ -120,7 +155,7 @@ export function VideoSettingsPopup({ settings, onChange, advanced, onAdvancedCha
   return (
     <div className="w-80 rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">比例</p>
-      <div className="mb-3 flex flex-wrap gap-1.5">{VIDEO_RATIOS.map((ratio) => <button key={ratio} type="button" className={optionButtonClass(settings.ratio === ratio)} onClick={() => onChange({ ...settings, ratio })}>{ratio}</button>)}</div>
+      <div className="mb-3 flex flex-wrap gap-1.5">{VIDEO_RATIOS.map((ratio) => <RatioButton key={ratio} ratio={ratio} active={settings.ratio === ratio} onClick={() => onChange({ ...settings, ratio })} />)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">清晰度</p>
       <div className="mb-3 flex gap-1.5">{VIDEO_QUALITIES.map((quality) => <button key={quality} type="button" className={optionButtonClass(settings.quality === quality)} onClick={() => onChange({ ...settings, quality })}>{quality.toUpperCase()}</button>)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">视频时长</p>

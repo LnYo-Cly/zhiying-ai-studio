@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
-import { getPreviewUrl } from "./composer-reference-utils";
+import { getPreviewUrl, withMaterialSummary } from "./composer-reference-utils";
 
 test("selected image previews keep raw asset slot indexes across failed slots", () => {
   const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
@@ -19,4 +19,22 @@ test("selected image previews keep raw asset slot indexes across failed slots", 
   };
 
   expect(getPreviewUrl(withAssets)).toBe("https://cdn.example/selected.png");
+});
+
+test("withMaterialSummary prepends one-line type+title summaries ahead of the prompt", () => {
+  const references = [
+    { referenceId: "edge:e1", sourceNodeId: "node_img", sourceNodeKind: "image" as const, slot: "reference" as const, ordinal: 1, sourceTitle: "林晚定妆照" },
+    { referenceId: "edge:e2", sourceNodeId: "node_txt", sourceNodeKind: "text" as const, slot: "text" as const, ordinal: 2, sourceTitle: "雨夜分镜" },
+    // 同一源节点的第二条边不重复入摘要。
+    { referenceId: "edge:e3", sourceNodeId: "node_img", sourceNodeKind: "image" as const, slot: "first-frame" as const, ordinal: 3, sourceTitle: "林晚定妆照" },
+  ];
+  const prompt = withMaterialSummary("女主角回头", references);
+  expect(prompt).toBe("素材：图片「林晚定妆照」、文本「雨夜分镜」\n女主角回头");
+});
+
+test("withMaterialSummary leaves prompts untouched when there are no incoming references", () => {
+  expect(withMaterialSummary("独行场景", [])).toBe("独行场景");
+  expect(withMaterialSummary(undefined, [])).toBeUndefined();
+  const withRefs = [{ referenceId: "e", sourceNodeId: "n", sourceNodeKind: "image" as const, slot: "reference" as const, ordinal: 1, sourceTitle: "剧照" }];
+  expect(withMaterialSummary("", withRefs)).toBe("素材：图片「剧照」");
 });

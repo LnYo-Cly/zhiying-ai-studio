@@ -172,6 +172,12 @@ export function CanvasToolbar({
               <button key={item.id} type="button" aria-pressed={appearance.grid === item.id} onClick={() => onAppearanceChange({ grid: item.id })} className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${appearance.grid === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}>{item.label}</button>
             ))}
           </div>
+          <div className="px-1 pb-1.5 pt-2.5 text-[11px] font-semibold text-ink-muted">批量结果排布</div>
+          <div className="flex rounded-md border border-line-soft bg-surface-node p-0.5" role="group" aria-label="批量结果排布">
+            {([{ id: "spread", label: "铺开" }, { id: "pile", label: "堆叠" }] as const).map((item) => (
+              <button key={item.id} type="button" aria-pressed={appearance.resultLayout === item.id} onClick={() => onAppearanceChange({ resultLayout: item.id })} className={`flex-1 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 ${appearance.resultLayout === item.id ? "bg-surface-hover text-ink" : "text-ink-floor hover:text-ink-muted"}`}>{item.label}</button>
+            ))}
+          </div>
         </PopoverContent>
       </Popover>
       </div>

@@ -365,6 +365,12 @@ export type NodeContent =
       model?: string;
       /** Generation mode */
       generationType?: VideoGenerationType;
+      /** G14：本次结果出自草稿模式（低档模型/低分辨率）→ 节点上露「生成本编」。 */
+      draft?: boolean;
+      /** G14：草稿提交时用户选定的正片模型（生成本编时沿用）。 */
+      finalModelId?: string;
+      /** G14：草稿提交时用户选定的正片清晰度（生成本编时沿用）。 */
+      finalQuality?: string;
       references?: VideoReference[];
       settings?: VideoGenerationSettings;
       /** Progress 0-100 during generation */

@@ -16,6 +16,7 @@ import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboa
 import { nodeTimeline } from "@/components/canvas/script/smart-clip/film-timeline-store";
 import { timelineDuration } from "@/components/canvas/script/smart-clip/timeline-model";
 import {
+  DraftVideoResultPreview,
   ImageContentPreview,
   resolveAudioSrc,
   resolveImageAssets,
@@ -233,8 +234,10 @@ export function renderMiniPreview(
     );
   }
   if (node.kind === "video" && videoSrc) {
-    const poster = node.content?.kind === "video" ? node.content.thumbnailUrl : undefined;
-    return <VideoContentPreview src={videoSrc} poster={poster} onVideoDimensions={onMediaDimensions} />;
+    const content = node.content?.kind === "video" ? node.content : undefined;
+    const preview = <VideoContentPreview src={videoSrc} poster={content?.thumbnailUrl} onVideoDimensions={onMediaDimensions} />;
+    if (!content?.draft) return preview;
+    return <DraftVideoResultPreview nodeId={node.id}>{preview}</DraftVideoResultPreview>;
   }
   if (node.kind === "audio" && audioSrc) {
     return <AudioContentPreview src={audioSrc} />;

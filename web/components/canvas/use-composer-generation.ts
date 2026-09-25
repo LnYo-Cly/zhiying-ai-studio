@@ -12,6 +12,7 @@ import type {
   ComposerQuote,
   ComposerSubmission,
 } from "@/lib/zhiying/studio-agent/types";
+import { readGenerationAutoAllow } from "./generation-confirm-prefs";
 
 export type ComposerQuoteState =
   | { status: "idle" | "loading"; data?: undefined; error?: undefined }
@@ -61,6 +62,8 @@ function isMeaningfulDraft(draft: DraftInput) {
 export function useComposerGeneration({ draft, enabled = true, modelCreditCost = null, onSubmissionChange, onOperationResult }: Options) {
   const [quote, setQuote] = useState<ComposerQuoteState>({ status: "idle" });
   const [submission, setSubmission] = useState<ComposerSubmissionState>({ status: "idle", data: null });
+  // P-D 人工闸门：报价就绪后先挂起为待确认，由 GenerationConfirmCard 放行才提交。
+  const [pendingConfirm, setPendingConfirm] = useState<{ quote: ComposerQuote; draft: ComposerDraft } | null>(null);
   const currentDraftRef = useRef<ComposerDraft | null>(null);
   const submitInFlightRef = useRef(false);
   const activeSubmissionIdRef = useRef<string | null>(null);
@@ -90,6 +93,7 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
     currentDraftRef.current = null;
     activeSubmissionIdRef.current = null;
     pendingOperationRef.current = null;
+    setPendingConfirm(null);
     setSubmission({ status: "idle", data: null });
     setQuote({ status: "idle" });
     if (!enabled || !isMeaningfulDraft(draft)) return;
@@ -145,6 +149,7 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
   const isQuoteExpired = quote.status === "ready" && Date.parse(quote.data.expiresAt) <= Date.now();
   const canSubmit = Boolean(enabled && isMeaningfulDraft(draft))
     && quote.status !== "loading"
+    && !pendingConfirm
     && !(submission.status === "queued" || submission.status === "running");
 
   const submit = useCallback(async () => {
@@ -157,11 +162,16 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
     currentDraftRef.current = generateDraft;
     activeSubmissionIdRef.current = null;
     pendingOperationRef.current = "generate";
-    setSubmission({ status: "queued", data: null });
     setQuote({ status: "loading" });
     try {
       const nextQuote = await quoteComposer(generateDraft);
       setQuote({ status: "ready", data: nextQuote });
+      // P-D：付费生成提交前先挂起待确认；「不再询问」偏好直接放行。
+      if (!readGenerationAutoAllow()) {
+        setPendingConfirm({ quote: nextQuote, draft: generateDraft });
+        return "pending" as const;
+      }
+      setSubmission({ status: "queued", data: null });
       const result = await submitComposer(nextQuote.quoteId, generateDraft).catch((error) => {
         activeSubmissionIdRef.current = null;
         pendingOperationRef.current = null;
@@ -180,6 +190,45 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
       submitInFlightRef.current = false;
     }
   }, [canSubmit, publishSubmission]);
+
+  /** 确认卡放行：沿用已展示的报价提交；报价在等待期间过期则先重新报价。 */
+  const confirmPendingGeneration = useCallback(async () => {
+    const pending = pendingConfirm;
+    if (!pending || submitInFlightRef.current) return null;
+    submitInFlightRef.current = true;
+    setPendingConfirm(null);
+    setSubmission({ status: "queued", data: null });
+    try {
+      let activeQuote = pending.quote;
+      if (Date.parse(activeQuote.expiresAt) <= Date.now()) {
+        setQuote({ status: "loading" });
+        activeQuote = await quoteComposer(pending.draft);
+        setQuote({ status: "ready", data: activeQuote });
+      }
+      const result = await submitComposer(activeQuote.quoteId, pending.draft).catch((error) => {
+        activeSubmissionIdRef.current = null;
+        pendingOperationRef.current = null;
+        setSubmission({ status: "failed", data: null, error: errorMessage(error) });
+        return null;
+      });
+      if (result) publishSubmission(result);
+      return result;
+    } catch (error) {
+      activeSubmissionIdRef.current = null;
+      pendingOperationRef.current = null;
+      setQuote({ status: "error", error: errorMessage(error) });
+      setSubmission({ status: "failed", data: null, error: errorMessage(error) });
+      return null;
+    } finally {
+      submitInFlightRef.current = false;
+    }
+  }, [pendingConfirm, publishSubmission]);
+
+  const cancelPendingGeneration = useCallback(() => {
+    setPendingConfirm(null);
+    pendingOperationRef.current = null;
+    setSubmission({ status: "idle", data: null });
+  }, []);
 
   const submitOperation = useCallback(async (operation: ComposerOperation) => {
     const activeDraft = currentDraftRef.current;
@@ -209,11 +258,14 @@ export function useComposerGeneration({ draft, enabled = true, modelCreditCost =
   return {
     quote,
     submission,
+    pendingConfirm,
     estimatedCredits: modelCreditCost ?? (quote.status === "ready" ? quote.data.estimatedCredits : null),
     balance: quote.status === "ready" ? quote.data.balance : null,
     isQuoteExpired,
     canSubmit,
     submit,
+    confirmPendingGeneration,
+    cancelPendingGeneration,
     translate: () => submitOperation("translate"),
   };
 }

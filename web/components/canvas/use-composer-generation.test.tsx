@@ -6,6 +6,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import type { ComposerDraft, ComposerQuote } from "@/lib/zhiying/studio-agent/types";
 import { getComposerSubmission, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
+import { GENERATION_AUTO_ALLOW_KEY } from "./generation-confirm-prefs";
 import { useComposerGeneration } from "./use-composer-generation";
 
 vi.mock("@/lib/zhiying/studio-agent/composer-client", () => ({
@@ -26,6 +27,7 @@ afterEach(() => {
   container = null;
   vi.useRealTimers();
   vi.clearAllMocks();
+  window.localStorage.clear();
 });
 
 function draft(prompt: string): Omit<ComposerDraft, "clientRequestId"> {
@@ -57,6 +59,8 @@ function quote(quoteId: string): ComposerQuote {
 }
 
 test("typing does not quote; submit quotes and submits the current draft once", async () => {
+  // Auto-Allow：这条用例断言报价→提交直连，确认闸门在下方专项覆盖。
+  window.localStorage.setItem(GENERATION_AUTO_ALLOW_KEY, "1");
   vi.mocked(quoteComposer).mockResolvedValue(quote("submit_quote"));
   vi.mocked(submitComposer).mockResolvedValue({
     submissionId: "submission_1",
@@ -109,6 +113,7 @@ test("quote failure leaves submission in an actionable error state", async () =>
 
 test("polls queued and running submissions until terminal", async () => {
   vi.useFakeTimers();
+  window.localStorage.setItem(GENERATION_AUTO_ALLOW_KEY, "1");
   vi.mocked(quoteComposer).mockResolvedValue(quote("poll_quote"));
   vi.mocked(submitComposer).mockResolvedValue({
     submissionId: "submission_poll",
@@ -142,6 +147,7 @@ test("polls queued and running submissions until terminal", async () => {
 
 test("stops polling on a permanent submission error", async () => {
   vi.useFakeTimers();
+  window.localStorage.setItem(GENERATION_AUTO_ALLOW_KEY, "1");
   vi.mocked(quoteComposer).mockResolvedValue(quote("error_quote"));
   vi.mocked(submitComposer).mockResolvedValue({
     submissionId: "submission_error",
@@ -180,6 +186,7 @@ test("stops polling on a permanent submission error", async () => {
 
 test("honors retryable false for transient HTTP polling errors", async () => {
   vi.useFakeTimers();
+  window.localStorage.setItem(GENERATION_AUTO_ALLOW_KEY, "1");
   vi.mocked(quoteComposer).mockResolvedValue(quote("server_error_quote"));
   vi.mocked(submitComposer).mockResolvedValue({
     submissionId: "submission_server_error",
@@ -213,3 +220,116 @@ async function flush() {
   await Promise.resolve();
   await Promise.resolve();
 }
+
+test("submit pauses at the confirm gate: quote fetched, card pending, nothing submitted", async () => {
+  vi.mocked(quoteComposer).mockResolvedValue(quote("gate_quote"));
+
+  function Harness() {
+    const state = useComposerGeneration({ draft: draft("生成一张图") });
+    return <>
+      <button type="button" onClick={() => void state.submit()}>submit</button>
+      <output data-pending>{state.pendingConfirm ? "pending" : "none"}</output>
+      <output data-credits>{state.pendingConfirm?.quote.estimatedCredits ?? ""}</output>
+      <output data-submission>{state.submission.status}</output>
+    </>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector("button")?.click(); await flush(); });
+
+  expect(quoteComposer).toHaveBeenCalledTimes(1);
+  expect(submitComposer).not.toHaveBeenCalled();
+  expect(container.querySelector("[data-pending]")?.textContent).toBe("pending");
+  expect(container.querySelector("[data-credits]")?.textContent).toBe("1");
+  expect(container.querySelector("[data-submission]")?.textContent).toBe("idle");
+});
+
+test("confirmPendingGeneration submits the quoted draft; cancel drops it without submitting", async () => {
+  vi.mocked(quoteComposer).mockResolvedValue(quote("confirm_quote"));
+  vi.mocked(submitComposer).mockResolvedValue({
+    submissionId: "submission_confirm",
+    status: "queued",
+    modality: "text",
+    reservedCredits: 1,
+    progress: 0,
+  });
+
+  function Harness() {
+    const state = useComposerGeneration({ draft: draft("生成") });
+    return <>
+      <button type="button" data-submit onClick={() => void state.submit()}>submit</button>
+      <button type="button" data-confirm onClick={() => void state.confirmPendingGeneration()}>confirm</button>
+      <button type="button" data-cancel onClick={() => state.cancelPendingGeneration()}>cancel</button>
+      <output data-pending>{state.pendingConfirm ? "pending" : "none"}</output>
+      <output data-status>{state.submission.status}</output>
+    </>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector<HTMLButtonElement>("[data-submit]")?.click(); await flush(); });
+  expect(container.querySelector("[data-pending]")?.textContent).toBe("pending");
+
+  await act(async () => { container?.querySelector<HTMLButtonElement>("[data-confirm]")?.click(); await flush(); });
+  expect(submitComposer).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(submitComposer).mock.calls[0]?.[0]).toBe("confirm_quote");
+  expect(container.querySelector("[data-status]")?.textContent).toBe("queued");
+});
+
+test("cancelPendingGeneration clears the card without submitting anything", async () => {
+  vi.mocked(quoteComposer).mockResolvedValue(quote("cancel_quote"));
+
+  function Harness() {
+    const state = useComposerGeneration({ draft: draft("先挂起再取消") });
+    return <>
+      <button type="button" data-submit onClick={() => void state.submit()}>submit</button>
+      <button type="button" data-cancel onClick={() => state.cancelPendingGeneration()}>cancel</button>
+      <output data-pending>{state.pendingConfirm ? "pending" : "none"}</output>
+      <output data-status>{state.submission.status}</output>
+    </>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector<HTMLButtonElement>("[data-submit]")?.click(); await flush(); });
+  expect(container.querySelector("[data-pending]")?.textContent).toBe("pending");
+
+  await act(async () => { container?.querySelector<HTMLButtonElement>("[data-cancel]")?.click(); await flush(); });
+  expect(submitComposer).not.toHaveBeenCalled();
+  expect(container.querySelector("[data-pending]")?.textContent).toBe("none");
+  expect(container.querySelector("[data-status]")?.textContent).toBe("idle");
+});
+
+test("persisted auto-allow skips the confirm gate and submits straight through", async () => {
+  window.localStorage.setItem(GENERATION_AUTO_ALLOW_KEY, "1");
+  vi.mocked(quoteComposer).mockResolvedValue(quote("auto_quote"));
+  vi.mocked(submitComposer).mockResolvedValue({
+    submissionId: "submission_auto",
+    status: "queued",
+    modality: "text",
+    reservedCredits: 1,
+    progress: 0,
+  });
+
+  function Harness() {
+    const state = useComposerGeneration({ draft: draft("直接生成") });
+    return <><button type="button" onClick={() => void state.submit()}>submit</button><output data-pending>{state.pendingConfirm ? "pending" : "none"}</output><output>{state.submission.status}</output></>;
+  }
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => { root?.render(<Harness />); await flush(); });
+  await act(async () => { container?.querySelector("button")?.click(); await flush(); });
+
+  expect(container.querySelector("[data-pending]")?.textContent).toBe("none");
+  expect(submitComposer).toHaveBeenCalledTimes(1);
+  expect(container.querySelector("output:not([data-pending])")?.textContent).toBe("queued");
+});

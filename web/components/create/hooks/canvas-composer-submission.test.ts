@@ -1,7 +1,12 @@
 import { describe, expect, test, vi } from "vitest";
-import { addWorkflowNode, createEmptyWorkflow, getImageContentAssets, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, connectWorkflowNodes, createEmptyWorkflow, getImageContentAssets, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { applyComposerSubmissionImpl } from "./canvas-composer-submission";
+
+const layoutState = vi.hoisted(() => ({ value: "spread" as "spread" | "pile" }));
+vi.mock("./use-canvas-appearance", () => ({
+  getCanvasAppearance: () => ({ theme: "dark", grid: "dot", resultLayout: layoutState.value }),
+}));
 
 vi.mock("@/lib/zhiying/canvas-media-persist", () => ({
   resolveAssetDeliveryUrls: vi.fn(async (_projectId: string, assetIds: string[]) => assetIds.map((id) => `https://cdn.example/${id}.png`)),
@@ -251,5 +256,99 @@ describe("applyComposerSubmissionImpl derivation (D2)", () => {
     const source = next.nodes.find((node) => node.id === base.nodeId)!;
     expect(source.config?.sourceAssetIds).toBeUndefined();
     expect(visible(next)).toHaveLength(2);
+  });
+});
+
+describe("applyComposerSubmissionImpl derivation (G2 input-edge inheritance + pile/spread)", () => {
+  const visible = (workflow: WorkflowDocument) => workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+
+  function run(workflow: WorkflowDocument, nodeId: WorkflowNodeId, next: ComposerSubmission, options?: Parameters<typeof applyComposerSubmissionImpl>[4]) {
+    let current = workflow;
+    const setWorkflow = (update: WorkflowDocument | ((value: WorkflowDocument) => WorkflowDocument)) => {
+      current = typeof update === "function" ? update(current) : update;
+    };
+    applyComposerSubmissionImpl({ workflow, setWorkflow, setComposerNodeId: () => undefined, setBanner: () => undefined }, nodeId, next, "雨夜街头", options);
+    return current;
+  }
+
+  function referencedImageWorkflow() {
+    const upstream = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+    const withSource = addWorkflowNode(upstream.workflow, "image", { x: 500, y: 0 });
+    const connected = connectWorkflowNodes(withSource.workflow, upstream.nodeId as WorkflowNodeId, withSource.nodeId as WorkflowNodeId, "reference").workflow;
+    const nodeId = withSource.nodeId as WorkflowNodeId;
+    return {
+      upstreamId: upstream.nodeId as WorkflowNodeId,
+      nodeId,
+      workflow: {
+        ...connected,
+        nodes: connected.nodes.map((node) => node.id === nodeId
+          ? {
+              ...node,
+              status: "success" as const,
+              content: {
+                kind: "image" as const,
+                url: "https://cdn.example/old.png",
+                urls: [{ url: "https://cdn.example/old.png", status: "success" as const }],
+                assetIds: ["asset_old"],
+              },
+            }
+          : node),
+      },
+    };
+  }
+
+  test("derived result node inherits the source's input edges plus one result edge", () => {
+    const { workflow, nodeId, upstreamId } = referencedImageWorkflow();
+    const next = run(workflow, nodeId, submission("queued", { submissionId: "sub_new" }));
+
+    const derived = visible(next).find((node) => node.id !== nodeId && node.id !== upstreamId)!;
+    const inherited = next.edges.filter((edge) => edge.target.nodeId === derived.id);
+    const fromUpstream = inherited.find((edge) => edge.source.nodeId === upstreamId);
+    const fromSource = inherited.find((edge) => edge.source.nodeId === nodeId);
+    expect(fromUpstream?.kind).toBe("reference");
+    expect(fromSource?.kind).toBe("result");
+    // result 血缘边只有一条——源的入边不被复制成第二条 result。
+    expect(inherited.filter((edge) => edge.kind === "result")).toHaveLength(1);
+    expect(derived.config?.generateOnce).toBe(true);
+    expect(derived.config?.derivedFrom).toBe(nodeId);
+    // 源节点的入边原样保留（非破坏式）。
+    expect(next.edges.some((edge) => edge.source.nodeId === upstreamId && edge.target.nodeId === nodeId)).toBe(true);
+  });
+
+  test("spread layout (default) leaves derived results ungrouped", () => {
+    layoutState.value = "spread";
+    const { workflow, nodeId } = referencedImageWorkflow();
+    const first = run(workflow, nodeId, submission("queued", { submissionId: "sub_a" }));
+    const second = run(first, nodeId, submission("queued", { submissionId: "sub_b" }));
+    expect(visible(second)).toHaveLength(4);
+    expect(second.groups ?? []).toHaveLength(0);
+  });
+
+  test("pile layout folds two or more same-source derived results into one collapsed group", () => {
+    layoutState.value = "pile";
+    try {
+      const { workflow, nodeId } = referencedImageWorkflow();
+      // 首个派生结果仍铺开（单结果不成堆）。
+      const first = run(workflow, nodeId, submission("queued", { submissionId: "sub_a" }));
+      expect(first.groups ?? []).toHaveLength(0);
+
+      const second = run(first, nodeId, submission("queued", { submissionId: "sub_b" }));
+      const derivedIds = visible(second).filter((node) => node.config?.derivedFrom === nodeId).map((node) => node.id);
+      expect(derivedIds).toHaveLength(2);
+      const piles = (second.groups ?? []).filter((group) => group.nodeIds.some((id) => derivedIds.includes(id)));
+      expect(piles).toHaveLength(1);
+      expect(piles[0].collapsed).toBe(true);
+      expect(piles[0].nodeIds).toEqual(expect.arrayContaining(derivedIds));
+
+      // 第三次派生加入同一堆叠，不开新组。
+      const third = run(second, nodeId, submission("queued", { submissionId: "sub_c" }));
+      const allDerived = visible(third).filter((node) => node.config?.derivedFrom === nodeId).map((node) => node.id);
+      expect(allDerived).toHaveLength(3);
+      const thirdPiles = (third.groups ?? []).filter((group) => group.nodeIds.some((id) => allDerived.includes(id)));
+      expect(thirdPiles).toHaveLength(1);
+      expect(thirdPiles[0].nodeIds).toEqual(expect.arrayContaining(allDerived));
+    } finally {
+      layoutState.value = "spread";
+    }
   });
 });

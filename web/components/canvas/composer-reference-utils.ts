@@ -71,3 +71,28 @@ export function remapComposerReferenceSlots(
     slot: getReferenceSlot(reference.sourceNodeKind, target, reference.ordinal, generationType),
   }));
 }
+
+type MaterialSource = Pick<ComposerReference, "sourceNodeId" | "sourceNodeKind"> & { sourceTitle?: string };
+
+/** G9 智能引用：把入边引用节点压成一行「类型+语义标题」素材清单（与显式 @ 引用并存，不替换）。 */
+export function buildMaterialSummary(references: MaterialSource[]): string {
+  const seen = new Set<string>();
+  const items: string[] = [];
+  for (const reference of references) {
+    if (seen.has(reference.sourceNodeId)) continue;
+    seen.add(reference.sourceNodeId);
+    const kind = KIND_LABELS[reference.sourceNodeKind] ?? "素材";
+    const title = reference.sourceTitle?.trim() || "未命名节点";
+    items.push(`${kind}「${title}」`);
+    if (items.length >= 6) break;
+  }
+  return items.length ? `素材：${items.join("、")}` : "";
+}
+
+/** 素材清单前置于 prompt 一行；无引用/清单为空时原样返回（不污染提示词）。 */
+export function withMaterialSummary(prompt: string | undefined, references: MaterialSource[]): string | undefined {
+  const summary = buildMaterialSummary(references);
+  const body = prompt?.trim();
+  if (!summary) return body || undefined;
+  return body ? `${summary}\n${body}` : summary;
+}

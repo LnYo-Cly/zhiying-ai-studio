@@ -10,7 +10,8 @@ import {
   type WorkflowNode,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
-import { getIncomingComposerReferences, remapComposerReferenceSlots } from "@/components/canvas/composer-reference-utils";
+import { getIncomingComposerReferences, remapComposerReferenceSlots, withMaterialSummary } from "@/components/canvas/composer-reference-utils";
+import { applyResultLayout } from "./canvas-result-derivation";
 import { CONFIG_NODE_GENERATE_EVENT, CONFIG_NODE_MIGRATE_EVENT, CONFIG_NODE_UPDATE_EVENT } from "../canvas/config-node-body";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 
@@ -76,7 +77,8 @@ function buildConfigDraft(node: WorkflowNode, resultNodeId: WorkflowNodeId, work
     nodeKind: modality,
     modality,
     operation: "generate",
-    prompt: prompt || undefined,
+    // G9：入边素材摘要前置一行（类型+标题），显式 @ 引用仍在 references 中。
+    prompt: withMaterialSummary(prompt, references),
     references,
     modelId,
     parameters: {
@@ -105,19 +107,27 @@ function buildConfigDraft(node: WorkflowNode, resultNodeId: WorkflowNodeId, work
   };
 }
 
-/** 右侧派生结果节点：kind=modality、result 边回 config、metadata 记账（D3）。 */
+/** 右侧派生结果节点：kind=modality、输入边继承 + result 边回 config、metadata 记账（D3/G2）。 */
 function spawnConfigResultNode(args: Args, node: WorkflowNode, modality: ComposerModality): WorkflowNodeId | null {
   const references = getIncomingComposerReferences(node, args.workflow.edges, new Map(args.workflow.nodes.map((item) => [item.id, item])));
   const inserted = addWorkflowNode(args.workflow, modality, getSpawnPosition(modality, node, args.workflow), {
     status: "generating",
     config: {
       derivedFrom: node.id,
+      generateOnce: true,
       referenceNodeIds: references.map((reference) => reference.sourceNodeId),
     },
   });
   if (!inserted.nodeId) return null;
-  const wired = connectWorkflowNodes(inserted.workflow, node.id, inserted.nodeId, "result");
-  args.setWorkflow(wired.edgeId ? wired.workflow : inserted.workflow);
+  let next = inserted.workflow;
+  for (const edge of args.workflow.edges) {
+    if (edge.target.nodeId === node.id && edge.kind !== "result") {
+      next = connectWorkflowNodes(next, edge.source.nodeId, inserted.nodeId, edge.kind).workflow;
+    }
+  }
+  const wired = connectWorkflowNodes(next, node.id, inserted.nodeId, "result");
+  next = wired.edgeId ? wired.workflow : next;
+  args.setWorkflow(applyResultLayout(next, node));
   return inserted.nodeId;
 }
 
