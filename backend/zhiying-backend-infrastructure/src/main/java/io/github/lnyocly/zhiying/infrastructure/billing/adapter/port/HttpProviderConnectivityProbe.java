@@ -13,10 +13,13 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 /**
- * Protocol-aware credential connectivity probe. OpenAI-compatible platforms answer
- * {@code GET {base}/models} with Bearer auth; Anthropic-protocol platforms answer
- * {@code GET {base}/v1/models} with x-api-key. Everything else reports UNSUPPORTED
- * rather than pretending the key was verified.
+ * Protocol-aware credential connectivity probe. OpenAI-platform protocols
+ * ({@code openai_chat_completions} / {@code openai_responses} — same platform,
+ * different API surface) answer {@code GET {base}/models} with Bearer auth;
+ * Anthropic-protocol platforms answer {@code GET {base}/v1/models} with x-api-key.
+ * {@code provider_native} vendors authenticate per-vendor (e.g. Kling JWT signing,
+ * not plain Bearer), so they report UNSUPPORTED rather than misreport a valid key
+ * as INVALID_KEY.
  */
 @Component
 public class HttpProviderConnectivityProbe implements ProviderConnectivityProbe {
@@ -63,7 +66,7 @@ public class HttpProviderConnectivityProbe implements ProviderConnectivityProbe 
     private static HttpRequest requestFor(String protocol, String baseUrl, String apiKey) {
         String base = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         return switch (protocol == null ? "" : protocol) {
-            case "openai_chat_completions" -> HttpRequest.newBuilder(URI.create(base + "/models"))
+            case "openai_chat_completions", "openai_responses" -> HttpRequest.newBuilder(URI.create(base + "/models"))
                     .timeout(REQUEST_TIMEOUT)
                     .header("Authorization", "Bearer " + apiKey)
                     .GET().build();

@@ -38,6 +38,19 @@ class HttpProviderConnectivityProbeTest {
     }
 
     @Test
+    void openaiResponsesProtocolSharesModelsEndpointWithBearer() {
+        AtomicReference<String> auth = new AtomicReference<>();
+        AtomicReference<String> path = new AtomicReference<>();
+        server = start(200, auth, path);
+
+        ProbeResult result = probe.probe("openai_responses", baseUrl(), "sk-live");
+
+        assertEquals(ProbeResult.Status.OK, result.status());
+        assertEquals("Bearer sk-live", auth.get());
+        assertEquals("/models", path.get());
+    }
+
+    @Test
     void unauthorizedMapsToInvalidKey() {
         server = start(401, new AtomicReference<>(), new AtomicReference<>());
 
