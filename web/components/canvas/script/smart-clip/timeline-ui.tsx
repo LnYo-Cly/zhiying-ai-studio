@@ -310,7 +310,7 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
           />
         ) : null}
         {inspectorVisible ? (
-          <div className="absolute inset-y-2 right-2 z-30 w-64 overflow-hidden rounded-xl border border-line-soft bg-surface-panel/95 shadow-pop backdrop-blur-xl" data-timeline-inspector-overlay>
+          <div className="absolute inset-y-2 right-[calc(0.5rem_+_var(--agent-overlay-w,0px))] z-30 w-64 overflow-hidden rounded-xl border border-line-soft bg-surface-panel/95 shadow-pop backdrop-blur-xl" data-timeline-inspector-overlay>
             <TimelineInspector
               project={project}
               selection={selection}

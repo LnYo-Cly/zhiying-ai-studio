@@ -16,7 +16,7 @@ export function StoryboardView({ workflow, onAddToChat, onOpenDetails }: {
   const columns = deriveStoryboardColumns(workflow);
   return (
     <section className="flex size-full min-h-0 flex-col bg-surface-canvas text-ink" aria-label="故事板视图" data-storyboard-view>
-      <div className="min-h-0 flex-1 overflow-auto px-4 pb-8 pt-20 lg:px-6">
+      <div className="min-h-0 flex-1 overflow-auto px-4 pb-8 pt-20 pe-[calc(1rem_+_var(--agent-overlay-w,0px))] lg:px-6 lg:pe-[calc(1.5rem_+_var(--agent-overlay-w,0px))]">
         {columns.length ? (
           <div
             className="grid min-h-full min-w-[280px] gap-4"

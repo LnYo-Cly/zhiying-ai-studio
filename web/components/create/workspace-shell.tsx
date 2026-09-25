@@ -137,7 +137,9 @@ export function WorkspaceShell({
     // LibTV 语法：画布 inset-0 全幅铺满；窄轨/面板/Agent 坞全部是覆盖其上的浮层。
     <div
       className="relative size-full overflow-hidden border border-line-soft bg-surface-deep text-ink shadow-pop"
-      style={{ "--agent-overlay-w": agentOpen ? `min(90vw, ${agentWidth}px)` : "0px" } as CSSProperties}
+      // --agent-overlay-w = Agent 坞从视口右缘占用的内距（面板宽 + aside right-3）；
+      // 同侧浮层用它做 right/padding 偏移即可让出坞位，0px 时不影响既有定位。
+      style={{ "--agent-overlay-w": agentOpen ? `calc(min(90vw, ${agentWidth}px) + 0.75rem)` : "0px" } as CSSProperties}
     >
       <div className="absolute inset-0">{canvas}</div>
 

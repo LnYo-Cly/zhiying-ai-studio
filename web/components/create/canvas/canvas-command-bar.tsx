@@ -122,7 +122,7 @@ export function CanvasCommandBar({
   return (
     <form
       onSubmit={submit}
-      className="absolute bottom-5 left-1/2 z-30 flex w-[min(560px,calc(100%-6rem))] -translate-x-1/2 flex-col rounded-2xl border border-line-soft bg-surface-toolbar/90 p-1.5 shadow-pop backdrop-blur-xl max-xl:left-[276px] max-xl:right-[176px] max-xl:w-auto max-xl:translate-x-0 max-xl:max-w-[560px] max-sm:left-3 max-sm:right-3"
+      className="absolute bottom-5 left-[calc(50%_-_var(--agent-overlay-w,0px)/2)] z-30 flex w-[min(560px,calc(100%-6rem))] -translate-x-1/2 flex-col rounded-2xl border border-line-soft bg-surface-toolbar/90 p-1.5 shadow-pop backdrop-blur-xl max-xl:left-[276px] max-xl:right-[calc(11rem_+_var(--agent-overlay-w,0px))] max-xl:w-auto max-xl:translate-x-0 max-xl:max-w-[560px] max-sm:left-3 max-sm:right-3"
       data-canvas-command-bar
     >
       {refs.length > 0 || drafts.length > 0 ? (
