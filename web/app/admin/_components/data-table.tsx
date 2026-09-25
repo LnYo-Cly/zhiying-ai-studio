@@ -38,10 +38,11 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * TanStack-Table-backed admin data table.
+ * TanStack-Table-backed admin data table (Linear-density).
  * Built-in: global search (client), column visibility, header sorting, page-size selector,
  * pagination, loading skeleton, empty, error+retry. Optional: manual(server) pagination,
- * expandable rows, and a leading toolbar slot (tabs/server-search).
+ * expandable rows, a leading toolbar slot (tabs/server-search) and row keyboard nav
+ * (j/k move, x mark, Enter activates -> onRowActivate or expand).
  */
 export function DataTable<TData>({
   columns,
@@ -55,15 +56,14 @@ export function DataTable<TData>({
   toolbarLeft,
   error,
   onRetry,
-  // server/manual pagination
   manual,
   page,
   pageCount,
   total,
   onPageChange,
-  // expanding
   getRowId,
   renderExpanded,
+  onRowActivate,
 }: {
   columns: ColumnDef<TData>[];
   data: TData[];
@@ -77,17 +77,19 @@ export function DataTable<TData>({
   error?: { message: string } | null;
   onRetry?: () => void;
   manual?: boolean;
-  page?: number; // 1-based, controlled (manual mode)
+  page?: number;
   pageCount?: number;
-  total?: number; // total rows (manual mode, for "共 N 条")
-  onPageChange?: (page: number, pageSize: number) => void; // 1-based page
+  total?: number;
+  onPageChange?: (page: number, pageSize: number) => void;
   getRowId?: (row: TData) => string;
   renderExpanded?: (row: TData) => ReactNode;
+  onRowActivate?: (row: TData) => void;
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [globalFilter, setGlobalFilter] = useState("");
   const [expanded, setExpanded] = useState<ExpandedState>({});
+  const [marked, setMarked] = useState<ReadonlySet<string>>(new Set());
   const expandable = !!renderExpanded;
 
   const controlledPagination = manual
@@ -133,9 +135,47 @@ export function DataTable<TData>({
   const filteredCount = manual ? (total ?? data.length) : table.getFilteredRowModel().rows.length;
   const colCount = columns.length;
 
+  function toggleMarked(id: string) {
+    setMarked((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  // Row-scoped keys (list focus domain only): j/k move focus, x marks, Enter activates.
+  function onBodyKeyDown(event: KeyboardEvent<HTMLTableSectionElement>) {
+    const key = event.key;
+    if (key !== "j" && key !== "k" && key !== "x" && key !== "Enter") return;
+    const target = event.target as HTMLElement;
+    const tr = target.closest<HTMLTableRowElement>("tr[data-admin-row]");
+    if (!tr) return;
+    const rows = Array.from(
+      tr.parentElement?.querySelectorAll<HTMLTableRowElement>("tr[data-admin-row]") ?? [],
+    );
+    const index = rows.indexOf(tr);
+    if (index < 0) return;
+    if (key === "j" || key === "k") {
+      event.preventDefault();
+      rows[index + (key === "j" ? 1 : -1)]?.focus();
+      return;
+    }
+    if (target !== tr) return;
+    const row = table.getRowModel().rows[index];
+    if (!row) return;
+    event.preventDefault();
+    if (key === "x") {
+      toggleMarked(row.id);
+      return;
+    }
+    if (expandable) row.toggleExpanded();
+    else onRowActivate?.(row.original);
+  }
+
   if (error) {
     return (
-      <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+      <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
         <span className="flex-1">{error.message}</span>
         {onRetry ? (
           <Button variant="outline" size="xs" onClick={onRetry}>
@@ -151,16 +191,16 @@ export function DataTable<TData>({
   return (
     <div>
       {/* toolbar: leading (tabs/server-search) + global search + extra + column visibility */}
-      <div className="flex flex-wrap items-center gap-2 pb-3">
+      <div className="flex flex-wrap items-center gap-2 pb-2">
         {toolbarLeft}
         {showSearch ? (
-          <div className="flex h-8 min-w-[180px] flex-1 items-center gap-2 rounded-lg border border-input bg-card px-2.5 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50">
-            <Search className="size-4 shrink-0 text-muted-foreground" />
+          <div className="flex h-8 min-w-[180px] flex-1 items-center gap-2 rounded-md border border-border/60 bg-background px-2.5 transition-colors focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
+            <Search className="size-3.5 shrink-0 text-muted-foreground" />
             <Input
               value={globalFilter}
               onChange={(e) => setGlobalFilter(e.target.value)}
               placeholder={searchPlaceholder ?? "搜索…"}
-              className="h-7 border-0 bg-transparent px-0 text-xs shadow-none focus-visible:border-transparent focus-visible:ring-0"
+              className="h-7 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent"
             />
           </div>
         ) : null}
@@ -192,9 +232,9 @@ export function DataTable<TData>({
       </div>
 
       {/* table */}
-      <div className="overflow-x-auto rounded-lg border border-border">
-        <table className="w-full text-left text-xs">
-          <thead className="border-b border-border bg-card text-muted-foreground">
+      <div className="overflow-x-auto rounded-md border border-border/60">
+        <table className="w-full text-left text-[13px]">
+          <thead className="border-b border-border/60 bg-muted/40 text-xs font-medium text-muted-foreground">
             {table.getHeaderGroups().map((hg) => (
               <tr key={hg.id}>
                 {hg.headers.map((header) => {
@@ -202,13 +242,13 @@ export function DataTable<TData>({
                   return (
                     <th
                       key={header.id}
-                      className="px-3 py-2 font-bold"
+                      className="h-8 px-3 font-medium"
                       aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : header.column.getCanSort() ? "none" : undefined}
                     >
                       {header.isPlaceholder ? null : header.column.getCanSort() ? (
                         <button
                           type="button"
-                          className="flex w-full items-center gap-1 text-left"
+                          className="flex w-full items-center gap-1 rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                           onClick={header.column.getToggleSortingHandler()}
                         >
                           {flexRender(header.column.columnDef.header, header.getContext())}
@@ -225,12 +265,12 @@ export function DataTable<TData>({
               </tr>
             ))}
           </thead>
-          <tbody className="divide-y divide-border text-foreground">
+          <tbody className="divide-y divide-border/50 text-foreground" onKeyDown={onBodyKeyDown}>
             {loading && table.getRowModel().rows.length === 0 ? (
               Array.from({ length: 6 }).map((_, r) => (
                 <tr key={r}>
                   {Array.from({ length: colCount }).map((__, c) => (
-                    <td key={c} className="px-3 py-2.5">
+                    <td key={c} className="h-9 px-3 py-2">
                       <Skeleton className="h-3.5 w-full" />
                     </td>
                   ))}
@@ -238,19 +278,28 @@ export function DataTable<TData>({
               ))
             ) : table.getRowModel().rows.length === 0 ? (
               <tr>
-                <td colSpan={colCount} className="px-3 py-12 text-center text-muted-foreground">
+                <td colSpan={colCount} className="px-3 py-10 text-center text-xs text-muted-foreground">
                   {emptyMessage}
                 </td>
               </tr>
             ) : (
-              table.getRowModel().rows.map((row) => <RowView key={row.id} row={row} expandable={expandable} renderExpanded={renderExpanded} />)
+              table.getRowModel().rows.map((row) => (
+                <RowView
+                  key={row.id}
+                  row={row}
+                  expandable={expandable}
+                  marked={marked.has(row.id)}
+                  activatable={expandable || !!onRowActivate}
+                  renderExpanded={renderExpanded}
+                />
+              ))
             )}
           </tbody>
         </table>
       </div>
 
       {/* footer: total + page-size selector + pager */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 text-xs text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs text-muted-foreground">
         <div className="flex items-center gap-2">
           <span>共 {filteredCount} 条</span>
           <DropdownMenu>
@@ -262,7 +311,7 @@ export function DataTable<TData>({
               {[10, 20, 50].map((s) => (
                 <DropdownMenuItem
                   key={s}
-                  className={cn(pg.pageSize === s && "font-bold")}
+                  className={cn(pg.pageSize === s && "font-medium text-foreground")}
                   onClick={() => table.setPageSize(s)}
                 >
                   每页 {s}
@@ -276,12 +325,12 @@ export function DataTable<TData>({
             第 {pg.pageIndex + 1} / {table.getPageCount() || 1} 页
           </span>
           <Button variant="outline" size="sm" disabled={!table.getCanPreviousPage()} onClick={() => table.previousPage()}>
-            <ChevronLeft className="size-4" />
+            <ChevronLeft className="size-3.5" />
             上一页
           </Button>
           <Button variant="outline" size="sm" disabled={!table.getCanNextPage()} onClick={() => table.nextPage()}>
             下一页
-            <ChevronRight className="size-4" />
+            <ChevronRight className="size-3.5" />
           </Button>
         </div>
       </div>
@@ -292,29 +341,39 @@ export function DataTable<TData>({
 function RowView<TData>({
   row,
   expandable,
+  marked,
+  activatable,
   renderExpanded,
 }: {
   row: Row<TData>;
   expandable: boolean;
+  marked: boolean;
+  activatable: boolean;
   renderExpanded?: (row: TData) => ReactNode;
 }) {
   const open = expandable && row.getIsExpanded();
   return (
     <>
       <tr
-        className={cn("bg-background hover:bg-muted", expandable && "cursor-pointer")}
+        data-admin-row=""
+        tabIndex={row.index === 0 ? 0 : -1}
+        className={cn(
+          "group/row h-9 bg-background transition-colors hover:bg-muted/30 focus:bg-muted/50 focus:outline-none",
+          expandable && "cursor-pointer",
+          marked && "bg-accent/50 hover:bg-accent/50",
+        )}
         onClick={expandable ? () => row.toggleExpanded() : undefined}
-        {...(expandable ? { tabIndex: 0, role: "button", "aria-expanded": open, onKeyDown: (event: KeyboardEvent<HTMLTableRowElement>) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); row.toggleExpanded(); } } } : {})}
+        {...(expandable ? { role: "button", "aria-expanded": open } : activatable ? { role: "button" } : {})}
       >
         {row.getVisibleCells().map((cell) => (
-          <td key={cell.id} className="px-3 py-2.5">
+          <td key={cell.id} className="px-3 py-2">
             {flexRender(cell.column.columnDef.cell, cell.getContext())}
           </td>
         ))}
       </tr>
       {open && renderExpanded ? (
         <tr>
-          <td colSpan={row.getVisibleCells().length} className="bg-background px-3 py-3">
+          <td colSpan={row.getVisibleCells().length} className="bg-muted/20 px-3 py-3">
             {renderExpanded(row.original)}
           </td>
         </tr>

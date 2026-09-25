@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { AlertCircle, LoaderCircle } from "lucide-react";
+import { AlertCircle, LoaderCircle, Pencil, Route } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { listModels, saveModel, type ModelRow, type ModelSaveBody } from "@/lib/zhiying/admin/model-catalog";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 import { ModelDetailSheet } from "./model-detail-sheet";
 import { ModelEditDialog } from "./model-edit-dialog";
 
@@ -132,22 +133,23 @@ export default function AdminModelsPage() {
       cell: ({ row }) => {
         const m = row.original;
         return (
-          <div className="flex justify-end gap-1.5">
-            <Button type="button" variant="ghost" size="xs" onClick={() => setEdit(m)}>
-              编辑
+          <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
+            <Button type="button" variant="ghost" size="icon-xs" onClick={() => setEdit(m)} aria-label={`编辑 ${m.id}`} title="编辑">
+              <Pencil className="size-3.5" />
             </Button>
-            <Button type="button" variant="ghost" size="xs" onClick={() => setDetail(m)}>
-              路由/能力
+            <Button type="button" variant="ghost" size="icon-xs" onClick={() => setDetail(m)} aria-label={`路由/能力 ${m.id}`} title="路由/能力">
+              <Route className="size-3.5" />
             </Button>
             <Button
               type="button"
-              variant={m.enabled ? "secondary" : "outline"}
+              variant="ghost"
               size="xs"
               onClick={() => toggleEnabled(m)}
               disabled={togglingId === m.id}
               title={m.enabled ? "点击停用" : "点击启用"}
+              className={m.enabled ? "text-foreground" : "text-muted-foreground"}
             >
-              {togglingId === m.id ? <LoaderCircle className="animate-spin" /> : null}
+              {togglingId === m.id ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
               {m.enabled ? "启用" : "停用"}
             </Button>
           </div>
@@ -159,21 +161,20 @@ export default function AdminModelsPage() {
   const data = state.status === "ok" ? state.models : [];
 
   return (
-    <div className="p-6">
-      <div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          管理面向用户的模型目录、启用状态与路由/能力。模型中立：仅已验证的模型应启用。
-        </p>
-      </div>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="可用模型"
+        description="管理面向用户的模型目录、启用状态与路由/能力。模型中立：仅已验证的模型应启用。"
+      />
 
       {actionError ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           {actionError}
         </div>
       ) : null}
 
-      <div className="mt-5">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={data}
@@ -183,6 +184,7 @@ export default function AdminModelsPage() {
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
+          onRowActivate={setDetail}
         />
       </div>
 

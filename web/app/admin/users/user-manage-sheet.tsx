@@ -141,34 +141,35 @@ export function UserManageSheet({
           <div className="space-y-4 overflow-auto px-4 pb-6">
             {loadState.status === "loading" ? (
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                <LoaderCircle className="size-4 animate-spin" /> 加载中…
+                <LoaderCircle className="size-3.5 animate-spin" /> 加载中…
               </div>
             ) : loadState.status === "error" ? (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                <AlertCircle className="mt-0.5 size-4 shrink-0" />
+              <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                 <span className="flex-1">{loadState.message}</span>
                 <Button variant="outline" size="xs" onClick={onRetryLoad} disabled={!lastUserId}>重试</Button>
               </div>
             ) : loadState.status === "ok" ? (
               <>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="rounded-lg border border-border bg-card p-3">
-                    <div className="text-[11px] text-muted-foreground">积分余额</div>
-                    <div className="mt-1 text-lg font-black text-foreground">{loadState.data.balance}</div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="rounded-md border border-border/60 p-3">
+                    <div className="text-xs text-muted-foreground">积分余额</div>
+                    <div className="mt-1 text-base font-semibold text-foreground">{loadState.data.balance}</div>
                   </div>
-                  <div className="rounded-lg border border-border bg-card p-3">
-                    <div className="text-[11px] text-muted-foreground">当前套餐</div>
-                    <div className="mt-1 text-lg font-black text-foreground">{planLabel(loadState.data.plan, plans)}</div>
+                  <div className="rounded-md border border-border/60 p-3">
+                    <div className="text-xs text-muted-foreground">当前套餐</div>
+                    <div className="mt-1 text-base font-semibold text-foreground">{planLabel(loadState.data.plan, plans)}</div>
                   </div>
                 </div>
                 <div className="flex gap-2">
-                  <Button className="flex-1" variant="outline" onClick={onOpenGrant}>充值积分</Button>
-                  <Button className="flex-1" variant="outline" onClick={onOpenAssign}>分配套餐</Button>
+                  <Button className="flex-1" variant="outline" size="sm" onClick={onOpenGrant}>充值积分</Button>
+                  <Button className="flex-1" variant="outline" size="sm" onClick={onOpenAssign}>分配套餐</Button>
                 </div>
                 {onKickout ? (
                   <Button
                     type="button"
                     variant="outline"
+                    size="sm"
                     className="w-full"
                     disabled={kickoutBusy}
                     onClick={onKickout}
@@ -179,26 +180,26 @@ export function UserManageSheet({
                 ) : null}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <label className="block">
-                    <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">角色</span>
+                    <span className="mb-1 flex items-center text-xs text-muted-foreground">角色</span>
                     <Select
                       value={selectedUser?.role ?? "user"}
                       disabled={roleBusy || !selectedUser}
                       onValueChange={(v) => onRoleChange(v as (typeof ROLE_OPTIONS)[number])}
                     >
-                      <SelectTrigger className="h-[34px] w-full text-xs"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {ROLE_OPTIONS.map((role) => <SelectItem key={role} value={role}>{roleLabel(role)}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </label>
                   <label className="block">
-                    <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">状态</span>
+                    <span className="mb-1 flex items-center text-xs text-muted-foreground">状态</span>
                     <Select
                       value={statusValue}
                       disabled={statusBusy || !selectedUser}
                       onValueChange={(v) => onStatusChange(v as (typeof STATUS_OPTIONS)[number])}
                     >
-                      <SelectTrigger className="h-[34px] w-full text-xs"><SelectValue /></SelectTrigger>
+                      <SelectTrigger className="h-8 w-full text-xs"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {STATUS_OPTIONS.map((status) => <SelectItem key={status} value={status}>{statusLabel(status)}</SelectItem>)}
                       </SelectContent>
@@ -206,15 +207,15 @@ export function UserManageSheet({
                   </label>
                 </div>
                 {actionError ? (
-                  <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                  <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                    <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
                     {actionError}
                   </div>
                 ) : null}
-                <p className="text-[11px] text-muted-foreground">不能修改自己的角色/状态；停用与封禁会阻止登录。</p>
+                <p className="text-xs text-muted-foreground">不能修改自己的角色/状态；停用与封禁会阻止登录。</p>
 
                 <div>
-                  <div className="mb-2 text-[11px] font-bold text-muted-foreground">积分流水（最近 20 条）</div>
+                  <div className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">积分流水（最近 20 条）</div>
                   {ledgerError ? (
                     <p className="text-xs text-destructive">{ledgerError}</p>
                   ) : ledger == null ? (
@@ -226,7 +227,7 @@ export function UserManageSheet({
                   ) : (
                     <ul className="max-h-56 space-y-1.5 overflow-auto">
                       {ledger.map((row) => (
-                        <li key={row.id} className="rounded-md border border-border bg-card px-2.5 py-1.5 text-[11px]">
+                        <li key={row.id} className="rounded-md border border-border/60 px-2.5 py-1.5 text-[11px]">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-muted-foreground">
                               {row.createdAt ? new Date(row.createdAt).toLocaleString("zh-CN") : "—"}
@@ -258,17 +259,17 @@ export function UserManageSheet({
             <p className="text-[11px] text-muted-foreground">正数增加、负数扣减。</p>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">数额</span>
-                <Input type="number" value={grantAmount} onChange={(e) => onGrantAmount(e.target.value)} placeholder="例如 100" className="h-[34px] w-32" />
+                <span className="mb-1 flex items-center text-xs text-muted-foreground">数额</span>
+                <Input type="number" value={grantAmount} onChange={(e) => onGrantAmount(e.target.value)} placeholder="例如 100" className="h-8 w-32" />
               </label>
               <label className="block min-w-[160px] flex-1">
-                <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">备注（可选）</span>
-                <Input value={grantNote} onChange={(e) => onGrantNote(e.target.value)} placeholder="充值原因" className="h-[34px]" />
+                <span className="mb-1 flex items-center text-xs text-muted-foreground">备注（可选）</span>
+                <Input value={grantNote} onChange={(e) => onGrantNote(e.target.value)} placeholder="充值原因" className="h-8" />
               </label>
             </div>
             {actionError ? (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                <AlertCircle className="mt-0.5 size-4 shrink-0" />{actionError}
+              <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />{actionError}
               </div>
             ) : null}
             <DialogFooter className="mt-2">
@@ -285,13 +286,13 @@ export function UserManageSheet({
           <form onSubmit={onAssign} className="space-y-3">
             <p className="text-[11px] text-muted-foreground">选择一个套餐并分配给此用户。</p>
             <label className="block">
-              <span className="mb-1 flex items-center text-[11px] font-bold text-muted-foreground">套餐</span>
+              <span className="mb-1 flex items-center text-xs text-muted-foreground">套餐</span>
               <Select
                 value={selectedPlanId || undefined}
                 onValueChange={(v) => onSelectedPlanId(v ?? "")}
                 disabled={plansLoading}
               >
-                <SelectTrigger className="h-[34px] w-full text-xs"><SelectValue placeholder={plansLoading ? "加载中…" : "请选择套餐"} /></SelectTrigger>
+                <SelectTrigger className="h-8 w-full text-xs"><SelectValue placeholder={plansLoading ? "加载中…" : "请选择套餐"} /></SelectTrigger>
                 <SelectContent>
                   {plans.map((p) => (
                     <SelectItem key={p.id} value={p.id}>{p.name}（{p.id}）{p.enabled ? "" : " · 已停用"}</SelectItem>
@@ -300,8 +301,8 @@ export function UserManageSheet({
               </Select>
             </label>
             {actionError ? (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-                <AlertCircle className="mt-0.5 size-4 shrink-0" />{actionError}
+              <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />{actionError}
               </div>
             ) : null}
             <DialogFooter className="mt-2">

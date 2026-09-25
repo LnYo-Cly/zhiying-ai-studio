@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Check,
   LoaderCircle,
+  Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataTable } from "../_components/data-table";
 import { ConfirmDialog } from "../_components/confirm-dialog";
+import { AdminPageHeader } from "../_components/page-header";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   deleteProvider,
@@ -204,20 +206,24 @@ export default function AdminProvidersPage() {
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             onClick={() => startEdit(row.original)}
+            aria-label={`编辑 ${row.original.id}`}
+            title="编辑"
           >
-            编辑
+            <Pencil className="size-3.5" />
           </Button>
           <Button
-            variant="destructive"
-            size="icon-sm"
+            variant="ghost"
+            size="icon-xs"
+            className="hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setDeleteTarget(row.original.id)}
             disabled={deletingId === row.original.id}
             aria-label={`删除 ${row.original.id}`}
+            title="删除"
           >
             {deletingId === row.original.id ? (
               <LoaderCircle className="size-3.5 animate-spin" />
@@ -231,14 +237,17 @@ export default function AdminProvidersPage() {
   ];
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">
-        管理模型 Provider 的接入配置。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="Provider" description="管理模型 Provider 的接入配置。">
+        <Button onClick={startCreate} size="sm">
+          <Plus className="size-3.5" />
+          新增 Provider
+        </Button>
+      </AdminPageHeader>
 
-      {actionError ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+      {actionError && !showForm ? (
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           {actionError}
         </div>
       ) : null}
@@ -371,7 +380,7 @@ export default function AdminProvidersPage() {
             </div>
 
             {actionError ? (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+              <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 {actionError}
               </div>
@@ -411,7 +420,7 @@ export default function AdminProvidersPage() {
       />
 
       {/* Table */}
-      <div className="mt-5">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={state.status === "ok" ? state.providers : []}
@@ -421,12 +430,7 @@ export default function AdminProvidersPage() {
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
-          toolbar={
-            <Button onClick={startCreate} size="sm">
-              <Plus className="size-3.5" />
-              新增 Provider
-            </Button>
-          }
+          onRowActivate={startEdit}
         />
       </div>
     </div>

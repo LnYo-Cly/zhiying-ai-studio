@@ -116,8 +116,8 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
         </SheetHeader>
         <div className="space-y-3 overflow-auto px-4 pb-6">
           {error ? (
-            <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              <AlertCircle className="mt-0.5 size-4 shrink-0" />
+            <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
               <span className="flex-1">{error}</span>
               {model ? (
                 <Button variant="outline" size="xs" onClick={() => void load(model.id)}>重试</Button>
@@ -126,7 +126,7 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
           ) : null}
           {loading ? (
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <LoaderCircle className="size-4 animate-spin" /> 加载中…
+              <LoaderCircle className="size-3.5 animate-spin" /> 加载中…
             </div>
           ) : (
             <Tabs defaultValue="routes">
@@ -139,7 +139,7 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
                   <p className="text-xs text-muted-foreground">暂无路由。</p>
                 ) : (
                   routes!.map((row) => (
-                    <div key={row.routeId} className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                    <div key={row.routeId} className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2">
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-mono text-[11px]">{row.routeId}</div>
                         <div className="mt-0.5 text-[11px] text-muted-foreground">
@@ -165,7 +165,7 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
                   <p className="text-xs text-muted-foreground">暂无能力配置。</p>
                 ) : (
                   caps!.map((row) => (
-                    <div key={row.capabilityId} className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2">
+                    <div key={row.capabilityId} className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2">
                       <div className="min-w-0 flex-1">
                         <div className="truncate font-mono text-[11px]">{row.capabilityId}</div>
                         <div className="mt-0.5 flex flex-wrap gap-1 text-[11px] text-muted-foreground">

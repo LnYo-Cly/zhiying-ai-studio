@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminPageHeader } from "../_components/page-header";
 
 const EDITABLE_ROLES = ["staff", "user"] as const;
 type EditableRole = (typeof EDITABLE_ROLES)[number];
@@ -95,55 +96,52 @@ export default function AdminPermissionsPage() {
   }, [state]);
 
   return (
-    <div className="p-6">
-      <div>
-        <p className="mt-1 text-xs text-muted-foreground">
-          按角色分配细粒度权限。admin 拥有通配权限 <code className="text-foreground">*</code>
-          ，自动拥有全部权限，无需单独分配。
-        </p>
-      </div>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="权限"
+        description="按角色分配细粒度权限。admin 拥有通配权限 *，自动拥有全部权限。"
+      />
 
       {/* Role switcher */}
-      <div className="mt-4 flex items-center gap-2">
-        <span className="text-[11px] font-bold text-muted-foreground">编辑角色</span>
+      <div className="mt-3 flex h-8 flex-wrap items-center gap-2">
+        <span className="text-xs text-muted-foreground">编辑角色</span>
         {EDITABLE_ROLES.map((r) => (
           <Button
             key={r}
             variant={role === r ? "secondary" : "outline"}
-            size="xs"
+            size="sm"
             onClick={() => setRole(r)}
           >
             {ROLE_LABEL[r]}
           </Button>
         ))}
-        <Badge variant="outline" className="ml-2 gap-1 py-1.5">
+        <Badge variant="outline" className="ml-1 gap-1 text-muted-foreground">
           <Shield className="size-3" />
           {ROLE_LABEL.admin} · 通配 *
         </Badge>
       </div>
 
       {actionError ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           {actionError}
         </div>
       ) : null}
 
-      <div className="mt-5">
+      <div className="mt-3">
         {state.status === "loading" ? (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {Array.from({ length: SKELETON_GROUPS }).map((_, gi) => (
-              <div key={gi} className="overflow-hidden rounded-lg border border-border">
-                <div className="border-b border-border bg-card px-3 py-2">
+              <div key={gi} className="overflow-hidden rounded-md border border-border/60">
+                <div className="border-b border-border/60 bg-muted/40 px-3 py-1.5">
                   <Skeleton className="h-3 w-24" />
                 </div>
-                <div className="divide-y divide-border">
+                <div className="divide-y divide-border/50">
                   {Array.from({ length: SKELETON_ROWS }).map((__, ri) => (
-                    <div key={ri} className="flex items-center gap-3 bg-background px-3 py-2.5">
-                      <Skeleton className="size-4 rounded-sm" />
+                    <div key={ri} className="flex h-9 items-center gap-3 bg-background px-3">
+                      <Skeleton className="size-3.5 rounded-sm" />
                       <div className="flex-1 space-y-1.5">
                         <Skeleton className="h-3 w-40" />
-                        <Skeleton className="h-2.5 w-64" />
                       </div>
                     </div>
                   ))}
@@ -152,47 +150,47 @@ export default function AdminPermissionsPage() {
             ))}
           </div>
         ) : state.status === "error" ? (
-          <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+          <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
             <div className="flex-1">{state.message}</div>
-            <Button variant="destructive" size="xs" onClick={loadPermissions}>
+            <Button variant="outline" size="xs" onClick={loadPermissions}>
               重试
             </Button>
           </div>
         ) : state.permissions.length === 0 ? (
-          <div className="rounded-lg border border-border bg-card py-12 text-center text-xs text-muted-foreground">
+          <div className="rounded-md border border-border/60 py-10 text-center text-xs text-muted-foreground">
             暂无权限记录。
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {grouped.map((group) => (
-              <div key={group.module} className="overflow-hidden rounded-lg border border-border">
-                <div className="border-b border-border bg-card px-3 py-2 text-[11px] font-black text-foreground">
+              <div key={group.module} className="overflow-hidden rounded-md border border-border/60">
+                <div className="border-b border-border/60 bg-muted/40 px-3 py-1.5 text-[11px] font-medium uppercase tracking-widest text-muted-foreground/70">
                   {group.module}
                 </div>
-                <div className="divide-y divide-border">
+                <div className="divide-y divide-border/50">
                   {group.items.map((p) => {
                     const checked = granted.includes(p.code);
                     const disabled = loadingRole || toggling === p.code || p.code === "*";
                     return (
                       <label
                         key={p.code}
-                        className={`flex cursor-pointer items-center gap-3 bg-background px-3 py-2.5 ${disabled ? "opacity-60" : "hover:bg-popover"}`}
+                        className={`flex min-h-9 cursor-pointer items-center gap-3 bg-background px-3 py-1.5 transition-colors ${disabled ? "opacity-60" : "hover:bg-muted/30"}`}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
                           disabled={disabled}
                           onChange={() => toggle(p.code)}
-                          className="size-4 accent-primary"
+                          className="size-3.5 accent-foreground"
                         />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="truncate text-xs font-bold text-foreground">{p.name}</span>
+                            <span className="truncate text-[13px] font-medium text-foreground">{p.name}</span>
                             <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{p.code}</code>
                           </div>
                           {p.description ? (
-                            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">{p.description}</p>
+                            <p className="truncate text-xs text-muted-foreground">{p.description}</p>
                           ) : null}
                         </div>
                         {toggling === p.code ? (

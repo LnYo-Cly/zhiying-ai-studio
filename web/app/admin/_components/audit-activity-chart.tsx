@@ -12,10 +12,7 @@ import {
 } from "recharts";
 
 import type { AuditLogRow } from "@/lib/zhiying/admin/client";
-
-// ponytail: admin is always dark-scoped; recharts needs concrete colors (CSS vars don't
-// resolve in SVG fill/stroke attributes), so this mirrors the dark --muted-foreground token.
-const MUTED = "oklch(0.708 0 0)";
+import { useChartColors } from "./chart-theme";
 
 type Point = { date: string; label: string; count: number };
 
@@ -38,14 +35,15 @@ function buildLast14Days(events: AuditLogRow[]): Point[] {
 
 export function AuditActivityChart({ events }: { events: AuditLogRow[] }) {
   const data = useMemo(() => buildLast14Days(events), [events]);
+  const colors = useChartColors();
   return (
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
-          <CartesianGrid vertical={false} stroke="oklch(1 0 0 / 0.06)" />
+          <CartesianGrid vertical={false} stroke={colors.grid} strokeOpacity={0.4} />
           <XAxis
             dataKey="label"
-            tick={{ fontSize: 11, fill: MUTED }}
+            tick={{ fontSize: 11, fill: colors.muted }}
             tickLine={false}
             axisLine={false}
             minTickGap={8}
@@ -54,12 +52,12 @@ export function AuditActivityChart({ events }: { events: AuditLogRow[] }) {
           <YAxis
             allowDecimals={false}
             width={28}
-            tick={{ fontSize: 11, fill: MUTED }}
+            tick={{ fontSize: 11, fill: colors.muted }}
             tickLine={false}
             axisLine={false}
           />
           <Tooltip
-            cursor={{ fill: "oklch(1 0 0 / 0.04)" }}
+            cursor={{ fill: colors.muted, fillOpacity: 0.08 }}
             contentStyle={{
               background: "var(--popover)",
               border: "1px solid var(--border)",
@@ -71,7 +69,7 @@ export function AuditActivityChart({ events }: { events: AuditLogRow[] }) {
           />
           <Bar
             dataKey="count"
-            fill={MUTED}
+            fill={colors.muted}
             radius={[4, 4, 0, 0]}
             maxBarSize={28}
           />

@@ -24,7 +24,7 @@ function StepValue({ label, value }: { label: string; value: unknown }) {
 function StepCard({ step }: { step: AgentTraceReplayStep }) {
   const failed = !!step.error || step.status === "ERROR" || step.status === "failed";
   return (
-    <div className={`rounded-lg border p-3 ${failed ? "border-destructive/40 bg-destructive/5" : "border-border"}`}>
+    <div className={`rounded-md border p-3 ${failed ? "border-destructive/40 bg-destructive/5" : "border-border/60"}`}>
       <div className="flex items-center gap-2">
         <span className="grid size-5 shrink-0 place-items-center rounded bg-muted font-mono text-[11px] tabular-nums">
           {step.seq ?? "·"}

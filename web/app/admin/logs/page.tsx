@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 
 const PREFIXES = [
   { value: "", label: "全部" },
@@ -126,11 +127,13 @@ export default function AdminLogsPage() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.size)) : 1;
 
   return (
-    <div className="p-6">
-      <p className="mb-4 text-xs text-muted-foreground">
-        读取 operations_audit_log（默认 30 天）。Admin 写操作与 auth/asset/generation 事件。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="审计日志"
+        description="读取 operations_audit_log（默认 30 天）。Admin 写操作与 auth/asset/generation 事件。"
+      />
 
+      <div className="mt-3">
       <DataTable
         columns={columns}
         data={data?.items ?? []}
@@ -175,22 +178,24 @@ export default function AdminLogsPage() {
             </Tabs>
             <form onSubmit={onSearch} className="flex flex-1 items-center gap-2">
               <div className="relative min-w-[180px] flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder="搜索 action / target / requestId / actor…"
-                  className="h-8 pl-8"
+                  className="h-8 rounded-md border-border/60 pl-8 text-[13px]"
                 />
               </div>
               <Button type="submit" size="sm" disabled={loading}>
-                {loading ? <LoaderCircle className="animate-spin" /> : null}
+                {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : <Search className="size-3.5" />}
                 搜索
               </Button>
             </form>
           </>
         }
       />
+
+      </div>
 
       {error && data ? (
         <div className="mt-3 text-xs text-destructive">{error}</div>

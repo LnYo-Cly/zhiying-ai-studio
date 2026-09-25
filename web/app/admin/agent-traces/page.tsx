@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDurationMs } from "@/lib/zhiying/admin/format-duration";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 import { TraceDetailSheet } from "./trace-detail";
 
 // 时间窗快捷段；"all" 不带 from（后端查全部）。
@@ -177,14 +178,16 @@ export default function AdminAgentTracesPage() {
       id: "actions",
       header: "",
       cell: ({ row }) => (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setSelected(row.original)}
-        >
-          详情
-        </Button>
+        <div className="flex justify-end opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            onClick={() => setSelected(row.original)}
+          >
+            详情
+          </Button>
+        </div>
       ),
     },
   ];
@@ -193,10 +196,11 @@ export default function AdminAgentTracesPage() {
   const hasFilter = !!userId || !!sessionId || !!status || errorOnly || range !== "24h";
 
   return (
-    <div className="p-6">
-      <p className="text-xs text-muted-foreground">
-        agent_trace_span 落库视图（ai4j TraceSpan，已脱敏）：筛选 → trace 列表 → 详情抽屉看 span 树与回放。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="Agent Trace"
+        description="agent_trace_span 落库视图（ai4j TraceSpan，已脱敏）：筛选 → trace 列表 → 详情抽屉看 span 树与回放。"
+      />
       <div className="mt-3">
         {loading && !summary ? <div className="mb-4"><Shimmer className="h-4 w-72">加载中…</Shimmer></div> : <SummaryRow summary={summary} />}
         <DataTable
@@ -216,6 +220,7 @@ export default function AdminAgentTracesPage() {
           emptyMessage={hasFilter ? "无匹配结果，可调整筛选后重试。" : "暂无 agent trace（跑一轮会话后可查）。"}
           error={error && !data ? { message: error } : null}
           onRetry={() => void load(page, pageSize)}
+          onRowActivate={(item) => setSelected(item)}
           toolbarLeft={
             <>
               <Tabs value={range} onValueChange={(v) => setRange(v as typeof range)}>

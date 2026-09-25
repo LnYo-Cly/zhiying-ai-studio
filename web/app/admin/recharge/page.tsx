@@ -22,8 +22,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 
 type ListState =
   | { status: "loading" }
@@ -174,10 +176,15 @@ export default function AdminRechargePage() {
   }, [allOrders, statusTab]);
 
   return (
-    <div className="p-6">
-      <p className="mb-4 text-xs text-muted-foreground">查看支付订单，或给用户补充积分。</p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="充值/订单" description="查看支付订单，或给用户补充积分。">
+        <Button size="sm" onClick={openGrantDialog}>
+          <Plus className="size-3.5" />
+          补充值
+        </Button>
+      </AdminPageHeader>
 
-      {actionOk ? <p className="mb-4 text-xs text-muted-foreground">{actionOk}</p> : null}
+      {actionOk ? <p className="mt-3 text-xs text-muted-foreground">{actionOk}</p> : null}
 
       <Dialog
         open={showDialog}
@@ -233,32 +240,29 @@ export default function AdminRechargePage() {
         </DialogContent>
       </Dialog>
 
-      <Tabs value={statusTab} onValueChange={(value) => setStatusTab(value as typeof statusTab)} className="mt-2">
-        <TabsList className="h-8">
-          {ORDER_TABS.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value} className="text-xs">
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-
-      <DataTable
-        columns={ORDER_COLUMNS}
-        data={filteredOrders}
-        searchPlaceholder="搜索订单 ID / 用户…"
-        loading={ordersState.status === "loading"}
-        emptyMessage="暂无订单。"
-        toolbar={
-          <Button onClick={openGrantDialog}>
-            <Plus />
-            补充值
-          </Button>
-        }
-        error={ordersState.status === "error" ? { message: ordersState.message } : null}
-        onRetry={() => loadOrders()}
-        pageSize={20}
-      />
+      <div className="mt-3">
+        <DataTable
+          columns={ORDER_COLUMNS}
+          data={filteredOrders}
+          searchPlaceholder="搜索订单 ID / 用户…"
+          loading={ordersState.status === "loading"}
+          emptyMessage="暂无订单。"
+          toolbarLeft={
+            <Tabs value={statusTab} onValueChange={(value) => setStatusTab(value as typeof statusTab)}>
+              <TabsList>
+                {ORDER_TABS.map((tab) => (
+                  <TabsTrigger key={tab.value} value={tab.value} className="text-xs">
+                    {tab.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          }
+          error={ordersState.status === "error" ? { message: ordersState.message } : null}
+          onRetry={() => loadOrders()}
+          pageSize={20}
+        />
+      </div>
     </div>
   );
 }
@@ -293,7 +297,7 @@ function UserPicker({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query), 250);
@@ -328,15 +332,6 @@ function UserPicker({
     };
   }, [debounced]);
 
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    }
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
-
   if (selected) {
     return (
       <div className="flex items-center justify-between gap-2 rounded-md border border-input bg-background px-3 py-1.5">
@@ -360,7 +355,7 @@ function UserPicker({
   const showPanel = open && debounced.trim().length > 0;
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={anchorRef}>
       <Input
         value={query}
         onChange={(e) => {
@@ -370,8 +365,12 @@ function UserPicker({
         onFocus={() => setOpen(true)}
         placeholder="输入邮箱或昵称搜索"
       />
-      {showPanel ? (
-        <div className="absolute z-50 mt-1 max-h-72 w-full overflow-auto rounded-md border border-border bg-popover shadow-lg">
+      <Popover open={showPanel} onOpenChange={setOpen}>
+        <PopoverContent
+          anchor={anchorRef}
+          align="start"
+          className="max-h-72 w-(--anchor-width) gap-0 overflow-auto p-1"
+        >
           {loading ? (
             <div className="px-3 py-2 text-xs text-muted-foreground">搜索中…</div>
           ) : error ? (
@@ -388,7 +387,7 @@ function UserPicker({
                   setOpen(false);
                   setQuery("");
                 }}
-                className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-muted"
+                className="flex w-full items-center justify-between gap-2 rounded-sm px-2 py-1.5 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               >
                 <div className="min-w-0">
                   <div className="truncate text-xs text-foreground">{u.email}</div>
@@ -400,8 +399,8 @@ function UserPicker({
               </button>
             ))
           )}
-        </div>
-      ) : null}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }

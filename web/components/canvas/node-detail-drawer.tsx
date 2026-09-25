@@ -46,7 +46,7 @@ export interface NodeDetailDrawerProps {
 const NODE_KIND_LABELS: Record<string, string> = {
   character: "角色卡",
   scene: "场景卡",
-  director: "3D 导演台",
+  director: "3D-BOX",
   shot: "分镜",
   image: "图片",
   video: "视频",

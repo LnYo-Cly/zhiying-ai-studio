@@ -14,7 +14,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 import {
   listPublications,
   reviewPublication,
@@ -174,11 +176,11 @@ export default function AdminPublicationsPage() {
           }
           const busy = busyId === item.id;
           return (
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
               <Button
                 type="button"
-                size="sm"
-                className="h-8 min-h-11 gap-1 sm:min-h-0"
+                size="xs"
+                variant="ghost"
                 disabled={busy}
                 onClick={() => void approve(item)}
               >
@@ -187,9 +189,8 @@ export default function AdminPublicationsPage() {
               </Button>
               <Button
                 type="button"
-                size="sm"
-                variant="outline"
-                className="h-8 min-h-11 gap-1 sm:min-h-0"
+                size="xs"
+                variant="ghost"
                 disabled={busy}
                 onClick={() => {
                   setActionError(null);
@@ -209,47 +210,47 @@ export default function AdminPublicationsPage() {
   );
 
   return (
-    <div className="space-y-4 p-4 md:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold tracking-tight">发布审核</h1>
-          <p className="mt-1 text-sm text-muted-foreground">审核用户提交的首页作品；通过后进入公开作品流。</p>
-        </div>
-        <Button type="button" variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => void load()} disabled={loading}>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="发布审核" description="审核用户提交的首页作品；通过后进入公开作品流。">
+        <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={loading}>
           {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : <RotateCw className="size-3.5" />}
           刷新
         </Button>
-      </div>
-
-      <div className="flex flex-wrap gap-2">
-        {FILTERS.map((item) => (
-          <Button
-            key={item.id}
-            type="button"
-            size="sm"
-            variant={filter === item.id ? "default" : "outline"}
-            className="h-8 min-h-11 sm:min-h-0"
-            onClick={() => setFilter(item.id)}
-          >
-            {item.label}
-          </Button>
-        ))}
-      </div>
+      </AdminPageHeader>
 
       {error ? (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span>{error}</span>
         </div>
       ) : null}
       {actionError ? (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span>{actionError}</span>
         </div>
       ) : null}
 
-      <DataTable columns={columns} data={rows} loading={loading} emptyMessage="当前筛选下没有发布单。" />
+      <div className="mt-3">
+        <DataTable
+          columns={columns}
+          data={rows}
+          loading={loading}
+          emptyMessage="当前筛选下没有发布单。"
+          showSearch={false}
+          toolbarLeft={
+            <Tabs value={filter} onValueChange={setFilter}>
+              <TabsList>
+                {FILTERS.map((item) => (
+                  <TabsTrigger key={item.id} value={item.id} className="text-xs">
+                    {item.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          }
+        />
+      </div>
 
       <Dialog open={!!rejectTarget} onOpenChange={(open) => { if (!open) setRejectTarget(null); }}>
         <DialogContent className="sm:max-w-md">

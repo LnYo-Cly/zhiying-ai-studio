@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 import { formatDurationMs } from "@/lib/zhiying/admin/format-duration";
 
 const METHODS = [
@@ -177,12 +178,13 @@ export default function AdminRequestsPage() {
   const rowHasError = (r: RequestLogRow) => !!r.errorType || !!r.errorMessage;
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">
-        trigger 模块内存环形缓冲（最新 1000 条）。点行展开入参 / 出参 / 异常。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="请求日志"
+        description="trigger 模块内存环形缓冲（最新 1000 条）。点行展开入参 / 出参 / 异常。"
+      />
 
-      <div className="mt-4">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={data?.items ?? []}

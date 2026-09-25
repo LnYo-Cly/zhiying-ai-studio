@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 
 import {
   listPlans,
@@ -195,7 +196,7 @@ export default function AdminPlansPage() {
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end">
+        <div className="flex justify-end opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
           <Button
             type="button"
             variant="ghost"
@@ -210,12 +211,15 @@ export default function AdminPlansPage() {
   ];
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">
-        编辑可用的订阅套餐和定价。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="订阅套餐" description="编辑可用的订阅套餐和定价。">
+        <Button type="button" onClick={startCreate} size="sm">
+          <Plus className="size-3.5" />
+          新增套餐
+        </Button>
+      </AdminPageHeader>
 
-      <div className="mt-5">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={state.status === "ok" ? state.plans : []}
@@ -225,12 +229,7 @@ export default function AdminPlansPage() {
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
-          toolbar={
-            <Button type="button" onClick={startCreate} size="sm">
-              <Plus />
-              新增套餐
-            </Button>
-          }
+          onRowActivate={startEdit}
         />
       </div>
 

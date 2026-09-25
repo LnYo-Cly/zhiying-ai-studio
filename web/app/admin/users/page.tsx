@@ -7,6 +7,7 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 import {
   assignSubscription,
   getUserCredits,
@@ -190,6 +191,11 @@ export default function AdminUsersPage() {
     }
   }
 
+  function openManage(user: UserSummaryRow) {
+    setSelectedUser(user);
+    void loadUser(user.id);
+  }
+
   const firstLoad = users == null && searching;
   const columns: ColumnDef<UserSummaryRow>[] = [
     { accessorKey: "email", header: "邮箱", cell: ({ row }) => <span className="text-foreground">{row.original.email}</span> },
@@ -207,8 +213,8 @@ export default function AdminUsersPage() {
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end">
-          <Button variant="ghost" size="sm" onClick={() => { setSelectedUser(row.original); void loadUser(row.original.id); }}>
+        <div className="flex justify-end opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
+          <Button variant="ghost" size="xs" onClick={() => openManage(row.original)}>
             管理
           </Button>
         </div>
@@ -217,16 +223,16 @@ export default function AdminUsersPage() {
   ];
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">浏览/搜索用户，调整角色与状态，充值积分、分配订阅套餐。</p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="用户" description="浏览/搜索用户，调整角色与状态，充值积分、分配订阅套餐。" />
       {users != null && listError ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span className="flex-1">{listError}</span>
           <Button variant="outline" size="xs" onClick={() => loadList("")}><RotateCw className="size-3" />重试</Button>
         </div>
       ) : null}
-      <div className="mt-4">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={users ?? []}
@@ -236,11 +242,12 @@ export default function AdminUsersPage() {
           pageSize={20}
           error={users == null && listError ? { message: listError } : null}
           onRetry={() => loadList("")}
+          onRowActivate={openManage}
         />
       </div>
       {actionSuccess ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-border bg-card px-3.5 py-3 text-xs text-foreground">
-          <Wallet className="mt-0.5 size-4 shrink-0" />{actionSuccess}
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-border/60 bg-muted/40 px-3 py-2.5 text-xs text-foreground">
+          <Wallet className="mt-0.5 size-3.5 shrink-0" />{actionSuccess}
         </div>
       ) : null}
       <UserManageSheet

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { AlertCircle, Check, LoaderCircle, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import type { ColumnDef } from "@tanstack/react-table";
 
 import {
@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataTable } from "../_components/data-table";
 import { ConfirmDialog } from "../_components/confirm-dialog";
+import { AdminPageHeader } from "../_components/page-header";
 
 type FormState = {
   id: string;
@@ -85,7 +86,7 @@ function toSaveBody(f: FormState): AnnouncementSaveBody {
 
 // native select/textarea share these token classes; <Input> covers text/number/datetime inputs
 const nativeFieldCls =
-  "w-full rounded-lg border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
+  "w-full rounded-md border border-input bg-transparent px-2.5 text-xs text-foreground outline-none transition-colors placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
 export default function AdminAnnouncementsPage() {
   const [state, setState] = useState<PageState>({ status: "loading" });
@@ -213,15 +214,18 @@ export default function AdminAnnouncementsPage() {
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end gap-1">
-          <Button variant="ghost" size="xs" onClick={() => startEdit(row.original)}>编辑</Button>
+        <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
+          <Button variant="ghost" size="icon-xs" onClick={() => startEdit(row.original)} aria-label={`编辑公告 ${row.original.id}`} title="编辑">
+            <Pencil className="size-3.5" />
+          </Button>
           <Button
             variant="ghost"
-            size="icon-sm"
+            size="icon-xs"
             disabled={deletingId === row.original.id}
             onClick={() => setDeleteTarget(row.original.id)}
             className="hover:bg-destructive/10 hover:text-destructive"
             aria-label={`删除公告 ${row.original.id}`}
+            title="删除"
           >
             {deletingId === row.original.id ? <LoaderCircle className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
           </Button>
@@ -231,12 +235,16 @@ export default function AdminAnnouncementsPage() {
   ];
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">管理首页/portal 顶部公告，支持动作跳转与失效时间。</p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="公告" description="管理首页/portal 顶部公告，支持动作跳转与失效时间。">
+        <Button onClick={startCreate} size="sm">
+          <Plus className="size-3.5" /> 新增公告
+        </Button>
+      </AdminPageHeader>
 
       {actionError && !showForm ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />{actionError}
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />{actionError}
         </div>
       ) : null}
 
@@ -287,7 +295,7 @@ export default function AdminAnnouncementsPage() {
               </FormField>
             </div>
             {actionError ? (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs text-destructive">
+              <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />{actionError}
               </div>
             ) : null}
@@ -312,7 +320,7 @@ export default function AdminAnnouncementsPage() {
         onConfirm={() => { if (deleteTarget) { void handleDelete(deleteTarget); } }}
       />
 
-      <div className="mt-5">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={state.status === "ok" ? state.rows : []}
@@ -322,11 +330,7 @@ export default function AdminAnnouncementsPage() {
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
-          toolbar={
-            <Button onClick={startCreate} className="text-xs font-bold">
-              <Plus className="size-3.5" /> 新增公告
-            </Button>
-          }
+          onRowActivate={startEdit}
         />
       </div>
     </div>
