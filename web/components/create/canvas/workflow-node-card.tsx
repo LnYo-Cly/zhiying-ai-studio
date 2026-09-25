@@ -231,7 +231,7 @@ function WorkflowNodeCardImpl({
         {/* Director button：仅导演台节点显示（此前 stage 丢了 director-only 条件，
             一度变成每个节点右上角常驻——普通文本/图片节点与 3D 导演台无语义关联）。 */}
         {onOpenDirector && node.kind === "director" ? (
-          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(node.id); }} aria-label="打开 3D 导演台" title="3D 导演台">
+          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(node.id); }} aria-label="打开 3D-BOX" title="3D-BOX">
             <Box className="size-3.5" />
           </button>
         ) : null}

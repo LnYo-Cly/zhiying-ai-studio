@@ -143,7 +143,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
           onCaptures={(captures) => receiveDirectorDeskCaptures(directorDesk.nodeId, captures)}
           onProjectSync={(project) => receiveDirectorDeskProject(directorDesk.nodeId, project)}
           onReferenceVideo={(video) => receiveDirectorDeskReferenceVideo(directorDesk.nodeId, video)}
-          onPanoramaRemoved={() => setBanner("3D 导演台已移除同步场景图，画布节点仍保留输入连线。")}
+          onPanoramaRemoved={() => setBanner("3D-BOX 已移除同步场景图，画布节点仍保留输入连线。")}
           onRouteSync={(route) => handleDirectorRouteChange(directorDesk.nodeId, route)}
         />
       ) : null}

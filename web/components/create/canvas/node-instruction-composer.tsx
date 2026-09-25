@@ -48,9 +48,9 @@ export function NodeInstructionComposer({
     onSubmitInstruction(node.id, value);
   }
 
-  const nodeLabel = node.kind === "director" ? "导演台" : node.kind === "smart-clip" ? "智能剪辑" : "ComfyUI";
+  const nodeLabel = node.kind === "director" ? "3D-BOX" : node.kind === "smart-clip" ? "智能剪辑" : "ComfyUI";
   const placeholder = node.kind === "director"
-    ? "描述场景、站位、机位或要调整的导演台内容…"
+    ? "描述场景、站位、机位或要调整的 3D-BOX 内容…"
     : node.kind === "smart-clip"
       ? "描述成片风格、节奏、素材顺序或转场要求…"
       : "描述要使用的工作流、输入素材和输出目标…";
@@ -62,7 +62,7 @@ export function NodeInstructionComposer({
         <span className="text-[11px] font-semibold text-ink-muted">{nodeLabel} · 创作指令</span>
         <span className="truncate text-[10px] text-ink-floor">{node.title}</span>
         <div className="ml-auto flex items-center gap-0.5">
-          {node.kind === "director" && onOpenDirector ? <ComposerIconButton label="打开 3D 导演台" className="size-8" onClick={() => onOpenDirector(node.id)}><Box className="size-3.5" /></ComposerIconButton> : null}
+          {node.kind === "director" && onOpenDirector ? <ComposerIconButton label="打开 3D-BOX" className="size-8" onClick={() => onOpenDirector(node.id)}><Box className="size-3.5" /></ComposerIconButton> : null}
           <ComposerIconButton label="关闭 Composer" className="size-8" onClick={onClose}><X className="size-3.5" /></ComposerIconButton>
         </div>
       </div>

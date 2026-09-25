@@ -82,7 +82,7 @@ export function useWorkspaceActions({
 
   function handleDirectorRouteChange(nodeId: WorkflowNodeId, route: Route | null) {
     const normalized = route === null ? null : normalizeDirectorRoute(route);
-    if (route !== null && !normalized) return setBanner("导演台路线数据无效，未保存到画布。");
+    if (route !== null && !normalized) return setBanner("3D-BOX 路线数据无效，未保存到画布。");
     if (dispatchCollabOp && workflow.nodes.some((node) => node.id === nodeId && node.kind === "director" && !sameDirectorRoute(node.directorRoute ?? null, normalized))) {
       dispatchCollabOp([{ op: "prop-patch", nodeId, pointer: "/directorRoute", value: normalized ?? null }]);
       return;

@@ -112,17 +112,17 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
   },
   {
     kind: "director",
-    label: "导演台",
+    label: "3D-BOX",
     subtitle: "站位 / 姿态 / 机位 / 参考帧",
     summary: "进入完整 3D 导演空间，摆好人物、场景和机位后拍摄参考图。",
-    detail: "3D导演台节点承接角色、场景、全景图和参考图，输出构图参考帧、机位数据和工程 JSON，再喂给分镜与视频生成节点。",
+    detail: "3D-BOX 节点承接角色、场景、全景图和参考图，输出构图参考帧、机位数据和工程 JSON，再喂给分镜与视频生成节点。",
     tags: ["3D预演", "机位", "参考帧"],
     metrics: [
       { label: "参考帧", value: "0" },
       { label: "工程", value: "未保存" },
     ],
     actions: [
-      { id: "open", label: "进入导演台", hint: "打开完整 3D 导演台", kind: "primary" },
+      { id: "open", label: "进入 3D-BOX", hint: "打开 3D-BOX", kind: "primary" },
       { id: "send", label: "发送参考帧", hint: "把截图输出给下游视频节点", kind: "secondary" },
     ],
     preview: {
@@ -133,7 +133,7 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
     box: { width: 196, height: 142 },
     menuHint: "3D预演与机位参考",
     tryActions: [],
-    composerPlaceholder: "描述场景、机位或要调整的导演台内容…",
+    composerPlaceholder: "描述场景、机位或要调整的 3D-BOX 内容…",
     composerMode: "instruction" as const,
   },
   {

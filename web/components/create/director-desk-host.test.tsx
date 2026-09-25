@@ -9,6 +9,17 @@ import { addWorkflowNode, appendDirectorVideoExport, createEmptyWorkflow } from 
 import { DirectorDeskHost, getMutableDownstreamVideoNodeIds } from "./create-flow";
 import { buildDirectorDeskContext } from "./canvas/director-desk-utils";
 
+// agent 链路 hook 在 use-director-agent.test.tsx 单独覆盖；这里只验证宿主消息路由。
+const handleAgentRequestMock = vi.fn();
+const handleAgentResponseMock = vi.fn(() => false);
+vi.mock("./hooks/use-director-agent", () => ({
+  useDirectorAgent: () => ({
+    agentBusy: false,
+    handleAgentRequest: handleAgentRequestMock,
+    handleExtensionResponse: handleAgentResponseMock,
+  }),
+}));
+
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 let container: HTMLDivElement | null = null;
@@ -69,6 +80,46 @@ test("forwards a two-point route from the embedded director desk", () => {
     characterId: "character-01",
     interpolationType: "linear",
     points: route.points,
+  });
+});
+
+test("routes iframe agent requests into the director agent chain and uses the 3D-BOX title", () => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+
+  act(() => {
+    root?.render(
+      <DirectorDeskHost
+        nodeId="node_director-node"
+        context={{ inputs: [], outputTargetTitle: "视频节点", prompt: "" }}
+        onClose={vi.fn()}
+        onCaptures={vi.fn()}
+        onProjectSync={vi.fn()}
+        onReferenceVideo={vi.fn().mockResolvedValue({ exportId: "unused", ok: true, message: "ok" })}
+        onPanoramaRemoved={vi.fn()}
+        onRouteSync={vi.fn()}
+      />,
+    );
+  });
+
+  const iframe = container.querySelector("iframe");
+  expect(iframe?.title).toBe("3D-BOX");
+
+  act(() => {
+    window.dispatchEvent(new MessageEvent("message", {
+      origin: window.location.origin,
+      source: iframe?.contentWindow ?? null,
+      data: {
+        type: "storyai:director-desk-agent-request",
+        payload: { text: "加一个特写镜头", selectionContext: { selectedObjectId: "obj_1" } },
+      },
+    }));
+  });
+
+  expect(handleAgentRequestMock).toHaveBeenCalledWith({
+    text: "加一个特写镜头",
+    selectionContext: { selectedObjectId: "obj_1" },
   });
 });
 

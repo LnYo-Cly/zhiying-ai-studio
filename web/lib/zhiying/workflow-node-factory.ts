@@ -115,9 +115,9 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
     buildEdge(characterNode.id, scriptNode.id, "reference", "角色参考", "角色资产收口到脚本上下文", createStableWorkflowId("edge", prompt, "character-script")),
     buildEdge(sceneNode.id, scriptNode.id, "reference", "场景参考", "场景规则和光线信息注入脚本", createStableWorkflowId("edge", prompt, "scene-script")),
     buildEdge(imageNode.id, scriptNode.id, "reference", "图片参考", "风格图和参考图一起喂给脚本", createStableWorkflowId("edge", prompt, "image-script")),
-    buildEdge(sceneNode.id, directorNode.id, "reference", "空间预演", "场景底图进入 3D 导演台", createStableWorkflowId("edge", prompt, "scene-director")),
-    buildEdge(characterNode.id, directorNode.id, "reference", "角色站位", "角色资产进入 3D 导演台做站位与姿态", createStableWorkflowId("edge", prompt, "character-director")),
-    buildEdge(directorNode.id, shotNode.id, "reference", "构图参考", "3D 导演台输出参考帧与机位给分镜", createStableWorkflowId("edge", prompt, "director-shot")),
+    buildEdge(sceneNode.id, directorNode.id, "reference", "空间预演", "场景底图进入 3D-BOX", createStableWorkflowId("edge", prompt, "scene-director")),
+    buildEdge(characterNode.id, directorNode.id, "reference", "角色站位", "角色资产进入 3D-BOX 做站位与姿态", createStableWorkflowId("edge", prompt, "character-director")),
+    buildEdge(directorNode.id, shotNode.id, "reference", "构图参考", "3D-BOX 输出参考帧与机位给分镜", createStableWorkflowId("edge", prompt, "director-shot")),
     buildEdge(scriptNode.id, shotNode.id, "compose", "脚本拆镜", "脚本输出到分镜节点", createStableWorkflowId("edge", prompt, "script-shot")),
     buildEdge(shotNode.id, videoNode.id, "continuity", "首尾帧连续", "分镜结果继续推给视频候选", createStableWorkflowId("edge", prompt, "shot-video")),
     buildEdge(videoNode.id, endNode.id, "result", "结果收口", "隐藏结束锚点收口最终结果", createStableWorkflowId("edge", prompt, "video-end")),
@@ -253,7 +253,7 @@ export function appendDirectorVideoExport(
       existingNode.id,
       "result",
       "导出结果",
-      "3D 导演台导出的不可变视频结果"
+      "3D-BOX 导出的不可变视频结果"
     );
     return {
       workflow: { ...workflow, updatedAt: new Date().toISOString(), edges: [...workflow.edges, repairedEdge] },
@@ -291,8 +291,8 @@ export function appendDirectorVideoExport(
     position,
     {
       title: `${director.title} · 成片 ${String(resultNumber).padStart(2, "0")}`,
-      subtitle: "3D 导演台导出结果",
-      summary: "已归档的 3D 运镜参考视频，后续修改导演台不会回写此结果。",
+      subtitle: "3D-BOX 导出结果",
+      summary: "已归档的 3D 运镜参考视频，后续修改 3D-BOX 不会回写此结果。",
       detail: `导出时间：${exportedAt}`,
       metrics: [
         { label: "时长", value: `${Math.round(input.durationMs / 100) / 10}s` },
@@ -300,7 +300,7 @@ export function appendDirectorVideoExport(
       ],
       preview: { kind: "video", caption: "3D 运镜结果" },
       config: {
-        provider: "3D 导演台",
+        provider: "3D-BOX",
         sourceDirectorNodeId: directorNodeId,
         directorExportId: exportId,
         storageUri,
@@ -330,7 +330,7 @@ export function appendDirectorVideoExport(
     videoNode.id,
     "result",
     "导出结果",
-    "3D 导演台导出的不可变视频结果"
+    "3D-BOX 导出的不可变视频结果"
   );
 
   return {

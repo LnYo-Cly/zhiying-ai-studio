@@ -33,7 +33,7 @@ export function PortalEntrySection({ state, banners, onAction, onCreateCanvas }:
                 <div className="relative hidden overflow-hidden rounded-[16px] bg-surface-deep min-[768px]:col-span-3 min-[768px]:block">
                   <div className="flex h-full min-h-[160px] flex-col justify-center gap-2 px-7">
                     <span className="text-xs font-bold text-ink-floor">知影 · 创作工作台</span>
-                    <span className="max-w-md text-sm leading-6 text-ink-soft">一张画布连接你的多种创意想法：角色一致性、3D 导演台、智能剪辑、逐帧拉片，从灵感到成片的全链路工作台。</span>
+                    <span className="max-w-md text-sm leading-6 text-ink-soft">一张画布连接你的多种创意想法：角色一致性、3D-BOX、智能剪辑、逐帧拉片，从灵感到成片的全链路工作台。</span>
                   </div>
                 </div>
               ) : null}

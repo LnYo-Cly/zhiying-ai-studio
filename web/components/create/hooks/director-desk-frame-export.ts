@@ -3,6 +3,7 @@ import {
   connectWorkflowNodes, getWorkflowNode,
   type WorkflowDocument, type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
+import { withDirectorPromptPrefix } from "@/lib/zhiying/director-prompt-map";
 import { promoteCaptureToImageNode, type DirectorCaptureInput } from "./canvas-capture-promote";
 
 /**
@@ -42,6 +43,19 @@ export function attachDirectorFrameExportListener(args: {
       capture: detail.capture,
     });
     if (!nodeId) return;
+    // Previz → prompt mapping: stamp the 3D-BOX scene layout onto the returned
+    // image node so downstream generation keeps subject/shot context.
+    const directorProject = getWorkflowNode(args.workflow, detail.directorNodeId as WorkflowNodeId)?.directorProject;
+    if (directorProject) {
+      args.setWorkflow((current) => ({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => {
+          if (node.id !== nodeId || node.content?.kind !== "image") return node;
+          return { ...node, content: { ...node.content, prompt: withDirectorPromptPrefix(node.content.prompt, directorProject) } };
+        }),
+      }));
+    }
     const target = detail.targetNodeId as WorkflowNodeId | undefined;
     const targetNode = target ? getWorkflowNode(args.workflow, target) : undefined;
     const wired = Boolean(target && targetNode?.kind === "video");

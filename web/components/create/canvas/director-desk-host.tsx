@@ -13,6 +13,7 @@ import type {
 } from "./canvas-types";
 import { DirectorDeskExportBar } from "./director-desk-export-bar";
 import { useDirectorFrameExport } from "../hooks/use-director-frame-export";
+import { useDirectorAgent } from "../hooks/use-director-agent";
 
 export function DirectorDeskHost({
   nodeId,
@@ -37,6 +38,8 @@ export function DirectorDeskHost({
   const embeddedCaptureFingerprintRef = useRef("");
   // G15 帧导出：一次一个在途 export.frame 请求，超时/失败在操作条上反馈。
   const { frameExport, request: requestFrameExport, handleResponse } = useDirectorFrameExport(nodeId, iframeRef);
+  // 3D-BOX agent 链路：iframe agent-request → 场景快照 → studio-agent → ops.apply → 回执。
+  const { handleAgentRequest, handleExtensionResponse: handleAgentExtensionResponse } = useDirectorAgent({ iframeRef });
   const directorUrl = `/director-desk/index.html?theme=dark&embed=canvas&instanceId=${encodeURIComponent(nodeId)}`;
 
   useEffect(() => {
@@ -71,7 +74,14 @@ export function DirectorDeskHost({
       }
 
       if (event.data?.type === "storyai:director-desk:response") {
-        handleResponse(event.data.payload);
+        if (!handleResponse(event.data.payload)) {
+          handleAgentExtensionResponse(event.data.payload);
+        }
+        return;
+      }
+
+      if (event.data?.type === "storyai:director-desk-agent-request") {
+        handleAgentRequest(event.data.payload);
         return;
       }
 
@@ -152,13 +162,13 @@ export function DirectorDeskHost({
       window.clearInterval(captureSyncTimer);
       window.removeEventListener("message", handleMessage);
     };
-  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onProjectSync, onReferenceVideo, onRouteSync, handleResponse]);
+  }, [context, nodeId, onCaptures, onClose, onPanoramaRemoved, onProjectSync, onReferenceVideo, onRouteSync, handleResponse, handleAgentRequest, handleAgentExtensionResponse]);
 
   return (
     <section className="fixed inset-0 z-[80] bg-[#050505] text-white">
       <iframe
         ref={iframeRef}
-        title="3D导演台"
+        title="3D-BOX"
         src={directorUrl}
         className="size-full border-0"
         allow="fullscreen"

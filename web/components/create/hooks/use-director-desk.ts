@@ -6,6 +6,7 @@ import {
   type WorkflowDocument,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
+import { withDirectorPromptPrefix } from "@/lib/zhiying/director-prompt-map";
 import {
   getDirectorOutputTargetTitle,
   getMutableDownstreamVideoNodeIds,
@@ -54,7 +55,7 @@ export function useDirectorDesk({
     setMenuOpen(false);
     setConnectionDraft(null);
     setDirectorDesk({ nodeId });
-    setBanner(`已进入 3D 导演台，已准备 ${context.inputs.length} 个上游资产。`);
+    setBanner(`已进入 3D-BOX，已准备 ${context.inputs.length} 个上游资产。`);
   }, [workflow, buildContext, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
 
   function closeDirectorDesk() {
@@ -99,7 +100,7 @@ export function useDirectorDesk({
         }),
       };
     });
-    setBanner(`已从 3D 导演台接收 ${persistedCaptures.length} 张参考图，并同步到下游视频节点。`);
+    setBanner(`已从 3D-BOX 接收 ${persistedCaptures.length} 张参考图，并同步到下游视频节点。`);
   }
 
   function receiveDirectorDeskProject(nodeId: WorkflowNodeId, project: DirectorProjectSnapshot) {
@@ -120,15 +121,29 @@ export function useDirectorDesk({
       try {
         const storageUri = await uploadDirectorDeskData(await readBlobAsDataUrl(video.blob), video.mimeType, "director-video", workflowRef.current.projectId);
         const result = appendDirectorVideoExport(workflowRef.current, nodeId, { exportId: video.exportId, storageUri, fileName: video.fileName, mimeType: video.mimeType, durationMs: video.durationMs, fps: video.fps, width: video.width, height: video.height, cameraPath: video.cameraPath });
-        if (!result.nodeId) throw new Error("当前导演台节点不存在，未创建视频结果。");
-        workflowRef.current = result.workflow;
-        setWorkflow(result.workflow);
-        const message = result.appended ? `已保存 ${Math.round(video.durationMs / 100) / 10}s 3D 运镜视频，并新增独立结果节点。` : "该导出结果已在画布中保留。";
+        if (!result.nodeId) throw new Error("当前 3D-BOX 节点不存在，未创建视频结果。");
+        const exportedNodeId = result.nodeId;
+        // Previz → prompt mapping: carry the 3D-BOX scene layout onto the
+        // returned video node so downstream generation keeps subject context.
+        const previzPrompt = withDirectorPromptPrefix(undefined, getWorkflowNode(workflowRef.current, nodeId)?.directorProject);
+        const finalWorkflow = previzPrompt
+          ? {
+              ...result.workflow,
+              nodes: result.workflow.nodes.map((node) => (
+                node.id === exportedNodeId && node.content?.kind === "video"
+                  ? { ...node, content: { ...node.content, prompt: previzPrompt } }
+                  : node
+              )),
+            }
+          : result.workflow;
+        workflowRef.current = finalWorkflow;
+        setWorkflow(finalWorkflow);
+        const message = result.appended ? `已保存 ${Math.round(video.durationMs / 100) / 10}s 3D-BOX 运镜视频，并新增独立结果节点。` : "该导出结果已在画布中保留。";
         setBanner(message);
         return { exportId: video.exportId, ok: true, message };
       } catch (error) {
         const reason = error instanceof Error ? error.message : "视频上传失败";
-        setBanner(`3D 导演台导出未保存：${reason}`);
+        setBanner(`3D-BOX 导出未保存：${reason}`);
         return { exportId: video.exportId, ok: false, message: `${reason}，未创建视频结果。` };
       }
     })();
