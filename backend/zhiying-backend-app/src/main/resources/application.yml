@@ -101,7 +101,10 @@ zhiying:
         base-url: ${ZY_GEN_KLING_BASE_URL:}
         api-key: ${ZY_GEN_KLING_API_KEY:}
         model: ${ZY_GEN_KLING_VIDEO_MODEL:}
-  # ASR 转写（P1；契约 transcription-v1）。env 缺 key 时 POST /transcription 抛 asr_provider_unavailable，不静默降级。
+  # ASR 转写（P1；契约 transcription-v1）。api-key/base-url 由 ProviderSeeder 首启种入
+  # ai_provider_credential（实例 siliconflow-asr，V57）；运行时经 ProviderResolver 解析 +
+  # BYOK 叠加，实例缺失/停用/凭据不可用即 asr_provider_unavailable，不静默降级。
+  # model 仍是 env 运营配置（记 asset_transcript.model 与 provider_call_log.model_id）。
   asr:
     api-key: ${ZY_ASR_SILICONFLOW_API_KEY:}
     base-url: ${ZY_ASR_SILICONFLOW_BASE_URL:}

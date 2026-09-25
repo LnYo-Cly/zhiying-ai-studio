@@ -3,7 +3,9 @@ package io.github.lnyocly.zhiying.cases.library;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.library.dto.TranscriptResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.TranscriptSegmentDTO;
+import io.github.lnyocly.zhiying.cases.billing.IEntitlementCase;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
+import io.github.lnyocly.zhiying.domain.billing.model.EntitlementFlag;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AsrTranscriptionPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AudioExtractPort;
@@ -39,6 +41,7 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
     private final AudioExtractPort audioExtract;
     private final AsrTranscriptionPort asr;
     private final AuditLogCaseImpl audit;
+    private final IEntitlementCase entitlements;
 
     public TranscriptionCaseImpl(
             AssetRepository assets,
@@ -47,7 +50,8 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
             StorageService storage,
             AudioExtractPort audioExtract,
             AsrTranscriptionPort asr,
-            AuditLogCaseImpl audit
+            AuditLogCaseImpl audit,
+            IEntitlementCase entitlements
     ) {
         this.assets = assets;
         this.transcripts = transcripts;
@@ -56,19 +60,22 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
         this.audioExtract = audioExtract;
         this.asr = asr;
         this.audit = audit;
+        this.entitlements = entitlements;
     }
 
     @Override
     @Transactional
     public TranscriptResponseDTO transcribe(String assetId) {
         String userId = currentUser.userId();
+        // entitlements-v1：粗粒度功能门先行——在资产查找/存储读/FFmpeg/ASR 之前统一拒绝。
+        entitlements.requireEntitlement(userId, EntitlementFlag.TRANSCRIPTION_ENABLED);
         AssetEntity asset = requireReadable(assetId, userId);
         requireOwner(asset, userId);
         requireTranscribable(asset);
 
         byte[] mediaBytes = storage.read(asset.getStorageUri()).content();
         byte[] audioBytes = extractAudioTrack(mediaBytes);
-        AsrTranscriptionPort.AsrResult result = transcribeViaProvider(audioBytes);
+        AsrTranscriptionPort.AsrResult result = transcribeViaProvider(userId, audioBytes);
 
         Instant now = Instant.now();
         AssetTranscriptEntity entity = new AssetTranscriptEntity(
@@ -142,9 +149,9 @@ public class TranscriptionCaseImpl implements ITranscriptionCase {
         }
     }
 
-    private AsrTranscriptionPort.AsrResult transcribeViaProvider(byte[] audioBytes) {
+    private AsrTranscriptionPort.AsrResult transcribeViaProvider(String userId, byte[] audioBytes) {
         try {
-            return asr.transcribe(audioBytes);
+            return asr.transcribe(userId, audioBytes);
         } catch (ApiProblem | io.github.lnyocly.zhiying.types.error.ServiceProblem problem) {
             throw problem;
         } catch (Exception exception) {

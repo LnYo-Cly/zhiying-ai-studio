@@ -53,6 +53,11 @@ public class ProviderSeeder implements CommandLineRunner {
         ensureCredential("notoken-seedance", "Seedance (notoken)", "ZY_SEEDANCE_VIDEO_BASE_URL", "ZY_SEEDANCE_VIDEO_API_KEY", 21, "video");
         // Agnes：一把 key 同时服务 video/image/text 三种模态（purpose=general 兜底所有模态路由）。
         ensureCredential("agnes", "Agnes AI", "ZY_AGNES_BASE_URL", "ZY_AGNES_API_KEY", 22);
+        // SiliconFlow ASR（V57 登记 platform=siliconflow + 实例）：转写走 ai_provider 治理，
+        // 运行时经 ProviderResolver 解析 + BYOK 叠加。读 zhiying.asr.* 属性而非裸 env 名，
+        // 保持与旧适配器相同的取值面（env 与 yml 覆盖都命中）。
+        ensureCredential("siliconflow-asr", "SiliconFlow ASR 转写",
+                "zhiying.asr.base-url", "zhiying.asr.api-key", 23, "audio");
     }
 
     private void seedAllFromEnv() {
@@ -132,6 +137,7 @@ public class ProviderSeeder implements CommandLineRunner {
             case "openai", "chatfire", "happyapi", "happyapi-image", "grok", "agnes" -> "openai";
             case "minimax-video" -> "minimax";
             case "notoken-seedance" -> "doubao";
+            case "siliconflow-asr" -> "siliconflow";
             default -> providerId;
         };
     }

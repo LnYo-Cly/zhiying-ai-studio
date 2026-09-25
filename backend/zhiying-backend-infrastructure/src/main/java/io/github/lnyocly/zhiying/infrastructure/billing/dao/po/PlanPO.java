@@ -9,6 +9,8 @@ public class PlanPO {
     private int maxConcurrentGen;
     private boolean enabled;
     private int sortOrder;
+    /** billing_subscription_plan.entitlements jsonb 原文（entitlements-v1）。 */
+    private String entitlementsJson;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -26,4 +28,6 @@ public class PlanPO {
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public int getSortOrder() { return sortOrder; }
     public void setSortOrder(int sortOrder) { this.sortOrder = sortOrder; }
+    public String getEntitlementsJson() { return entitlementsJson; }
+    public void setEntitlementsJson(String entitlementsJson) { this.entitlementsJson = entitlementsJson; }
 }

@@ -17,6 +17,9 @@ public interface ISubscriptionCase {
 
     PlanResponseDTO userPlanResponse(String userId);
 
+    /** 当前生效套餐实体：无有效订阅回落 free plan；entitlement resolver 复用同一份解析。 */
+    PlanEntity userPlan(String userId);
+
     void assignPlan(String userId, String planId);
 
     boolean canAccessModel(String userId, String minTier);

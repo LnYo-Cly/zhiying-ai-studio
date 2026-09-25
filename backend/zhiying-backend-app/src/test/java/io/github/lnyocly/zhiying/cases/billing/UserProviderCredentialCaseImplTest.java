@@ -1,6 +1,8 @@
 package io.github.lnyocly.zhiying.cases.billing;
 
+import io.github.lnyocly.zhiying.api.billing.dto.EntitlementsResponseDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.ProviderCredentialTestResponseDTO;
+import io.github.lnyocly.zhiying.api.billing.dto.SaveUserProviderCredentialRequestDTO;
 import io.github.lnyocly.zhiying.api.billing.dto.TestProviderCredentialRequestDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderConnectivityProbe;
@@ -8,14 +10,17 @@ import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderSecretCiphe
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.PlatformRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.ProviderRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
+import io.github.lnyocly.zhiying.domain.billing.model.EntitlementFlag;
 import io.github.lnyocly.zhiying.domain.billing.model.Platform;
 import io.github.lnyocly.zhiying.domain.billing.model.UserProviderCredential;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.ProviderEntity;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,9 +34,24 @@ class UserProviderCredentialCaseImplTest {
 
     private final FakeCredentials credentials = new FakeCredentials();
     private final FakeProbe probe = new FakeProbe();
+    private final FakeEntitlements entitlements = new FakeEntitlements();
     private final UserProviderCredentialCaseImpl impl = new UserProviderCredentialCaseImpl(
             credentials, new FakePlatforms(PLATFORM), new FakeProviders(),
-            new IdentityCipher(), probe, () -> "user-1");
+            new IdentityCipher(), probe, () -> "user-1", entitlements);
+
+    @Test
+    void writeEndpointsDeniedWhenByokFlagOff() {
+        entitlements.allowed = false;
+
+        ApiProblem problem = assertThrows(ApiProblem.class, () -> impl.save(
+                new SaveUserProviderCredentialRequestDTO("chatfire", "sk-x", null, true)));
+        assertEquals(IEntitlementCase.ENTITLEMENT_DENIED, problem.code());
+        assertEquals(HttpStatus.FORBIDDEN, problem.status());
+        assertEquals(IEntitlementCase.ENTITLEMENT_DENIED, assertThrows(ApiProblem.class,
+                () -> impl.test("chatfire", new TestProviderCredentialRequestDTO("sk-x", null))).code());
+        assertEquals(IEntitlementCase.ENTITLEMENT_DENIED, assertThrows(ApiProblem.class,
+                () -> impl.delete("chatfire")).code());
+    }
 
     @Test
     void testRequiresKeyWhenNothingStored() {
@@ -163,6 +183,27 @@ class UserProviderCredentialCaseImplTest {
             this.lastBaseUrl = baseUrl;
             this.lastApiKey = apiKey;
             return next;
+        }
+    }
+
+    private static final class FakeEntitlements implements IEntitlementCase {
+        private boolean allowed = true;
+
+        @Override
+        public EntitlementsResponseDTO resolveEntitlements() {
+            return new EntitlementsResponseDTO(Map.of());
+        }
+
+        @Override
+        public Map<String, Boolean> resolveEntitlements(String userId) {
+            return Map.of();
+        }
+
+        @Override
+        public void requireEntitlement(String userId, EntitlementFlag flag) {
+            if (!allowed) {
+                throw new ApiProblem(HttpStatus.FORBIDDEN, ENTITLEMENT_DENIED, "denied", false);
+            }
         }
     }
 }

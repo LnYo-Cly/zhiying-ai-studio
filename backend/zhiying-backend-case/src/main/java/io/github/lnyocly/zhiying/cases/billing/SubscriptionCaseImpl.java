@@ -48,7 +48,8 @@ public class SubscriptionCaseImpl implements ISubscriptionCase {
 
     public void savePlan(PlanEntity plan) {
         subscriptions.upsertPlan(plan.getId(), plan.getName(), plan.getPriceCents(), plan.getCreditsMonthly(),
-                plan.getModelTier(), plan.getMaxConcurrentGen(), plan.isEnabled(), plan.getSortOrder(), Instant.now());
+                plan.getModelTier(), plan.getMaxConcurrentGen(), plan.isEnabled(), plan.getSortOrder(),
+                plan.getEntitlements(), Instant.now());
     }
 
     public void savePlan(SavePlanRequestDTO request) {
@@ -61,6 +62,13 @@ public class SubscriptionCaseImpl implements ISubscriptionCase {
         plan.setMaxConcurrentGen(request.maxConcurrentGen());
         plan.setEnabled(request.enabled());
         plan.setSortOrder(request.sortOrder());
+        // entitlements 传 null = 不改动：upsert 是全行覆盖，缺省成空集会把已配置旗标静默关成「未开放」。
+        if (request.entitlements() != null) {
+            plan.setEntitlements(request.entitlements());
+        } else {
+            PlanEntity existing = subscriptions.findPlanById(request.id());
+            plan.setEntitlements(existing == null ? java.util.Map.of() : existing.getEntitlements());
+        }
         savePlan(plan);
     }
 
@@ -115,6 +123,7 @@ public class SubscriptionCaseImpl implements ISubscriptionCase {
                 plan.getModelTier(),
                 plan.getMaxConcurrentGen(),
                 plan.isEnabled(),
-                plan.getSortOrder());
+                plan.getSortOrder(),
+                plan.getEntitlements() == null ? java.util.Map.of() : plan.getEntitlements());
     }
 }
