@@ -42,7 +42,7 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
     setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
-    isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
+    isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
     miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu,
@@ -171,7 +171,6 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             selectedNodeId={selectedNodeId}
             miniMapOpen={canvasMiniMapOpen}
             zoomMenuOpen={zoomMenuOpen}
-            panel={canvasPanel}
             hideEdges={hideEdges}
             gridSnap={gridSnap}
             zoom={canvasZoom}
@@ -196,8 +195,6 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             onZoomIn={() => changeCanvasZoom(CANVAS_ZOOM_STEP)}
             onZoomOut={() => changeCanvasZoom(-CANVAS_ZOOM_STEP)}
             onFit={() => fitCanvas()} onSetZoomPreset={setZoomPreset}
-            onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
-            onClosePanel={() => setCanvasPanel(null)}
             onRedo={redoCanvasOp}
             appearance={appearance} onAppearanceChange={setAppearance}
             onMiniMapPointerDown={handleMiniMapPointerDown}

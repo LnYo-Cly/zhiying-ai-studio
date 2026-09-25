@@ -56,7 +56,7 @@ test("工作流视图窄轨：面板 tab + 画布工具 + Agent 开关", () => {
   act(() => host?.querySelector<HTMLButtonElement>('[aria-label="资产"]')?.click());
   expect(props.onOpenTab).toHaveBeenCalledWith("assets");
   expect(host?.querySelector('[aria-label="切换到抓手工具"]')).not.toBeNull();
-  expect(host?.querySelector('[aria-label="角色库"]')).not.toBeNull();
+  expect(host?.querySelector('[aria-label="历史记录"]')).not.toBeNull();
   act(() => host?.querySelector<HTMLButtonElement>('[aria-label="展开 Agent 面板"]')?.click());
   expect(props.onToggleAgent).toHaveBeenCalled();
 });

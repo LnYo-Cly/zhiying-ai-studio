@@ -22,9 +22,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import {
   CANVAS_ZOOM_PRESETS,
 } from "./canvas-types";
-import { CharacterLibraryModal } from "./character-library-modal";
 import { CanvasOrganizeConfirm } from "./canvas-organize-confirm";
-import { dispatchCharacterLibraryApply } from "./canvas-menu-resource";
 
 // 工具栏悬浮提示：Tooltip 走 body portal，吃不到画布暗色作用域，需显式暗色配色。
 function Tip({ label, children }: { label: string; children: ReactElement }) {
@@ -55,7 +53,6 @@ export function CanvasToolbar({
   selectedNodeId,
   miniMapOpen,
   zoomMenuOpen,
-  panel,
   hideEdges,
   gridSnap,
   zoom,
@@ -83,8 +80,6 @@ export function CanvasToolbar({
   onZoomOut,
   onFit,
   onSetZoomPreset,
-  onOpenPanel,
-  onClosePanel,
   onRedo,
   appearance,
   onAppearanceChange,
@@ -96,7 +91,6 @@ export function CanvasToolbar({
   selectedNodeId: string | null;
   miniMapOpen: boolean;
   zoomMenuOpen: boolean;
-  panel: null | "shortcuts" | "history" | "characters";
   hideEdges: boolean;
   gridSnap: boolean;
   zoom: number;
@@ -126,9 +120,6 @@ export function CanvasToolbar({
   onZoomOut: () => void;
   onFit: () => void;
   onSetZoomPreset: (zoom: number) => void;
-  /** 角色库弹层仍由本组件托管（触发入口在窄轨）。 */
-  onOpenPanel: (panel: "shortcuts" | "history" | "characters") => void;
-  onClosePanel: () => void;
   onRedo: () => void;
   /** 画布外观（canvas.best 对齐）：主题模式 + 网格样式。 */
   appearance: CanvasAppearance;
@@ -198,7 +189,6 @@ export function CanvasToolbar({
 
       {showStatusLine ? <div className="absolute bottom-[76px] left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl" role="status" aria-live="polite"><span className="truncate">{statusLine}</span>{bannerAction ? <button type="button" onClick={onRedo} className="pointer-events-auto shrink-0 rounded bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink transition hover:bg-line-soft" data-banner-redo>{bannerAction.label}</button> : null}</div> : null}
       <CanvasOrganizeConfirm open={organizeConfirm.open} onRestore={organizeConfirm.onRestore} onKeep={organizeConfirm.onKeep} />
-      <CharacterLibraryModal open={panel === "characters"} onOpenChange={(open) => { if (open) onOpenPanel("characters"); else onClosePanel(); }} onApply={dispatchCharacterLibraryApply} />
     </>
   );
 }

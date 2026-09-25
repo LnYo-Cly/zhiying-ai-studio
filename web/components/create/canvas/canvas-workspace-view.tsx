@@ -88,7 +88,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                 setLeftOpen(true);
               }}
               panel={canvasPanel}
-              onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
+              onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history") => current === nextPanel ? null : nextPanel)}
               onClosePanel={() => setCanvasPanel(null)}
               agentOpen={agentOpen}
               onToggleAgent={toggleAgent}

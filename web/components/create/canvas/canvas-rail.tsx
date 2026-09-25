@@ -1,6 +1,6 @@
 "use client";
 
-import { Bot, FolderOpen, Hand, History, Keyboard, Layers, LibraryBig, Users } from "lucide-react";
+import { Bot, FolderOpen, Hand, History, Keyboard, Layers, LibraryBig } from "lucide-react";
 import type { ReactElement } from "react";
 import type { WorkspaceView } from "@/components/create/workspace-shell";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -30,8 +30,8 @@ export function CanvasRail({
   leftOpen: boolean;
   onOpenTab: (tab: "canvas" | "assets" | "worldbook") => void;
   /** 画布面板弹层（角色库/历史/快捷键），与底栏同一状态机。 */
-  panel: null | "shortcuts" | "history" | "characters";
-  onOpenPanel: (panel: "shortcuts" | "history" | "characters") => void;
+  panel: null | "shortcuts" | "history";
+  onOpenPanel: (panel: "shortcuts" | "history") => void;
   onClosePanel: () => void;
   agentOpen: boolean;
   onToggleAgent: () => void;
@@ -62,7 +62,6 @@ export function CanvasRail({
         <>
           {divider}
           <Tip label={moveToolActive ? "选择工具 V" : "抓手工具 H"}><button type="button" onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"} aria-pressed={moveToolActive} className={`${item} ${moveToolActive ? active : ""}`}><Hand className="size-4" /></button></Tip>
-          <Tip label="角色库"><button type="button" onClick={() => onOpenPanel("characters")} aria-label="角色库" aria-haspopup="dialog" aria-expanded={panel === "characters"} className={`${item} ${panel === "characters" ? active : ""}`}><Users className="size-4" /></button></Tip>
           <Popover open={panel === "history"} onOpenChange={(open) => { if (open) onOpenPanel("history"); else onClosePanel(); }}>
             <Tip label="历史记录"><PopoverTrigger render={<button type="button" aria-label="历史记录" className={`${item} ${panel === "history" ? active : ""}`}><History className="size-4" /></button>} /></Tip>
             <PopoverContent side="right" align="start" className="w-[280px] rounded-[12px] p-3 text-ink-soft">
