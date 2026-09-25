@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataTable } from "../_components/data-table";
 import { AdminPageHeader } from "../_components/page-header";
+import { ProviderCallLogsSection } from "./provider-call-logs";
 import {
   getLlmUsageAggregates,
   listLlmUsageRecent,
@@ -321,6 +322,9 @@ export default function AdminUsagePage() {
         searchPlaceholder="按模型 / 用户筛选…"
         emptyMessage="暂无聚合数据。"
       />
+
+      {/* provider_call_log：多渠道调度每次调用一行（含 ASR 等同步链路落地后的记录） */}
+      <ProviderCallLogsSection />
     </div>
   );
 }

@@ -17,8 +17,10 @@ import {
   type AgentTraceDetail,
   type AgentTraceListItem,
 } from "@/lib/zhiying/admin/agent-trace";
+import { toolCallsFromSpans } from "@/lib/zhiying/admin/observability-ops";
 import { SpanTree } from "./span-tree";
 import { ReplayView } from "./replay-view";
+import { ToolOpsView } from "./ops-view";
 
 export function TraceDetailSheet({
   item,
@@ -68,9 +70,13 @@ export function TraceDetailSheet({
             <Tabs defaultValue="spans" className="flex min-h-0 flex-col gap-2">
               <TabsList variant="line" className="justify-start">
                 <TabsTrigger value="spans" className="text-xs">Span 树（{detail.spans.length}）</TabsTrigger>
+                <TabsTrigger value="ops" className="text-xs">
+                  工具/Ops（{toolCallsFromSpans(detail.spans).length}）
+                </TabsTrigger>
                 <TabsTrigger value="replay" className="text-xs">回放</TabsTrigger>
               </TabsList>
               <TabsContent value="spans"><SpanTree spans={detail.spans} /></TabsContent>
+              <TabsContent value="ops"><ToolOpsView spans={detail.spans} /></TabsContent>
               <TabsContent value="replay"><ReplayView runId={detail.runId} /></TabsContent>
             </Tabs>
           ) : null}

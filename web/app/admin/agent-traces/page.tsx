@@ -199,7 +199,7 @@ export default function AdminAgentTracesPage() {
     <div className="p-4 lg:p-6">
       <AdminPageHeader
         title="Agent Trace"
-        description="agent_trace_span 落库视图（ai4j TraceSpan，已脱敏）：筛选 → trace 列表 → 详情抽屉看 span 树与回放。"
+        description="agent_trace_span 落库视图（ai4j TraceSpan，已脱敏）：筛选 → trace 列表 → 详情抽屉看 span 树、工具/Ops 与回放。"
       />
       <div className="mt-3">
         {loading && !summary ? <div className="mb-4"><Shimmer className="h-4 w-72">加载中…</Shimmer></div> : <SummaryRow summary={summary} />}

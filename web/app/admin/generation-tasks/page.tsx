@@ -183,6 +183,11 @@ export default function AdminGenerationTasksPage() {
             </Tabs>
           }
         />
+        <p className="mt-3 text-xs text-muted-foreground">
+          转写（transcription）为同步链路：POST /assets/&#123;id&#125;/transcription 直写 asset_transcript，
+          不产生任务行；其供应商调用在 ASR 走 ProviderResolver（task_032ee81c）后按
+          operation=transcribe 落 provider_call_log，观测入口见「用量监控 → 供应商调用」。
+        </p>
       </div>
     </div>
   );
