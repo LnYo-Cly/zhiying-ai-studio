@@ -102,8 +102,8 @@ export type AgentMessage = {
   createdAt: string;
 };
 
-/** 契约 §2.4 sendMessage.attachments：结构化上下文引用。 */
-export type AgentSendAttachment = { kind: "asset" | "node"; assetId?: string; nodeId?: string };
+/** 契约 §2.4 sendMessage.attachments：结构化上下文引用。label 仅本地 chip 展示名，发送时剥离不上行。 */
+export type AgentSendAttachment = { kind: "asset" | "node"; assetId?: string; nodeId?: string; label?: string };
 
 /** 契约 §10.1 parts 词表（AI Elements message 渲染词表，零胶水）。 */
 export type AgentMessagePart =

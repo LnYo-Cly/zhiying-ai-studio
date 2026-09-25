@@ -188,7 +188,8 @@ function attachmentLabel(
 ): string {
   const id = attachment.assetId ?? attachment.nodeId ?? "";
   const nodeLabel = attachableNode && attachableNode.id === attachment.nodeId ? attachableNode.label : id;
-  return mentionItems.find((item) => item.id === id)?.label
+  return attachment.label
+    ?? mentionItems.find((item) => item.id === id)?.label
     ?? nodeLabel;
 }
 

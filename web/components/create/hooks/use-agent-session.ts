@@ -89,7 +89,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     try {
       const sessionId = await ensureStudioSession(boundSkillIds.length ? boundSkillIds : undefined);
       const sent = await studioAgentApi.sendMessage(sessionId, {
-        text, attachments,
+        // label 是本地 chip 展示名；契约 §2.4 只上 kind/id。
+        text, attachments: attachments?.map(({ kind, assetId, nodeId }) => ({ kind, assetId, nodeId })),
         selectedSkillIds: boundSkillIds.length ? boundSkillIds : undefined,
         workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId, worldbook),
       });
