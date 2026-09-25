@@ -181,7 +181,7 @@ export function ProviderCallLogsSection() {
       </h2>
       <p className="mb-2 text-xs text-muted-foreground">
         多渠道调度每次调用一行：渠道、凭据归属、结果与耗时。ASR 转写走 ProviderResolver 后按
-        operation=transcribe 落行（task_032ee81c 在途），可用 modelId / 实例列过滤。
+        operation=transcribe 落行（实例 siliconflow-asr），可用 modelId / 实例列过滤。
       </p>
       <DataTable<ProviderCallLogRow>
         columns={columns}
