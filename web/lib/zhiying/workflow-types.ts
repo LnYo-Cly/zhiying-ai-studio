@@ -251,12 +251,48 @@ export interface ScriptNodeContentV2 {
   scenes: SceneSection[];
 }
 
+/**
+ * 造型工作室参数快照。选项集合/提示词映射的唯一实现处在
+ * lib/zhiying/character-studio.ts 的 CHARACTER_STUDIO_SECTIONS；这里只承载序列化形态。
+ */
+export interface CharacterStyling {
+  /** fieldKey → 选中 option value（multi 字段为数组）；缺省/空数组 = 未选。 */
+  selections: Record<string, string | string[]>;
+  /** 自由文本特征补充（例「眼角美人痣」），原样拼进生成 prompt 尾部。 */
+  extra: string;
+}
+
+/**
+ * 结构化音色绑定：键位对齐 composer audio 参数面
+ * （parameters.audio.voice / parameters.audio.referenceAssetId，见 ComposerMediaGenerator）。
+ * 台词配音经 shot.characterRefs 找到角色节点后按此透传。
+ */
+export interface CharacterVoiceBinding {
+  /** 音频模型目录 id（listComposerModels("audio") 的 ModelCatalogItem.id）。 */
+  modelId?: string;
+  /** 模型音名（→ parameters.audio.voice）。 */
+  voice?: string;
+  /** 克隆参考音频资产 id（→ parameters.audio.referenceAssetId，voice-clone 能力）。 */
+  referenceAssetId?: string;
+}
+
 export interface CharacterProfile {
   name: string;
   appearance: string;
   personality: string;
+  /** 音色展示文案（自由文本）；结构化执行参数在 voice。 */
   voiceRef: string;
   referenceImages: string[];
+  /** 造型工作室参数快照（重开回显 + 写入角色资产 metadata）。 */
+  styling?: CharacterStyling;
+  /** 结构化音色绑定（音色音调页签写入；无绑定时缺省）。 */
+  voice?: CharacterVoiceBinding;
+  /** 生成设定图的项目资产 id（分镜源图解析 / 跨会话 deliveryUrl 重签入口）。 */
+  previewAssetId?: string;
+  /** 设定图当前可渲染地址（rehydrate 按 previewAssetId 刷新；勿当长期有效 URL 用）。 */
+  previewUrl?: string;
+  /** 资产库 character 资产 id（保存时创建/更新；角色节点 ↔ 资产的双向引用）。 */
+  characterAssetId?: string;
 }
 
 export interface SceneProfile {

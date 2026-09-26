@@ -18,7 +18,8 @@ import {
  * backend AssetController `/api/v1/projects/{projectId}/assets`。
  * 富领域模型（CharacterCard/SceneCard…）序列化在 metadata JSONB；内容走 deliveryUrl。
  */
-type AssetDto = {
+/** 后端 library_asset 行 DTO（AssetResponseDTO 的 FE 侧镜像）。 */
+export type AssetDto = {
   assetId: string;
   type: string;
   name: string;
@@ -171,6 +172,27 @@ export async function createProjectAsset(
     },
   });
   return { assetId: value.assetId, type: value.type, name: value.name, deliveryUrl: value.deliveryUrl };
+}
+
+/** PATCH 更新资产（name/tags/metadata 整体替换语义，见 UpdateAssetRequestDTO）。 */
+export async function updateProjectAsset(
+  projectId: string,
+  assetId: string,
+  input: { name?: string; tags?: string[]; status?: string; metadata?: Record<string, unknown> },
+): Promise<void> {
+  await api<AssetDto>(`/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}`, {
+    method: "PATCH",
+    body: input,
+  });
+}
+
+/** 按类型列项目资产（我的音色等场景；list 接口的 type 过滤透传）。 */
+export async function listProjectAssets(projectId: string, type?: string): Promise<AssetDto[]> {
+  const value = await api<unknown>(
+    `/api/v1/projects/${encodeURIComponent(projectId)}/assets${type ? `?type=${encodeURIComponent(type)}` : ""}`,
+  );
+  const list = (isRecord(value) ? value : {}) as AssetListDto;
+  return Array.isArray(list.assets) ? list.assets : [];
 }
 
 /** multipart 上传资产文件；返回带 deliveryUrl 的文件摘要。 */

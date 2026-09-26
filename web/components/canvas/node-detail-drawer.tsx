@@ -251,7 +251,7 @@ function renderPanel(
     case "audio":
       return <AudioPanel node={node} onContentChange={handleChange} />;
     case "character":
-      return <CharacterPanel node={node} onContentChange={handleChange} />;
+      return <CharacterPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} />;
     case "scene":
       return <ScenePanel node={node} onContentChange={handleChange} />;
     case "director":

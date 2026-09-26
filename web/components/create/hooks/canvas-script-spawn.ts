@@ -31,6 +31,9 @@ type ScriptSpawnDetail = {
   clientRequestId: string;
   shotId: string;
   sceneId: string;
+  /** 角色音色绑定（audio：parameters.audio.voice / referenceAssetId，配音链真实消费）。 */
+  voice?: string;
+  voiceReferenceAssetId?: string;
   scriptNodeId: string;
   marker: string;
 };
@@ -147,7 +150,10 @@ export function attachScriptSpawnListener(args: ScriptSpawnArgs) {
             ? { ratio, resolution: "1k", count: 1, sourceAssetIds: sourceAssetIds.length ? sourceAssetIds : undefined }
             : undefined,
           video: detail.kind === "video" ? { ratio } : undefined,
-          audio: detail.kind === "audio" ? {} : undefined,
+          // 角色音色绑定 → parameters.audio.{voice,referenceAssetId}（ComposerMediaGenerator 消费面）
+          audio: detail.kind === "audio"
+            ? { voice: detail.voice, referenceAssetId: detail.voiceReferenceAssetId }
+            : undefined,
           autoValidateAssets: true,
           autoLinkReferences: true,
         },

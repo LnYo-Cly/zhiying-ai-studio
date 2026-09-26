@@ -4,7 +4,7 @@ import { useCallback, useRef, useState } from "react";
 import { listComposerModels, getComposerSubmission } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { shotReferencedNames, shotToImagePrompt, shotToVideoPrompt } from "@/lib/zhiying/script-storyboard";
-import type { SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
+import type { CharacterVoiceBinding, SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import { videoModeGenerationType, type ShotVideoModeInput } from "./shot-video-mode";
 import { toast } from "@/components/ui/toast";
 
@@ -44,11 +44,16 @@ type Args = {
     generationType?: string;
     clientRequestId: string;
     modelId?: string;
+    /** 角色音色绑定（→ parameters.audio.voice / referenceAssetId）。 */
+    voice?: string;
+    voiceReferenceAssetId?: string;
   }) => Promise<ComposerSubmission | null>;
   /** 风格引用节点标题（画面 prompt 注入「风格参考：…」，风格 asset 不进 sourceAssetIds）。 */
   styleTitle?: string;
   /** 节点 id → 标题（T3 @ 点名注入「画面参考：@林晚（角色）…」）。 */
   labelOfNode?: (nodeId: string) => string | undefined;
+  /** 节点 id → 角色音色绑定（台词配音取 shot.characterRefs 首个有绑定的角色卡）。 */
+  voiceBindingOfNode?: (nodeId: string) => CharacterVoiceBinding | undefined;
 };
 
 function makeRequestId(prefix: string) {
@@ -105,7 +110,7 @@ export function buildShotSpawnInput(shot: StoryboardShot, scene: SceneSection | 
   };
 }
 
-export function useScriptGenerate({ onSubmit, styleTitle, labelOfNode }: Args) {
+export function useScriptGenerate({ onSubmit, styleTitle, labelOfNode, voiceBindingOfNode }: Args) {
   const [pending, setPending] = useState<Record<string, "image" | "video">>({});
   const inflightRef = useRef(new Set<string>());
 
@@ -136,6 +141,12 @@ export function useScriptGenerate({ onSubmit, styleTitle, labelOfNode }: Args) {
             sceneRef: Boolean(opts?.sceneRefAssetId), compositionRef: (shot.compositionRefNodeIds?.length || shot.compositionRefNodeId) ? true : undefined,
           })
           : shotToVideoPrompt(shot, scene));
+      // 台词配音音色：shot.characterRefs 首个绑了音色的角色卡 → parameters.audio.{voice,referenceAssetId}
+      const voiceBinding = kind === "audio" && voiceBindingOfNode
+        ? shot.characterRefs.map(voiceBindingOfNode).find(Boolean)
+        : undefined;
+      // 绑定指定的音频模型优先于目录首个 enabled（绑定执行面一致性）
+      if (kind === "audio" && voiceBinding?.modelId) modelId = voiceBinding.modelId;
       const result = await onSubmit({
         nodeKind: kind,
         prompt,
@@ -150,13 +161,15 @@ export function useScriptGenerate({ onSubmit, styleTitle, labelOfNode }: Args) {
         generationType: videoMode ? videoModeGenerationType(videoMode.mode) : undefined,
         clientRequestId: makeRequestId(`shot_${kind}`),
         modelId,
+        voice: voiceBinding?.voice,
+        voiceReferenceAssetId: voiceBinding?.referenceAssetId,
       });
       return result;
     } finally {
       inflightRef.current.delete(shot.id);
       if (kind !== "audio") setPending((m) => { const n = { ...m }; delete n[shot.id]; return n; });
     }
-  }, [onSubmit, styleTitle, labelOfNode]);
+  }, [onSubmit, styleTitle, labelOfNode, voiceBindingOfNode]);
 
   /** 指令式局部修：源图资产为源，只按指令改（G8 优先 gpt-image*）。 */
   const localEdit = useCallback((shot: StoryboardShot, sourceAssetIds: string[], instruction: string) =>
