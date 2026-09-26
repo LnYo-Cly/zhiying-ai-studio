@@ -16,6 +16,7 @@ import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentAskUserRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
@@ -91,6 +92,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             SubscriptionCaseImpl subscriptionService,
             StudioAgentSkillSelection skillSelection,
             AgentRunEventBus bus,
+            AgentApprovalResolutionRepository resolutions,
             ObjectMapper objectMapper
     ) {
         this.currentUser = currentUser;
@@ -109,7 +111,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.bus = bus == null ? new AgentRunEventBus() : bus;
         this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
                 reactGateway, creditService, payloads, this.bus);
-        this.approvals = new StudioAgentApprovalSupport(messages, runs, reactGateway,
+        this.approvals = new StudioAgentApprovalSupport(messages, runs, resolutions, reactGateway,
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
                 this.turnRunner, this::submitTurn);
         this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
@@ -131,7 +133,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             ObjectMapper objectMapper
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
-                generationTaskService, creditService, subscriptionService, null, null, objectMapper);
+                generationTaskService, creditService, subscriptionService, null, null, null, objectMapper);
     }
 
     @PreDestroy
@@ -415,15 +417,26 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         // A parked run leaves a durable harness wait behind: cancel that wait first
         // so a later decision/delivery cannot resurrect a cancelled execution. The
         // session task is the cascade unit — the next turn mints a fresh task epoch.
+        // The approval card payload is read before the harness-side cancel because
+        // cancelled waits leave the open-wait view.
+        String approvalWaitId = null;
+        Map<String, Object> approvalWaitView = null;
         if ("waiting_approval".equals(run.getStatus()) || "waiting_async".equals(run.getStatus())) {
             Object waitId = payloads.readJson(run.getResultJson()).get("waitId");
             if (waitId != null) {
+                if ("waiting_approval".equals(run.getStatus())) {
+                    approvalWaitId = String.valueOf(waitId);
+                    approvalWaitView = approvals.approvalView(run.getSessionId(), approvalWaitId);
+                }
                 reactGateway.cancelOpenWait(run.getSessionId(), String.valueOf(waitId));
             }
         }
         Instant now = Instant.now();
         int updated = runs.cancelIfActive(run.getId(), run.getUserId(), now, "用户取消");
         if (updated == 1) {
+            if (approvalWaitId != null) {
+                approvals.recordCancellation(run, approvalWaitId, approvalWaitView);
+            }
             bus.publish(run.getId(), "run.cancelled", Map.of("reason", "user"));
         }
         AgentRunEntity latest = runs.findById(run.getId());

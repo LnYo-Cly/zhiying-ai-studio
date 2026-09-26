@@ -238,13 +238,23 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                     "error", "User rejected this ops proposal; do not retry the same proposal."
             ));
         }
-        return objectMapper.writeValueAsString(Map.of(
-                "ok", true,
-                "status", "approved_applied",
-                "summary", summary == null ? "" : summary,
-                "opCount", list.size(),
-                "message", "User approved; the host has applied the ops to the canvas."
-        ));
+        // The host-apply receipt travels in the grant delivery: opsApplied/
+        // opsSkipped/skippedKinds were counted on the frontend at apply time.
+        // Echoing them here persists them on this call's TOOL span (output attr)
+        // and lets the resumed model report partial skips honestly.
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("status", "approved_applied");
+        out.put("summary", summary == null ? "" : summary);
+        out.put("opCount", list.size());
+        for (String key : List.of("opsApplied", "opsSkipped", "skippedKinds")) {
+            Object value = grant.delivery() == null ? null : grant.delivery().get(key);
+            if (value != null) {
+                out.put(key, value);
+            }
+        }
+        out.put("message", "User approved; the host has applied the ops to the canvas.");
+        return objectMapper.writeValueAsString(out);
     }
 
     private String listModels(AgentToolCall call) throws Exception {

@@ -8,6 +8,10 @@ import type { AgentTraceSpan } from "./agent-trace";
  * - attributes.tool / callId / arguments（脱敏后的 JSON 字符串，maxFieldLength=0 不截断）
  * - 结果写回 attributes.output / attributes.error（同为 JSON 字符串）
  * approval 挂起的调用在裁决前不导出 span——这里只能看到已完成的调用。
+ *
+ * 宿主应用回执（approved workspace_propose_ops）：续跑 turn 的 TOOL span
+ * output 携带 opsApplied/opsSkipped/skippedKinds——前端 apply 时计数的
+ * skipped 从此持久可查（不再只是刷新即失的瞬时 warning）。
  */
 
 export type ToolCallOutcome = "applied" | "denied" | "error" | "done" | "open";
@@ -24,6 +28,10 @@ export type ToolCallView = {
   ops: Record<string, unknown>[];
   outputRaw: string | null;
   outputObj: Record<string, unknown> | null;
+  /** 宿主应用回执（outputObj.opsApplied/opsSkipped/skippedKinds），未记录时为 null/[]。 */
+  opsApplied: number | null;
+  opsSkipped: number | null;
+  skippedKinds: string[];
   outcome: ToolCallOutcome;
   durationMs: number | null;
   startMs: number | null;
@@ -52,6 +60,15 @@ function opsFromArgs(args: Record<string, unknown> | null): Record<string, unkno
   const ops = args?.ops;
   if (!Array.isArray(ops)) return [];
   return ops.filter((op): op is Record<string, unknown> => asRecord(op) !== null);
+}
+
+function asCount(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function asStringList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((item): item is string => typeof item === "string" && item.length > 0);
 }
 
 function outcomeOf(span: AgentTraceSpan, outputObj: Record<string, unknown> | null): ToolCallOutcome {
@@ -85,6 +102,9 @@ export function toolCallsFromSpans(spans: AgentTraceSpan[]): ToolCallView[] {
         ops: opsFromArgs(argumentsObj),
         outputRaw,
         outputObj,
+        opsApplied: asCount(outputObj?.opsApplied),
+        opsSkipped: asCount(outputObj?.opsSkipped),
+        skippedKinds: asStringList(outputObj?.skippedKinds),
         outcome: outcomeOf(span, outputObj),
         durationMs: span.durationMs,
         startMs: span.startMs,

@@ -64,6 +64,39 @@ describe("toolCallsFromSpans", () => {
     expect(calls.map((c) => c.outcome)).toEqual(["denied", "error", "open"]);
   });
 
+  test("approved output 携带宿主应用回执：opsSkipped/skippedKinds 持久可查", () => {
+    const calls = toolCallsFromSpans([
+      toolSpan({
+        attributes: {
+          tool: "workspace_propose_ops",
+          arguments: JSON.stringify({ ops: [{ kind: "timeline.split" }] }),
+          output: JSON.stringify({
+            ok: true,
+            status: "approved_applied",
+            opsApplied: 1,
+            opsSkipped: 1,
+            skippedKinds: ["timeline.removeClips"],
+          }),
+        },
+      }),
+      toolSpan({
+        spanId: "old",
+        attributes: {
+          tool: "workspace_propose_ops",
+          arguments: "{}",
+          output: JSON.stringify({ ok: true, status: "approved_applied" }),
+        },
+      }),
+    ]);
+    expect(calls[0].outcome).toBe("applied");
+    expect(calls[0].opsApplied).toBe(1);
+    expect(calls[0].opsSkipped).toBe(1);
+    expect(calls[0].skippedKinds).toEqual(["timeline.removeClips"]);
+    // 旧 trace（回执字段未落库前）保持 null/[]，不伪造 skipped。
+    expect(calls[1].opsSkipped).toBeNull();
+    expect(calls[1].skippedKinds).toEqual([]);
+  });
+
   test("arguments 非合法 JSON 时 ops 为空、不炸", () => {
     const calls = toolCallsFromSpans([
       toolSpan({ attributes: { tool: "x", arguments: "not-json{" } }),

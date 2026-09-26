@@ -19,6 +19,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDurationMs } from "@/lib/zhiying/admin/format-duration";
 import { DataTable } from "../_components/data-table";
 import { AdminPageHeader } from "../_components/page-header";
+import { ApprovalsView } from "./approvals-view";
 import { TraceDetailSheet } from "./trace-detail";
 
 // 时间窗快捷段；"all" 不带 from（后端查全部）。
@@ -80,6 +81,8 @@ function SummaryRow({ summary }: { summary: AgentTraceSummary | null }) {
 }
 
 export default function AdminAgentTracesPage() {
+  // 页内视图：trace 列表 | 审批决议历史（同一观测域，共享本页筛选习惯）。
+  const [view, setView] = useState<"traces" | "approvals">("traces");
   const [range, setRange] = useState<(typeof RANGES)[number]["value"]>("24h");
   const [status, setStatus] = useState("");
   const [errorOnly, setErrorOnly] = useState(false);
@@ -199,9 +202,19 @@ export default function AdminAgentTracesPage() {
     <div className="p-4 lg:p-6">
       <AdminPageHeader
         title="Agent Trace"
-        description="agent_trace_span 落库视图（ai4j TraceSpan，已脱敏）：筛选 → trace 列表 → 详情抽屉看 span 树、工具/Ops 与回放。"
+        description="agent_trace_span 落库视图（ai4j TraceSpan，已脱敏）：筛选 → trace 列表 → 详情抽屉看 span 树、工具/Ops 与回放；「审批决议」页签查 durable wait 的终态历史。"
       />
       <div className="mt-3">
+        <Tabs value={view} onValueChange={(v) => setView(v as typeof view)} className="mb-3">
+          <TabsList>
+            <TabsTrigger value="traces">Traces</TabsTrigger>
+            <TabsTrigger value="approvals">审批决议</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        {view === "approvals" ? (
+          <ApprovalsView />
+        ) : (
+          <>
         {loading && !summary ? <div className="mb-4"><Shimmer className="h-4 w-72">加载中…</Shimmer></div> : <SummaryRow summary={summary} />}
         <DataTable
           columns={columns}
@@ -271,6 +284,8 @@ export default function AdminAgentTracesPage() {
           }
         />
         {error && data ? <div className="mt-3 text-xs text-destructive">{error}</div> : null}
+          </>
+        )}
       </div>
       <TraceDetailSheet
         item={selected}

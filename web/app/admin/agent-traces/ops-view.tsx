@@ -2,8 +2,8 @@
 
 // 工具 / Ops 维度视图：trace 内 TOOL span 的调用清单，
 // workspace_propose_ops 等批次展开为 kind 分布 + 逐 op 摘要 + 裁决结果。
-// 「skipped」是宿主前端 apply 时计数的瞬时值，不落 agent_trace_span——
-// 这里只能展示「模型提议了什么 / 裁决结果是什么」，不伪造应用侧数字。
+// 宿主 apply 回执（opsApplied/opsSkipped/skippedKinds）随批准投递写进
+// 续跑 TOOL span 的 output 属性——skipped 在这里是持久数据，不再伪造。
 
 import { useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
@@ -53,8 +53,25 @@ function OpsBatchList({ call }: { call: ToolCallView }) {
   return (
     <div>
       <div className="mb-0.5 text-[11px] font-bold text-muted-foreground">
-        ops（{call.ops.length} 个，模型提议值——宿主 apply 时的 skipped 不落库）
+        ops（{call.ops.length} 个模型提议
+        {call.opsApplied !== null || call.opsSkipped !== null ? (
+          <>
+            ，宿主应用 {call.opsApplied ?? 0}
+            {call.opsSkipped ? `，跳过 ${call.opsSkipped}` : ""}
+          </>
+        ) : null}
+        ）
       </div>
+      {call.skippedKinds.length ? (
+        <div className="mb-1 flex flex-wrap items-center gap-1">
+          <span className="text-[11px] text-muted-foreground">skipped kinds:</span>
+          {call.skippedKinds.map((kind) => (
+            <Badge key={kind} variant="outline" className="h-4 px-1 font-mono text-xs">
+              {kind}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
       <div className="divide-y divide-border/50 rounded-md border border-border/60">
         {call.ops.map((op, index) => (
           <div key={index} className="flex items-baseline gap-2 px-2 py-1">
@@ -100,6 +117,11 @@ function ToolCallCard({ call }: { call: ToolCallView }) {
             {call.ops.length ? (
               <span className="text-[11px] text-muted-foreground">ops×{call.ops.length}</span>
             ) : null}
+            {call.opsSkipped !== null && call.opsSkipped > 0 ? (
+              <Badge variant="outline" className="h-4 px-1 text-[11px] text-amber-600 border-amber-500/40">
+                跳过×{call.opsSkipped}
+              </Badge>
+            ) : null}
             {opKinds.slice(0, 4).map((entry) => (
               <span key={entry.kind} className="font-mono text-xs text-muted-foreground">
                 {entry.kind}×{entry.count}
@@ -143,6 +165,7 @@ export function ToolOpsView({ spans }: { spans: AgentTraceSpan[] }) {
   const calls = useMemo(() => toolCallsFromSpans(spans), [spans]);
   const kindCounts = useMemo(() => opKindCounts(calls), [calls]);
   const opsTotal = calls.reduce((sum, call) => sum + call.ops.length, 0);
+  const skippedTotal = calls.reduce((sum, call) => sum + (call.opsSkipped ?? 0), 0);
   if (!calls.length) {
     return (
       <p className="p-4 text-xs text-muted-foreground">
@@ -159,6 +182,11 @@ export function ToolOpsView({ spans }: { spans: AgentTraceSpan[] }) {
         <span>
           ops 提议 <span className="font-mono tabular-nums text-foreground">{opsTotal}</span>
         </span>
+        {skippedTotal > 0 ? (
+          <span>
+            ops 跳过 <span className="font-mono tabular-nums text-amber-600">{skippedTotal}</span>
+          </span>
+        ) : null}
         {kindCounts.map((entry) => (
           <span key={entry.kind} className="font-mono">
             {entry.kind}×{entry.count}

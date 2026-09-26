@@ -38,13 +38,15 @@ export function buildWorkspaceOpsFromAgent(operations: AgentOperation[], current
   let working = current.workflow;
   let lastInserted: WorkflowNode | undefined;
   // timeline.* 词表：同批次连击同一 smart-clip 节点时按序接续工程快照。
-  // 被跳过的 timeline op（未知节点/非法参数/模型拒写）计入 skipped 供调用方提示。
+  // 被跳过的 timeline op（未知节点/非法参数/模型拒写）计入 skipped 并记 kind，
+  // 审批投递时随回执落库（agent_approval_resolution + trace span output）。
   const timelineWorking = new Map<WorkflowNodeId, TimelineProject>();
   let skipped = 0;
+  const skippedKinds: string[] = [];
   for (const operation of operations) {
     if (isTimelineAgentOpKind(operation.kind)) {
       const plannedOp = planTimelineWorkspaceOp(operation, working, timelineWorking);
-      if (!plannedOp) { skipped += 1; continue; }
+      if (!plannedOp) { skipped += 1; skippedKinds.push(operation.kind); continue; }
       ops.push(plannedOp.op);
       touchedNodeIds.add(plannedOp.nodeId);
       continue;
@@ -73,5 +75,5 @@ export function buildWorkspaceOpsFromAgent(operations: AgentOperation[], current
       const video = working.nodes.find((node) => node.kind === "video"); if (video) { ops.push({ kind: "update-node", nodeId: video.id, status: "generating" }); touchedNodeIds.add(video.id); }
     }
   }
-  return { ops, touchedNodeIds, selection, skipped };
+  return { ops, touchedNodeIds, selection, skipped, skippedKinds };
 }

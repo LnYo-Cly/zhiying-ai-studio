@@ -116,6 +116,12 @@ export function useAgentPreview({
       const result = await studioAgentApi.deliverApproval(studioSessionId, agentPreview.waitId, {
         decision: "approve",
         workspaceSnapshot: postApplySnapshot,
+        // 宿主应用回执：跳过数/被跳过的 op kind 随决议落库，admin trace/决议页可查。
+        ...(isGeneration ? {} : {
+          opsApplied: planned.ops.length,
+          opsSkipped: planned.skipped,
+          skippedKinds: planned.skippedKinds,
+        }),
       });
       setAgentPreview(null);
       const skippedNote = planned.skipped ? `${planned.skipped} 项操作被跳过（类型不支持）` : "";
