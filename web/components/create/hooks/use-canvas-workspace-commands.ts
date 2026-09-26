@@ -47,7 +47,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const showStatusLine = Boolean(statusLine) && statusLine !== canvasHelp;
   const { modelCatalog } = agent;
   const agentMentionItems = useMemo<AgentMentionItem[]>(() => [
-    ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind as Exclude<typeof node.kind, "start" | "end">].label })),
+    ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind].label })),
     ...runtime.assetLibrary.referenceImages.map((asset) => ({ id: asset.id, label: asset.label, kind: asset.role === "scene-background" ? "场景" : asset.role === "style" ? "风格" : "资产" })),
     ...worldbook.entries.map((entry) => ({ id: entry.id, label: entry.title, kind: "世界书" })),
     ...modelCatalog.filter((model) => model.enabled).map((model) => ({ id: model.id, label: model.displayName + (typeof model.creditCost === "number" ? `（${model.creditCost}积分/次）` : "") + (model.minModelTier && model.minModelTier !== "free" ? ` 🔒${model.minModelTier}` : ""), kind: "模型" })),

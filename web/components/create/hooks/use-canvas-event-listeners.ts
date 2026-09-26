@@ -10,7 +10,6 @@ import { attachCharacterMultiviewListener } from "./canvas-character-multiview";
 import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
-import { attachConfigNodeListeners } from "./canvas-config-node";
 import { attachVideoFinalCutListener } from "./canvas-video-final-cut";
 import { attachClipRegenerateListener } from "@/components/canvas/script/smart-clip/clip-regenerate";
 import { attachDirectorFrameExportListener } from "./director-desk-frame-export";
@@ -44,7 +43,6 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   }, [setBanner, workflow]);
   useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
-  useEffect(() => attachConfigNodeListeners({ workflow, setWorkflow, setSelectedNodeId, setBanner, pushCanvasSnapshot, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, pushCanvasSnapshot, applyComposerSubmission]);
   useEffect(() => attachClipRegenerateListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setBanner, applyComposerSubmission]);
   useEffect(() => attachVideoFinalCutListener({ workflow, setBanner, applyComposerSubmission }), [workflow, setBanner, applyComposerSubmission]);
   useEffect(() => attachDirectorFrameExportListener({ workflow, setWorkflow, setSelectedNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);

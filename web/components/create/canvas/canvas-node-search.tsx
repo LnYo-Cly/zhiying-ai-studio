@@ -74,7 +74,7 @@ export function CanvasNodeSearch({ nodes, onLocate }: CanvasNodeSearchProps) {
         <CommandList className="mt-1 max-h-64">
           {results.length === 0 ? <CommandEmpty className="text-xs text-ink-floor">没有匹配的节点</CommandEmpty> : null}
           {results.map((node) => {
-            const meta = nodeKindMeta[node.kind as keyof typeof nodeKindMeta];
+            const meta = nodeKindMeta[node.kind];
             const Icon = meta?.icon;
             return (
               <CommandItem

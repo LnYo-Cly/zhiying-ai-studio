@@ -6,8 +6,6 @@ import { boxesOverlap, buildEdge, connectWorkflowNodes, getWorkflowNode, getWork
 export function createEmptyWorkflow(): WorkflowDocument {
   const now = "2026-07-06T00:00:00.000Z";
   const projectId = createStableWorkflowId("workflow", "empty");
-  const startNode = createSystemNode("start", { x: 300, y: 252 }, createStableWorkflowId("node", "empty", "start"));
-  const endNode = createSystemNode("end", { x: 1160, y: 252 }, createStableWorkflowId("node", "empty", "end"));
 
   return {
     schemaVersion: WORKFLOW_SCHEMA_VERSION,
@@ -15,7 +13,7 @@ export function createEmptyWorkflow(): WorkflowDocument {
     title: "未命名工作区",
     prompt: "",
     updatedAt: now,
-    nodes: [startNode, endNode],
+    nodes: [],
     edges: [],
     textNodeSequence: 0,
   };
@@ -25,7 +23,6 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   const now = "2026-07-06T00:00:00.000Z";
   const projectId = createStableWorkflowId("workflow", prompt);
 
-  const startNode = createSystemNode("start", { x: 300, y: 252 }, createStableWorkflowId("node", prompt, "start"));
   const characterNode = createNodeFromTemplate(
     "character",
     { x: 470, y: 72 },
@@ -106,12 +103,9 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
     },
     createStableWorkflowId("node", prompt, "video")
   );
-  const endNode = createSystemNode("end", { x: 1160, y: 252 }, createStableWorkflowId("node", prompt, "end"));
-
-  const nodes = [startNode, characterNode, sceneNode, imageNode, directorNode, scriptNode, shotNode, videoNode, endNode];
+  const nodes = [characterNode, sceneNode, imageNode, directorNode, scriptNode, shotNode, videoNode];
 
   const edges = [
-    buildEdge(startNode.id, scriptNode.id, "compose", "入口", "隐藏入口只存在于 workflow schema", createStableWorkflowId("edge", prompt, "start-script")),
     buildEdge(characterNode.id, scriptNode.id, "reference", "角色参考", "角色资产收口到脚本上下文", createStableWorkflowId("edge", prompt, "character-script")),
     buildEdge(sceneNode.id, scriptNode.id, "reference", "场景参考", "场景规则和光线信息注入脚本", createStableWorkflowId("edge", prompt, "scene-script")),
     buildEdge(imageNode.id, scriptNode.id, "reference", "图片参考", "风格图和参考图一起喂给脚本", createStableWorkflowId("edge", prompt, "image-script")),
@@ -120,7 +114,6 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
     buildEdge(directorNode.id, shotNode.id, "reference", "构图参考", "3D-BOX 输出参考帧与机位给分镜", createStableWorkflowId("edge", prompt, "director-shot")),
     buildEdge(scriptNode.id, shotNode.id, "compose", "脚本拆镜", "脚本输出到分镜节点", createStableWorkflowId("edge", prompt, "script-shot")),
     buildEdge(shotNode.id, videoNode.id, "continuity", "首尾帧连续", "分镜结果继续推给视频候选", createStableWorkflowId("edge", prompt, "shot-video")),
-    buildEdge(videoNode.id, endNode.id, "result", "结果收口", "隐藏结束锚点收口最终结果", createStableWorkflowId("edge", prompt, "video-end")),
   ];
 
   return {
@@ -402,36 +395,6 @@ export function createNodeFromTemplate(
     status: overrides.status ?? "default",
     config: overrides.config ?? {},
     ...(overrides.content ? { content: cloneNodeContent(overrides.content) } : {}),
-  };
-}
-
-export function createSystemNode(kind: "start" | "end", position: WorkflowPoint, nodeId?: WorkflowNodeId): WorkflowNode {
-  return {
-    id: nodeId ?? (createWorkflowId("node") as WorkflowNodeId),
-    kind,
-    title: kind === "start" ? "Start" : "End",
-    subtitle: kind === "start" ? "隐藏入口" : "隐藏出口",
-    summary: kind === "start" ? "workflow schema 的入口锚点" : "workflow schema 的出口锚点",
-    detail: "该节点只存在于 schema 中，不显示在 UI。",
-    tags: [kind],
-    metrics: [{ label: "visible", value: "false" }],
-    actions: [],
-    preview: {
-      kind: "text",
-      text: "hidden anchor",
-      caption: "schema only",
-    },
-    box: {
-      x: position.x,
-      y: position.y,
-      width: 10,
-      height: 10,
-    },
-    status: "default",
-    visible: false,
-    config: {
-      hidden: true,
-    },
   };
 }
 

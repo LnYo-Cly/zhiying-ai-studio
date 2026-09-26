@@ -55,12 +55,12 @@ test("G4：快照中的 generating 死状态归位为 default", () => {
   expect(getWorkflowNode(result!.workflow, result!.nodeId)!.status).toBe("default");
 });
 
-test("G4：start/end 系统锚点与未知 kind 不可回画布", () => {
+test("G4：已退役与未知 kind 不可回画布（start/end/config/comfyui/陌生值）", () => {
   const workflow = createEmptyWorkflow();
-  expect(isRestorableHistoryNode(snapNode({ kind: "start" }))).toBe(false);
-  expect(isRestorableHistoryNode(snapNode({ kind: "end" }))).toBe(false);
-  expect(isRestorableHistoryNode(snapNode({ kind: "hologram" }))).toBe(false);
-  expect(restoreHistoryNodeToCanvas(workflow, snapNode({ kind: "hologram" }), { x: 0, y: 0 })).toBeNull();
+  for (const kind of ["start", "end", "config", "comfyui", "hologram"]) {
+    expect(isRestorableHistoryNode(snapNode({ kind }))).toBe(false);
+    expect(restoreHistoryNodeToCanvas(workflow, snapNode({ kind }), { x: 0, y: 0 })).toBeNull();
+  }
 });
 
 test("G4：历史面板「回画布」按钮把快照节点交给 onRestoreNode", async () => {

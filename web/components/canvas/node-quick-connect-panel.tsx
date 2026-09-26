@@ -15,7 +15,7 @@ import { Popover, PopoverContent } from "@/components/ui/popover";
 // existing `addWorkflowNode` / `connectWorkflowNodes` / snapshot helpers.
 
 export interface QuickConnectOption {
-  kind: Exclude<WorkflowNodeKind, "start" | "end">;
+  kind: WorkflowNodeKind;
   label: string;
   hint: string;
   icon: ComponentType<{ className?: string }>;
@@ -29,7 +29,7 @@ export interface NodeQuickConnectPanelProps {
   position: WorkflowPoint;
   options: QuickConnectOption[];
   onClose: () => void;
-  onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+  onPick: (kind: WorkflowNodeKind) => void;
 }
 
 export function NodeQuickConnectPanel({

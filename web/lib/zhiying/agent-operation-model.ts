@@ -73,7 +73,7 @@ export interface AgentOperation {
   targetNodeId?: WorkflowNodeId;
   /** connect-nodes：连线两端；select-nodes：复用 targetNodeId。 */
   sourceNodeId?: WorkflowNodeId;
-  nodeKind?: Exclude<WorkflowNodeKind, "start" | "end">;
+  nodeKind?: WorkflowNodeKind;
   payload?: Record<string, unknown>;
   confirmRequired: boolean;
 }
@@ -97,7 +97,7 @@ export function createAgentSnapshot<T>(value: T) {
   return { id: `agent_snapshot_${Date.now()}`, value, createdAt: new Date().toISOString() };
 }
 
-const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string> = {
+const agentNodeLabels: Record<WorkflowNodeKind, string> = {
   character: "角色",
   scene: "场景",
   director: "导演台",
@@ -108,12 +108,10 @@ const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string
   text: "文本",
   audio: "音频",
   "smart-clip": "智能剪辑",
-  comfyui: "ComfyUI",
   "frame-analysis": "逐帧拉片",
-  config: "生成配置",
 };
 
-export function inferAgentNodeKind(text: string): Exclude<WorkflowNodeKind, "start" | "end"> {
+export function inferAgentNodeKind(text: string): WorkflowNodeKind {
   if (/角色/u.test(text)) return "character";
   if (/场景|空间|地点/u.test(text)) return "scene";
   if (/3d|导演台|机位/u.test(text)) return "director";
@@ -323,9 +321,8 @@ export function previewFromApproval(approval: AgentApproval): AgentOperationPrev
   };
 }
 
-// dec_1DE650D7：config 下架新建入口——agent 声明 "config" 不再直认，落入启发式；
-// agentNodeLabels 仍保留该标签用于存量节点展示。
-const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels).filter((kind) => kind !== "config"));
+// Agent 声明的 nodeKind 只认当前 kind 白名单；已退役/陌生词落入下面的启发式。
+const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));
 
 function firstId(op: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
@@ -361,10 +358,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function resolveBackendNodeKind(
   op: Record<string, unknown>,
   batchSummary: unknown,
-): Exclude<WorkflowNodeKind, "start" | "end"> {
+): WorkflowNodeKind {
   const declared = trimmed(op.nodeKind)?.toLowerCase();
   if (declared && workspaceNodeKinds.has(declared)) {
-    return declared as Exclude<WorkflowNodeKind, "start" | "end">;
+    return declared as WorkflowNodeKind;
   }
   // Feed every signal to the heuristic: an unrecognised nodeKind must not shadow the title,
   // but a Chinese one ("角色卡") is itself the best hint available.

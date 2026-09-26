@@ -48,7 +48,7 @@ test("节点按类型分组，并同时支持类型筛选与标题/摘要搜索"
   const groups = getCanvasNodeGroups(workflow([
     node("node_text", "text", "分镜提示词", "雨夜对白"),
     node("node_image", "image", "风格参考", "霓虹街景"),
-    node("node_hidden", "start", "入口"),
+    { ...node("node_hidden", "text", "入口"), visible: false },
   ]), "all", "雨夜");
   expect(groups.map((group) => group.kind)).toEqual(["text"]);
   expect(groups[0]?.nodes.map((item) => item.title)).toEqual(["分镜提示词"]);

@@ -2,14 +2,13 @@
 
 import { Fragment, type ComponentType, type ReactNode } from "react";
 import type { JSONContent } from "@tiptap/core";
-import { FileText, Film, ImageIcon, Music, Upload, Volume2, Workflow as WorkflowIcon } from "lucide-react";
+import { FileText, Film, ImageIcon, Music, Upload, Volume2 } from "lucide-react";
 import {
   getTextContentPlainText,
   getWorkflowNodeTemplate,
   type RichTextDocument,
   type TryActionKind,
   type WorkflowNode,
-  type WorkflowNodeKind,
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
 import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
@@ -24,8 +23,6 @@ import {
   VideoContentPreview,
 } from "./workflow-node-media-preview";
 import { AudioContentPreview } from "./audio-content-preview";
-import { ConfigNodeBody } from "./config-node-body";
-import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 
 export function RichTextPreview({ document }: { document: RichTextDocument }) {
   return (
@@ -95,7 +92,6 @@ export function renderMiniPreview(
   template: ReturnType<typeof getWorkflowNodeTemplate>,
   onTryAction: (action: TryActionKind) => void,
   onMediaDimensions?: (width: number, height: number) => void,
-  configInputs?: ComposerReferenceCard[],
 ) {
   const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
   const imageAssets = resolveImageAssets(node);
@@ -112,11 +108,6 @@ export function renderMiniPreview(
     if (c.kind === "text") return !!(getTextContentPlainText(c).trim());
     return !!(node.preview.assets?.length || previewText);
   })();
-
-  // 生成配置节点：卡面即生成器（D1），不走空态/媒体分派。
-  if (node.kind === "config") {
-    return <ConfigNodeBody node={node} inputs={configInputs ?? []} />;
-  }
 
   if (node.kind === "text" && node.config?.textEditorOpened === true && !hasContent) {
     return (
@@ -200,26 +191,6 @@ export function renderMiniPreview(
     );
   }
 
-  if (node.kind === "comfyui") {
-    const content = node.content?.kind === "comfyui" ? node.content : undefined;
-    const workflowName = content?.workflowName || "未选择工作流";
-    const outputKind = content?.outputKind === "video" ? "视频" : content?.outputKind === "audio" ? "音频" : "图片";
-    const inputCount = content?.inputCount ?? 0;
-    return (
-      <div className="flex size-full flex-col justify-between bg-surface-deep p-3" data-comfyui-preview>
-        <div className="flex items-start justify-between gap-2">
-          <span className="flex items-center gap-2 text-[12px] font-semibold text-ink"><span className="grid size-7 place-items-center rounded-lg border border-line-soft bg-surface-node text-ink-muted"><WorkflowIcon className="size-4" /></span>ComfyUI 工作流</span>
-          <span className={`size-2 rounded-full ${content?.status === "success" ? "bg-accent-success" : content?.status === "error" ? "bg-accent-danger" : content?.status ? "bg-accent-warning" : "bg-ink/20"}`} title={content?.status || "未配置"} />
-        </div>
-        <div className="rounded-lg border border-line-soft bg-surface-node px-2.5 py-2">
-          <p className="truncate text-[12px] font-medium text-ink">{workflowName}</p>
-          <p className="mt-1 text-[10px] text-ink-floor">{content?.workflowSource === "imported" ? "已导入 JSON" : content?.workflowSource === "recent" ? "最近使用" : content?.workflowId ? "已保存工作流" : "在 Composer 中选择或导入"}</p>
-        </div>
-        <div className="flex items-center justify-between text-[10px] text-ink-floor"><span>{inputCount} 个参数</span><span>输出 · {outputKind}</span></div>
-      </div>
-    );
-  }
-
   if (node.kind === "image" && imageAssets.length > 0) {
     const c = node.content?.kind === "image" ? node.content : null;
     return (
@@ -253,9 +224,9 @@ export function renderMiniPreview(
       "open-composer": ImageIcon,
       "upload-media": Upload,
     };
-    const TypeIcon = node.kind === "audio" ? Music : nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.icon;
+    const TypeIcon = node.kind === "audio" ? Music : nodeKindMeta[node.kind]?.icon;
     const isTextEmpty = node.kind === "text";
-    const kindTint = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.preview ?? "from-surface-node to-surface-deep";
+    const kindTint = nodeKindMeta[node.kind]?.preview ?? "from-surface-node to-surface-deep";
     const hoverBg = isTextEmpty ? "hover:bg-surface-hover" : "hover:bg-surface-hover";
     return (
       <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : `bg-gradient-to-br p-2.5 pb-2 ${kindTint}`}`} data-node-empty-preview>
@@ -290,7 +261,7 @@ export function renderMiniPreview(
 
   if (!hasContent) {
     const TypeIcon = node.kind === "audio" ? Music : node.kind === "video" ? Film : node.kind === "image" ? ImageIcon : FileText;
-    const kindTint = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">]?.preview ?? "from-surface-node to-surface-deep";
+    const kindTint = nodeKindMeta[node.kind]?.preview ?? "from-surface-node to-surface-deep";
     return (
       <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br text-white/40 ${kindTint}`} data-node-empty-icon>
         <span className="grid size-12 place-items-center rounded-2xl border border-white/10 bg-white/5">

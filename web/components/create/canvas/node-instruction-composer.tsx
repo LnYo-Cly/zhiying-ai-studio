@@ -48,12 +48,10 @@ export function NodeInstructionComposer({
     onSubmitInstruction(node.id, value);
   }
 
-  const nodeLabel = node.kind === "director" ? "3D-BOX" : node.kind === "smart-clip" ? "智能剪辑" : "ComfyUI";
+  const nodeLabel = node.kind === "director" ? "3D-BOX" : "智能剪辑";
   const placeholder = node.kind === "director"
     ? "描述场景、站位、机位或要调整的 3D-BOX 内容…"
-    : node.kind === "smart-clip"
-      ? "描述成片风格、节奏、素材顺序或转场要求…"
-      : "描述要使用的工作流、输入素材和输出目标…";
+    : "描述成片风格、节奏、素材顺序或转场要求…";
 
   return (
     <ComposerSurface data-node-instruction-composer data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>

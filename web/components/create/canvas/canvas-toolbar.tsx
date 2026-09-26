@@ -41,12 +41,12 @@ type MiniMapProjection = {
 const MINIMAP_KIND_HEX: Record<string, string> = {
   character: "#35c6d8", scene: "#4ac994", shot: "#9a7cf5", image: "#e7ad3c",
   video: "#fb7185", script: "#9298a3", text: "#7dd3fc", audio: "#f472b6",
-  director: "#9ca3af", "smart-clip": "#a3e635", comfyui: "#60a5fa", "frame-analysis": "#818cf8",
+  director: "#9ca3af", "smart-clip": "#a3e635", "frame-analysis": "#818cf8",
 };
 
 /**
  * 画布视图控件（LibTV 语法）：只保留左下「视图控制条」+ 右下 minimap + 状态条。
- * 工具/面板入口已收编左缘窄轨（canvas-rail），主输入在底部命令条（canvas-command-bar）。
+ * 工具/面板入口已收编左缘窄轨（canvas-rail），主输入在 Agent dock 输入框。
  */
 export function CanvasToolbar({
   visibleNodes,
@@ -130,8 +130,7 @@ export function CanvasToolbar({
 }) {
   return (
     <>
-      {/* 左下视图控件：缩放丸 + 「视图选项」popover（整理/小地图/连线/吸附/外观）。
-          收编为两枚紧凑控件，避免与底部居中命令条在 ~1024px 宽度碰撞。 */}
+      {/* 左下视图控件：缩放丸 + 「视图选项」popover（整理/小地图/连线/吸附/外观）。 */}
       <div className="absolute bottom-4 left-16 z-20 flex items-center gap-1 rounded-[12px] border border-line-soft bg-surface-toolbar/95 p-1 shadow-card backdrop-blur-xl">
               <div className="flex items-center rounded-lg border border-line-soft" data-zoom-pill>
           <Tip label="缩小"><button type="button" aria-label="缩小" className="grid h-7 w-7 place-items-center text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => onZoomStep(-1)}><Minus className="size-3.5" /></button></Tip>

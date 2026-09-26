@@ -8,7 +8,7 @@ import type {
   WorkflowNodeId,
   NodeContent,
 } from "@/lib/zhiying/workflow-model";
-import { getWorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getWorkflowNode, isRenderableNode } from "@/lib/zhiying/workflow-model";
 import { dispatchScriptSpawn } from "@/components/create/hooks/canvas-script-spawn";
 import { workflowAssetIdOfNode, workflowShotMedia } from "@/components/canvas/script/film-tab-rows";
 import type { ShotQueueControls } from "@/components/create/hooks/use-shot-queue";
@@ -124,7 +124,7 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
 
   // Build mention items from all visible canvas nodes (for @ references in panels)
   const mentionItems: MentionItem[] = workflow.nodes
-    .filter((n) => n.visible !== false && n.kind !== "start" && n.kind !== "end" && n.id !== node.id)
+    .filter((n) => isRenderableNode(n) && n.id !== node.id)
     .map((n) => ({
       id: n.id,
       label: n.title,

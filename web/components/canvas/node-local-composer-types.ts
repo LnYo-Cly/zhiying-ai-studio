@@ -72,7 +72,7 @@ export function pickDraftModel(models: ModelCatalogItem[], current?: ModelCatalo
 }
 
 /** 节点 Composer 草稿构建（dec_1DE650D7/CH3）：参数 schema 的单点组装处——
- *  Composer 底栏 popup 与存量 config 卡面共享同一份 settings 类型与字段语义。 */
+ *  Composer 底栏 popup 的设置类型与字段语义都从这里出。 */
 export function buildComposerDraft(args: {
   node: WorkflowNode;
   projectId?: string;
@@ -144,7 +144,7 @@ export function isLocalComposerNode(node: WorkflowNode | null | undefined): node
 
 export function isInstructionComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
   if (!node || node.status === "generating") return false;
-  return node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui";
+  return node.kind === "director" || node.kind === "smart-clip";
 }
 
 export function isCanvasComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
@@ -157,7 +157,7 @@ export function getComposerPrompt(node: WorkflowNode) {
   }
   if (node.content?.kind === "text") return node.content.prompt ?? "";
   if (node.content?.kind === "audio") return (node.content as { text?: string }).text ?? "";
-  if (node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui") {
+  if (node.kind === "director" || node.kind === "smart-clip") {
     return typeof node.config.instruction === "string" ? node.config.instruction : "";
   }
   return "";

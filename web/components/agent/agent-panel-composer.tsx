@@ -8,7 +8,7 @@
 
 import { Check, ChevronDown, Magnet, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import type { DragEvent, KeyboardEvent, RefObject } from "react";
+import type { ClipboardEvent, DragEvent, KeyboardEvent, RefObject } from "react";
 import type { ChatStatus } from "ai";
 import { Context, ContextContent, ContextContentBody, ContextContentFooter, ContextContentHeader, ContextTrigger } from "@/components/ai-elements/context";
 import { ModelSelector, ModelSelectorContent, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "@/components/ai-elements/model-selector";
@@ -45,6 +45,10 @@ export type AgentComposerProps = {
   attachableNode?: { id: string; label: string } | null;
   onAddNodeAttachment?: () => void;
   onRemoveAttachment?: (attachment: AgentSendAttachment) => void;
+  /** Ctrl+V 贴图 → 项目资产附件（宿主已校验 projectId 可上传时才会传入）。 */
+  onPasteImages?: (files: File[]) => void;
+  /** 贴图上传在途：期间禁止提交并显示占位 chip。 */
+  attachmentsUploading?: boolean;
   /** 会话绑定 Skill。 */
   sessionSkills?: Array<{ id: string; name: string }>;
   onRemoveSkill?: (skillId: string) => void;
@@ -58,7 +62,7 @@ export type AgentComposerProps = {
 export function AgentPanelComposer({
   draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, lastUserMessage, contextTitle, status, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
-  attachments, mentionItems = [], attachableNode, onAddNodeAttachment, onRemoveAttachment, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens,
+  attachments, mentionItems = [], attachableNode, onAddNodeAttachment, onRemoveAttachment, onPasteImages, attachmentsUploading, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens,
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
   const maxTokens = currentModelItem?.contextWindowTokens ?? null;
@@ -72,8 +76,9 @@ export function AgentPanelComposer({
         onSubmit={() => { if (!locked) onSubmit(); }}
         onDrop={onDrop}
       >
-        {mentions.length > 0 || (attachments?.length ?? 0) > 0 || (sessionSkills?.length ?? 0) > 0 ? (
+        {mentions.length > 0 || (attachments?.length ?? 0) > 0 || (sessionSkills?.length ?? 0) > 0 || attachmentsUploading ? (
           <PromptInputHeader className="px-2 pt-2">
+            {attachmentsUploading ? <ComposerChip label="图片上传中…" kind="附件" /> : null}
             {(sessionSkills ?? []).map((skill) => (
               <ComposerChip key={skill.id} label={skill.name || skill.id} kind="Skill" onRemove={locked ? undefined : () => onRemoveSkill?.(skill.id)} />
             ))}
@@ -101,6 +106,12 @@ export function AgentPanelComposer({
             aria-controls="mention-listbox"
             aria-activedescendant={mentionSuggestions.length > 0 ? `mention-option-${mentionIndex}` : undefined}
             onChange={(event) => onDraftChange(event.target.value)}
+            onPaste={onPasteImages ? (event: ClipboardEvent<HTMLTextAreaElement>) => {
+              const files = [...(event.clipboardData?.items ?? [])]
+                .map((item) => item.kind === "file" ? item.getAsFile() : null)
+                .filter((file): file is File => Boolean(file && file.type.startsWith("image/")));
+              if (files.length) { event.preventDefault(); onPasteImages(files); }
+            } : undefined}
             onKeyDown={(event) => {
               if (locked) return;
               if (event.key === "Escape" && onInputEscape && mentionSuggestions.length === 0) { event.preventDefault(); onInputEscape(); return; }
@@ -170,7 +181,7 @@ export function AgentPanelComposer({
           {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={onAddNodeAttachment} disabled={locked}><Magnet className="size-4" /></PromptInputButton> : null}
           <PromptInputButton type="button" className="size-11 sm:size-8" tooltip="重新发送上一条" onClick={onRetry} disabled={locked || !lastUserMessage}><RefreshCw className="size-4" /></PromptInputButton>
           <div className="min-w-0 flex-1" />
-          <PromptInputSubmit status={status} disabled={(!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-11 rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 sm:size-7" aria-label={status === "streaming" ? "生成中" : status === "submitted" ? "处理中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : status === "submitted" ? "处理中，请稍候" : "发送给 Agent"} />
+          <PromptInputSubmit status={status} disabled={attachmentsUploading || (!draft.trim() && mentions.length === 0 && (attachments?.length ?? 0) === 0) || status === "submitted" || status === "streaming"} className="size-11 rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 sm:size-7" aria-label={status === "streaming" ? "生成中" : status === "submitted" ? "处理中" : "发送给 Agent"} title={status === "streaming" ? "生成中，请等待本轮完成" : status === "submitted" ? "处理中，请稍候" : "发送给 Agent"} />
         </PromptInputFooter>
       </PromptInput>
     </div>

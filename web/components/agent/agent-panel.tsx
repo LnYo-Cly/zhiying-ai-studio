@@ -8,11 +8,12 @@ import { AgentPanelHeader, type AgentPanelStatus } from "./agent-panel-header";
 import { AgentSessionList } from "./agent-session-list";
 import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
+import { uploadPasteImageAttachment } from "@/lib/zhiying/paste-attachment";
 
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill,
+  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill, projectId,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [tab, setTab] = useState<"chat" | "history">("chat");
@@ -20,6 +21,8 @@ export function AgentPanel({
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
   // 结构化附件（契约 §2.4）：随消息提交，后端注入 agent 引用上下文。
   const [attachments, setAttachments] = useState<AgentSendAttachment[]>([]);
+  // 贴图上传在途数：>0 时禁止提交，避免附件未就绪就把消息发出去。
+  const [pendingImageUploads, setPendingImageUploads] = useState(0);
   const prefillToken = prefill?.token ?? 0;
   const prefillText = prefill?.text ?? "";
   const prefillAttachments = prefill?.attachments;
@@ -73,6 +76,16 @@ export function AgentPanel({
     if (!attachableNode) return;
     setAttachments((current) => current.some((item) => item.nodeId === attachableNode.id) ? current : [...current, { kind: "node", nodeId: attachableNode.id }]);
     inputRef.current?.focus();
+  }
+
+  // Ctrl+V 贴图：上传为 reference_image 项目资产后追加 asset 附件；失败即丢弃，不留半成 chip。
+  function handlePasteImages(files: File[]) {
+    if (!projectId) return;
+    setPendingImageUploads((count) => count + 1);
+    void Promise.all(files.map((file) => uploadPasteImageAttachment(projectId, file)))
+      .then((uploaded) => setAttachments((current) => [...current, ...uploaded]))
+      .catch(() => {})
+      .finally(() => setPendingImageUploads((count) => count - 1));
   }
 
   function handleDrop(event: DragEvent<HTMLFormElement>) {
@@ -146,6 +159,8 @@ export function AgentPanel({
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
       attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      onPasteImages={projectId && projectId !== "local-canvas" ? handlePasteImages : undefined}
+      attachmentsUploading={pendingImageUploads > 0}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}
       onSubmit={submitPrompt}
       onRetry={() => { if (!busy && !pendingAskUser && !liveRun && !preview && !pendingAsync && lastUserMessage) onSubmit(lastUserMessage.text); }}

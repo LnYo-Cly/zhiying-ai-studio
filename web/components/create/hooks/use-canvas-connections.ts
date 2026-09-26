@@ -78,7 +78,7 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
 
   const quickConnectOptions: QuickConnectOption[] = useMemo(() => CANVAS_CREATABLE_NODE_KINDS.map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon, accent: meta.port }; }), []);
 
-  function handleQuickConnectPick(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
+  function handleQuickConnectPick(kind: WorkflowNodeKind) {
     if (readOnly) { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); return; } // 只读模式：不创建节点
     const request = quickConnect; if (!request) return;
     const anchorNode = getWorkflowNode(workflow, request.anchorNodeId);

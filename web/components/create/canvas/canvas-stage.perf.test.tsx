@@ -150,7 +150,7 @@ const STAGE = (props: Record<string, unknown>) => createElement(CanvasStage as u
 
 test("L0：相同 props 重渲父级，Stage/节点卡零重渲（memo 链闭合）", () => {
   const workflow = genThousandNodeWorkflow(60, 40);
-  const nodes = workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+  const nodes = workflow.nodes;
   const props = makeStageProps(nodes, workflow.edges);
   const host = render(STAGE(props));
   measureViewport(1280, 720, props.viewportRef.current);
@@ -169,7 +169,7 @@ test("L0：相同 props 重渲父级，Stage/节点卡零重渲（memo 链闭合
 
 test("L0：EdgeLayer memo——父级无关重渲不再触发边层渲染", () => {
   const workflow = genThousandNodeWorkflow(20, 15);
-  const nodes = workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+  const nodes = workflow.nodes;
   const nodeMap = new Map(nodes.map((node) => [node.id, node] as const));
   const layerProps = { edges: workflow.edges, nodesById: nodeMap, selectedEdgeId: null, selectedNodeId: null, onSelectEdge: noop, onDeleteEdge: noop };
   const host = render(createElement(WorkflowEdgeLayer, layerProps));
@@ -193,7 +193,7 @@ function createRootRerender(host: HTMLDivElement, node: React.ReactElement) {
 
 test("L1：千节点初次挂载只渲染视口内节点（DOM 元素 <10k，卡片 <100）", () => {
   const workflow = genThousandNodeWorkflow(1000, 1000);
-  const nodes = workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+  const nodes = workflow.nodes;
   assert.equal(nodes.length, 1000);
   const props = makeStageProps(nodes, workflow.edges);
   const host = render(STAGE(props));
@@ -208,7 +208,7 @@ test("L1：千节点初次挂载只渲染视口内节点（DOM 元素 <10k，卡
 
 test("L1：拖拽豁免——视口外节点在 dragExemptNodeIds 中保持挂载", () => {
   const workflow = genThousandNodeWorkflow(1000, 1000);
-  const nodes = workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+  const nodes = workflow.nodes;
   const props = makeStageProps(nodes, workflow.edges);
   const root = createRoot(document.createElement("div"));
   act(() => root.render(STAGE(props)));

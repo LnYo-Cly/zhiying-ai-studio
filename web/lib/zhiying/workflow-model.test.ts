@@ -27,6 +27,7 @@ import {
   serializeRichTextMarkdown,
   serializeWorkflow,
   workflowNodeTemplates,
+  type WorkflowNode,
 } from "./workflow-model";
 
 test("image content assets keep legacy URLs and expose batch status", () => {
@@ -302,15 +303,14 @@ test("organizeWorkflowCanvasLayout lays visible nodes out in left-to-right layer
   const bc = connectWorkflowNodes(db.workflow, b.nodeId!, c.nodeId!);
   workflow = bc.workflow;
 
-  const before = workflow;
-  const result = organizeWorkflowCanvasLayout(workflow);
+  // 不可见节点不参与自动布局，位置保持原样（含旧文档滤剩下的 visible:false 节点）。
+  const hiddenNode: WorkflowNode = { ...workflow.nodes[0], id: "node_hidden_1", visible: false, box: { x: -42, y: -42, width: 100, height: 100 } };
+  const before = { ...workflow, nodes: [...workflow.nodes, hiddenNode] };
+  const result = organizeWorkflowCanvasLayout(before);
 
   const boxOf = (id: string) => result.nodes.find((n) => n.id === id)!.box;
 
-  // Hidden start/end anchors are left untouched.
-  for (const anchor of before.nodes.filter((n) => n.kind === "start" || n.kind === "end")) {
-    assert.deepEqual(boxOf(anchor.id), anchor.box);
-  }
+  assert.deepEqual(boxOf(hiddenNode.id), hiddenNode.box);
 
   const aBox = boxOf(a.nodeId!);
   const dBox = boxOf(d.nodeId!);
@@ -656,6 +656,39 @@ test("addWorkflowNode applies the I5 offset so a second node does not stack on t
 
 // 防漂移：每种节点模板 kind 都必须能通过 serialize → parse 往返（catch isWorkflowNodeKind 白名单遗漏）。
 // 历史教训：新增 kind 忘记同步 workflow-director.ts 的运行时白名单，会导致含该节点的整个项目重载后 parse 失败、节点全丢。
+// 已退役/未知 kind（旧文档里的 start/end/config/comfyui 等）：parseWorkflow 滤掉节点
+// 及指向它们的连线，其余节点照常加载——不整篇拒绝、不写回新 schema。
+test("parseWorkflow filters retired and unknown node kinds plus their dangling edges", () => {
+  const seeded = createSeedWorkflow("legacy kinds");
+  const raw = JSON.parse(serializeWorkflow(seeded));
+  raw.nodes.push({ ...seeded.nodes[0], id: "node_legacy_1", kind: "start", title: "旧锚点" });
+  raw.nodes.push({ ...seeded.nodes[0], id: "node_legacy_2", kind: "hologram", title: "未知节点" });
+  raw.edges.push({
+    id: "edge_legacy_1",
+    kind: "reference",
+    source: { nodeId: "node_legacy_1", side: "output" },
+    target: { nodeId: seeded.nodes[0].id, side: "input" },
+    label: "旧连线",
+    note: "",
+  });
+
+  const parsed = parseWorkflow(JSON.stringify(raw));
+  assert.ok(parsed, "含退役/未知 kind 的旧文档应正常解析");
+  assert.equal(parsed!.nodes.length, seeded.nodes.length, "退役与未知节点应被滤掉");
+  assert.ok(!parsed!.edges.some((edge) => edge.id === "edge_legacy_1"), "指向被滤节点的连线应一并丢弃");
+  assert.equal(getWorkflowVisibleNodes(parsed!).length, parsed!.nodes.length);
+});
+
+test("empty and seed workflows contain no system anchor nodes", () => {
+  assert.equal(createEmptyWorkflow().nodes.length, 0);
+  assert.equal(createEmptyWorkflow().edges.length, 0);
+  const seeded = createSeedWorkflow("no anchors");
+  assert.ok(seeded.nodes.length > 0);
+  assert.ok(seeded.edges.every((edge) =>
+    seeded.nodes.some((node) => node.id === edge.source.nodeId)
+      && seeded.nodes.some((node) => node.id === edge.target.nodeId)));
+});
+
 test("every template kind round-trips through parseWorkflow (guards node-kind allowlist drift)", () => {
   let workflow = createEmptyWorkflow();
   for (const template of workflowNodeTemplates) {

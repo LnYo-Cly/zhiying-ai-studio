@@ -26,12 +26,10 @@ export type WorkspaceSnapshot = {
   worldbook: WorldbookDocument;
 };
 
-export type WorkspaceNodeKind = Exclude<WorkflowNodeKind, "start" | "end">;
-
 export type WorkspaceOp =
   | {
       kind: "add-node";
-      nodeKind: WorkspaceNodeKind;
+      nodeKind: WorkflowNodeKind;
       position: WorkflowPoint;
       connectFromNodeId?: WorkflowNodeId;
       title?: string;

@@ -15,7 +15,7 @@ function makeNodes(): WorkflowNode[] {
   let workflow = createEmptyWorkflow();
   workflow = addWorkflowNode(workflow, "text", { x: 100, y: 100 }).workflow;
   workflow = addWorkflowNode(workflow, "video", { x: 400, y: 320 }).workflow;
-  return workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end") as WorkflowNode[];
+  return workflow.nodes;
 }
 
 function render(node: React.ReactNode): HTMLDivElement {

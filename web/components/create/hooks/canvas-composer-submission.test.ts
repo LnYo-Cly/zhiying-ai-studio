@@ -134,7 +134,7 @@ describe("applyComposerSubmissionImpl", () => {
 });
 
 describe("applyComposerSubmissionImpl derivation (D2)", () => {
-  const visible = (workflow: WorkflowDocument) => workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+  const visible = (workflow: WorkflowDocument) => workflow.nodes;
   function run(workflow: WorkflowDocument, nodeId: WorkflowNodeId, next: ComposerSubmission, options?: Parameters<typeof applyComposerSubmissionImpl>[4]) {
     let current = workflow;
     const setWorkflow = (update: WorkflowDocument | ((value: WorkflowDocument) => WorkflowDocument)) => {
@@ -260,7 +260,7 @@ describe("applyComposerSubmissionImpl derivation (D2)", () => {
 });
 
 describe("applyComposerSubmissionImpl derivation (G2 input-edge inheritance + pile/spread)", () => {
-  const visible = (workflow: WorkflowDocument) => workflow.nodes.filter((node) => node.kind !== "start" && node.kind !== "end");
+  const visible = (workflow: WorkflowDocument) => workflow.nodes;
 
   function run(workflow: WorkflowDocument, nodeId: WorkflowNodeId, next: ComposerSubmission, options?: Parameters<typeof applyComposerSubmissionImpl>[4]) {
     let current = workflow;

@@ -23,7 +23,6 @@ import {
   buildEdge,
   createNodeFromTemplate,
   createStableWorkflowId,
-  createSystemNode,
   type WorkflowDocument,
   type WorkflowNodeId,
   type WorkflowNode,
@@ -57,7 +56,6 @@ const now = "2026-08-19T00:00:00.000Z";
 
 export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: string): WorkflowDocument {
   const seed = `image-assets|${preset.id}|${preset.prompt}`;
-  const startNode = createSystemNode("start", { x: 240, y: 240 }, createStableWorkflowId("node", seed, "start"));
 
   // 文本节点 = 生图设定源（用户模型：文本放关键内容，即后续生图的提示词）。
   const settingsTextNode = createNodeFromTemplate(
@@ -104,7 +102,7 @@ export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: st
     { imageCount: 4 },
   );
 
-  const nodes: WorkflowNode[] = [startNode, settingsTextNode, threeView, expressions, costume, heroShot];
+  const nodes: WorkflowNode[] = [settingsTextNode, threeView, expressions, costume, heroShot];
   const edges = [
     edge(seed, settingsTextNode.id, threeView.id, "提示词", "生图设定来源"),
     edge(seed, settingsTextNode.id, expressions.id, "提示词", "生图设定来源"),

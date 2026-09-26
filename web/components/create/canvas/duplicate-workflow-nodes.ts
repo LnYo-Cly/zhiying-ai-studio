@@ -4,7 +4,6 @@ import {
   type WorkflowDocument,
   type WorkflowNode,
   type WorkflowNodeId,
-  type WorkflowNodeKind,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
 import { isRenderableNode } from "./canvas-utils";
@@ -42,7 +41,7 @@ export function duplicateWorkflowNodes(
     const requested = positionOf(node);
     const duplicated = addWorkflowNode(
       next,
-      node.kind as Exclude<WorkflowNodeKind, "start" | "end">,
+      node.kind,
       requested,
       {
         title: `${node.title} 副本`,

@@ -27,7 +27,7 @@ export function getNodeTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId)
   return getWorkflowNode(workflow, nodeId)?.title ?? nodeId;
 }
 
-export function getNodeDisplayLabel(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
+export function getNodeDisplayLabel(kind: WorkflowNodeKind) {
   return nodeKindMeta[kind].label;
 }
 

@@ -19,7 +19,7 @@ export function WorkflowNodeMenu({
   /** @deprecated 世界坐标锚点 + Popover 视口定位自带 1:1 屏显尺寸，不再需要手写 counter-scale；保留 prop 兼容调用方。 */
   zoom: number;
   onClose: () => void;
-  onPick: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+  onPick: (kind: WorkflowNodeKind) => void;
   /** 资源组动作（§三.01 添加资源）。 */
   onPickResource: (action: "upload" | "history") => void;
 }) {
@@ -71,7 +71,7 @@ export function WorkflowNodeMenu({
                 <div className="py-1">
                   <div className="px-2 pb-1 pt-0.5 text-[10px] font-black text-ink-floor">节点类型</div>
                   {visibleTemplates.map((template) => {
-                    const meta = nodeKindMeta[template.kind as Exclude<WorkflowNodeKind, "start" | "end">];
+                    const meta = nodeKindMeta[template.kind];
                     const Icon = meta.icon;
                     return (
                       <CommandItem

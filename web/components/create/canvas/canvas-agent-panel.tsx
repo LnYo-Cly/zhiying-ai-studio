@@ -47,13 +47,15 @@ type CanvasAgentPanelProps = {
   modelCatalog: ModelCatalogItem[];
   currentModel: string;
   handleSwitchModel: (modelId: string) => void;
+  /** 画布项目 id：贴图上传为项目资产的挂载点。 */
+  projectId?: string | null;
 };
 
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
   newAgentSession, undoAgentOperation, agentSessions,
-  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
+  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove, projectId,
 }: CanvasAgentPanelProps) {
   return (
     <div className="flex size-full min-h-0 flex-col">
@@ -67,7 +69,7 @@ export function CanvasAgentPanel({
         onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}
         onSelectSession={handleSelectSession}
         onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}
-        models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun}
+        models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun} projectId={projectId}
       /></div>
     </div>
   );

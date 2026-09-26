@@ -102,7 +102,7 @@ export type CanvasStageNodeLayerProps = {
   onBatchDownloadSelection?: () => void;
   onRunSelection?: () => void;
   onCloseMenu: () => void;
-  onPickMenu: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+  onPickMenu: (kind: WorkflowNodeKind) => void;
   onPickMenuResource: (action: "upload" | "history") => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
   onCloseQuickConnect: () => void;
@@ -169,7 +169,6 @@ export function CanvasStageNodeLayer({
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}
           outputConnectable={legalOutputIds.has(node.id)}
-          configInputs={node.kind === "config" ? getIncomingComposerReferences(node, referenceEdges, nodeMap) : undefined}
           canvasZoom={canvasZoom}
           editing={editingTextNodeId === node.id}
           onSelect={selectCard}

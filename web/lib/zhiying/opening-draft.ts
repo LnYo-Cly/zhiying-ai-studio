@@ -12,7 +12,6 @@ import {
   buildEdge,
   createNodeFromTemplate,
   createStableWorkflowId,
-  createSystemNode,
   type WorkflowDocument,
   type WorkflowNode,
 } from "./workflow-model";
@@ -59,7 +58,6 @@ function buildOpeningWorkflow(launch: CanvasLaunchParams): WorkflowDocument {
   const projectId = launch.projectId ?? createStableWorkflowId("workflow", seed);
   const title = deriveShortTitle(prompt);
 
-  const startNode = createSystemNode("start", { x: 280, y: 280 }, createStableWorkflowId("node", seed, "start"));
   const characterNode = createNodeFromTemplate(
     "character",
     { x: 460, y: 72 },
@@ -175,10 +173,7 @@ function buildOpeningWorkflow(launch: CanvasLaunchParams): WorkflowDocument {
     },
     createStableWorkflowId("node", seed, "video"),
   );
-  const endNode = createSystemNode("end", { x: 1500, y: 280 }, createStableWorkflowId("node", seed, "end"));
-
   const nodes: WorkflowNode[] = [
-    startNode,
     characterNode,
     sceneNode,
     scriptNode,
@@ -186,11 +181,9 @@ function buildOpeningWorkflow(launch: CanvasLaunchParams): WorkflowDocument {
     shotNode,
     lastFrameNode,
     videoNode,
-    endNode,
   ];
 
   const edges = [
-    buildEdge(startNode.id, scriptNode.id, "compose", "入口", "隐藏入口只存在于 workflow schema", createStableWorkflowId("edge", seed, "start-script")),
     buildEdge(characterNode.id, scriptNode.id, "reference", "角色参考", "角色资产收口到脚本上下文", createStableWorkflowId("edge", seed, "character-script")),
     buildEdge(sceneNode.id, scriptNode.id, "reference", "场景参考", "场景规则注入脚本", createStableWorkflowId("edge", seed, "scene-script")),
     buildEdge(scriptNode.id, shotNode.id, "compose", "脚本拆镜", "脚本输出到分镜节点", createStableWorkflowId("edge", seed, "script-shot")),
@@ -201,7 +194,6 @@ function buildOpeningWorkflow(launch: CanvasLaunchParams): WorkflowDocument {
     buildEdge(firstFrameNode.id, videoNode.id, "reference", "首帧驱动", "视频以首帧为起点", createStableWorkflowId("edge", seed, "first-video")),
     buildEdge(lastFrameNode.id, videoNode.id, "reference", "尾帧驱动", "视频以尾帧为终点", createStableWorkflowId("edge", seed, "last-video")),
     buildEdge(shotNode.id, videoNode.id, "continuity", "分镜→视频", "分镜结果推给视频候选", createStableWorkflowId("edge", seed, "shot-video")),
-    buildEdge(videoNode.id, endNode.id, "result", "结果收口", "隐藏结束锚点收口最终结果", createStableWorkflowId("edge", seed, "video-end")),
   ];
 
   return {

@@ -129,7 +129,7 @@ export function useWorkspaceActions({
     setBanner("工作流 JSON 已导出。");
   }
 
-  function createNodeFromAsset(assetId: string, point?: WorkflowPoint, opts?: { kindOverride?: Exclude<WorkflowNodeKind, "start" | "end">; sourceNodeId?: WorkflowNodeId }) {
+  function createNodeFromAsset(assetId: string, point?: WorkflowPoint, opts?: { kindOverride?: WorkflowNodeKind; sourceNodeId?: WorkflowNodeId }) {
     const asset = assetLibrary.referenceImages.find((item) => item.id === assetId);
     if (!asset) return;
     const existing = visibleNodes.find((node) => node.config.assetId === asset.id);

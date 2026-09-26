@@ -1,6 +1,7 @@
 import {
   addWorkflowNode,
   getWorkflowNodeTemplate,
+  isWorkflowNodeKind,
   type WorkflowDocument,
   type WorkflowNodeId,
   type WorkflowNodeKind,
@@ -8,13 +9,9 @@ import {
 } from "@/lib/zhiying/workflow-model";
 import type { HistorySnapshotNode } from "@/lib/zhiying/workspace-history-api";
 
-/** 可回画布的 kind：模板表本就不含 start/end 系统锚点。 */
-type RestorableKind = Exclude<WorkflowNodeKind, "start" | "end">;
-
-/** 历史节点能否回画布：模板仍存在且不是 start/end 系统锚点（锚点不可再生第二份）。 */
+/** 历史节点能否回画布：kind 仍在当前白名单且有在册模板（已退役/未知 kind 不克隆）。 */
 export function isRestorableHistoryNode(node: HistorySnapshotNode): boolean {
-  if (node.kind === "start" || node.kind === "end") return false;
-  return getWorkflowNodeTemplate(node.kind as RestorableKind) != null;
+  return isWorkflowNodeKind(node.kind) && getWorkflowNodeTemplate(node.kind) != null;
 }
 
 /**
@@ -29,7 +26,7 @@ export function restoreHistoryNodeToCanvas(
   center: WorkflowPoint,
 ): { workflow: WorkflowDocument; nodeId: WorkflowNodeId } | null {
   if (!isRestorableHistoryNode(node)) return null;
-  const kind = node.kind as RestorableKind;
+  const kind = node.kind as WorkflowNodeKind;
   const template = getWorkflowNodeTemplate(kind);
   const position = { x: center.x - (template?.box.width ?? 0) / 2, y: center.y - (template?.box.height ?? 0) / 2 };
   const inserted = addWorkflowNode(workflow, kind, position, {

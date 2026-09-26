@@ -5,7 +5,6 @@ import type { AgentPanelPrefill } from "@/components/agent/agent-panel-types";
 import { CanvasDetailOverlays } from "./canvas-detail-overlays";
 import { WorldbookEditor } from "@/components/worldbook/worldbook-panel";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
-import { CanvasCommandBar } from "./canvas-command-bar";
 import { CanvasToolbar } from "./canvas-toolbar";
 import { CanvasStage } from "./canvas-stage";
 import { CollabPresenceLayer } from "./collab-presence-layer";
@@ -23,14 +22,13 @@ import { StoryboardView } from "./storyboard-view";
 import { useStoryboardActions } from "./storyboard-actions";
 import { CanvasViewSurface } from "./canvas-view-surface";
 import { CanvasNodeSearch } from "./canvas-node-search";
-import { attachRefTargets, uploadCommandBarDraft } from "./command-bar-refs";
 
 // 画布插槽：工作流/故事板/剪辑/世界书四视图 + stage 派生回调。
 // 从 workspace-view 拆出以满足规模上限；shell 装配（rail/面板/header）留在主文件。
 export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: (flow: string) => void }) {
   const {
-    workspaceView, setWorkspaceView, setMobileAgentOpen, setAgentOpen, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft, panDraft,
-    workflow, assetLibrary, selectedNodeId, handleAgentSubmit,
+    workspaceView, setWorkspaceView, marqueeDraft, selectedNodeIds, startMarquee, dragDraft, multiDragDraft, resizeDraft, panDraft,
+    workflow, assetLibrary, selectedNodeId,
     locateNode, focusAgentOnNode, worldbook, createWorldbookEntry,
     arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat, setBanner,
     modelCatalog, currentModel, handleSwitchModel,
@@ -50,7 +48,7 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
     handleContextAction, deleteSelection,
-    remotePresences, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction, agentMentionItems,
+    remotePresences, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
   } = props;
   const handleStageFocusAgent = useCallback((nodeId: string) => {
     focusAgentOnNode(nodeId as WorkflowNodeId, false);
@@ -95,12 +93,6 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
     setSearchHighlightIds(new Set([nodeId]));
     searchHighlightTimer.current = window.setTimeout(() => setSearchHighlightIds(new Set()), 1600);
   }, [locateNode]);
-  // G1：命令条 @ 引用项 = Agent mention 集 + 节点/资产结构化附件标注。
-  const commandBarRefItems = useMemo(() => attachRefTargets(agentMentionItems ?? [], {
-    nodeIds: nodeMap,
-    assetIds: new Set((assetLibrary.referenceImages ?? []).map((asset: { id: string }) => asset.id)),
-  }), [agentMentionItems, nodeMap, assetLibrary]);
-  const canUploadDraft = Boolean(workflow.projectId && workflow.projectId !== "local-canvas");
   return (
     <CanvasViewSurface
       view={workspaceView}
@@ -222,21 +214,6 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             appearance={appearance} onAppearanceChange={setAppearance}
             onMiniMapPointerDown={handleMiniMapPointerDown}
             onMiniMapPointerMove={handleMiniMapPointerMove} onMiniMapPointerUp={handleMiniMapPointerUp}
-          />
-          {/* LibTV 命令条：画布主输入面——提交即派发 Agent 并展开右缘浮层展示进度。 */}
-          <CanvasCommandBar
-            onOpenAdd={openToolbarMenu}
-            hasSelection={selectedNodeIds.size > 0 || Boolean(selectedEdgeId)}
-            onDeleteSelected={() => { deleteSelection(); }}
-            refItems={commandBarRefItems}
-            models={modelCatalog}
-            currentModel={currentModel}
-            onSwitchModel={handleSwitchModel}
-            onUploadDraft={canUploadDraft ? (file: File) => uploadCommandBarDraft(workflow.projectId, file) : undefined}
-            onSubmit={(text, attachments) => {
-              if (window.matchMedia("(max-width: 1023px)").matches) setMobileAgentOpen(true); else setAgentOpen(true);
-              handleAgentSubmit(text, attachments);
-            }}
           />
           <CanvasDetailOverlays
             workflow={workflow}

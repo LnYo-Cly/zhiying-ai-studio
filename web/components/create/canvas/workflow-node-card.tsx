@@ -7,9 +7,8 @@ import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 import { InpaintOverlay } from "./inpaint-overlay";
 
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
-import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
+import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
-import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 import { PortButton } from "./workflow-port-button";
 import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle, MediaNodeContentToolbar } from "./workflow-node-card-header";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
@@ -35,7 +34,6 @@ function WorkflowNodeCardImpl({
   connectionDraft,
   inputConnectable,
   outputConnectable,
-  configInputs,
   canvasZoom,
   editing = false,
   onSelect,
@@ -64,8 +62,6 @@ function WorkflowNodeCardImpl({
   connectionDraft: ConnectionDraft | null;
   inputConnectable: boolean;
   outputConnectable: boolean;
-  /** 生成配置节点卡体的上游输入（仅 kind==="config" 时由 node-layer 计算注入）。 */
-  configInputs?: ComposerReferenceCard[];
   canvasZoom: number;
   /** LibTV §11.9: when set, the text node renders the inline TipTap editor and
    * floating toolbar instead of its regular preview body. */
@@ -91,10 +87,10 @@ function WorkflowNodeCardImpl({
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const [inpaintOpen, setInpaintOpen] = useState(false);
-  const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
+  const template = getWorkflowNodeTemplate(node.kind);
   if (!template) return null;
 
-  const meta = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">];
+  const meta = nodeKindMeta[node.kind];
   const isGenerating = node.status === "generating";
   const isError = node.status === "error";
   const isTextNode = node.kind === "text";
@@ -210,7 +206,7 @@ function WorkflowNodeCardImpl({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, configInputs)}
+            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined)}
           </div>
         )}
 

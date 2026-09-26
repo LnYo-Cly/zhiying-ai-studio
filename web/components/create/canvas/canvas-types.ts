@@ -8,11 +8,9 @@ import {
   ImageIcon,
   ScanLine,
   Scissors,
-  SlidersHorizontal,
   Type,
   UserRound,
   Volume2,
-  Workflow as WorkflowIcon,
 } from "lucide-react";
 import type {
   DirectorReferenceVideoMeta,
@@ -191,12 +189,9 @@ export const NODE_MENU_VISUAL_HEIGHT = 404;
 export const TEXT_NODE_MIN_WIDTH = 350;
 export const TEXT_NODE_MIN_HEIGHT = 200;
 
-/** User-facing creation surface. Historical node kinds remain readable but are
- * intentionally absent from menus and quick-connect suggestions.
- * dec_1DE650D7: "config" 下架——生成语义收敛为任意节点 Composer + 派生落点；
- * 存量 config 节点仍可渲染/运行，类型注册保留于 workflow-templates。
- * "comfyui" 下架——后端无任何 ComfyUI 执行面（picker/导入只是前端空壳）；
- * 存量节点仍可渲染，类型注册保留。 */
+/** User-facing creation surface: the only kinds offered in menus and
+ * quick-connect suggestions. Other registered kinds stay valid in the
+ * document (e.g. frame-analysis is reserved) but are never user-creatable. */
 export const CANVAS_CREATABLE_NODE_KINDS = [
   "text",
   "image",
@@ -204,7 +199,7 @@ export const CANVAS_CREATABLE_NODE_KINDS = [
   "audio",
   "director",
   "smart-clip",
-] as const satisfies readonly Exclude<WorkflowNodeKind, "start" | "end">[];
+] as const satisfies readonly WorkflowNodeKind[];
 export type CanvasCreatableNodeKind = typeof CANVAS_CREATABLE_NODE_KINDS[number];
 
 export type CanvasView = { panX: number; panY: number; zoom: number };
@@ -274,10 +269,8 @@ export const nodeKindMeta = {
   text: { label: "文本", icon: FileText, port: "bg-[#7dd3fc]", badge: "border-[#3a5a73] bg-[#1e3a4a] text-[#bae6fd]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#1e3a4a] to-[#202225]" },
   audio: { label: "音频", icon: Volume2, port: "bg-[#f472b6]", badge: "border-[#6d3a58] bg-[#3d2235] text-[#fbbacf]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#3d2235] to-[#202225]" },
   "smart-clip": { label: "智能剪辑", icon: Scissors, port: "bg-[#a3e635]", badge: "border-[#47571f] bg-[#28320f] text-[#d9f99d]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#123a37] to-[#202225]" },
-  comfyui: { label: "ComfyUI", icon: WorkflowIcon, port: "bg-[#60a5fa]", badge: "border-[#315b88] bg-[#172d47] text-[#9dcbff]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#172d47] to-[#202225]" },
   "frame-analysis": { label: "逐帧拉片", icon: ScanLine, port: "bg-[#818cf8]", badge: "border-[#3f3f72] bg-[#26264a] text-[#c7c9ff]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#26264a] to-[#202225]" },
-  config: { label: "生成配置", icon: SlidersHorizontal, port: "bg-[#fbbf24]", badge: "border-[#6b5320] bg-[#35270e] text-[#fde68a]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#26281e] to-[#202225]" },
-} satisfies Record<Exclude<WorkflowNodeKind, "start" | "end">, {
+} satisfies Record<WorkflowNodeKind, {
   label: string;
   icon: ComponentType<{ className?: string }>;
   port: string;

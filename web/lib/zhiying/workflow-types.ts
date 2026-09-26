@@ -7,7 +7,21 @@ export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
 export type WorkflowNodeId = `node_${string}`;
 export type WorkflowEdgeId = `edge_${string}`;
 
-export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "smart-clip" | "comfyui" | "frame-analysis" | "config" | "end";
+/**
+ * 节点 kind 的唯一白名单。已退役的 start/end 锚点与 comfyui/config 节点不在其中：
+ * 旧文档反序列化时按此表过滤节点及其连线（见 workflow-persistence），渲染层
+ * isRenderableNode 以同一张表兜底，未知 kind 永不进入可见集。
+ */
+export const WORKFLOW_NODE_KINDS = [
+  "character", "scene", "director", "shot", "image", "video",
+  "script", "text", "audio", "smart-clip", "frame-analysis",
+] as const;
+
+export type WorkflowNodeKind = (typeof WORKFLOW_NODE_KINDS)[number];
+
+export function isWorkflowNodeKind(value: unknown): value is WorkflowNodeKind {
+  return typeof value === "string" && (WORKFLOW_NODE_KINDS as readonly string[]).includes(value);
+}
 export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
 export type WorkflowPortSide = "input" | "output";
 export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";
@@ -298,29 +312,6 @@ export interface VideoGenerationSettings {
   cameraMovementId?: string;
 }
 
-/**
- * ComfyUI is represented as one host-level workflow node. The internal graph
- * is kept opaque to the canvas; the backend/ai4j executor owns dispatch.
- */
-export type ComfyUIWorkflowSource = "saved" | "imported" | "recent";
-export type ComfyUIOutputKind = "image" | "video" | "audio";
-
-export interface ComfyUIWorkflowContent {
-  kind: "comfyui";
-  workflowId?: string;
-  workflowName?: string;
-  workflowSource?: ComfyUIWorkflowSource;
-  /** Imported API JSON, retained on this node for a later backend handoff. */
-  workflowJson?: string;
-  outputKind?: ComfyUIOutputKind;
-  inputCount?: number;
-  taskId?: string;
-  submissionId?: string;
-  status?: string;
-  progress?: number;
-  assetIds?: string[];
-}
-
 // ---- Node content types (set by work panels) ----
 
 export type NodeContent =
@@ -393,7 +384,6 @@ export type NodeContent =
       status?: string;
       assetIds?: string[];
     }
-  | ComfyUIWorkflowContent
   | TextNodeContent
   | {
     /** 成片节点（kind: "smart-clip"）：剪辑时间线锚定在节点上，多成片节点 = 一项目多时间线。 */
@@ -464,7 +454,7 @@ export interface NodeTryAction {
 }
 
 export interface WorkflowNodeTemplate {
-  kind: Exclude<WorkflowNodeKind, "start" | "end">;
+  kind: WorkflowNodeKind;
   label: string;
   subtitle: string;
   summary: string;

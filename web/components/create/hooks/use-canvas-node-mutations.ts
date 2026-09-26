@@ -70,7 +70,7 @@ export function useCanvasNodeMutations({
   pushCanvasSnapshot,
   findFallbackSelectedNodeId,
 }: Args) {
-  function insertNode(kind: Exclude<WorkflowNodeKind, "start" | "end">) {
+  function insertNode(kind: WorkflowNodeKind) {
     pushCanvasSnapshot();
     const anchorNode = menuAnchorNodeId ? getWorkflowNode(workflow, menuAnchorNodeId) : selectedNode;
     const anchorVisible = anchorNode && isRenderableNode(anchorNode) ? anchorNode : undefined;

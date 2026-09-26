@@ -95,7 +95,7 @@ export function useCanvasNodeActions({
           changed = true;
           return { ...node, content: { ...content, text: prompt } };
         }
-        if (node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui") {
+        if (node.kind === "director" || node.kind === "smart-clip") {
           if (node.config.instruction === prompt) return node;
           changed = true;
           return { ...node, config: { ...node.config, instruction: prompt } };

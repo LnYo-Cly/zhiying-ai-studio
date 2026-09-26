@@ -43,11 +43,11 @@ public class McpToolRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(McpToolRegistry.class);
 
-    /** 与前端 WorkflowNode kind 词表一致（web canvas 节点类型）。 */
+    /** 与前端 WorkflowNode kind 词表一致（web canvas 节点类型）；已退役的
+     *  start/end/comfyui/config 不再接受。 */
     private static final Set<String> NODE_KINDS = Set.of(
-            "start", "character", "scene", "director", "shot", "image", "video",
-            "script", "text", "audio", "smart-clip", "comfyui", "frame-analysis",
-            "config", "end");
+            "character", "scene", "director", "shot", "image", "video",
+            "script", "text", "audio", "smart-clip", "frame-analysis");
 
     private final IProjectCase projects;
     private final IProjectWorkspaceCase workspaces;

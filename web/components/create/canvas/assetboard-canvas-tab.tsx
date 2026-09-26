@@ -25,11 +25,11 @@ function deliverableAssetId(node: WorkflowNode): string | undefined {
   return content.assetIds?.[0];
 }
 
-export type CanvasNodeKindFilter = "all" | Exclude<WorkflowNodeKind, "start" | "end">;
-export type CanvasNodeGroup = { kind: Exclude<WorkflowNodeKind, "start" | "end">; nodes: WorkflowNode[] };
+export type CanvasNodeKindFilter = "all" | WorkflowNodeKind;
+export type CanvasNodeGroup = { kind: WorkflowNodeKind; nodes: WorkflowNode[] };
 
 const GROUP_ORDER: CanvasNodeGroup["kind"][] = [
-  "text", "image", "video", "audio", "director", "smart-clip", "comfyui", "character", "scene", "script", "shot", "frame-analysis",
+  "text", "image", "video", "audio", "director", "smart-clip", "character", "scene", "script", "shot", "frame-analysis",
 ];
 
 function normalized(value: string) {
@@ -41,12 +41,12 @@ export function getCanvasNodeGroups(workflow: WorkflowDocument, filter: CanvasNo
   const byKind = new Map<CanvasNodeGroup["kind"], WorkflowNode[]>();
   for (const node of getWorkflowVisibleNodes(workflow)) {
     if (filter !== "all" && node.kind !== filter) continue;
-    const meta = nodeKindMeta[node.kind as CanvasNodeGroup["kind"]];
+    const meta = nodeKindMeta[node.kind];
     const haystack = normalized([node.title, node.summary, node.detail, meta.label, ...node.tags].join(" "));
     if (search && !haystack.includes(search)) continue;
-    const list = byKind.get(node.kind as CanvasNodeGroup["kind"]) ?? [];
+    const list = byKind.get(node.kind) ?? [];
     list.push(node);
-    byKind.set(node.kind as CanvasNodeGroup["kind"], list);
+    byKind.set(node.kind, list);
   }
   return [...byKind.entries()]
     .sort(([left], [right]) => GROUP_ORDER.indexOf(left) - GROUP_ORDER.indexOf(right))
@@ -202,7 +202,7 @@ function CanvasNodeRow({
   onCommitRename: () => void;
   onCancelRename: () => void;
 }) {
-  const meta = nodeKindMeta[node.kind as CanvasNodeGroup["kind"]];
+  const meta = nodeKindMeta[node.kind];
   const Icon = meta.icon;
   const thumbnail = nodeThumbnail(node);
   const metadata = nodeMetadata(node);
