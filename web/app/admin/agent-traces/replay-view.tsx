@@ -14,7 +14,7 @@ function StepValue({ label, value }: { label: string; value: unknown }) {
   return (
     <div className="mt-1">
       <span className="text-[11px] font-bold text-muted-foreground">{label}</span>
-      <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 font-mono text-[11px]">
+      <pre className="mt-0.5 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-md border border-border bg-background p-2 font-mono text-xs">
         {typeof value === "string" ? value : JSON.stringify(value, null, 2)}
       </pre>
     </div>
@@ -26,7 +26,7 @@ function StepCard({ step }: { step: AgentTraceReplayStep }) {
   return (
     <div className={`rounded-md border p-3 ${failed ? "border-destructive/40 bg-destructive/5" : "border-border/60"}`}>
       <div className="flex items-center gap-2">
-        <span className="grid size-5 shrink-0 place-items-center rounded bg-muted font-mono text-[11px] tabular-nums">
+        <span className="grid size-5 shrink-0 place-items-center rounded bg-muted font-mono text-xs tabular-nums">
           {step.seq ?? "·"}
         </span>
         <span className="truncate text-xs font-medium">{step.name ?? step.nodeType ?? "步骤"}</span>
@@ -37,7 +37,7 @@ function StepCard({ step }: { step: AgentTraceReplayStep }) {
       <StepValue label="model output" value={step.modelOutput} />
       <StepValue label="tool args" value={step.toolArgs} />
       <StepValue label="tool result" value={step.toolResult} />
-      {step.error ? <p className="mt-1 break-all font-mono text-[11px] text-destructive">{step.error}</p> : null}
+      {step.error ? <p className="mt-1 break-all font-mono text-xs text-destructive">{step.error}</p> : null}
     </div>
   );
 }

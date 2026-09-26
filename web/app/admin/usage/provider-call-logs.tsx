@@ -48,7 +48,7 @@ function ownerLabel(owner: string | null): string {
 
 function renderExpanded(row: ProviderCallLogRow): ReactNode {
   return (
-    <div className="space-y-1 font-mono text-[11px] text-muted-foreground">
+    <div className="space-y-1 font-mono text-xs text-muted-foreground">
       <div>
         request {row.requestId ?? "—"} · instance {row.providerInstanceId ?? "—"} · credential{" "}
         {row.credentialId ?? "—"} · owner {row.owner ?? "—"}
@@ -78,7 +78,7 @@ const columns: ColumnDef<ProviderCallLogRow>[] = [
     header: "模型 / 调用",
     cell: ({ row }) => (
       <div className="min-w-0 max-w-[220px]">
-        <div className="truncate font-mono text-[11px]">{row.original.modelId ?? "—"}</div>
+        <div className="truncate font-mono text-xs">{row.original.modelId ?? "—"}</div>
         <div className="truncate text-[11px] text-muted-foreground">
           {[row.original.modality, row.original.operation].filter(Boolean).join(" · ") || "—"}
         </div>
@@ -89,7 +89,7 @@ const columns: ColumnDef<ProviderCallLogRow>[] = [
     accessorKey: "channelName",
     header: "渠道",
     cell: ({ row }) => (
-      <span className="font-mono text-[11px]" title={row.original.providerInstanceId ?? undefined}>
+      <span className="font-mono text-xs" title={row.original.providerInstanceId ?? undefined}>
         {row.original.channelName ?? row.original.providerInstanceId ?? "—"}
       </span>
     ),

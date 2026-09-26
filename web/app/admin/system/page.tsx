@@ -229,7 +229,7 @@ function Body({
                 system.disks.map((d, i) => (
                   <div key={`${d.mount ?? d.name ?? i}`}>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[11px] text-foreground">
+                      <span className="truncate font-mono text-xs text-foreground">
                         {d.name || d.mount || `disk-${i}`}
                       </span>
                       <span className="tabular-nums text-muted-foreground">{diskPct(d.usedPercent)}</span>
@@ -274,7 +274,7 @@ function Body({
               ) : (
                 system.network.interfaces.map((iface, i) => (
                   <tr key={`${iface.name ?? i}`} className="h-9 transition-colors hover:bg-muted/30">
-                    <td className="px-3 py-2 font-mono text-[11px]">
+                    <td className="px-3 py-2 font-mono text-xs">
                       {iface.displayName || iface.name || `iface-${i}`}
                     </td>
                     <td className="px-3 py-2">
@@ -283,7 +283,7 @@ function Body({
                       </Badge>
                     </td>
                     <td className="px-3 py-2 tabular-nums text-muted-foreground">{iface.mtu || "—"}</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
                       {iface.ipv4 || "—"}
                     </td>
                     <td className="px-3 py-2 tabular-nums text-muted-foreground">
@@ -356,7 +356,7 @@ function StorageCard({ storage }: { storage: StorageSnapshot }) {
                 <tbody className="divide-y divide-border/50 text-foreground">
                   {storage.buckets.map((b, i) => (
                     <tr key={`${b.name ?? i}`} className="h-9 transition-colors hover:bg-muted/30">
-                      <td className="px-3 py-2 font-mono text-[11px]">{b.name || "—"}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{b.name || "—"}</td>
                       <td className="px-3 py-2 text-muted-foreground">
                         {b.creationDate ? new Date(b.creationDate).toLocaleString("zh-CN") : "—"}
                       </td>
@@ -372,7 +372,7 @@ function StorageCard({ storage }: { storage: StorageSnapshot }) {
         ) : storage.local ? (
           <div className="space-y-2">
             <div className="mb-1 flex items-center justify-between text-muted-foreground">
-              <span className="truncate font-mono text-[11px] text-foreground">{storage.local.root}</span>
+              <span className="truncate font-mono text-xs text-foreground">{storage.local.root}</span>
               <span className="tabular-nums">{diskPct(storage.local.usedPercent)}</span>
             </div>
             <Bar value={storage.local.usedPercent} />

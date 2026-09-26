@@ -70,7 +70,7 @@ export default function AdminConfigPage() {
       id: "key",
       accessorKey: "key",
       header: "Key",
-      cell: ({ row }) => <span className="font-mono text-[11px] text-muted-foreground">{row.original.key}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs text-muted-foreground">{row.original.key}</span>,
     },
     {
       id: "enabled",

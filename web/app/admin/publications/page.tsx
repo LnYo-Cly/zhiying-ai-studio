@@ -148,7 +148,7 @@ export default function AdminPublicationsPage() {
         accessorKey: "ownerUserId",
         header: "作者",
         cell: ({ row }) => (
-          <span className="font-mono text-[11px] text-muted-foreground">{row.original.ownerUserId}</span>
+          <span className="font-mono text-xs text-muted-foreground">{row.original.ownerUserId}</span>
         ),
       },
       {

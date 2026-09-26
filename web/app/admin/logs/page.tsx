@@ -95,7 +95,7 @@ export default function AdminLogsPage() {
     {
       accessorKey: "action",
       header: "Action",
-      cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.action}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs">{row.original.action}</span>,
     },
     {
       accessorKey: "target",
@@ -111,14 +111,14 @@ export default function AdminLogsPage() {
       accessorKey: "actorUserId",
       header: "Actor",
       cell: ({ row }) => (
-        <span className="font-mono text-[11px] text-muted-foreground">{row.original.actorUserId || "—"}</span>
+        <span className="font-mono text-xs text-muted-foreground">{row.original.actorUserId || "—"}</span>
       ),
     },
     {
       accessorKey: "requestId",
       header: "Request",
       cell: ({ row }) => (
-        <span className="font-mono text-[11px] text-muted-foreground">{row.original.requestId || "—"}</span>
+        <span className="font-mono text-xs text-muted-foreground">{row.original.requestId || "—"}</span>
       ),
     },
   ];

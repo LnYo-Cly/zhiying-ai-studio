@@ -174,7 +174,7 @@ export default function AdminSkillsPage() {
       cell: ({ row }) => (
         <div className="min-w-0 max-w-[220px]">
           <div className="truncate font-medium">{row.original.displayName}</div>
-          <div className="truncate font-mono text-[11px] text-muted-foreground">{row.original.id}</div>
+          <div className="truncate font-mono text-xs text-muted-foreground">{row.original.id}</div>
         </div>
       ),
     },

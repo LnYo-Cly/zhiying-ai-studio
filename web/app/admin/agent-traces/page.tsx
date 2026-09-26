@@ -143,13 +143,13 @@ export default function AdminAgentTracesPage() {
       accessorKey: "userId",
       header: "用户",
       cell: ({ row }) => (
-        <span className="font-mono text-[11px] text-muted-foreground">{row.original.userId || "—"}</span>
+        <span className="font-mono text-xs text-muted-foreground">{row.original.userId || "—"}</span>
       ),
     },
     {
       accessorKey: "name",
       header: "Trace",
-      cell: ({ row }) => <span className="font-mono text-[11px]">{row.original.name}</span>,
+      cell: ({ row }) => <span className="font-mono text-xs">{row.original.name}</span>,
     },
     {
       accessorKey: "status",

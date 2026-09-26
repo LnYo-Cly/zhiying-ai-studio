@@ -44,7 +44,7 @@ function SpanRow({ row, window }: { row: SpanTreeRow; window: { start: number; e
         <ChevronRight className={`size-3 shrink-0 text-muted-foreground transition-transform ${open ? "rotate-90" : ""}`} />
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2" style={{ paddingLeft: depth * 14 }}>
-            <span className="truncate font-mono text-[11px]">{span.name}</span>
+            <span className="truncate font-mono text-xs">{span.name}</span>
             <span className="shrink-0 text-[11px] text-muted-foreground">{span.type}</span>
             {failed ? <Badge variant="destructive" className="h-4 px-1 text-[11px]">错误</Badge> : null}
           </div>
@@ -62,7 +62,7 @@ function SpanRow({ row, window }: { row: SpanTreeRow; window: { start: number; e
       {open ? (
         <div className="ml-6 space-y-2 border-l border-border px-3 pb-2 pt-1">
           {span.error ? (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2 font-mono text-[11px] text-destructive">
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2 font-mono text-xs text-destructive">
               {span.error}
             </div>
           ) : null}

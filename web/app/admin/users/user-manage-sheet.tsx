@@ -127,7 +127,7 @@ export function UserManageSheet({
         <SheetContent side="right" className="w-full sm:max-w-md">
           <SheetHeader>
             <SheetTitle className="truncate">{selectedUser?.email ?? "用户"}</SheetTitle>
-            <SheetDescription className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <SheetDescription className="flex flex-wrap items-center gap-2 font-mono text-xs">
               <span>{selectedUser?.id ?? ""}</span>
               {selectedUser ? (
                 <>

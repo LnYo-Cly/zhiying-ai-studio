@@ -66,7 +66,7 @@ const columns: ColumnDef<RequestLogRow>[] = [
     header: "Path",
     accessorKey: "path",
     cell: ({ row }) => (
-      <span className="block max-w-[280px] truncate font-mono text-[11px]" title={row.original.path || undefined}>
+      <span className="block max-w-[280px] truncate font-mono text-xs" title={row.original.path || undefined}>
         {row.original.path || "—"}
       </span>
     ),
@@ -97,7 +97,7 @@ const columns: ColumnDef<RequestLogRow>[] = [
     header: "RequestId",
     accessorKey: "requestId",
     cell: ({ row }) => (
-      <span className="font-mono text-[11px] text-muted-foreground">
+      <span className="font-mono text-xs text-muted-foreground">
         {row.original.requestId || "—"}
       </span>
     ),
@@ -230,7 +230,7 @@ export default function AdminRequestsPage() {
                     <div className="text-destructive">{row.errorMessage}</div>
                   ) : null}
                   {row.errorStack ? (
-                    <pre className="mt-2 max-h-64 overflow-auto rounded bg-background p-2 font-mono text-[11px] text-muted-foreground">
+                    <pre className="mt-2 max-h-64 overflow-auto rounded bg-background p-2 font-mono text-xs text-muted-foreground">
                       {row.errorStack}
                     </pre>
                   ) : null}
@@ -308,7 +308,7 @@ function DetailBlock({ label, value }: { label: string; value: string | null }) 
   return (
     <div>
       <div className="mb-1 text-[11px] font-bold text-muted-foreground">{label}</div>
-      <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[11px] text-foreground">
+      <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground">
         {tryPretty(value)}
       </pre>
     </div>

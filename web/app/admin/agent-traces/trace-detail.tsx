@@ -51,7 +51,7 @@ export function TraceDetailSheet({
       <SheetContent side="right" className="flex w-full flex-col gap-0 overflow-hidden sm:max-w-xl">
         <SheetHeader>
           <SheetTitle className="truncate font-mono text-sm">{item?.name ?? "Agent Trace"}</SheetTitle>
-          <SheetDescription className="flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-[11px]">
+          <SheetDescription className="flex flex-wrap items-center gap-x-4 gap-y-0.5 font-mono text-xs">
             <span>trace {item?.traceId}</span>
             <span>run {item?.runId}</span>
             <span>user {item?.userId || "—"}</span>

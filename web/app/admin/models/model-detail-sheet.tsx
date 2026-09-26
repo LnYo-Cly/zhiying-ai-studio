@@ -112,7 +112,7 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
       <SheetContent side="right" className="w-full sm:max-w-lg">
         <SheetHeader>
           <SheetTitle className="truncate">{model?.displayName ?? "模型"}</SheetTitle>
-          <SheetDescription className="font-mono text-[11px]">{model?.id}</SheetDescription>
+          <SheetDescription className="font-mono text-xs">{model?.id}</SheetDescription>
         </SheetHeader>
         <div className="space-y-3 overflow-auto px-4 pb-6">
           {error ? (
@@ -141,7 +141,7 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
                   routes!.map((row) => (
                     <div key={row.routeId} className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2">
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-mono text-[11px]">{row.routeId}</div>
+                        <div className="truncate font-mono text-xs">{row.routeId}</div>
                         <div className="mt-0.5 text-[11px] text-muted-foreground">
                           {row.operation} · {row.modality} · p{row.priority} · {row.providerInstanceId}
                         </div>
@@ -167,7 +167,7 @@ export function ModelDetailSheet({ model, open, onOpenChange }: Props) {
                   caps!.map((row) => (
                     <div key={row.capabilityId} className="flex items-center gap-2 rounded-md border border-border/60 px-3 py-2">
                       <div className="min-w-0 flex-1">
-                        <div className="truncate font-mono text-[11px]">{row.capabilityId}</div>
+                        <div className="truncate font-mono text-xs">{row.capabilityId}</div>
                         <div className="mt-0.5 flex flex-wrap gap-1 text-[11px] text-muted-foreground">
                           <span>{row.operation}</span>
                           {row.referenceSlot ? <Badge variant="outline" className="text-[11px]">{row.referenceSlot}</Badge> : null}

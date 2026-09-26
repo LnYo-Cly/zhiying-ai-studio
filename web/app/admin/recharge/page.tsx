@@ -58,7 +58,7 @@ const ORDER_COLUMNS: ColumnDef<OrderRow>[] = [
     accessorKey: "id",
     header: "订单 ID",
     cell: ({ row }) => (
-      <span className="font-mono text-[11px] text-muted-foreground">{row.original.id}</span>
+      <span className="font-mono text-xs text-muted-foreground">{row.original.id}</span>
     ),
   },
   {

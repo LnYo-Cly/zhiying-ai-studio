@@ -110,7 +110,7 @@ export function ModelEditDialog({ model, open, onOpenChange, onSaved }: Props) {
         </DialogHeader>
         {model && form ? (
           <form onSubmit={onSubmit} className="space-y-3">
-            <p className="font-mono text-[11px] text-muted-foreground">{model.id}</p>
+            <p className="font-mono text-xs text-muted-foreground">{model.id}</p>
             <label className="block">
               <span className="mb-1 flex text-[11px] font-bold text-muted-foreground">显示名称</span>
               <Input value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} className="h-[34px]" />

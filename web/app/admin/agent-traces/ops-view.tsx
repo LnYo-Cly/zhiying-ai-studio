@@ -58,13 +58,13 @@ function OpsBatchList({ call }: { call: ToolCallView }) {
       <div className="divide-y divide-border/50 rounded-md border border-border/60">
         {call.ops.map((op, index) => (
           <div key={index} className="flex items-baseline gap-2 px-2 py-1">
-            <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+            <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
               {index + 1}
             </span>
-            <Badge variant="outline" className="h-4 shrink-0 px-1 font-mono text-[11px]">
+            <Badge variant="outline" className="h-4 shrink-0 px-1 font-mono text-xs">
               {typeof op.kind === "string" && op.kind ? op.kind : "(无 kind)"}
             </Badge>
-            <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
+            <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
               {describeOp(op)}
             </span>
           </div>
@@ -93,7 +93,7 @@ function ToolCallCard({ call }: { call: ToolCallView }) {
         />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="truncate font-mono text-[11px]">{call.toolName}</span>
+            <span className="truncate font-mono text-xs">{call.toolName}</span>
             <Badge variant={outcome.variant} className="h-4 px-1 text-[11px]">
               {outcome.label}
             </Badge>
@@ -101,7 +101,7 @@ function ToolCallCard({ call }: { call: ToolCallView }) {
               <span className="text-[11px] text-muted-foreground">ops×{call.ops.length}</span>
             ) : null}
             {opKinds.slice(0, 4).map((entry) => (
-              <span key={entry.kind} className="font-mono text-[11px] text-muted-foreground">
+              <span key={entry.kind} className="font-mono text-xs text-muted-foreground">
                 {entry.kind}×{entry.count}
               </span>
             ))}
@@ -120,7 +120,7 @@ function ToolCallCard({ call }: { call: ToolCallView }) {
       {open ? (
         <div className="ml-6 space-y-2 border-l border-border px-3 pb-2 pt-1">
           {call.span.error ? (
-            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2 font-mono text-[11px] text-destructive">
+            <div className="rounded-md border border-destructive/30 bg-destructive/10 p-2 font-mono text-xs text-destructive">
               {call.span.error}
             </div>
           ) : null}
@@ -129,7 +129,7 @@ function ToolCallCard({ call }: { call: ToolCallView }) {
           ) : null}
           <OpsBatchList call={call} />
           {call.callId ? (
-            <div className="font-mono text-[11px] text-muted-foreground">callId {call.callId}</div>
+            <div className="font-mono text-xs text-muted-foreground">callId {call.callId}</div>
           ) : null}
           <JsonBlock label="arguments" value={call.argumentsObj ?? call.argumentsRaw} />
           <JsonBlock label="output" value={call.outputObj ?? call.outputRaw} />

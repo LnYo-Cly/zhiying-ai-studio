@@ -91,7 +91,7 @@ export default function AdminGenerationTasksPage() {
       header: "任务",
       cell: ({ row }) => (
         <div className="min-w-0 max-w-[220px]">
-          <div className="truncate font-mono text-[11px]">{row.original.taskId}</div>
+          <div className="truncate font-mono text-xs">{row.original.taskId}</div>
           <div className="truncate text-xs text-muted-foreground">{row.original.projectId}</div>
         </div>
       ),

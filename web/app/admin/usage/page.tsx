@@ -49,7 +49,7 @@ const recentColumns: ColumnDef<LlmUsageRow>[] = [
     accessorKey: "userId",
     header: "用户",
     cell: ({ row }) => (
-      <span className="block max-w-[140px] truncate font-mono text-[11px]">
+      <span className="block max-w-[140px] truncate font-mono text-xs">
         {row.original.userId ?? "—"}
       </span>
     ),
@@ -58,7 +58,7 @@ const recentColumns: ColumnDef<LlmUsageRow>[] = [
     accessorKey: "modelId",
     header: "模型",
     cell: ({ row }) => (
-      <span className="font-mono text-[11px]" title={row.original.modelId ?? undefined}>{row.original.modelId ?? "—"}</span>
+      <span className="font-mono text-xs" title={row.original.modelId ?? undefined}>{row.original.modelId ?? "—"}</span>
     ),
   },
   {
@@ -104,13 +104,13 @@ const aggregateColumns: ColumnDef<LlmUsageAggregate>[] = [
     accessorKey: "userId",
     header: "用户",
     cell: ({ row }) => (
-      <span className="block max-w-[140px] truncate font-mono text-[11px]" title={row.original.userId || undefined}>{row.original.userId}</span>
+      <span className="block max-w-[140px] truncate font-mono text-xs" title={row.original.userId || undefined}>{row.original.userId}</span>
     ),
   },
   {
     accessorKey: "modelId",
     header: "模型",
-    cell: ({ row }) => <span className="font-mono text-[11px]" title={row.original.modelId || undefined}>{row.original.modelId}</span>,
+    cell: ({ row }) => <span className="font-mono text-xs" title={row.original.modelId || undefined}>{row.original.modelId}</span>,
   },
   {
     accessorKey: "requestCount",
@@ -162,7 +162,7 @@ function renderRecentDetail(r: LlmUsageRow): ReactNode {
   return (
     <>
       <div className="mb-1 text-[11px] font-bold text-muted-foreground">provider / request</div>
-      <div className="mb-2 font-mono text-[11px]">
+      <div className="mb-2 font-mono text-xs">
         {r.providerId ?? "—"} · {r.requestId ?? "—"}
       </div>
       {r.errorMessage ? (
