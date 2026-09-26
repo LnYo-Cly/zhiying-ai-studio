@@ -8,7 +8,7 @@
 
 import { Check, ChevronDown, Magnet, RefreshCw } from "lucide-react";
 import Link from "next/link";
-import type { ClipboardEvent, DragEvent, KeyboardEvent, RefObject } from "react";
+import type { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import type { ChatStatus } from "ai";
 import { Context, ContextContent, ContextContentBody, ContextContentFooter, ContextContentHeader, ContextTrigger } from "@/components/ai-elements/context";
 import { ModelSelector, ModelSelectorContent, ModelSelectorEmpty, ModelSelectorGroup, ModelSelectorInput, ModelSelectorItem, ModelSelectorList, ModelSelectorTrigger } from "@/components/ai-elements/model-selector";
@@ -57,12 +57,14 @@ export type AgentComposerProps = {
   onSwitchModel?: (modelId: string) => void;
   /** 当前会话上下文用量（token）；Context 用量环随模型选择器放底栏（组件库设计位置）。 */
   usedTokens?: number | null;
+  /** LibTV1.5 导演分身条插槽（AgentPanel 注入；composer 不认识人格语义）。 */
+  directorBar?: ReactNode;
 };
 
 export function AgentPanelComposer({
   draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, lastUserMessage, contextTitle, status, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
-  attachments, mentionItems = [], attachableNode, onAddNodeAttachment, onRemoveAttachment, onPasteImages, attachmentsUploading, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens,
+  attachments, mentionItems = [], attachableNode, onAddNodeAttachment, onRemoveAttachment, onPasteImages, attachmentsUploading, sessionSkills, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens, directorBar,
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
   const maxTokens = currentModelItem?.contextWindowTokens ?? null;
@@ -76,6 +78,7 @@ export function AgentPanelComposer({
         onSubmit={() => { if (!locked) onSubmit(); }}
         onDrop={onDrop}
       >
+        {directorBar}
         {mentions.length > 0 || (attachments?.length ?? 0) > 0 || (sessionSkills?.length ?? 0) > 0 || attachmentsUploading ? (
           <PromptInputHeader className="px-2 pt-2">
             {attachmentsUploading ? <ComposerChip label="图片上传中…" kind="附件" /> : null}

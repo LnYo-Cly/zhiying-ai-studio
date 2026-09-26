@@ -254,6 +254,7 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             onContextAction={handleContextAction}
             onClose={() => setContextMenu(null)}
             nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}
+            nodeKindOf={(nodeId: string) => workflow.nodes.find((node: { id: string; kind?: string }) => node.id === nodeId)?.kind}
           />
         </div>
       )}

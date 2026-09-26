@@ -214,6 +214,19 @@ export function renderMiniPreview(
     return <AudioContentPreview src={audioSrc} />;
   }
 
+  // 角色卡封面：造型工作室设定图（preview.assets 由保存/重签写入）；无图回落文字摘要。
+  if (node.kind === "character" && imageSrcs.length > 0) {
+    const profile = node.content?.kind === "character" ? node.content.profile : null;
+    return (
+      <div className="relative size-full overflow-hidden bg-surface-deep" data-character-cover>
+        <img src={imageSrcs[0]} alt={profile?.name || node.title} className="size-full object-cover" />
+        <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2 pb-1 pt-4 text-[11px] font-semibold text-white">
+          {profile?.name || node.title}
+        </span>
+      </div>
+    );
+  }
+
   if (!hasContent && template && template.tryActions.length > 0) {
     const tryIcons: Record<TryActionKind, ComponentType<{ className?: string }>> = {
       "open-text-editor": FileText,

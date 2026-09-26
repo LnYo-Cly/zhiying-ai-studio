@@ -8,6 +8,7 @@ import {
 import { clamp, isBlankCanvasEvent } from "../canvas/canvas-utils";
 import { NODE_MENU_VISUAL_HEIGHT } from "../canvas/canvas-types";
 import { getTextPreview, isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
+import { requestCharacterStudio } from "@/components/canvas/character-studio/character-studio-dialog";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -229,6 +230,12 @@ export function useCanvasSelection({
     if (action === "expand" && nodeId) {
       setSelectedNodeId(nodeId);
       setDetailNodeId(nodeId);
+    }
+    // 角色卡「造型工作室」：开详情抽屉 + 信标通知 CharacterPanel 直开工作室（面板未挂载则挂起待消费）。
+    if (action === "studio" && nodeId) {
+      setSelectedNodeId(nodeId);
+      setDetailNodeId(nodeId);
+      requestCharacterStudio(nodeId);
     }
   }
 

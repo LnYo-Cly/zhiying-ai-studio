@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import assert from "node:assert/strict";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, test } from "vitest";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 
@@ -20,7 +20,7 @@ afterEach(async () => {
   }
 });
 
-function mount(onSubmit: (prompt: string) => void) {
+function mount(_onSubmit: (prompt: string) => void) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);

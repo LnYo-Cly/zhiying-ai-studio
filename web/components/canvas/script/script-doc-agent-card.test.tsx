@@ -23,7 +23,7 @@ afterEach(async () => {
 const bridge = (over: Partial<ScriptAgentBridge> = {}): ScriptAgentBridge => ({ messages: [], locked: false, send: vi.fn(), ...over });
 const reply = (text = "## 故事大纲\n新内容"): AgentMessage => ({ id: "a1", role: "assistant", text });
 
-function mountCard(props: Partial<Parameters<typeof ScriptDocAgentCard>[0]> = {}) {
+function mountCard(_props: Partial<Parameters<typeof ScriptDocAgentCard>[0]> = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);

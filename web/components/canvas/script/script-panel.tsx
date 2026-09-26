@@ -15,7 +15,7 @@ import { useScriptBreakdown } from "./use-script-breakdown";
 import { ScriptReviewOverlay } from "./script-review-overlay";
 import { ShotsTab } from "./shots-tab";
 import { FilmTab, type FilmShotRow } from "./film-tab";
-import { buildFilmRows } from "./film-tab-rows";
+import { buildFilmRows, characterVoiceBindingOfNode } from "./film-tab-rows";
 import { useFilmReorders } from "./film-reorders";
 import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
@@ -69,6 +69,9 @@ type PanelProps = {
     number?: number;
     shotId: string;
     sceneId: string;
+    /** 角色音色绑定（audio：parameters.audio.voice / referenceAssetId）。 */
+    voice?: string;
+    voiceReferenceAssetId?: string;
   }) => Promise<string | null>;
   /** result 边回查：shotId → 画布媒体节点候选 [{nodeId, url, kind, status}]。 */
   shotMedia: (shotId: string) => { nodeId: string; url?: string; kind: string; status: string }[];
@@ -137,11 +140,14 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   /** 单镜生成组装与批量/预览共用（prompt override 优先、场景/构图参考并入、参考点名）。 */
   const spawnInputOf = useCallback((scene: SceneSection | undefined, shot: StoryboardShot, kind: "image" | "video" | "audio") =>
     buildShotSpawnInput(shot, scene, { kind, assetIdOfNode, labelOfNode, styleTitle: styleLabel }), [assetIdOfNode, labelOfNode, styleLabel]);
+  // 台词配音音色：角色卡 profile.voice（造型工作室绑定）经 spawn 透传 parameters.audio
+  const voiceBindingOfNode = useMemo(() => characterVoiceBindingOfNode(characterNodes), [characterNodes]);
   const { pending, generateFirstFrame, generateVideo, localEdit, generateVoice } = useScriptGenerate({
     styleTitle: styleLabel,
     labelOfNode,
+    voiceBindingOfNode,
     onSubmit: async (draft) => {
-      const shot = draft as unknown as { prompt: string; sourceAssetIds?: string[]; sceneRefAssetId?: string; compositionRefAssetIds?: string[]; firstFrameAssetId?: string; lastFrameAssetId?: string; referenceAssetIds?: string[]; motionAssetId?: string; generationType?: string; clientRequestId: string; modelId?: string };
+      const shot = draft as unknown as { prompt: string; sourceAssetIds?: string[]; sceneRefAssetId?: string; compositionRefAssetIds?: string[]; firstFrameAssetId?: string; lastFrameAssetId?: string; referenceAssetIds?: string[]; motionAssetId?: string; generationType?: string; clientRequestId: string; modelId?: string; voice?: string; voiceReferenceAssetId?: string };
       const pendingShot = content.scenes.flatMap((sc) => sc.shots).find((sh) => sh.id === pendingShotRef.current);
       const spawned = await onSpawnMedia({
         kind: spawnKindRef.current ?? "image",
@@ -158,6 +164,8 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
         clientRequestId: shot.clientRequestId,
         shotId: pendingShotRef.current ?? "",
         sceneId: pendingSceneRef.current ?? "",
+        voice: shot.voice,
+        voiceReferenceAssetId: shot.voiceReferenceAssetId,
       });
       return spawned ? ({ submissionId: spawned, status: "queued" } as never) : null;
     },
@@ -209,8 +217,9 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   const characterOptions = useMemo(() => buildCharacterOptions(characterNodes), [characterNodes]);
   // 构图参考候选：画布 image 节点（hasAsset = 可解析为生成源资产）
   const compositionImages = useMemo(() => buildCompositionImages(characterNodes), [characterNodes]);
-  // 深层组件旁路数据（@ 点名候选 + 参考视频全量候选）：经 extras context 直送 ShotsTab 之下（prop 链并行禁碰）
-  const panelExtras = useMemo(() => ({ atMentionCandidates: buildAtMentionCandidates(content, characterNodes, referenceOptions), videoNodes }), [content, characterNodes, referenceOptions, videoNodes]);
+  // 深层组件旁路数据（@ 点名候选 + 参考视频全量候选 + 镜头参考 id 集）：经 extras context 直送 ShotsTab 之下（prop 链并行禁碰）
+  const shotRefNodeIds = useMemo(() => new Set([...characterNodes.map((n) => n.id), ...referenceOptions.map((o) => o.id)]), [characterNodes, referenceOptions]);
+  const panelExtras = useMemo(() => ({ atMentionCandidates: buildAtMentionCandidates(content, characterNodes, referenceOptions), videoNodes, shotRefNodeIds }), [content, characterNodes, referenceOptions, videoNodes, shotRefNodeIds]);
 
   // 成片 Tab：摊平镜序行 + 转场回写 + 缺镜跳转
   const filmRows = useMemo<FilmShotRow[]>(() => buildFilmRows(content, shotMedia, assetIdOfNode), [content, shotMedia, assetIdOfNode]);

@@ -12,6 +12,7 @@ import { attachVideoTitleCardListener } from "./canvas-video-title-card";
 import { attachCharacterMultiviewListener } from "./canvas-character-multiview";
 import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
+import { attachShotNodeBatchListener } from "./canvas-shot-node-batch";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
 import { attachVideoFinalCutListener } from "./canvas-video-final-cut";
 import { attachClipRegenerateListener } from "@/components/canvas/script/smart-clip/clip-regenerate";
@@ -44,8 +45,9 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   useEffect(() => attachImageAssetDeleteListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => {
     const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
+    const offBatch = attachShotNodeBatchListener({ workflow, setWorkflow, setBanner });
     const offSave = attachSaveReferenceListener({ workflow, setWorkflow, setBanner });
-    return () => { offSpawn(); offSave(); };
+    return () => { offSpawn(); offBatch(); offSave(); };
   }, [setBanner, workflow]);
   useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
