@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.cases.studio.collab;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.CollabOpLogRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
@@ -112,7 +113,78 @@ class CanvasCollabCaseTest {
     private CanvasCollabCase newCollabCase(FakeWorkspaces workspaces) {
         ObjectMapper mapper = new ObjectMapper();
         return new CanvasCollabCase(
-                workspaces, new NoopOpLog(), new FakeProjects(), mapper, 200);
+                workspaces, new NoopOpLog(), new FakeProjects(), () -> "usr_a", mapper, 200);
+    }
+
+    // ---- P9 MCP 受控写：服务端 op 通道 ----
+
+    /**
+     * 无在线会话时 applyServerOps 走同一 op_log→apply 管道后立即 flush+拆房：
+     * REST workspace.get 立刻可见，不留游离脏房间。
+     */
+    @Test
+    void serverOpsWithoutLiveSessionsFlushImmediately() throws Exception {
+        FakeWorkspaces workspaces = new FakeWorkspaces();
+        CanvasCollabCase collab = newCollabCase(workspaces);
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode op = mapper.readTree(
+                "{\"op\":\"node-create\",\"node\":{\"id\":\"n_mcp\",\"kind\":\"text\",\"title\":\"MCP\"}}");
+
+        long seq = collab.applyServerOps(PROJECT, List.of(op));
+
+        assertTrue(seq >= 1, "seq should advance");
+        assertTrue(workspaces.flushed != null && workspaces.flushed.contains("n_mcp"),
+                "空房写应已落 document：" + workspaces.flushed);
+        // 文档仍带 REST envelope
+        assertEquals(PROJECT, mapper.readTree(workspaces.flushed).path("workflow").path("projectId").asText());
+    }
+
+    /** 不可见项目（非成员）→ 404 语义 ApiProblem，不建房不落库。 */
+    @Test
+    void serverOpsOnInvisibleProjectRejected() {
+        FakeProjects projects = new FakeProjects();
+        projects.role = null;
+        CanvasCollabCase collab = new CanvasCollabCase(
+                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_x", new ObjectMapper(), 200);
+        JsonNode op = new ObjectMapper().createObjectNode().put("op", "node-create");
+
+        var exception = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                () -> collab.applyServerOps("prj_invisible", List.of(op)));
+        assertEquals("project_not_found", exception.code());
+    }
+
+    /** viewer 角色 → 403，与 WS join 门槛一致。 */
+    @Test
+    void serverOpsViewerRoleRejected() {
+        FakeProjects projects = new FakeProjects();
+        projects.role = io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository.ROLE_VIEWER;
+        CanvasCollabCase collab = new CanvasCollabCase(
+                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_v", new ObjectMapper(), 200);
+        JsonNode op = new ObjectMapper().createObjectNode().put("op", "node-create");
+
+        var exception = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                () -> collab.applyServerOps("prj_view", List.of(op)));
+        assertEquals("project_forbidden", exception.code());
+    }
+
+    /** 在线房间走防抖 flush，且在线成员收到 ops 广播（actor=当前登录用户）。 */
+    @Test
+    void serverOpsBroadcastToLiveRoomMembers() throws Exception {
+        FakeWorkspaces workspaces = new FakeWorkspaces();
+        CanvasCollabCase collab = newCollabCase(workspaces);
+        List<String> received = new ArrayList<>();
+        collab.join(PROJECT, new RecordingSession("s_live", "usr_b", received));
+
+        ObjectMapper mapper = new ObjectMapper();
+        JsonNode op = mapper.readTree(
+                "{\"op\":\"node-create\",\"node\":{\"id\":\"n_live\",\"kind\":\"text\"}}");
+        collab.applyServerOps(PROJECT, List.of(op));
+
+        String last = received.get(received.size() - 1);
+        assertTrue(last.contains("\"type\":\"ops\"") && last.contains("n_live")
+                && last.contains("usr_a"), last);
     }
 
     private record RecordingSession(String sessionId, String actorId, List<String> received) implements CollabSession {
@@ -123,12 +195,13 @@ class CanvasCollabCaseTest {
     }
 
     private static final class FakeProjects implements ProjectRepository {
+        String role = ROLE_OWNER;
         public List<io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity> listByOwner(String ownerUserId) { return List.of(); }
         public io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity findOwned(String id, String ownerUserId) { return null; }
         public int insert(io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity project) { return 1; }
         public int updateOwned(io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity project) { return 1; }
         public int softDeleteOwned(String id, String ownerUserId, Instant deletedAt, Instant updatedAt) { return 1; }
-        public String findRole(String projectId, String userId) { return ROLE_OWNER; }
+        public String findRole(String projectId, String userId) { return role; }
     }
 
     private static final class FakeWorkspaces implements ProjectWorkspaceRepository {

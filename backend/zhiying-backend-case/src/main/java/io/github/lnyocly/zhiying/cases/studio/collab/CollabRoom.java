@@ -112,18 +112,49 @@ final class CollabRoom {
         seq += ops.size();
         lastActorId = from.actorId();
         dirty = true;
-        ObjectNode envelope = mapper.createObjectNode();
-        envelope.put("type", "ops");
-        envelope.put("seq", seq);
-        envelope.put("actorId", from.actorId());
-        envelope.put("ts", System.currentTimeMillis());
-        envelope.set("ops", mapper.valueToTree(ops));
-        broadcast(envelope.toString());
+        broadcast(opsEnvelope(from.actorId(), ops));
         ObjectNode ack = mapper.createObjectNode();
         ack.put("type", "ack");
         ack.put("clientSeq", clientSeq);
         ack.put("seq", seq);
         from.send(ack.toString());
+    }
+
+    /**
+     * 服务端发起的 op 批（P9 MCP 受控写面）：与 {@link #handleOps} 走同一条
+     * validate → op_log 落库 → apply → seq 推进 → 广播 管道，只是没有 from 会话与 ack。
+     * 返回应用后的权威 seq。校验失败抛 {@link CollabOpRejectedException}，不落库不广播。
+     */
+    synchronized long applyServerOps(String actorId, List<JsonNode> ops) {
+        if (ops == null || ops.isEmpty()) {
+            return seq;
+        }
+        for (int i = 0; i < ops.size(); i++) {
+            CollabOpApplier.validate(document, ops.get(i), i);
+        }
+        List<String> opJsons = new ArrayList<>(ops.size());
+        for (JsonNode op : ops) {
+            opJsons.add(op.toString());
+        }
+        opLog.appendBatch(projectId, seq, actorId, opJsons);
+        for (int i = 0; i < ops.size(); i++) {
+            CollabOpApplier.apply(document, ops.get(i), i);
+        }
+        seq += ops.size();
+        lastActorId = actorId;
+        dirty = true;
+        broadcast(opsEnvelope(actorId, ops));
+        return seq;
+    }
+
+    private String opsEnvelope(String actorId, List<JsonNode> ops) {
+        ObjectNode envelope = mapper.createObjectNode();
+        envelope.put("type", "ops");
+        envelope.put("seq", seq);
+        envelope.put("actorId", actorId);
+        envelope.put("ts", System.currentTimeMillis());
+        envelope.set("ops", mapper.valueToTree(ops));
+        return envelope.toString();
     }
 
     /** 断线重连补发：按 seq 区间回放 op_log；房间尚无该区间（过期截断）返回 false 让调用方回快照。 */
