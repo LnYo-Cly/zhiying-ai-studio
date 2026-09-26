@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.infrastructure.billing.adapter.port;
 
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.EntitlementPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderSecretCipher;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.IProviderDao;
@@ -29,7 +30,16 @@ class ProviderResolverAdapterTest {
     private final FakeProviderDao providerDao = new FakeProviderDao();
     private final FakeUserCredentialDao userCredentialDao = new FakeUserCredentialDao();
     private final ProviderResolverAdapter resolver =
-            new ProviderResolverAdapter(providerDao, userCredentialDao, new PassthroughCipher());
+            new ProviderResolverAdapter(providerDao, userCredentialDao, new PassthroughCipher(), ALLOW_ALL);
+
+    /** 推广期默认：旗标全开。 */
+    private static final EntitlementPort ALLOW_ALL = (userId, flag) -> true;
+
+    /** 旗标关闭形态：同一数据面，仅 EntitlementPort 恒 false。 */
+    private ProviderResolverAdapter closedByokResolver() {
+        return new ProviderResolverAdapter(providerDao, userCredentialDao, new PassthroughCipher(),
+                (userId, flag) -> false);
+    }
 
     @Test
     void lookupOverlaysEnabledUserCredential() {
@@ -170,6 +180,46 @@ class ProviderResolverAdapterTest {
 
         assertEquals(1, resolved.size());
         assertEquals("ch-live", resolved.get(0).id());
+    }
+
+    @Test
+    void lookupFallsBackToPlatformWhenByokEntitlementClosed() {
+        // entitlements-v1 消费侧门禁：byok_enabled=false → 存量凭据不叠加，回落平台凭据。
+        providerDao.add(instance("chatfire-1", "chatfire", "https://plat.example/", "plat-key", true));
+        userCredentialDao.add(credential("u1", "chatfire", "https://user.example/", "user-key", true));
+
+        ProviderResolver.Lookup lookup = closedByokResolver().lookup("chatfire-1", "u1");
+
+        assertEquals(ProviderResolver.Presence.OK, lookup.presence());
+        assertEquals("plat-key", lookup.provider().apiKey());
+        assertEquals("https://plat.example/", lookup.provider().baseUrl());
+        assertEquals("platform", lookup.provider().owner());
+    }
+
+    @Test
+    void resolveForFallsBackToPlatformChannelWhenByokClosed() {
+        providerDao.addRoute("model-x", instance("ch-a", "chatfire", "https://a.example/", "plat-key", true));
+        userCredentialDao.add(credential("u1", "chatfire", null, "user-key", true));
+
+        ProviderResolver.ResolvedProvider resolved =
+                closedByokResolver().resolveFor("u1", "model-x", "video", "generate", "video");
+
+        assertEquals("plat-key", resolved.apiKey());
+        assertEquals("platform", resolved.owner());
+    }
+
+    @Test
+    void resolveAllForYieldsOnlyPlatformOwnersWhenByokClosed() {
+        providerDao.addRoute("model-x",
+                instance("ch-a", "chatfire", "https://a.example/", "plat-a", true),
+                instance("ch-b", "agnes", "https://b.example/", "plat-b", true));
+        userCredentialDao.add(credential("u1", "chatfire", null, "user-key", true));
+
+        List<ProviderResolver.ResolvedProvider> resolved =
+                closedByokResolver().resolveAllFor("u1", "model-x", "image", "generate", "image");
+
+        assertEquals(2, resolved.size());
+        assertTrue(resolved.stream().allMatch(p -> "platform".equals(p.owner())));
     }
 
     @Test

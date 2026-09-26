@@ -1,12 +1,16 @@
 package io.github.lnyocly.zhiying.infrastructure.billing.adapter.port;
 
+import io.github.lnyocly.zhiying.domain.billing.adapter.port.EntitlementPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderSecretCipher;
+import io.github.lnyocly.zhiying.domain.billing.model.EntitlementFlag;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.IProviderDao;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.IUserProviderCredentialDao;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.po.ProviderPO;
 import io.github.lnyocly.zhiying.infrastructure.billing.dao.po.UserProviderCredentialPO;
 import lombok.RequiredArgsConstructor;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
@@ -20,14 +24,20 @@ import java.util.concurrent.atomic.AtomicLong;
  * enabled user credential → platform instance credential → env fallback only when the
  * platform row is MISSING. An enabled-but-unusable user credential hard-fails instead of
  * silently billing the platform.
+ *
+ * entitlements-v1 消费侧门禁：{@code byok_enabled} 未开放时该用户的存量 BYOK 凭据
+ * 不参与决议——跳过 overlay 静默回落平台凭据（凭据行保留，flag 回开即恢复消费）。
  */
 @Component
 @RequiredArgsConstructor
 public class ProviderResolverAdapter implements ProviderResolver {
 
+    private static final Logger log = LoggerFactory.getLogger(ProviderResolverAdapter.class);
+
     private final IProviderDao providerDao;
     private final IUserProviderCredentialDao userCredentialDao;
     private final ProviderSecretCipher secretCipher;
+    private final EntitlementPort entitlements;
 
     /** 轮询计数器（进程内，重启归零；多实例部署时各节点独立轮询） */
     private final AtomicLong rrCounter = new AtomicLong(0);
@@ -129,7 +139,15 @@ public class ProviderResolverAdapter implements ProviderResolver {
             return null;
         }
         UserProviderCredentialPO credential = userCredentialDao.find(userId, platformCode);
-        return credential != null && credential.isEnabled() ? credential : null;
+        if (credential == null || !credential.isEnabled()) {
+            return null;
+        }
+        // 消费侧门禁：旗标关闭时凭据行视为不可消费（不删不停用），调用方走平台凭据兜底。
+        if (!entitlements.hasEntitlement(userId, EntitlementFlag.BYOK_ENABLED)) {
+            log.info("BYOK overlay skipped: byok_enabled closed for user {} (platform={})", userId, platformCode);
+            return null;
+        }
+        return credential;
     }
 
     /**

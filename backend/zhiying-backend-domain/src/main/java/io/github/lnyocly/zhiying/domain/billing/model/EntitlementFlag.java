@@ -5,7 +5,7 @@ package io.github.lnyocly.zhiying.domain.billing.model;
  * jsonb 列的键集合。jsonb 缺键或值非 true = 未开放；只有显式 true 才放行。
  */
 public enum EntitlementFlag {
-    /** BYOK 自有凭据管理面（/api/v1/me/provider-credentials 写端点）。 */
+    /** BYOK 自有凭据管理面（/api/v1/me/provider-credentials 写端点）与 provider 决议消费面（overlay 装配 + 覆盖集判据）。 */
     BYOK_ENABLED("byok_enabled", "自有密钥（BYOK）"),
     /** 资产语音转写触发面（POST /api/v1/assets/{assetId}/transcription）。 */
     TRANSCRIPTION_ENABLED("transcription_enabled", "语音转写"),

@@ -15,4 +15,17 @@ public interface SubscriptionRepository {
                    Map<String, Boolean> entitlements, Instant now);
     SubscriptionEntity findUserSubscription(String userId);
     int upsertSubscription(String userId, String planId, Instant expiresAt, Instant now);
+
+    /**
+     * 用户生效套餐：active 订阅 → 启用套餐 → "free" 兜底。
+     * entitlement 旗标与 modelTier 判定共用此解析，保证两处语义同源。
+     */
+    default PlanEntity effectivePlan(String userId) {
+        SubscriptionEntity subscription = findUserSubscription(userId);
+        if (subscription != null && "active".equals(subscription.getStatus())) {
+            PlanEntity plan = findPlanById(subscription.getPlanId());
+            if (plan != null && plan.isEnabled()) return plan;
+        }
+        return findPlanById("free");
+    }
 }

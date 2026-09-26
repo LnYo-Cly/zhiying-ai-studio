@@ -5,7 +5,6 @@ import io.github.lnyocly.zhiying.api.billing.dto.SavePlanRequestDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.SubscriptionRepository;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.PlanEntity;
-import io.github.lnyocly.zhiying.domain.billing.model.entity.SubscriptionEntity;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
@@ -73,12 +72,7 @@ public class SubscriptionCaseImpl implements ISubscriptionCase {
     }
 
     public PlanEntity userPlan(String userId) {
-        SubscriptionEntity subscription = subscriptions.findUserSubscription(userId);
-        if (subscription != null && "active".equals(subscription.getStatus())) {
-            PlanEntity plan = subscriptions.findPlanById(subscription.getPlanId());
-            if (plan != null && plan.isEnabled()) return plan;
-        }
-        return subscriptions.findPlanById("free");
+        return subscriptions.effectivePlan(userId);
     }
 
     public PlanResponseDTO userPlanResponse(String userId) {
