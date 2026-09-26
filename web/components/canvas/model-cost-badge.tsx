@@ -47,9 +47,18 @@ export function ModelByokBadge({ className }: { className?: string }) {
   return <BadgePill label="你的密钥" title="该模型将使用你在设置中配置的平台密钥，不消耗积分" className={className} />;
 }
 
+/** BYOK 未就绪徽标：凭据缺失/停用时不能显示「你的密钥」——那是可消费承诺，显真相。 */
+export function ModelCredentialMissingBadge({ className }: { className?: string }) {
+  return <BadgePill label="需配置密钥" title="该模型需要你在「设置 → 平台密钥」配置并启用凭据后才能使用" className={className} />;
+}
+
 /** 成本徽标（Neowow §3.2）：目录有 creditCost 才渲染；用户域模型展示密钥徽标。 */
 export function ModelCostBadge({ model, className }: { model: ModelCatalogItem; className?: string }) {
-  if (modelCatalogScope(model) === "user") return <ModelByokBadge className={className} />;
+  if (modelCatalogScope(model) === "user") {
+    return model.credentialReady === false
+      ? <ModelCredentialMissingBadge className={className} />
+      : <ModelByokBadge className={className} />;
+  }
   const label = modelCostLabel(model);
   return label ? <BadgePill label={label} title={`每次生成约消耗 ${model.creditCost} 积分`} className={className} /> : null;
 }
@@ -57,7 +66,11 @@ export function ModelCostBadge({ model, className }: { model: ModelCatalogItem; 
 /** Composer 参数行单徽标：用户域显密钥徽标，有价显成本，无价降级版本徽标，皆无则隐藏。 */
 export function ModelCostOrVersionBadge({ model, className }: { model?: ModelCatalogItem; className?: string }) {
   if (!model) return null;
-  if (modelCatalogScope(model) === "user") return <ModelByokBadge className={className} />;
+  if (modelCatalogScope(model) === "user") {
+    return model.credentialReady === false
+      ? <ModelCredentialMissingBadge className={className} />
+      : <ModelByokBadge className={className} />;
+  }
   return modelCostLabel(model)
     ? <ModelCostBadge model={model} className={className} />
     : <ModelVersionBadge model={model} className={className} />;

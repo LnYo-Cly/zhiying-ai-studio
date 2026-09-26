@@ -16,3 +16,11 @@ export function groupModelCatalog(models: ModelCatalogItem[]) {
     user: models.filter((model) => modelCatalogScope(model) === "user"),
   };
 }
+
+/**
+ * BYOK 常驻条目的凭据就绪态：只有后端显式下发 credentialReady=false 才禁用选择
+ * （凭据缺失/停用 → 引导设置页）；官方条目与就绪 BYOK 条目都可选。
+ */
+export function modelCredentialReady(model: ModelCatalogItem): boolean {
+  return model.credentialReady !== false;
+}

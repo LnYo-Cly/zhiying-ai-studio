@@ -129,12 +129,18 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
 
     @Override
     public List<ModelCatalogItemResponseDTO> listModels(String modality) {
-        return models.list(modality, byokPlatforms(currentUser.userId()));
+        String userId = currentUser.userId();
+        return models.list(modality, byokConfiguredPlatforms(userId), byokPlatforms(userId));
     }
 
-    /** 该用户已启用 BYOK 凭据覆盖的平台集；测试构造允许 repo 为空。 */
+    /** 该用户已启用 BYOK 凭据覆盖的平台集（credentialReady/计费判据）；测试构造允许 repo 为空。 */
     private Set<String> byokPlatforms(String userId) {
         return userCredentials == null ? Set.of() : userCredentials.enabledPlatformCodes(userId);
+    }
+
+    /** 该用户已配置 BYOK 凭据的平台集（含停用行，常驻判据）。 */
+    private Set<String> byokConfiguredPlatforms(String userId) {
+        return userCredentials == null ? Set.of() : userCredentials.configuredPlatformCodes(userId);
     }
 
     @Override
@@ -148,7 +154,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
                 ComposerReferenceSupport.autoLinkReferences(draft);
         draft = ComposerReferenceSupport.withLinkedReferences(draft, linked);
         draft = ComposerReferenceSupport.withEnhancedPrompt(draft);
-        ComposerModelPolicy.ResolvedModel model = models.resolve(draft, byokPlatforms(userId));
+        ComposerModelPolicy.ResolvedModel model =
+                models.resolve(draft, byokConfiguredPlatforms(userId), byokPlatforms(userId));
         requireTier(userId, model);
         // BYOK：模型全部可服务渠道走用户密钥 → 不冻结平台积分。
         int chargeCredits = model.userScoped() ? 0 : model.creditCost();
@@ -220,7 +227,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
             return payloads.submission(existing);
         }
 
-        ComposerModelPolicy.ResolvedModel model = models.resolve(draft, byokPlatforms(userId));
+        ComposerModelPolicy.ResolvedModel model =
+                models.resolve(draft, byokConfiguredPlatforms(userId), byokPlatforms(userId));
         requireTier(userId, model);
         ComposerQuote quote = quotes.findById(request.quoteId(), userId)
                 .orElseThrow(() -> mismatch("报价不存在或不属于当前用户。"));
@@ -362,7 +370,8 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         }
         ComposerDraft draft = drafts.mapJson(submission.draftJson());
         // reclaim/续跑路径：属主是 submission.userId，不是当前操作者。
-        ComposerModelPolicy.ResolvedModel model = models.resolve(draft, byokPlatforms(submission.userId()));
+        ComposerModelPolicy.ResolvedModel model = models.resolve(draft,
+                byokConfiguredPlatforms(submission.userId()), byokPlatforms(submission.userId()));
         ComposerQuote quote = quotes.findById(submission.quoteId(), submission.userId())
                 .orElseThrow(() -> new IllegalStateException("composer quote missing"));
         return processSubmission(submission, draft, model, quote);

@@ -36,6 +36,18 @@ class StudioAgentByokCatalogTest {
                         new FakeCredentials(key("user-1", "glm"))).listModels("chat");
 
         assertEquals("user", items.get(0).metadata().get("catalogScope"));
+        assertEquals(Boolean.TRUE, items.get(0).credentialReady());
+    }
+
+    @Test
+    void disabledCredentialKeepsEntryResidentButNotReady() {
+        // 条目常驻看凭据存在性：停用行仍把条目留在「我的模型」，credentialReady=false 禁用并引导设置。
+        List<ModelCatalogItemResponseDTO> items =
+                service(new FakeCatalog(Map.of("chat-model", Set.of("glm"))),
+                        new FakeCredentials(key("user-1", "glm", false))).listModels("chat");
+
+        assertEquals("user", items.get(0).metadata().get("catalogScope"));
+        assertEquals(Boolean.FALSE, items.get(0).credentialReady());
     }
 
     @Test
@@ -45,15 +57,18 @@ class StudioAgentByokCatalogTest {
                         new FakeCredentials()).listModels("chat");
 
         assertNull(items.get(0).metadata().get("catalogScope"));
+        assertNull(items.get(0).credentialReady());
     }
 
     @Test
     void partiallyCoveredModelStaysOfficial() {
+        // 只配置部分路由平台 → 不是 BYOK 常驻条目：官方域、照常标价，不显 credentialReady。
         List<ModelCatalogItemResponseDTO> items =
                 service(new FakeCatalog(Map.of("chat-model", Set.of("glm", "agnes"))),
                         new FakeCredentials(key("user-1", "glm"))).listModels("chat");
 
         assertNull(items.get(0).metadata().get("catalogScope"));
+        assertNull(items.get(0).credentialReady());
     }
 
     @Test
@@ -64,11 +79,16 @@ class StudioAgentByokCatalogTest {
                         new FakeCredentials(key("user-2", "glm"))).listModels("chat");
 
         assertNull(items.get(0).metadata().get("catalogScope"));
+        assertNull(items.get(0).credentialReady());
     }
 
     private static UserProviderCredential key(String owner, String platformCode) {
+        return key(owner, platformCode, true);
+    }
+
+    private static UserProviderCredential key(String owner, String platformCode, boolean enabled) {
         return new UserProviderCredential("uc-" + platformCode, owner, platformCode, null,
-                "cipher", "1234", true, Instant.now(), Instant.now());
+                "cipher", "1234", enabled, Instant.now(), Instant.now());
     }
 
     private static final class FakeCatalog implements ModelCatalogRepository {

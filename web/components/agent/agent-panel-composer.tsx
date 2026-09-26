@@ -18,7 +18,7 @@ import { ModelCostBadge, ModelVersionBadge } from "@/components/canvas/model-cos
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import type { AgentMentionItem } from "./agent-panel-types";
 import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
-import { groupModelCatalog } from "@/lib/zhiying/studio-agent/model-catalog";
+import { groupModelCatalog, modelCredentialReady } from "@/lib/zhiying/studio-agent/model-catalog";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 
 export type AgentComposerProps = {
@@ -194,6 +194,17 @@ function attachmentLabel(
 }
 
 function ModelItem({ model, currentModel, onSelect }: { model: ModelCatalogItem; currentModel?: string; onSelect: (modelId: string) => void }) {
+  // BYOK 常驻条目凭据未就绪：可见不可选，行内 CTA 引导去设置页配置密钥。
+  if (!modelCredentialReady(model)) {
+    return (
+      <div aria-disabled="true" title="该模型需要先在设置页配置平台密钥" className="flex items-center gap-2 px-2 py-1.5 text-sm opacity-50">
+        <span className="min-w-0 flex-1 truncate">{model.displayName}</span>
+        <ModelVersionBadge model={model} />
+        <ModelCostBadge model={model} />
+        <Link href="/settings" className="shrink-0 text-[11px] text-foreground underline underline-offset-2 transition hover:opacity-80">去设置页配置密钥</Link>
+      </div>
+    );
+  }
   return <ModelSelectorItem value={model.id} onSelect={() => onSelect(model.id)}>
     <span className="min-w-0 flex-1 truncate">{model.displayName}</span>
     <ModelVersionBadge model={model} />

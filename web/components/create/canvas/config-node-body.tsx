@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { ArrowRightLeft, ChevronDown, FileText, Film, ImageIcon, Play, SlidersHorizontal, Volume2 } from "lucide-react";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { modelCredentialReady } from "@/lib/zhiying/studio-agent/model-catalog";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerModality } from "@/lib/zhiying/studio-agent/types";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
@@ -125,11 +127,15 @@ export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: C
 
   const enabledModels = models.filter((model) => model.enabled);
   const configuredModel = configString(node, "modelId");
+  // 生效模型：持久化选择优先；缺失时落到第一个「凭据就绪」条目，再退化到首条。
   const effectiveModel = enabledModels.some((model) => model.id === configuredModel)
     ? configuredModel
-    : enabledModels[0]?.id ?? configuredModel;
-  const modelLabel = enabledModels.find((model) => model.id === effectiveModel)?.displayName ?? effectiveModel ?? "自动";
-  const canGenerate = Boolean(prompt.trim() || inputs.length) && !submitting;
+    : (enabledModels.find(modelCredentialReady) ?? enabledModels[0])?.id ?? configuredModel;
+  const effectiveModelItem = enabledModels.find((model) => model.id === effectiveModel);
+  const modelLabel = effectiveModelItem?.displayName ?? effectiveModel ?? "自动";
+  // credentialReady=false 的常驻 BYOK 条目：可见可选中但不可生成——不静默回落平台价。
+  const modelBlocked = effectiveModelItem ? !modelCredentialReady(effectiveModelItem) : false;
+  const canGenerate = Boolean(prompt.trim() || inputs.length) && !submitting && !modelBlocked;
 
   const imageSettings = toImageSettings(node);
   const videoSettings = toVideoSettings(node);
@@ -226,7 +232,11 @@ export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: C
             onPointerDown={(event) => event.stopPropagation()}
           >
             {enabledModels.length
-              ? enabledModels.map((model) => <option key={model.id} value={model.id}>{model.displayName}</option>)
+              ? enabledModels.map((model) => (
+                  <option key={model.id} value={model.id} disabled={!modelCredentialReady(model)}>
+                    {model.displayName}{modelCredentialReady(model) ? "" : "（需配置密钥）"}
+                  </option>
+                ))
               : <option value={effectiveModel}>{modelLabel}</option>}
           </select>
           <ChevronDown className="pointer-events-none absolute right-1.5 top-1/2 size-3 -translate-y-1/2 text-ink-floor" aria-hidden="true" />
@@ -267,6 +277,16 @@ export function ConfigNodeBody({ node, inputs }: { node: WorkflowNode; inputs: C
           </Popover>
         ) : null}
       </div>
+
+      {/* BYOK 常驻条目凭据未就绪：可见但不可生成，给出去设置页的 CTA。 */}
+      {modelBlocked ? (
+        <p className="text-[10px] leading-4 text-ink-floor">
+          该模型需要先配置平台密钥 ·{" "}
+          <Link href="/settings" className="text-accent-info underline underline-offset-2 transition hover:opacity-80">
+            去设置页配置密钥
+          </Link>
+        </p>
+      ) : null}
 
       {/* 生成键 */}
       <button

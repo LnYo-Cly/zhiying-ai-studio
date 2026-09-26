@@ -36,6 +36,23 @@ class UserProviderCredentialRepositoryAdapterTest {
     }
 
     @Test
+    void configuredPlatformCodesIncludesDisabledRowsWhenEntitled() {
+        // 常驻判据看凭据存在性：停用行仍计入 configured 集——条目留在「我的模型」。
+        dao.add(credential("u1", "chatfire", true));
+        dao.add(credential("u1", "agnes", false));
+
+        assertEquals(Set.of("chatfire", "agnes"), repo(true).configuredPlatformCodes("u1"));
+    }
+
+    @Test
+    void configuredPlatformCodesIsEmptyWhenByokClosed() {
+        // 旗标关闭：常驻集同步判空——目录回到官方域、计费归属平台。
+        dao.add(credential("u1", "chatfire", true));
+
+        assertTrue(repo(false).configuredPlatformCodes("u1").isEmpty());
+    }
+
+    @Test
     void enabledPlatformCodesIsEmptyWhenByokClosedButRowsSurvive() {
         dao.add(credential("u1", "chatfire", true));
 

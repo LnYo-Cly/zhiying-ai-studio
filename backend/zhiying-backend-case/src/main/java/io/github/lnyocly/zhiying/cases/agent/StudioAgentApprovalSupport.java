@@ -150,6 +150,8 @@ final class StudioAgentApprovalSupport {
         delivery.put("decidedBy", session.getUserId());
         delivery.put("decidedAtEpochMs", Instant.now().toEpochMilli());
 
+        // BYOK 常驻条目凭据未就绪 → 恢复回合不得回落平台计费。
+        StudioAgentByokGuard.requireReady(session.getUserId(), session.getModelId(), modelCatalog, userCredentials);
         int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
         if (chatCost > 0 && creditService.balance(session.getUserId()) < chatCost) {
             throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
@@ -192,6 +194,8 @@ final class StudioAgentApprovalSupport {
                     session.getId() + ":" + waitId);
             // Freeze credits against the task — generation spends real money. The ref is the
             // taskId so the poller can settle (on success) or refund (on failure).
+            // BYOK 常驻条目凭据未就绪 → 不允许以平台计费执行生成（先判后冻）。
+            StudioAgentByokGuard.requireReady(session.getUserId(), modelId, modelCatalog, userCredentials);
             int creditCost = modelCreditCost(session.getUserId(), modelId);
             if (creditCost > 0) {
                 try {

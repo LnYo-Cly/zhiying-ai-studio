@@ -176,6 +176,12 @@ export type ModelCatalogItem = {
   supportsVision: boolean;
   supportsTools: boolean;
   enabled: boolean;
+  /**
+   * BYOK 常驻条目的凭据就绪派生（后端下发，仅 catalogScope=user 时出现）：
+   * false = 凭据缺失/停用 → 选择面禁用并引导 /settings，提交侧硬拒绝。
+   * 官方域条目不携带该字段。
+   */
+  credentialReady?: boolean;
   /** 每次调用消耗的积分（用于前端展示与预估） */
   creditCost?: number;
   composerCapabilities?: ComposerModelCapabilities;

@@ -52,6 +52,18 @@ public class UserProviderCredentialRepositoryAdapter implements UserProviderCred
         return UserProviderCredentialRepository.super.enabledPlatformCodes(ownerUserId);
     }
 
+    /**
+     * 常驻覆盖集（含停用行）同样走 entitlement 门禁：旗标关闭返回空集——
+     * 目录判官方域、条目不进入「我的模型」，计费/归属回到平台域。
+     */
+    @Override
+    public Set<String> configuredPlatformCodes(String ownerUserId) {
+        if (!entitlements.hasEntitlement(ownerUserId, EntitlementFlag.BYOK_ENABLED)) {
+            return Set.of();
+        }
+        return UserProviderCredentialRepository.super.configuredPlatformCodes(ownerUserId);
+    }
+
     @Override
     public UserProviderCredential save(UserProviderCredential credential) {
         UserProviderCredentialPO po = toPo(credential);

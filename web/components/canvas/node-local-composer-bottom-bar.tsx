@@ -38,7 +38,8 @@ export function ComposerBottomBar({
   const currentModelItem = models.find((model) => model.id === currentModel);
   const creditLabel = estimatedCredits != null ? String(estimatedCredits) : quote.status === "ready" ? String(quote.data.estimatedCredits) : "—";
   const active = submission.status === "queued" || submission.status === "running";
-  const sendDisabled = !canSubmit || active;
+  // BYOK 常驻条目凭据未就绪：发送键禁用（徽标已显「需配置密钥」），服务端提交仍硬拒绝。
+  const sendDisabled = !canSubmit || active || currentModelItem?.credentialReady === false;
   return (
     <ComposerControls className="relative" data-composer-bottom-bar>
       <Popover open={showModel} onOpenChange={setShowModel}>
