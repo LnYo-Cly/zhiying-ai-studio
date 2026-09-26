@@ -20,6 +20,41 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     void downloadMediaItems(collectNodeMedia(node));
     return;
   }
+  // ── LibTV1.5 节点动作链（每项都落真实执行面：window 事件 → create/hooks 监听器）──
+  if (action === "reshoot") {
+    // 非破坏重渲/修复：同参数重生成。有完稿内容→D2 派生新节点；失败/空节点→原位重试。
+    window.dispatchEvent(new CustomEvent("zhiying:node-reshoot", { detail: { nodeId: node.id } }));
+    return;
+  }
+  const videoContent = node.content?.kind === "video" ? node.content : null;
+  if (action === "tail-frame") {
+    // 尾帧→下镜首帧参考：mediabunny 抽尾帧 → 资产 → 图片节点（Retake ③ 既有监听）。
+    if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-extract-frame", { detail: { nodeId: node.id } }));
+    }
+    return;
+  }
+  if (action.startsWith("continue:")) {
+    // 智能续写（prompt 级实现）：尾帧 → 新视频节点首帧参考，提交续写生成。
+    if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-continue", { detail: { nodeId: node.id, prompt: action.slice(9) } }));
+    }
+    return;
+  }
+  if (action.startsWith("frames:")) {
+    // 逐帧拉片：按间隔批量抽帧 → 单图片节点多帧画廊。
+    if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-extract-frames", { detail: { nodeId: node.id, spec: action.slice(7) } }));
+    }
+    return;
+  }
+  if (action.startsWith("title-card:")) {
+    // 创意片头：首帧 + 片名排版 → canvas 合成片头图节点。
+    if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-title-card", { detail: { nodeId: node.id, title: action.slice(11) } }));
+    }
+    return;
+  }
   if (action === "inpaint") {
     // 局部重绘：打开涂抹弹层（mask 合成+上传后经 zhiying:canvas-inpaint headless 提交）。
     const content = node.content?.kind === "image" ? node.content : null;

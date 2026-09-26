@@ -40,6 +40,12 @@ export function getReferenceSlot(source: ComposerModality, target: ComposerModal
 export function getIncomingComposerReferences(node: WorkflowNode, edges: WorkflowEdge[], nodes: Map<string, WorkflowNode>): ComposerReferenceCard[] {
   const incoming = edges.filter((edge) => edge.target.nodeId === node.id);
   const targetKind = getComposerModality(node.kind);
+  // LibTV1.5 素材职责：视频节点 content.references[].note 按来源节点回贴到引用卡。
+  const dutyNotes = new Map(
+    (node.content?.kind === "video" ? node.content.references ?? [] : [])
+      .filter((ref) => ref.nodeId && ref.note?.trim())
+      .map((ref) => [ref.nodeId!, ref.note!.trim()]),
+  );
   return incoming.map((edge, index) => {
     const sourceNode = nodes.get(edge.source.nodeId);
     const sourceKind = getComposerModality(sourceNode?.kind ?? "text");
@@ -57,6 +63,7 @@ export function getIncomingComposerReferences(node: WorkflowNode, edges: Workflo
       sourceTitle: sourceNode?.title ?? "未命名节点",
       sourceKindLabel: KIND_LABELS[sourceKind],
       previewUrl: getPreviewUrl(sourceNode),
+      note: dutyNotes.get(edge.source.nodeId),
     };
   });
 }
@@ -72,9 +79,10 @@ export function remapComposerReferenceSlots(
   }));
 }
 
-type MaterialSource = Pick<ComposerReference, "sourceNodeId" | "sourceNodeKind"> & { sourceTitle?: string };
+type MaterialSource = Pick<ComposerReference, "sourceNodeId" | "sourceNodeKind"> & { sourceTitle?: string; note?: string };
 
-/** G9 智能引用：把入边引用节点压成一行「类型+语义标题」素材清单（与显式 @ 引用并存，不替换）。 */
+/** G9 智能引用：把入边引用节点压成一行「类型+语义标题」素材清单（与显式 @ 引用并存，不替换）。
+ *  LibTV1.5：素材职责 note 随条目进摘要（「图片1 定义身材比例…」），告诉模型每张参考图管什么。 */
 export function buildMaterialSummary(references: MaterialSource[]): string {
   const seen = new Set<string>();
   const items: string[] = [];
@@ -83,7 +91,8 @@ export function buildMaterialSummary(references: MaterialSource[]): string {
     seen.add(reference.sourceNodeId);
     const kind = KIND_LABELS[reference.sourceNodeKind] ?? "素材";
     const title = reference.sourceTitle?.trim() || "未命名节点";
-    items.push(`${kind}「${title}」`);
+    const note = reference.note?.trim();
+    items.push(note ? `${kind}「${title}」（${note}）` : `${kind}「${title}」`);
     if (items.length >= 6) break;
   }
   return items.length ? `素材：${items.join("、")}` : "";

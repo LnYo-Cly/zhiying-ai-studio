@@ -1,5 +1,6 @@
 import type { WorkflowNode, NodeContent } from "@/lib/zhiying/workflow-model";
 import type { MentionItem, NodeRef } from "@/components/canvas/mention-input";
+import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 
 export interface VideoPanelProps {
   node: WorkflowNode;
@@ -7,6 +8,8 @@ export interface VideoPanelProps {
   onContentChange: (content: NodeContent) => void;
   mentionItems?: MentionItem[];
   upstreamDirectorVideo?: WorkflowNode["directorReferenceVideo"];
+  /** LibTV1.5 素材职责：本节点入边参考卡（含已持久化 note 回显）。 */
+  references?: ComposerReferenceCard[];
 }
 
 export const VIDEO_MODELS = [

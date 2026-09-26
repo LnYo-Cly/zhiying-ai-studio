@@ -301,6 +301,9 @@ export interface VideoReference {
   nodeId?: string;
   assetId?: string;
   resolvedUrl?: string;
+  /** LibTV1.5 素材职责：自由文本标注（如「定义身材比例与服饰结构」），
+   *  随节点 content.references 持久化；生成时并入素材摘要进 prompt。 */
+  note?: string;
 }
 
 export interface VideoGenerationSettings {
