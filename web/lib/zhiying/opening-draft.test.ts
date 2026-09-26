@@ -25,9 +25,9 @@ test("buildOpeningDraft lays editable B1-b graph from prompt", () => {
   assert.equal(draft.workflow.schemaVersion, WORKFLOW_SCHEMA_VERSION);
   assert.equal(draft.workflow.projectId, "proj_opening_1");
   assert.equal(draft.workflow.prompt, launch.prompt);
-  assert.deepEqual(kinds, ["character", "end", "image", "image", "scene", "script", "script", "start", "video"].sort());
+  assert.deepEqual(kinds, ["character", "image", "image", "scene", "script", "script", "video"].sort());
   assert.deepEqual(imageRoles, ["first", "last"]);
-  assert.equal(draft.workflow.edges.length, 12);
+  assert.equal(draft.workflow.edges.length, 10);
 
   const shot = draft.workflow.nodes.find((node) => node.kind === "script" && node.title.includes("分镜"));
   const script = draft.workflow.nodes.find((node) => node.kind === "script");

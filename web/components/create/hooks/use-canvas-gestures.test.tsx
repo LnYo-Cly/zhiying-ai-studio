@@ -488,9 +488,9 @@ test("alt-drag commits a deep-copied node at the drop point and leaves the origi
   act(() => frame?.(16));
   act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 60, clientY: 30 })); });
 
-  // 空 workflow 自带 start/end 隐藏锚点：4 = start + end + 原件 + 副本
+  // 2 = 原件 + 副本（a4205c4 起 createEmptyWorkflow 不再注入隐藏锚点）
   const entries = container!.querySelector("output")!.textContent!.split("|");
-  expect(entries).toHaveLength(4);
+  expect(entries).toHaveLength(2);
   expect(entries).toContain(`${nodeId}:原文本:40,50`);
   const clone = entries.find((entry) => entry.includes("原文本 副本"))!;
   expect(clone).toContain(":100,80");
@@ -523,8 +523,8 @@ test("Esc during an alt-drag cancels without creating a copy", () => {
   // 松手不再触发 up（listener 已随 draft 清除卸载）
   act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 80, clientY: 80 })); });
 
-  // 3 = start + end + 原件；取消不产生副本、不压 undo 快照
-  expect(container!.querySelector("output")!.textContent).toBe("3:clear");
+  // 1 = 仅原件；取消不产生副本、不压 undo 快照
+  expect(container!.querySelector("output")!.textContent).toBe("1:clear");
   expect(pushSnapshot).not.toHaveBeenCalled();
 });
 
@@ -553,7 +553,7 @@ test("dropping a duplicate drag back at its origin creates no copy", () => {
   act(() => frame?.(16));
   act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 2, clientY: 1 })); });
 
-  expect(container!.querySelector("output")!.textContent).toBe("3:40,50");
+  expect(container!.querySelector("output")!.textContent).toBe("1:40,50");
 });
 
 test("multi alt-drag clones the whole selection at the drop delta and keeps originals", () => {
@@ -583,9 +583,9 @@ test("multi alt-drag clones the whole selection at the drop delta and keeps orig
   act(() => frame?.(16));
   act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 50, clientY: 20 })); });
 
-  // 6 = start + end + 甲/乙原件 + 两个副本；原件位置不变，副本按 delta 落点
+  // 4 = 甲/乙原件 + 两个副本；原件位置不变，副本按 delta 落点
   const entries = container!.querySelector("output")!.textContent!.split("|");
-  expect(entries).toHaveLength(6);
+  expect(entries).toHaveLength(4);
   expect(entries).toContain(`甲:${boxA.x},${boxA.y}`);
   expect(entries).toContain(`乙:${boxB.x},${boxB.y}`);
   expect(entries).toContain(`甲 副本:${boxA.x + 50},${boxA.y + 20}`);
