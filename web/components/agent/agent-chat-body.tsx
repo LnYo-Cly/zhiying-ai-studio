@@ -18,6 +18,7 @@ import { AgentMessageParts } from "./agent-message-parts";
 import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
+import { AgentScriptEntries } from "./agent-script-entries";
 
 export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun }: {
   messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
@@ -63,6 +64,7 @@ function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void
   // 「我能帮你做什么？」「新的一天，新的 Skill」双标题垂直堆叠，视觉挤）。
   return <Empty className="py-10"><EmptyHeader><EmptyTitle className="text-base">我能帮你做什么？</EmptyTitle></EmptyHeader><EmptyContent className="max-w-md items-center gap-5">
     <p className="-mt-2 text-xs leading-5 text-ink-muted">描述你的创意，Agent 会帮你落到画布；或直接用一个 Skill 开始。</p>
+    <AgentScriptEntries onSubmit={onSubmit} />
     <AgentSkillCards onUse={(skill) => {
       if (onUseSkill && skill.id) onUseSkill(skill.id, skill.name);
       else onSubmit(`使用技能「${skill.name}」帮我开始创作`);

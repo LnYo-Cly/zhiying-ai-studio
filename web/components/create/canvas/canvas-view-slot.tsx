@@ -1,7 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createTextNodeContent, markTextEditOpened, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import type { AgentPanelPrefill } from "@/components/agent/agent-panel-types";
+import { textFromParts, type AgentPanelPrefill } from "@/components/agent/agent-panel-types";
+import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
+import type { ScriptAgentBridge } from "@/lib/zhiying/script-doc";
 import { CanvasDetailOverlays } from "./canvas-detail-overlays";
 import { WorldbookEditor } from "@/components/worldbook/worldbook-panel";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
@@ -93,6 +95,15 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
     setSearchHighlightIds(new Set([nodeId]));
     searchHighlightTimer.current = window.setTimeout(() => setSearchHighlightIds(new Set()), 1600);
   }, [locateNode]);
+  // 剧本「设定」tab 的 Agent 就地桥：与 Agent 坞同一条会话（send → handleAgentSubmit）。
+  const scriptAgentBridge = useMemo<ScriptAgentBridge | undefined>(() =>
+    props.handleAgentSubmit ? {
+      messages: (props.agentMessages ?? []) as AgentMessage[],
+      locked: Boolean(props.agentBusy || props.liveRun || props.pendingAskUser || props.pendingAsync),
+      liveText: textFromParts(props.liveRun?.state?.parts),
+      send: (text: string) => props.handleAgentSubmit(text),
+    } : undefined,
+  [props.handleAgentSubmit, props.agentMessages, props.agentBusy, props.liveRun, props.pendingAskUser, props.pendingAsync]);
   return (
     <CanvasViewSurface
       view={workspaceView}
@@ -228,6 +239,7 @@ export function CanvasViewSlot(props: Record<string, any> & { onEmptyTemplate?: 
             onOpenDirectorDesk={openDirectorDesk}
             onOpenEditor={() => { setDetailNodeId(null); setWorkspaceView("editing"); }}
             onCloseRichText={closeRichTextEdit}
+            agentBridge={scriptAgentBridge}
           />
           {/* G5：Ctrl/Cmd+F 节点搜索浮层（仅 workflow 视图挂载，自挂快捷键；搜 stage 实际可见节点——折叠组成员不可定位）。 */}
           <CanvasNodeSearch nodes={stageVisibleNodes} onLocate={handleSearchLocate} />

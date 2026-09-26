@@ -25,6 +25,8 @@ import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { collectHardConstraints, type WorldbookDocument } from "@/lib/zhiying/worldbook-model";
+import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
+import type { ScriptAgentBridge } from "@/lib/zhiying/script-doc";
 
 /** Expanded node details, opened only from an explicit detail action. */
 export interface NodeDetailDrawerProps {
@@ -41,6 +43,8 @@ export interface NodeDetailDrawerProps {
   onOpenDirectorDesk: (nodeId: WorkflowNodeId) => void;
   /** 成片 Tab「剪辑」入口：跳工作区剪辑页签（workspace 层接线）。 */
   onOpenEditor?: () => void;
+  /** script 节点「设定」tab 的 Agent 就地确认桥（画布 Agent 会话）。 */
+  agentBridge?: ScriptAgentBridge;
 }
 
 const NODE_KIND_LABELS: Record<string, string> = {
@@ -88,7 +92,7 @@ function referenceOptions(workflow: WorkflowDocument): { id: string; label: stri
     }));
 }
 
-export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk, onOpenEditor }: NodeDetailDrawerProps) {
+export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose, onContentChange, onLocateNode, onDirectorRouteChange, onOpenDirectorDesk, onOpenEditor, agentBridge }: NodeDetailDrawerProps) {
   const [height, setHeight] = useState(360);
   const dragRef = useRef<{ startY: number; startH: number } | null>(null);
 
@@ -189,7 +193,7 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
 
       {/* type-specific panel content */}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {renderPanel(node, workflow, shotQueue, worldbook, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk, onOpenEditor)}
+        {renderPanel(node, workflow, shotQueue, worldbook, onContentChange, mentionItems, upstreamContent, onDirectorRouteChange, onOpenDirectorDesk, onOpenEditor, agentBridge)}
       </div>
       </SheetContent>
     </Sheet>
@@ -208,6 +212,7 @@ function renderPanel(
   onDirectorRouteChange: (nodeId: WorkflowNodeId, route: Route) => void,
   onOpenDirectorDesk: (nodeId: WorkflowNodeId) => void,
   onOpenEditor?: () => void,
+  agentBridge?: ScriptAgentBridge,
 ) {
   const handleChange = (content: NodeContent) => onContentChange(node.id, content);
   // G8：世界书 style + tone 拼一句风格描述（空世界书不注入）
@@ -234,12 +239,15 @@ function renderPanel(
         videoNodes={workflow.nodes.filter((n) => n.kind === "video" && n.content?.kind === "video" && Boolean(n.content.videoUrl)).map((n) => ({ nodeId: n.id, url: n.content?.kind === "video" ? n.content.videoUrl : undefined }))}
         hasDerivedImage={(nodeId) => workflow.edges.some((e) => e.kind === "reference" && e.target.nodeId === nodeId
           && workflow.nodes.some((src) => src.id === e.source.nodeId && (src.content?.kind === "image" && Boolean(src.content.url || src.content.assetIds?.length))))}
-        onOpenEditor={onOpenEditor} />;
+        onOpenEditor={onOpenEditor} agentBridge={agentBridge} />;
     }
     case "image":
       return <ImagePanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} />;
-    case "video":
-      return <VideoPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} />;
+    case "video": {
+      // LibTV1.5 素材职责：入边参考卡（含已标注 note）供面板逐张标注。
+      const nodeMap = new Map(workflow.nodes.map((item) => [item.id, item]));
+      return <VideoPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} references={getIncomingComposerReferences(node, workflow.edges, nodeMap)} />;
+    }
     case "audio":
       return <AudioPanel node={node} onContentChange={handleChange} />;
     case "character":
