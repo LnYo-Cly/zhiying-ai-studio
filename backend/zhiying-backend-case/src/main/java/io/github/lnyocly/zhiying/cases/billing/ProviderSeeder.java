@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
  * are managed via the admin API — env vars are only the credential bootstrap path.
  *
  * <p>V60 narrows the service to agnes as the only external generation channel; the audio
- * infrastructure channels (local-tts, siliconflow-asr) stay enabled. Only those credentials
+ * infrastructure channels (local-tts, siliconflow-asr, suno-music per V61) stay enabled. Only those credentials
  * are ensured here — re-seeding retired channels (grok/minimax-video/notoken-seedance and
  * the legacy env seed set) would resurrect instances that V60 disabled.
  */
@@ -37,6 +37,10 @@ public class ProviderSeeder implements CommandLineRunner {
     public void run(String... args) {
         // Agnes：一把 key 同时服务 video/image/text 三种模态（purpose=general 兜底所有模态路由）。
         ensureCredential("agnes", "Agnes AI", "ZY_AGNES_BASE_URL", "ZY_AGNES_API_KEY", 22);
+        // Suno 音乐渠道（V61 独立实例，不复用已停用的 chatfire 通用渠道——它仍被
+        // Video/Image 适配器 lookup，重开会复活旧渠道）。上游同一中转，凭据复用
+        // ZY_GEN_CHATFIRE_* env，运营配置零迁移。
+        ensureCredential("suno-music", "Suno 音乐渠道", "ZY_GEN_CHATFIRE_BASE_URL", "ZY_GEN_CHATFIRE_API_KEY", 24, "audio");
         // SiliconFlow ASR（V57 登记 platform=siliconflow + 实例）：转写走 ai_provider 治理，
         // 运行时经 ProviderResolver 解析 + BYOK 叠加。读 zhiying.asr.* 属性而非裸 env 名，
         // 保持与旧适配器相同的取值面（env 与 yml 覆盖都命中）。
@@ -78,6 +82,7 @@ public class ProviderSeeder implements CommandLineRunner {
     private static String platformCode(String providerId) {
         return switch (providerId) {
             case "agnes" -> "openai";
+            case "suno-music" -> "suno";
             case "siliconflow-asr" -> "siliconflow";
             default -> providerId;
         };
