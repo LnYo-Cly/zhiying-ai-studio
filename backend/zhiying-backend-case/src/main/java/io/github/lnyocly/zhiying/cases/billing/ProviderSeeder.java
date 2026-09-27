@@ -4,21 +4,19 @@ import io.github.lnyocly.zhiying.domain.billing.adapter.repository.ProviderRepos
 import io.github.lnyocly.zhiying.domain.billing.model.entity.ProviderEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
 
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-
 /**
- * Seeds ai_provider from environment variables on first boot (when the table is empty).
- * After that, providers are managed via the admin API — env vars are only the bootstrap path.
+ * Ensures credentials for migration-registered provider instances when env supplies a key.
+ * Provider instances and models are registered by Flyway migrations; after that, providers
+ * are managed via the admin API — env vars are only the credential bootstrap path.
  *
- * <p>The keys read here mirror the names in application.yml and .env.example, so no new config
- * surface is introduced. Once seeded, changing a provider does not need a restart.
+ * <p>V60 narrows the service to agnes as the only external generation channel; the audio
+ * infrastructure channels (local-tts, siliconflow-asr) stay enabled. Only those credentials
+ * are ensured here — re-seeding retired channels (grok/minimax-video/notoken-seedance and
+ * the legacy env seed set) would resurrect instances that V60 disabled.
  */
 @Component
 public class ProviderSeeder implements CommandLineRunner {
@@ -37,20 +35,6 @@ public class ProviderSeeder implements CommandLineRunner {
 
     @Override
     public void run(String... args) {
-        List<ProviderEntity> existing = providers.listAll();
-        if (existing.isEmpty()) {
-            seedAllFromEnv();
-        } else {
-            log.info("provider seeder: {} provider(s) already in DB, skipping env seed", existing.size());
-        }
-        // Grok is seeded independently of the empty-table bootstrap: V32 registers the
-        // instance and models, but the credential is operator config and must arrive from
-        // env (or Admin) and be stored encrypted before any Grok call can resolve.
-        ensureCredential("grok", "Grok 官方网关", "ZY_LLM_GROK_BASE_URL", "ZY_LLM_GROK_API_KEY", 10);
-        // Same for MiniMax video (V39 registers instance + models): the video key is
-        // separate from any chat key, so it gets its own env pair.
-        ensureCredential("minimax-video", "MiniMax Hailuo 视频", "ZY_MINIMAX_VIDEO_BASE_URL", "ZY_MINIMAX_VIDEO_API_KEY", 20, "video");
-        ensureCredential("notoken-seedance", "Seedance (notoken)", "ZY_SEEDANCE_VIDEO_BASE_URL", "ZY_SEEDANCE_VIDEO_API_KEY", 21, "video");
         // Agnes：一把 key 同时服务 video/image/text 三种模态（purpose=general 兜底所有模态路由）。
         ensureCredential("agnes", "Agnes AI", "ZY_AGNES_BASE_URL", "ZY_AGNES_API_KEY", 22);
         // SiliconFlow ASR（V57 登记 platform=siliconflow + 实例）：转写走 ai_provider 治理，
@@ -58,43 +42,6 @@ public class ProviderSeeder implements CommandLineRunner {
         // 保持与旧适配器相同的取值面（env 与 yml 覆盖都命中）。
         ensureCredential("siliconflow-asr", "SiliconFlow ASR 转写",
                 "zhiying.asr.base-url", "zhiying.asr.api-key", 23, "audio");
-    }
-
-    private void seedAllFromEnv() {
-        Map<String, String[]> seeds = new LinkedHashMap<>();
-        // [displayName, baseUrlEnv, apiKeyEnv]
-        seeds.put("minimax", new String[]{"MiniMax", "ZY_LLM_MINIMAX_BASE_URL", "ZY_LLM_MINIMAX_API_KEY"});
-        seeds.put("glm", new String[]{"智谱 GLM", "ZY_LLM_GLM_BASE_URL", "ZY_LLM_GLM_API_KEY"});
-        seeds.put("openai", new String[]{"OpenAI 中转", "ZY_LLM_OPENAI_BASE_URL", "ZY_LLM_OPENAI_API_KEY"});
-        seeds.put("chatfire", new String[]{"Chatfire 视频", "ZY_GEN_CHATFIRE_BASE_URL", "ZY_GEN_CHATFIRE_API_KEY"});
-        seeds.put("happyapi", new String[]{"HappyAPI 视频", "ZY_GEN_HAPPYAPI_BASE_URL", "ZY_GEN_HAPPYAPI_API_KEY"});
-        seeds.put("happyapi-image", new String[]{"HappyAPI 画图", "ZY_GEN_IMAGE_BASE_URL", "ZY_GEN_IMAGE_API_KEY"});
-
-        int seeded = 0;
-        int order = 0;
-        for (Map.Entry<String, String[]> entry : seeds.entrySet()) {
-            String id = entry.getKey();
-            String displayName = entry.getValue()[0];
-            String baseUrl = env.getProperty(entry.getValue()[1], "");
-            String apiKey = env.getProperty(entry.getValue()[2], "");
-
-            if ("openai".equals(id)) {
-                baseUrl = firstNonBlank(baseUrl, env.getProperty("SPEC_AI_BASE_URL", ""));
-                apiKey = firstNonBlank(apiKey, env.getProperty("SPEC_AI_API_KEY", ""));
-            }
-
-            if (baseUrl.isBlank() || apiKey.isBlank()) {
-                log.info("provider seeder: skipping {} (missing {} or {})", id, entry.getValue()[1], entry.getValue()[2]);
-                continue;
-            }
-            providerService.save(id, platformCode(id),
-                    displayName, baseUrl, apiKey, "default", "general", true, order++);
-            seeded++;
-        }
-        if (seeded > 0) {
-            log.info("provider seeder: seeded {} provider(s) from env", seeded);
-            providerService.invalidateCache();
-        }
     }
 
     /**
@@ -128,15 +75,9 @@ public class ProviderSeeder implements CommandLineRunner {
         log.info("provider seeder: {} credential stored from {}", id, apiKeyEnv);
     }
 
-    private static String firstNonBlank(String primary, String fallback) {
-        return primary != null && !primary.isBlank() ? primary : fallback;
-    }
-
     private static String platformCode(String providerId) {
         return switch (providerId) {
-            case "openai", "chatfire", "happyapi", "happyapi-image", "grok", "agnes" -> "openai";
-            case "minimax-video" -> "minimax";
-            case "notoken-seedance" -> "doubao";
+            case "agnes" -> "openai";
             case "siliconflow-asr" -> "siliconflow";
             default -> providerId;
         };

@@ -192,7 +192,7 @@ class HostStudioToolExecutorTest {
         var execution = executor.start(AgentToolCall.builder()
                 .name("list_models").arguments("{\"modality\":\"video\"}").build());
         assertTrue(!execution.isPending());
-        assertTrue(execution.getInitialResult().getOutput().contains("seedance-2.0"));
+        assertTrue(execution.getInitialResult().getOutput().contains("agnes-video-2.5-flash"));
     }
 
     @Test
@@ -202,8 +202,8 @@ class HostStudioToolExecutorTest {
                 .name("list_models")
                 .arguments("{\"modality\":\"video\"}")
                 .build());
-        assertTrue(out.contains("seedance-2.0"));
-        assertTrue(!out.contains("minimax-m3") || out.contains("models"));
+        assertTrue(out.contains("agnes-video-2.5-flash"));
+        assertTrue(!out.contains("agnes-2.5-flash\",") || out.contains("models"));
     }
 
     // ---------- H5: whitelisted harness_* governance tools ----------

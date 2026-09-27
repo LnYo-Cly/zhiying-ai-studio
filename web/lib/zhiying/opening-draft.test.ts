@@ -9,7 +9,7 @@ import { WORLD_BOOK_SCHEMA_VERSION } from "./worldbook-model";
 test("buildOpeningDraft lays editable B1-b graph from prompt", () => {
   const launch = parseCanvasLaunchParams({
     prompt: "雨夜天台，女调查员发现旧钥匙",
-    model: "kling",
+    model: "agnes",
     ratio: "9:16",
     duration: "5",
     projectId: "proj_opening_1",
@@ -31,10 +31,10 @@ test("buildOpeningDraft lays editable B1-b graph from prompt", () => {
 
   const shot = draft.workflow.nodes.find((node) => node.kind === "script" && node.title.includes("分镜"));
   const script = draft.workflow.nodes.find((node) => node.kind === "script");
-  assert.equal(shot?.config.modelPreference, "kling");
+  assert.equal(shot?.config.modelPreference, "agnes");
   assert.equal(shot?.config.ratio, "9:16");
   assert.equal(shot?.config.targetSeconds, 5);
-  assert.equal(script?.config.modelPreference, "kling");
+  assert.equal(script?.config.modelPreference, "agnes");
   assert.equal(script?.config.ratio, "9:16");
 
   assert.equal(draft.worldbook.schemaVersion, WORLD_BOOK_SCHEMA_VERSION);
@@ -43,7 +43,7 @@ test("buildOpeningDraft lays editable B1-b graph from prompt", () => {
   assert.ok(draft.worldbook.entries.some((entry) => entry.kind === "scene"));
   assert.ok(!draft.worldbook.entries.some((entry) => entry.title === "林澈"));
   assert.match(draft.agentNote, /可编辑初稿/);
-  assert.match(formatOpeningAgentNote(launch), /kling/);
+  assert.match(formatOpeningAgentNote(launch), /agnes/);
 });
 
 test("buildOpeningDraft rejects empty prompt", () => {
@@ -55,7 +55,7 @@ test("buildOpeningDraft rejects empty prompt", () => {
 test("buildOpeningDraft is stable for the same launch", () => {
   const launch = parseCanvasLaunchParams({
     prompt: "少年在旧车站等一封信",
-    model: "seedance",
+    model: "agnes",
     ratio: "16:9",
     duration: "10",
   });

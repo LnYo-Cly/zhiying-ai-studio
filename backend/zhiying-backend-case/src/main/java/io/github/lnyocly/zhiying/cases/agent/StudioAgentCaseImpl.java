@@ -198,7 +198,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             return payloads.toSession(existing);
         }
 
-        String modelId = payloads.blankTo(request.modelId(), "minimax-m3");
+        String modelId = payloads.blankTo(request.modelId(), "agnes-2.5-flash");
         Map<String, Object> model = modelCatalog.findById(modelId);
         if (model == null || !payloads.asBool(model.get("enabled"))) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "MODEL_DISABLED", "model not available: " + modelId, false);

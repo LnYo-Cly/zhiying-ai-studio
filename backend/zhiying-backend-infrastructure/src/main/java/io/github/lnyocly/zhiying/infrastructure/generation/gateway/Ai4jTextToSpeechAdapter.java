@@ -17,8 +17,10 @@ public class Ai4jTextToSpeechAdapter implements TextToSpeechPort {
     private final OpenAiAudioService audioService;
 
     public Ai4jTextToSpeechAdapter(
-            @Value("${zhiying.audio.base-url:${ZY_LLM_OPENAI_BASE_URL:}}") String baseUrl,
-            @Value("${zhiying.audio.api-key:${ZY_LLM_OPENAI_API_KEY:}}") String apiKey
+            // 渠道收口后 /audio/tts 只打本地 TTS（ChatterBox，V36 的 local-tts 渠道）；
+            // 不再回落 ZY_LLM_OPENAI_*——那是文本 LLM 的配置面，不能顺带开通外部 TTS。
+            @Value("${zhiying.audio.base-url:${ZY_AUDIO_BASE_URL:http://127.0.0.1:8879/}}") String baseUrl,
+            @Value("${zhiying.audio.api-key:${ZY_AUDIO_API_KEY:local}}") String apiKey
     ) {
         this.baseUrl = baseUrl;
         this.apiKey = apiKey;

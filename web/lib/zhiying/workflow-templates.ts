@@ -139,7 +139,7 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
   {
     kind: "video",
     label: "视频",
-    subtitle: "Seedance / Kling 候选",
+    subtitle: "Agnes 候选",
     summary: "承接生成结果与快选，最后把尾帧回写给下一镜。",
     detail: "视频候选节点负责承接多模型结果、展示一致性和连续性分数，并把采用结果回流给脚本和下一镜。",
     tags: ["3 候选", "连续性", "可采用"],
@@ -158,7 +158,7 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
         { label: "一致", value: "91" },
         { label: "连贯", value: "86" },
       ],
-      caption: "Seedance / Kling · 3 候选",
+      caption: "Agnes · 3 候选",
     },
     box: { width: 350, height: 350 },
     menuHint: "视频候选与快选",

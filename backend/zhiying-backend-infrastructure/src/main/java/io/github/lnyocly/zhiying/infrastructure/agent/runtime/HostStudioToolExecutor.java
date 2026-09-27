@@ -98,7 +98,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                 "Request an image/video generation task intent. Host validates credits and adapters; may require confirmation.",
                 Map.of(
                         "modality", prop("string", "image or video"),
-                        "modelId", prop("string", "Catalog model id such as seedance-2.0 or gpt-image-2"),
+                        "modelId", prop("string", "Catalog model id such as agnes-video-2.5-flash or agnes-image-2.5-flash"),
                         "prompt", prop("string", "Generation prompt"),
                         "aspectRatio", prop("string", "Optional aspect ratio e.g. 9:16")
                 ),
@@ -260,15 +260,12 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     private String listModels(AgentToolCall call) throws Exception {
         Map<String, Object> args = readArgs(call.getArguments());
         String modality = stringVal(args.get("modality"));
-        // Lightweight static view; authoritative list remains HTTP /studio/models.
+        // Lightweight static view of the enabled catalog; authoritative list remains HTTP /studio/models.
         List<Map<String, Object>> items = new ArrayList<>();
-        items.add(Map.of("id", "minimax-m3", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "minimax-2.7", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "glm-5.1", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "glm-4.7", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "seedance-2.0", "modality", "video", "protocol", "provider_native", "enabled", true));
-        items.add(Map.of("id", "gpt-image-2", "modality", "image", "protocol", "provider_native", "enabled", false));
-        items.add(Map.of("id", "nano-banana", "modality", "image", "protocol", "provider_native", "enabled", false));
+        items.add(Map.of("id", "agnes-2.5-flash", "modality", "chat", "protocol", "openai_chat_completions", "enabled", true));
+        items.add(Map.of("id", "agnes-video-2.5-flash", "modality", "video", "protocol", "provider_native", "enabled", true));
+        items.add(Map.of("id", "agnes-image-2.5-flash", "modality", "image", "protocol", "provider_native", "enabled", true));
+        items.add(Map.of("id", "local-chatterbox", "modality", "audio", "protocol", "provider_native", "enabled", true));
         if (modality != null && !modality.isBlank()) {
             String m = modality.toLowerCase();
             items = items.stream().filter(it -> m.equals(String.valueOf(it.get("modality")))).toList();

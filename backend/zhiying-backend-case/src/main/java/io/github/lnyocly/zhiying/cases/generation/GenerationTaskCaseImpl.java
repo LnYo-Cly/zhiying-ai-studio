@@ -35,11 +35,10 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
     private static final String REQUEST_SCHEMA = "generation-request.v1";
     /**
-     * Adapter aliases kept for the pre-catalog scaffold. Anything else must exist as an
-     * enabled {@code video} model in {@code ai_model_catalog}, so adding an upstream is a
-     * data change instead of an edit here.
+     * Fallback when an agent intent carries no model id: the single enabled video model
+     * post-V60. No legacy alias vocabulary — unknown ids are rejected by validation.
      */
-    private static final Set<String> LEGACY_ADAPTER_MODELS = Set.of("seedance", "kling");
+    private static final String DEFAULT_AGENT_VIDEO_MODEL = "agnes-video-2.5-flash";
 
     private final GenerationTaskRepository repository;
     private final ObjectMapper objectMapper;
@@ -172,22 +171,18 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     }
 
     /**
-     * Keep a catalog model id verbatim so {@code ai_model_route} can resolve its upstream;
-     * only unknown ids fall back to the legacy scaffold adapter.
+     * Keep a catalog model id verbatim so {@code ai_model_route} can resolve its upstream.
+     * Blank input falls back to the single enabled video model; retired vocabulary is not
+     * translated — validation rejects it below.
      */
     private String mapAgentModel(String modelId) {
-        if (modelId == null || modelId.isBlank()) return "seedance";
-        if (isSupportedVideoModel(modelId)) return modelId;
-        String id = modelId.toLowerCase(java.util.Locale.ROOT);
-        if (id.contains("kling")) return "kling";
-        return "seedance";
+        if (modelId == null || modelId.isBlank()) return DEFAULT_AGENT_VIDEO_MODEL;
+        return modelId;
     }
 
-    /** Legacy adapter alias, or an enabled {@code video} model in the catalog. */
+    /** Enabled {@code video} model in the catalog. */
     private boolean isSupportedVideoModel(String model) {
-        if (model == null || model.isBlank()) return false;
-        if (LEGACY_ADAPTER_MODELS.contains(model)) return true;
-        if (modelCatalog == null) return false;
+        if (model == null || model.isBlank() || modelCatalog == null) return false;
         return modelCatalog.listEnabled("video").stream()
                 .anyMatch(row -> model.equals(String.valueOf(row.get("id"))));
     }
@@ -244,7 +239,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
     /**
      * 上游方言的分辨率默认值由模型目录 metadata_json.defaultResolution 承载；
-     * shot 显式给出的值优先，缺省时按模型默认注入（如 seedance-2.0-mini 只收 480p/720p）。
+     * shot 显式给出的值优先，缺省时按模型默认注入（上游方言只收固定档位时由 catalog 声明）。
      */
     private void applyDefaultResolution(GenerationRequestDTO request) {
         JsonNode shot = request.referencePackage().get("shot");

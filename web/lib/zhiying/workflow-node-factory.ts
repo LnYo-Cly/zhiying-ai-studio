@@ -97,7 +97,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
     { x: 1030, y: 94 },
     {
       config: {
-        provider: "Chatfire",
+        provider: "agnes",
         candidateCount: 3,
       },
     },

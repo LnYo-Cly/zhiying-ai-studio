@@ -337,19 +337,22 @@ class ComposerVideoBridgeTest {
     /** 视频模型无 composerCapabilities → 走默认 video 能力（含 first-frame 槽位）。 */
     private static ModelCatalogRepository catalog() {
         return new ModelCatalogRepository() {
-            private final Map<String, Object> videoRow = row();
+            private final Map<String, Object> videoRow = row("video-model");
+            private final Map<String, Object> agnesRow = row("agnes-video-2.5-flash");
             @Override
             public List<Map<String, Object>> listEnabled(String modality) {
-                return "video".equals(modality) ? List.of(videoRow) : List.of();
+                return "video".equals(modality) ? List.of(videoRow, agnesRow) : List.of();
             }
             @Override
             public Map<String, Object> findById(String id) {
-                return "video-model".equals(id) ? videoRow : null;
+                if ("video-model".equals(id)) return videoRow;
+                if ("agnes-video-2.5-flash".equals(id)) return agnesRow;
+                return null;
             }
-            private static Map<String, Object> row() {
+            private static Map<String, Object> row(String id) {
                 Map<String, Object> row = new HashMap<>();
-                row.put("id", "video-model"); row.put("modality", "video"); row.put("providerId", "seedance");
-                row.put("protocol", "openai_videos"); row.put("displayName", "video-model");
+                row.put("id", id); row.put("modality", "video"); row.put("providerId", "agnes");
+                row.put("protocol", "provider_native"); row.put("displayName", id);
                 row.put("enabled", true); row.put("supportsVision", false); row.put("supportsTools", false);
                 row.put("creditCost", 50); row.put("minModelTier", "free");
                 return row;

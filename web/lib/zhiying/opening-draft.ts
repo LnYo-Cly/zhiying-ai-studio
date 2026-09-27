@@ -165,7 +165,7 @@ function buildOpeningWorkflow(launch: CanvasLaunchParams): WorkflowDocument {
       summary: "等待首尾帧与分镜确认后生成。",
       detail: `模型偏好：${launch.model} · 画幅 ${launch.ratio}`,
       config: {
-        provider: "Chatfire",
+        provider: "agnes",
         candidateCount: 3,
         modelPreference: launch.model,
         ratio: launch.ratio,

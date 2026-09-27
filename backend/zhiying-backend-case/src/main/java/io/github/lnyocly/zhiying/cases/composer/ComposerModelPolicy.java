@@ -207,7 +207,7 @@ final class ComposerModelPolicy {
 
     private String defaultTextModel() {
         String model = textProvider.defaultModelId();
-        return model == null || model.isBlank() ? "gpt-5.6-luna" : model;
+        return model == null || model.isBlank() ? "agnes-2.5-flash" : model;
     }
 
     static String normalizeRequestedModality(String value) {

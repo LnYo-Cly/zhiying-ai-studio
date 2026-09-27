@@ -7,8 +7,7 @@ export const promptSeeds = [
 
 export const modelOptions = [
   { id: "auto", label: "自动" },
-  { id: "seedance", label: "Seedance" },
-  { id: "kling", label: "Kling" },
+  { id: "agnes", label: "Agnes" },
 ] as const;
 
 export const ratioOptions = [

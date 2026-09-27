@@ -41,7 +41,7 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
             @Value("${SPEC_AI_PROVIDER_ID:openai}") String providerId,
             @Value("${SPEC_AI_BASE_URL:}") String baseUrl,
             @Value("${SPEC_AI_API_KEY:}") String apiKey,
-            @Value("${SPEC_AI_TEXT_MODEL:gpt-5.6-luna}") String defaultModel,
+            @Value("${SPEC_AI_TEXT_MODEL:agnes-2.5-flash}") String defaultModel,
             @Value("${SPEC_AI_TIMEOUT_SECONDS:45}") long timeoutSeconds,
             @Value("${SPEC_AI_BOOTSTRAP_FALLBACK:false}") boolean bootstrapFallbackEnabled
     ) {
@@ -74,7 +74,7 @@ public class SpecAiTextGenerationAdapter implements TextGenerationPort {
         this.providerId = trim(providerId).isEmpty() ? "openai" : trim(providerId);
         this.fallbackBaseUrl = trim(baseUrl);
         this.fallbackApiKey = trim(apiKey);
-        this.defaultModel = trim(defaultModel).isEmpty() ? "gpt-5.6-luna" : trim(defaultModel);
+        this.defaultModel = trim(defaultModel).isEmpty() ? "agnes-2.5-flash" : trim(defaultModel);
         this.bootstrapFallbackEnabled = bootstrapFallbackEnabled;
     }
 

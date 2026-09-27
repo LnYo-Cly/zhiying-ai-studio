@@ -54,6 +54,7 @@ export default function AdminProvidersPage() {
   const [state, setState] = useState<PageState>({ status: "loading" });
   const [form, setForm] = useState<ProviderUpsertBody>(EMPTY_FORM);
   const [showForm, setShowForm] = useState(false);
+  const [showDisabled, setShowDisabled] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -78,6 +79,13 @@ export default function AdminProvidersPage() {
     state.status === "ok"
       ? state.providers.find((provider) => provider.id === form.id) ?? null
       : null;
+
+  // 默认只显示启用渠道（V60 后剩 agnes / siliconflow-asr / local-tts）；
+  // 「显示已停用渠道」切换为全量视图，便于审计与回滚操作。
+  const visibleProviders =
+    state.status === "ok"
+      ? state.providers.filter((provider) => showDisabled || provider.enabled)
+      : [];
 
   function startEdit(provider: ProviderRow) {
     setForm({
@@ -239,6 +247,13 @@ export default function AdminProvidersPage() {
   return (
     <div className="p-4 lg:p-6">
       <AdminPageHeader title="Provider" description="管理模型 Provider 的接入配置。">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setShowDisabled((v) => !v)}
+        >
+          {showDisabled ? "隐藏已停用渠道" : "显示已停用渠道"}
+        </Button>
         <Button onClick={startCreate} size="sm">
           <Plus className="size-3.5" />
           新增 Provider
@@ -423,10 +438,14 @@ export default function AdminProvidersPage() {
       <div className="mt-3">
         <DataTable
           columns={columns}
-          data={state.status === "ok" ? state.providers : []}
+          data={visibleProviders}
           searchPlaceholder="搜索 ID、名称、Base URL…"
           loading={state.status === "loading"}
-          emptyMessage="暂无 Provider，点击右上角新增。"
+          emptyMessage={
+            showDisabled
+              ? "暂无 Provider，点击右上角新增。"
+              : "暂无启用的 Provider。"
+          }
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}

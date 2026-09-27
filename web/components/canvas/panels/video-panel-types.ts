@@ -13,11 +13,7 @@ export interface VideoPanelProps {
 }
 
 export const VIDEO_MODELS = [
-  { value: "doubao-seedance-1-5-pro_480p", label: "Seedance 1.5 Pro · 480p" },
-  { value: "doubao-seedance-1-5-pro_720p", label: "Seedance 1.5 Pro · 720p" },
-  { value: "doubao-seedance-1-5-pro_1080p", label: "Seedance 1.5 Pro · 1080p" },
-  { value: "doubao-seedance-2-0_480p", label: "Seedance 2.0 · 480p" },
-  { value: "doubao-seedance-2-0_720p", label: "Seedance 2.0 · 720p" },
+  { value: "agnes-video-2.5-flash", label: "Agnes Video 2.5 Flash" },
 ] as const;
 
 export const DURATIONS = [4, 5, 8, 10] as const;

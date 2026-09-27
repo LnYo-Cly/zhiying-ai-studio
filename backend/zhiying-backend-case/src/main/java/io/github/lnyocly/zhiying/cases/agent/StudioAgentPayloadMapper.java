@@ -157,7 +157,7 @@ final class StudioAgentPayloadMapper {
     }
 
     /**
-     * 助手文本统一净化（契约 §12.2 唯一权威点）：MiniMax/ai4j 会把正文打成损坏的
+     * 助手文本统一净化（契约 §12.2 唯一权威点）：上游/ai4j 会把正文打成损坏的
      * 内容块信封（合法 JSON / Java toString / 引号转义 / 多层嵌套 / 截断 / 尾部 [blocked] 标记）。
      * 循环剥壳 ≤6 层，非块形态原样返回。
      */

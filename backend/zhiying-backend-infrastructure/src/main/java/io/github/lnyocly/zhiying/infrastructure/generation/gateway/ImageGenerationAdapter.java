@@ -38,6 +38,8 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     private static final String LEGACY_GENERATE_INSTANCE = "happyapi-image";
     private static final String LEGACY_EDIT_INSTANCE = "chatfire";
     private static final String AGNES_INSTANCE = "agnes";
+    /** Post-V60 the only enabled image model; used to probe channel readiness. */
+    private static final String ENABLED_IMAGE_MODEL = "agnes-image-2.5-flash";
 
     /** Agnes image ratios (size carries the 1K-4K tier instead of exact pixels). */
     private static final java.util.Set<String> AGNES_RATIOS = java.util.Set.of(
@@ -153,12 +155,24 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
 
     @Override
     public boolean isConfigured() {
-        return !resolveCandidates(null, null, "generate").isEmpty() || resolveGenerate(null, null) != null;
+        // 探测启用图像模型的真实路由：legacy/env 兜底在 V60 后已随实例停用而失效，
+        // 不能再用 happyapi-image/chatfire 判活。
+        try {
+            return !resolveCandidates(null, ENABLED_IMAGE_MODEL, "generate").isEmpty()
+                    || resolveGenerate(null, ENABLED_IMAGE_MODEL) != null;
+        } catch (IllegalStateException deadRoute) {
+            return false;
+        }
     }
 
     @Override
     public boolean isEditConfigured() {
-        return !resolveCandidates(null, null, "generate").isEmpty() || resolveEdit(null, null) != null;
+        try {
+            return !resolveCandidates(null, ENABLED_IMAGE_MODEL, "generate").isEmpty()
+                    || resolveEdit(null, ENABLED_IMAGE_MODEL) != null;
+        } catch (IllegalStateException deadRoute) {
+            return false;
+        }
     }
 
     @Override

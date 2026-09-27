@@ -22,7 +22,7 @@ export type ReferenceImageRole =
 
 export type SourceKind = "local-draft" | "uploaded" | "generated" | "external-url";
 
-export type VideoModelPreference = "auto" | "seedance" | "kling";
+export type VideoModelPreference = "auto" | "agnes";
 
 export interface ReferenceImageAsset {
   id: ReferenceImageId;

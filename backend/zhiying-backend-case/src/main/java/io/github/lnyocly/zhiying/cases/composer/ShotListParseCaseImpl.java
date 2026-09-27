@@ -22,7 +22,7 @@ import java.util.Locale;
 
 /**
  * 「解析→分镜」（G11）：媒体（图/视频）→ 多模态 LLM → 结构化镜头列表。
- * 通道与反推提示词同（unorouter OpenAI 兼容 chat，video_url/image_url）；
+ * 通道与反推提示词同（agnes OpenAI 兼容 chat，video_url/image_url，ZY_AGNES_* env）；
  * 素材同样支持 storage_uri → presigned/内联、公网 URL 透传。
  */
 @Service
@@ -46,9 +46,9 @@ public class ShotListParseCaseImpl implements IShotListParseCase {
     private final String model;
 
     public ShotListParseCaseImpl(ObjectMapper mapper, StorageService storage,
-                                 @Value("${zhiying.unorouter.base-url:${ZY_UNOROUTER_BASE_URL:https://api.unorouter.com}}") String baseUrl,
-                                 @Value("${zhiying.unorouter.api-key:${ZY_UNOROUTER_API_KEY:}}") String apiKey,
-                                 @Value("${zhiying.unorouter.shotlist-model:qwen-3.8-27b:free}") String model) {
+                                 @Value("${zhiying.agnes.base-url:${ZY_AGNES_BASE_URL:https://apihub.agnes-ai.com}}") String baseUrl,
+                                 @Value("${zhiying.agnes.api-key:${ZY_AGNES_API_KEY:}}") String apiKey,
+                                 @Value("${zhiying.agnes.shotlist-model:agnes-2.5-flash}") String model) {
         this.mapper = mapper;
         this.storage = storage;
         this.baseUrl = baseUrl.replaceAll("/$", "");
