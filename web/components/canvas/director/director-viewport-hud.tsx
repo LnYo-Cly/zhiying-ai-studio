@@ -39,6 +39,7 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
     const pathDrawMode = useDirectorWorkbenchStore((state) => state.pathDrawMode);
     const viewMode = useDirectorWorkbenchStore((state) => state.viewMode);
     const setPathDrawMode = useDirectorWorkbenchStore((state) => state.setPathDrawMode);
+    const previewing = useDirectorWorkbenchStore((state) => state.previewing);
 
     // 诊断视图激活时覆写材质会盖掉显示模式：按钮禁用而不是点了没反应。
     const displayDisabled = renderMode === "depth" || renderMode === "normal" || renderMode === "pose";
@@ -52,7 +53,8 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
             className="absolute left-3 top-1/2 z-10 flex -translate-y-1/2 flex-col items-center gap-1 rounded-[var(--radius-lg)] border p-1 shadow-xl backdrop-blur"
             style={{ borderColor: "var(--director-sequencer-border)", background: "var(--director-dock-surface)", color: "var(--director-dock-fg)" }}
         >
-            {TRANSFORM_ITEMS.map((item) => (
+            {/* 成片预演=看片态：变换位/选择释放/轨道画法整组隐藏，只留视图类控件。 */}
+            {!previewing ? TRANSFORM_ITEMS.map((item) => (
                 <button
                     key={item.mode}
                     type="button"
@@ -68,9 +70,9 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
                 >
                     {item.key}
                 </button>
-            ))}
+            )) : null}
             {/* updream 的 Q 是「选择」工具位：等价语义是释放变换手柄（清选择）。 */}
-            <button
+            {!previewing ? <button
                 type="button"
                 aria-label="选择/释放 (Q)"
                 title="选择/释放：清除选中，回到纯观察 (Q)"
@@ -83,7 +85,7 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
                 }}
             >
                 Q
-            </button>
+            </button> : null}
             <div className="my-0.5 h-px w-5" style={{ background: "var(--director-sequencer-border)" }} />
             <button
                 type="button"
@@ -126,7 +128,7 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
                 PIP
             </button>
             {/* updream 轨道画法：拖画（按住画线）与点绘（逐点点击），需先选中对象。 */}
-            {([["drag", "拖"], ["click", "点"]] as Array<[DirectorPathDrawMode, string]>).map(([mode, label]) => (
+            {!previewing ? ([["drag", "拖"], ["click", "点"]] as Array<[DirectorPathDrawMode, string]>).map(([mode, label]) => (
                 <button
                     key={mode}
                     type="button"
@@ -144,7 +146,7 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
                 >
                     {label}
                 </button>
-            ))}
+            )) : null}
             <div className="my-0.5 h-px w-5" style={{ background: "var(--director-sequencer-border)" }} />
             <div role="group" aria-label="显示模式" className="flex flex-col items-center gap-0.5">
                 {DIRECTOR_DISPLAY_MODES.map((item) => (

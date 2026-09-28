@@ -7,7 +7,7 @@ import { directorQuadPaneAt, resolveDirectorQuadPanes } from "@/lib/zhiying/dire
 import { emptyDirectorPlacementIntent, finiteDirectorGroundPoint, type DirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
 import { recordDirectorDiagnostic } from "@/lib/zhiying/director/director-diagnostics-recorder";
 import { directorCaptureInitial, directorCaptureUsable, reduceDirectorCapture, releaseDirectorCapture, upsertDirectorFailedLoad, type DirectorFailedLoads, type DirectorLoadSignal } from "@/lib/zhiying/director/director-recovery";
-import { captureFrame, recordCanvas, type CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
+import { captureFrame, exportSceneGlb, recordCanvas, type CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
 import { DIRECTOR_DEFAULT_VIEW_MODE } from "@/lib/zhiying/director/director-view-modes";
 import type { DirectorTransform } from "@/lib/zhiying/director/types";
 import { DirectorViewToolbar } from "@/components/canvas/director/director-view-toolbar";
@@ -93,6 +93,7 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
     useImperativeHandle(ref, () => ({
         capture: (mode) => captureFrame(usableContext(), mode),
         recordVideo: (duration, fps) => recordCanvas(usableContext(), duration, fps),
+        exportGlb: () => exportSceneGlb(usableContext()),
         readCameraTransform: () => {
             const camera = usableContext()?.camera;
             return camera ? { position: camera.position.toArray() as DirectorTransform["position"], rotation: [camera.rotation.x, camera.rotation.y, camera.rotation.z], scale: [1, 1, 1] } : null;

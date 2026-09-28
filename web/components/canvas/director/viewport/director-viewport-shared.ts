@@ -16,6 +16,8 @@ export type DirectorOrbitControls = ComponentRef<typeof OrbitControls>;
 export type DirectorViewportHandle = {
     capture: (mode: DirectorRenderMode) => Promise<Blob>;
     recordVideo: (duration: number, fps: number) => Promise<Blob>;
+    /** 导出根组 → GLB blob；场景空或上下文不可用时抛错。 */
+    exportGlb: () => Promise<Blob>;
     readCameraTransform: () => DirectorTransform | null;
     /** 只读放置意图。上下文不可用或从未产生合法点时返回空意图，绝不抛异常。 */
     readPlacementIntent: () => DirectorPlacementIntent;
@@ -48,6 +50,8 @@ export type DirectorViewportProps = {
     /** PIP 内给可见 actor/character 投影姓名 chip（DOM 覆盖层，经 onPipAnchors 输出）。 */
     pipNameplates?: boolean;
     onPipAnchors?: (anchors: DirectorPipAnchor[]) => void;
+    /** 成片预演：隐藏选中 gizmo/路径预览等编辑叠加层，纯看片。UI-only。 */
+    previewing?: boolean;
     /** 轨道画法会话：非空时 OrbitControls/对象交互让位给地面采点。 */
     pathDraw?: { mode: DirectorPathDrawMode; points: DirectorVec3[] } | null;
     onPathDrawPoint?: (point: DirectorVec3) => void;

@@ -32,6 +32,8 @@ type DirectorWorkbenchStore = {
     pathDrawMode: DirectorPathDrawMode | null;
     /** 当前画线会话的已采地面点（世界坐标）。高频写，消费方只有视口预览与完成提交。 */
     pathDrawPoints: DirectorVec3[];
+    /** 成片预演：LibTV「场景调整|成片预演」pills 的预览半。UI-only——强制 CAM 取景+自动播放由 workbench 接线，这里只持有开关与清场语义。 */
+    previewing: boolean;
     playhead: number;
     playing: boolean;
     autoKey: boolean;
@@ -56,6 +58,8 @@ type DirectorWorkbenchStore = {
     /** 进入/退出画法：切换或退出时清空已采点。 */
     setPathDrawMode: (mode: DirectorPathDrawMode | null) => void;
     setPathDrawPoints: (points: DirectorVec3[]) => void;
+    /** 成片预演开关：进入时退出画线/四视图并落 CAM 取景（纯视口耦合，播放由调用方接）。 */
+    setPreviewing: (previewing: boolean) => void;
     setPlayhead: (time: number) => void;
     setPlaying: (playing: boolean) => void;
     setAutoKey: (autoKey: boolean) => void;
@@ -80,6 +84,7 @@ const initialState = {
     pipAnchors: [],
     pathDrawMode: null,
     pathDrawPoints: [],
+    previewing: false,
     playhead: 0,
     playing: false,
     autoKey: false,
@@ -97,13 +102,14 @@ export const useDirectorWorkbenchStore = create<DirectorWorkbenchStore>((set) =>
     // 切单视图即退出四视图：viewMode 与 quadView 是同一「怎么看」决策的两个面，
     // 放在 store 层耦合，toolbar/quad 双击/快捷键任意入口都不会漏。
     // 切视图/开四视图同样退出画线：画线只在自由单视图的地面采样成立。
-    setViewMode: (viewMode) => set({ viewMode, quadView: false, pathDrawMode: null, pathDrawPoints: [] }),
+    // 预演期间手动切视图=主动回到调整态，previewing 一并退出（与画线清场同理）。
+    setViewMode: (viewMode) => set({ viewMode, quadView: false, pathDrawMode: null, pathDrawPoints: [], previewing: false }),
     setTransformMode: (transformMode) => set({ transformMode }),
     // 夹在 store 层而不是只在 UI 层过滤：dock 与顶栏是两条路径，
     // 只挡其中一条迟早会漏（本轮就漏过一次：dock 的「骨骼视图」在摆场模式仍可点）。
     setRenderMode: (renderMode) => set((state) => (directorModeCapabilities(state.mode).renderModes.includes(renderMode) ? { renderMode } : {})),
     setDisplayMode: (displayMode) => set({ displayMode }),
-    setQuadView: (quadView) => set(quadView ? { quadView, pathDrawMode: null, pathDrawPoints: [] } : { quadView }),
+    setQuadView: (quadView) => set(quadView ? { quadView, pathDrawMode: null, pathDrawPoints: [], previewing: false } : { quadView }),
     setPip: (pip) => set(pip ? { pip } : { pip, pipAnchors: [] }),
     setPipOutlines: (pipOutlines) => set({ pipOutlines }),
     setPipNameplates: (pipNameplates) => set(pipNameplates ? { pipNameplates } : { pipNameplates, pipAnchors: [] }),
@@ -111,6 +117,9 @@ export const useDirectorWorkbenchStore = create<DirectorWorkbenchStore>((set) =>
     setPipAnchors: (anchors) => set((state) => (pipAnchorsEqual(state.pipAnchors, anchors) ? {} : { pipAnchors: anchors })),
     setPathDrawMode: (pathDrawMode) => set({ pathDrawMode, pathDrawPoints: [] }),
     setPathDrawPoints: (pathDrawPoints) => set({ pathDrawPoints }),
+    // 进入预演=放下编辑面：画线会话、四视图、gizmo 选中态全部清场；
+    // 取景切 CAM + 自动播放；退出预演停播（看片态结束回到调整态）。
+    setPreviewing: (previewing) => set(previewing ? { previewing, viewMode: "camera", quadView: false, pathDrawMode: null, pathDrawPoints: [], selectedBone: null, playing: true } : { previewing, playing: false }),
     setPlayhead: (playhead) => set({ playhead }),
     setPlaying: (playing) => set({ playing }),
     setAutoKey: (autoKey) => set({ autoKey }),

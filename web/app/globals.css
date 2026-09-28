@@ -727,6 +727,138 @@
     background: var(--director-control-hover);
 }
 
+/* LibTV 机位监视器栏：视口底部横排 shot chip，容器不吃指针只 chip 可点。 */
+.director-shot-strip {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    max-width: calc(100% - 200px);
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px;
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--director-dock-surface) 85%, transparent);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+    scrollbar-width: thin;
+}
+
+.director-shot-chip {
+    pointer-events: auto;
+    display: flex;
+    min-width: 96px;
+    max-width: 160px;
+    flex-direction: column;
+    gap: 2px;
+    padding: 5px 9px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--director-dock-fg);
+    text-align: left;
+    cursor: pointer;
+    transition: background 120ms ease, border-color 120ms ease;
+}
+
+.director-shot-chip:hover {
+    background: var(--director-control-hover);
+}
+
+.director-shot-chip[data-active] {
+    border-color: var(--director-sequencer-border);
+    background: color-mix(in srgb, var(--director-dock-fg) 12%, transparent);
+    color: var(--director-dock-fg-strong);
+}
+
+.director-shot-chip-name {
+    overflow: hidden;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.director-shot-chip-meta {
+    overflow: hidden;
+    font-size: 9px;
+    line-height: 1.2;
+    opacity: 0.62;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+/* 导出弹层三 tab。 */
+.director-export-tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--color-line);
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+}
+
+.director-export-tab {
+    padding: 4px 12px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--foreground);
+    font-size: 12px;
+    opacity: 0.62;
+    cursor: pointer;
+}
+
+.director-export-tab:hover {
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+}
+
+.director-export-tab[data-active] {
+    border-color: var(--color-line);
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+    opacity: 1;
+}
+
+.director-export-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.director-export-hint {
+    margin: 0;
+    color: var(--foreground);
+    font-size: 11px;
+    line-height: 1.5;
+    opacity: 0.62;
+}
+
+.director-export-action {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+    color: var(--foreground);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.director-export-action:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-ink) 10%, transparent);
+}
+
+.director-export-action:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 .director-mode-switch {
     display: flex;
     min-width: 0;

@@ -1,10 +1,31 @@
 import { Camera, MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, Scene, WebGLRenderer } from "three";
+import { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";
 
 import { applyClaySceneMaterials } from "./director-clay-materials";
-import type { DirectorRenderMode } from "./types";
+import type { DirectorRenderMode, DirectorScene } from "./types";
 
 /** 视口捕获上下文：由 SceneContent 用真实 renderer/scene/camera 装配。 */
 export type CaptureContext = { gl: WebGLRenderer; scene: Scene; camera: Camera; suspendDisplayMaterialOverride: () => () => void };
+
+/** 可导出根组：scene-content 用这个名字包对象+地面，grid/gizmo/预览线不进导出产物。 */
+export const DIRECTOR_EXPORT_ROOT_NAME = "director-export";
+
+/**
+ * 场景 → GLB：只导导出根组，不含 HUD/辅助 overlay。
+ * 关键帧不进 glTF（动画轨道是白模级的 transform 关键帧，交给 JSON 工程文件表达）。
+ */
+export async function exportSceneGlb(context: CaptureContext | null) {
+    if (!context) throw new Error("3D 视口尚未就绪");
+    const root = context.scene.getObjectByName(DIRECTOR_EXPORT_ROOT_NAME);
+    if (!root || !root.children.length) throw new Error("场景为空，没有可导出的内容");
+    const result = await new GLTFExporter().parseAsync(root, { binary: true });
+    return new Blob([result as ArrayBuffer], { type: "model/gltf-binary" });
+}
+
+/** 工程 JSON：持久化 DirectorScene 原样导出，回到工作台可继续编辑。 */
+export function exportSceneJson(scene: DirectorScene) {
+    return new Blob([JSON.stringify(scene, null, 2)], { type: "application/json" });
+}
 
 export async function captureFrame(context: CaptureContext | null, mode: DirectorRenderMode) {
     if (!context) throw new Error("3D 视口尚未就绪");

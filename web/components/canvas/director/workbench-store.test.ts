@@ -64,6 +64,31 @@ describe("workbench store：四视图与取景耦合", () => {
         expect(useDirectorWorkbenchStore.getState().pathDrawPoints).toEqual([]);
     });
 
+    it("成片预演：进入清场并落 CAM+自动播放，退出停播", () => {
+        const store = useDirectorWorkbenchStore.getState();
+        store.setQuadView(true);
+        store.setPathDrawMode("drag");
+        store.setPathDrawPoints([[0, 0, 0]]);
+        store.setSelectedBone("hips");
+        useDirectorWorkbenchStore.getState().setPreviewing(true);
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({
+            previewing: true, viewMode: "camera", quadView: false,
+            pathDrawMode: null, pathDrawPoints: [], selectedBone: null, playing: true,
+        });
+        useDirectorWorkbenchStore.getState().setPreviewing(false);
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({ previewing: false, playing: false });
+    });
+
+    it("预演期间手动切视图/开四视图=主动回到调整态", () => {
+        const store = useDirectorWorkbenchStore.getState();
+        store.setPreviewing(true);
+        useDirectorWorkbenchStore.getState().setViewMode("free");
+        expect(useDirectorWorkbenchStore.getState().previewing).toBe(false);
+        useDirectorWorkbenchStore.getState().setPreviewing(true);
+        useDirectorWorkbenchStore.getState().setQuadView(true);
+        expect(useDirectorWorkbenchStore.getState().previewing).toBe(false);
+    });
+
     it("setRenderMode 仍夹在当前模式允许集", () => {
         const store = useDirectorWorkbenchStore.getState();
         store.setRenderMode("depth");

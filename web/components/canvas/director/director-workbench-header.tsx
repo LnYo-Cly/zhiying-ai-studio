@@ -7,9 +7,11 @@ import type { DirectorRenderMode } from "@/lib/zhiying/director/types";
 import { DirectorSelect } from "./director-inspectors";
 import { DirectorIconButton } from "./director-scene-sidebar";
 
-export function DirectorWorkbenchHeader({ title, mode, saveIndicator, retrying, recording, saving, canUndo, canRedo, renderMode, renderModeOptions, onboardingScope, onClose, onTitleChange, onUndo, onRedo, onModeChange, onRetrySave, onRestartOnboarding, onRenderModeChange, onExportClay, onApply }: {
+export function DirectorWorkbenchHeader({ title, mode, previewing, saveIndicator, retrying, recording, saving, canUndo, canRedo, renderMode, renderModeOptions, onboardingScope, onClose, onTitleChange, onUndo, onRedo, onModeChange, onPreviewingChange, onRetrySave, onRestartOnboarding, onRenderModeChange, onExport, onApply }: {
     title: string;
     mode: DirectorMode;
+    /** LibTV「场景调整|成片预演」pills：预览态隐藏编辑位、CAM 取景自动播放。 */
+    previewing: boolean;
     saveIndicator: DirectorSaveIndicator;
     retrying: boolean;
     recording: boolean;
@@ -25,10 +27,12 @@ export function DirectorWorkbenchHeader({ title, mode, saveIndicator, retrying, 
     onUndo: () => void;
     onRedo: () => void;
     onModeChange: (mode: DirectorMode) => void;
+    onPreviewingChange: (previewing: boolean) => void;
     onRetrySave: () => void;
     onRestartOnboarding: () => void;
     onRenderModeChange: (mode: DirectorRenderMode) => void;
-    onExportClay: () => void;
+    /** 打开导出弹层（视频/图片/3D资产三 tab）。 */
+    onExport: () => void;
     onApply: () => void;
 }) {
     return (
@@ -45,6 +49,12 @@ export function DirectorWorkbenchHeader({ title, mode, saveIndicator, retrying, 
                     <button key={item.mode} type="button" data-mode={item.mode} className={`director-mode-switch-button ${mode === item.mode ? "is-active" : ""}`} aria-pressed={mode === item.mode} title={item.hint} onClick={(event) => { onModeChange(item.mode); releaseDirectorFocusAfterPointer(event); }}>{item.label}</button>
                 ))}
             </nav>
+            {/* LibTV 阶段 pills：与一级模式正交——成片预演是「看」不是「摆/演/拍」。 */}
+            <div role="group" aria-label="工作阶段" className="director-mode-switch">
+                {([["adjust", "场景调整"], ["preview", "成片预演"]] as const).map(([id, label]) => (
+                    <button key={id} type="button" className={`director-mode-switch-button ${id === "preview" === previewing ? "is-active" : ""}`} aria-pressed={id === "preview" === previewing} title={id === "preview" ? "成片预演：CAM 取景自动播放，编辑工具隐藏，Esc 退出" : "场景调整：回到编辑工具"} onClick={(event) => { onPreviewingChange(id === "preview"); releaseDirectorFocusAfterPointer(event); }}>{label}</button>
+                ))}
+            </div>
             <div className="ml-auto flex items-center gap-2">
                 <span aria-live="polite" className="text-[10px]" style={{ color: saveIndicator.tone === "danger" ? "var(--color-destructive)" : undefined, opacity: saveIndicator.tone === "idle" ? 0.55 : 1 }}>{saveIndicator.label}</span>
                 {saveIndicator.retryable ? <button type="button" className="flex h-7 items-center gap-1 rounded-md border border-white/10 px-2 text-xs hover:bg-white/5 disabled:opacity-50" disabled={retrying || saveIndicator.busy} onClick={onRetrySave}>{retrying || saveIndicator.busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <RotateCcw className="size-3.5" />}重试保存</button> : null}
@@ -52,7 +62,7 @@ export function DirectorWorkbenchHeader({ title, mode, saveIndicator, retrying, 
             <div className="flex items-center gap-1">
                 {onboardingScope ? <DirectorIconButton label="重新开始引导" onClick={onRestartOnboarding}><Lightbulb className="size-4" /></DirectorIconButton> : null}
                 <DirectorSelect value={renderMode} options={renderModeOptions} onChange={(value) => onRenderModeChange(value as DirectorRenderMode)} />
-                <button type="button" className="flex h-7 items-center gap-1.5 rounded-md border border-white/10 px-2 text-xs hover:bg-white/5 disabled:opacity-50" disabled={recording} onClick={onExportClay}>{recording ? <LoaderCircle className="size-3.5 animate-spin" /> : <Video className="size-3.5" />}导出白膜</button>
+                <button type="button" className="flex h-7 items-center gap-1.5 rounded-md border border-white/10 px-2 text-xs hover:bg-white/5 disabled:opacity-50" disabled={recording} onClick={onExport}>{recording ? <LoaderCircle className="size-3.5 animate-spin" /> : <Video className="size-3.5" />}导出</button>
                 <button type="button" className="flex h-7 items-center gap-1.5 rounded-md bg-white/85 px-2.5 text-xs font-medium text-neutral-900 hover:bg-white disabled:opacity-50" disabled={saving} onClick={onApply}>{saving ? <LoaderCircle className="size-3.5 animate-spin" /> : <Save className="size-3.5" />}应用到镜头</button>
             </div>
         </header>
