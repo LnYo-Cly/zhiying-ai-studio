@@ -77,7 +77,7 @@ describe("resolveDirectorCameraAlignment", () => {
 describe("removeDirectorSceneKeyframe 未命中同引用返回", () => {
     it("对象与关键帧都不存在时返回原 scene", () => {
         const scene = createDirectorScene();
-        expect(removeDirectorSceneKeyframe(scene, { kind: "object", objectId: "ghost", keyframeId: "ghost" })).toBe(scene);
+        expect(removeDirectorSceneKeyframe(scene, { track: "object-transform", objectId: "ghost", keyframeId: "ghost" })).toBe(scene);
     });
 });
 
