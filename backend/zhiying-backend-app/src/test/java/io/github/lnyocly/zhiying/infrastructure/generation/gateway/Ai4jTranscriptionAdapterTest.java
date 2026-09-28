@@ -51,7 +51,7 @@ class Ai4jTranscriptionAdapterTest {
     }
 
     @Test
-    void mapsVerboseJsonFixtureToSegmentsWithSpeaker() throws Exception {
+    void mapsVerboseJsonFixtureToSegments() throws Exception {
         // 与 SDK 相同的 fastjson2 解析路径：真实响应体 → TranscriptionResponse
         TranscriptionResponse response = JSON.parseObject(FIXTURE, TranscriptionResponse.class);
         FakeAudioService audioService = new FakeAudioService(response);
@@ -74,7 +74,8 @@ class Ai4jTranscriptionAdapterTest {
         assertEquals(0.08, segment.start());
         assertEquals(6.8, segment.end());
         assertEquals("欢迎来到知影。", segment.text());
-        assertEquals("1", segment.speaker());
+        // ai4j Segment 未声明 speaker（@JsonIgnoreProperties 丢弃），diarize 说话人在 SDK 层进不来。
+        assertNull(segment.speaker());
 
         // provider_call_log：modality=audio / operation=transcribe / owner 归属记账
         assertEquals(1, callLog.successes);
