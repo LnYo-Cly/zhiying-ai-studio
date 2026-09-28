@@ -225,11 +225,7 @@ export function NodeLocalComposer({
   const commit = () => { if (!isText) onPromptCommit(prompt); };
   const handleSend = () => { commit(); void submit(); };
   const handleTranslate = () => { void translate(); };
-  const insertToken = (token: string) => {
-    const next = `${prompt}${token}`;
-    setPrompt(next);
-    onPromptCommit(next);
-  };
+  const insertToken = (token: string) => { const next = `${prompt}${token}`; setPrompt(next); onPromptCommit(next); };
   const pickAsset = (item: AssetPickItem) => {
     if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
     else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
@@ -244,10 +240,7 @@ export function NodeLocalComposer({
   const pickCatalog = (item: CreativeCatalogItem) => {
     if (item.kind === "effect") setSelectedEffect(item);
     else if (item.kind === "camera_move") setSelectedCamera(item);
-    else {
-      setSelectedStyle(item);
-      applyStyleModelLock(item);
-    }
+    else { setSelectedStyle(item); applyStyleModelLock(item); }
     setCatalogOpen(null);
   };
   useEffect(() => {
