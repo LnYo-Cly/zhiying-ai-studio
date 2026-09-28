@@ -91,6 +91,12 @@ export function DirectorWorkbenchOverlay({
     return asset;
   }, [workflow.projectId]);
 
+  // 全景图走通用 base64 上传通道（与渲染 capture 同 kind 语义分离便于审计）。
+  const handleUploadImage = useCallback(async (blob: Blob, _fileName: string) => {
+    const dataUrl = await readBlobAsDataUrl(blob);
+    return uploadDirectorDeskData(dataUrl, blob.type || "image/jpeg", "director-panorama", workflow.projectId);
+  }, [workflow.projectId]);
+
   const handleApply = useCallback(async (output: DirectorSceneOutput) => {
     const shotName = output.shot.name || "导演台镜头";
     const fileName = `${shotName}.png`;
@@ -200,6 +206,7 @@ export function DirectorWorkbenchOverlay({
       onApply={handleApply}
       onDeleteImageNode={(id) => onDeleteImageNode(id as WorkflowNodeId)}
       onUploadModel={handleUploadModel}
+      onUploadImage={handleUploadImage}
     />
   );
 }

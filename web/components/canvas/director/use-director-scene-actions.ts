@@ -6,12 +6,13 @@ import type { RefObject } from "react";
 import { toast } from "@/components/ui/toast";
 import { resolveDirectorCameraAlignment, resolveDirectorCameraMoveKeyframes, resolveDirectorKeyframeRecord, resolveDirectorObjectTransformEdit } from "@/lib/zhiying/director/director-animation-semantics";
 import { applyDirectorCameraTemplate, type DirectorCameraTemplateId } from "@/lib/zhiying/director/director-camera-templates";
+import { createDirectorPanorama, readDirectorPanoramaFile } from "@/lib/zhiying/director/director-panorama";
 import { directorPathToKeyframes } from "@/lib/zhiying/director/director-path-draw";
 import { resolveDirectorPlacement, resolveDirectorPlacementAnchor } from "@/lib/zhiying/director/director-placement";
 import { createDirectorActor, createDirectorBillboard, createDirectorCamera, createDirectorLight, createDirectorModel, createDirectorObject, DIRECTOR_ACTOR_COLORS, removeDirectorSceneKeyframe, setDirectorSceneKeyframeEasing, upsertDirectorBoneKeyframe } from "@/lib/zhiying/director/director-scene";
 import { cameraMoveTransform } from "@/lib/zhiying/director/director-workbench-options";
 import type { DirectorImageNode, DirectorModelAsset } from "@/lib/zhiying/director/host-ports";
-import type { DirectorHumanoidBone, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorLight, DirectorObject, DirectorQuat, DirectorRig, DirectorScene, DirectorShot, DirectorTransform, DirectorVec3 } from "@/lib/zhiying/director/types";
+import type { DirectorHumanoidBone, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorLight, DirectorObject, DirectorPanorama, DirectorQuat, DirectorRig, DirectorScene, DirectorShot, DirectorTransform, DirectorVec3 } from "@/lib/zhiying/director/types";
 import type { DirectorSceneSession } from "./use-director-scene-session";
 import type { DirectorViewportHandle } from "./viewport/director-viewport";
 
@@ -37,8 +38,10 @@ export function useDirectorSceneActions(input: {
     setSelectedBone: (bone: string | null) => void;
     setPlayhead: (time: number) => void;
     onUploadModel: (file: File) => Promise<DirectorModelAsset>;
+    /** 全景图持久化上传：宿主把 blob 落到可持久地址；缺省/失败回落 dataURL。 */
+    onUploadImage?: (blob: Blob, fileName: string) => Promise<string>;
 }) {
-    const { session, viewportRef, activeShot, activeCamera, selectedObject, selectedObjectId, selectedLightId, selectedBone, playhead, autoKey, snappedPlayhead, setSelectedObjectId, setSelectedLightId, setSelectedBone, setPlayhead, onUploadModel } = input;
+    const { session, viewportRef, activeShot, activeCamera, selectedObject, selectedObjectId, selectedLightId, selectedBone, playhead, autoKey, snappedPlayhead, setSelectedObjectId, setSelectedLightId, setSelectedBone, setPlayhead, onUploadModel, onUploadImage } = input;
     const { draft, draftRef, commit, stageGesture, replaceWithoutHistory } = session;
     const updateObject = useCallback((id: string, patch: Partial<DirectorObject>) => commit((current) => ({ ...current, objects: current.objects.map((item) => (item.id === id ? { ...item, ...patch } : item)) })), [commit]);
     const updateLight = useCallback((id: string, patch: Partial<DirectorLight>) => commit((current) => ({ ...current, lights: current.lights.map((item) => (item.id === id ? { ...item, ...patch } : item)) })), [commit]);
@@ -232,8 +235,29 @@ export function useDirectorSceneActions(input: {
         toast.add({ title: "摄影机已对齐当前视图", type: "success" });
     };
 
+    /** 全景图导入：投影适配出 blob → 宿主上传（失败回落 dataURL）→ commit 进场景。 */
+    const importPanorama = async (file: File) => {
+        try {
+            const source = await readDirectorPanoramaFile(file);
+            let url = "";
+            try {
+                url = onUploadImage ? await onUploadImage(source.blob, source.fileName) : "";
+            } catch {
+                url = "";
+            }
+            if (!url) url = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onerror = () => reject(reader.error); reader.onload = () => resolve(String(reader.result)); reader.readAsDataURL(source.blob); });
+            commit((current) => ({ ...current, panorama: createDirectorPanorama(url, source.fileName, source.projectionMode) }));
+            toast.add({ title: source.projectionMode === "equirectangular" ? "全景图已设为场景背景" : "普通图片已适配为全景背景", type: "success" });
+        } catch (error) {
+            toast.add({ title: error instanceof Error ? error.message : "全景图导入失败", type: "error" });
+        }
+    };
+    const updatePanorama = (patch: Partial<Pick<DirectorPanorama, "yaw" | "radius">>) => commit((current) => current.panorama ? { ...current, panorama: { ...current.panorama, ...patch } } : current);
+    const removePanorama = () => commit((current) => ({ ...current, panorama: null }));
+
     return {
         updateObject, updateLight, updateShot, updateCamera,
+        importPanorama, updatePanorama, removePanorama,
         removeObject, removeLight, removeCamera,
         addObject, addPrimitive, addActor, addModelAsset, uploadModel, addBillboard, addCamera, addLight, addShot,
         addObjectKeyframe, addCameraKeyframe, recordSelectedKeyframe, deleteKeyframe, setKeyframeEasing,

@@ -793,6 +793,23 @@
     white-space: nowrap;
 }
 
+/* 全景背景缩略图卡。 */
+.director-panorama-card {
+    padding: 6px;
+    border: 1px solid var(--color-line);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--color-ink) 3%, transparent);
+}
+
+.director-panorama-thumb {
+    width: 40px;
+    height: 20px;
+    flex-shrink: 0;
+    border-radius: 3px;
+    object-fit: cover;
+    background: #06080d;
+}
+
 /* 导出弹层三 tab。 */
 .director-export-tabs {
     display: flex;

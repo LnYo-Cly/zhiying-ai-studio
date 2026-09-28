@@ -159,6 +159,18 @@ export type DirectorShot = {
     normalNodeId?: string;
 };
 
+/** 全景背景（storyai fork 语义）：equirectangular=真 2:1 等距柱状图；backdrop=普通图投影适配的内翻球。 */
+export type DirectorPanorama = {
+    /** 持久化地址：storage URI 或 data: URL（blob: 不允许入库——刷新即死）。 */
+    url: string;
+    fileName: string;
+    projectionMode: "equirectangular" | "backdrop";
+    /** 背景水平转角（度），转 backgroundRotation.y / dome rotation。 */
+    yaw: number;
+    /** backdrop dome 半径。 */
+    radius: number;
+};
+
 export type DirectorScene = {
     id: string;
     version: 1;
@@ -166,6 +178,8 @@ export type DirectorScene = {
     background: string;
     environmentIntensity: number;
     gridVisible: boolean;
+    /** 全景背景；null/缺省=纯色背景，旧场景不迁移。 */
+    panorama?: DirectorPanorama | null;
     objects: DirectorObject[];
     cameras: DirectorCamera[];
     lights: DirectorLight[];
