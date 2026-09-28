@@ -214,7 +214,7 @@ public class Ai4jTranscriptionAdapter implements AsrTranscriptionPort {
                     segment.getStart(),
                     segment.getEnd(),
                     segment.getText() == null ? "" : segment.getText(),
-                    segment.getSpeaker()));
+                    null));
         }
         return new AsrResult(model, response.getDuration(), response.getLanguage(), segments);
     }
