@@ -32,8 +32,14 @@ export function DirectorPipRenderer({ scene, playhead, pipCamera, outlines, name
         const material = new MeshBasicMaterial({ color: "#ffffff", side: BackSide, toneMapped: false });
         // 顶点沿法线外扩：注入点在 project_vertex 之前，蒙皮网格取到的是蒙皮后的
         // transformed/objectNormal——轮廓跟随骨骼姿态。
+        // MeshBasicMaterial 只在 USE_ENVMAP/USE_SKINNING 下才经 beginnormal_vertex
+        // 声明 objectNormal；overrideMaterial 套到普通 Mesh（地面/方块/告示牌）时
+        // 该标识符不存在，需兜底声明，否则顶点着色器编译失败、白边整批丢帧。
         material.onBeforeCompile = (shader) => {
-            shader.vertexShader = shader.vertexShader.replace("#include <project_vertex>", "transformed += normalize(objectNormal) * 0.035;\n#include <project_vertex>");
+            shader.vertexShader = shader.vertexShader.replace(
+                "#include <project_vertex>",
+                "#if !defined( USE_ENVMAP ) && !defined( USE_SKINNING )\n\tvec3 objectNormal = vec3( normal );\n#endif\ntransformed += normalize( objectNormal ) * 0.035;\n#include <project_vertex>"
+            );
         };
         return material;
     }, []);
