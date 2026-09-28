@@ -1,7 +1,7 @@
 import { useThree } from "@react-three/fiber";
 import { GizmoHelper, GizmoViewport, Grid, Line, OrbitControls } from "@react-three/drei";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Color, MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, OrthographicCamera, PerspectiveCamera, Plane, Quaternion, Raycaster, Vector2, Vector3, type Camera } from "three";
+import { MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, OrthographicCamera, PerspectiveCamera, Plane, Quaternion, Raycaster, Vector2, Vector3, type Camera } from "three";
 
 import { directorGroundPointAt, useDirectorPathDrawPointer } from "./use-director-path-draw";
 
@@ -14,11 +14,13 @@ import { installDirectorContextListeners, restoreDirectorCapture } from "@/lib/z
 import { directorTransformPathLength, finiteDirectorTransformKeyframes, interpolateDirectorTransform } from "@/lib/zhiying/director/director-scene";
 import { DIRECTOR_PIP_ASPECT } from "@/lib/zhiying/director/director-pip";
 import { DIRECTOR_DEFAULT_VIEW_MODE, resolveDirectorEffectiveViewport, resolveDirectorOrthographicFraming, resolveDirectorViewFraming } from "@/lib/zhiying/director/director-view-modes";
+import { directorEffectiveGroundOpacity } from "@/lib/zhiying/director/director-panorama";
 import { DIRECTOR_EXPORT_ROOT_NAME, type CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
 import type { DirectorObject, DirectorQuat } from "@/lib/zhiying/director/types";
 
 import { DirectorOrthoCameraSync, DirectorShotCameraSync } from "./director-camera-sync";
 import { DirectorObjectView } from "./director-object-view";
+import { DirectorPanoramaBackground } from "./director-panorama-view";
 import { DirectorPipRenderer } from "./director-pip-view";
 import { DirectorLightView } from "./director-billboard";
 import { directorCanvasCamera, DIRECTOR_FREE_ORBIT_TARGET, type DirectorCanvasSurfaceProps, type DirectorOrbitControls } from "./director-viewport-shared";
@@ -169,10 +171,7 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
         return () => onFreeCamera(null);
     }, [freeCamera, onFreeCamera]);
 
-    useEffect(() => {
-        threeScene.background = new Color(scene.background);
-        invalidate();
-    }, [invalidate, scene.background, threeScene]);
+    // 场景背景由 DirectorPanoramaBackground 独占：有全景时写纹理/dome，无全景回退纯色。
 
     // 显示模式只叠加在可视化材质层：depth/normal/pose 诊断视图走 scene.overrideMaterial，
     // 叠上去会被整体换掉反而看不出，因此诊断视图激活时不应用（与 HUD 禁用一致）。
@@ -227,13 +226,15 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
             <DirectorShotCameraSync camera={camCamera} framing={camFraming} />
             <DirectorOrthoCameraSync camera={orthoCamera} framing={orthoFraming} aspect={size.width / Math.max(size.height, 1)} />
             <ambientLight intensity={scene.environmentIntensity * 0.35} />
+            <DirectorPanoramaBackground backgroundColor={scene.background} panorama={scene.panorama} invalidate={invalidate} />
             {scene.lights.filter((light) => light.visible !== false).map((light) => <DirectorLightView key={light.id} light={light} />)}
             {scene.gridVisible ? <Grid position={[0, 0, 0]} infiniteGrid fadeDistance={40} fadeStrength={5} cellSize={0.5} sectionSize={5} cellColor="#8f99a3" sectionColor="#626d77" /> : null}
             {/* 导出根组：GLB 只打包这里面的内容——场景对象+地面，不含 grid/路径线/gizmo。 */}
             <group name={DIRECTOR_EXPORT_ROOT_NAME}>
                 <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.012, 0]}>
                     <planeGeometry args={[120, 120]} />
-                    <meshStandardMaterial color="#aeb7bf" roughness={0.92} />
+                    {/* 有全景时地面压到 0.1：半透明让 backdrop 下半球透出来（fork 同款语义）。 */}
+                    <meshStandardMaterial color="#aeb7bf" roughness={0.92} transparent={Boolean(scene.panorama)} opacity={directorEffectiveGroundOpacity(1, Boolean(scene.panorama))} />
                 </mesh>
                 {scene.objects.filter((item) => item.visible).map((object) => (
                 <DirectorObjectView

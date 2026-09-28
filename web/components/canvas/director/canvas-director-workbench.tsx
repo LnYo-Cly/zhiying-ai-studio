@@ -31,7 +31,7 @@ import type { DirectorDraftEnvelope } from "@/lib/zhiying/director/director-save
 import type { DirectorScene, DirectorSceneOutput } from "@/lib/zhiying/director/types";
 import { useDirectorWorkbenchStore } from "./workbench-store";
 
-export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, onboardingScope, onClose, onChange, onApply, onDeleteImageNode, onUploadModel, onFlush }: {
+export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, onboardingScope, onClose, onChange, onApply, onDeleteImageNode, onUploadModel, onUploadImage, onFlush }: {
     open: boolean;
     scene: DirectorScene | null;
     /** 画布上可落成「图片立牌」的图片节点窄面。 */
@@ -45,6 +45,8 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
     onDeleteImageNode: (nodeId: string) => void;
     /** glb/gltf 上传由宿主执行（入库 + 落文件），返回可直接进场景的模型资产。 */
     onUploadModel: (file: File) => Promise<DirectorModelAsset>;
+    /** 全景图持久化上传：blob → 可持久地址；省略或失败时回落 dataURL 存进场景。 */
+    onUploadImage?: (blob: Blob, fileName: string) => Promise<string>;
     onFlush?: () => void | Promise<void>;
 }) {
     const viewportRef = useRef<DirectorViewportHandle>(null);
@@ -112,7 +114,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
     const actions = useDirectorSceneActions({
         session, viewportRef, activeShot, activeCamera, selectedObject,
         selectedObjectId, selectedLightId, selectedBone, playhead, autoKey, snappedPlayhead,
-        setSelectedObjectId, setSelectedLightId, setSelectedBone, setPlayhead, onUploadModel,
+        setSelectedObjectId, setSelectedLightId, setSelectedBone, setPlayhead, onUploadModel, onUploadImage,
     });
 
     const retrySave = async () => {
@@ -255,6 +257,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
                     onAddModelAsset={actions.addModelAsset} onAddBillboard={actions.addBillboard} onDeleteImageNode={onDeleteImageNode} onUploadModel={(file) => void actions.uploadModel(file)}
                     onToggleObjectVisibility={(id) => { const item = draft.objects.find((entry) => entry.id === id); if (item) actions.updateObject(id, { visible: !item.visible }); }}
                     onToggleLightVisibility={(id) => { const item = draft.lights.find((entry) => entry.id === id); if (item) actions.updateLight(id, { visible: item.visible === false }); }}
+                    onImportPanorama={(file) => void actions.importPanorama(file)} onUpdatePanorama={actions.updatePanorama} onRemovePanorama={actions.removePanorama}
                 />
 
                 <main className="relative min-h-0 overflow-hidden" style={{ background: "var(--director-workspace-bg)" }}>
