@@ -1,7 +1,7 @@
 import { nanoid } from "nanoid";
 import { Color, Euler, Quaternion } from "three";
 
-import type { DirectorBoneKeyframe, DirectorBoneTrack, DirectorCamera, DirectorHumanoidBone, DirectorKeyframe, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorLight, DirectorObject, DirectorPose, DirectorQuat, DirectorScene, DirectorTransform, DirectorVec3 } from "./types";
+import type { DirectorBoneKeyframe, DirectorBoneTrack, DirectorCamera, DirectorCubicBezier, DirectorHumanoidBone, DirectorKeyframe, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorLight, DirectorObject, DirectorPose, DirectorQuat, DirectorScene, DirectorTransform, DirectorVec3 } from "./types";
 
 export const DIRECTOR_DEFAULT_ACTOR_URL = "https://cdn.jsdelivr.net/gh/mrdoob/three.js@r185/examples/models/gltf/Xbot.glb";
 export const DIRECTOR_ACTOR_COLORS = ["#f1f3f5", "#202329", "#2f7de1", "#d84949", "#dfae3f", "#34a276"] as const;
@@ -89,12 +89,13 @@ export function touchDirectorScene(scene: DirectorScene): DirectorScene {
 /** 关键帧命中容差：upsert 与 remove 必须同判据，否则会出现「记录能覆盖但删不掉」。 */
 export const DIRECTOR_KEYFRAME_EPSILON = 0.001;
 
-export function upsertDirectorKeyframe(keyframes: DirectorKeyframe[], time: number, transform: DirectorTransform, target?: DirectorVec3) {
+export function upsertDirectorKeyframe(keyframes: DirectorKeyframe[], time: number, transform: DirectorTransform, target?: DirectorVec3, fov?: number) {
     const current = keyframes.find((item) => Math.abs(item.time - time) < DIRECTOR_KEYFRAME_EPSILON);
-    // 覆盖已有帧时未显式给 target 则保留原值：否则一次普通重记录会悄悄打掉机位模板的随动焦点。
+    // 覆盖已有帧时未显式给 target/fov 则保留原值：否则一次普通重记录会悄悄打掉机位模板的随动焦点或掌镜变焦。
+    const extras = { ...(target === undefined ? {} : { target }), ...(fov === undefined ? {} : { fov }) };
     const next = current
-        ? keyframes.map((item) => (item.id === current.id ? { ...item, transform, ...(target === undefined ? {} : { target }) } : item))
-        : [...keyframes, { id: nanoid(), time, transform, ...(target === undefined ? {} : { target }) }];
+        ? keyframes.map((item) => (item.id === current.id ? { ...item, transform, ...extras } : item))
+        : [...keyframes, { id: nanoid(), time, transform, ...extras }];
     return next.toSorted((a, b) => a.time - b.time);
 }
 
@@ -162,10 +163,10 @@ export function removeDirectorSceneKeyframe(scene: DirectorScene, target: Direct
 /**
  * 更新一枚关键帧后续区间的缓动。未命中时返回原 scene 引用，调用方据此跳过历史与保存。
  */
-export function setDirectorSceneKeyframeEasing(scene: DirectorScene, target: DirectorKeyframeDeleteTarget, easing: DirectorKeyframeEasing): DirectorScene {
-    const update = <T extends { id: string; easing?: DirectorKeyframeEasing }>(keyframes: T[]) => {
+export function setDirectorSceneKeyframeEasing(scene: DirectorScene, target: DirectorKeyframeDeleteTarget, easing: DirectorKeyframeEasing, easingCurve?: DirectorCubicBezier): DirectorScene {
+    const update = <T extends { id: string; easing?: DirectorKeyframeEasing; easingCurve?: DirectorCubicBezier }>(keyframes: T[]) => {
         if (!keyframes.some((item) => item.id === target.keyframeId)) return keyframes;
-        return keyframes.map((item) => item.id === target.keyframeId ? { ...item, easing } : item);
+        return keyframes.map((item) => item.id === target.keyframeId ? { ...item, easing, ...(easing === "custom" ? { easingCurve: easingCurve ?? item.easingCurve } : { easingCurve: undefined }) } : item);
     };
 
     if (target.track === "camera") {
@@ -193,11 +194,39 @@ export function setDirectorSceneKeyframeEasing(scene: DirectorScene, target: Dir
     return { ...scene, objects: scene.objects.map((item) => item.id === object.id ? { ...item, boneTracks } : item) };
 }
 
+/** 自定义缓动的三次贝塞尔求值（fork evaluateCubicBezier 移植）：x 二分反查 t，再取 y。 */
+export function evaluateDirectorCubicBezier(progress: number, curve: DirectorCubicBezier = [0, 0, 1, 1]) {
+    const x = Math.max(0, Math.min(1, progress));
+    const [x1, y1, x2, y2] = curve;
+    // 端点与恒等曲线早退：二分反查在这两种情形下只剩 epsilon 误差，没有信息量。
+    if (x <= 0 || x >= 1 || (x1 === y1 && x2 === y2)) return x;
+    const coordinate = (t: number, first: number, second: number) => {
+        const inverse = 1 - t;
+        return 3 * inverse * inverse * t * first + 3 * inverse * t * t * second + t * t * t;
+    };
+    let low = 0;
+    let high = 1;
+    for (let index = 0; index < 18; index += 1) {
+        const midpoint = (low + high) / 2;
+        if (coordinate(midpoint, x1, x2) < x) low = midpoint; else high = midpoint;
+    }
+    return Math.max(0, Math.min(1, coordinate((low + high) / 2, y1, y2)));
+}
+
+/** 自定义贝塞尔缓动预设（fork routeCustomEasingPresets 移植）：sequencer 的「自定义」档从这里取曲线。 */
+export const DIRECTOR_EASING_CURVE_PRESETS: ReadonlyArray<{ id: string; label: string; curve: DirectorCubicBezier }> = [
+    { id: "linear", label: "线性", curve: [0, 0, 1, 1] },
+    { id: "ease-in", label: "缓入", curve: [0.42, 0, 1, 1] },
+    { id: "ease-out", label: "缓出", curve: [0, 0, 0.58, 1] },
+    { id: "ease-in-out", label: "缓入缓出", curve: [0.42, 0, 0.58, 1] },
+];
+
 /** 缓动属于前一枚关键帧到下一枚关键帧的区间。旧数据未声明时保持线性。 */
-export function resolveDirectorKeyframeProgress(progress: number, easing: DirectorKeyframeEasing = "linear") {
+export function resolveDirectorKeyframeProgress(progress: number, easing: DirectorKeyframeEasing = "linear", easingCurve?: DirectorCubicBezier) {
     const clamped = Math.max(0, Math.min(1, progress));
     if (easing === "step") return 0;
     if (easing === "smooth") return clamped * clamped * (3 - 2 * clamped);
+    if (easing === "custom") return evaluateDirectorCubicBezier(clamped, easingCurve);
     return clamped;
 }
 
@@ -226,7 +255,7 @@ export function interpolateDirectorTransform(base: DirectorTransform, keyframes:
     const previous = [...keyframes].reverse().find((item) => item.time <= time) || keyframes[0];
     const next = keyframes.find((item) => item.time >= time) || keyframes[keyframes.length - 1];
     if (previous.id === next.id) return previous.transform;
-    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing);
+    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing, previous.easingCurve);
     const rotation = new Quaternion().setFromEuler(new Euler(...previous.transform.rotation)).slerp(new Quaternion().setFromEuler(new Euler(...next.transform.rotation)), progress);
     return {
         position: lerpVec3(previous.transform.position, next.transform.position, progress),
@@ -245,8 +274,21 @@ export function interpolateDirectorCameraTarget(base: DirectorVec3, keyframes: D
     const previous = [...targeted].reverse().find((item) => item.time <= time) || targeted[0];
     const next = targeted.find((item) => item.time >= time) || targeted[targeted.length - 1];
     if (previous.id === next.id) return previous.target!;
-    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing);
+    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing, previous.easingCurve);
     return lerpVec3(previous.target!, next.target!, progress);
+}
+
+/**
+ * 摄影机 fov 插值：仅当关键帧携带 fov 时生效（pilot 轨迹点会写），全不带时回退静态 fov。
+ */
+export function interpolateDirectorCameraFov(base: number, keyframes: DirectorKeyframe[], time: number): number {
+    const keyed = keyframes.filter((item) => typeof item.fov === "number" && Number.isFinite(item.fov));
+    if (!keyed.length) return base;
+    const previous = [...keyed].reverse().find((item) => item.time <= time) || keyed[0];
+    const next = keyed.find((item) => item.time >= time) || keyed[keyed.length - 1];
+    if (previous.id === next.id) return previous.fov!;
+    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing, previous.easingCurve);
+    return previous.fov! + (next.fov! - previous.fov!) * progress;
 }
 
 export function interpolateDirectorBoneRotation(base: DirectorQuat, keyframes: DirectorBoneKeyframe[], time: number): DirectorQuat {
@@ -254,7 +296,7 @@ export function interpolateDirectorBoneRotation(base: DirectorQuat, keyframes: D
     const previous = [...keyframes].reverse().find((item) => item.time <= time) || keyframes[0];
     const next = keyframes.find((item) => item.time >= time) || keyframes[keyframes.length - 1];
     if (previous.id === next.id) return previous.rotation;
-    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing);
+    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing, previous.easingCurve);
     return new Quaternion(...previous.rotation).slerp(new Quaternion(...next.rotation), progress).toArray() as DirectorQuat;
 }
 

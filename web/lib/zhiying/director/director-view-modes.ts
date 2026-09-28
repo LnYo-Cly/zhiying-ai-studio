@@ -1,6 +1,7 @@
 import { Euler, Vector3 } from "three";
 
-import { interpolateDirectorCameraTarget, interpolateDirectorTransform } from "./director-scene";
+import { interpolateDirectorCameraFov, interpolateDirectorCameraTarget, interpolateDirectorTransform } from "./director-scene";
+import { constrainDirectorCameraPosition } from "./director-path-collision";
 import type { DirectorCamera, DirectorScene, DirectorShot, DirectorTransform, DirectorVec3 } from "./types";
 
 /**
@@ -161,15 +162,17 @@ export function resolveDirectorViewFraming(input: { scene: DirectorScene; mode: 
     const time = Number.isFinite(input.playhead) ? input.playhead : 0;
     const transform: DirectorTransform = interpolateDirectorTransform(camera.transform, camera.keyframes, time);
     const resolvedTarget = interpolateDirectorCameraTarget(camera.target, camera.keyframes, time);
+    const resolvedFov = interpolateDirectorCameraFov(camera.fov, camera.keyframes, time);
     if (![...transform.position, ...transform.rotation, ...resolvedTarget].every(Number.isFinite)) return null;
-    if (!directorUsablePerspectiveProjection({ fov: camera.fov, near: camera.near, far: camera.far })) return null;
-    const position = transform.position;
+    if (!directorUsablePerspectiveProjection({ fov: resolvedFov, near: camera.near, far: camera.far })) return null;
+    // 路径碰撞（fork parity）：开启后摄影机不穿地不穿道具；约束只改取景，不改场景数据。
+    const position = constrainDirectorCameraPosition(transform.position, input.scene);
     const raw = new Vector3(resolvedTarget[0] - position[0], resolvedTarget[1] - position[1], resolvedTarget[2] - position[2]);
     const degenerate = raw.lengthSq() <= DIRECTOR_VIEW_COLLINEAR_EPSILON;
     // 位置与焦点重合时视线为零向量，lookAt 无解：沿摄影机自身 -Z 造一个 1m 外的焦点。
     const view = degenerate ? new Vector3(0, 0, -1).applyEuler(new Euler(...transform.rotation)) : raw;
     const target: DirectorVec3 = degenerate ? [position[0] + view.x, position[1] + view.y, position[2] + view.z] : resolvedTarget;
-    return { cameraId: camera.id, position, target, up: resolveDirectorViewUp(transform.rotation, view.toArray() as DirectorVec3), fov: camera.fov, near: camera.near, far: camera.far };
+    return { cameraId: camera.id, position, target, up: resolveDirectorViewUp(transform.rotation, view.toArray() as DirectorVec3), fov: resolvedFov, near: camera.near, far: camera.far };
 }
 
 /**

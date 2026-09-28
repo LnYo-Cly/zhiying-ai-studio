@@ -1,9 +1,9 @@
 import { ChevronDown, ChevronRight, ChevronUp, KeyRound, Magnet, Pause, Play, Plus, Rows3, Trash2, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import { directorBoneLabel } from "@/lib/zhiying/director/director-scene";
+import { directorBoneLabel, DIRECTOR_EASING_CURVE_PRESETS } from "@/lib/zhiying/director/director-scene";
 import { releaseDirectorFocusAfterPointer } from "@/lib/zhiying/director/director-shortcuts";
-import type { DirectorCamera, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorObject, DirectorScene, DirectorShot } from "@/lib/zhiying/director/types";
+import type { DirectorCamera, DirectorCubicBezier, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorObject, DirectorScene, DirectorShot } from "@/lib/zhiying/director/types";
 
 type DirectorSequencerProps = {
     scene: DirectorScene;
@@ -28,8 +28,8 @@ type DirectorSequencerProps = {
     onAddShot: () => void;
     /** 删除某条可见轨道上的关键帧；覆盖 transform / camera / bone 三类。 */
     onDeleteKeyframe: (target: DirectorKeyframeDeleteTarget) => void;
-    /** 更新关键帧到下一帧区间的缓动。 */
-    onSetKeyframeEasing: (target: DirectorKeyframeDeleteTarget, easing: DirectorKeyframeEasing) => void;
+    /** 更新关键帧到下一帧区间的缓动；custom 时携带贝塞尔曲线。 */
+    onSetKeyframeEasing: (target: DirectorKeyframeDeleteTarget, easing: DirectorKeyframeEasing, easingCurve?: DirectorCubicBezier) => void;
     onSelectShot: (id: string) => void;
 };
 
@@ -37,7 +37,7 @@ type DirectorSequencerProps = {
  * 轨道上的一个关键帧标记。
  * 带 target 才可删除；镜头总轨等只读轨道不给 target。
  */
-type TrackKey = { id: string; time: number; color?: string; label?: string; easing?: DirectorKeyframeEasing; target?: DirectorKeyframeDeleteTarget };
+type TrackKey = { id: string; time: number; color?: string; label?: string; easing?: DirectorKeyframeEasing; easingCurve?: DirectorCubicBezier; target?: DirectorKeyframeDeleteTarget };
 
 export function DirectorSequencer({ scene, shot, camera, objects, selectedObjectId, selectedBone, playhead, playing, autoKey, height, visible, onPlayToggle, onPlayheadChange, onAutoKeyChange, onHeightChange, onVisibilityChange, onSelectObject, onSelectBone, onRecordKeyframe, onAddShot, onDeleteKeyframe, onSetKeyframeEasing, onSelectShot }: DirectorSequencerProps) {
     const [expanded, setExpanded] = useState<Record<string, boolean>>({});
@@ -78,7 +78,7 @@ export function DirectorSequencer({ scene, shot, camera, objects, selectedObject
     };
 
     // 摄影机关键帧只在摄影机行提供删除入口；Camera Cut 是概览轨，保持只读。
-    const cameraKeys: TrackKey[] = camera?.keyframes.map((key) => ({ id: key.id, time: key.time, color: "#78a9ff", label: `${camera.name} 镜头`, easing: key.easing, target: { track: "camera", cameraId: camera.id, keyframeId: key.id } })) || [];
+    const cameraKeys: TrackKey[] = camera?.keyframes.map((key) => ({ id: key.id, time: key.time, color: "#78a9ff", label: `${camera.name} 镜头`, easing: key.easing, easingCurve: key.easingCurve, target: { track: "camera", cameraId: camera.id, keyframeId: key.id } })) || [];
 
     const selectTrackKey = (key: TrackKey) => {
         if (!key.target) return;
@@ -128,14 +128,30 @@ export function DirectorSequencer({ scene, shot, camera, objects, selectedObject
                         title="关键帧到下一帧的缓动"
                         onChange={(event) => {
                             const easing = event.target.value as DirectorKeyframeEasing;
-                            onSetKeyframeEasing(activeSelectedKey.target!, easing);
+                            onSetKeyframeEasing(activeSelectedKey.target!, easing, easing === "custom" ? (activeSelectedKey.easingCurve ?? [0.42, 0, 0.58, 1]) : undefined);
                             setSelectedKey((current) => current ? { ...current, easing } : current);
                         }}
                     >
                         <option value="step">保持</option>
                         <option value="linear">线性</option>
                         <option value="smooth">平滑</option>
+                        <option value="custom">自定义</option>
                     </select>
+                    {/* 自定义贝塞尔缓动（fork RouteCustomEasing 语义）：预设即曲线值，可继续手调。 */}
+                    {activeSelectedKey.easing === "custom" ? <select
+                        className="director-sequencer-shot-select"
+                        value={DIRECTOR_EASING_CURVE_PRESETS.find((preset) => preset.curve.every((v, i) => v === activeSelectedKey.easingCurve?.[i]))?.id ?? "ease-in-out"}
+                        aria-label="缓动曲线预设"
+                        title="自定义缓动曲线（三次贝塞尔预设）"
+                        onChange={(event) => {
+                            const preset = DIRECTOR_EASING_CURVE_PRESETS.find((item) => item.id === event.target.value);
+                            if (!preset) return;
+                            onSetKeyframeEasing(activeSelectedKey.target!, "custom", preset.curve);
+                            setSelectedKey((current) => current ? { ...current, easingCurve: preset.curve } : current);
+                        }}
+                    >
+                        {DIRECTOR_EASING_CURVE_PRESETS.map((preset) => <option key={preset.id} value={preset.id}>{preset.label}</option>)}
+                    </select> : null}
                     <button type="button" className="director-sequencer-icon" title="删除所选关键帧" aria-label="删除所选关键帧" onClick={() => deleteTrackKey(activeSelectedKey.target!)}><Trash2 className="size-3.5" /></button>
                 </> : null}
                 <span className="ml-auto flex items-center gap-1">
@@ -170,8 +186,8 @@ export function DirectorSequencer({ scene, shot, camera, objects, selectedObject
                         const isExpanded = expanded[object.id] ?? object.id === selectedObjectId;
                         const activeClip = object.motionClips?.find((clip) => clip.id === object.activeMotionClipId);
                         // 骨骼帧 id 在不同轨道间可能重复，React key 用「骨骼-帧」组合；删除目标仍指向原始帧 id。
-                        const boneTrackKeys: TrackKey[] = object.boneTracks?.flatMap((track) => track.keyframes.map((key) => ({ id: `bone-${track.bone}-${key.id}`, time: key.time, color: "#f0b36a", label: `${object.name} ${directorBoneLabel(track.bone)}`, easing: key.easing, target: { track: "object-bone" as const, objectId: object.id, bone: track.bone, keyframeId: key.id } }))) || [];
-                        const transformKeys: TrackKey[] = object.keyframes.map((key) => ({ id: `transform-${key.id}`, time: key.time, color: "#61d2ad", label: `${object.name} Transform`, easing: key.easing, target: { track: "object-transform" as const, objectId: object.id, keyframeId: key.id } }));
+                        const boneTrackKeys: TrackKey[] = object.boneTracks?.flatMap((track) => track.keyframes.map((key) => ({ id: `bone-${track.bone}-${key.id}`, time: key.time, color: "#f0b36a", label: `${object.name} ${directorBoneLabel(track.bone)}`, easing: key.easing, easingCurve: key.easingCurve, target: { track: "object-bone" as const, objectId: object.id, bone: track.bone, keyframeId: key.id } }))) || [];
+                        const transformKeys: TrackKey[] = object.keyframes.map((key) => ({ id: `transform-${key.id}`, time: key.time, color: "#61d2ad", label: `${object.name} Transform`, easing: key.easing, easingCurve: key.easingCurve, target: { track: "object-transform" as const, objectId: object.id, keyframeId: key.id } }));
                         return <div key={object.id} className="contents">
                             <SequencerRow label={object.name} icon={isExpanded ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />} selected={selectedObjectId === object.id && !selectedBone} onClick={() => { onSelectObject(object.id); onSelectBone(null); setExpanded((current) => ({ ...current, [object.id]: !isExpanded })); }}>
                                 {/* 折叠时这是唯一的关键帧入口，必须可删除。 */}
@@ -185,14 +201,14 @@ export function DirectorSequencer({ scene, shot, camera, objects, selectedObject
                                     <TrackKeys duration={duration} keys={transformKeys} selectedTarget={activeSelectedKey?.target} onSelectKey={selectTrackKey} onDeleteKey={deleteTrackKey} />
                                 </SequencerRow>
                                 {object.boneTracks?.map((track) => {
-                                    const keys: TrackKey[] = track.keyframes.map((key) => ({ id: key.id, time: key.time, color: "#f0b36a", label: `${object.name} ${directorBoneLabel(track.bone)}`, easing: key.easing, target: { track: "object-bone", objectId: object.id, bone: track.bone, keyframeId: key.id } }));
+                                    const keys: TrackKey[] = track.keyframes.map((key) => ({ id: key.id, time: key.time, color: "#f0b36a", label: `${object.name} ${directorBoneLabel(track.bone)}`, easing: key.easing, easingCurve: key.easingCurve, target: { track: "object-bone", objectId: object.id, bone: track.bone, keyframeId: key.id } }));
                                     return <SequencerRow key={track.bone} label={directorBoneLabel(track.bone)} icon="◌" indent selected={selectedObjectId === object.id && selectedBone === track.bone} onClick={() => { onSelectObject(object.id); onSelectBone(track.bone); }}><TrackKeys duration={duration} keys={keys} selectedTarget={activeSelectedKey?.target} onSelectKey={selectTrackKey} onDeleteKey={deleteTrackKey} /></SequencerRow>;
                                 })}
                             </> : null}
                         </div>;
                     })}
                     {objects.filter((object) => !actorObjects.some((actor) => actor.id === object.id)).map((object) => {
-                        const keys: TrackKey[] = object.keyframes.map((key) => ({ id: key.id, time: key.time, color: "#b8c0ca", label: `${object.name} Transform`, easing: key.easing, target: { track: "object-transform", objectId: object.id, keyframeId: key.id } }));
+                        const keys: TrackKey[] = object.keyframes.map((key) => ({ id: key.id, time: key.time, color: "#b8c0ca", label: `${object.name} Transform`, easing: key.easing, easingCurve: key.easingCurve, target: { track: "object-transform", objectId: object.id, keyframeId: key.id } }));
                         return <SequencerRow key={object.id} label={object.name} icon="□" selected={selectedObjectId === object.id} onClick={() => { onSelectObject(object.id); onSelectBone(null); }}><TrackKeys duration={duration} keys={keys} selectedTarget={activeSelectedKey?.target} onSelectKey={selectTrackKey} onDeleteKey={deleteTrackKey} /></SequencerRow>;
                     })}
                 </div>

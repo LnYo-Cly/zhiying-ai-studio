@@ -89,6 +89,38 @@ describe("workbench store：四视图与取景耦合", () => {
         expect(useDirectorWorkbenchStore.getState().previewing).toBe(false);
     });
 
+    it("掌镜：进入强制 free 并清场，悬停/锁定/计数为纯视口态", () => {
+        const store = useDirectorWorkbenchStore.getState();
+        store.setPreviewing(true);
+        useDirectorWorkbenchStore.getState().setQuadView(true);
+        useDirectorWorkbenchStore.getState().setSelectedObjectId("obj-1");
+        useDirectorWorkbenchStore.getState().setPathDrawMode("drag");
+        useDirectorWorkbenchStore.getState().setPiloting(true);
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({
+            piloting: true, viewMode: "free", quadView: false, previewing: false,
+            pathDrawMode: null, selectedObjectId: null, playing: false, pilotWaypointCount: 0,
+        });
+        useDirectorWorkbenchStore.getState().setPilotHoveredObjectId("obj-2");
+        useDirectorWorkbenchStore.getState().setPilotLockedObjectId("obj-2");
+        useDirectorWorkbenchStore.getState().bumpPilotWaypointCount();
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({ pilotHoveredObjectId: "obj-2", pilotLockedObjectId: "obj-2", pilotWaypointCount: 1 });
+        // 锁空间点与锁对象互斥。
+        useDirectorWorkbenchStore.getState().setPilotLockedPoint([1, 1, 1]);
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({ pilotLockedObjectId: null, pilotLockedPoint: [1, 1, 1] });
+        useDirectorWorkbenchStore.getState().setPiloting(false);
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({ piloting: false, pilotHoveredObjectId: null, pilotLockedObjectId: null, pilotLockedPoint: null });
+    });
+
+    it("掌镜期间切视图/开四视图/进预演都会退出掌镜", () => {
+        const store = useDirectorWorkbenchStore.getState();
+        store.setPiloting(true);
+        useDirectorWorkbenchStore.getState().setViewMode("camera");
+        expect(useDirectorWorkbenchStore.getState().piloting).toBe(false);
+        useDirectorWorkbenchStore.getState().setPiloting(true);
+        useDirectorWorkbenchStore.getState().setPreviewing(true);
+        expect(useDirectorWorkbenchStore.getState().piloting).toBe(false);
+    });
+
     it("setRenderMode 仍夹在当前模式允许集", () => {
         const store = useDirectorWorkbenchStore.getState();
         store.setRenderMode("depth");

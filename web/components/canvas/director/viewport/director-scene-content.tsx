@@ -20,12 +20,13 @@ import type { DirectorObject, DirectorQuat } from "@/lib/zhiying/director/types"
 
 import { DirectorOrthoCameraSync, DirectorShotCameraSync } from "./director-camera-sync";
 import { DirectorObjectView } from "./director-object-view";
+import { DirectorPilotController } from "./director-pilot-controller";
 import { DirectorPanoramaBackground } from "./director-panorama-view";
 import { DirectorPipRenderer } from "./director-pip-view";
 import { DirectorLightView } from "./director-billboard";
 import { directorCanvasCamera, DIRECTOR_FREE_ORBIT_TARGET, type DirectorCanvasSurfaceProps, type DirectorOrbitControls } from "./director-viewport-shared";
 
-export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, displayMode = DIRECTOR_DEFAULT_DISPLAY_MODE, quad = false, pip = false, pipOutlines = true, pipNameplates = true, onPipAnchors, previewing = false, pathDraw = null, onPathDrawPoint, onPathDrawFinish, onPathDrawCancel, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera }: DirectorCanvasSurfaceProps) {
+export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, displayMode = DIRECTOR_DEFAULT_DISPLAY_MODE, quad = false, pip = false, pipOutlines = true, pipNameplates = true, onPipAnchors, previewing = false, piloting = false, onPilotRecord, pathDraw = null, onPathDrawPoint, onPathDrawFinish, onPathDrawCancel, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera }: DirectorCanvasSurfaceProps) {
     const { gl, camera, scene: threeScene, invalidate, set, size, get } = useThree();
     const orbitRef = useRef<DirectorOrbitControls>(null);
     const [transforming, setTransforming] = useState(false);
@@ -240,7 +241,8 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
                 <DirectorObjectView
                     key={object.id}
                     object={object}
-                    selected={selectedObjectId === object.id && !pathDraw && !previewing}
+                    collisionScene={scene}
+                    selected={selectedObjectId === object.id && !pathDraw && !previewing && !piloting}
                     selectedBone={selectedObjectId === object.id ? selectedBone : null}
                     transformMode={transformMode}
                     playhead={playhead}
@@ -261,7 +263,9 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
                 真正的锁定，不会有 controls 每帧把相机拽回自己 target 的回写竞争。
                 camera 显式绑定 freeCamera：即使 state.camera 当前指向别的相机，也绝不会
                 被这份环绕状态误伤。CAM 取景失败时 orbit 打开，用已有的自由视角，不改场景。 */}
-            <OrbitControls ref={orbitRef} makeDefault camera={freeCamera} enabled={!transforming && !pathDraw && effectiveViewport.orbit} target={DIRECTOR_FREE_ORBIT_TARGET} minDistance={0.6} maxDistance={80} />
+            <OrbitControls ref={orbitRef} makeDefault camera={freeCamera} enabled={!transforming && !pathDraw && !piloting && effectiveViewport.orbit} target={DIRECTOR_FREE_ORBIT_TARGET} minDistance={0.6} maxDistance={80} />
+            {/* 掌镜接管 free 相机：pointer lock + WASD/QE 位移 + 锁定环绕；与 Orbit 互斥。 */}
+            {piloting && onPilotRecord ? <DirectorPilotController active camera={freeCamera} scene={scene} onRecord={onPilotRecord} /> : null}
             {pathDraw && pathDraw.points.length && !previewing ? <DirectorPathDrawPreview points={pathDraw.points} /> : null}
             {/* 四视图与罗盘互斥挂载：GizmoHelper 以 takeover render 画主场景+罗盘，
                 quad 接管时它的整幅渲染会把四窗格盖掉；成片预演时罗盘同样藏起。 */}

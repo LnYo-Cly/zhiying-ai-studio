@@ -16,6 +16,8 @@ export function useDirectorShortcuts(input: {
     playing: boolean;
     pip: boolean;
     previewing: boolean;
+    /** 掌镜激活时全局快捷键整体让位（W/E/R/Q/F/Space 都归掌镜控制器）。 */
+    piloting: boolean;
     setPip: (pip: boolean) => void;
     setPreviewing: (previewing: boolean) => void;
     setTransformMode: (mode: "translate" | "rotate" | "scale") => void;
@@ -32,6 +34,8 @@ export function useDirectorShortcuts(input: {
     updateObject: (id: string, patch: Partial<DirectorObject>) => void;
 }) {
     const { open } = input;
+    const pilotingRef = useRef(input.piloting);
+    pilotingRef.current = input.piloting;
     const runShortcut = (action: DirectorShortcutAction): boolean => {
         switch (action.kind) {
             case "transform-mode": input.setTransformMode(action.mode); return true;
@@ -54,6 +58,8 @@ export function useDirectorShortcuts(input: {
     useEffect(() => {
         if (!open) return;
         const onKeyDown = (event: KeyboardEvent) => {
+            // 掌镜独占键盘：Esc 由控制器/锁丢失退出，其余键位一律不进全局快捷键。
+            if (pilotingRef.current) return;
             const action = resolveDirectorShortcut({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey, isInteractiveTarget: blocksDirectorShortcut(event.target) });
             if (!action) return;
             if (runShortcutRef.current(action)) event.preventDefault();

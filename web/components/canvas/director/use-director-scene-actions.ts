@@ -8,11 +8,13 @@ import { resolveDirectorCameraAlignment, resolveDirectorCameraMoveKeyframes, res
 import { applyDirectorCameraTemplate, type DirectorCameraTemplateId } from "@/lib/zhiying/director/director-camera-templates";
 import { createDirectorPanorama, readDirectorPanoramaFile } from "@/lib/zhiying/director/director-panorama";
 import { directorPathToKeyframes } from "@/lib/zhiying/director/director-path-draw";
+import type { DirectorPilotSnapshot } from "@/lib/zhiying/director/director-pilot";
 import { resolveDirectorPlacement, resolveDirectorPlacementAnchor } from "@/lib/zhiying/director/director-placement";
-import { createDirectorActor, createDirectorBillboard, createDirectorCamera, createDirectorLight, createDirectorModel, createDirectorObject, DIRECTOR_ACTOR_COLORS, removeDirectorSceneKeyframe, setDirectorSceneKeyframeEasing, upsertDirectorBoneKeyframe } from "@/lib/zhiying/director/director-scene";
+import { createDirectorActor, createDirectorBillboard, createDirectorCamera, createDirectorLight, createDirectorModel, createDirectorObject, DIRECTOR_ACTOR_COLORS, removeDirectorSceneKeyframe, setDirectorSceneKeyframeEasing, upsertDirectorBoneKeyframe, upsertDirectorKeyframe } from "@/lib/zhiying/director/director-scene";
 import { cameraMoveTransform } from "@/lib/zhiying/director/director-workbench-options";
 import type { DirectorImageNode, DirectorModelAsset } from "@/lib/zhiying/director/host-ports";
-import type { DirectorHumanoidBone, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorLight, DirectorObject, DirectorPanorama, DirectorQuat, DirectorRig, DirectorScene, DirectorShot, DirectorTransform, DirectorVec3 } from "@/lib/zhiying/director/types";
+import type { DirectorCubicBezier, DirectorHumanoidBone, DirectorKeyframeDeleteTarget, DirectorKeyframeEasing, DirectorLight, DirectorObject, DirectorPanorama, DirectorQuat, DirectorRig, DirectorScene, DirectorShot, DirectorTransform, DirectorVec3 } from "@/lib/zhiying/director/types";
+import { useDirectorWorkbenchStore } from "./workbench-store";
 import type { DirectorSceneSession } from "./use-director-scene-session";
 import type { DirectorViewportHandle } from "./viewport/director-viewport";
 
@@ -139,10 +141,10 @@ export function useDirectorSceneActions(input: {
         if (!current || removeDirectorSceneKeyframe(current, target) === current) return;
         commit((item) => removeDirectorSceneKeyframe(item, target));
     }, [commit, draftRef]);
-    const setKeyframeEasing = useCallback((target: DirectorKeyframeDeleteTarget, easing: DirectorKeyframeEasing) => {
+    const setKeyframeEasing = useCallback((target: DirectorKeyframeDeleteTarget, easing: DirectorKeyframeEasing, easingCurve?: DirectorCubicBezier) => {
         const current = draftRef.current;
-        if (!current || setDirectorSceneKeyframeEasing(current, target, easing) === current) return;
-        commit((item) => setDirectorSceneKeyframeEasing(item, target, easing));
+        if (!current || setDirectorSceneKeyframeEasing(current, target, easing, easingCurve) === current) return;
+        commit((item) => setDirectorSceneKeyframeEasing(item, target, easing, easingCurve));
     }, [commit, draftRef]);
 
     /** 对象 transform 编辑的唯一入口：gizmo 与检查器共用同一套静态/动画语义。 */
@@ -227,6 +229,21 @@ export function useDirectorSceneActions(input: {
         return true;
     };
 
+    /** 掌镜快照落帧：当前机位摄影机在吸附播放头 upsert 一帧（含随动 target/fov）。 */
+    const recordPilotSnapshot = useCallback((snapshot: DirectorPilotSnapshot) => {
+        const cameraId = activeCamera?.id;
+        if (!cameraId) return;
+        commit((current) => ({
+            ...current,
+            cameras: current.cameras.map((item) => item.id === cameraId ? {
+                ...item,
+                keyframes: upsertDirectorKeyframe(item.keyframes, snappedPlayhead, { position: snapshot.position, rotation: snapshot.rotation, scale: [1, 1, 1] }, snapshot.target, snapshot.fov),
+            } : item),
+        }));
+        useDirectorWorkbenchStore.getState().bumpPilotWaypointCount();
+        toast.add({ title: `已记录机位轨迹点（${snappedPlayhead.toFixed(2)}s）`, type: "success" });
+    }, [activeCamera, commit, snappedPlayhead]);
+
     const alignCameraToView = () => {
         if (!activeCamera) return;
         const transform = viewportRef.current?.readCameraTransform();
@@ -254,14 +271,16 @@ export function useDirectorSceneActions(input: {
     };
     const updatePanorama = (patch: Partial<Pick<DirectorPanorama, "yaw" | "radius">>) => commit((current) => current.panorama ? { ...current, panorama: { ...current.panorama, ...patch } } : current);
     const removePanorama = () => commit((current) => ({ ...current, panorama: null }));
+    /** 路径碰撞场景级开关（fork pathCollisionEnabled）。 */
+    const setPathCollision = (pathCollisionEnabled: boolean) => commit((current) => ({ ...current, pathCollisionEnabled }));
 
     return {
         updateObject, updateLight, updateShot, updateCamera,
-        importPanorama, updatePanorama, removePanorama,
+        importPanorama, updatePanorama, removePanorama, setPathCollision,
         removeObject, removeLight, removeCamera,
         addObject, addPrimitive, addActor, addModelAsset, uploadModel, addBillboard, addCamera, addLight, addShot,
         addObjectKeyframe, addCameraKeyframe, recordSelectedKeyframe, deleteKeyframe, setKeyframeEasing,
         handleObjectTransform, writeBoneRotation, handleBoneTransform, handleActorRigReady,
-        applyCameraMove, applyCameraTemplate, commitDrawnPath, alignCameraToView, focusActive,
+        applyCameraMove, applyCameraTemplate, commitDrawnPath, alignCameraToView, focusActive, recordPilotSnapshot,
     };
 }

@@ -40,11 +40,16 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
     const viewMode = useDirectorWorkbenchStore((state) => state.viewMode);
     const setPathDrawMode = useDirectorWorkbenchStore((state) => state.setPathDrawMode);
     const previewing = useDirectorWorkbenchStore((state) => state.previewing);
+    const piloting = useDirectorWorkbenchStore((state) => state.piloting);
+    const setPiloting = useDirectorWorkbenchStore((state) => state.setPiloting);
 
     // 诊断视图激活时覆写材质会盖掉显示模式：按钮禁用而不是点了没反应。
     const displayDisabled = renderMode === "depth" || renderMode === "normal" || renderMode === "pose";
     // 画线只在自由单视图成立：CAM 机位锁定、四视图输入重映射都会让地面采点失真。
     const drawDisabled = !selectedObjectId || quadView || viewMode !== "free";
+
+    // 掌镜期间整条 HUD 让位给 PilotHud 覆盖层：pointer lock 下也点不到这些按钮。
+    if (piloting) return null;
 
     return (
         <div
@@ -127,6 +132,19 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
             >
                 PIP
             </button>
+            {/* FPS 掌镜（fork CameraPilot 语义）：pointer lock 接管自由相机驾驶机位。 */}
+            {!previewing ? <button
+                type="button"
+                aria-label="掌镜模式"
+                title="掌镜模式：进入第一人称机位驾驶——WASD 平移/QE 升降/鼠标转向/滚轮变焦/F 锁定/Enter 记录/Esc 退出"
+                className={hudButtonClass}
+                onClick={(event) => {
+                    setPiloting(true);
+                    releaseDirectorFocusAfterPointer(event);
+                }}
+            >
+                掌
+            </button> : null}
             {/* updream 轨道画法：拖画（按住画线）与点绘（逐点点击），需先选中对象。 */}
             {!previewing ? ([["drag", "拖"], ["click", "点"]] as Array<[DirectorPathDrawMode, string]>).map(([mode, label]) => (
                 <button
