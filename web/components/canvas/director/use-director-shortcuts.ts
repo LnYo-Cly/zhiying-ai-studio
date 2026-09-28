@@ -1,0 +1,55 @@
+import { useEffect, useRef } from "react";
+
+import { blocksDirectorShortcut, resolveDirectorShortcut, type DirectorShortcutAction } from "@/lib/zhiying/director/director-shortcuts";
+import type { DirectorObject, DirectorLight } from "@/lib/zhiying/director/types";
+
+/** 导演台全局快捷键：全屏浮层挂在 window；焦点落在交互控件内时交还给该控件。 */
+export function useDirectorShortcuts(input: {
+    open: boolean;
+    historyLength: number;
+    futureLength: number;
+    selectedObject: DirectorObject | null;
+    selectedLight: DirectorLight | null;
+    selectedObjectId: string | null;
+    selectedLightId: string | null;
+    selectedBone: string | null;
+    playing: boolean;
+    setTransformMode: (mode: "translate" | "rotate" | "scale") => void;
+    setSelectedObjectId: (id: string | null) => void;
+    setSelectedLightId: (id: string | null) => void;
+    setSelectedBone: (bone: string | null) => void;
+    setPlaying: (playing: boolean) => void;
+    undo: () => void;
+    redo: () => void;
+    removeObject: (id: string) => void;
+    removeLight: (id: string) => void;
+    updateObject: (id: string, patch: Partial<DirectorObject>) => void;
+}) {
+    const { open } = input;
+    const runShortcut = (action: DirectorShortcutAction): boolean => {
+        switch (action.kind) {
+            case "transform-mode": input.setTransformMode(action.mode); return true;
+            case "delete-selected":
+                if (input.selectedObject) { input.removeObject(input.selectedObject.id); return true; }
+                if (input.selectedLight) { input.removeLight(input.selectedLight.id); return true; }
+                return false;
+            case "undo": if (!input.historyLength) return false; input.undo(); return true;
+            case "redo": if (!input.futureLength) return false; input.redo(); return true;
+            case "toggle-visibility": if (!input.selectedObject) return false; input.updateObject(input.selectedObject.id, { visible: !input.selectedObject.visible }); return true;
+            case "deselect": if (!input.selectedObjectId && !input.selectedLightId && !input.selectedBone) return false; input.setSelectedObjectId(null); input.setSelectedLightId(null); input.setSelectedBone(null); return true;
+            case "toggle-play": input.setPlaying(!input.playing); return true;
+        }
+    };
+    const runShortcutRef = useRef(runShortcut);
+    runShortcutRef.current = runShortcut;
+    useEffect(() => {
+        if (!open) return;
+        const onKeyDown = (event: KeyboardEvent) => {
+            const action = resolveDirectorShortcut({ key: event.key, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, altKey: event.altKey, isInteractiveTarget: blocksDirectorShortcut(event.target) });
+            if (!action) return;
+            if (runShortcutRef.current(action)) event.preventDefault();
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [open]);
+}

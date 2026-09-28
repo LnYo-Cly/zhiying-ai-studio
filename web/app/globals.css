@@ -394,3 +394,609 @@
   outline: 2px solid var(--color-accent-info);
   outline-offset: 2px;
 }
+
+/* ═══ 导演台（3D Director Desk）═══
+   自 BeefTV 移植：固定暗房 UI，--director-* 变量始终深色，不随主题切换。
+   组件 token 已映射到本仓 --color-surface-*/--color-ink-*/--radius-* 体系。 */
+
+/* director：固定暗房值，有意放 :root——浮层 portal 会渲到 workbench 根外。 */
+:root {
+    --director-sequencer-surface: #111315;
+    --director-sequencer-surface-raised: #191c1f;
+    --director-sequencer-border: rgba(255, 255, 255, 0.11);
+    --director-sequencer-muted: rgba(255, 255, 255, 0.48);
+    --director-sequencer-grid: rgba(255, 255, 255, 0.055);
+    --director-dock-surface: rgba(17, 19, 21, 0.92);
+    --director-dock-fg: rgba(255, 255, 255, 0.62);
+    --director-dock-fg-strong: rgba(255, 255, 255, 0.96);
+    --director-dock-active-surface: rgba(255, 255, 255, 0.14);
+    --director-control-hover: rgba(255, 255, 255, 0.09);
+    --director-swatch-inset: rgba(0, 0, 0, 0.18);
+    --director-workspace-bg: #0b0d0f;
+    --director-accent: #4f8cff;
+    --director-accent-hover: #6ba0ff;
+    --director-on-accent: #ffffff;
+    --director-success: #34d399;
+    --director-warning: #fbbf24;
+    --director-danger: #f87171;
+    --director-success-soft: rgba(52, 211, 153, 0.14);
+    --director-warning-soft: rgba(251, 191, 36, 0.14);
+    --director-danger-soft: rgba(248, 113, 113, 0.14);
+    --director-sequencer-min-height: 180px;
+    --director-sequencer-label-width: 208px;
+    --director-sequencer-row-height: 30px;
+    --director-sequencer-base-width: 860px;
+    --director-sequencer-shot-select-width: 144px;
+    --director-dock-button-size: 32px;
+    --director-dock-bottom: 8px;
+    --director-pose-button-height: 32px;
+    --director-color-swatch-size: 24px;
+}
+
+.director-sequencer {
+    position: relative;
+    color: rgba(255, 255, 255, 0.86);
+    font-size: 12px;
+}
+
+.director-viewport-shell {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+}
+
+.director-viewport-notice {
+    position: absolute;
+    /* 可恢复故障必须压过右上角的新手引导，否则真实点击会被引导卡片截获。 */
+    z-index: 60;
+    display: grid;
+    gap: 8px;
+    padding: 16px;
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: 12px;
+    background: var(--director-dock-surface);
+    box-shadow: var(--shadow-pop);
+    color: var(--director-dock-fg-strong);
+}
+
+.director-viewport-notice.is-cover {
+    inset: 50% auto auto 50%;
+    max-width: 320px;
+    justify-items: start;
+    text-align: left;
+    transform: translate(-50%, -50%);
+}
+
+.director-viewport-notice.is-corner {
+    top: 12px;
+    right: 12px;
+    max-width: 280px;
+}
+
+.director-viewport-notice-title {
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.director-viewport-notice-text {
+    margin: 0;
+    color: var(--director-dock-fg);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.director-viewport-notice-action {
+    height: 32px;
+    padding: 0 12px;
+    justify-self: start;
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: 6px;
+    background: var(--director-dock-active-surface);
+    color: var(--director-dock-fg-strong);
+    font-size: 10px;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-viewport-notice-action:hover {
+    background: var(--director-control-hover);
+}
+
+.director-viewport-dock {
+    position: absolute;
+    z-index: 10;
+    bottom: var(--director-dock-bottom);
+    left: 50%;
+    display: flex;
+    max-width: calc(100% - 24px);
+    align-items: center;
+    gap: 2px;
+    padding: 4px;
+    overflow-x: auto;
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: 12px;
+    background: var(--director-dock-surface);
+    box-shadow: var(--shadow-pop);
+    color: var(--director-dock-fg);
+    transform: translateX(-50%);
+    backdrop-filter: blur(16px);
+}
+
+.director-viewport-dock-button {
+    display: grid;
+    width: var(--director-dock-button-size);
+    height: var(--director-dock-button-size);
+    flex: 0 0 var(--director-dock-button-size);
+    place-items: center;
+    border-radius: 8px;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1), transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-viewport-dock-button > svg {
+    width: 16px;
+    height: 16px;
+}
+
+.director-viewport-dock-button:hover {
+    background: var(--director-control-hover);
+    color: var(--director-dock-fg-strong);
+}
+
+.director-viewport-dock-button:active {
+    transform: translateY(1px);
+}
+
+.director-viewport-dock-button.is-active {
+    background: var(--director-dock-active-surface);
+    color: var(--director-dock-fg-strong);
+    box-shadow: inset 0 0 0 1px var(--director-sequencer-border);
+}
+
+.director-viewport-dock-divider {
+    width: 1px;
+    height: 20px;
+    flex: 0 0 1px;
+    margin: 0 2px;
+    background: var(--director-sequencer-border);
+}
+
+.director-mode-switch {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 2px;
+}
+
+.director-mode-switch-button {
+    height: 24px;
+    padding: 0 8px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: var(--foreground);
+    font-size: 10px;
+    opacity: 0.62;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-mode-switch-button:hover {
+    background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+    opacity: 1;
+}
+
+.director-mode-switch-button.is-active {
+    border-color: var(--color-line-strong);
+    background: color-mix(in srgb, var(--color-ink) 12%, transparent);
+    color: var(--color-ink-bright);
+    font-weight: 500;
+    opacity: 1;
+}
+
+.director-mode-switch-button:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+.director-template-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.director-template-card {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: var(--color-surface-card);
+    color: var(--foreground);
+    text-align: left;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-template-card:hover {
+    border-color: var(--color-line-strong);
+    background: var(--color-surface-hover);
+}
+
+.director-template-card:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+}
+
+.director-template-card-name {
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.director-template-card-summary {
+    color: var(--color-ink-bright);
+    font-size: 9px;
+    opacity: 0.72;
+}
+
+.director-template-card-description {
+    font-size: 10px;
+    line-height: 1.5;
+    opacity: 0.6;
+}
+
+.director-actor-colors {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 6px;
+}
+
+.director-actor-color {
+    width: var(--director-color-swatch-size);
+    height: var(--director-color-swatch-size);
+    flex: 0 0 var(--director-color-swatch-size);
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: 9999px;
+    box-shadow: inset 0 0 0 1px var(--director-swatch-inset);
+}
+
+.director-actor-color.is-active {
+    outline: 2px solid var(--color-ink-bright);
+    outline-offset: 2px;
+}
+
+.director-pose-section {
+    display: grid;
+    gap: 8px;
+}
+
+.director-inspector-section-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    color: var(--color-ink-muted);
+    font-size: 11px;
+}
+
+.director-inspector-section-title > span:last-child {
+    color: var(--color-ink-bright);
+}
+
+.director-pose-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+}
+
+.director-pose-button {
+    min-width: 0;
+    height: var(--director-pose-button-height);
+    padding: 0 4px;
+    overflow: hidden;
+    border: 1px solid var(--color-line);
+    border-radius: 6px;
+    color: var(--color-ink-muted);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: border-color 150ms cubic-bezier(0.22, 1, 0.36, 1), background 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-pose-button:hover {
+    border-color: var(--color-ink-bright);
+    color: var(--color-ink);
+}
+
+.director-pose-button.is-active {
+    border-color: var(--color-ink-bright);
+    background: color-mix(in srgb, var(--color-ink) 9%, transparent);
+    color: var(--color-ink-bright);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .director-viewport-dock-button,
+    .director-viewport-notice-action,
+    .director-pose-button {
+        transition: none;
+    }
+}
+
+.director-sequencer-resizer {
+    position: absolute;
+    z-index: 2;
+    inset: -4px 0 auto;
+    height: 8px;
+    cursor: ns-resize;
+}
+
+.director-sequencer-resizer::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 50%;
+    width: 44px;
+    height: 2px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.28);
+    transform: translateX(-50%);
+    opacity: 0;
+    transition: opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-sequencer:hover .director-sequencer-resizer::after,
+
+.director-sequencer-resizer:focus-visible::after {
+    opacity: 1;
+}
+
+.director-sequencer-body {
+    position: relative;
+    height: calc(100% - 40px);
+    min-height: 0;
+}
+
+.director-sequencer-grid {
+    position: relative;
+    display: grid;
+    min-width: calc(var(--director-sequencer-base-width) * var(--director-sequencer-track-scale, 1));
+    grid-template-columns: var(--director-sequencer-label-width) minmax(640px, 1fr);
+}
+
+.director-sequencer-global-playhead {
+    position: absolute;
+    z-index: 1;
+    top: 28px;
+    bottom: 0;
+    right: 0;
+    left: var(--director-sequencer-label-width);
+    pointer-events: none;
+}
+
+.director-sequencer-global-playhead > i {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: #f0b36a;
+}
+
+.director-sequencer-label,
+
+.director-sequencer-track {
+    min-width: 0;
+    height: var(--director-sequencer-row-height);
+    border-bottom: 1px solid var(--director-sequencer-border);
+}
+
+.director-sequencer-row {
+    display: contents;
+}
+
+.director-sequencer-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: var(--director-sequencer-label-width);
+    padding: 0 12px;
+    color: rgba(255, 255, 255, 0.64);
+    text-align: left;
+    white-space: nowrap;
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-sequencer-label:hover,
+
+.director-sequencer-row.is-selected > .director-sequencer-label {
+    background: rgba(255, 255, 255, 0.075);
+    color: rgba(255, 255, 255, 0.96);
+}
+
+.director-sequencer-label.is-indent {
+    padding-left: 24px;
+    color: rgba(255, 255, 255, 0.46);
+}
+
+.director-sequencer-ruler-label,
+
+.director-sequencer-ruler {
+    height: 28px;
+    border-bottom-color: var(--director-sequencer-border);
+    background: var(--director-sequencer-surface-raised);
+}
+
+.director-sequencer-ruler-label {
+    padding-left: 12px;
+    color: rgba(255, 255, 255, 0.42);
+    font-size: 9px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.director-sequencer-ruler {
+    position: relative;
+    cursor: ew-resize;
+    background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(20% - 1px), var(--director-sequencer-grid) 20%);
+}
+
+.director-sequencer-tick {
+    position: absolute;
+    top: 8px;
+    color: rgba(255, 255, 255, 0.38);
+    font-size: 9px;
+    transform: translateX(-50%);
+}
+
+.director-sequencer-playhead {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: #f0b36a;
+    pointer-events: none;
+}
+
+.director-sequencer-track {
+    position: relative;
+    overflow: hidden;
+    background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(20% - 1px), var(--director-sequencer-grid) 20%);
+}
+
+.director-sequencer-track-content {
+    position: absolute;
+    inset: 0;
+}
+
+.director-sequencer-key {
+    position: absolute;
+    top: 50%;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.38);
+    transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.director-sequencer-key.is-actionable {
+    padding: 0;
+    border: 0;
+    outline-offset: 2px;
+    cursor: pointer;
+    transition: outline-color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-sequencer-key.is-actionable::after {
+    position: absolute;
+    inset: -5px;
+    content: "";
+}
+
+.director-sequencer-key.is-actionable:hover {
+    outline: 2px solid color-mix(in srgb, var(--ring) 55%, transparent);
+}
+
+.director-sequencer-key.is-actionable:focus-visible {
+    outline: 2px solid var(--ring);
+}
+
+.director-sequencer-key.is-actionable.is-selected {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+}
+
+.director-sequencer-clip {
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    display: flex;
+    align-items: center;
+    min-width: 30px;
+    padding: 0 8px;
+    overflow: hidden;
+    border: 1px solid;
+    border-radius: 4px;
+    font-size: 9px;
+}
+
+.director-sequencer-transport,
+
+.director-sequencer-icon,
+
+.director-sequencer-tool {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 32px;
+    border-radius: 6px;
+    color: rgba(255, 255, 255, 0.62);
+    transition: background 150ms cubic-bezier(0.22, 1, 0.36, 1), color 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.director-sequencer-transport,
+
+.director-sequencer-icon {
+    width: 32px;
+}
+
+.director-sequencer-tool {
+    gap: 4px;
+    padding: 0 8px;
+    font-size: 9px;
+}
+
+.director-sequencer-shot-select {
+    width: var(--director-sequencer-shot-select-width);
+    height: 32px;
+    padding: 0 8px;
+    overflow: hidden;
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: 6px;
+    background: var(--director-sequencer-surface-raised);
+    color: rgba(255, 255, 255, 0.72);
+    font-size: 9px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.director-sequencer-transport:hover,
+
+.director-sequencer-icon:hover,
+
+.director-sequencer-tool:hover,
+
+.director-sequencer-icon.is-active,
+
+.director-sequencer-tool.is-active {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+
+.director-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+}
+
+.director-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+.director-scroll::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.director-scroll::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.18);
+    border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+}
+
+.director-scroll::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+    background-clip: padding-box;
+    border: 2px solid transparent;
+}
+
+.director-scroll::-webkit-scrollbar-corner {
+    background: transparent;
+}
