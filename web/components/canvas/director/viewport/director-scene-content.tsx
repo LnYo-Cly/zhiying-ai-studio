@@ -14,7 +14,7 @@ import { installDirectorContextListeners, restoreDirectorCapture } from "@/lib/z
 import { directorTransformPathLength, finiteDirectorTransformKeyframes, interpolateDirectorTransform } from "@/lib/zhiying/director/director-scene";
 import { DIRECTOR_PIP_ASPECT } from "@/lib/zhiying/director/director-pip";
 import { DIRECTOR_DEFAULT_VIEW_MODE, resolveDirectorEffectiveViewport, resolveDirectorOrthographicFraming, resolveDirectorViewFraming } from "@/lib/zhiying/director/director-view-modes";
-import type { CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
+import { DIRECTOR_EXPORT_ROOT_NAME, type CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
 import type { DirectorObject, DirectorQuat } from "@/lib/zhiying/director/types";
 
 import { DirectorOrthoCameraSync, DirectorShotCameraSync } from "./director-camera-sync";
@@ -23,7 +23,7 @@ import { DirectorPipRenderer } from "./director-pip-view";
 import { DirectorLightView } from "./director-billboard";
 import { directorCanvasCamera, DIRECTOR_FREE_ORBIT_TARGET, type DirectorCanvasSurfaceProps, type DirectorOrbitControls } from "./director-viewport-shared";
 
-export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, displayMode = DIRECTOR_DEFAULT_DISPLAY_MODE, quad = false, pip = false, pipOutlines = true, pipNameplates = true, onPipAnchors, pathDraw = null, onPathDrawPoint, onPathDrawFinish, onPathDrawCancel, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera }: DirectorCanvasSurfaceProps) {
+export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, displayMode = DIRECTOR_DEFAULT_DISPLAY_MODE, quad = false, pip = false, pipOutlines = true, pipNameplates = true, onPipAnchors, previewing = false, pathDraw = null, onPathDrawPoint, onPathDrawFinish, onPathDrawCancel, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera }: DirectorCanvasSurfaceProps) {
     const { gl, camera, scene: threeScene, invalidate, set, size, get } = useThree();
     const orbitRef = useRef<DirectorOrbitControls>(null);
     const [transforming, setTransforming] = useState(false);
@@ -229,17 +229,17 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
             <ambientLight intensity={scene.environmentIntensity * 0.35} />
             {scene.lights.filter((light) => light.visible !== false).map((light) => <DirectorLightView key={light.id} light={light} />)}
             {scene.gridVisible ? <Grid position={[0, 0, 0]} infiniteGrid fadeDistance={40} fadeStrength={5} cellSize={0.5} sectionSize={5} cellColor="#8f99a3" sectionColor="#626d77" /> : null}
-            <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.012, 0]}>
-                <planeGeometry args={[120, 120]} />
-                <meshStandardMaterial color="#aeb7bf" roughness={0.92} />
-            </mesh>
-            {actorMotionPaths.map((object) => <DirectorTransformPath key={`actor-path-${object.id}`} keyframes={object.keyframes} playhead={playhead} color="#61d2ad" />)}
-            {cameraMotionPaths.map((item) => <DirectorTransformPath key={`camera-path-${item.id}`} keyframes={item.keyframes} playhead={playhead} color="#78a9ff" />)}
-            {scene.objects.filter((item) => item.visible).map((object) => (
+            {/* 导出根组：GLB 只打包这里面的内容——场景对象+地面，不含 grid/路径线/gizmo。 */}
+            <group name={DIRECTOR_EXPORT_ROOT_NAME}>
+                <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.012, 0]}>
+                    <planeGeometry args={[120, 120]} />
+                    <meshStandardMaterial color="#aeb7bf" roughness={0.92} />
+                </mesh>
+                {scene.objects.filter((item) => item.visible).map((object) => (
                 <DirectorObjectView
                     key={object.id}
                     object={object}
-                    selected={selectedObjectId === object.id && !pathDraw}
+                    selected={selectedObjectId === object.id && !pathDraw && !previewing}
                     selectedBone={selectedObjectId === object.id ? selectedBone : null}
                     transformMode={transformMode}
                     playhead={playhead}
@@ -251,22 +251,26 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
                     onActorRigReady={(rig, animations) => onActorRigReady(object.id, rig, animations)}
                     onLoadStateChange={onLoadStateChange}
                 />
-            ))}
+                ))}
+            </group>
+            {/* 运动路径与画线预览是编辑叠加层：成片预演时全部藏起，画面即所见成片。 */}
+            {!previewing ? actorMotionPaths.map((object) => <DirectorTransformPath key={`actor-path-${object.id}`} keyframes={object.keyframes} playhead={playhead} color="#61d2ad" />) : null}
+            {!previewing ? cameraMotionPaths.map((item) => <DirectorTransformPath key={`camera-path-${item.id}`} keyframes={item.keyframes} playhead={playhead} color="#78a9ff" />) : null}
             {/* 只有有效 free 回落允许环绕：drei 只在 enabled 时调 controls.update()，CAM/正交下这是
                 真正的锁定，不会有 controls 每帧把相机拽回自己 target 的回写竞争。
                 camera 显式绑定 freeCamera：即使 state.camera 当前指向别的相机，也绝不会
                 被这份环绕状态误伤。CAM 取景失败时 orbit 打开，用已有的自由视角，不改场景。 */}
             <OrbitControls ref={orbitRef} makeDefault camera={freeCamera} enabled={!transforming && !pathDraw && effectiveViewport.orbit} target={DIRECTOR_FREE_ORBIT_TARGET} minDistance={0.6} maxDistance={80} />
-            {pathDraw && pathDraw.points.length ? <DirectorPathDrawPreview points={pathDraw.points} /> : null}
+            {pathDraw && pathDraw.points.length && !previewing ? <DirectorPathDrawPreview points={pathDraw.points} /> : null}
             {/* 四视图与罗盘互斥挂载：GizmoHelper 以 takeover render 画主场景+罗盘，
-                quad 接管时它的整幅渲染会把四窗格盖掉。 */}
+                quad 接管时它的整幅渲染会把四窗格盖掉；成片预演时罗盘同样藏起。 */}
             {quad ? (
                 <DirectorQuadRenderer scene={scene} freeCamera={freeCamera} />
             ) : (
                 <>
-                    <GizmoHelper alignment="bottom-right" margin={[64, 64]} renderPriority={1}>
+                    {!previewing ? <GizmoHelper alignment="bottom-right" margin={[64, 64]} renderPriority={1}>
                         <GizmoViewport axisColors={["#e35b5b", "#5bbd6a", "#4d7de0"]} labelColor="#f5f7fa" />
-                    </GizmoHelper>
+                    </GizmoHelper> : null}
                     {/* PIP 只在「视口本身不是机位」时有意义：CAM 下视口==shot 相机，PIP 冗余。 */}
                     {pip && viewMode !== "camera" ? <DirectorPipRenderer scene={scene} playhead={playhead} pipCamera={pipCamera} outlines={pipOutlines} nameplates={pipNameplates} onAnchors={onPipAnchors} /> : null}
                 </>

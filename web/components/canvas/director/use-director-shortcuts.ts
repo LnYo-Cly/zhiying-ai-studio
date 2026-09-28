@@ -15,7 +15,9 @@ export function useDirectorShortcuts(input: {
     selectedBone: string | null;
     playing: boolean;
     pip: boolean;
+    previewing: boolean;
     setPip: (pip: boolean) => void;
+    setPreviewing: (previewing: boolean) => void;
     setTransformMode: (mode: "translate" | "rotate" | "scale") => void;
     setSelectedObjectId: (id: string | null) => void;
     setSelectedLightId: (id: string | null) => void;
@@ -40,7 +42,8 @@ export function useDirectorShortcuts(input: {
             case "undo": if (!input.historyLength) return false; input.undo(); return true;
             case "redo": if (!input.futureLength) return false; input.redo(); return true;
             case "toggle-visibility": if (!input.selectedObject) return false; input.updateObject(input.selectedObject.id, { visible: !input.selectedObject.visible }); return true;
-            case "deselect": if (!input.selectedObjectId && !input.selectedLightId && !input.selectedBone) return false; input.setSelectedObjectId(null); input.setSelectedLightId(null); input.setSelectedBone(null); return true;
+            // Esc 优先退成片预演（看片态）；不在预演才轮到取消选择。
+            case "deselect": if (input.previewing) { input.setPreviewing(false); return true; } if (!input.selectedObjectId && !input.selectedLightId && !input.selectedBone) return false; input.setSelectedObjectId(null); input.setSelectedLightId(null); input.setSelectedBone(null); return true;
             case "focus": return input.onFocus();
             case "toggle-play": input.setPlaying(!input.playing); return true;
             case "toggle-pip": input.setPip(!input.pip); return true;
