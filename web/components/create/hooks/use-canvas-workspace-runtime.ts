@@ -20,7 +20,7 @@ type LocalWorkspaceLoadedHandler = (workflow: CanvasWorkspaceSetup["workflow"], 
 export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { setup: CanvasWorkspaceSetup; onLocalWorkspaceLoaded: LocalWorkspaceLoadedHandler }) {
   const { workflow, worldbook, seedWorkflow, seedWorldbook, launch, setWorkflow, setWorldbook, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, dragDraft, setDragDraft, resizeDraft, setResizeDraft, panDraft, setPanDraft, setCanvasPanPosition, cancelCanvasAnimation, fitCanvas, setCanvasZoom } = setup;
   const persistence = useWorkspacePersistence({ launch, seedWorkflow, seedWorldbook, workflow, worldbook, setWorkflow, setWorldbook, setBanner, onLocalWorkspaceLoaded, cancelCanvasAnimation, collabActive: setup.collabActive });
-  useGenerationRecovery({ workflow, setWorkflow, workflowLoadedRef: persistence.workflowLoadedRef });
+  useGenerationRecovery({ workflow, setWorkflow: setup.setWorkflowSynced, workflowLoadedRef: persistence.workflowLoadedRef });
   const projectId = workflow.projectId;
   const [assetLibrary, setAssetLibrary] = useState<AssetLibrary>(() => emptyAssetLibrary(projectId));
   useEffect(() => {
@@ -50,8 +50,8 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
 
   // NC-01/02: media card size follows empty / composer / content states.
   useEffect(() => {
-    setWorkflow((current) => syncMediaNodeBoxes(current));
-  }, [setup.composerNodeId, setWorkflow, workflow.nodes.map((node) => {
+    setup.setWorkflowSynced((current) => syncMediaNodeBoxes(current));
+  }, [setup.composerNodeId, setup.setWorkflowSynced, workflow.nodes.map((node) => {
     if (node.kind !== "image" && node.kind !== "video" && node.kind !== "audio") return "";
     const c = node.content;
     if (!c) return `${node.id}:empty`;

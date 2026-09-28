@@ -10,7 +10,7 @@ import type { DirectorDeskCapture, DirectorDeskExportReceipt, DirectorDeskRefere
 const DirectorWorkbenchOverlay = dynamic(() => import("./director-workbench-overlay").then((m) => m.DirectorWorkbenchOverlay), { ssr: false });
 
 /** 画布内 directorDesk 状态的挂载点：打开即全屏浮层，关台回到画布。 */
-export function DirectorOverlayMount({ directorDesk, workflow, onClose, onDeleteImageNode, onReceiveCaptures, onReceiveReferenceVideo, setBanner, setWorkflow }: {
+export function DirectorOverlayMount({ directorDesk, workflow, onClose, onDeleteImageNode, onReceiveCaptures, onReceiveReferenceVideo, setBanner, setWorkflowSynced }: {
   directorDesk: DirectorDeskState | null;
   workflow: WorkflowDocument;
   onClose: () => void;
@@ -18,7 +18,8 @@ export function DirectorOverlayMount({ directorDesk, workflow, onClose, onDelete
   onReceiveCaptures: (nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) => Promise<void>;
   onReceiveReferenceVideo: (nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo) => Promise<DirectorDeskExportReceipt>;
   setBanner: (value: string) => void;
-  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  // 协作 ops 桥：workflow 变更一律走 synced（diff→WS），裸 setWorkflow 在 collab 激活时不落远端。
+  setWorkflowSynced: Dispatch<SetStateAction<WorkflowDocument>>;
 }) {
   if (!directorDesk) return null;
   return (
@@ -30,7 +31,7 @@ export function DirectorOverlayMount({ directorDesk, workflow, onClose, onDelete
       onReceiveCaptures={onReceiveCaptures}
       onReceiveReferenceVideo={onReceiveReferenceVideo}
       setBanner={setBanner}
-      setWorkflow={setWorkflow}
+      setWorkflowSynced={setWorkflowSynced}
     />
   );
 }
