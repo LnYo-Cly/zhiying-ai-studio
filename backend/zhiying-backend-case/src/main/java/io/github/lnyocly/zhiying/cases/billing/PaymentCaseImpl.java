@@ -138,6 +138,60 @@ public class PaymentCaseImpl implements IPaymentCase {
         return orders.findAll(limit, offset).stream().map(PaymentCaseImpl::toResponse).toList();
     }
 
+    public List<PaymentOrderResponseDTO> listFilteredOrderResponses(String gateway, String status,
+                                                                  Instant from, Instant to,
+                                                                  int page, int size) {
+        int limit = Math.min(Math.max(size, 1), 100);
+        int offset = Math.max(page - 1, 0) * limit;
+        return orders.listFiltered(blankToNull(gateway), blankToNull(status), from, to, limit, offset)
+                .stream().map(PaymentCaseImpl::toResponse).toList();
+    }
+
+    public int countFilteredOrders(String gateway, String status, Instant from, Instant to) {
+        return orders.countFiltered(blankToNull(gateway), blankToNull(status), from, to);
+    }
+
+    public List<PaymentOrderResponseDTO> listOrdersForExport(String gateway, String status,
+                                                           Instant from, Instant to, int limit) {
+        return orders.listFiltered(blankToNull(gateway), blankToNull(status), from, to,
+                        Math.max(limit, 1), 0)
+                .stream().map(PaymentCaseImpl::toResponse).toList();
+    }
+
+    @Transactional
+    public PaymentOrderResponseDTO closeOrder(String orderId) {
+        PaymentOrder order = orders.findById(orderId);
+        if (order == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND",
+                    "订单不存在: " + orderId, false);
+        }
+        if (orders.markClosed(orderId, Instant.now()) == 0) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "ORDER_STATE_CONFLICT",
+                    "仅待支付订单可关单，当前状态: " + order.status(), false);
+        }
+        log.info("[Payment] 订单已关单 orderId={}", orderId);
+        return toResponse(orders.findById(orderId));
+    }
+
+    @Transactional
+    public PaymentOrderResponseDTO refundOrder(String orderId) {
+        PaymentOrder order = orders.findById(orderId);
+        if (order == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "ORDER_NOT_FOUND",
+                    "订单不存在: " + orderId, false);
+        }
+        if (orders.markRefunded(orderId, Instant.now()) == 0) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "ORDER_STATE_CONFLICT",
+                    "仅已支付订单可标记退款，当前状态: " + order.status(), false);
+        }
+        log.info("[Payment] 订单已标记退款 orderId={}（积分扣回需走 admin grant/deduct 另行处理）", orderId);
+        return toResponse(orders.findById(orderId));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
+    }
+
     private static PaymentOrderResponseDTO toResponse(PaymentOrder order) {
         return new PaymentOrderResponseDTO(
                 order.id(),

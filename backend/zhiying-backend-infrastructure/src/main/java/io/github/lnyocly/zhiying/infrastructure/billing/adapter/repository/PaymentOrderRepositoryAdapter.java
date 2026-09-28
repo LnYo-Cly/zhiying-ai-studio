@@ -19,4 +19,13 @@ public class PaymentOrderRepositoryAdapter implements PaymentOrderRepository {
     public int updateStatus(String id, String status, String callbackData, Instant updatedAt, Instant completedAt) {
         return dao.updateStatus(id, status, callbackData, updatedAt, completedAt);
     }
+    public List<PaymentOrder> listFiltered(String gateway, String status, Instant from, Instant to,
+                                           int limit, int offset) {
+        return dao.listFiltered(gateway, status, from, to, limit, offset);
+    }
+    public int countFiltered(String gateway, String status, Instant from, Instant to) {
+        return dao.countFiltered(gateway, status, from, to);
+    }
+    public int markRefunded(String id, Instant now) { return dao.markRefunded(id, now); }
+    public int markClosed(String id, Instant now) { return dao.markClosed(id, now); }
 }
