@@ -11,6 +11,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { mentionChipClass, type ComposerMentionItem } from "./composer-mention-extension";
 import { ComposerSuggestionList, type SuggestionListRef, type SuggestionItem } from "./composer-suggestion-list";
+import { applyAutolinkAll, applyAutolinkAtCursor, autolinkHintAtCursor, collectAutolinkTargets, type ComposerAutolinkHint } from "./composer-autolink";
+import { autolinkTokenLabel, type AutolinkReference } from "@/lib/zhiying/autolink";
 import { createRoot } from "react-dom/client";
 import { ComposerInputArea } from "./composer-shell";
 
@@ -52,6 +54,7 @@ export function ComposerRichInput({
   initialPrompt = "",
   placeholder,
   mentionItems,
+  autolinkItems,
   onPromptChange,
   onSubmit,
   onPickMention,
@@ -63,6 +66,8 @@ export function ComposerRichInput({
   initialPrompt?: string;
   placeholder: string;
   mentionItems: ComposerMentionItem[];
+  /** 已连接引用候选（AutoLink 只解析这些；区别于 @ 建议的全量 items）。 */
+  autolinkItems?: AutolinkReference[];
   onPromptChange: (text: string) => void;
   onSubmit: () => void;
   onPickMention?: (item: ComposerMentionItem) => void;
@@ -72,8 +77,23 @@ export function ComposerRichInput({
   className?: string;
 }) {
   const editorRef = useRef<Editor | null>(null);
+  const autolinkRef = useRef(autolinkItems);
+  autolinkRef.current = autolinkItems;
   const [chips, setChips] = useState<(MentionAttrs & { pos: number })[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
+  const [autolinkHint, setAutolinkHint] = useState<ComposerAutolinkHint | null>(null);
+  const [autolinkCount, setAutolinkCount] = useState(0);
+
+  const refreshAutolink = useCallback((ed: Editor) => {
+    const refs = autolinkRef.current;
+    if (!refs?.length) {
+      setAutolinkHint(null);
+      setAutolinkCount(0);
+      return;
+    }
+    setAutolinkHint(autolinkHintAtCursor(ed, refs));
+    setAutolinkCount(collectAutolinkTargets(ed, refs).length);
+  }, []);
 
   const editor = useEditor({
     extensions: [
@@ -145,10 +165,15 @@ export function ComposerRichInput({
     onUpdate: ({ editor: ed }) => {
       onPromptChange(ed.getText());
       syncChips(ed);
+      refreshAutolink(ed);
+    },
+    onSelectionUpdate: ({ editor: ed }) => {
+      refreshAutolink(ed);
     },
     onCreate: ({ editor: ed }) => {
       editorRef.current = ed;
       syncChips(ed);
+      refreshAutolink(ed);
     },
   });
 
@@ -167,6 +192,19 @@ export function ComposerRichInput({
       editor.commands.focus("end");
     }
   }, [autoFocus, editor]);
+
+  const applyHint = () => {
+    const ed = editorRef.current;
+    if (!ed || !autolinkHint) return;
+    applyAutolinkAtCursor(ed, autolinkHint);
+  };
+
+  const applyAll = () => {
+    const ed = editorRef.current;
+    const refs = autolinkRef.current;
+    if (!ed || !refs?.length) return;
+    applyAutolinkAll(ed, refs);
+  };
 
   const removeChip = useCallback((pos: number) => {
     const ed = editorRef.current;
@@ -204,6 +242,30 @@ export function ComposerRichInput({
               </button>
             </span>
           ))}
+        </div>
+      ) : null}
+
+      {/* AutoLink 提示条：光标处别名 → 单条转换；存在命中 → 一键全文引用 */}
+      {autolinkHint || autolinkCount > 0 ? (
+        <div className="mb-1 flex items-center gap-1.5" data-autolink-hint>
+          {autolinkHint ? (
+            <button
+              type="button"
+              className="rounded-full border border-accent-info/40 bg-accent-info/10 px-2 py-0.5 text-[10px] text-accent-info hover:bg-accent-info/20"
+              onClick={applyHint}
+            >
+              {autolinkHint.hit.matched} → @{autolinkTokenLabel(autolinkHint.hit.reference)}
+            </button>
+          ) : null}
+          {autolinkCount > 0 ? (
+            <button
+              type="button"
+              className="rounded-full border border-line bg-surface-card px-2 py-0.5 text-[10px] text-ink-muted hover:text-ink"
+              onClick={applyAll}
+            >
+              一键引用（{autolinkCount}）
+            </button>
+          ) : null}
         </div>
       ) : null}
 

@@ -1,4 +1,4 @@
-import { api } from "@/lib/auth/auth-client";
+import { api, apiRaw } from "@/lib/auth/auth-client";
 import type { PlanRow } from "@/lib/zhiying/billing/types";
 
 export type { PlanRow };
@@ -301,10 +301,63 @@ export type OrderRow = {
   completedAt?: string;
 };
 
-export function listOrders(page = 1, size = 20) {
-  return api<OrderRow[]>(
-    `/api/v1/admin/orders?page=${encodeURIComponent(page)}&size=${encodeURIComponent(size)}`,
-  );
+export type OrderPage = {
+  items: OrderRow[];
+  total: number;
+  page: number;
+  size: number;
+};
+
+/** 对账筛选参数：gateway/status 精确匹配，from/to 接受 YYYY-MM-DD（后端按日界解析）。 */
+export type OrderFilters = {
+  page?: number;
+  size?: number;
+  gateway?: string;
+  status?: string;
+  from?: string;
+  to?: string;
+};
+
+function orderQuery(params: OrderFilters) {
+  const q = new URLSearchParams();
+  if (params.page != null) q.set("page", String(params.page));
+  if (params.size != null) q.set("size", String(params.size));
+  if (params.gateway) q.set("gateway", params.gateway);
+  if (params.status) q.set("status", params.status);
+  if (params.from) q.set("from", params.from);
+  if (params.to) q.set("to", params.to);
+  return q.toString();
+}
+
+export function listOrders(params: OrderFilters = {}) {
+  return api<OrderPage>(`/api/v1/admin/orders?${orderQuery({ page: 1, size: 20, ...params })}`);
+}
+
+/** 对账 CSV 导出。上限由后端明示（X-Export-Truncated/Total/Limit），不静默截断。 */
+export async function exportOrdersCsv(params: Omit<OrderFilters, "page" | "size"> = {}) {
+  const res = await apiRaw(`/api/v1/admin/orders/export.csv?${orderQuery(params)}`);
+  return {
+    blob: await res.blob(),
+    total: Number(res.headers.get("X-Export-Total") ?? 0),
+    limit: Number(res.headers.get("X-Export-Limit") ?? 0),
+    truncated: res.headers.get("X-Export-Truncated") === "true",
+  };
+}
+
+/** 关单：pending → closed，挡住后续回调入账。非 pending 返回 409。 */
+export function closeOrder(id: string) {
+  return api<OrderRow>(`/api/v1/admin/orders/${encodeURIComponent(id)}/close`, {
+    method: "POST",
+    body: {},
+  });
+}
+
+/** 退款标记：paid → refunded；积分扣回走补充值负积分另行处理。 */
+export function refundOrder(id: string) {
+  return api<OrderRow>(`/api/v1/admin/orders/${encodeURIComponent(id)}/refund`, {
+    method: "POST",
+    body: {},
+  });
 }
 
 /* ── 审计日志（operations_audit_log）── */
