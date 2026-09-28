@@ -157,6 +157,8 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
         setSaving(true);
         try {
             const beauty = await viewportRef.current.capture("beauty");
+            const depth = await viewportRef.current.capture("depth").catch(() => undefined);
+            const normal = await viewportRef.current.capture("normal").catch(() => undefined);
             if (!isDirectorOutputSnapshotCurrent(draftRef.current, expected)) throw new Error("输出期间场景或镜头已变化，请重试");
             const prompt = compileDirectorPrompt(current, activeShot);
             // 先镜像最新 scene，再做 canvas 输出；失败时 draft 保留可继续重试。
@@ -164,7 +166,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
             writeDraft(next);
             saveControllerRef.current?.commitScene(next);
             onChange(next);
-            await onApply({ scene: next, shot: activeShot, prompt, beauty });
+            await onApply({ scene: next, shot: activeShot, prompt, beauty, depth, normal });
             toast.add({ title: "导演台构图已回写画布", type: "success" });
         } catch (error) {
             toast.add({ title: error instanceof Error ? error.message : "导演台输出失败", type: "error" });
