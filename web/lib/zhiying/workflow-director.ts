@@ -3,7 +3,7 @@ import type { Route } from "@/lib/zhiying/route-editor";
 import { richTextMarkTypes, richTextNodeTypes } from "./workflow-rich-text";
 import { workflowNodeTemplateMap } from "./workflow-templates";
 import type { DirectorScene } from "./director/types";
-import type { DirectorProjectSnapshot, DirectorSceneBinding, DirectorVideoExport, NodeContent, RichTextDocument, WorkflowEdgeKind, WorkflowNodeKind } from "./workflow-types";
+import type { DirectorSceneBinding, DirectorVideoExport, NodeContent, RichTextDocument, WorkflowEdgeKind, WorkflowNodeKind } from "./workflow-types";
 
 export function isWorkflowNode(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isWorkflowNodeKind(value.kind) && typeof value.title === "string" &&
@@ -11,7 +11,6 @@ export function isWorkflowNode(value: unknown) {
     Array.isArray(value.tags) && Array.isArray(value.metrics) && Array.isArray(value.actions) && isRecord(value.preview) && isRecord(value.config) &&
     (value.content === undefined || isWorkflowNodeContent(value.content)) &&
     (value.directorRoute === undefined || normalizeDirectorRoute(value.directorRoute) !== null) &&
-    (value.directorProject === undefined || isDirectorProjectSnapshot(value.directorProject)) &&
     (value.directorExport === undefined || isDirectorVideoExport(value.directorExport)) &&
     (value.directorScene === undefined || isDirectorSceneBinding(value.directorScene));
 }
@@ -50,16 +49,6 @@ function isRichTextMark(value: unknown) {
 
 function isPrimitiveRichTextAttribute(value: unknown) {
   return value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean";
-}
-
-function isDirectorProjectSnapshot(value: unknown): value is DirectorProjectSnapshot {
-  return isRecord(value)
-    && value.format === "3d-director-desk-project"
-    && typeof value.schemaVersion === "number"
-    && Number.isInteger(value.schemaVersion)
-    && value.schemaVersion >= 0
-    && typeof value.exportedAt === "string"
-    && isRecord(value.project);
 }
 
 /**
@@ -108,7 +97,7 @@ function isDirectorVideoExport(value: unknown): value is DirectorVideoExport {
     && Array.isArray(value.cameraPath);
 }
 
-/** Validates data crossing browser storage and iframe boundaries before it becomes workflow state. */
+/** Validates data crossing browser storage boundaries before it becomes workflow state. */
 export function normalizeDirectorRoute(value: unknown): Route | null {
   if (!isRecord(value)) return null;
 

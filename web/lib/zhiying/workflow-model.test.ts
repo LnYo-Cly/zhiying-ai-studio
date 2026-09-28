@@ -132,38 +132,6 @@ test("workflow routes survive serialization and reject malformed iframe payloads
   assert.equal(parseWorkflow(JSON.stringify(malformed)), null);
 });
 
-test("unexported director projects remain isolated after workflow persistence", () => {
-  const first = addWorkflowNode(createEmptyWorkflow(), "director", { x: 120, y: 160 }, { title: "导演台 A" });
-  assert.ok(first.nodeId);
-  const second = addWorkflowNode(first.workflow, "director", { x: 520, y: 160 }, { title: "导演台 B" });
-  assert.ok(second.nodeId);
-
-  const firstProject = {
-    format: "3d-director-desk-project" as const,
-    schemaVersion: 1,
-    exportedAt: "2026-07-29T00:00:00.000Z",
-    project: { scene: { backgroundColor: "#2d4661" } },
-  };
-  const secondProject = {
-    format: "3d-director-desk-project" as const,
-    schemaVersion: 1,
-    exportedAt: "2026-07-29T00:01:00.000Z",
-    project: { scene: { backgroundColor: "#713a5d" } },
-  };
-  const withProjects = {
-    ...second.workflow,
-    nodes: second.workflow.nodes.map((node) => node.id === first.nodeId
-      ? { ...node, directorProject: firstProject }
-      : node.id === second.nodeId
-        ? { ...node, directorProject: secondProject }
-        : node),
-  };
-
-  const restored = parseWorkflow(serializeWorkflow(withProjects));
-  assert.deepEqual(restored?.nodes.find((node) => node.id === first.nodeId)?.directorProject, firstProject);
-  assert.deepEqual(restored?.nodes.find((node) => node.id === second.nodeId)?.directorProject, secondProject);
-});
-
 test("director exports append immutable result nodes, preserve prior edges, and avoid overlap", () => {
   const empty = createEmptyWorkflow();
   const inserted = addWorkflowNode(empty, "director", { x: 240, y: 220 }, { title: "天台预演" });

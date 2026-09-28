@@ -7,7 +7,7 @@ export const WEB_ROOT = path.resolve(SCRIPT_DIR, "..");
 const EXCEPTIONS_PATH = path.join(WEB_ROOT, "source-size-exceptions.json");
 
 const EXTENSIONS = new Set([".js", ".jsx", ".mjs", ".mts", ".ts", ".tsx"]);
-const IGNORED_PARTS = new Set([".next", "node_modules", "public", "coverage", ".director-desk-src"]);
+const IGNORED_PARTS = new Set([".next", "node_modules", "public", "coverage"]);
 const BASE_THRESHOLDS = {
   component: 300,
   hook: 300,

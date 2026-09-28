@@ -88,14 +88,6 @@ export interface DirectorReferenceVideoMeta {
   videoUrl?: string;
 }
 
-/** A serializable 3D director project owned by the workflow host. */
-export interface DirectorProjectSnapshot {
-  format: "3d-director-desk-project";
-  schemaVersion: number;
-  exportedAt: string;
-  project: Record<string, unknown>;
-}
-
 /**
  * 原生 3D 预演台场景绑定：场景整体内嵌在节点上（workspace JSON 是唯一持久层，
  * 没有独立 scene 表）。directorSceneId 与 scene.id 恒等，显式落 schema 便于检索；
@@ -107,7 +99,7 @@ export interface DirectorSceneBinding {
   scene: DirectorScene;
 }
 
-/** An immutable video artifact produced by one director-desk export. */
+/** An immutable video artifact produced by one director export. */
 export interface DirectorVideoExport {
   exportId: string;
   sourceDirectorNodeId: WorkflowNodeId;
@@ -144,13 +136,11 @@ export interface WorkflowNode {
   /** Type-specific content set by the node work panel (generation result, edited data, etc.). */
   content?: NodeContent;
   directorReferenceVideo?: DirectorReferenceVideoMeta;
-  /** Persisted character route authored in the linked 3D director desk. */
+  /** route-editor 手绘运镜路线（route-panel / collab prop-patch 读写）。 */
   directorRoute?: Route;
-  /** Host-owned serialized project for this director node. */
-  directorProject?: DirectorProjectSnapshot;
   /** Present only on immutable video result nodes emitted by a director export. */
   directorExport?: DirectorVideoExport;
-  /** 原生 R3F 预演台的场景绑定（iframe 版 project 见 directorProject，3D-E 收敛）。 */
+  /** 原生 R3F 预演台的场景绑定（workspace JSON 唯一持久层）。 */
   directorScene?: DirectorSceneBinding;
 }
 

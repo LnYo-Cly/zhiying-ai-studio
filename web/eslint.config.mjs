@@ -6,7 +6,7 @@ import { sourceSizeRule } from "./scripts/check-source-size.mjs";
 
 export default tseslint.config(
   {
-    ignores: [".next/**", "coverage/**", "public/**", ".director-desk-src/**", "node_modules/**"],
+    ignores: [".next/**", "coverage/**", "public/**", "node_modules/**"],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
