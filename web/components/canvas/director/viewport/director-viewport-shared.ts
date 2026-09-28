@@ -52,6 +52,10 @@ export type DirectorViewportProps = {
     onPipAnchors?: (anchors: DirectorPipAnchor[]) => void;
     /** 成片预演：隐藏选中 gizmo/路径预览等编辑叠加层，纯看片。UI-only。 */
     previewing?: boolean;
+    /** FPS 掌镜：pointer lock 接管自由相机；激活时 OrbitControls/选中交互让位。UI-only。 */
+    piloting?: boolean;
+    /** Enter 落机位轨迹点：掌镜控制器把当前相机快照抛给宿主写关键帧。 */
+    onPilotRecord?: (snapshot: import("@/lib/zhiying/director/director-pilot").DirectorPilotSnapshot) => void;
     /** 轨道画法会话：非空时 OrbitControls/对象交互让位给地面采点。 */
     pathDraw?: { mode: DirectorPathDrawMode; points: DirectorVec3[] } | null;
     onPathDrawPoint?: (point: DirectorVec3) => void;

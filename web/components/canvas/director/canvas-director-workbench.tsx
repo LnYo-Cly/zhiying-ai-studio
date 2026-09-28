@@ -9,6 +9,7 @@ import { DirectorSequencer } from "@/components/canvas/director/director-sequenc
 import { DirectorViewportDock } from "@/components/canvas/director/director-viewport-dock";
 import { DirectorPipOverlay } from "@/components/canvas/director/director-pip-overlay";
 import { DirectorViewportHud } from "@/components/canvas/director/director-viewport-hud";
+import { DirectorPilotHud } from "@/components/canvas/director/director-pilot-hud";
 import { DirectorExportModal } from "@/components/canvas/director/director-export-modal";
 import { DirectorShotStrip } from "@/components/canvas/director/director-shot-strip";
 import { DirectorWorkbenchHeader } from "@/components/canvas/director/director-workbench-header";
@@ -197,6 +198,8 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
 
     // 画线会话：目标锁定/采点阈值/提交全在 hook 内，workbench 只拿状态与回调。
     const { pathDrawMode, pathDrawPoints, startPathDraw, handlePathDrawPoint, handlePathDrawFinish, handlePathDrawCancel } = useDirectorPathDrawSession(actions, toast);
+    // 掌镜 UI 态在 store；快照落帧走 actions.recordPilotSnapshot。
+    const piloting = useDirectorWorkbenchStore((state) => state.piloting);
 
     /** 关闭统一入口：取消未结束的预览、镜像当前 draft，再按 prepareClose 决策是否真的退出。 */
     const closeWorkbench = () => {
@@ -226,7 +229,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
 
     useDirectorShortcuts({
         open, historyLength: history.length, futureLength: future.length,
-        selectedObject, selectedLight, selectedObjectId, selectedLightId, selectedBone, playing, pip, previewing, setPip, setPreviewing,
+        selectedObject, selectedLight, selectedObjectId, selectedLightId, selectedBone, playing, pip, previewing, piloting, setPip, setPreviewing,
         setTransformMode, setSelectedObjectId, setSelectedLightId, setSelectedBone, setPlaying,
         onFocus: actions.focusActive,
         undo, redo, removeObject: actions.removeObject, removeLight: actions.removeLight, updateObject: actions.updateObject,
@@ -257,12 +260,13 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
                     onAddModelAsset={actions.addModelAsset} onAddBillboard={actions.addBillboard} onDeleteImageNode={onDeleteImageNode} onUploadModel={(file) => void actions.uploadModel(file)}
                     onToggleObjectVisibility={(id) => { const item = draft.objects.find((entry) => entry.id === id); if (item) actions.updateObject(id, { visible: !item.visible }); }}
                     onToggleLightVisibility={(id) => { const item = draft.lights.find((entry) => entry.id === id); if (item) actions.updateLight(id, { visible: item.visible === false }); }}
-                    onImportPanorama={(file) => void actions.importPanorama(file)} onUpdatePanorama={actions.updatePanorama} onRemovePanorama={actions.removePanorama}
+                    onImportPanorama={(file) => void actions.importPanorama(file)} onUpdatePanorama={actions.updatePanorama} onRemovePanorama={actions.removePanorama} onSetPathCollision={actions.setPathCollision}
                 />
 
                 <main className="relative min-h-0 overflow-hidden" style={{ background: "var(--director-workspace-bg)" }}>
-                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} displayMode={displayMode} quad={quadView} onQuadPaneActivate={setViewMode} pip={pip} pipOutlines={pipOutlines} pipNameplates={pipNameplates} onPipAnchors={setPipAnchors} previewing={previewing} pathDraw={pathDrawMode ? { mode: pathDrawMode, points: pathDrawPoints } : null} onPathDrawPoint={handlePathDrawPoint} onPathDrawFinish={handlePathDrawFinish} onPathDrawCancel={handlePathDrawCancel} onSelectObject={pathDrawMode ? () => undefined : setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
+                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} displayMode={displayMode} quad={quadView} onQuadPaneActivate={setViewMode} pip={pip} pipOutlines={pipOutlines} pipNameplates={pipNameplates} onPipAnchors={setPipAnchors} previewing={previewing} piloting={piloting} onPilotRecord={actions.recordPilotSnapshot} pathDraw={pathDrawMode ? { mode: pathDrawMode, points: pathDrawPoints } : null} onPathDrawPoint={handlePathDrawPoint} onPathDrawFinish={handlePathDrawFinish} onPathDrawCancel={handlePathDrawCancel} onSelectObject={pathDrawMode ? () => undefined : setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
                     <DirectorViewportHud onFocus={actions.focusActive} onStartPathDraw={startPathDraw} />
+                    {piloting ? <DirectorPilotHud scene={draft} /> : null}
                     {pathDrawMode ? <div className="director-pathdraw-chip" role="status">
                         <span>{pathDrawMode === "drag" ? "按住左键在地面拖画轨道" : `逐点点击地面画轨道（${pathDrawPoints.length} 点）`}</span>
                         {pathDrawMode === "click" ? <button type="button" onClick={handlePathDrawFinish}>完成</button> : null}

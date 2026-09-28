@@ -4,17 +4,19 @@ import type { AnimationClip, Group, Object3D } from "three";
 
 import { createDirectorTransaction, installDirectorTerminalListeners } from "@/lib/zhiying/director/director-gesture-transaction";
 import { applyObject3DTransform, readObject3DTransform } from "@/lib/zhiying/director/director-model-rigging";
+import { constrainDirectorObjectTransform } from "@/lib/zhiying/director/director-path-collision";
 import { interpolateDirectorTransform } from "@/lib/zhiying/director/director-scene";
 import type { DirectorLoadSignal } from "@/lib/zhiying/director/director-recovery";
-import type { DirectorObject, DirectorQuat, DirectorRig, DirectorTransform } from "@/lib/zhiying/director/types";
+import type { DirectorObject, DirectorQuat, DirectorRig, DirectorScene, DirectorTransform } from "@/lib/zhiying/director/types";
 
 import { DirectorModel } from "./director-actor-model";
 import { DirectorBillboard } from "./director-billboard";
 import type { DirectorViewportProps } from "./director-viewport-shared";
 
-export function DirectorObjectView({ object, selected, selectedBone, transformMode, playhead, onSelect, onSelectBone, onTransforming, onTransform, onBoneTransform, onActorRigReady, onLoadStateChange }: { object: DirectorObject; selected: boolean; selectedBone: string | null; transformMode: DirectorViewportProps["transformMode"]; playhead: number; onSelect: () => void; onSelectBone: (bone: string | null) => void; onTransforming: (value: boolean) => void; onTransform: (from: DirectorTransform, to: DirectorTransform) => void; onBoneTransform: (bone: string, rotation: DirectorQuat) => void; onActorRigReady: (rig: DirectorRig, animations: AnimationClip[]) => void; onLoadStateChange: (id: string, signal: DirectorLoadSignal, retry: () => void) => void }) {
+export function DirectorObjectView({ object, collisionScene, selected, selectedBone, transformMode, playhead, onSelect, onSelectBone, onTransforming, onTransform, onBoneTransform, onActorRigReady, onLoadStateChange }: { object: DirectorObject; collisionScene: Pick<DirectorScene, "pathCollisionEnabled" | "objects">; selected: boolean; selectedBone: string | null; transformMode: DirectorViewportProps["transformMode"]; playhead: number; onSelect: () => void; onSelectBone: (bone: string | null) => void; onTransforming: (value: boolean) => void; onTransform: (from: DirectorTransform, to: DirectorTransform) => void; onBoneTransform: (bone: string, rotation: DirectorQuat) => void; onActorRigReady: (rig: DirectorRig, animations: AnimationClip[]) => void; onLoadStateChange: (id: string, signal: DirectorLoadSignal, retry: () => void) => void }) {
     const [target, setTarget] = useState<Group | null>(null);
-    const resolved = interpolateDirectorTransform(object.transform, object.keyframes, playhead);
+    // 路径碰撞只约束渲染位（frozen 手势态绕开）：authored 关键帧永远不被改写。
+    const resolved = constrainDirectorObjectTransform(object, interpolateDirectorTransform(object.transform, object.keyframes, playhead), collisionScene);
     // 手势进行中冻结声明式 transform，交由 gizmo 直接改写 Object3D；终态后再由场景状态接管。
     const [frozen, setFrozen] = useState<DirectorTransform | null>(null);
     const transform = frozen || resolved;
@@ -22,6 +24,7 @@ export function DirectorObjectView({ object, selected, selectedBone, transformMo
         <>
             <group
                 ref={setTarget}
+                userData={{ directorObjectId: object.id }}
                 position={transform.position}
                 rotation={transform.rotation}
                 scale={transform.scale}

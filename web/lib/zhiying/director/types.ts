@@ -13,7 +13,9 @@ export type DirectorPose = "neutral" | "stand" | "t_pose" | "walk" | "run" | "si
 export type DirectorCameraMove = "static" | "push_in" | "pull_out" | "pan_left" | "pan_right" | "tilt_up" | "tilt_down" | "orbit_left" | "orbit_right" | "handheld";
 export type DirectorShotSize = "extreme_wide" | "wide" | "full" | "medium" | "close_up" | "extreme_close_up";
 export type DirectorRenderMode = "beauty" | "clay" | "depth" | "normal" | "pose";
-export type DirectorKeyframeEasing = "step" | "linear" | "smooth";
+export type DirectorKeyframeEasing = "step" | "linear" | "smooth" | "custom";
+/** 自定义缓动的三次贝塞尔控制点 [x1,y1,x2,y2]（fork RouteCustomEasing 语义）。 */
+export type DirectorCubicBezier = [number, number, number, number];
 
 export type DirectorKeyframe = {
     id: string;
@@ -21,7 +23,11 @@ export type DirectorKeyframe = {
     transform: DirectorTransform;
     /** 摄影机专用：该时刻的焦点。缺省沿用摄影机静态 target（旧数据语义不变）。 */
     target?: DirectorVec3;
+    /** 摄影机专用：该时刻的视场角。缺省沿用摄影机静态 fov（pilot 记录会写入）。 */
+    fov?: number;
     easing?: DirectorKeyframeEasing;
+    /** easing==="custom" 时的贝塞尔控制点；缺省按线性处理。 */
+    easingCurve?: DirectorCubicBezier;
 };
 
 export type DirectorFingerBone =
@@ -35,6 +41,7 @@ export type DirectorBoneKeyframe = {
     time: number;
     rotation: DirectorQuat;
     easing?: DirectorKeyframeEasing;
+    easingCurve?: DirectorCubicBezier;
 };
 
 export type DirectorBoneTrack = {
@@ -51,10 +58,15 @@ export type DirectorKeyframeDeleteTarget =
     | { track: "object-bone"; objectId: string; bone: DirectorHumanoidBone; keyframeId: string }
     | { track: "camera"; cameraId: string; keyframeId: string };
 
+/** 骨架族（fork 三 rig 语义的数据面）：按骨骼命名识别骨架来源，指导映射与展示。 */
+export type DirectorRigProfile = "mixamo" | "ue4" | "bip" | "generic" | "unknown";
+
 export type DirectorRig = {
     status: "unmapped" | "ready";
     boneMap: Partial<Record<DirectorHumanoidBone, string>>;
     animationNames: string[];
+    /** 侦测到的骨架族；旧数据缺省为 unknown。 */
+    profile?: DirectorRigProfile;
 };
 
 export type DirectorPersonaBodyType = "slim" | "standard" | "stocky" | "burly";
@@ -180,6 +192,8 @@ export type DirectorScene = {
     gridVisible: boolean;
     /** 全景背景；null/缺省=纯色背景，旧场景不迁移。 */
     panorama?: DirectorPanorama | null;
+    /** 路径碰撞（fork pathCollision）：演员/运动对象被推出道具包围盒，摄影机不穿地不穿物。缺省 false。 */
+    pathCollisionEnabled?: boolean;
     objects: DirectorObject[];
     cameras: DirectorCamera[];
     lights: DirectorLight[];

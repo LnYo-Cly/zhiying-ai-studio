@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { DIRECTOR_CAMERA_TEMPLATES, type DirectorCameraTemplateId } from "@/lib/zhiying/director/director-camera-templates";
 import { DIRECTOR_PERSONA_BODY_TYPES, DIRECTOR_PERSONA_HEIGHT_MAX_CM, DIRECTOR_PERSONA_HEIGHT_MIN_CM, DIRECTOR_PERSONA_HEIGHT_POLICIES, DIRECTOR_PERSONA_POSTURE_MAX_DEG, DIRECTOR_PERSONA_SAFE_DISTANCE_MAX_M, DIRECTOR_PERSONA_TURN_MAX_DEG, clampDirectorPersonaHeight } from "@/lib/zhiying/director/director-persona";
 import { DIRECTOR_ACTOR_COLORS, directorBoneLabel, directorFocalLengthToFov, directorPoseLabel } from "@/lib/zhiying/director/director-scene";
+import { directorRigProfileLabel } from "@/lib/zhiying/director/director-model-rigging";
 import { DIRECTOR_CAMERA_MOVE_OPTIONS, DIRECTOR_LIGHT_TYPE_OPTIONS, DIRECTOR_POSE_OPTIONS, DIRECTOR_SHOT_SIZE_OPTIONS } from "@/lib/zhiying/director/director-workbench-options";
 import type { DirectorModeCapabilities } from "@/lib/zhiying/director/director-modes";
 import type { DirectorCamera, DirectorCameraMove, DirectorHumanoidBone, DirectorLight, DirectorObject, DirectorPersona, DirectorPersonaBodyType, DirectorPersonaHeightPolicy, DirectorPose, DirectorQuat, DirectorScene, DirectorShot, DirectorShotSize, DirectorTransform, DirectorVec3 } from "@/lib/zhiying/director/types";
@@ -44,7 +45,7 @@ export function DirectorObjectInspector({ object, rendered, playhead, selectedBo
                 <div className="director-pose-grid">{DIRECTOR_POSE_OPTIONS.map((option) => <button key={option.value} type="button" className={`director-pose-button ${object.pose === option.value && !object.activeMotionClipId ? "is-active" : ""}`} title={option.label} onClick={() => applyPose(option.value)}>{option.label}</button>)}</div>
                 <BlockButton onClick={() => applyPose("stand")}>重置姿态</BlockButton>
             </section>
-            <div className="flex items-center justify-between border-y py-2 text-[11px]"><span>角色绑定</span><span className="opacity-55">{object.rig?.status === "ready" ? `${mappedBones.length} 根骨骼` : "等待模型"}</span></div>
+            <div className="flex items-center justify-between border-y py-2 text-[11px]"><span>角色绑定</span><span className="opacity-55">{object.rig?.status === "ready" ? `${directorRigProfileLabel(object.rig?.profile)} · ${mappedBones.length} 根骨骼` : "等待模型"}</span></div>
             {mappedBones.length ? <Field label="骨骼控制"><DirectorSelect className="w-full" value={selectedBone || ""} options={[{ label: "未选择", value: "" }, ...mappedBones.map((bone) => ({ label: directorBoneLabel(bone), value: bone }))]} onChange={(bone) => onSelectBone(bone || null)} /></Field> : null}
             {selectedBoneId && selectedBoneRotation ? <><BoneRotationFields rotation={selectedBoneRotation} onChange={onBoneRotationStage} onChangeComplete={onBoneRotationCommit} /><BlockButton onClick={resetSelectedBone}>重置当前骨骼</BlockButton></> : null}
             {/* 演员还没加载出模型时给一句解释，避免「动作片段」区域凭空消失。 */}

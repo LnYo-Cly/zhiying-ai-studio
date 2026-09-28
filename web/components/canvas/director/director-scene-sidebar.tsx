@@ -43,6 +43,7 @@ export function DirectorSceneSidebar(props: {
     onImportPanorama: (file: File) => void;
     onUpdatePanorama: (patch: Partial<Pick<DirectorPanorama, "yaw" | "radius">>) => void;
     onRemovePanorama: () => void;
+    onSetPathCollision: (enabled: boolean) => void;
 }) {
     const { draft, modelAssets, imageNodes } = props;
     const panoramaInputRef = useRef<HTMLInputElement>(null);
@@ -109,6 +110,11 @@ export function DirectorSceneSidebar(props: {
                     </button>
                 )}
             </div>
+            {/* 路径碰撞（fork 语义）：演员/轨迹对象推出道具包围盒，摄影机不穿地不穿物；约束只作用渲染位，不改数据。 */}
+            <label className="mx-2 mb-2 flex items-center gap-2 text-[10px] leading-4 opacity-80">
+                <input type="checkbox" className="accent-white/70" checked={Boolean(draft.pathCollisionEnabled)} aria-label="路径碰撞" onChange={(event) => props.onSetPathCollision(event.target.checked)} />
+                <span>路径碰撞<span className="block opacity-60">演员不入道具、摄影机不穿地</span></span>
+            </label>
             <input ref={props.modelInputRef} type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) props.onUploadModel(file); event.currentTarget.value = ""; }} />
             <input ref={panoramaInputRef} type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" className="hidden" aria-label="选择全景图" onChange={(event) => { const file = event.target.files?.[0]; if (file) props.onImportPanorama(file); event.currentTarget.value = ""; }} />
         </aside>
