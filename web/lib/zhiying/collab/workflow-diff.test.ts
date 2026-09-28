@@ -14,16 +14,16 @@ describe("diffWorkflowToOps", () => {
     const after = {
       ...before.workflow,
       nodes: before.workflow.nodes.map((node) =>
-        node.id === "n_dir" ? { ...node, directorScene: binding } : node),
+        node.id === "node_n_dir" ? { ...node, directorScene: binding } : node),
     } as WorkflowDocument;
 
     const ops = diffWorkflowToOps(before.workflow, after);
     expect(ops).toEqual([
-      { op: "prop-patch", nodeId: "n_dir", pointer: "/directorScene", value: binding },
+      { op: "prop-patch", nodeId: "node_n_dir", pointer: "/directorScene", value: binding },
     ]);
 
     const remote = applyCollabOps({ workflow: before.workflow, worldbook: before.worldbook }, ops);
-    const applied = remote.workflow.nodes.find((node) => node.id === "n_dir");
+    const applied = remote.workflow.nodes.find((node) => node.id === "node_n_dir");
     expect((applied as unknown as { directorScene: unknown }).directorScene).toEqual(binding);
     // 本地与远端序列化同值（收敛语义，不是引用相等）
     expect(JSON.stringify(remote.workflow.nodes)).toBe(JSON.stringify(after.nodes));
@@ -44,7 +44,7 @@ function fixture(): { workflow: WorkflowDocument; worldbook: WorldbookDocument }
     prompt: "",
     updatedAt: "",
     nodes: [
-      { id: "n_dir", kind: "director", title: "3D-BOX", box: { x: 0, y: 0, width: 196, height: 142 } } as never,
+      { id: "node_n_dir" as never, kind: "director", title: "3D-BOX", box: { x: 0, y: 0, width: 196, height: 142 } } as never,
     ],
     edges: [],
   } as unknown as WorkflowDocument;
