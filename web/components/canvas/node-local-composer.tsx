@@ -23,6 +23,7 @@ import { useVideoGenType } from "./use-video-gen-type";
 import dynamic from "next/dynamic";
 // 特效/风格/运镜广场：低频大弹层 lazy（打开时才拉 chunk）。
 const CreativeCatalogModal = dynamic(() => import("./creative-catalog-modal").then((m) => m.CreativeCatalogModal), { ssr: false });
+const PromptOptimizerOverlay = dynamic(() => import("./prompt-optimizer-overlay").then((m) => m.PromptOptimizerOverlay), { ssr: false });
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
@@ -87,6 +88,7 @@ export function NodeLocalComposer({
   const [selectedStyle, setSelectedStyle] = useState<CreativeCatalogItem | null>(null);
   const [marks, setMarks] = useState<ComposerMark[]>([]);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+  const [optimizeOpen, setOptimizeOpen] = useState(false);
   const expandedResizeRef = useRef<ExpandedResizeDraft | null>(null);
   const isText = node.kind === "text";
   const isImage = node.kind === "image";
@@ -250,17 +252,10 @@ export function NodeLocalComposer({
     assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
     pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
   />;
-  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   // G8 确认卡：报价就绪挂起 → 放行才提交。取消时同时清掉「生成到新节点」派生旗标。
-  const confirmLayer = (
-    <GenerationConfirmLayer
-      fixed={expanded}
-      pending={pendingConfirm}
-      modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`}
-      onConfirm={() => void confirmPendingGeneration()}
-      onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }}
-    />
-  );
+  const confirmLayer = <GenerationConfirmLayer fixed={expanded} pending={pendingConfirm} modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`} onConfirm={() => void confirmPendingGeneration()} onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }} />;
+  const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={billingModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = buildMentionOptions(pickableNodes, assetLibrary);
   const promptPlaceholder = isText
@@ -293,7 +288,10 @@ export function NodeLocalComposer({
         height={expandedSize.height}
         promptField={promptField}
         bottomBar={bottomBar}
-        extra={pendingConfirm ? confirmLayer : catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
+        extra={<>
+          {pendingConfirm ? confirmLayer : catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
+          {optimizerOverlay}
+        </>}
         onClose={() => setExpanded(false)}
         onResizeStart={(edge, event) => {
           event.preventDefault();
@@ -323,5 +321,6 @@ export function NodeLocalComposer({
       {pendingConfirm ? confirmLayer : null}
     </ComposerSurface>
     {catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
+    {optimizerOverlay}
   </>;
 }
