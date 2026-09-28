@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { advanceDirectorPlayhead, resolveDirectorCameraAlignment, resolveDirectorKeyframeRecord, resolveDirectorObjectTransformEdit, snapDirectorTime } from "./director-animation-semantics";
-import { createDirectorCamera, createDirectorObject, createDirectorScene, directorIdentityTransform, removeDirectorSceneKeyframe, upsertDirectorKeyframe } from "./director-scene";
+import { createDirectorCamera, createDirectorScene, directorIdentityTransform, removeDirectorSceneKeyframe, upsertDirectorKeyframe } from "./director-scene";
 import { describeDirectorSaveStatus, resolveDirectorCloseOutcome, shouldBlockDirectorUnload, shouldOfferDirectorDraftRecovery, type DirectorSaveProgress } from "./director-save-wiring";
 import type { DirectorDraftEnvelope } from "./director-save";
 import type { DirectorTransform } from "./types";
