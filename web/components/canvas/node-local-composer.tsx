@@ -99,6 +99,11 @@ export function NodeLocalComposer({
   const modelIgnoresSize = currentModelItem?.metadata?.ignoresAspectRatio === true;
   const settingsLabel = isImage ? (modelIgnoresSize ? `${imageSettings.count}张` : `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张`) : isVideo ? `${videoSettings.ratio} · ${videoSettings.quality.toUpperCase()} · ${videoSettings.durationSeconds}s` : null;
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
+  // AutoLink 候选 = 已连接引用（ordinal 即引用卡上的编号角标）。
+  const autolinkItems = useMemo(
+    () => composerReferences.map((r) => ({ id: r.sourceNodeId, nodeId: r.sourceNodeId, kind: r.sourceNodeKind, title: r.sourceTitle, ordinal: r.ordinal })),
+    [composerReferences],
+  );
   const draft: Omit<ComposerDraft, "clientRequestId"> = useMemo(() => ({
     schemaVersion: "1" as const,
     projectId: projectId ?? "local-canvas",
@@ -272,6 +277,7 @@ export function NodeLocalComposer({
       initialPrompt={prompt}
       placeholder={promptPlaceholder}
       mentionItems={mentionOptions}
+      autolinkItems={autolinkItems}
       expanded={expanded}
       autoFocus={expanded || isText}
       className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative min-h-20 flex-1 overflow-hidden"}
