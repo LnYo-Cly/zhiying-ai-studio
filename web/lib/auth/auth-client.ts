@@ -155,6 +155,23 @@ export async function api<T>(
   path: string,
   options: ApiOptions = {}
 ) {
+  const response = await authorizedFetch(path, options);
+  if (response.status === 204) return undefined as T;
+  return parseJson<T>(await response.text()) as T;
+}
+
+/** 鉴权后的裸 Response：CSV/二进制下载或需要读响应头时用，调用方自行消费 body。 */
+export async function apiRaw(
+  path: string,
+  options: ApiOptions = {}
+): Promise<Response> {
+  return authorizedFetch(path, options);
+}
+
+async function authorizedFetch(
+  path: string,
+  options: ApiOptions = {}
+): Promise<Response> {
   const auth = options.auth !== false;
   let token = options.token;
   if (auth && !token) {
@@ -166,11 +183,7 @@ export async function api<T>(
   }
 
   const response = await rawFetch(path, { ...options, token });
-  if (response.status === 204) return undefined as T;
-
-  const text = await response.text();
-  const data = parseJson<T | ApiErrorEnvelope>(text);
-  if (response.ok) return data as T;
+  if (response.ok) return response;
 
   const unauthorized = response.status === 401;
   // 只对"带了 token 仍 401"的请求自愈重试；匿名 401 意味着 refresh 刚失败过，重试无意义。
@@ -185,15 +198,12 @@ export async function api<T>(
         signal: options.signal,
         token: session.accessToken,
       });
-      if (retry.status === 204) return undefined as T;
-      const retryText = await retry.text();
-      const retryData = parseJson<T | ApiErrorEnvelope>(retryText);
-      if (retry.ok) return retryData as T;
-      throw toAuthError(retry.status, retryData as ApiErrorEnvelope);
+      if (retry.ok) return retry;
+      throw toAuthError(retry.status, parseJson<ApiErrorEnvelope>(await retry.text()));
     }
   }
 
-  throw toAuthError(response.status, data as ApiErrorEnvelope);
+  throw toAuthError(response.status, parseJson<ApiErrorEnvelope>(await response.text()));
 }
 
 async function rawFetch(

@@ -65,4 +65,45 @@ public interface IPaymentOrderDao {
                      @Param("callbackData") String callbackData,
                      @Param("now") Instant now,
                      @Param("completedAt") Instant completedAt);
+
+    /** 对账筛选（管理台）：渠道/状态/创建日期区间均可选。 */
+    @Select("<script>" +
+            "select id, user_id as \"userId\", amount_cents as \"amountCents\", credits, plan_id as \"planId\", " +
+            "status, gateway, gateway_order_id as \"gatewayOrderId\", gateway_pay_url as \"gatewayPayUrl\", " +
+            "gateway_callback_data as \"gatewayCallbackData\", created_at as \"createdAt\", " +
+            "updated_at as \"updatedAt\", completed_at as \"completedAt\" " +
+            "from billing_payment_order <where>" +
+            "<if test=\"gateway != null\">and gateway = #{gateway}</if>" +
+            "<if test=\"status != null\">and status = #{status}</if>" +
+            "<if test=\"from != null\">and created_at &gt;= #{from}</if>" +
+            "<if test=\"to != null\">and created_at &lt; #{to}</if>" +
+            "</where> order by created_at desc limit #{limit} offset #{offset}</script>")
+    List<PaymentOrder> listFiltered(@Param("gateway") String gateway,
+                                    @Param("status") String status,
+                                    @Param("from") Instant from,
+                                    @Param("to") Instant to,
+                                    @Param("limit") int limit,
+                                    @Param("offset") int offset);
+
+    @Select("<script>" +
+            "select count(*) from billing_payment_order <where>" +
+            "<if test=\"gateway != null\">and gateway = #{gateway}</if>" +
+            "<if test=\"status != null\">and status = #{status}</if>" +
+            "<if test=\"from != null\">and created_at &gt;= #{from}</if>" +
+            "<if test=\"to != null\">and created_at &lt; #{to}</if>" +
+            "</where></script>")
+    int countFiltered(@Param("gateway") String gateway,
+                      @Param("status") String status,
+                      @Param("from") Instant from,
+                      @Param("to") Instant to);
+
+    /** 退款标记：仅 paid → refunded（CAS），渠道侧资金退回不在此执行。 */
+    @Update("update billing_payment_order set status = 'refunded', updated_at = #{now} " +
+            "where id = #{id} and status = 'paid'")
+    int markRefunded(@Param("id") String id, @Param("now") Instant now);
+
+    /** 关单：仅 pending → closed（CAS），防止僵尸单后续被回调入账。 */
+    @Update("update billing_payment_order set status = 'closed', updated_at = #{now} " +
+            "where id = #{id} and status = 'pending'")
+    int markClosed(@Param("id") String id, @Param("now") Instant now);
 }

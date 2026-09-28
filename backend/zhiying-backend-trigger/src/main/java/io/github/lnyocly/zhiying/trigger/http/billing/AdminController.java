@@ -31,6 +31,8 @@ import io.github.lnyocly.zhiying.cases.identity.IIdentityAdminCase;
 import io.github.lnyocly.zhiying.cases.identity.IIdentityCase;
 import io.github.lnyocly.zhiying.cases.operations.IAuditLogCase;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -40,6 +42,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
@@ -284,11 +287,111 @@ public class AdminController {
         return Map.of("ok", true);
     }
 
+    private static final int ORDER_EXPORT_LIMIT = 5000;
+
     @GetMapping("/orders")
-    public List<PaymentOrderResponseDTO> listOrders(@RequestParam(defaultValue = "1") int page,
-                                                    @RequestParam(defaultValue = "20") int size) {
+    public Map<String, Object> listOrders(@RequestParam(defaultValue = "1") int page,
+                                          @RequestParam(defaultValue = "20") int size,
+                                          @RequestParam(required = false) String gateway,
+                                          @RequestParam(required = false) String status,
+                                          @RequestParam(required = false) String from,
+                                          @RequestParam(required = false) String to) {
         requirePaymentService();
-        return paymentService.listAllOrderResponses(page, size);
+        Instant fromAt = parseBoundary(from, false);
+        Instant toAt = parseBoundary(to, true);
+        return Map.of(
+                "items", paymentService.listFilteredOrderResponses(gateway, status, fromAt, toAt, page, size),
+                "total", paymentService.countFilteredOrders(gateway, status, fromAt, toAt),
+                "page", page,
+                "size", size);
+    }
+
+    /**
+     * 对账 CSV 导出。显式上限 {@value #ORDER_EXPORT_LIMIT} 行：
+     * 命中截断时通过 {@code X-Export-Truncated: true} 与 {@code X-Export-Total} 明示，
+     * 不静默截断；前端据此提示运营缩小筛选范围。
+     */
+    @GetMapping("/orders/export.csv")
+    public ResponseEntity<String> exportOrdersCsv(@RequestParam(required = false) String gateway,
+                                                  @RequestParam(required = false) String status,
+                                                  @RequestParam(required = false) String from,
+                                                  @RequestParam(required = false) String to) {
+        requirePaymentService();
+        Instant fromAt = parseBoundary(from, false);
+        Instant toAt = parseBoundary(to, true);
+        int total = paymentService.countFilteredOrders(gateway, status, fromAt, toAt);
+        List<PaymentOrderResponseDTO> rows =
+                paymentService.listOrdersForExport(gateway, status, fromAt, toAt, ORDER_EXPORT_LIMIT);
+        boolean truncated = total > rows.size();
+
+        StringBuilder csv = new StringBuilder("﻿");
+        csv.append("id,userId,amountCents,credits,planId,status,gateway,gatewayOrderId,createdAt,updatedAt,completedAt\n");
+        for (PaymentOrderResponseDTO o : rows) {
+            csv.append(csvCell(o.id())).append(',')
+               .append(csvCell(o.userId())).append(',')
+               .append(o.amountCents()).append(',')
+               .append(o.credits()).append(',')
+               .append(csvCell(o.planId())).append(',')
+               .append(csvCell(o.status())).append(',')
+               .append(csvCell(o.gateway())).append(',')
+               .append(csvCell(o.gatewayOrderId())).append(',')
+               .append(csvCell(o.createdAt())).append(',')
+               .append(csvCell(o.updatedAt())).append(',')
+               .append(csvCell(o.completedAt())).append('\n');
+        }
+        if (truncated) {
+            csv.append("# truncated: total=").append(total)
+               .append(", exported=").append(rows.size())
+               .append(", limit=").append(ORDER_EXPORT_LIMIT).append('\n');
+        }
+
+        audit("admin.order.export", "-", "ok",
+                Map.of("total", total, "rows", rows.size(), "truncated", truncated));
+        return ResponseEntity.ok()
+                .header("Content-Disposition", "attachment; filename=\"payment-orders.csv\"")
+                .header("X-Export-Total", String.valueOf(total))
+                .header("X-Export-Limit", String.valueOf(ORDER_EXPORT_LIMIT))
+                .header("X-Export-Truncated", String.valueOf(truncated))
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(csv.toString());
+    }
+
+    /** 关单：仅 pending → closed，挡住后续回调入账。 */
+    @PostMapping("/orders/{id}/close")
+    public PaymentOrderResponseDTO closeOrder(@PathVariable String id) {
+        requirePaymentService();
+        PaymentOrderResponseDTO updated = paymentService.closeOrder(id);
+        audit("admin.order.close", id, "ok", Map.of());
+        return updated;
+    }
+
+    /** 退款标记：仅 paid → refunded；资金退回与积分扣回走渠道/人工流程。 */
+    @PostMapping("/orders/{id}/refund")
+    public PaymentOrderResponseDTO refundOrder(@PathVariable String id) {
+        requirePaymentService();
+        PaymentOrderResponseDTO updated = paymentService.refundOrder(id);
+        audit("admin.order.refund", id, "ok", Map.of());
+        return updated;
+    }
+
+    /** 接受 ISO Instant 或 YYYY-MM-DD（to 按日终开区间处理）。 */
+    private static Instant parseBoundary(String raw, boolean endOfDay) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String v = raw.trim();
+        if (v.contains("T")) {
+            return Instant.parse(v);
+        }
+        java.time.LocalDate d = java.time.LocalDate.parse(v);
+        return (endOfDay ? d.plusDays(1) : d).atStartOfDay(java.time.ZoneOffset.UTC).toInstant();
+    }
+
+    private static String csvCell(Object value) {
+        String s = value == null ? "" : String.valueOf(value);
+        return s.contains(",") || s.contains("\"") || s.contains("\n")
+                ? "\"" + s.replace("\"", "\"\"") + "\""
+                : s;
     }
 
     @GetMapping("/skills")
