@@ -22,6 +22,7 @@ import {
 import dynamic from "next/dynamic";
 // 特效/风格/运镜广场：低频大弹层 lazy（打开时才拉 chunk）。
 const CreativeCatalogModal = dynamic(() => import("./creative-catalog-modal").then((m) => m.CreativeCatalogModal), { ssr: false });
+const PromptOptimizerOverlay = dynamic(() => import("./prompt-optimizer-overlay").then((m) => m.PromptOptimizerOverlay), { ssr: false });
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
@@ -86,6 +87,7 @@ export function NodeLocalComposer({
   const [selectedStyle, setSelectedStyle] = useState<CreativeCatalogItem | null>(null);
   const [marks, setMarks] = useState<ComposerMark[]>([]);
   const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+  const [optimizeOpen, setOptimizeOpen] = useState(false);
   const expandedResizeRef = useRef<ExpandedResizeDraft | null>(null);
   const isText = node.kind === "text";
   const isImage = node.kind === "image";
@@ -222,9 +224,7 @@ export function NodeLocalComposer({
 
   const commit = () => { if (!isText) onPromptCommit(prompt); };
   const handleSend = () => { commit(); void submit(); };
-  const handleTranslate = async () => {
-    await translate();
-  };
+  const handleTranslate = () => { void translate(); };
   const insertToken = (token: string) => {
     const next = `${prompt}${token}`;
     setPrompt(next);
@@ -255,15 +255,12 @@ export function NodeLocalComposer({
     // 只在风格或模型目录变化时重挂：applyStyleModelLock 是稳定闭包，不进依赖。
   }, [selectedStyle?.id, composerModels]);
   const quickRow = <ComposerQuickPills
-    isImage={isImage} isVideo={isVideo} isAudio={isAudio}
-    referenceOn={referenceOn} setReferenceOn={setReferenceOn}
-    markOn={markOn} setMarkOn={setMarkOn}
-    selectedEffect={selectedEffect} selectedCamera={selectedCamera} selectedStyle={selectedStyle}
-    setSelectedStyle={setSelectedStyle} setCatalogOpen={setCatalogOpen}
-    assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
-    pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
-  />;
-  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+    isImage={isImage} isVideo={isVideo} isAudio={isAudio} referenceOn={referenceOn} setReferenceOn={setReferenceOn}
+    markOn={markOn} setMarkOn={setMarkOn} selectedEffect={selectedEffect} selectedCamera={selectedCamera} selectedStyle={selectedStyle}
+    setSelectedStyle={setSelectedStyle} setCatalogOpen={setCatalogOpen} assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
+    pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken} />;
+  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={currentModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+  const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={currentModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
   const mentionOptions = buildMentionOptions(pickableNodes, assetLibrary);
   const promptPlaceholder = isText
@@ -297,7 +294,7 @@ export function NodeLocalComposer({
         height={expandedSize.height}
         promptField={promptField}
         bottomBar={bottomBar}
-        extra={catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
+        extra={<>{catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}{optimizerOverlay}</>}
         onClose={() => setExpanded(false)}
         onResizeStart={(edge, event) => {
           event.preventDefault();
@@ -326,5 +323,6 @@ export function NodeLocalComposer({
       {bottomBar}
     </ComposerSurface>
     {catalogOpen ? <CreativeCatalogModal open kind={catalogOpen} onClose={() => setCatalogOpen(null)} onSelect={pickCatalog} /> : null}
+    {optimizerOverlay}
   </>;
 }

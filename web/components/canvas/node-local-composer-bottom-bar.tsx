@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Sparkles, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Sparkles, Wand2, Zap } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { ComposerQuoteState, ComposerSubmissionState } from "./use-composer-generation";
@@ -14,7 +14,7 @@ export function ComposerBottomBar({
   isImage, isVideo, isAudio, prompt, models, currentModel, onSwitchModel,
   showModel, setShowModel, showSettings, setShowSettings, showGenType, setShowGenType,
   imageSettings, setImageSettings, videoSettings, setVideoSettings, genType, setGenType,
-  settingsLabel, onSend, onTranslate, quote, submission, estimatedCredits, canSubmit, generationTypes,
+  settingsLabel, onSend, onTranslate, onOptimize, quote, submission, estimatedCredits, canSubmit, generationTypes,
   advanced, onAdvancedChange, modelIgnoresSize = false,
 }: {
   isImage: boolean; isVideo: boolean; isAudio: boolean; prompt: string;
@@ -25,7 +25,7 @@ export function ComposerBottomBar({
   imageSettings: ImageSettings; setImageSettings: (settings: ImageSettings) => void;
   videoSettings: VideoSettings; setVideoSettings: (settings: VideoSettings) => void;
   genType: VideoGenerationType; setGenType: (value: VideoGenerationType) => void;
-  settingsLabel: string | null; onSend: () => void; onTranslate?: () => void;
+  settingsLabel: string | null; onSend: () => void; onTranslate?: () => void; onOptimize?: () => void;
   /** 当前模型忽略分辨率/比例（目录 metadata.ignoresAspectRatio）。 */
   modelIgnoresSize?: boolean;
   quote: ComposerQuoteState; submission: ComposerSubmissionState; estimatedCredits: number | null; canSubmit: boolean;
@@ -72,6 +72,7 @@ export function ComposerBottomBar({
       <div className="min-w-0 flex-1" />
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-accent-danger" role="status">{quote.error}</span> : null}
       {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-4" /></ComposerIconButton> : null}
+      {onOptimize ? <ComposerIconButton label="优化提示词" onClick={onOptimize}><Wand2 className="size-4" /></ComposerIconButton> : null}
       <span className="flex shrink-0 items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
         <Zap className="h-[14px] w-[10px]" />
         <span className="min-w-5 text-center text-[12px] font-normal leading-[15px] tabular-nums">{quote.status === "loading" ? <LoaderCircle className="inline-block size-3 animate-spin" /> : creditLabel}</span>
