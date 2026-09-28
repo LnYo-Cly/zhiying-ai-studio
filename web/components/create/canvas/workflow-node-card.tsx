@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { Box, Lock, TriangleAlert } from "lucide-react";
+import { Lock, TriangleAlert } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 import { InpaintOverlay } from "./inpaint-overlay";
@@ -14,6 +14,7 @@ import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "
 import { MediaNodeContentToolbar } from "./media-node-toolbar";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
+import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
 import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
 import { refineActionsFor } from "./node-refine-actions";
@@ -40,6 +41,7 @@ function WorkflowNodeCardImpl({
   onSelect,
   onFocusAgent,
   onOpenDirector,
+  readNodeContent,
   onDownloadText,
   onPortClick,
   onPortPointerDown,
@@ -70,6 +72,8 @@ function WorkflowNodeCardImpl({
   onSelect: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   onOpenDirector?: (nodeId: WorkflowNodeId) => void;
+  /** director 卡面缩略图的内容读取器（previewNodeId → 图片 URL）；缺省走空态。 */
+  readNodeContent?: DirectorNodeContentReader;
   onDownloadText?: (node: WorkflowNode) => void;
   onPortClick: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => void;
   onPortPointerDown: (nodeId: WorkflowNodeId, side: WorkflowPortSide, event: React.PointerEvent<HTMLButtonElement>) => void;
@@ -207,7 +211,7 @@ function WorkflowNodeCardImpl({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined)}
+            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, node.kind === "director" && onOpenDirector ? { onOpen: () => onOpenDirector(node.id), readNodeContent } : undefined)}
           </div>
         )}
 
@@ -225,13 +229,8 @@ function WorkflowNodeCardImpl({
         {/* Error overlay */}
         {isError ? <WorkflowNodeErrorOverlay nodeId={node.id} errorDetails={node.errorDetails} /> : null}
 
-        {/* Director button：仅导演台节点显示（此前 stage 丢了 director-only 条件，
-            一度变成每个节点右上角常驻——普通文本/图片节点与 3D 导演台无语义关联）。 */}
-        {onOpenDirector && node.kind === "director" ? (
-          <button type="button" className="absolute right-1.5 top-1.5 z-20 grid size-6 place-items-center rounded-md bg-surface-hover/80 text-ink-muted hover:bg-surface-hover hover:text-ink" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onOpenDirector(node.id); }} aria-label="打开 3D-BOX" title="3D-BOX">
-            <Box className="size-3.5" />
-          </button>
-        ) : null}
+        {/* Director 节点不再有右上角快捷钮：3D-B 起卡面整体换成
+            CanvasDirectorNodePanel，缩略图本体就是全屏入口（+右键/详情抽屉）。 */}
 
         {/* LibTV §11.9: the fixed bottom-right + shortcut has been removed.
             Adding follow-up nodes happens through the port drag → quick

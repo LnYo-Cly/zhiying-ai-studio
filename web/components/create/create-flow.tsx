@@ -12,7 +12,6 @@ import { CanvasWorkspace } from "./canvas/canvas-workspace";
 import { useCollabRole } from "./hooks/use-collab-role";
 import { redeemProjectShare } from "@/lib/zhiying/project-share-api";
 
-export { DirectorDeskHost } from "./canvas/director-desk-host";
 export { getMutableDownstreamVideoNodeIds } from "./canvas/director-desk-utils";
 
 type ProjectPicker = { key: string; state: "ready" | "error"; projects: RecentProject[] };

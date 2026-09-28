@@ -1,4 +1,4 @@
-import { Copy, Crosshair, Lock, LockOpen, Maximize2, Pencil, Plus, Redo2, Sparkles, Trash2, Undo2, Upload, Wand2, type LucideIcon } from "lucide-react";
+import { Clapperboard, Copy, Crosshair, Lock, LockOpen, Maximize2, Pencil, Plus, Redo2, Sparkles, Trash2, Undo2, Upload, Wand2, type LucideIcon } from "lucide-react";
 import { formatShortcut } from "@/lib/zhiying/format-shortcut";
 
 const SEP = { label: "", separator: true } as const;
@@ -8,11 +8,12 @@ export function canvasContextMenuItems(input: {
   canUndo: boolean;
   canRedo: boolean;
   nodeLocked?: boolean;
-  /** 目标节点 kind（角色节点追加「造型工作室」入口）。 */
+  /** 节点 kind 供类型化入口分派（如导演台节点的「打开 3D 导演台」、角色节点的「造型工作室」）。 */
   nodeKind?: string;
 }): Array<{ id: string; label: string; icon?: LucideIcon; hint?: string; destructive?: boolean; separator?: boolean; disabled?: boolean }> {
   if (input.nodeId) {
     return [
+      ...(input.nodeKind === "director" ? [{ id: "open-director", label: "打开 3D 导演台", icon: Clapperboard }] : []),
       { id: "expand", label: "打开详细编辑", icon: Pencil },
       ...(input.nodeKind === "character" ? [{ id: "studio", label: "造型工作室", icon: Sparkles }] : []),
       { id: "duplicate", label: "复制节点", icon: Copy },

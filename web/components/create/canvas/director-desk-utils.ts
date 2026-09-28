@@ -7,7 +7,10 @@ import {
   type WorkflowNodeKind,
 } from "@/lib/zhiying/workflow-model";
 import type { Route } from "@/lib/zhiying/route-editor";
-import { nodeKindMeta, type DirectorDeskContext } from "./canvas-types";
+import { getImageContentUrls } from "@/lib/zhiying/workflow-types";
+import { api } from "@/lib/auth/auth-client";
+import type { DirectorImageNode } from "@/lib/zhiying/director/host-ports";
+import { nodeKindMeta, type StorageUploadResponse } from "./canvas-types";
 import { isRenderableNode } from "./canvas-utils";
 
 export function findFallbackSelectedNodeId(workflow: WorkflowDocument, removedNodeId: WorkflowNodeId) {
@@ -31,40 +34,46 @@ export function getNodeDisplayLabel(kind: WorkflowNodeKind) {
   return nodeKindMeta[kind].label;
 }
 
-export function buildDirectorDeskContext(workflow: WorkflowDocument, nodeId: WorkflowNodeId): DirectorDeskContext {
-  const directorNode = getWorkflowNode(workflow, nodeId);
-  const edges = getWorkflowNodeEdges(workflow, nodeId);
-  const inputs = edges.incoming
+export function readBlobAsDataUrl(blob: Blob) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error("无法读取导出视频"));
+    reader.onload = () => typeof reader.result === "string"
+      ? resolve(reader.result)
+      : reject(new Error("导出视频编码失败"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function uploadDirectorDeskData(base64: string, contentType: string, kind: string, projectId: string) {
+  const data = await api<StorageUploadResponse>("/api/v1/storage/upload-base64", {
+    method: "POST",
+    body: { base64, contentType, kind, projectId },
+  });
+  const storageUri = typeof data?.url === "string" ? data.url.trim() : "";
+  if (data?.ok !== true || !storageUri) {
+    const message = typeof data?.error === "string" ? data.error : "宿主存储未返回有效结果";
+    throw new Error(message);
+  }
+  return storageUri;
+}
+
+/**
+ * 预演台 overlay 的图片节点窄面：上游连入节点里能解析出图片的才可供作立牌。
+ * content.url/base64/urls 优先，preview.assets 兜底（导演台回写帧也走这里）。
+ */
+export function getDirectorWorkbenchImageNodes(workflow: WorkflowDocument, nodeId: WorkflowNodeId): DirectorImageNode[] {
+  return getWorkflowNodeEdges(workflow, nodeId).incoming
     .map((edge) => getWorkflowNode(workflow, edge.source.nodeId))
     .filter((node): node is WorkflowNode => Boolean(node))
-    .map((node) => ({
-      id: node.id,
-      kind: node.kind,
-      title: node.title,
-      summary: node.summary,
-      assets: node.preview.assets ?? [],
-    }));
-  const sceneEdge = edges.incoming.find((edge) => getWorkflowNode(workflow, edge.source.nodeId)?.kind === "scene");
-  const sceneNode = sceneEdge ? getWorkflowNode(workflow, sceneEdge.source.nodeId) : undefined;
-  const sceneAsset = sceneNode?.preview.assets?.[0];
-
-  return {
-    prompt: workflow.prompt,
-    inputs,
-    route: directorNode?.directorRoute,
-    project: directorNode?.directorProject,
-    panorama: sceneEdge && sceneNode && sceneAsset
-      ? {
-          edgeId: sceneEdge.id,
-          sourceNodeId: sceneNode.id,
-          imageUrl: sceneAsset,
-          fileName: `${sceneNode.title}.png`,
-        }
-      : undefined,
-    outputTargetTitle: getDirectorOutputTargetTitle(workflow, nodeId),
-    referenceTargets: getMutableDownstreamVideoNodeIds(workflow, nodeId)
-      .map((id) => ({ id, title: getNodeTitle(workflow, id) })),
-  };
+    .map((node): DirectorImageNode | null => {
+      const contentUrl = node.content?.kind === "image"
+        ? node.content.url ?? node.content.base64 ?? getImageContentUrls(node.content.urls)[0]
+        : undefined;
+      const url = contentUrl ?? node.preview.assets?.[0];
+      return url ? { id: node.id, title: node.title, content: url, storageKey: url } : null;
+    })
+    .filter((item): item is DirectorImageNode => item !== null);
 }
 
 export function getDirectorOutputTargetTitle(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {

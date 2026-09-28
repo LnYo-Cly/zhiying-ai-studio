@@ -58,12 +58,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   const directorNode = createNodeFromTemplate(
     "director",
     { x: 700, y: 490 },
-    {
-      config: {
-        source: "LnYo-Cly/storyai-3d-director-desk",
-        instance: "main",
-      },
-    },
+    {},
     createStableWorkflowId("node", prompt, "director")
   );
   const scriptNode = createNodeFromTemplate(
@@ -339,7 +334,7 @@ export function appendDirectorVideoExport(
   };
 }
 
-function getDirectorExportPosition(workflow: WorkflowDocument, director: WorkflowNode, exportIndex: number): WorkflowPoint {
+export function getDirectorExportPosition(workflow: WorkflowDocument, director: WorkflowNode, exportIndex: number): WorkflowPoint {
   const template = workflowNodeTemplateMap.get("video");
   if (!template) return { x: director.box.x + director.box.width + 96, y: director.box.y };
 

@@ -16,7 +16,6 @@ import { attachShotNodeBatchListener } from "./canvas-shot-node-batch";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
 import { attachVideoFinalCutListener } from "./canvas-video-final-cut";
 import { attachClipRegenerateListener } from "@/components/canvas/script/smart-clip/clip-regenerate";
-import { attachDirectorFrameExportListener } from "./director-desk-frame-export";
 import { attachNodeRefineListener } from "./canvas-node-refine";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-types";
 
@@ -53,6 +52,5 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
   useEffect(() => attachClipRegenerateListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setBanner, applyComposerSubmission]);
   useEffect(() => attachVideoFinalCutListener({ workflow, setBanner, applyComposerSubmission }), [workflow, setBanner, applyComposerSubmission]);
-  useEffect(() => attachDirectorFrameExportListener({ workflow, setWorkflow, setSelectedNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
   useEffect(() => attachNodeRefineListener({ workflow, setWorkflow, setSelectedNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
 }

@@ -5,8 +5,6 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build",
-    "build:director-desk": "node scripts/build-director-desk.mjs && npm run sync:director-desk",
-    "sync:director-desk": "node scripts/sync-director-desk.mjs",
     "start": "next start",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",

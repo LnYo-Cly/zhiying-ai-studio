@@ -2,19 +2,20 @@ import { useCallback, type Dispatch, SetStateAction } from "react";
 import {
   appendDirectorVideoExport,
   getWorkflowNode,
-  type DirectorProjectSnapshot,
   type WorkflowDocument,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
 import { ENTITLEMENT_DIRECTOR_BOX } from "@/lib/zhiying/entitlements";
 import { useEntitlements } from "@/hooks/use-entitlements";
-import { withDirectorPromptPrefix } from "@/lib/zhiying/director-prompt-map";
+import { compileDirectorPrompt } from "@/lib/zhiying/director/director-prompt-compiler";
 import {
   getDirectorOutputTargetTitle,
+  getDirectorWorkbenchImageNodes,
   getMutableDownstreamVideoNodeIds,
   getNodeTitle,
+  readBlobAsDataUrl,
+  uploadDirectorDeskData,
 } from "../canvas/director-desk-utils";
-import { readBlobAsDataUrl, sameDirectorProjectSnapshot, uploadDirectorDeskData } from "../canvas/director-desk-host";
 import type {
   DirectorDeskCapture,
   DirectorDeskExportReceipt,
@@ -33,7 +34,6 @@ type Args = {
   setDirectorDesk: Dispatch<SetStateAction<DirectorDeskState | null>>;
   setBanner: (value: string) => void;
   exportPromises: Map<string, Promise<DirectorDeskExportReceipt>>;
-  buildContext: (workflow: WorkflowDocument, nodeId: WorkflowNodeId) => { inputs: unknown[] };
 };
 
 export function useDirectorDesk({
@@ -47,7 +47,6 @@ export function useDirectorDesk({
   setDirectorDesk,
   setBanner,
   exportPromises,
-  buildContext,
 }: Args) {
   // entitlements-v1：director_box_enabled=false 时入口拒开并说明；未解析不封锁。
   const ent = useEntitlements();
@@ -55,17 +54,17 @@ export function useDirectorDesk({
   // 千节点性能 L0：onOpenDirector 直通 WorkflowNodeCard memo 链。
   const openDirectorDesk = useCallback((nodeId: WorkflowNodeId) => {
     if (directorDenied) {
-      setBanner("当前套餐未开放 3D-BOX 导演台，升级套餐后可用。");
+      setBanner("当前套餐未开放 3D 导演台，升级套餐后可用。");
       return;
     }
-    const context = buildContext(workflow, nodeId);
+    const assetCount = getDirectorWorkbenchImageNodes(workflow, nodeId).length;
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setConnectionDraft(null);
     setDirectorDesk({ nodeId });
-    setBanner(`已进入 3D-BOX，已准备 ${context.inputs.length} 个上游资产。`);
-  }, [workflow, buildContext, directorDenied, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
+    setBanner(`已进入 3D 导演台，已准备 ${assetCount} 个上游资产。`);
+  }, [workflow, directorDenied, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
 
   function closeDirectorDesk() {
     setDirectorDesk(null);
@@ -75,6 +74,8 @@ export function useDirectorDesk({
   async function receiveDirectorDeskCaptures(nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) {
     if (!captures.length) return;
     const persistedCaptures = await Promise.all(captures.map(async (capture) => {
+      // overlay 侧已把渲染帧落成存储 URI 的，原样透传，绝不把 URI 当 base64 再传一遍。
+      if (!capture.dataUrl.startsWith("data:")) return capture;
       try {
         const dataUrl = await uploadDirectorDeskData(capture.dataUrl, "image/png", "director-capture", workflowRef.current.projectId);
         return { ...capture, dataUrl };
@@ -112,14 +113,6 @@ export function useDirectorDesk({
     setBanner(`已从 3D-BOX 接收 ${persistedCaptures.length} 张参考图，并同步到下游视频节点。`);
   }
 
-  function receiveDirectorDeskProject(nodeId: WorkflowNodeId, project: DirectorProjectSnapshot) {
-    setWorkflow((current) => {
-      const node = getWorkflowNode(current, nodeId);
-      if (!node || node.kind !== "director" || sameDirectorProjectSnapshot(node.directorProject, project)) return current;
-      return { ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((item) => item.id === nodeId ? { ...item, directorProject: project } : item) };
-    });
-  }
-
   async function receiveDirectorDeskReferenceVideo(nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo): Promise<DirectorDeskExportReceipt> {
     const key = `${nodeId}:${video.exportId}`;
     const existing = exportPromises.get(key);
@@ -132,9 +125,11 @@ export function useDirectorDesk({
         const result = appendDirectorVideoExport(workflowRef.current, nodeId, { exportId: video.exportId, storageUri, fileName: video.fileName, mimeType: video.mimeType, durationMs: video.durationMs, fps: video.fps, width: video.width, height: video.height, cameraPath: video.cameraPath });
         if (!result.nodeId) throw new Error("当前 3D-BOX 节点不存在，未创建视频结果。");
         const exportedNodeId = result.nodeId;
-        // Previz → prompt mapping: carry the 3D-BOX scene layout onto the
-        // returned video node so downstream generation keeps subject context.
-        const previzPrompt = withDirectorPromptPrefix(undefined, getWorkflowNode(workflowRef.current, nodeId)?.directorProject);
+        // Previz → prompt mapping：把绑定场景的活动镜头布局带进回写视频节点，
+        // 让下游生成保留主体语境（原 iframe directorProject 通道已由 directorScene 取代）。
+        const binding = getWorkflowNode(workflowRef.current, nodeId)?.directorScene;
+        const activeShot = binding?.scene.shots.find((shot) => shot.id === binding.shotId) ?? binding?.scene.shots[0];
+        const previzPrompt = binding && activeShot ? compileDirectorPrompt(binding.scene, activeShot) : undefined;
         const finalWorkflow = previzPrompt
           ? {
               ...result.workflow,
@@ -160,5 +155,5 @@ export function useDirectorDesk({
     try { return await operation; } finally { exportPromises.delete(key); }
   }
 
-  return { openDirectorDesk, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject, receiveDirectorDeskReferenceVideo };
+  return { openDirectorDesk, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskReferenceVideo };
 }

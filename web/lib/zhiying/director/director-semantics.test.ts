@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { advanceDirectorPlayhead, resolveDirectorCameraAlignment, resolveDirectorKeyframeRecord, resolveDirectorObjectTransformEdit, snapDirectorTime } from "./director-animation-semantics";
+import { DIRECTOR_MODES, directorModeCapabilities, resolveDirectorModeTransition } from "./director-modes";
 import { createDirectorCamera, createDirectorScene, directorIdentityTransform, removeDirectorSceneKeyframe, upsertDirectorKeyframe } from "./director-scene";
 import { describeDirectorSaveStatus, resolveDirectorCloseOutcome, shouldBlockDirectorUnload, shouldOfferDirectorDraftRecovery, type DirectorSaveProgress } from "./director-save-wiring";
 import type { DirectorDraftEnvelope } from "./director-save";
@@ -98,6 +99,45 @@ describe("保存状态与关闭决策", () => {
         expect(shouldBlockDirectorUnload({ ...baseProgress, status: "error" })).toBe(true);
         expect(shouldBlockDirectorUnload({ ...baseProgress, status: "error", draftStored: true })).toBe(false);
         expect(shouldBlockDirectorUnload(baseProgress)).toBe(false);
+    });
+});
+
+describe("四模式能力矩阵", () => {
+    it("声明顺序与 BeefTV 一致：摆场/姿态/动画/摄影机", () => {
+        expect(DIRECTOR_MODES.map((item) => item.mode)).toEqual(["layout", "pose", "animate", "camera"]);
+    });
+    it("只有动画模式给时间轴与关键帧", () => {
+        expect(directorModeCapabilities("animate")).toMatchObject({ timeline: true, keyframes: true, bones: true, cameraTools: false });
+        for (const mode of ["layout", "pose", "camera"] as const) {
+            const caps = directorModeCapabilities(mode);
+            expect(caps.timeline).toBe(false);
+            expect(caps.keyframes).toBe(false);
+        }
+    });
+    it("骨骼入口只在姿态/动画，摄影机工具只在摄影机，深度/法线视图只在摄影机", () => {
+        expect(directorModeCapabilities("pose").bones).toBe(true);
+        expect(directorModeCapabilities("layout").bones).toBe(false);
+        expect(directorModeCapabilities("camera").cameraTools).toBe(true);
+        expect(directorModeCapabilities("animate").cameraTools).toBe(false);
+        expect(directorModeCapabilities("camera").renderModes).toEqual(["beauty", "clay", "depth", "normal"]);
+        expect(directorModeCapabilities("layout").renderModes).toEqual(["beauty", "clay"]);
+    });
+});
+
+describe("resolveDirectorModeTransition 切换收敛", () => {
+    it("离开动画模式停播 + 关 Auto Key", () => {
+        const out = resolveDirectorModeTransition({ mode: "pose", playing: true, autoKey: true, renderMode: "beauty" });
+        expect(out).toMatchObject({ playing: false, autoKey: false });
+    });
+    it("动画模式内保留播放与 Auto Key", () => {
+        const out = resolveDirectorModeTransition({ mode: "animate", playing: true, autoKey: true, renderMode: "pose" });
+        expect(out).toMatchObject({ playing: true, autoKey: true, renderMode: "pose" });
+    });
+    it("renderMode 夹回目标模式允许集：深度视图不能带进摆场", () => {
+        const out = resolveDirectorModeTransition({ mode: "layout", playing: false, autoKey: false, renderMode: "depth" });
+        expect(out.renderMode).toBe("beauty");
+        const kept = resolveDirectorModeTransition({ mode: "camera", playing: false, autoKey: false, renderMode: "depth" });
+        expect(kept.renderMode).toBe("depth");
     });
 });
 

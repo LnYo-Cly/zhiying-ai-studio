@@ -33,7 +33,7 @@ export async function persistCanvasMediaFile(
   return { url, assetId: created.assetId };
 }
 
-/** 兼容 director-desk：base64 → /api/v1/storage/upload-base64 */
+/** base64 → /api/v1/storage/upload-base64（导演台渲染帧/视频上传通道） */
 export async function uploadBase64ToStorage(input: {
   base64: string;
   contentType: string;
