@@ -5,7 +5,6 @@ import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getImageContentUrls, getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { DirectorDeskExportReceipt } from "../canvas/canvas-types";
-import { buildDirectorDeskContext } from "../canvas/director-desk-utils";
 import { useCanvasGestures } from "./use-canvas-gestures";
 import { useCanvasNodeActions } from "./use-canvas-node-actions";
 import { useShotQueue } from "./use-shot-queue";
@@ -34,7 +33,7 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     return () => { cancelled = true; };
   }, [projectId, launch.localFixture]);
   const directorExportPromisesRef = useRef(new Map<string, Promise<DirectorDeskExportReceipt>>());
-  const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current, buildContext: buildDirectorDeskContext });
+  const directorActions = useDirectorDesk({ workflow, workflowRef: persistence.workflowRef, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner, exportPromises: directorExportPromisesRef.current });
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, dispatchCollabOp: setup.dispatch, setWorkflowSynced: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
   // Agent「创建分镜脚本」落画布（zhiying:agent-to-script）：建 script 节点预填剧本 + 打开详情抽屉。
   useEffect(() => attachAgentToScriptListener({ workflow, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setDetailNodeId: setup.setDetailNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setup.setDetailNodeId, setBanner]);

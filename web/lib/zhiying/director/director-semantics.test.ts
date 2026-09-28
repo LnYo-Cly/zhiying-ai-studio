@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { advanceDirectorPlayhead, resolveDirectorCameraAlignment, resolveDirectorKeyframeRecord, resolveDirectorObjectTransformEdit, snapDirectorTime } from "./director-animation-semantics";
-import { createDirectorCamera, createDirectorObject, createDirectorScene, directorIdentityTransform, removeDirectorSceneKeyframe, upsertDirectorKeyframe } from "./director-scene";
+import { createDirectorCamera, createDirectorScene, directorIdentityTransform, removeDirectorSceneKeyframe, upsertDirectorKeyframe } from "./director-scene";
 import { describeDirectorSaveStatus, resolveDirectorCloseOutcome, shouldBlockDirectorUnload, shouldOfferDirectorDraftRecovery, type DirectorSaveProgress } from "./director-save-wiring";
 import type { DirectorDraftEnvelope } from "./director-save";
 import type { DirectorTransform } from "./types";
@@ -77,7 +77,7 @@ describe("resolveDirectorCameraAlignment", () => {
 describe("removeDirectorSceneKeyframe 未命中同引用返回", () => {
     it("对象与关键帧都不存在时返回原 scene", () => {
         const scene = createDirectorScene();
-        expect(removeDirectorSceneKeyframe(scene, { kind: "object", objectId: "ghost", keyframeId: "ghost" })).toBe(scene);
+        expect(removeDirectorSceneKeyframe(scene, { track: "object-transform", objectId: "ghost", keyframeId: "ghost" })).toBe(scene);
     });
 });
 

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, type PointerEvent } from "react";
 import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import { getImageContentUrls } from "@/lib/zhiying/workflow-types";
 import type {
   NodeContent,
   NodeGroup,
@@ -150,6 +151,16 @@ export function CanvasStageNodeLayer({
     return (nodeId: WorkflowNodeId): "0" | "1" | "connected" => refPickableState(nodeId, composerTargetId, connectedIds);
   }, [referencePickActive, selectedNode, composerTargetId, referenceEdges, nodeMap]);
 
+  // 导演台卡面缩略图的内容读取：previewNodeId → 该节点的图片内容或 preview.assets 首帧。
+  const readDirectorNodeContent = useCallback((targetNodeId: string | undefined) => {
+    const target = targetNodeId ? nodeMap.get(targetNodeId as WorkflowNodeId) : undefined;
+    if (!target) return undefined;
+    if (target.content?.kind === "image") {
+      return target.content.url ?? target.content.base64 ?? getImageContentUrls(target.content.urls)[0];
+    }
+    return target.preview.assets?.[0];
+  }, [nodeMap]);
+
   return (
     <>
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
@@ -175,6 +186,7 @@ export function CanvasStageNodeLayer({
           onSelect={selectCard}
           onFocusAgent={onFocusAgent}
           onOpenDirector={onOpenDirector}
+          readNodeContent={readDirectorNodeContent}
           onDownloadText={onDownloadText}
           onPortClick={onPortClick}
           onPortPointerDown={onPortPointerDown}

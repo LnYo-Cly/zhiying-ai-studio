@@ -1,5 +1,6 @@
 import type { JSONContent } from "@tiptap/core";
 import type { Route } from "@/lib/zhiying/route-editor";
+import type { DirectorScene } from "./director/types";
 
 export const WORKFLOW_SCHEMA_VERSION = 1 as const;
 export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
@@ -95,6 +96,17 @@ export interface DirectorProjectSnapshot {
   project: Record<string, unknown>;
 }
 
+/**
+ * 原生 3D 预演台场景绑定：场景整体内嵌在节点上（workspace JSON 是唯一持久层，
+ * 没有独立 scene 表）。directorSceneId 与 scene.id 恒等，显式落 schema 便于检索；
+ * shotId 是卡片缩略图与 overlay 重开时聚焦的镜头，默认跟随 scene.activeShotId。
+ */
+export interface DirectorSceneBinding {
+  directorSceneId: string;
+  shotId: string;
+  scene: DirectorScene;
+}
+
 /** An immutable video artifact produced by one director-desk export. */
 export interface DirectorVideoExport {
   exportId: string;
@@ -138,6 +150,8 @@ export interface WorkflowNode {
   directorProject?: DirectorProjectSnapshot;
   /** Present only on immutable video result nodes emitted by a director export. */
   directorExport?: DirectorVideoExport;
+  /** 原生 R3F 预演台的场景绑定（iframe 版 project 见 directorProject，3D-E 收敛）。 */
+  directorScene?: DirectorSceneBinding;
 }
 
 // ---- Node content types (set by work panels) ----

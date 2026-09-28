@@ -6,9 +6,7 @@ import { CanvasDetailOverlays } from "./canvas-detail-overlays";
 import { WorkspaceShell } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
-import dynamic from "next/dynamic";
-// 3D 导演台低频大件：打开时才加载。
-const DirectorDeskHost = dynamic(() => import("./director-desk-host").then((m) => m.DirectorDeskHost), { ssr: false });
+import { DirectorOverlayMount } from "./director-overlay-mount";
 import { AssetboardPanel } from "./assetboard-panel";
 import { AssetboardRail } from "./assetboard-rail";
 import { CanvasToolbar } from "./canvas-toolbar";
@@ -59,7 +57,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
     detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
-    handleContextAction, resolveWorkspaceConflict, deleteSelection, directorDesk, buildDirectorDeskContext, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject,
+    handleContextAction, resolveWorkspaceConflict, deleteSelection, directorDesk, closeDirectorDesk, receiveDirectorDeskCaptures,
     receiveDirectorDeskReferenceVideo, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
   } = props;
   // Stage props 稳定化：内联闭包会让 CanvasStage 的 memo 失效（banner/Agent 流式更新本不该重渲画布）。
@@ -287,9 +285,10 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                 onRedo={redoCanvasOp}
                 onAdd={(x, y) => openMenu(null, toCanvasPoint(x, y))}
                 onUpload={() => window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { createIfMissing: true } }))}
-                onContextAction={handleContextAction}
+                onContextAction={(action: string, nodeId: string | null) => action === "open-director" && nodeId ? openDirectorDesk(nodeId as WorkflowNodeId) : handleContextAction(action, nodeId)}
                 onClose={() => setContextMenu(null)}
                 nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}
+                nodeKind={(nodeId: string) => workflow.nodes.find((node: { id: string; kind?: string }) => node.id === nodeId)?.kind}
               />
                 </div>
               )}
@@ -327,18 +326,16 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
         </div>
       ) : null}
 
-      {directorDesk ? (
-        <DirectorDeskHost
-          nodeId={directorDesk.nodeId}
-          context={buildDirectorDeskContext(workflow, directorDesk.nodeId)}
-          onClose={closeDirectorDesk}
-          onCaptures={(captures) => receiveDirectorDeskCaptures(directorDesk.nodeId, captures)}
-          onProjectSync={(project) => receiveDirectorDeskProject(directorDesk.nodeId, project)}
-          onReferenceVideo={(video) => receiveDirectorDeskReferenceVideo(directorDesk.nodeId, video)}
-          onPanoramaRemoved={() => setBanner("3D 导演台已移除同步场景图，画布节点仍保留输入连线。")}
-          onRouteSync={(route) => handleDirectorRouteChange(directorDesk.nodeId, route)}
-        />
-      ) : null}
+      <DirectorOverlayMount
+        directorDesk={directorDesk}
+        workflow={workflow}
+        onClose={closeDirectorDesk}
+        onDeleteImageNode={props.deleteNodeById}
+        onReceiveCaptures={receiveDirectorDeskCaptures}
+        onReceiveReferenceVideo={receiveDirectorDeskReferenceVideo}
+        setBanner={setBanner}
+        setWorkflow={setWorkflow}
+      />
     </main>
   );
 }

@@ -16,7 +16,6 @@ import {
 } from "lucide-react";
 import type {
   DirectorReferenceVideoMeta,
-  DirectorProjectSnapshot,
   WorkflowEdgeKind,
   WorkflowNodeId,
   WorkflowNodeKind,
@@ -26,7 +25,6 @@ import type {
   WorkflowEdgeId,
 } from "@/lib/zhiying/workflow-model";
 import { serializeWorkflow } from "@/lib/zhiying/workflow-model";
-import type { Route } from "@/lib/zhiying/route-editor";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 
 export type PersistenceState = "loading" | "resolving" | "saving" | "saved" | "offline" | "conflict" | "error" | "unavailable";
@@ -121,28 +119,6 @@ export type DirectorDeskCapture = {
 export type DirectorDeskReferenceVideo = Omit<DirectorReferenceVideoMeta, "availableInSession" | "videoUrl"> & {
   exportId: string;
   blob: Blob;
-};
-
-export type DirectorDeskInput = {
-  id: WorkflowNodeId;
-  kind: WorkflowNodeKind;
-  title: string;
-  summary: string;
-  assets: string[];
-};
-
-export type DirectorDeskContext = {
-  prompt: string;
-  inputs: DirectorDeskInput[];
-  route?: Route;
-  project?: DirectorProjectSnapshot;
-  panorama?: {
-    edgeId: WorkflowEdgeId;
-    sourceNodeId: WorkflowNodeId;
-    imageUrl: string;
-    fileName: string;
-  };
-  outputTargetTitle: string;
 };
 
 export type DirectorDeskState = {
