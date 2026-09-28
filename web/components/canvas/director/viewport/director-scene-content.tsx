@@ -300,4 +300,3 @@ function DirectorTransformPath({ keyframes, playhead, color }: { keyframes: Dire
         </mesh>
     </group>;
 }
-
