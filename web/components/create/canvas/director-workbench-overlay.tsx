@@ -18,8 +18,10 @@ import type { DirectorDeskCapture, DirectorDeskExportReceipt, DirectorDeskRefere
  * 原生 3D 预演台的全屏 overlay 宿主。整个模块在 React.lazy 边界内加载，
  * 因此本文件可以自由静态引用 three/R3F 侧模块而不污染主画布 chunk。
  *
- * 持久化：场景写回 node.directorScene（DirectorSceneBinding），由既有
- * workspace debounced 保存落盘——onFlush 无需另开存储通道。
+ * 持久化：场景写回 node.directorScene（DirectorSceneBinding），写入必须走
+ * setWorkflowSynced——协作激活时 diff→ops 通道广播落库，协作关闭时退化为
+ * 普通 setState 并由 debounced PUT 兜底；直接写裸 setWorkflow 会在 collab
+ * 激活时被 PUT 旁路静默丢弃——onFlush 无需另开存储通道。
  */
 export function DirectorWorkbenchOverlay({
   workflow,
@@ -29,7 +31,7 @@ export function DirectorWorkbenchOverlay({
   onReceiveCaptures,
   onReceiveReferenceVideo,
   setBanner,
-  setWorkflow,
+  setWorkflowSynced,
 }: {
   workflow: WorkflowDocument;
   nodeId: WorkflowNodeId;
@@ -38,7 +40,7 @@ export function DirectorWorkbenchOverlay({
   onReceiveCaptures: (nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) => Promise<void>;
   onReceiveReferenceVideo: (nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo) => Promise<DirectorDeskExportReceipt>;
   setBanner: (value: string) => void;
-  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  setWorkflowSynced: Dispatch<SetStateAction<WorkflowDocument>>;
 }) {
   const node = getWorkflowNode(workflow, nodeId);
   const scene = node?.kind === "director" ? node.directorScene?.scene ?? null : null;
@@ -52,7 +54,7 @@ export function DirectorWorkbenchOverlay({
   // 场景写入是唯一出口：binding 的 shotId 跟随上一个仍存在的指针，
   // 否则回落到 activeShotId，保证卡片缩略图始终指向真镜头。
   const persistScene = useCallback((next: DirectorScene, shotIdOverride?: string) => {
-    setWorkflow((current) => {
+    setWorkflowSynced((current) => {
       const target = getWorkflowNode(current, nodeId);
       if (!target || target.kind !== "director") return current;
       const previousShotId = target.directorScene?.shotId;
@@ -68,7 +70,7 @@ export function DirectorWorkbenchOverlay({
         nodes: current.nodes.map((item) => item.id === nodeId ? { ...item, directorScene } : item),
       };
     });
-  }, [nodeId, setWorkflow]);
+  }, [nodeId, setWorkflowSynced]);
 
   // 首次打开（节点尚无 binding）：现场景种入 workflow，再回到正常持久化路径。
   useEffect(() => {
@@ -146,7 +148,7 @@ export function DirectorWorkbenchOverlay({
       ...(depthUri ? [{ renderType: "depth" as const, storageUri: depthUri, fileName: `${shotName}-depth.png` }] : []),
       ...(normalUri ? [{ renderType: "normal" as const, storageUri: normalUri, fileName: `${shotName}-normal.png` }] : []),
     ];
-    setWorkflow((current) => {
+    setWorkflowSynced((current) => {
       const target = getWorkflowNode(current, nodeId);
       const latest = target?.directorScene?.scene;
       if (!target || target.kind !== "director" || !latest) return current;
@@ -184,7 +186,7 @@ export function DirectorWorkbenchOverlay({
       };
     });
     setBanner(`已把「${shotName}」渲染输出写回画布，并同步到下游视频节点。`);
-  }, [nodeId, workflow.projectId, onReceiveCaptures, onReceiveReferenceVideo, setBanner, setWorkflow]);
+  }, [nodeId, workflow.projectId, onReceiveCaptures, onReceiveReferenceVideo, setBanner, setWorkflowSynced]);
 
   if (!scene) {
     return (

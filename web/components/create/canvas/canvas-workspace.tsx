@@ -16,10 +16,10 @@ const EMPTY_OPENING_PROMPT = "一位主角在雨夜城市里发现一条线索";
 
 export function CanvasWorkspace({ launch }: { launch: CanvasLaunchParams }) {
   const setup = useCanvasWorkspaceSetup(launch);
-  const agent = useAgentWorkspace({ initialPrompt: launch.prompt, initialSessionId: launch.sessionId, seedWorkflow: setup.seedWorkflow, workflow: setup.workflow, worldbook: setup.worldbook, selectedNodeId: setup.selectedNodeId, setWorkflow: setup.setWorkflow, setWorldbook: setup.setWorldbook, setBanner: setup.setBanner, scrollNodesIntoView: setup.scrollNodesIntoView, readString, setSelectedNodeId: setup.setSelectedNodeId });
+  const agent = useAgentWorkspace({ initialPrompt: launch.prompt, initialSessionId: launch.sessionId, seedWorkflow: setup.seedWorkflow, workflow: setup.workflow, worldbook: setup.worldbook, selectedNodeId: setup.selectedNodeId, setWorkflow: setup.setWorkflowSynced, setWorldbook: setup.setWorldbookSynced, setBanner: setup.setBanner, scrollNodesIntoView: setup.scrollNodesIntoView, readString, setSelectedNodeId: setup.setSelectedNodeId });
   const onLocalWorkspaceLoaded = (nextWorkflow: typeof setup.workflow, nextWorldbook: typeof setup.worldbook, snapshots: Parameters<typeof agent.setAgentSnapshots>[0]) => {
-    setup.setWorkflow(nextWorkflow);
-    setup.setWorldbook(nextWorldbook);
+    setup.setWorkflowSynced(nextWorkflow);
+    setup.setWorldbookSynced(nextWorldbook);
     setup.setSelectedNodeId(null); setup.setSelectedEdgeId(null); setup.setConnectionDraft(null); setup.setMenuOpen(false); setup.setMenuAnchorNodeId(null); setup.setMenuPosition(null); setup.setDragDraft(null); setup.setPanDraft(null); setup.setConnectionPreview(null); setup.setDirectorDesk(null); setup.setBanner(setup.launchBanner || canvasHelp); setup.setWorkspaceView("workflow"); setup.setWorldbookSelectedId(null); agent.setAgentMessages(setup.launchAgentNote ? [{ id: "launch_params", role: "assistant", text: setup.launchAgentNote }] : []); agent.setAgentPreview(null); agent.setAgentSnapshots(snapshots); setup.restoreCanvasViewport();
   };
   const runtime = useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded });

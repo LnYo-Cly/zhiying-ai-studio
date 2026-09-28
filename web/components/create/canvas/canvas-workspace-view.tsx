@@ -49,7 +49,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
     handlePortPointerDown, beginEdgeReconnect, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
     endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
-    setWorkflow, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
+    setWorkflowSynced, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
@@ -79,9 +79,9 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
   const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
   const handleStageExpandTextEditor = useCallback((nodeId: Parameters<typeof markTextEditOpened>[1]) => {
-    setWorkflow((current: WorkflowDocument) => markTextEditOpened(current, nodeId));
+    setWorkflowSynced((current: WorkflowDocument) => markTextEditOpened(current, nodeId));
     setRichTextReturnMode("inline"); setEditingTextNodeId(nodeId); setComposerNodeId(null); setRichTextNodeId(nodeId);
-  }, [setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setWorkflow]);
+  }, [setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setWorkflowSynced]);
   const handleStageComposerClose = useCallback(() => setComposerNodeId(null), [setComposerNodeId]);
   const handleStageMenuResource = useMemo(() => makeMenuResourceHandler({ selectedNodeId, setBanner, setMenuOpen, setCanvasPanel }), [selectedNodeId, setBanner, setMenuOpen, setCanvasPanel]);
   const { stageMarqueeRect, stageGroups, stageGetNodeTitle, handleCloseMenu, handleCloseQuickConnect, stageDragExemptIds } = useStageStabilizedProps({ workflow, canvasViewportRef, marqueeDraft, dragDraft, multiDragDraft, resizeDraft, setMenuOpen, setQuickConnect, setConnectionDraft, setConnectionPreview, setBanner });
@@ -334,7 +334,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
         onReceiveCaptures={receiveDirectorDeskCaptures}
         onReceiveReferenceVideo={receiveDirectorDeskReferenceVideo}
         setBanner={setBanner}
-        setWorkflow={setWorkflow}
+        setWorkflowSynced={setWorkflowSynced}
       />
     </main>
   );
