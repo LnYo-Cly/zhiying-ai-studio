@@ -47,6 +47,23 @@ describe("workbench store：四视图与取景耦合", () => {
         expect(useDirectorWorkbenchStore.getState().pipAnchors).toBe(before);
     });
 
+    it("轨道画线是纯视口会话：切视图/开四视图都会中断并清空采样", () => {
+        const store = useDirectorWorkbenchStore.getState();
+        store.setPathDrawMode("drag");
+        store.setPathDrawPoints([[0, 0, 0], [1, 0, 0]]);
+        expect(useDirectorWorkbenchStore.getState().pathDrawPoints).toHaveLength(2);
+        store.setViewMode("top");
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({ pathDrawMode: null, pathDrawPoints: [] });
+        useDirectorWorkbenchStore.getState().setPathDrawMode("click");
+        useDirectorWorkbenchStore.getState().setPathDrawPoints([[0, 0, 0]]);
+        useDirectorWorkbenchStore.getState().setQuadView(true);
+        expect(useDirectorWorkbenchStore.getState()).toMatchObject({ pathDrawMode: null, pathDrawPoints: [] });
+        // 重开画法会话清掉上次残留采样。
+        useDirectorWorkbenchStore.getState().setPathDrawPoints([[9, 9, 9]]);
+        useDirectorWorkbenchStore.getState().setPathDrawMode("drag");
+        expect(useDirectorWorkbenchStore.getState().pathDrawPoints).toEqual([]);
+    });
+
     it("setRenderMode 仍夹在当前模式允许集", () => {
         const store = useDirectorWorkbenchStore.getState();
         store.setRenderMode("depth");

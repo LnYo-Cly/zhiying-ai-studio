@@ -88,9 +88,12 @@ export function touchDirectorScene(scene: DirectorScene): DirectorScene {
 /** 关键帧命中容差：upsert 与 remove 必须同判据，否则会出现「记录能覆盖但删不掉」。 */
 export const DIRECTOR_KEYFRAME_EPSILON = 0.001;
 
-export function upsertDirectorKeyframe(keyframes: DirectorKeyframe[], time: number, transform: DirectorTransform) {
+export function upsertDirectorKeyframe(keyframes: DirectorKeyframe[], time: number, transform: DirectorTransform, target?: DirectorVec3) {
     const current = keyframes.find((item) => Math.abs(item.time - time) < DIRECTOR_KEYFRAME_EPSILON);
-    const next = current ? keyframes.map((item) => (item.id === current.id ? { ...item, transform } : item)) : [...keyframes, { id: nanoid(), time, transform }];
+    // 覆盖已有帧时未显式给 target 则保留原值：否则一次普通重记录会悄悄打掉机位模板的随动焦点。
+    const next = current
+        ? keyframes.map((item) => (item.id === current.id ? { ...item, transform, ...(target === undefined ? {} : { target }) } : item))
+        : [...keyframes, { id: nanoid(), time, transform, ...(target === undefined ? {} : { target }) }];
     return next.toSorted((a, b) => a.time - b.time);
 }
 
@@ -229,6 +232,20 @@ export function interpolateDirectorTransform(base: DirectorTransform, keyframes:
         rotation: new Euler().setFromQuaternion(rotation).toArray().slice(0, 3) as DirectorVec3,
         scale: lerpVec3(previous.transform.scale, next.transform.scale, progress),
     };
+}
+
+/**
+ * 摄影机焦点插值：仅当关键帧携带 target 时才生效，全不带时回退摄影机静态 target。
+ * 与 interpolateDirectorTransform 同区间规则（前一帧缓动作用于到下一帧的区间）。
+ */
+export function interpolateDirectorCameraTarget(base: DirectorVec3, keyframes: DirectorKeyframe[], time: number): DirectorVec3 {
+    const targeted = keyframes.filter((item) => item.target);
+    if (!targeted.length) return base;
+    const previous = [...targeted].reverse().find((item) => item.time <= time) || targeted[0];
+    const next = targeted.find((item) => item.time >= time) || targeted[targeted.length - 1];
+    if (previous.id === next.id) return previous.target!;
+    const progress = resolveDirectorKeyframeProgress((time - previous.time) / Math.max(next.time - previous.time, DIRECTOR_KEYFRAME_EPSILON), previous.easing);
+    return lerpVec3(previous.target!, next.target!, progress);
 }
 
 export function interpolateDirectorBoneRotation(base: DirectorQuat, keyframes: DirectorBoneKeyframe[], time: number): DirectorQuat {

@@ -3,11 +3,13 @@ import { GizmoHelper, GizmoViewport, Grid, Line, OrbitControls } from "@react-th
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Color, MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, OrthographicCamera, PerspectiveCamera, Plane, Quaternion, Raycaster, Vector2, Vector3, type Camera } from "three";
 
+import { directorGroundPointAt, useDirectorPathDrawPointer } from "./use-director-path-draw";
+
 import { applyClaySceneMaterials } from "@/lib/zhiying/director/director-clay-materials";
 import { applyDirectorDisplayMode, DIRECTOR_DEFAULT_DISPLAY_MODE } from "@/lib/zhiying/director/director-display-modes";
 import { directorQuadPaneAt, resolveDirectorQuadPanes } from "@/lib/zhiying/director/director-quad";
 import { DirectorQuadRenderer } from "./director-quad-view";
-import { finiteDirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
+
 import { installDirectorContextListeners, restoreDirectorCapture } from "@/lib/zhiying/director/director-recovery";
 import { directorTransformPathLength, finiteDirectorTransformKeyframes, interpolateDirectorTransform } from "@/lib/zhiying/director/director-scene";
 import { DIRECTOR_PIP_ASPECT } from "@/lib/zhiying/director/director-pip";
@@ -21,7 +23,7 @@ import { DirectorPipRenderer } from "./director-pip-view";
 import { DirectorLightView } from "./director-billboard";
 import { directorCanvasCamera, DIRECTOR_FREE_ORBIT_TARGET, type DirectorCanvasSurfaceProps, type DirectorOrbitControls } from "./director-viewport-shared";
 
-export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, displayMode = DIRECTOR_DEFAULT_DISPLAY_MODE, quad = false, pip = false, pipOutlines = true, pipNameplates = true, onPipAnchors, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera }: DirectorCanvasSurfaceProps) {
+export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, displayMode = DIRECTOR_DEFAULT_DISPLAY_MODE, quad = false, pip = false, pipOutlines = true, pipNameplates = true, onPipAnchors, pathDraw = null, onPathDrawPoint, onPathDrawFinish, onPathDrawCancel, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera }: DirectorCanvasSurfaceProps) {
     const { gl, camera, scene: threeScene, invalidate, set, size, get } = useThree();
     const orbitRef = useRef<DirectorOrbitControls>(null);
     const [transforming, setTransforming] = useState(false);
@@ -98,13 +100,8 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
             if (bounds.width <= 0 || bounds.height <= 0) return;
             const domX = event.clientX - bounds.left;
             const domY = event.clientY - bounds.top;
-            ndc.set((domX / bounds.width) * 2 - 1, -(domY / bounds.height) * 2 + 1);
-            raycaster.setFromCamera(ndc, camera);
-            // 射线与地面平行或背离时 intersectPlane 返回 null：保留上一个合法点，不写非法值。
-            if (raycaster.ray.intersectPlane(groundPlane, hit)) {
-                const point = finiteDirectorGroundPoint(hit.x, hit.z);
-                if (point) onGroundPoint(canvasElement, point);
-            }
+            const point = directorGroundPointAt(raycaster, groundPlane, ndc, hit, camera, domX, domY, bounds.width, bounds.height);
+            if (point) onGroundPoint(canvasElement, point);
             // 四视图下环绕只在自由窗格生效：指针在其余窗格上时关闭 controls，
             // 回到自由窗格自动恢复——不需要指针捕获/拖动状态机。
             if (quad && orbitRef.current) {
@@ -120,6 +117,12 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
             onGroundPoint(canvasElement, null);
         };
     }, [camera, gl, onGroundPoint, quad]);
+
+    /**
+     * 轨道画法会话在独立 hook：拖画=按住采点、松开收尾；点绘=逐点点击、双击/Enter 完成、Esc 取消。
+     * 会话期间 OrbitControls 已禁用（enabled 条件里加了 !pathDraw）。
+     */
+    useDirectorPathDrawPointer({ canvasElement: gl.domElement, camera, pathDraw, onPathDrawPoint, onPathDrawFinish, onPathDrawCancel });
 
     /**
      * 四视图输入重映射：R3F 事件射线只在自由窗格内计算 NDC，其余窗格把 pointer
@@ -224,7 +227,7 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
             <DirectorShotCameraSync camera={camCamera} framing={camFraming} />
             <DirectorOrthoCameraSync camera={orthoCamera} framing={orthoFraming} aspect={size.width / Math.max(size.height, 1)} />
             <ambientLight intensity={scene.environmentIntensity * 0.35} />
-            {scene.lights.map((light) => <DirectorLightView key={light.id} light={light} />)}
+            {scene.lights.filter((light) => light.visible !== false).map((light) => <DirectorLightView key={light.id} light={light} />)}
             {scene.gridVisible ? <Grid position={[0, 0, 0]} infiniteGrid fadeDistance={40} fadeStrength={5} cellSize={0.5} sectionSize={5} cellColor="#8f99a3" sectionColor="#626d77" /> : null}
             <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.012, 0]}>
                 <planeGeometry args={[120, 120]} />
@@ -236,7 +239,7 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
                 <DirectorObjectView
                     key={object.id}
                     object={object}
-                    selected={selectedObjectId === object.id}
+                    selected={selectedObjectId === object.id && !pathDraw}
                     selectedBone={selectedObjectId === object.id ? selectedBone : null}
                     transformMode={transformMode}
                     playhead={playhead}
@@ -253,7 +256,8 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
                 真正的锁定，不会有 controls 每帧把相机拽回自己 target 的回写竞争。
                 camera 显式绑定 freeCamera：即使 state.camera 当前指向别的相机，也绝不会
                 被这份环绕状态误伤。CAM 取景失败时 orbit 打开，用已有的自由视角，不改场景。 */}
-            <OrbitControls ref={orbitRef} makeDefault camera={freeCamera} enabled={!transforming && effectiveViewport.orbit} target={DIRECTOR_FREE_ORBIT_TARGET} minDistance={0.6} maxDistance={80} />
+            <OrbitControls ref={orbitRef} makeDefault camera={freeCamera} enabled={!transforming && !pathDraw && effectiveViewport.orbit} target={DIRECTOR_FREE_ORBIT_TARGET} minDistance={0.6} maxDistance={80} />
+            {pathDraw && pathDraw.points.length ? <DirectorPathDrawPreview points={pathDraw.points} /> : null}
             {/* 四视图与罗盘互斥挂载：GizmoHelper 以 takeover render 画主场景+罗盘，
                 quad 接管时它的整幅渲染会把四窗格盖掉。 */}
             {quad ? (
@@ -269,6 +273,17 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
             )}
         </>
     );
+}
+
+/** 画线会话的实时预览：已采地面点连成线 + 点标记，抬起/确认后才落成关键帧。 */
+function DirectorPathDrawPreview({ points }: { points: [number, number, number][] }) {
+    return <group>
+        {points.length >= 2 ? <Line points={points} color="#f0d36a" lineWidth={2} dashed dashSize={0.12} gapSize={0.06} /> : null}
+        {points.map((point, index) => <mesh key={`${index}-${point.join("-")}`} position={point}>
+            <sphereGeometry args={[0.06, 10, 8]} />
+            <meshBasicMaterial color={index === 0 ? "#61d2ad" : "#f0d36a"} />
+        </mesh>)}
+    </group>;
 }
 
 /** 起点、终点、路径点、方向与当前进度共用一条 Transform 关键帧路径。 */

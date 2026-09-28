@@ -15,6 +15,7 @@ import { useDirectorSceneActions } from "@/components/canvas/director/use-direct
 import { useDirectorSceneSession } from "@/components/canvas/director/use-director-scene-session";
 import { DirectorViewport, type DirectorViewportHandle } from "@/components/canvas/director/viewport/director-viewport";
 import { advanceDirectorPlayhead, snapDirectorTime } from "@/lib/zhiying/director/director-animation-semantics";
+import { useDirectorPathDrawSession } from "@/components/canvas/director/use-director-path-draw-session";
 import { recordDirectorDiagnostic } from "@/lib/zhiying/director/director-diagnostics-recorder";
 import { directorModeCapabilities } from "@/lib/zhiying/director/director-modes";
 import { compileDirectorPrompt } from "@/lib/zhiying/director/director-prompt-compiler";
@@ -81,6 +82,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
     const setSequencerVisible = useDirectorWorkbenchStore((state) => state.setSequencerVisible);
     const setPip = useDirectorWorkbenchStore((state) => state.setPip);
     const setPipAnchors = useDirectorWorkbenchStore((state) => state.setPipAnchors);
+
 
     const session = useDirectorSceneSession({ open, scene, persistScene: onChange, flushPersistence: onFlush });
     const { draft, draftRef, history, future, undo, redo, commit, stagedTransaction, replaceWithoutHistory, writeDraft, mirrorDraft, saveController, saveControllerRef } = session;
@@ -186,6 +188,9 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
 
     const { recording, exportClayVideo } = useDirectorExportClay({ session, viewportRef, activeShot, playing, playhead, setPlayhead, setPlaying, onChange, onApply });
 
+    // 画线会话：目标锁定/采点阈值/提交全在 hook 内，workbench 只拿状态与回调。
+    const { pathDrawMode, pathDrawPoints, startPathDraw, handlePathDrawPoint, handlePathDrawFinish, handlePathDrawCancel } = useDirectorPathDrawSession(actions, toast);
+
     /** 关闭统一入口：取消未结束的预览、镜像当前 draft，再按 prepareClose 决策是否真的退出。 */
     const closeWorkbench = () => {
         if (closingRef.current) return;
@@ -243,11 +248,18 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
                     onRemoveObject={actions.removeObject} onRemoveLight={actions.removeLight} onRemoveCamera={actions.removeCamera}
                     onAddActor={actions.addActor} onAddPrimitive={actions.addPrimitive} onAddLight={() => actions.addLight()} onAddLightOfType={actions.addLight} onAddCamera={actions.addCamera}
                     onAddModelAsset={actions.addModelAsset} onAddBillboard={actions.addBillboard} onDeleteImageNode={onDeleteImageNode} onUploadModel={(file) => void actions.uploadModel(file)}
+                    onToggleObjectVisibility={(id) => { const item = draft.objects.find((entry) => entry.id === id); if (item) actions.updateObject(id, { visible: !item.visible }); }}
+                    onToggleLightVisibility={(id) => { const item = draft.lights.find((entry) => entry.id === id); if (item) actions.updateLight(id, { visible: item.visible === false }); }}
                 />
 
                 <main className="relative min-h-0 overflow-hidden" style={{ background: "var(--director-workspace-bg)" }}>
-                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} displayMode={displayMode} quad={quadView} onQuadPaneActivate={setViewMode} pip={pip} pipOutlines={pipOutlines} pipNameplates={pipNameplates} onPipAnchors={setPipAnchors} onSelectObject={setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
-                    <DirectorViewportHud onFocus={actions.focusActive} />
+                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} displayMode={displayMode} quad={quadView} onQuadPaneActivate={setViewMode} pip={pip} pipOutlines={pipOutlines} pipNameplates={pipNameplates} onPipAnchors={setPipAnchors} pathDraw={pathDrawMode ? { mode: pathDrawMode, points: pathDrawPoints } : null} onPathDrawPoint={handlePathDrawPoint} onPathDrawFinish={handlePathDrawFinish} onPathDrawCancel={handlePathDrawCancel} onSelectObject={pathDrawMode ? () => undefined : setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
+                    <DirectorViewportHud onFocus={actions.focusActive} onStartPathDraw={startPathDraw} />
+                    {pathDrawMode ? <div className="director-pathdraw-chip" role="status">
+                        <span>{pathDrawMode === "drag" ? "按住左键在地面拖画轨道" : `逐点点击地面画轨道（${pathDrawPoints.length} 点）`}</span>
+                        {pathDrawMode === "click" ? <button type="button" onClick={handlePathDrawFinish}>完成</button> : null}
+                        <button type="button" onClick={handlePathDrawCancel}>取消</button>
+                    </div> : null}
                     {/* PIP DOM 覆盖层与 GL inset 共用同一矩形公式；CAM/四视图下与 GL 侧同步隐藏。 */}
                     {pip && !quadView && viewMode !== "camera" ? <DirectorPipOverlay shot={activeShot} camera={activeCamera} /> : null}
                     <div className="pointer-events-none absolute left-3 top-3 text-[10px] font-medium text-white/70">{activeShot.name} · {activeCamera?.name || "无摄影机"} · {activeShot.duration}s</div>
@@ -257,7 +269,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
 
                 <aside className="thin-scrollbar min-h-0 overflow-y-auto border-l max-lg:col-span-2 max-lg:max-h-[40vh] max-lg:border-l-0 max-lg:border-t" style={{ background: "var(--color-surface-panel)", borderColor: "var(--color-line)" }}>
                     {/* 摄影机模式下右栏固定显示 shot/camera 检查器：对齐视图与运镜是这个模式的主入口。 */}
-                    {selectedObject && !capabilities.cameraTools ? <DirectorObjectInspector object={selectedObject} rendered={selectedObjectRendered || selectedObject.transform} playhead={snappedPlayhead} selectedBone={selectedBone} capabilities={capabilities} onSelectBone={setSelectedBone} onUpdate={(patch) => actions.updateObject(selectedObject.id, patch)} onTransformEdit={(edited) => actions.handleObjectTransform(selectedObject.id, selectedObjectRendered || selectedObject.transform, edited)} onBoneRotationStage={(rotation) => selectedBone && actions.writeBoneRotation(selectedObject.id, selectedBone, rotation, "stage")} onBoneRotationCommit={() => stagedTransaction.end("commit")} onAddKeyframe={actions.recordSelectedKeyframe} onDelete={() => actions.removeObject(selectedObject.id)} /> : selectedLight && !capabilities.cameraTools ? <DirectorLightInspector light={selectedLight} onUpdate={(patch) => actions.updateLight(selectedLight.id, patch)} onDelete={() => actions.removeLight(selectedLight.id)} /> : <DirectorShotInspector shot={activeShot} camera={activeCamera} cameras={draft.cameras} capabilities={capabilities} onUpdateShot={(patch) => actions.updateShot(activeShot.id, patch)} onUpdateCamera={(patch) => activeCamera && actions.updateCamera(activeCamera.id, patch)} onAddCameraKeyframe={actions.addCameraKeyframe} onApplyCameraMove={actions.applyCameraMove} onAlignCameraToView={actions.alignCameraToView} onExportClay={() => void exportClayVideo()} recording={recording} />}
+                    {selectedObject && !capabilities.cameraTools ? <DirectorObjectInspector object={selectedObject} rendered={selectedObjectRendered || selectedObject.transform} playhead={snappedPlayhead} selectedBone={selectedBone} capabilities={capabilities} onSelectBone={setSelectedBone} onUpdate={(patch) => actions.updateObject(selectedObject.id, patch)} onTransformEdit={(edited) => actions.handleObjectTransform(selectedObject.id, selectedObjectRendered || selectedObject.transform, edited)} onBoneRotationStage={(rotation) => selectedBone && actions.writeBoneRotation(selectedObject.id, selectedBone, rotation, "stage")} onBoneRotationCommit={() => stagedTransaction.end("commit")} onAddKeyframe={actions.recordSelectedKeyframe} onDelete={() => actions.removeObject(selectedObject.id)} /> : selectedLight && !capabilities.cameraTools ? <DirectorLightInspector light={selectedLight} onUpdate={(patch) => actions.updateLight(selectedLight.id, patch)} onDelete={() => actions.removeLight(selectedLight.id)} /> : <DirectorShotInspector shot={activeShot} camera={activeCamera} cameras={draft.cameras} actors={draft.objects.filter((item) => item.kind === "actor" || item.primitive === "character")} capabilities={capabilities} onUpdateShot={(patch) => actions.updateShot(activeShot.id, patch)} onUpdateCamera={(patch) => activeCamera && actions.updateCamera(activeCamera.id, patch)} onAddCameraKeyframe={actions.addCameraKeyframe} onApplyCameraMove={actions.applyCameraMove} onApplyCameraTemplate={actions.applyCameraTemplate} onAlignCameraToView={actions.alignCameraToView} onExportClay={() => void exportClayVideo()} recording={recording} />}
                 </aside>
             </div>
 

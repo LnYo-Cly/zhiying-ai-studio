@@ -1,4 +1,4 @@
-import { Box, BoxSelect, Camera, Circle, Cuboid, FileUp, Image as ImageIcon, LampDesk, Lightbulb, Plus, Trash2, UserRound } from "lucide-react";
+import { Box, BoxSelect, Camera, Circle, Cuboid, Eye, EyeOff, FileUp, Image as ImageIcon, LampDesk, Lightbulb, Plus, Trash2, UserRound } from "lucide-react";
 import type { ReactElement, ReactNode } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -26,6 +26,8 @@ export function DirectorSceneSidebar(props: {
     onRemoveObject: (id: string) => void;
     onRemoveLight: (id: string) => void;
     onRemoveCamera: (id: string) => void;
+    onToggleObjectVisibility: (id: string) => void;
+    onToggleLightVisibility: (id: string) => void;
     onAddActor: () => void;
     onAddPrimitive: (primitive: "box" | "sphere" | "cylinder", name: string) => void;
     onAddLight: () => void;
@@ -58,12 +60,12 @@ export function DirectorSceneSidebar(props: {
         <aside className="thin-scrollbar min-h-0 overflow-y-auto border-r" style={{ background: "var(--color-surface-panel)", borderColor: "var(--color-line)" }}>
             <PanelTitle title="场景对象" action={<AddMenuButton label="添加场景对象" items={addObjectMenuItems} />} />
             <div className="px-2 pb-2">
-                {draft.objects.map((object) => <SceneRow key={object.id} active={props.selectedObjectId === object.id} icon={object.kind === "actor" || object.primitive === "character" ? <UserRound /> : object.kind === "model" ? <BoxSelect /> : object.kind === "billboard" ? <ImageIcon /> : <Cuboid />} label={object.name} onClick={() => props.onSelectObject(object.id)} onDelete={() => props.onRemoveObject(object.id)} />)}
+                {draft.objects.map((object) => <SceneRow key={object.id} active={props.selectedObjectId === object.id} icon={object.kind === "actor" || object.primitive === "character" ? <UserRound /> : object.kind === "model" ? <BoxSelect /> : object.kind === "billboard" ? <ImageIcon /> : <Cuboid />} label={object.name} visible={object.visible} onToggleVisible={() => props.onToggleObjectVisibility(object.id)} onClick={() => props.onSelectObject(object.id)} onDelete={() => props.onRemoveObject(object.id)} />)}
             </div>
             <PanelTitle title="摄影机" action={<AddMenuButton label="添加摄影机" items={addCameraMenuItems} />} />
             <div className="px-2 pb-2">{draft.cameras.map((camera) => <SceneRow key={camera.id} active={props.activeShotCameraId === camera.id && !props.selectedObjectId && !props.selectedLightId} icon={<Camera />} label={camera.name} onClick={() => props.onSelectCamera(camera.id)} onDelete={() => props.onRemoveCamera(camera.id)} />)}</div>
             <PanelTitle title="灯光" action={<AddMenuButton label="添加灯光" items={addLightMenuItems} />} />
-            <div className="px-2 pb-2">{draft.lights.map((light) => <SceneRow key={light.id} active={props.selectedLightId === light.id} icon={<Lightbulb />} label={light.name} onClick={() => props.onSelectLight(light.id)} onDelete={() => props.onRemoveLight(light.id)} />)}</div>
+            <div className="px-2 pb-2">{draft.lights.map((light) => <SceneRow key={light.id} active={props.selectedLightId === light.id} icon={<Lightbulb />} label={light.name} visible={light.visible !== false} onToggleVisible={() => props.onToggleLightVisibility(light.id)} onClick={() => props.onSelectLight(light.id)} onDelete={() => props.onRemoveLight(light.id)} />)}</div>
             <PanelTitle title="快速添加" />
             <div className="grid grid-cols-2 gap-1.5 px-2 pb-3">
                 <QuickAdd label="演员" icon={<UserRound />} onClick={props.onAddActor} />
@@ -87,12 +89,13 @@ function PanelTitle({ title, action }: { title: string; action?: ReactNode }) { 
  *「点选对象 -> 按 Delete」是 delete-selected 快捷键的主流程，
  * 焦点留在按钮上会让守卫把 Delete 吃掉。
  */
-function SceneRow({ active, icon, label, onClick, onDelete }: { active?: boolean; icon: ReactElement; label: string; onClick: () => void; onDelete?: () => void }) {
+function SceneRow({ active, icon, label, visible, onToggleVisible, onClick, onDelete }: { active?: boolean; icon: ReactElement; label: string; visible?: boolean; onToggleVisible?: () => void; onClick: () => void; onDelete?: () => void }) {
     return <div data-director-scene-row="true" className={`flex h-8 w-full items-center gap-1 px-1 text-left text-xs transition ${active ? "bg-black/10 dark:bg-white/10" : "hover:bg-black/5 dark:hover:bg-white/5"}`}>
         <button type="button" className="flex min-w-0 flex-1 items-center gap-2 px-1 text-left" onClick={(event) => { onClick(); releaseDirectorFocusAfterPointer(event); }}>
             <span className="[&>svg]:size-3.5">{icon}</span>
-            <span className="truncate">{label}</span>
+            <span className={`truncate ${visible === false ? "opacity-40 line-through" : ""}`}>{label}</span>
         </button>
+        {onToggleVisible ? <button type="button" aria-label={`${visible === false ? "显示" : "隐藏"}${label}`} title={visible === false ? `显示${label}` : `隐藏${label}`} aria-pressed={visible !== false} className="grid size-6 shrink-0 place-items-center rounded opacity-60 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10" onClick={(event) => { event.stopPropagation(); onToggleVisible(); releaseDirectorFocusAfterPointer(event); }}>{visible === false ? <EyeOff className="size-3.5" /> : <Eye className="size-3.5" />}</button> : null}
         {onDelete ? <button type="button" aria-label={`删除${label}`} title={`删除${label}`} className="grid size-6 shrink-0 place-items-center rounded opacity-60 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10" onClick={(event) => { event.stopPropagation(); onDelete(); releaseDirectorFocusAfterPointer(event); }}><Trash2 className="size-3.5" /></button> : null}
     </div>;
 }

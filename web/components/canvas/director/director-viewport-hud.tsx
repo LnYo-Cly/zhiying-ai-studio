@@ -1,4 +1,5 @@
 import { DIRECTOR_DISPLAY_MODES } from "@/lib/zhiying/director/director-display-modes";
+import type { DirectorPathDrawMode } from "@/lib/zhiying/director/director-path-draw";
 import { releaseDirectorFocusAfterPointer } from "@/lib/zhiying/director/director-shortcuts";
 import { useDirectorWorkbenchStore } from "./workbench-store";
 
@@ -21,7 +22,7 @@ const TRANSFORM_ITEMS: Array<{ mode: "translate" | "rotate" | "scale"; key: stri
 const hudButtonClass = "inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-md)] text-[10px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none";
 const hudActiveStyle = { background: "var(--director-dock-active-surface)", color: "var(--director-dock-fg-strong)" } as const;
 
-export function DirectorViewportHud({ onFocus }: { onFocus: () => boolean }) {
+export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () => boolean; onStartPathDraw?: (mode: DirectorPathDrawMode) => void }) {
     const transformMode = useDirectorWorkbenchStore((state) => state.transformMode);
     const displayMode = useDirectorWorkbenchStore((state) => state.displayMode);
     const quadView = useDirectorWorkbenchStore((state) => state.quadView);
@@ -35,9 +36,14 @@ export function DirectorViewportHud({ onFocus }: { onFocus: () => boolean }) {
     const setSelectedObjectId = useDirectorWorkbenchStore((state) => state.setSelectedObjectId);
     const setSelectedLightId = useDirectorWorkbenchStore((state) => state.setSelectedLightId);
     const setSelectedBone = useDirectorWorkbenchStore((state) => state.setSelectedBone);
+    const pathDrawMode = useDirectorWorkbenchStore((state) => state.pathDrawMode);
+    const viewMode = useDirectorWorkbenchStore((state) => state.viewMode);
+    const setPathDrawMode = useDirectorWorkbenchStore((state) => state.setPathDrawMode);
 
     // 诊断视图激活时覆写材质会盖掉显示模式：按钮禁用而不是点了没反应。
     const displayDisabled = renderMode === "depth" || renderMode === "normal" || renderMode === "pose";
+    // 画线只在自由单视图成立：CAM 机位锁定、四视图输入重映射都会让地面采点失真。
+    const drawDisabled = !selectedObjectId || quadView || viewMode !== "free";
 
     return (
         <div
@@ -119,6 +125,26 @@ export function DirectorViewportHud({ onFocus }: { onFocus: () => boolean }) {
             >
                 PIP
             </button>
+            {/* updream 轨道画法：拖画（按住画线）与点绘（逐点点击），需先选中对象。 */}
+            {([["drag", "拖"], ["click", "点"]] as Array<[DirectorPathDrawMode, string]>).map(([mode, label]) => (
+                <button
+                    key={mode}
+                    type="button"
+                    disabled={drawDisabled && pathDrawMode !== mode}
+                    aria-pressed={pathDrawMode === mode}
+                    aria-label={mode === "drag" ? "拖画轨道" : "点绘轨道"}
+                    title={drawDisabled && pathDrawMode !== mode ? "先在自由视图选中一个对象" : mode === "drag" ? "拖画轨道：按住左键在地面画线，松开生成路径关键帧" : "点绘轨道：逐点点击地面，双击/Enter 完成，Esc 取消"}
+                    className={`${hudButtonClass} disabled:cursor-not-allowed disabled:opacity-40`}
+                    style={pathDrawMode === mode ? hudActiveStyle : undefined}
+                    onClick={(event) => {
+                        if (pathDrawMode === mode) setPathDrawMode(null);
+                        else onStartPathDraw?.(mode);
+                        releaseDirectorFocusAfterPointer(event);
+                    }}
+                >
+                    {label}
+                </button>
+            ))}
             <div className="my-0.5 h-px w-5" style={{ background: "var(--director-sequencer-border)" }} />
             <div role="group" aria-label="显示模式" className="flex flex-col items-center gap-0.5">
                 {DIRECTOR_DISPLAY_MODES.map((item) => (

@@ -3,8 +3,9 @@ import { create } from "zustand";
 import { DIRECTOR_DEFAULT_DISPLAY_MODE, type DirectorDisplayMode } from "@/lib/zhiying/director/director-display-modes";
 import { DIRECTOR_DEFAULT_MODE, directorModeCapabilities, resolveDirectorModeTransition, type DirectorMode } from "@/lib/zhiying/director/director-modes";
 import { DIRECTOR_DEFAULT_VIEW_MODE, type DirectorViewMode } from "@/lib/zhiying/director/director-view-modes";
+import type { DirectorPathDrawMode } from "@/lib/zhiying/director/director-path-draw";
 import type { DirectorPipAnchor } from "@/lib/zhiying/director/director-pip";
-import type { DirectorRenderMode } from "@/lib/zhiying/director/types";
+import type { DirectorRenderMode, DirectorVec3 } from "@/lib/zhiying/director/types";
 
 type DirectorWorkbenchStore = {
     selectedObjectId: string | null;
@@ -27,6 +28,10 @@ type DirectorWorkbenchStore = {
     pipNameplates: boolean;
     /** PIP 名牌锚点（inset 归一化坐标），由渲染层每帧产出、覆盖层消费。 */
     pipAnchors: DirectorPipAnchor[];
+    /** 轨道画法会话：非空时视口进入采点模式（拖画=按住采点，点绘=逐点点击）。UI-only。 */
+    pathDrawMode: DirectorPathDrawMode | null;
+    /** 当前画线会话的已采地面点（世界坐标）。高频写，消费方只有视口预览与完成提交。 */
+    pathDrawPoints: DirectorVec3[];
     playhead: number;
     playing: boolean;
     autoKey: boolean;
@@ -48,6 +53,9 @@ type DirectorWorkbenchStore = {
     setPipOutlines: (pipOutlines: boolean) => void;
     setPipNameplates: (pipNameplates: boolean) => void;
     setPipAnchors: (anchors: DirectorPipAnchor[]) => void;
+    /** 进入/退出画法：切换或退出时清空已采点。 */
+    setPathDrawMode: (mode: DirectorPathDrawMode | null) => void;
+    setPathDrawPoints: (points: DirectorVec3[]) => void;
     setPlayhead: (time: number) => void;
     setPlaying: (playing: boolean) => void;
     setAutoKey: (autoKey: boolean) => void;
@@ -70,6 +78,8 @@ const initialState = {
     pipOutlines: true,
     pipNameplates: true,
     pipAnchors: [],
+    pathDrawMode: null,
+    pathDrawPoints: [],
     playhead: 0,
     playing: false,
     autoKey: false,
@@ -79,24 +89,28 @@ const initialState = {
 
 export const useDirectorWorkbenchStore = create<DirectorWorkbenchStore>((set) => ({
     ...initialState,
-    setSelectedObjectId: (selectedObjectId) => set({ selectedObjectId, selectedBone: null, selectedLightId: null }),
+    // 任何重选都退出画线：轨道写入目标是「开始画时的选中物」，换选中会错轨。
+    setSelectedObjectId: (selectedObjectId) => set({ selectedObjectId, selectedBone: null, selectedLightId: null, pathDrawMode: null, pathDrawPoints: [] }),
     setSelectedBone: (selectedBone) => set({ selectedBone }),
     setSelectedLightId: (selectedLightId) => set({ selectedLightId, selectedObjectId: null, selectedBone: null }),
     setMode: (mode) => set((state) => resolveDirectorModeTransition({ mode, playing: state.playing, autoKey: state.autoKey, renderMode: state.renderMode })),
     // 切单视图即退出四视图：viewMode 与 quadView 是同一「怎么看」决策的两个面，
     // 放在 store 层耦合，toolbar/quad 双击/快捷键任意入口都不会漏。
-    setViewMode: (viewMode) => set({ viewMode, quadView: false }),
+    // 切视图/开四视图同样退出画线：画线只在自由单视图的地面采样成立。
+    setViewMode: (viewMode) => set({ viewMode, quadView: false, pathDrawMode: null, pathDrawPoints: [] }),
     setTransformMode: (transformMode) => set({ transformMode }),
     // 夹在 store 层而不是只在 UI 层过滤：dock 与顶栏是两条路径，
     // 只挡其中一条迟早会漏（本轮就漏过一次：dock 的「骨骼视图」在摆场模式仍可点）。
     setRenderMode: (renderMode) => set((state) => (directorModeCapabilities(state.mode).renderModes.includes(renderMode) ? { renderMode } : {})),
     setDisplayMode: (displayMode) => set({ displayMode }),
-    setQuadView: (quadView) => set({ quadView }),
+    setQuadView: (quadView) => set(quadView ? { quadView, pathDrawMode: null, pathDrawPoints: [] } : { quadView }),
     setPip: (pip) => set(pip ? { pip } : { pip, pipAnchors: [] }),
     setPipOutlines: (pipOutlines) => set({ pipOutlines }),
     setPipNameplates: (pipNameplates) => set(pipNameplates ? { pipNameplates } : { pipNameplates, pipAnchors: [] }),
     // 渲染层每帧产出锚点：坐标四舍五入后逐项等值比对，没变就不触发订阅者重渲染。
     setPipAnchors: (anchors) => set((state) => (pipAnchorsEqual(state.pipAnchors, anchors) ? {} : { pipAnchors: anchors })),
+    setPathDrawMode: (pathDrawMode) => set({ pathDrawMode, pathDrawPoints: [] }),
+    setPathDrawPoints: (pathDrawPoints) => set({ pathDrawPoints }),
     setPlayhead: (playhead) => set({ playhead }),
     setPlaying: (playing) => set({ playing }),
     setAutoKey: (autoKey) => set({ autoKey }),

@@ -1,6 +1,6 @@
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { useCallback, useEffect, useMemo, useRef, useReducer, useState } from "react";
-import { AnimationClip, AnimationMixer, LoopOnce, LoopRepeat, Mesh, Object3D, SkeletonHelper, Vector3 } from "three";
+import { AnimationClip, AnimationMixer, LoopOnce, LoopRepeat, Mesh, Object3D, Quaternion, SkeletonHelper, Vector3 } from "three";
 import { GLTFLoader, SkeletonUtils } from "three-stdlib";
 
 import { directorDiagnosticObjectKind } from "@/lib/zhiying/director/director-diagnostics";
@@ -8,6 +8,7 @@ import { recordDirectorDiagnostic } from "@/lib/zhiying/director/director-diagno
 import { directorFingerGroup, inferDirectorRig, normalizeModel, applyActorReferenceMaterial, updateActorReferenceColor, readRigRestRotations, applyDirectorBoneTracks } from "@/lib/zhiying/director/director-model-rigging";
 import { directorLoadIdentity, directorLoadInitial, reduceDirectorLoad, resolveDirectorDisplay, type DirectorLoadSignal } from "@/lib/zhiying/director/director-recovery";
 import { disposeDirectorAdoptionFailure, disposeDirectorHelper, disposeDirectorModelResources, disposeDirectorObject3D, resolveDirectorLoadOwnership } from "@/lib/zhiying/director/director-resources";
+import { directorPersonaModelScale, directorPersonaPostureQuaternion } from "@/lib/zhiying/director/director-persona";
 import { DIRECTOR_DEFAULT_ACTOR_URL } from "@/lib/zhiying/director/director-scene";
 import { resolveMediaUrl } from "@/lib/zhiying/director/host-ports";
 import type { DirectorHumanoidBone, DirectorObject, DirectorQuat, DirectorRig } from "@/lib/zhiying/director/types";
@@ -195,6 +196,17 @@ export function DirectorModel({ object, selected, selectedBone, playhead, onSele
         };
     }, [activeAnimation, model, motion?.loop]);
 
+    // 人物语义：体型/身高换算模型组缩放；前倾/转身/侧倾合成到 hips 局部旋转，
+    // 与 pose 网格和骨骼 override 叠加（posture 是持续体态，不是一次性姿势）。
+    const personaScale = directorPersonaModelScale(object.persona);
+    const boneObject = useMemo(() => {
+        const posture = directorPersonaPostureQuaternion(object.persona);
+        if (!posture) return object;
+        const existing = object.boneOverrides?.hips;
+        const hips = (existing ? new Quaternion(...posture).multiply(new Quaternion(...existing)) : new Quaternion(...posture)).toArray() as DirectorQuat;
+        return { ...object, boneOverrides: { ...object.boneOverrides, hips } };
+    }, [object]);
+
     useEffect(() => {
         if (!model || !mixerRef.current) return;
         if (activeAnimation && motion) {
@@ -202,17 +214,17 @@ export function DirectorModel({ object, selected, selectedBone, playhead, onSele
             const clipDuration = motion.duration || activeAnimation.duration;
             mixerRef.current.setTime(motion.loop && clipDuration > 0 ? localTime % clipDuration : localTime);
         }
-        applyDirectorBoneTracks(model, object, playhead, rig, restRotations, Boolean(activeAnimation && motion));
+        applyDirectorBoneTracks(model, boneObject, playhead, rig, restRotations, Boolean(activeAnimation && motion));
         helper?.updateMatrixWorld(true);
         invalidate();
-    }, [activeAnimation, helper, invalidate, model, motion, object.boneOverrides, object.boneTracks, object.pose, playhead, restRotations, rig]);
+    }, [activeAnimation, boneObject, helper, invalidate, model, motion, playhead, restRotations, rig]);
 
     useFrame(() => {
         if (selectedBoneObject && selected) selectedBoneObject.updateMatrixWorld(true);
     });
 
-    if (!model) return <DirectorMannequin color={object.color} selected={selected} />;
-    return <group onPointerDown={handleModelPointerDown}>
+    if (!model) return <group scale={personaScale}><DirectorMannequin color={object.color} selected={selected} /></group>;
+    return <group scale={personaScale} onPointerDown={handleModelPointerDown}>
         <primitive object={model} />
         {selected && helper ? <primitive object={helper} /> : null}
         {selected && rig ? Object.entries(rig.boneMap).filter(([, name]) => Boolean(name)).map(([bone, name]) => {

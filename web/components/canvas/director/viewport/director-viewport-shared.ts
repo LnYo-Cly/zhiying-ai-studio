@@ -3,6 +3,7 @@ import type { OrbitControls } from "@react-three/drei";
 import type { AnimationClip, PerspectiveCamera } from "three";
 
 import type { DirectorDisplayMode } from "@/lib/zhiying/director/director-display-modes";
+import type { DirectorPathDrawMode } from "@/lib/zhiying/director/director-path-draw";
 import type { DirectorPipAnchor } from "@/lib/zhiying/director/director-pip";
 import type { DirectorPlacementIntent, DirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
 import type { DirectorLoadSignal } from "@/lib/zhiying/director/director-recovery";
@@ -47,6 +48,11 @@ export type DirectorViewportProps = {
     /** PIP 内给可见 actor/character 投影姓名 chip（DOM 覆盖层，经 onPipAnchors 输出）。 */
     pipNameplates?: boolean;
     onPipAnchors?: (anchors: DirectorPipAnchor[]) => void;
+    /** 轨道画法会话：非空时 OrbitControls/对象交互让位给地面采点。 */
+    pathDraw?: { mode: DirectorPathDrawMode; points: DirectorVec3[] } | null;
+    onPathDrawPoint?: (point: DirectorVec3) => void;
+    onPathDrawFinish?: () => void;
+    onPathDrawCancel?: () => void;
     onSelectObject: (id: string | null) => void;
     onSelectBone: (bone: string | null) => void;
     onObjectTransform: (id: string, from: DirectorTransform, to: DirectorTransform) => void;
