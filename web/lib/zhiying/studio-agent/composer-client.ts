@@ -1,4 +1,5 @@
 import { api } from "@/lib/auth/auth-client";
+import type { OptimizeRequestBody, OptimizeResult } from "@/lib/zhiying/prompt-optimizer";
 import type {
   ComposerDraft,
   ComposerQuote,
@@ -29,4 +30,9 @@ export function cancelComposerSubmission(submissionId: string) {
   return api<ComposerSubmission>(`/api/v1/composer/submissions/${encodeURIComponent(submissionId)}/cancel`, {
     method: "POST",
   });
+}
+
+/** 提示词优化器：轻量直调（不经 quote/submit），AbortSignal 即取消语义。 */
+export function optimizePrompt(body: OptimizeRequestBody, signal?: AbortSignal) {
+  return api<OptimizeResult>("/api/v1/composer/optimize", { method: "POST", body, signal });
 }

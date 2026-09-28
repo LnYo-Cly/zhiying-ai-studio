@@ -1,10 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
-import { ArrowUp, Box, Check, ChevronRight, Image as ImageIcon, Plus, Search, WandSparkles } from "lucide-react";
+import { ArrowUp, Box, Check, ChevronRight, Image as ImageIcon, Plus, Search, Wand2, WandSparkles } from "lucide-react";
 import { modelOptions } from "./portal-data";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { CreationSkill } from "./portal-api";
+import dynamic from "next/dynamic";
+
+// 提示词优化浮层：低频面板，打开时才拉 chunk。
+const PromptOptimizerOverlay = dynamic(
+  () => import("@/components/canvas/prompt-optimizer-overlay").then((m) => m.PromptOptimizerOverlay),
+  { ssr: false },
+);
 
 type MenuKey = "model" | "skill" | null;
 
@@ -47,6 +54,7 @@ export function StudioLauncher({
   const [menu, setMenu] = useState<MenuKey>(null);
   const [showAllSkills, setShowAllSkills] = useState(false);
   const [skillQuery, setSkillQuery] = useState("");
+  const [optimizeOpen, setOptimizeOpen] = useState(false);
   const canSubmit = enabled && (prompt.trim().length > 0 || selectedSkills.length > 0);
   const visibleSkills = showAllSkills ? skills : skills.slice(0, 3);
   const filteredSkills = useMemo(() => {
@@ -145,6 +153,7 @@ export function StudioLauncher({
                 {onAttachmentChange ? <ComposerIconButton label="添加附件" onClick={() => attachmentInputRef.current?.click()}><Plus className="size-4" strokeWidth={1.7} /></ComposerIconButton> : null}
                 <ToolAnchor open={menu === "model"} onOpenChange={(open) => setMenu(open ? "model" : null)} content={<ModelPopover model={model} onModelChange={(value) => { onModelChange(value); setMenu(null); }} />}><ComposerIconButton label="选择模型" active={menu === "model"}><Box className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
                 <ToolAnchor open={menu === "skill"} onOpenChange={(open) => setMenu(open ? "skill" : null)} content={<SkillPopover skills={filteredSkills} query={skillQuery} onQueryChange={setSkillQuery} onSkillClick={insertSkill} />}><ComposerIconButton label="Skill" active={menu === "skill"}><WandSparkles className="size-4" strokeWidth={1.7} /></ComposerIconButton></ToolAnchor>
+                <ComposerIconButton label="优化提示词" onClick={() => setOptimizeOpen(true)}><Wand2 className="size-4" strokeWidth={1.7} /></ComposerIconButton>
               </div>
               <button type="submit" disabled={!canSubmit} aria-label="发送" title={canSubmit ? "发送" : "请输入创作内容"} className="ml-auto grid size-11 shrink-0 place-items-center rounded-xl bg-[var(--brand)] text-[var(--brand-foreground)] transition-[background-color,opacity,transform] duration-150 hover:bg-[var(--brand)]/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] active:scale-[0.96] disabled:cursor-not-allowed disabled:bg-white/[0.1] disabled:text-ink-floor sm:size-8"><ArrowUp className="size-3" strokeWidth={2} /></button>
             </div>
@@ -156,6 +165,16 @@ export function StudioLauncher({
         {visibleSkills.map((skill) => <SkillPill key={skill.id} skill={skill} onClick={() => insertSkill(skill)} />)}
         <button type="button" onClick={() => setShowAllSkills((current) => !current)} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-input px-3.5 text-[14px] leading-none text-ink transition-colors duration-150 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong sm:h-10 sm:min-h-0"><span>{showAllSkills ? "收起Skill" : "全部Skill"}</span><ChevronRight className="size-4" /></button>
       </div>
+
+      {optimizeOpen ? (
+        <PromptOptimizerOverlay
+          prompt={prompt}
+          generationMode="video"
+          targetModel={modelOptions.find((option) => option.id === model)?.label}
+          onAdopt={onPromptChange}
+          onClose={() => setOptimizeOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }
