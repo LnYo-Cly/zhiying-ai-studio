@@ -56,7 +56,6 @@ backend/zhiying-backend-app/storage/
 .playwright-cli/
 /.harness/
 web/public/_design-refs/
-web/.director-desk-src/
 .codex-artifacts/
 .claude-audit/
 tmp-chatfire-doc/

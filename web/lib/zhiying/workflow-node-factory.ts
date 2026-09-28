@@ -61,12 +61,7 @@ export function createSeedWorkflow(prompt: string): WorkflowDocument {
   const directorNode = createNodeFromTemplate(
     "director",
     { x: 700, y: 490 },
-    {
-      config: {
-        source: "LnYo-Cly/storyai-3d-director-desk",
-        instance: "main",
-      },
-    },
+    {},
     createStableWorkflowId("node", prompt, "director")
   );
   const scriptNode = createNodeFromTemplate(
