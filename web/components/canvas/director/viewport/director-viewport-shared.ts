@@ -3,6 +3,7 @@ import type { OrbitControls } from "@react-three/drei";
 import type { AnimationClip, PerspectiveCamera } from "three";
 
 import type { DirectorDisplayMode } from "@/lib/zhiying/director/director-display-modes";
+import type { DirectorPipAnchor } from "@/lib/zhiying/director/director-pip";
 import type { DirectorPlacementIntent, DirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
 import type { DirectorLoadSignal } from "@/lib/zhiying/director/director-recovery";
 import type { CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
@@ -39,6 +40,13 @@ export type DirectorViewportProps = {
     /** 四视图布局：自由窗格交互 + 俯/正/右只读窗格；双击窗格经 onQuadPaneActivate 切单视图。 */
     quad?: boolean;
     onQuadPaneActivate?: (mode: DirectorViewMode) => void;
+    /** 相机 PIP：右上角 16:9 inset 渲染当前 shot 摄影机取景；CAM/四视图下隐藏。 */
+    pip?: boolean;
+    /** PIP 内给全部网格画白色轮廓（inverted-hull 二次渲染）。 */
+    pipOutlines?: boolean;
+    /** PIP 内给可见 actor/character 投影姓名 chip（DOM 覆盖层，经 onPipAnchors 输出）。 */
+    pipNameplates?: boolean;
+    onPipAnchors?: (anchors: DirectorPipAnchor[]) => void;
     onSelectObject: (id: string | null) => void;
     onSelectBone: (bone: string | null) => void;
     onObjectTransform: (id: string, from: DirectorTransform, to: DirectorTransform) => void;

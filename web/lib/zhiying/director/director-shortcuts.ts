@@ -17,7 +17,7 @@
  *
  * 复制、重命名没有对应实现，不在这里造无处可去的动作。
  */
-export type DirectorShortcutAction = { kind: "transform-mode"; mode: "translate" | "rotate" | "scale" } | { kind: "delete-selected" } | { kind: "undo" } | { kind: "redo" } | { kind: "toggle-visibility" } | { kind: "deselect" } | { kind: "toggle-play" } | { kind: "focus" };
+export type DirectorShortcutAction = { kind: "transform-mode"; mode: "translate" | "rotate" | "scale" } | { kind: "delete-selected" } | { kind: "undo" } | { kind: "redo" } | { kind: "toggle-visibility" } | { kind: "deselect" } | { kind: "toggle-play" } | { kind: "focus" } | { kind: "toggle-pip" };
 
 /** 只取事件的必要形状，便于测试构造，也避免耦合真实 KeyboardEvent。 */
 export type DirectorKeyEvent = {
@@ -67,6 +67,8 @@ export function resolveDirectorShortcut(event: DirectorKeyEvent): DirectorShortc
     // 与 Escape 同动作、不同入口。
     if (lower === "q" || key === "Escape") return { kind: "deselect" };
     if (lower === "f") return { kind: "focus" };
+    // updream 的 PIP 机位监视器：开关是「怎么看」层的视口状态，与四视图同级。
+    if (lower === "p") return { kind: "toggle-pip" };
     if (key === "Delete" || key === "Backspace") return { kind: "delete-selected" };
     if (lower === "h") return { kind: "toggle-visibility" };
     if (key === " " || key === "Spacebar") return { kind: "toggle-play" };

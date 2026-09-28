@@ -7,8 +7,10 @@ import { DirectorLightInspector, DirectorObjectInspector, DirectorShotInspector 
 import { DirectorSceneSidebar } from "@/components/canvas/director/director-scene-sidebar";
 import { DirectorSequencer } from "@/components/canvas/director/director-sequencer";
 import { DirectorViewportDock } from "@/components/canvas/director/director-viewport-dock";
+import { DirectorPipOverlay } from "@/components/canvas/director/director-pip-overlay";
 import { DirectorViewportHud } from "@/components/canvas/director/director-viewport-hud";
 import { DirectorWorkbenchHeader } from "@/components/canvas/director/director-workbench-header";
+import { useDirectorExportClay } from "@/components/canvas/director/use-director-export-clay";
 import { useDirectorSceneActions } from "@/components/canvas/director/use-director-scene-actions";
 import { useDirectorSceneSession } from "@/components/canvas/director/use-director-scene-session";
 import { DirectorViewport, type DirectorViewportHandle } from "@/components/canvas/director/viewport/director-viewport";
@@ -45,7 +47,6 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
     const viewportRef = useRef<DirectorViewportHandle>(null);
     const modelInputRef = useRef<HTMLInputElement>(null);
     const [saving, setSaving] = useState(false);
-    const [recording, setRecording] = useState(false);
     const [onboardingRestartSignal, setOnboardingRestartSignal] = useState(0);
     const [recoveryCandidate, setRecoveryCandidate] = useState<DirectorDraftEnvelope | null>(null);
     const [closeFailure, setCloseFailure] = useState<string | null>(null);
@@ -59,6 +60,9 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
     const renderMode = useDirectorWorkbenchStore((state) => state.renderMode);
     const displayMode = useDirectorWorkbenchStore((state) => state.displayMode);
     const quadView = useDirectorWorkbenchStore((state) => state.quadView);
+    const pip = useDirectorWorkbenchStore((state) => state.pip);
+    const pipOutlines = useDirectorWorkbenchStore((state) => state.pipOutlines);
+    const pipNameplates = useDirectorWorkbenchStore((state) => state.pipNameplates);
     const playhead = useDirectorWorkbenchStore((state) => state.playhead);
     const playing = useDirectorWorkbenchStore((state) => state.playing);
     const selectedBone = useDirectorWorkbenchStore((state) => state.selectedBone);
@@ -75,6 +79,8 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
     const setAutoKey = useDirectorWorkbenchStore((state) => state.setAutoKey);
     const setSequencerHeight = useDirectorWorkbenchStore((state) => state.setSequencerHeight);
     const setSequencerVisible = useDirectorWorkbenchStore((state) => state.setSequencerVisible);
+    const setPip = useDirectorWorkbenchStore((state) => state.setPip);
+    const setPipAnchors = useDirectorWorkbenchStore((state) => state.setPipAnchors);
 
     const session = useDirectorSceneSession({ open, scene, persistScene: onChange, flushPersistence: onFlush });
     const { draft, draftRef, history, future, undo, redo, commit, stagedTransaction, replaceWithoutHistory, writeDraft, mirrorDraft, saveController, saveControllerRef } = session;
@@ -178,36 +184,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
         }
     };
 
-    const exportClayVideo = async () => {
-        stagedTransaction.end("commit");
-        const current = draftRef.current;
-        if (!current || !activeShot || !viewportRef.current || recording) return;
-        const expected = { scene: current, shotId: activeShot.id };
-        setRecording(true);
-        const wasPlaying = playing;
-        const previousPlayhead = playhead;
-        setPlayhead(0);
-        setPlaying(true);
-        try {
-            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-            const clayVideo = await viewportRef.current.recordVideo(activeShot.duration, activeShot.fps);
-            if (!isDirectorOutputSnapshotCurrent(draftRef.current, expected)) throw new Error("录制期间场景或镜头已变化，请重试");
-            const next = touchDirectorScene(draftRef.current || current);
-            writeDraft(next);
-            saveControllerRef.current?.commitScene(next);
-            onChange(next);
-            const beauty = await viewportRef.current.capture("beauty");
-            if (!isDirectorOutputSnapshotCurrent(draftRef.current, { scene: next, shotId: expected.shotId })) throw new Error("输出期间场景或镜头已变化，请重试");
-            await onApply({ scene: next, shot: activeShot, prompt: compileDirectorPrompt(next, activeShot), beauty, clayVideo, clayVideoMimeType: clayVideo.type });
-            toast.add({ title: "白膜视频已回写画布", type: "success" });
-        } catch (error) {
-            toast.add({ title: error instanceof Error ? error.message : "白膜视频导出失败", type: "error" });
-        } finally {
-            setPlaying(wasPlaying);
-            setPlayhead(previousPlayhead);
-            setRecording(false);
-        }
-    };
+    const { recording, exportClayVideo } = useDirectorExportClay({ session, viewportRef, activeShot, playing, playhead, setPlayhead, setPlaying, onChange, onApply });
 
     /** 关闭统一入口：取消未结束的预览、镜像当前 draft，再按 prepareClose 决策是否真的退出。 */
     const closeWorkbench = () => {
@@ -237,7 +214,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
 
     useDirectorShortcuts({
         open, historyLength: history.length, futureLength: future.length,
-        selectedObject, selectedLight, selectedObjectId, selectedLightId, selectedBone, playing,
+        selectedObject, selectedLight, selectedObjectId, selectedLightId, selectedBone, playing, pip, setPip,
         setTransformMode, setSelectedObjectId, setSelectedLightId, setSelectedBone, setPlaying,
         onFocus: actions.focusActive,
         undo, redo, removeObject: actions.removeObject, removeLight: actions.removeLight, updateObject: actions.updateObject,
@@ -269,8 +246,10 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
                 />
 
                 <main className="relative min-h-0 overflow-hidden" style={{ background: "var(--director-workspace-bg)" }}>
-                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} displayMode={displayMode} quad={quadView} onQuadPaneActivate={setViewMode} onSelectObject={setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
+                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} displayMode={displayMode} quad={quadView} onQuadPaneActivate={setViewMode} pip={pip} pipOutlines={pipOutlines} pipNameplates={pipNameplates} onPipAnchors={setPipAnchors} onSelectObject={setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
                     <DirectorViewportHud onFocus={actions.focusActive} />
+                    {/* PIP DOM 覆盖层与 GL inset 共用同一矩形公式；CAM/四视图下与 GL 侧同步隐藏。 */}
+                    {pip && !quadView && viewMode !== "camera" ? <DirectorPipOverlay shot={activeShot} camera={activeCamera} /> : null}
                     <div className="pointer-events-none absolute left-3 top-3 text-[10px] font-medium text-white/70">{activeShot.name} · {activeCamera?.name || "无摄影机"} · {activeShot.duration}s</div>
                     <CanvasDirectorOnboarding scope={onboardingScope} open={open} restartSignal={onboardingRestartSignal} className="absolute right-3 top-3 z-50 w-[min(360px,calc(100%-24px))]" />
                     <DirectorViewportDock transformMode={transformMode} renderMode={renderMode} renderModes={capabilities.renderModes} onTransformModeChange={setTransformMode} onRenderModeChange={setRenderMode} onAddActor={actions.addActor} onAddBox={() => actions.addPrimitive("box", "立方体")} onAddLight={actions.addLight} onAddCamera={actions.addCamera} onAlignCamera={actions.alignCameraToView} />
