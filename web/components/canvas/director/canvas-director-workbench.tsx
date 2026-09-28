@@ -7,6 +7,7 @@ import { DirectorLightInspector, DirectorObjectInspector, DirectorShotInspector 
 import { DirectorSceneSidebar } from "@/components/canvas/director/director-scene-sidebar";
 import { DirectorSequencer } from "@/components/canvas/director/director-sequencer";
 import { DirectorViewportDock } from "@/components/canvas/director/director-viewport-dock";
+import { DirectorViewportHud } from "@/components/canvas/director/director-viewport-hud";
 import { DirectorWorkbenchHeader } from "@/components/canvas/director/director-workbench-header";
 import { useDirectorSceneActions } from "@/components/canvas/director/use-director-scene-actions";
 import { useDirectorSceneSession } from "@/components/canvas/director/use-director-scene-session";
@@ -56,6 +57,8 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
     const selectedLightId = useDirectorWorkbenchStore((state) => state.selectedLightId);
     const transformMode = useDirectorWorkbenchStore((state) => state.transformMode);
     const renderMode = useDirectorWorkbenchStore((state) => state.renderMode);
+    const displayMode = useDirectorWorkbenchStore((state) => state.displayMode);
+    const quadView = useDirectorWorkbenchStore((state) => state.quadView);
     const playhead = useDirectorWorkbenchStore((state) => state.playhead);
     const playing = useDirectorWorkbenchStore((state) => state.playing);
     const selectedBone = useDirectorWorkbenchStore((state) => state.selectedBone);
@@ -236,6 +239,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
         open, historyLength: history.length, futureLength: future.length,
         selectedObject, selectedLight, selectedObjectId, selectedLightId, selectedBone, playing,
         setTransformMode, setSelectedObjectId, setSelectedLightId, setSelectedBone, setPlaying,
+        onFocus: actions.focusActive,
         undo, redo, removeObject: actions.removeObject, removeLight: actions.removeLight, updateObject: actions.updateObject,
     });
 
@@ -265,7 +269,8 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
                 />
 
                 <main className="relative min-h-0 overflow-hidden" style={{ background: "var(--director-workspace-bg)" }}>
-                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} onSelectObject={setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
+                    <DirectorViewport ref={viewportRef} scene={draft} selectedObjectId={selectedObjectId} selectedBone={selectedBone} transformMode={transformMode} renderMode={renderMode} playhead={playhead} showMotionPaths={capabilities.timeline} viewMode={viewMode} onViewModeChange={setViewMode} displayMode={displayMode} quad={quadView} onQuadPaneActivate={setViewMode} onSelectObject={setSelectedObjectId} onSelectBone={setSelectedBone} onObjectTransform={actions.handleObjectTransform} onBoneTransform={actions.handleBoneTransform} onActorRigReady={actions.handleActorRigReady} />
+                    <DirectorViewportHud onFocus={actions.focusActive} />
                     <div className="pointer-events-none absolute left-3 top-3 text-[10px] font-medium text-white/70">{activeShot.name} · {activeCamera?.name || "无摄影机"} · {activeShot.duration}s</div>
                     <CanvasDirectorOnboarding scope={onboardingScope} open={open} restartSignal={onboardingRestartSignal} className="absolute right-3 top-3 z-50 w-[min(360px,calc(100%-24px))]" />
                     <DirectorViewportDock transformMode={transformMode} renderMode={renderMode} renderModes={capabilities.renderModes} onTransformModeChange={setTransformMode} onRenderModeChange={setRenderMode} onAddActor={actions.addActor} onAddBox={() => actions.addPrimitive("box", "立方体")} onAddLight={actions.addLight} onAddCamera={actions.addCamera} onAlignCamera={actions.alignCameraToView} />

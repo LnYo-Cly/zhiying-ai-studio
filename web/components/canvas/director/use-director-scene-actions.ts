@@ -182,6 +182,24 @@ export function useDirectorSceneActions(input: {
         commit((current) => ({ ...current, cameras: current.cameras.map((item) => item.id === cameraId ? { ...item, keyframes: resolveDirectorCameraMoveKeyframes(item.keyframes, item.transform, cameraMoveTransform(item.transform, activeShot.cameraMove), activeShot.duration) } : item) }));
         toast.add({ title: "已更新运镜首尾关键帧，可在动画模式继续编辑", type: "success" });
     };
+    /**
+     * F 聚焦：把自由相机框取到当前选中物（对象用 transform 半径估包围球；
+     * 灯光用固定半径），无选中回退场景原点。纯视口操作，不进 commit/history。
+     */
+    const focusActive = (): boolean => {
+        const current = draftRef.current;
+        const viewport = viewportRef.current;
+        if (!current || !viewport) return false;
+        const selectedLight = selectedLightId ? current.lights.find((item) => item.id === selectedLightId) : null;
+        const target = selectedObject
+            ? { point: selectedObject.transform.position, radius: Math.max(...selectedObject.transform.scale.map((value) => Math.abs(value)), 0.8) * 1.6 }
+            : selectedLight
+              ? { point: selectedLight.transform.position, radius: 2.5 }
+              : { point: [0, 0, 0] as DirectorVec3, radius: 6 };
+        viewport.focusOn(target.point, target.radius);
+        return true;
+    };
+
     const alignCameraToView = () => {
         if (!activeCamera) return;
         const transform = viewportRef.current?.readCameraTransform();
@@ -196,6 +214,6 @@ export function useDirectorSceneActions(input: {
         addObject, addPrimitive, addActor, addModelAsset, uploadModel, addBillboard, addCamera, addLight, addShot,
         addObjectKeyframe, addCameraKeyframe, recordSelectedKeyframe, deleteKeyframe, setKeyframeEasing,
         handleObjectTransform, writeBoneRotation, handleBoneTransform, handleActorRigReady,
-        applyCameraMove, alignCameraToView,
+        applyCameraMove, alignCameraToView, focusActive,
     };
 }

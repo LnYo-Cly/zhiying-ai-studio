@@ -551,6 +551,45 @@
     background: var(--director-sequencer-border);
 }
 
+/* 四视图 DOM 覆盖层：只画分隔线与窗格标签，pointer-events:none 不挡 Canvas 输入；
+   双击切单视图由父壳监听按坐标换算窗格。 */
+.director-quad-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    pointer-events: none;
+}
+
+.director-quad-divider {
+    position: absolute;
+    background: var(--director-sequencer-border);
+}
+
+.director-quad-divider--v {
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+}
+
+.director-quad-divider--h {
+    left: 0;
+    right: 0;
+    top: 50%;
+    height: 1px;
+}
+
+.director-quad-label {
+    position: absolute;
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--director-dock-surface) 72%, transparent);
+    color: var(--director-dock-fg);
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+}
+
 .director-mode-switch {
     display: flex;
     min-width: 0;
