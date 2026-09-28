@@ -1,6 +1,6 @@
 "use client";
 
-import { buildDirectorDeskContext, readString } from "./director-desk-utils";
+import { readString } from "./director-desk-utils";
 import { CanvasWorkspaceView } from "./canvas-workspace-view";
 import { canvasHelp } from "./canvas-types";
 import { buildImageAssetWorkflow, IMAGE_ASSET_PRESETS } from "@/lib/zhiying/image-asset-draft";
@@ -54,5 +54,5 @@ export function CanvasWorkspace({ launch }: { launch: CanvasLaunchParams }) {
       applyTemplate(buildImageAssetWorkflow(preset, setup.workflow.projectId), createDefaultWorldbook(setup.workflow.projectId), `已载入 AI 图片素材 · ${preset.title} 模板。`);
     }
   }
-  return <CanvasWorkspaceView {...setup} {...runtime} {...commands} buildDirectorDeskContext={buildDirectorDeskContext} onEmptyTemplate={launch.readOnly ? undefined : handleEmptyTemplate} />;
+  return <CanvasWorkspaceView {...setup} {...runtime} {...commands} onEmptyTemplate={launch.readOnly ? undefined : handleEmptyTemplate} />;
 }

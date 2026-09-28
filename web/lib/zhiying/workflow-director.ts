@@ -2,7 +2,8 @@ import type { JSONContent } from "@tiptap/core";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { richTextMarkTypes, richTextNodeTypes } from "./workflow-rich-text";
 import { workflowNodeTemplateMap } from "./workflow-templates";
-import type { DirectorProjectSnapshot, DirectorVideoExport, NodeContent, RichTextDocument, WorkflowEdgeKind, WorkflowNodeKind } from "./workflow-types";
+import type { DirectorScene } from "./director/types";
+import type { DirectorProjectSnapshot, DirectorSceneBinding, DirectorVideoExport, NodeContent, RichTextDocument, WorkflowEdgeKind, WorkflowNodeKind } from "./workflow-types";
 
 export function isWorkflowNode(value: unknown) {
   return isRecord(value) && typeof value.id === "string" && isWorkflowNodeKind(value.kind) && typeof value.title === "string" &&
@@ -11,7 +12,8 @@ export function isWorkflowNode(value: unknown) {
     (value.content === undefined || isWorkflowNodeContent(value.content)) &&
     (value.directorRoute === undefined || normalizeDirectorRoute(value.directorRoute) !== null) &&
     (value.directorProject === undefined || isDirectorProjectSnapshot(value.directorProject)) &&
-    (value.directorExport === undefined || isDirectorVideoExport(value.directorExport));
+    (value.directorExport === undefined || isDirectorVideoExport(value.directorExport)) &&
+    (value.directorScene === undefined || isDirectorSceneBinding(value.directorScene));
 }
 
 function isWorkflowNodeContent(value: unknown): value is NodeContent {
@@ -58,6 +60,39 @@ function isDirectorProjectSnapshot(value: unknown): value is DirectorProjectSnap
     && value.schemaVersion >= 0
     && typeof value.exportedAt === "string"
     && isRecord(value.project);
+}
+
+/**
+ * 原生预演台场景绑定的存储门控：跨过 localStorage/远端 JSON 边界的场景必须先过形状校验，
+ * 否则一枚坏 id 会让 workbench 在 three 对象树上崩。元素校验到「id 可寻址」为止，
+ * 更深的逐字段校验由 workbench 侧的领域函数按需兜底。
+ */
+export function isDirectorSceneBinding(value: unknown): value is DirectorSceneBinding {
+  return isRecord(value)
+    && typeof value.directorSceneId === "string" && value.directorSceneId.length > 0
+    && typeof value.shotId === "string" && value.shotId.length > 0
+    && isDirectorScene(value.scene)
+    && value.scene.id === value.directorSceneId
+    && value.scene.shots.some((shot) => shot.id === value.shotId);
+}
+
+function isDirectorScene(value: unknown): value is DirectorScene {
+  if (!isRecord(value)) return false;
+  const idKeyed = (list: unknown) => Array.isArray(list) && list.every((item) => isRecord(item) && typeof item.id === "string" && item.id.length > 0);
+  return typeof value.id === "string" && value.id.length > 0
+    && value.version === 1
+    && typeof value.title === "string"
+    && typeof value.background === "string"
+    && typeof value.environmentIntensity === "number"
+    && typeof value.gridVisible === "boolean"
+    && idKeyed(value.objects)
+    && idKeyed(value.cameras)
+    && idKeyed(value.lights)
+    && Array.isArray(value.shots)
+    && value.shots.every((shot) => isRecord(shot) && typeof shot.id === "string" && shot.id.length > 0 && typeof shot.cameraId === "string" && typeof shot.name === "string")
+    && typeof value.activeShotId === "string"
+    && typeof value.createdAt === "string"
+    && typeof value.updatedAt === "string";
 }
 
 function isDirectorVideoExport(value: unknown): value is DirectorVideoExport {

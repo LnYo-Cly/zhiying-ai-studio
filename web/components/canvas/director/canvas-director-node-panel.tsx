@@ -16,7 +16,7 @@ export function CanvasDirectorNodePanel({ node, scene, readNodeContent, onOpen }
     );
 
     return (
-        <div className="flex h-full w-full cursor-move flex-col p-3 pt-7" style={{ color: theme.node.text }}>
+        <div className="flex h-full w-full cursor-move flex-col p-3" style={{ color: theme.node.text }}>
             <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                     <span className="grid size-7 shrink-0 place-items-center rounded-md" style={{ background: "var(--color-surface-hover)" }}><Clapperboard className="size-3.5" /></span>

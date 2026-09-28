@@ -1,17 +1,17 @@
 import { useCallback, type Dispatch, SetStateAction } from "react";
 import {
   appendDirectorVideoExport,
-  getWorkflowNode,
-  type DirectorProjectSnapshot,
   type WorkflowDocument,
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
 import {
   getDirectorOutputTargetTitle,
+  getDirectorWorkbenchImageNodes,
   getMutableDownstreamVideoNodeIds,
   getNodeTitle,
+  readBlobAsDataUrl,
+  uploadDirectorDeskData,
 } from "../canvas/director-desk-utils";
-import { readBlobAsDataUrl, sameDirectorProjectSnapshot, uploadDirectorDeskData } from "../canvas/director-desk-host";
 import type {
   DirectorDeskCapture,
   DirectorDeskExportReceipt,
@@ -30,7 +30,6 @@ type Args = {
   setDirectorDesk: Dispatch<SetStateAction<DirectorDeskState | null>>;
   setBanner: (value: string) => void;
   exportPromises: Map<string, Promise<DirectorDeskExportReceipt>>;
-  buildContext: (workflow: WorkflowDocument, nodeId: WorkflowNodeId) => { inputs: unknown[] };
 };
 
 export function useDirectorDesk({
@@ -44,18 +43,17 @@ export function useDirectorDesk({
   setDirectorDesk,
   setBanner,
   exportPromises,
-  buildContext,
 }: Args) {
   // 千节点性能 L0：onOpenDirector 直通 WorkflowNodeCard memo 链。
   const openDirectorDesk = useCallback((nodeId: WorkflowNodeId) => {
-    const context = buildContext(workflow, nodeId);
+    const assetCount = getDirectorWorkbenchImageNodes(workflow, nodeId).length;
     setSelectedNodeId(nodeId);
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setConnectionDraft(null);
     setDirectorDesk({ nodeId });
-    setBanner(`已进入 3D 导演台，已准备 ${context.inputs.length} 个上游资产。`);
-  }, [workflow, buildContext, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
+    setBanner(`已进入 3D 导演台，已准备 ${assetCount} 个上游资产。`);
+  }, [workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDirectorDesk, setBanner]);
 
   function closeDirectorDesk() {
     setDirectorDesk(null);
@@ -102,14 +100,6 @@ export function useDirectorDesk({
     setBanner(`已从 3D 导演台接收 ${persistedCaptures.length} 张参考图，并同步到下游视频节点。`);
   }
 
-  function receiveDirectorDeskProject(nodeId: WorkflowNodeId, project: DirectorProjectSnapshot) {
-    setWorkflow((current) => {
-      const node = getWorkflowNode(current, nodeId);
-      if (!node || node.kind !== "director" || sameDirectorProjectSnapshot(node.directorProject, project)) return current;
-      return { ...current, updatedAt: new Date().toISOString(), nodes: current.nodes.map((item) => item.id === nodeId ? { ...item, directorProject: project } : item) };
-    });
-  }
-
   async function receiveDirectorDeskReferenceVideo(nodeId: WorkflowNodeId, video: DirectorDeskReferenceVideo): Promise<DirectorDeskExportReceipt> {
     const key = `${nodeId}:${video.exportId}`;
     const existing = exportPromises.get(key);
@@ -136,5 +126,5 @@ export function useDirectorDesk({
     try { return await operation; } finally { exportPromises.delete(key); }
   }
 
-  return { openDirectorDesk, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskProject, receiveDirectorDeskReferenceVideo };
+  return { openDirectorDesk, closeDirectorDesk, receiveDirectorDeskCaptures, receiveDirectorDeskReferenceVideo };
 }

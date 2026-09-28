@@ -25,6 +25,8 @@ import {
 import { AudioContentPreview } from "./audio-content-preview";
 import { ConfigNodeBody } from "./config-node-body";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
+import { DirectorNodeBody } from "./director-node-body";
+import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
 
 export function RichTextPreview({ document }: { document: RichTextDocument }) {
   return (
@@ -95,6 +97,7 @@ export function renderMiniPreview(
   onTryAction: (action: TryActionKind) => void,
   onMediaDimensions?: (width: number, height: number) => void,
   configInputs?: ComposerReferenceCard[],
+  directorEntry?: { onOpen: () => void; readNodeContent?: DirectorNodeContentReader },
 ) {
   const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
   const imageAssets = resolveImageAssets(node);
@@ -116,6 +119,9 @@ export function renderMiniPreview(
   if (node.kind === "config") {
     return <ConfigNodeBody node={node} inputs={configInputs ?? []} />;
   }
+
+  // 3D 预演台：卡面整体是缩略图面板，点击缩略图进全屏 workbench（3D-B）。
+  if (node.kind === "director" && directorEntry) return <DirectorNodeBody node={node} entry={directorEntry} />;
 
   if (node.kind === "text" && node.config?.textEditorOpened === true && !hasContent) {
     return (
