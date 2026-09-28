@@ -25,6 +25,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 8. 改 API / 外部模型接入时，同步更新 harness/standards/contracts/ 与 harness/context/integrations/；承重取舍用 ha decision。
 9. 声称完成前至少跑一个相关检查；前端当前最小 gate 是 npm run build --prefix web，后端当前最小 gate 是 mvn test -f backend/pom.xml，治理/文档任务至少跑 `ha doc status --json`；涉及 preset 时另跑对应的 `ha preset check <id>`。命令面以当前 `ha --help` / `ha capabilities` 为准。
 10. 分支名使用 feature/YYYY-MM-DD-purpose 或 hotfix/YYYY-MM-DD-purpose，例如 feature/2026-07-12-canvas-alignment、hotfix/2026-07-12-mobile-menu-overlap；purpose 使用简短 ASCII kebab-case。合法前缀以 `scripts/validate-governance.mjs` 为唯一定义处；chore/docs/fix 类改动走 feature/ 分支，类型语义由 PR 标题前缀（feat|fix|docs|chore）承载。
+11. 每次执行 PowerShell 命令必须先声明 UTF-8 输出编码：命令前缀统一加 `[Console]::OutputEncoding=[Text.Encoding]::UTF8`（本机控制台 codepage 为 cp936/GB2312，不声明时 ha/git/gh 等子进程的 UTF-8 输出会被按 GBK 显示与转码，中文和 JSON 观察结果全部失真）。含非 ASCII 的入参另优先走 `--from-file` / `--json-input` 文件注入。
 
 ### 前端源码规模与模块化硬规则
 
