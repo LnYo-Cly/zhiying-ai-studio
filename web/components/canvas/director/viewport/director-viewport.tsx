@@ -1,5 +1,8 @@
 import { Canvas } from "@react-three/fiber";
-import { Component, forwardRef, memo, Suspense, useCallback, useImperativeHandle, useReducer, useRef, useState, type ReactNode } from "react";
+import { Component, forwardRef, memo, Suspense, useCallback, useEffect, useImperativeHandle, useReducer, useRef, useState, type ReactNode } from "react";
+import type { PerspectiveCamera } from "three";
+
+import { directorQuadPaneAt, resolveDirectorQuadPanes } from "@/lib/zhiying/director/director-quad";
 
 import { emptyDirectorPlacementIntent, finiteDirectorGroundPoint, type DirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
 import { recordDirectorDiagnostic } from "@/lib/zhiying/director/director-diagnostics-recorder";
@@ -17,11 +20,13 @@ export type { DirectorOrbitControls, DirectorViewportHandle, DirectorViewportPro
 export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewportProps>(function DirectorViewport(props, ref) {
     // onViewModeChange 只服务 DOM 层的切换器，绝不进 Canvas 子树：它的身份每次父级
     // render 都可能变化，穿透到 memo 化的 Canvas 会触发 configure 重建 renderer。
-    const { onViewModeChange, ...sceneProps } = props;
+    // onQuadPaneActivate 同样留在 DOM 层（窗格双击/标签在 Canvas 之外），不进 Canvas 子树。
+    const { onViewModeChange, onQuadPaneActivate, ...sceneProps } = props;
     const captureContext = useRef<CaptureContext | null>(null);
     // 地面点连同 owner canvas 一起记录：owner 不是当前 renderer 的 canvas 就是陈旧值。
     const groundRef = useRef<{ owner: HTMLCanvasElement; point: DirectorGroundPoint } | null>(null);
     const orbitControlsRef = useRef<DirectorOrbitControls | null>(null);
+    const freeCameraRef = useRef<PerspectiveCamera | null>(null);
     /** pointermove 高频路径只写 ref，不触发 render；清空只允许由该点的 owner 发起。 */
     const onGroundPoint = useCallback((owner: HTMLCanvasElement, point: DirectorGroundPoint | null) => {
         if (point) {
@@ -32,6 +37,9 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
     }, []);
     const onOrbitControls = useCallback((controls: DirectorOrbitControls | null) => {
         orbitControlsRef.current = controls;
+    }, []);
+    const onFreeCamera = useCallback((instance: PerspectiveCamera | null) => {
+        freeCameraRef.current = instance;
     }, []);
     // retryKey 变化会真正重建 Canvas 与 ErrorBoundary，而不是只换文案。
     const [retryKey, setRetryKey] = useState(0);
@@ -99,6 +107,18 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
             const target = orbitControlsRef.current?.target;
             return { pointer, orbitTarget: finiteDirectorGroundPoint(target?.x, target?.z) };
         },
+        focusOn: (point, radius) => {
+            const freeCamera = freeCameraRef.current;
+            const controls = orbitControlsRef.current;
+            if (!freeCamera || !controls || ![...point, radius].every(Number.isFinite) || radius <= 0) return;
+            // 保持当前视线方向，把相机拉到包住目标的距离——不重置朝向，聚焦后视角不跳变。
+            const distance = Math.max(1.2, radius * 2.4);
+            const direction = freeCamera.position.clone().sub(controls.target).normalize();
+            if (direction.lengthSq() < 1e-6) direction.set(0.6, 0.45, 0.65);
+            controls.target.set(point[0], point[1], point[2]);
+            freeCamera.position.copy(controls.target.clone().add(direction.multiplyScalar(distance)));
+            controls.update();
+        },
     }), []);
 
     return (
@@ -116,10 +136,14 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
                     onLoadStateChange={onLoadStateChange}
                     onGroundPoint={onGroundPoint}
                     onOrbitControls={onOrbitControls}
+                    onFreeCamera={onFreeCamera}
                 />
             </DirectorViewportErrorBoundary>
             {/* 取景切换是纯视口状态：放在 DOM 层，不随 Canvas 重建而丢失。 */}
             {onViewModeChange ? <DirectorViewToolbar viewMode={props.viewMode ?? DIRECTOR_DEFAULT_VIEW_MODE} onViewModeChange={onViewModeChange} /> : null}
+            {sceneProps.quad ? (
+                <DirectorQuadOverlay onActivate={onQuadPaneActivate} />
+            ) : null}
             {capture.contextLost ? (
                 <DirectorViewportNotice
                     title="3D 显示上下文已丢失"
@@ -146,7 +170,7 @@ export const DirectorViewport = forwardRef<DirectorViewportHandle, DirectorViewp
 });
 
 const DirectorCanvasSurface = memo(function DirectorCanvasSurface(props: DirectorCanvasSurfaceProps) {
-    const { onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, ...sceneProps } = props;
+    const { onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera, ...sceneProps } = props;
     const onSelectObject = sceneProps.onSelectObject;
     const onPointerMissed = useCallback(() => onSelectObject(null), [onSelectObject]);
 
@@ -169,11 +193,48 @@ const DirectorCanvasSurface = memo(function DirectorCanvasSurface(props: Directo
                     onLoadStateChange={onLoadStateChange}
                     onGroundPoint={onGroundPoint}
                     onOrbitControls={onOrbitControls}
+                    onFreeCamera={onFreeCamera}
                 />
             </Suspense>
         </Canvas>
     );
 });
+
+/**
+ * 四视图 DOM 覆盖层：标签与窗格分隔线。双击由父壳级监听处理（不挡 Canvas 输入）——
+ * 覆盖层本身 pointer-events:none，双击命中测试换算 DOM 坐标落到哪个窗格，
+ * 回传该窗格对应的单视图模式由宿主切换。
+ */
+function DirectorQuadOverlay({ onActivate }: { onActivate?: (mode: import("@/lib/zhiying/director/director-view-modes").DirectorViewMode) => void }) {
+    const shellRef = useRef<HTMLDivElement | null>(null);
+
+    useEffect(() => {
+        const shell = shellRef.current?.parentElement;
+        if (!shell || !onActivate) return;
+        const onDoubleClick = (event: MouseEvent) => {
+            const bounds = shell.getBoundingClientRect();
+            const pane = directorQuadPaneAt(
+                resolveDirectorQuadPanes(bounds.width, bounds.height),
+                event.clientX - bounds.left,
+                event.clientY - bounds.top,
+            );
+            if (pane) onActivate(pane.viewMode);
+        };
+        shell.addEventListener("dblclick", onDoubleClick);
+        return () => shell.removeEventListener("dblclick", onDoubleClick);
+    }, [onActivate]);
+
+    return (
+        <div ref={shellRef} className="director-quad-overlay" aria-hidden="true">
+            <div className="director-quad-divider director-quad-divider--h" />
+            <div className="director-quad-divider director-quad-divider--v" />
+            <span className="director-quad-label" style={{ top: 8, left: 10 }}>自由</span>
+            <span className="director-quad-label" style={{ top: 8, right: 10 }}>俯视</span>
+            <span className="director-quad-label" style={{ bottom: 8, left: 10 }}>正视</span>
+            <span className="director-quad-label" style={{ bottom: 8, right: 10 }}>右视</span>
+        </div>
+    );
+}
 
 /** 本地失败隔离：3D 视口异常只替换视口本身，不影响画布/项目其余部分。 */
 class DirectorViewportErrorBoundary extends Component<{ children: ReactNode; onRelease: () => void; onRetry: () => void }, { failed: boolean }> {

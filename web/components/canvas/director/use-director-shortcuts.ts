@@ -19,6 +19,8 @@ export function useDirectorShortcuts(input: {
     setSelectedLightId: (id: string | null) => void;
     setSelectedBone: (bone: string | null) => void;
     setPlaying: (playing: boolean) => void;
+    /** F 聚焦：框取当前选中物/灯光，无选中框取场景原点。返回是否确实执行了聚焦。 */
+    onFocus: () => boolean;
     undo: () => void;
     redo: () => void;
     removeObject: (id: string) => void;
@@ -37,6 +39,7 @@ export function useDirectorShortcuts(input: {
             case "redo": if (!input.futureLength) return false; input.redo(); return true;
             case "toggle-visibility": if (!input.selectedObject) return false; input.updateObject(input.selectedObject.id, { visible: !input.selectedObject.visible }); return true;
             case "deselect": if (!input.selectedObjectId && !input.selectedLightId && !input.selectedBone) return false; input.setSelectedObjectId(null); input.setSelectedLightId(null); input.setSelectedBone(null); return true;
+            case "focus": return input.onFocus();
             case "toggle-play": input.setPlaying(!input.playing); return true;
         }
     };

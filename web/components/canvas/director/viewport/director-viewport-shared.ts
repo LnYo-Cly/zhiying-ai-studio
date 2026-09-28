@@ -1,7 +1,8 @@
 import type { ComponentRef } from "react";
 import type { OrbitControls } from "@react-three/drei";
-import type { AnimationClip } from "three";
+import type { AnimationClip, PerspectiveCamera } from "three";
 
+import type { DirectorDisplayMode } from "@/lib/zhiying/director/director-display-modes";
 import type { DirectorPlacementIntent, DirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
 import type { DirectorLoadSignal } from "@/lib/zhiying/director/director-recovery";
 import type { CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
@@ -16,6 +17,8 @@ export type DirectorViewportHandle = {
     readCameraTransform: () => DirectorTransform | null;
     /** 只读放置意图。上下文不可用或从未产生合法点时返回空意图，绝不抛异常。 */
     readPlacementIntent: () => DirectorPlacementIntent;
+    /** 把自由相机框取到目标点：改 freeCamera 与 orbit target，不写 DirectorScene。 */
+    focusOn: (point: DirectorVec3, radius: number) => void;
 };
 
 export type DirectorViewportProps = {
@@ -31,6 +34,11 @@ export type DirectorViewportProps = {
     viewMode?: DirectorViewMode;
     /** 提供该回调即在视口内渲染 3D/CAM 切换器；不提供则不显示，视口仍按 viewMode 取景。 */
     onViewModeChange?: (mode: DirectorViewMode) => void;
+    /** 物件显示模式：诊断渲染视图（depth/normal/pose）激活时忽略。 */
+    displayMode?: DirectorDisplayMode;
+    /** 四视图布局：自由窗格交互 + 俯/正/右只读窗格；双击窗格经 onQuadPaneActivate 切单视图。 */
+    quad?: boolean;
+    onQuadPaneActivate?: (mode: DirectorViewMode) => void;
     onSelectObject: (id: string | null) => void;
     onSelectBone: (bone: string | null) => void;
     onObjectTransform: (id: string, from: DirectorTransform, to: DirectorTransform) => void;
@@ -49,6 +57,8 @@ export type DirectorCanvasSurfaceProps = Omit<DirectorViewportProps, "onViewMode
     onLoadStateChange: (id: string, signal: DirectorLoadSignal, retry: () => void) => void;
     onGroundPoint: (owner: HTMLCanvasElement, point: DirectorGroundPoint | null) => void;
     onOrbitControls: (controls: DirectorOrbitControls | null) => void;
+    /** 注册自由相机实例，供 handle.focusOn 框取；卸载时以 null 回收。 */
+    onFreeCamera: (camera: PerspectiveCamera | null) => void;
 };
 
 // Canvas 配置必须是稳定引用：inline literal 每次父级 render 都是新对象，

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 
+import { DIRECTOR_DEFAULT_DISPLAY_MODE, type DirectorDisplayMode } from "@/lib/zhiying/director/director-display-modes";
 import { DIRECTOR_DEFAULT_MODE, directorModeCapabilities, resolveDirectorModeTransition, type DirectorMode } from "@/lib/zhiying/director/director-modes";
 import { DIRECTOR_DEFAULT_VIEW_MODE, type DirectorViewMode } from "@/lib/zhiying/director/director-view-modes";
 import type { DirectorRenderMode } from "@/lib/zhiying/director/types";
@@ -13,6 +14,10 @@ type DirectorWorkbenchStore = {
     viewMode: DirectorViewMode;
     transformMode: "translate" | "rotate" | "scale";
     renderMode: DirectorRenderMode;
+    /** 物件显示模式（实体|半透|全灰）：正交于渲染视图，诊断视图激活时不生效。 */
+    displayMode: DirectorDisplayMode;
+    /** 四视图为视口布局（自由+三正交窗格），不是第八种取景模式：开启时输入只在自由窗格。 */
+    quadView: boolean;
     playhead: number;
     playing: boolean;
     autoKey: boolean;
@@ -28,6 +33,8 @@ type DirectorWorkbenchStore = {
     setTransformMode: (mode: DirectorWorkbenchStore["transformMode"]) => void;
     /** 切换渲染视图。当前模式不允许的视图一律忽略，不做静默降级。 */
     setRenderMode: (mode: DirectorRenderMode) => void;
+    setDisplayMode: (mode: DirectorDisplayMode) => void;
+    setQuadView: (quadView: boolean) => void;
     setPlayhead: (time: number) => void;
     setPlaying: (playing: boolean) => void;
     setAutoKey: (autoKey: boolean) => void;
@@ -44,6 +51,8 @@ const initialState = {
     selectedLightId: null,
     transformMode: "translate" as const,
     renderMode: "beauty" as const,
+    displayMode: DIRECTOR_DEFAULT_DISPLAY_MODE,
+    quadView: false,
     playhead: 0,
     playing: false,
     autoKey: false,
@@ -57,11 +66,15 @@ export const useDirectorWorkbenchStore = create<DirectorWorkbenchStore>((set) =>
     setSelectedBone: (selectedBone) => set({ selectedBone }),
     setSelectedLightId: (selectedLightId) => set({ selectedLightId, selectedObjectId: null, selectedBone: null }),
     setMode: (mode) => set((state) => resolveDirectorModeTransition({ mode, playing: state.playing, autoKey: state.autoKey, renderMode: state.renderMode })),
-    setViewMode: (viewMode) => set({ viewMode }),
+    // 切单视图即退出四视图：viewMode 与 quadView 是同一「怎么看」决策的两个面，
+    // 放在 store 层耦合，toolbar/quad 双击/快捷键任意入口都不会漏。
+    setViewMode: (viewMode) => set({ viewMode, quadView: false }),
     setTransformMode: (transformMode) => set({ transformMode }),
     // 夹在 store 层而不是只在 UI 层过滤：dock 与顶栏是两条路径，
     // 只挡其中一条迟早会漏（本轮就漏过一次：dock 的「骨骼视图」在摆场模式仍可点）。
     setRenderMode: (renderMode) => set((state) => (directorModeCapabilities(state.mode).renderModes.includes(renderMode) ? { renderMode } : {})),
+    setDisplayMode: (displayMode) => set({ displayMode }),
+    setQuadView: (quadView) => set({ quadView }),
     setPlayhead: (playhead) => set({ playhead }),
     setPlaying: (playing) => set({ playing }),
     setAutoKey: (autoKey) => set({ autoKey }),

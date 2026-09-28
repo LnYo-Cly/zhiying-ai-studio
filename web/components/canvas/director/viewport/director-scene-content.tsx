@@ -1,9 +1,12 @@
 import { useThree } from "@react-three/fiber";
-import { Grid, Line, OrbitControls } from "@react-three/drei";
+import { GizmoHelper, GizmoViewport, Grid, Line, OrbitControls } from "@react-three/drei";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Color, MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, OrthographicCamera, PerspectiveCamera, Plane, Quaternion, Raycaster, Vector2, Vector3, type Camera } from "three";
 
 import { applyClaySceneMaterials } from "@/lib/zhiying/director/director-clay-materials";
+import { applyDirectorDisplayMode, DIRECTOR_DEFAULT_DISPLAY_MODE } from "@/lib/zhiying/director/director-display-modes";
+import { directorQuadPaneAt, resolveDirectorQuadPanes } from "@/lib/zhiying/director/director-quad";
+import { DirectorQuadRenderer } from "./director-quad-view";
 import { finiteDirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
 import { installDirectorContextListeners, restoreDirectorCapture } from "@/lib/zhiying/director/director-recovery";
 import { directorTransformPathLength, finiteDirectorTransformKeyframes, interpolateDirectorTransform } from "@/lib/zhiying/director/director-scene";
@@ -15,8 +18,8 @@ import { DirectorObjectView } from "./director-object-view";
 import { DirectorLightView } from "./director-billboard";
 import { directorCanvasCamera, DIRECTOR_FREE_ORBIT_TARGET, type DirectorCanvasSurfaceProps, type DirectorOrbitControls } from "./director-viewport-shared";
 
-export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls }: DirectorCanvasSurfaceProps) {
-    const { gl, camera, scene: threeScene, invalidate, set, size } = useThree();
+export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, displayMode = DIRECTOR_DEFAULT_DISPLAY_MODE, quad = false, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls, onFreeCamera }: DirectorCanvasSurfaceProps) {
+    const { gl, camera, scene: threeScene, invalidate, set, size, get } = useThree();
     const orbitRef = useRef<DirectorOrbitControls>(null);
     const [transforming, setTransforming] = useState(false);
     const displayClayRestoreRef = useRef<(() => void) | null>(null);
@@ -34,7 +37,9 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
     // 活动相机不直接看 viewMode：CAM 取景失败必须回落 free，否则会露出从未写入的 camCamera。
     const camFraming = resolveDirectorViewFraming({ scene, mode: viewMode, playhead });
     const orthoFraming = resolveDirectorOrthographicFraming({ scene, mode: viewMode });
-    const effectiveViewport = resolveDirectorEffectiveViewport({ mode: viewMode, framing: camFraming });
+    // 四视图下活动相机恒为 free：四窗格由 DirectorQuadRenderer 各自取景，
+    // CAM/正交的单视图解算在 quad 里没有窗格可显示。
+    const effectiveViewport = quad ? { camera: "free" as const, orbit: true } : resolveDirectorEffectiveViewport({ mode: viewMode, framing: camFraming });
     const actorMotionPaths = useMemo(() => showMotionPaths ? scene.objects.filter((object) => object.visible && (object.kind === "actor" || object.primitive === "character") && directorTransformPathLength(object.keyframes) > 0.001) : [], [scene.objects, showMotionPaths]);
     const cameraMotionPaths = useMemo(() => showMotionPaths ? scene.cameras.filter((item) => directorTransformPathLength(item.keyframes) > 0.001) : [], [scene.cameras, showMotionPaths]);
     const suspendDisplayMaterialOverride = useCallback(() => {
@@ -86,12 +91,21 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
         const onPointerMove = (event: PointerEvent) => {
             const bounds = canvasElement.getBoundingClientRect();
             if (bounds.width <= 0 || bounds.height <= 0) return;
-            ndc.set(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1);
+            const domX = event.clientX - bounds.left;
+            const domY = event.clientY - bounds.top;
+            ndc.set((domX / bounds.width) * 2 - 1, -(domY / bounds.height) * 2 + 1);
             raycaster.setFromCamera(ndc, camera);
             // 射线与地面平行或背离时 intersectPlane 返回 null：保留上一个合法点，不写非法值。
-            if (!raycaster.ray.intersectPlane(groundPlane, hit)) return;
-            const point = finiteDirectorGroundPoint(hit.x, hit.z);
-            if (point) onGroundPoint(canvasElement, point);
+            if (raycaster.ray.intersectPlane(groundPlane, hit)) {
+                const point = finiteDirectorGroundPoint(hit.x, hit.z);
+                if (point) onGroundPoint(canvasElement, point);
+            }
+            // 四视图下环绕只在自由窗格生效：指针在其余窗格上时关闭 controls，
+            // 回到自由窗格自动恢复——不需要指针捕获/拖动状态机。
+            if (quad && orbitRef.current) {
+                const freePane = directorQuadPaneAt(resolveDirectorQuadPanes(bounds.width, bounds.height), domX, domY);
+                orbitRef.current.enabled = freePane?.id === "free";
+            }
         };
 
         canvasElement.addEventListener("pointermove", onPointerMove, { passive: true });
@@ -100,7 +114,40 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
             // 这个 renderer 的 canvas 卸载后，它记录的地面点不得再被读到。
             onGroundPoint(canvasElement, null);
         };
-    }, [camera, gl, onGroundPoint]);
+    }, [camera, gl, onGroundPoint, quad]);
+
+    /**
+     * 四视图输入重映射：R3F 事件射线只在自由窗格内计算 NDC，其余窗格把 pointer
+     * 推到远点等效于 miss。TransformControls/对象点击/OrbitControls 之外的交互
+     * 因此天然只在自由窗格生效，无需逐控件判断。
+     */
+    useEffect(() => {
+        if (!quad) return;
+        const previous = get().events.compute;
+        const canvasElement = gl.domElement;
+        set({
+            events: {
+                ...get().events,
+                compute: (event, state) => {
+                    const bounds = canvasElement.getBoundingClientRect();
+                    const pane = directorQuadPaneAt(
+                        resolveDirectorQuadPanes(bounds.width, bounds.height),
+                        event.clientX - bounds.left,
+                        event.clientY - bounds.top,
+                    );
+                    if (pane?.id !== "free") {
+                        state.pointer.set(10, 10);
+                        return;
+                    }
+                    state.pointer.set(((event.clientX - bounds.left - pane.x) / pane.width) * 2 - 1, -((event.clientY - bounds.top - pane.y) / pane.height) * 2 + 1);
+                    state.raycaster.setFromCamera(state.pointer, state.camera);
+                },
+            },
+        });
+        return () => {
+            set({ events: { ...get().events, compute: previous } });
+        };
+    }, [get, gl, quad, set]);
 
     // OrbitControls 的真实 target 只能从实例读；activeCamera.target 只是初始 prop。
     // 挂载期登记一次即可：drei 重建实例会连带重跑本 effect。
@@ -110,9 +157,27 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
     }, [onOrbitControls]);
 
     useEffect(() => {
+        onFreeCamera(freeCamera);
+        return () => onFreeCamera(null);
+    }, [freeCamera, onFreeCamera]);
+
+    useEffect(() => {
         threeScene.background = new Color(scene.background);
         invalidate();
     }, [invalidate, scene.background, threeScene]);
+
+    // 显示模式只叠加在可视化材质层：depth/normal/pose 诊断视图走 scene.overrideMaterial，
+    // 叠上去会被整体换掉反而看不出，因此诊断视图激活时不应用（与 HUD 禁用一致）。
+    useEffect(() => {
+        if (renderMode !== "beauty" && renderMode !== "clay") return;
+        if (displayMode === "solid") return;
+        const restore = applyDirectorDisplayMode(threeScene, displayMode);
+        invalidate();
+        return () => {
+            restore();
+            invalidate();
+        };
+    }, [displayMode, invalidate, renderMode, scene.objects, threeScene]);
 
     useEffect(() => {
         const material = renderMode === "depth" ? new MeshDepthMaterial() : renderMode === "normal" ? new MeshNormalMaterial() : renderMode === "pose" ? new MeshBasicMaterial({ color: "#ffffff", wireframe: true }) : null;
@@ -184,6 +249,15 @@ export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, tr
                 camera 显式绑定 freeCamera：即使 state.camera 当前指向别的相机，也绝不会
                 被这份环绕状态误伤。CAM 取景失败时 orbit 打开，用已有的自由视角，不改场景。 */}
             <OrbitControls ref={orbitRef} makeDefault camera={freeCamera} enabled={!transforming && effectiveViewport.orbit} target={DIRECTOR_FREE_ORBIT_TARGET} minDistance={0.6} maxDistance={80} />
+            {/* 四视图与罗盘互斥挂载：GizmoHelper 以 takeover render 画主场景+罗盘，
+                quad 接管时它的整幅渲染会把四窗格盖掉。 */}
+            {quad ? (
+                <DirectorQuadRenderer scene={scene} freeCamera={freeCamera} />
+            ) : (
+                <GizmoHelper alignment="bottom-right" margin={[64, 64]} renderPriority={1}>
+                    <GizmoViewport axisColors={["#e35b5b", "#5bbd6a", "#4d7de0"]} labelColor="#f5f7fa" />
+                </GizmoHelper>
+            )}
         </>
     );
 }
