@@ -10,7 +10,8 @@ import { mergeDirectorOutputPreview } from "@/lib/zhiying/director/director-sess
 import { directorUserScope, type DirectorModelAsset } from "@/lib/zhiying/director/host-ports";
 import type { DirectorScene, DirectorSceneOutput } from "@/lib/zhiying/director/types";
 import { getWorkflowNode, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { getDirectorWorkbenchImageNodes, readBlobAsDataUrl } from "./director-desk-utils";
+import { upsertDirectorRenderNode, type DirectorRenderType } from "@/lib/zhiying/workflow-director-render-nodes";
+import { getDirectorWorkbenchImageNodes, readBlobAsDataUrl, uploadDirectorDeskData } from "./director-desk-utils";
 import type { DirectorDeskCapture, DirectorDeskExportReceipt, DirectorDeskReferenceVideo } from "./canvas-types";
 
 /**
@@ -91,8 +92,25 @@ export function DirectorWorkbenchOverlay({
   }, [workflow.projectId]);
 
   const handleApply = useCallback(async (output: DirectorSceneOutput) => {
-    const fileName = `${output.shot.name || "导演台镜头"}.png`;
-    await onReceiveCaptures(nodeId, [{ dataUrl: await readBlobAsDataUrl(output.beauty), fileName }]);
+    const shotName = output.shot.name || "导演台镜头";
+    const fileName = `${shotName}.png`;
+    const exportedAt = new Date().toISOString();
+
+    // 各渲染通道只落一次存储：captures 通道与物化节点共用同一 URI，不重复上传。
+    // 上传失败回落 dataUrl（与 captures 既有 fallback 语义一致），apply 不因此失败。
+    const uploadRender = async (blob: Blob) => {
+      const dataUrl = await readBlobAsDataUrl(blob);
+      try {
+        return await uploadDirectorDeskData(dataUrl, blob.type || "image/png", "director-capture", workflow.projectId);
+      } catch {
+        return dataUrl;
+      }
+    };
+    const beautyUri = await uploadRender(output.beauty);
+    const depthUri = output.depth ? await uploadRender(output.depth) : undefined;
+    const normalUri = output.normal ? await uploadRender(output.normal) : undefined;
+
+    await onReceiveCaptures(nodeId, [{ dataUrl: beautyUri, fileName }]);
 
     if (output.clayVideo) {
       // 导出与 beauty 共用同一渲染目标，用 beauty 的真实宽高如实落 schema。
@@ -115,25 +133,52 @@ export function DirectorWorkbenchOverlay({
       bitmap.close();
     }
 
-    // 预览归属：构图帧落在本节点 preview.assets，previewNodeId 指向自身；
-    // 合并必须作用于最新场景快照，绝不回滚 apply 期间的并发编辑。
+    // 物化渲染节点 + shot 指针合并统一在一次函数式更新内：作用于最新快照，
+    // 绝不回滚 apply 期间的并发场景编辑；beauty/depth/normal 各自独立寻址。
+    const renders: Array<{ renderType: DirectorRenderType; storageUri: string; fileName: string }> = [
+      { renderType: "preview", storageUri: beautyUri, fileName },
+      ...(depthUri ? [{ renderType: "depth" as const, storageUri: depthUri, fileName: `${shotName}-depth.png` }] : []),
+      ...(normalUri ? [{ renderType: "normal" as const, storageUri: normalUri, fileName: `${shotName}-normal.png` }] : []),
+    ];
     setWorkflow((current) => {
       const target = getWorkflowNode(current, nodeId);
       const latest = target?.directorScene?.scene;
-      if (!target || !latest) return current;
-      const merged = mergeDirectorOutputPreview(latest, { sceneId: output.scene.id, shotId: output.shot.id, previewNodeId: nodeId });
-      if (!merged) return current;
+      if (!target || target.kind !== "director" || !latest) return current;
+
+      let next = current;
+      const pointers: Partial<Record<DirectorRenderType, string>> = {};
+      for (const render of renders) {
+        const result = upsertDirectorRenderNode(next, nodeId, {
+          shotId: output.shot.id,
+          shotName,
+          renderType: render.renderType,
+          storageUri: render.storageUri,
+          fileName: render.fileName,
+          exportedAt,
+        });
+        next = result.workflow;
+        if (result.nodeId) pointers[render.renderType] = result.nodeId;
+      }
+
+      const merged = mergeDirectorOutputPreview(latest, {
+        sceneId: output.scene.id,
+        shotId: output.shot.id,
+        previewNodeId: pointers.preview,
+        depthNodeId: pointers.depth,
+        normalNodeId: pointers.normal,
+      });
+      if (!merged) return next;
       const directorScene = { directorSceneId: merged.id, shotId: output.shot.id, scene: merged };
       return {
-        ...current,
+        ...next,
         updatedAt: new Date().toISOString(),
-        nodes: current.nodes.map((item) => item.id === nodeId
-          ? { ...item, directorScene, config: { ...item.config, directorPreviewNodeId: nodeId } }
+        nodes: next.nodes.map((item) => item.id === nodeId
+          ? { ...item, directorScene, config: { ...item.config, ...(pointers.preview ? { directorPreviewNodeId: pointers.preview } : {}) } }
           : item),
       };
     });
-    setBanner(`已把「${output.shot.name || "镜头"}」构图写回画布，并同步到下游视频节点。`);
-  }, [nodeId, onReceiveCaptures, onReceiveReferenceVideo, setBanner, setWorkflow]);
+    setBanner(`已把「${shotName}」渲染输出写回画布，并同步到下游视频节点。`);
+  }, [nodeId, workflow.projectId, onReceiveCaptures, onReceiveReferenceVideo, setBanner, setWorkflow]);
 
   if (!scene) {
     return (

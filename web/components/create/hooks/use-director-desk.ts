@@ -63,6 +63,8 @@ export function useDirectorDesk({
   async function receiveDirectorDeskCaptures(nodeId: WorkflowNodeId, captures: DirectorDeskCapture[]) {
     if (!captures.length) return;
     const persistedCaptures = await Promise.all(captures.map(async (capture) => {
+      // overlay 侧已把渲染帧落成存储 URI 的，原样透传，绝不把 URI 当 base64 再传一遍。
+      if (!capture.dataUrl.startsWith("data:")) return capture;
       try {
         const dataUrl = await uploadDirectorDeskData(capture.dataUrl, "image/png", "director-capture", workflowRef.current.projectId);
         return { ...capture, dataUrl };

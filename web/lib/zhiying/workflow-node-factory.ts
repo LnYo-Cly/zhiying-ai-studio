@@ -346,7 +346,7 @@ export function appendDirectorVideoExport(
   };
 }
 
-function getDirectorExportPosition(workflow: WorkflowDocument, director: WorkflowNode, exportIndex: number): WorkflowPoint {
+export function getDirectorExportPosition(workflow: WorkflowDocument, director: WorkflowNode, exportIndex: number): WorkflowPoint {
   const template = workflowNodeTemplateMap.get("video");
   if (!template) return { x: director.box.x + director.box.width + 96, y: director.box.y };
 

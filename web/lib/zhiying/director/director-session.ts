@@ -16,14 +16,20 @@ export function upsertDirectorSceneById(scenes: DirectorScene[], scene: Director
 }
 
 /**
- * 输出上传可能跨越数秒。只把生成出的预览引用合并到最新场景，绝不拿输出开始时的
+ * 输出上传可能跨越数秒。只把物化输出节点引用合并到最新场景，绝不拿输出开始时的
  * scene 快照覆盖期间发生的标题、对象、关键帧或镜头编辑。
+ * 未提供的指针槽保留旧值——老节点仍是该镜头最近一次有效渲染。
  */
-export function mergeDirectorOutputPreview(scene: DirectorScene, input: { sceneId: string; shotId: string; previewNodeId: string }) {
+export function mergeDirectorOutputPreview(scene: DirectorScene, input: { sceneId: string; shotId: string; previewNodeId?: string; depthNodeId?: string; normalNodeId?: string }) {
     if (scene.id !== input.sceneId || !scene.shots.some((shot) => shot.id === input.shotId)) return null;
     return {
         ...scene,
-        shots: scene.shots.map((shot) => (shot.id === input.shotId ? { ...shot, previewNodeId: input.previewNodeId, depthNodeId: undefined, normalNodeId: undefined } : shot)),
+        shots: scene.shots.map((shot) => (shot.id === input.shotId ? {
+            ...shot,
+            previewNodeId: input.previewNodeId ?? shot.previewNodeId,
+            depthNodeId: input.depthNodeId ?? shot.depthNodeId,
+            normalNodeId: input.normalNodeId ?? shot.normalNodeId,
+        } : shot)),
     };
 }
 
