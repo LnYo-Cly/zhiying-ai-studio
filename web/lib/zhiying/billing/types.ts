@@ -32,4 +32,6 @@ export type PlanRow = {
   maxConcurrentGen: number;
   enabled: boolean;
   sortOrder: number;
+  /** plan→feature 门（entitlements-v1）；旧行/旧响应可能缺省。 */
+  entitlements?: Record<string, boolean>;
 };

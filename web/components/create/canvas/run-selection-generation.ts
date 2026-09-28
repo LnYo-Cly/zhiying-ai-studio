@@ -1,7 +1,7 @@
 import { listComposerModels, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerDraft, ComposerModality, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import type { WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
+import { getIncomingComposerReferences, withMaterialSummary } from "@/components/canvas/composer-reference-utils";
 import { resolveEditSources } from "@/components/canvas/node-local-composer-types";
 
 /**
@@ -76,7 +76,8 @@ function buildDraft(node: WorkflowNode, workflow: WorkflowDocument, projectId: s
     nodeKind: modality,
     modality,
     operation: "generate",
-    prompt: prompt.trim() || undefined,
+    // G9：入边素材摘要前置一行（类型+标题），显式 @ 引用仍在 references 中。
+    prompt: withMaterialSummary(prompt, references),
     references,
     modelId,
     parameters: {

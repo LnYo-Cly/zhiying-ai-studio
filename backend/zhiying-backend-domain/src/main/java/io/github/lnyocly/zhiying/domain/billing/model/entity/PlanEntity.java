@@ -1,5 +1,9 @@
 package io.github.lnyocly.zhiying.domain.billing.model.entity;
 
+import io.github.lnyocly.zhiying.domain.billing.model.EntitlementFlag;
+
+import java.util.Map;
+
 public class PlanEntity {
     private String id;
     private String name;
@@ -9,6 +13,8 @@ public class PlanEntity {
     private int maxConcurrentGen;
     private boolean enabled;
     private int sortOrder;
+    /** plan→feature 门（entitlements-v1）：缺键/非 true = 未开放。 */
+    private Map<String, Boolean> entitlements;
 
     public String getId() { return id; }
     public void setId(String id) { this.id = id; }
@@ -26,4 +32,10 @@ public class PlanEntity {
     public void setEnabled(boolean enabled) { this.enabled = enabled; }
     public int getSortOrder() { return sortOrder; }
     public void setSortOrder(int sortOrder) { this.sortOrder = sortOrder; }
+    public Map<String, Boolean> getEntitlements() { return entitlements; }
+    public void setEntitlements(Map<String, Boolean> entitlements) { this.entitlements = entitlements; }
+
+    public boolean isEntitled(EntitlementFlag flag) {
+        return entitlements != null && Boolean.TRUE.equals(entitlements.get(flag.key()));
+    }
 }

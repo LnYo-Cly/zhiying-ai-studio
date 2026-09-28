@@ -12,6 +12,30 @@ public interface AssetRepository {
     default AssetEntity findByProject(String projectId, String assetId) {
         return null;
     }
+
+    /**
+     * 顶层 /assets/{id} 端点的读校验：owner 或项目成员（v_project_access）可见。
+     * 行内带 ownerUserId，写操作由调用方再比 owner。
+     */
+    default AssetEntity findReadable(String assetId, String userId) {
+        return null;
+    }
+
+    /**
+     * 海报帧回填：预览缺失且带源文件的现存视频资产（后台 worker 无用户域，按创建时间正序）。
+     */
+    default List<AssetEntity> listVideoMissingPreview(int limit) {
+        return List.of();
+    }
+
+    /**
+     * 仅当 preview_uri 仍为 null 时写入；返回 1 = 本次调用拿到该资产的补帧权
+     * （并发/重入下天然幂等）。
+     */
+    default int updatePreviewUriIfAbsent(String assetId, String previewUri, Instant updatedAt) {
+        return 0;
+    }
+
     int insert(AssetEntity asset);
     int updateOwned(AssetEntity asset);
     int softDeleteOwned(String projectId, String assetId, String ownerUserId, Instant deletedAt, Instant updatedAt);

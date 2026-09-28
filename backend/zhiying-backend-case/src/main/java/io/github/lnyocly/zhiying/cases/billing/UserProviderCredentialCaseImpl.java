@@ -11,6 +11,7 @@ import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderSecretCiphe
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.PlatformRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.ProviderRepository;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.UserProviderCredentialRepository;
+import io.github.lnyocly.zhiying.domain.billing.model.EntitlementFlag;
 import io.github.lnyocly.zhiying.domain.billing.model.Platform;
 import io.github.lnyocly.zhiying.domain.billing.model.UserProviderCredential;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
@@ -33,19 +34,22 @@ public class UserProviderCredentialCaseImpl implements IUserProviderCredentialCa
     private final ProviderSecretCipher crypto;
     private final ProviderConnectivityProbe connectivityProbe;
     private final CurrentUserPort currentUser;
+    private final IEntitlementCase entitlements;
 
     public UserProviderCredentialCaseImpl(UserProviderCredentialRepository credentials,
                                           PlatformRepository platforms,
                                           ProviderRepository providers,
                                           ProviderSecretCipher crypto,
                                           ProviderConnectivityProbe connectivityProbe,
-                                          CurrentUserPort currentUser) {
+                                          CurrentUserPort currentUser,
+                                          IEntitlementCase entitlements) {
         this.credentials = credentials;
         this.platforms = platforms;
         this.providers = providers;
         this.crypto = crypto;
         this.connectivityProbe = connectivityProbe;
         this.currentUser = currentUser;
+        this.entitlements = entitlements;
     }
 
     @Override
@@ -61,6 +65,8 @@ public class UserProviderCredentialCaseImpl implements IUserProviderCredentialCa
     @Override
     public UserProviderCredentialResponseDTO save(SaveUserProviderCredentialRequestDTO request) {
         String userId = currentUser.userId();
+        // entitlements-v1：BYOK 写门面整体受 byok_enabled 门控（save/test/delete 统一拒绝）。
+        entitlements.requireEntitlement(userId, EntitlementFlag.BYOK_ENABLED);
         Platform platform = requirePlatform(request == null ? null : request.platformCode());
         String apiKey = request.apiKey() == null ? null : request.apiKey().trim();
         String baseUrl = normalizeBaseUrl(request.baseUrl());
@@ -92,6 +98,7 @@ public class UserProviderCredentialCaseImpl implements IUserProviderCredentialCa
     @Override
     public ProviderCredentialTestResponseDTO test(String platformCode, TestProviderCredentialRequestDTO request) {
         String userId = currentUser.userId();
+        entitlements.requireEntitlement(userId, EntitlementFlag.BYOK_ENABLED);
         Platform platform = requirePlatform(platformCode);
         UserProviderCredential stored = credentials.find(userId, platform.platformCode()).orElse(null);
 
@@ -133,6 +140,7 @@ public class UserProviderCredentialCaseImpl implements IUserProviderCredentialCa
     @Override
     public boolean delete(String platformCode) {
         String userId = currentUser.userId();
+        entitlements.requireEntitlement(userId, EntitlementFlag.BYOK_ENABLED);
         requirePlatform(platformCode);
         return credentials.delete(userId, platformCode.trim().toLowerCase(java.util.Locale.ROOT));
     }

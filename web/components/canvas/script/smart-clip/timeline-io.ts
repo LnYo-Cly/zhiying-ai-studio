@@ -1,4 +1,5 @@
 import type { FilmAspectRatio } from "@/lib/zhiying/film-compile-api";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import type { FilmShotRow } from "../film-tab";
 import {
   DEFAULT_CLIP_SECONDS,
@@ -37,8 +38,8 @@ export function createTimelineFromRows(rows: TimelineRowSource[], aspectRatio: F
         id: `clip_${row.number}_${index}`,
         shotId: `shot_${row.number}`,
         sourceNodeId: row.videoNodeId,
-        assetId: row.assetId as string,
-        srcUrl: row.videoUrl as string,
+        assetId: (row.assetId as string).replace(/^(ref_|frame_)/, ""),
+        srcUrl: toBrowserAssetUrl(row.videoUrl as string),
         start: roundTime(cursor),
         inPoint: 0,
         outPoint: duration,
@@ -71,8 +72,8 @@ function parseClip(value: unknown): TrackClip | null {
   if (!isRecord(value)) return null;
   const clip: TrackClip = {
     id: typeof value.id === "string" ? value.id : "",
-    assetId: typeof value.assetId === "string" ? value.assetId : "",
-    srcUrl: typeof value.srcUrl === "string" ? value.srcUrl : "",
+    assetId: typeof value.assetId === "string" ? value.assetId.replace(/^(ref_|frame_)/, "") : "",
+    srcUrl: typeof value.srcUrl === "string" ? toBrowserAssetUrl(value.srcUrl) : "",
     start: typeof value.start === "number" && Number.isFinite(value.start) ? roundTime(value.start) : Number.NaN,
     inPoint: typeof value.inPoint === "number" && Number.isFinite(value.inPoint) ? roundTime(value.inPoint) : 0,
     outPoint: typeof value.outPoint === "number" && Number.isFinite(value.outPoint) ? roundTime(value.outPoint) : Number.NaN,
@@ -142,8 +143,8 @@ export function migrateTimelineDocument(value: unknown): TimelineProject | null 
     const clip: TrackClip = {
       id: typeof raw.id === "string" && raw.id ? raw.id : newClipId(),
       shotId: typeof raw.shotId === "string" ? raw.shotId : undefined,
-      assetId: typeof raw.assetId === "string" ? raw.assetId : "",
-      srcUrl: typeof raw.srcUrl === "string" ? raw.srcUrl : "",
+      assetId: typeof raw.assetId === "string" ? raw.assetId.replace(/^(ref_|frame_)/, "") : "",
+      srcUrl: typeof raw.srcUrl === "string" ? toBrowserAssetUrl(raw.srcUrl) : "",
       start: roundTime(cursor),
       inPoint,
       outPoint: Math.max(inPoint + MIN_CLIP_SECONDS, outPoint),
@@ -161,8 +162,8 @@ export function migrateTimelineDocument(value: unknown): TimelineProject | null 
     const offset = typeof bgm.offsetMs === "number" ? bgm.offsetMs / 1000 : 0;
     audioTrack.clips = [{
       id: "clip_bgm_migrated",
-      assetId: typeof bgm.assetId === "string" ? bgm.assetId : "",
-      srcUrl: bgm.srcUrl,
+      assetId: typeof bgm.assetId === "string" ? bgm.assetId.replace(/^(ref_|frame_)/, "") : "",
+      srcUrl: toBrowserAssetUrl(bgm.srcUrl),
       start: Math.max(0, roundTime(offset)),
       inPoint: 0,
       outPoint: Math.max(cursor, MIN_CLIP_SECONDS),

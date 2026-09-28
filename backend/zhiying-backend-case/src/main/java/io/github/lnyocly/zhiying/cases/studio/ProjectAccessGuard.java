@@ -15,6 +15,10 @@ import org.springframework.stereotype.Component;
 public class ProjectAccessGuard {
 
     /** 角色等级：owner > editor > viewer，仅用于比较，不落库。 */
+    /** trigger 层不能依赖 domain 包，经这里透出角色常量供跨层调用方传参。 */
+    public static final String ROLE_VIEWER = ProjectRepository.ROLE_VIEWER;
+    public static final String ROLE_EDITOR = ProjectRepository.ROLE_EDITOR;
+
     private static final int RANK_VIEWER = 1;
     private static final int RANK_EDITOR = 2;
     private static final int RANK_OWNER = 3;

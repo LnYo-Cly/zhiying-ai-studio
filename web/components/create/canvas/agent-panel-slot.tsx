@@ -15,7 +15,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
     setAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
     handleNewSession, undoAgentOperation, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
-    handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId,
+    handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId, workflow,
   } = props;
   return (
     <CanvasAgentPanel {...{
@@ -27,7 +27,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       onClose: () => setAgentOpen(false),
       onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
       newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
-      handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun,
+      handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId,
     }} />
   );
 }

@@ -1,25 +1,27 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState } from "react";
-import { Clapperboard, FileText, Film, Maximize2, Minimize2 } from "lucide-react";
+import { BookOpen, Clapperboard, FileText, Film, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { api } from "@/lib/auth/auth-client";
 import {
-  mergeBreakdown, newShotId, readScriptContent, renumberShots, scriptProgress,
+  newShotId, readScriptContent, renumberShots, scriptProgress,
 } from "@/lib/zhiying/script-storyboard";
+import { docMarkdownOf, type ScriptAgentBridge } from "@/lib/zhiying/script-doc";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueControls } from "@/components/create/hooks/use-shot-queue";
 import { ScreenplayTab } from "./screenplay-tab";
+import { ScriptDocEditor } from "./script-doc-editor";
+import { useScriptBreakdown } from "./use-script-breakdown";
 import { ScriptReviewOverlay } from "./script-review-overlay";
 import { ShotsTab } from "./shots-tab";
 import { FilmTab, type FilmShotRow } from "./film-tab";
-import { buildFilmRows } from "./film-tab-rows";
+import { buildFilmRows, characterVoiceBindingOfNode } from "./film-tab-rows";
 import { useFilmReorders } from "./film-reorders";
 import type { DirectorCaptureOption } from "./composition-slot";
 import { StyleRefSlot, type ReferenceOption } from "./style-ref-slot";
 import { ScriptProgressBar } from "./script-progress-bar";
 import { AssetsPrepareView, resolveGuideRefs } from "./assets-prepare-view";
-import { ScriptPanelExtrasContext, applyCastAutomation, buildAtMentionCandidates, buildCharacterOptions, buildCompositionImages, mapBreakdownScenes, type RawBreakdownScene, type VideoNodeOption } from "./script-panel-extras";
+import { ScriptPanelExtrasContext, buildAtMentionCandidates, buildCharacterOptions, buildCompositionImages, type VideoNodeOption } from "./script-panel-extras";
 import { AspectRatioPicker } from "./aspect-ratio-picker";
 import { emitWithUndo } from "./script-undo";
 import { buildShotSpawnInput, quoteShot, useScriptGenerate } from "./use-script-generate";
@@ -29,9 +31,11 @@ import { buildStyleContext } from "@/lib/zhiying/script-compose-prompts";
 import { toast } from "@/components/ui/toast";
 
 /**
- * 分镜脚本抽屉面板（双 Tab）：
+ * 分镜脚本抽屉面板（四 Tab）：
+ * - 设定：TipTap 剧本文档编辑 + 段选改写 + Agent 就地确认卡（LibTV 剧本链）
  * - 剧本：场块编辑 + AI 拆镜（预审后落场）
  * - 分镜：按场分组镜头卡片流 + 批量生成 + 进度总览
+ * - 成片：摊平镜序 + 转场
  * 生成产物 spawn 画布媒体节点 + result 边回挂（onSpawnMedia 回调）。
  */
 
@@ -65,6 +69,9 @@ type PanelProps = {
     number?: number;
     shotId: string;
     sceneId: string;
+    /** 角色音色绑定（audio：parameters.audio.voice / referenceAssetId）。 */
+    voice?: string;
+    voiceReferenceAssetId?: string;
   }) => Promise<string | null>;
   /** result 边回查：shotId → 画布媒体节点候选 [{nodeId, url, kind, status}]。 */
   shotMedia: (shotId: string) => { nodeId: string; url?: string; kind: string; status: string }[];
@@ -84,14 +91,17 @@ type PanelProps = {
   hasDerivedImage?: (nodeId: string) => boolean;
   /** 成片 Tab「剪辑」入口：跳工作区剪辑页签（剪辑能力单实现）。 */
   onOpenEditor?: () => void;
+  /** 画布 Agent 会话桥（设定 tab 的段选改写/就地确认；缺省 = 无会话上下文，只读编辑）。 */
+  agentBridge?: ScriptAgentBridge;
 };
 
 /** 天工式站位图前缀：先出构图稿（角色站位/空间关系），定稿选为首帧再转视频——治角色漂移。 */
 const BLOCKING_PROMPT_PREFIX = "电影分镜构图稿（blocking draft）：清晰展示角色站位、朝向与空间关系，低细节占位风格，不追求最终画质。";
 
-export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes, videoNodes, hasDerivedImage, onOpenEditor }: PanelProps) {
+export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onContentChange, onSpawnMedia, shotMedia, characterNodes, directorCaptures, referenceOptions, assetIdOfNode, audioNodes, videoNodes, hasDerivedImage, onOpenEditor, agentBridge }: PanelProps) {
   const content = useMemo(() => readScriptContent(node), [node]);
-  const [tab, setTab] = useState<"screenplay" | "shots" | "film">("screenplay");
+  // 已有设定文档（Agent 预设/改编链产物）默认落「设定」tab，否则沿用剧本。
+  const [tab, setTab] = useState<"doc" | "screenplay" | "shots" | "film">(() => docMarkdownOf(content).trim() ? "doc" : "screenplay");
   // 展开工作台形态更适合剧本/分镜编辑（用户偏好）：默认展开，手动切换后记忆。
   const [fullscreen, setFullscreen] = useState(() => {
     if (typeof window === "undefined") return true;
@@ -103,19 +113,23 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
       return !v;
     });
   }, []);
-  const [breakdownBusy, setBreakdownBusy] = useState(false);
-  const [review, setReview] = useState<SceneSection[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+
+  const emit = useCallback((next: ScriptNodeContentV2) => {
+    onContentChange(next);
+  }, [onContentChange]);
+
+  // AI 拆镜 + 预审浮层（含设定 tab「应用为场次」入口）：拆出为独立 hook。
+  const { breakdownBusy, error, review, setReview, runBreakdown, confirmReview } = useScriptBreakdown({
+    content, emit, characterNodes, referenceOptions, worldbookStyle, scriptNodeId: node.id,
+    onConfirmed: (hasShots) => setTab(hasShots ? "shots" : "screenplay"),
+  });
+
   // T4 模态锁定：预审浮层 / 报价弹层开着时禁 Tab 切换（共用一态）
   const [quoteModalLock, setQuoteModalLock] = useState(false);
   const modalLocked = review != null || quoteModalLock;
   // 资产准备面板（状态条缺图段 / 就绪 badge 打开）
   const [guideAssetsOpen, setGuideAssetsOpen] = useState(false);
   const { refs: guideRefs, urlOf: guideUrlOf } = resolveGuideRefs(content, characterNodes, referenceOptions, hasDerivedImage);
-
-  const emit = useCallback((next: ScriptNodeContentV2) => {
-    onContentChange(next);
-  }, [onContentChange]);
 
   // 风格句（G8）：风格引用节点标题 + 世界书 style/tone，同一「风格参考：…」段注入（G17 compose 链路共用）
   const styleTitle = content.styleRefNodeId ? referenceOptions.find((o) => o.id === content.styleRefNodeId)?.label : undefined;
@@ -126,11 +140,14 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   /** 单镜生成组装与批量/预览共用（prompt override 优先、场景/构图参考并入、参考点名）。 */
   const spawnInputOf = useCallback((scene: SceneSection | undefined, shot: StoryboardShot, kind: "image" | "video" | "audio") =>
     buildShotSpawnInput(shot, scene, { kind, assetIdOfNode, labelOfNode, styleTitle: styleLabel }), [assetIdOfNode, labelOfNode, styleLabel]);
+  // 台词配音音色：角色卡 profile.voice（造型工作室绑定）经 spawn 透传 parameters.audio
+  const voiceBindingOfNode = useMemo(() => characterVoiceBindingOfNode(characterNodes), [characterNodes]);
   const { pending, generateFirstFrame, generateVideo, localEdit, generateVoice } = useScriptGenerate({
     styleTitle: styleLabel,
     labelOfNode,
+    voiceBindingOfNode,
     onSubmit: async (draft) => {
-      const shot = draft as unknown as { prompt: string; sourceAssetIds?: string[]; sceneRefAssetId?: string; compositionRefAssetIds?: string[]; firstFrameAssetId?: string; lastFrameAssetId?: string; referenceAssetIds?: string[]; motionAssetId?: string; generationType?: string; clientRequestId: string; modelId?: string };
+      const shot = draft as unknown as { prompt: string; sourceAssetIds?: string[]; sceneRefAssetId?: string; compositionRefAssetIds?: string[]; firstFrameAssetId?: string; lastFrameAssetId?: string; referenceAssetIds?: string[]; motionAssetId?: string; generationType?: string; clientRequestId: string; modelId?: string; voice?: string; voiceReferenceAssetId?: string };
       const pendingShot = content.scenes.flatMap((sc) => sc.shots).find((sh) => sh.id === pendingShotRef.current);
       const spawned = await onSpawnMedia({
         kind: spawnKindRef.current ?? "image",
@@ -147,6 +164,8 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
         clientRequestId: shot.clientRequestId,
         shotId: pendingShotRef.current ?? "",
         sceneId: pendingSceneRef.current ?? "",
+        voice: shot.voice,
+        voiceReferenceAssetId: shot.voiceReferenceAssetId,
       });
       return spawned ? ({ submissionId: spawned, status: "queued" } as never) : null;
     },
@@ -165,45 +184,6 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
       } : s),
     });
   }, [content, emit]);
-
-  const runBreakdown = useCallback(async (source: string) => {
-    if (!source.trim() || breakdownBusy) return;
-    setBreakdownBusy(true);
-    setError(null);
-    try {
-      const ctxNodes = characterNodes
-        .filter((n) => content.scenes.some((s) => s.characterRefs.includes(n.id)))
-        .map((n) => `${n.title}（${n.kind === "character" ? "角色" : "参考图"}）`)
-        .join("、");
-      // 拆镜注入增强：风格节点（标题+prompt 摘要 60 字）+ 世界书风格句 + 场 locationRef 节点标题
-      const styleNode = content.styleRefNodeId ? referenceOptions.find((o) => o.id === content.styleRefNodeId) : undefined;
-      const styleCtx = styleNode ? `风格参考（${styleNode.label}${styleNode.prompt ? `：${styleNode.prompt.slice(0, 60)}` : ""}）` : "";
-      const worldbookCtx = worldbookStyle ? `风格：${worldbookStyle}` : "";
-      const locationCtx = content.scenes
-        .map((s) => (s.locationRef ? referenceOptions.find((o) => o.id === s.locationRef)?.label : undefined))
-        .filter(Boolean)
-        .map((label) => `场景地点：${label}`);
-      const result = await api<{ scenes: RawBreakdownScene[] }>("/api/v1/script/generate", {
-        method: "POST",
-        body: { context: source, contextAssets: [ctxNodes, styleCtx, worldbookCtx, ...locationCtx].filter(Boolean).join("；"), structured: true },
-      });
-      if (!result.scenes?.length) throw new Error("拆镜返回为空");
-      setReview(mapBreakdownScenes(result.scenes)); // cast → castNames（LLM 角色名，confirmReview 自动匹配用）
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "拆镜失败，请重试");
-    } finally {
-      setBreakdownBusy(false);
-    }
-  }, [breakdownBusy, characterNodes, content.scenes, referenceOptions, worldbookStyle]);
-
-  /** Cast 自动化（Boords Cast 模式）：确认拆镜时 castNames 自动匹配画布角色节点并入
-   *  characterRefs；未命中名自动建空 character 节点（不生成图、零积分）再挂引用，最后一次 emit。 */
-  const confirmReview = useCallback(() => {
-    if (!review) return;
-    const merged = mergeBreakdown(content, review, { keepIds: true });
-    setReview(null);
-    void applyCastAutomation(merged, characterNodes, node.id).then(emit).then(() => setTab("shots"));
-  }, [review, content, emit, characterNodes, node.id]);
 
   /** 单镜提交前积分预检：402（积分不足）直接拦截提示，不 spawn 不留 error 节点；
    *  其他报价失败（无法报价）放行，后端结算兜底——与批量弹层同一语义。 */
@@ -237,8 +217,9 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
   const characterOptions = useMemo(() => buildCharacterOptions(characterNodes), [characterNodes]);
   // 构图参考候选：画布 image 节点（hasAsset = 可解析为生成源资产）
   const compositionImages = useMemo(() => buildCompositionImages(characterNodes), [characterNodes]);
-  // 深层组件旁路数据（@ 点名候选 + 参考视频全量候选）：经 extras context 直送 ShotsTab 之下（prop 链并行禁碰）
-  const panelExtras = useMemo(() => ({ atMentionCandidates: buildAtMentionCandidates(content, characterNodes, referenceOptions), videoNodes }), [content, characterNodes, referenceOptions, videoNodes]);
+  // 深层组件旁路数据（@ 点名候选 + 参考视频全量候选 + 镜头参考 id 集）：经 extras context 直送 ShotsTab 之下（prop 链并行禁碰）
+  const shotRefNodeIds = useMemo(() => new Set([...characterNodes.map((n) => n.id), ...referenceOptions.map((o) => o.id)]), [characterNodes, referenceOptions]);
+  const panelExtras = useMemo(() => ({ atMentionCandidates: buildAtMentionCandidates(content, characterNodes, referenceOptions), videoNodes, shotRefNodeIds }), [content, characterNodes, referenceOptions, videoNodes, shotRefNodeIds]);
 
   // 成片 Tab：摊平镜序行 + 转场回写 + 缺镜跳转
   const filmRows = useMemo<FilmShotRow[]>(() => buildFilmRows(content, shotMedia, assetIdOfNode), [content, shotMedia, assetIdOfNode]);
@@ -269,10 +250,10 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
         onPrepareAssets={() => setGuideAssetsOpen(true)}
       />
 
-      {/* 头部：双 Tab + 全屏（预审/报价弹层开着时锁定 Tab） */}
+      {/* 头部：四 Tab + 全屏（预审/报价弹层开着时锁定 Tab） */}
       <div className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-2">
         <div className="flex rounded-lg bg-surface-hover/50 p-0.5" role="tablist" aria-label="剧本分镜">
-          {([["screenplay", "剧本", FileText], ["shots", "分镜", Clapperboard], ["film", "成片", Film]] as const).map(([key, label, Icon]) => (
+          {([["doc", "设定", BookOpen], ["screenplay", "剧本", FileText], ["shots", "分镜", Clapperboard], ["film", "成片", Film]] as const).map(([key, label, Icon]) => (
             <button key={key} type="button" role="tab" aria-selected={tab === key} disabled={modalLocked}
               className={`flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${tab === key ? "bg-surface-card text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
               onClick={() => setTab(key)}>
@@ -304,6 +285,14 @@ export function ScriptPanel({ node, projectId, shotQueue, worldbookStyle, onCont
           onConfirm={confirmReview}
           onCancel={() => setReview(null)}
           onRemoveScene={(i) => setReview((r) => r?.filter((_, j) => j !== i) ?? null)}
+        />
+      ) : tab === "doc" ? (
+        <ScriptDocEditor
+          content={content}
+          title={node.title}
+          onChange={emit}
+          bridge={agentBridge}
+          onApplyScenes={(scenes) => setReview(scenes)}
         />
       ) : tab === "screenplay" ? (
         <ScreenplayTab content={content} onChange={emit} onBreakdown={(src) => void runBreakdown(src)} breakdownBusy={breakdownBusy} locationOptions={referenceOptions} title={node.title} characterNames={characterNames} />

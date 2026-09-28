@@ -5,7 +5,7 @@
 
 import type { WorkflowDocument } from "./workflow-model";
 
-export type LaunchModel = "auto" | "seedance" | "kling";
+export type LaunchModel = "auto" | "agnes";
 export type LaunchRatio = "9:16" | "16:9" | "1:1";
 export type LaunchDuration = "auto" | "5" | "10";
 
@@ -45,7 +45,7 @@ export const DEFAULT_LAUNCH_MODEL: LaunchModel = "auto";
 export const DEFAULT_LAUNCH_RATIO: LaunchRatio = "9:16";
 export const DEFAULT_LAUNCH_DURATION: LaunchDuration = "auto";
 
-const LAUNCH_MODELS = new Set<string>(["auto", "seedance", "kling"]);
+const LAUNCH_MODELS = new Set<string>(["auto", "agnes"]);
 const LAUNCH_RATIOS = new Set<string>(["9:16", "16:9", "1:1"]);
 const LAUNCH_DURATIONS = new Set<string>(["auto", "5", "10"]);
 

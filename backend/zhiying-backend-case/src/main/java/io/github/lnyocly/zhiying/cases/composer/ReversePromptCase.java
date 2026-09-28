@@ -20,7 +20,8 @@ import java.util.Locale;
 
 /**
  * 反推提示词（P-backlog）：媒体（图/视频）→ 多模态 LLM → AI 绘画提示词。
- * 走 unorouter 的 OpenAI 兼容 chat（vision/video_url）；模型免费档，key 走 env。
+ * 走 agnes 的 OpenAI 兼容 chat（vision/video_url）；key 与 ProviderSeeder 同一 env 面
+ * （ZY_AGNES_*），渠道收口后不再直连 unorouter。
  * 素材走模型可直接拉取的 URL：storage_uri → RustFS 公网 presigned（S3StorageService），
  * 公网直链原样透传；仅 presigner 异常时回落 base64 内联。
  */
@@ -40,9 +41,9 @@ public class ReversePromptCase {
     private final String model;
 
     public ReversePromptCase(ObjectMapper mapper, StorageService storage,
-                             @Value("${zhiying.unorouter.base-url:${ZY_UNOROUTER_BASE_URL:https://api.unorouter.com}}") String baseUrl,
-                             @Value("${zhiying.unorouter.api-key:${ZY_UNOROUTER_API_KEY:}}") String apiKey,
-                             @Value("${zhiying.unorouter.reverse-model:qwen-3.8-27b:free}") String model) {
+                             @Value("${zhiying.agnes.base-url:${ZY_AGNES_BASE_URL:https://apihub.agnes-ai.com}}") String baseUrl,
+                             @Value("${zhiying.agnes.api-key:${ZY_AGNES_API_KEY:}}") String apiKey,
+                             @Value("${zhiying.agnes.reverse-model:agnes-2.5-flash}") String model) {
         this.mapper = mapper;
         this.storage = storage;
         this.baseUrl = baseUrl.replaceAll("/$", "");

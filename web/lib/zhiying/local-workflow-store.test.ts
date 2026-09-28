@@ -21,7 +21,11 @@ test("workflow storage rejects invalid or foreign drafts and reports write error
   assert.equal(loadWorkflow(storage, "workflow_foreign"), null);
   assert.equal(parseWorkflow("{bad-json"), null);
   assert.equal(parseWorkflow(JSON.stringify({ ...workflow, schemaVersion: 2 })), null);
-  assert.equal(parseWorkflow(JSON.stringify({ ...workflow, nodes: [{ ...workflow.nodes[0], kind: "unknown" }] })), null);
+  // 退役/未知 kind 不再整篇拒绝：滤掉无效节点及其连线后照常加载（不 crash）。
+  const onlyInvalid = parseWorkflow(JSON.stringify({ ...workflow, nodes: [{ ...workflow.nodes[0], kind: "unknown" }] }));
+  assert.equal(onlyInvalid?.nodes.length, 0);
+  const mixed = parseWorkflow(JSON.stringify({ ...workflow, nodes: [...workflow.nodes, { ...workflow.nodes[0], id: "node_retired", kind: "config" }] }));
+  assert.equal(mixed?.nodes.length, workflow.nodes.length);
   assert.throws(() => saveWorkflow({ ...storage, setItem: () => { throw new Error("quota"); } }, workflow), /quota/);
   // 协作 P0：key 带用户作用域（测试环境无登录态 → u:anon），隔离同浏览器换账号的画布副本
   assert.ok(values.get(`${WORKFLOW_STORAGE_KEY}:u:anon:${workflow.projectId}`));

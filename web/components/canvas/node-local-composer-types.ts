@@ -1,10 +1,12 @@
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { ComposerDraft, ComposerModality, ComposerReference, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { CreativeCatalogItem } from "@/lib/zhiying/creative-catalog-api";
 import {
   getImageContentUrls,
   getTextContentPlainText,
   type WorkflowNode,
   type VideoGenerationType,
 } from "@/lib/zhiying/workflow-model";
+import { withMaterialSummary } from "./composer-reference-utils";
 
 export type PromptTarget = "image" | "video" | "audio";
 
@@ -24,7 +26,7 @@ export interface VideoSettings {
   count: 1 | 2 | 4;
 }
 
-export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { ratio: "16:9", resolution: "1k", count: 1 };
+export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { ratio: "Auto", resolution: "1k", count: 1 };
 
 /** 模板/预设节点可声明默认张数（demo「主视觉多方案 4 张」）；合法值外回落默认。 */
 export function seedImageSettings(node: { config?: Record<string, unknown> }): ImageSettings {
@@ -32,9 +34,11 @@ export function seedImageSettings(node: { config?: Record<string, unknown> }): I
   return presetCount === 2 || presetCount === 4 ? { ...DEFAULT_IMAGE_SETTINGS, count: presetCount } : DEFAULT_IMAGE_SETTINGS;
 }
 export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
-export const IMAGE_RATIOS = ["1:1", "9:16", "16:9", "3:4", "4:3"] as const;
+export const IMAGE_RATIOS = ["Auto", "16:9", "9:16", "1:1", "3:4", "4:3"] as const;
 export const VIDEO_RATIOS = ["Auto", "16:9", "4:3", "1:1", "3:4", "9:16", "21:9"] as const;
 export const VIDEO_QUALITIES = ["480p", "720p", "1080p", "4k"] as const;
+/** G14 草稿档：视频参数压到最低清晰度。 */
+export const DRAFT_VIDEO_QUALITY: VideoSettings["quality"] = VIDEO_QUALITIES[0];
 export const GEN_TYPES: { value: VideoGenerationType; label: string }[] = [
   { value: "text-to-video", label: "文生视频" },
   { value: "image-to-video", label: "图生视频" },
@@ -55,6 +59,84 @@ export function getAvailableGenerationTypes(models: ModelCatalogItem[], currentM
   return supported?.length ? GEN_TYPES.filter((type) => supported.includes(type.value as NonNullable<typeof supported>[number])) : GEN_TYPES;
 }
 
+/**
+ * G14 草稿模式选模：同 provider、同模态（models 已按模态过滤）里取最低积分成本；
+ * 无成本数据时 deterministic 取 id 最小者兜底——不硬编码任何 provider。
+ */
+export function pickDraftModel(models: ModelCatalogItem[], current?: ModelCatalogItem): ModelCatalogItem | undefined {
+  const enabled = models.filter((model) => model.enabled);
+  const sameProvider = current ? enabled.filter((model) => model.providerId === current.providerId) : [];
+  const pool = sameProvider.length ? sameProvider : enabled;
+  const costOf = (model: ModelCatalogItem) => (typeof model.creditCost === "number" ? model.creditCost : Number.POSITIVE_INFINITY);
+  return pool.slice().sort((a, b) => costOf(a) - costOf(b) || a.id.localeCompare(b.id))[0];
+}
+
+/** 节点 Composer 草稿构建（dec_1DE650D7/CH3）：参数 schema 的单点组装处——
+ *  Composer 底栏 popup 的设置类型与字段语义都从这里出。 */
+export function buildComposerDraft(args: {
+  node: WorkflowNode;
+  projectId?: string;
+  modality: ComposerModality;
+  prompt: string;
+  references: ComposerReference[];
+  modelId?: string;
+  genType: VideoGenerationType;
+  imageSettings: ImageSettings;
+  videoSettings: VideoSettings;
+  advanced: { autoValidateAssets: boolean; autoLinkReferences: boolean };
+  markOn: boolean;
+  marks: { referenceId: string; x: number; y: number; w: number; h: number }[];
+  selectedEffect?: CreativeCatalogItem | null;
+  selectedCamera?: CreativeCatalogItem | null;
+  selectedStyle?: CreativeCatalogItem | null;
+  pickableNodes: WorkflowNode[];
+  modelIgnoresSize: boolean;
+  /** G14 草稿模式：走低档模型 + 最低分辨率；payload 记 draft 与正片模型。 */
+  draftMode?: boolean;
+  draftModelId?: string;
+}): Omit<ComposerDraft, "clientRequestId"> {
+  const { node, modality } = args;
+  const isImage = modality === "image";
+  const isVideo = modality === "video";
+  const draftMode = args.draftMode === true && isVideo;
+  return {
+    schemaVersion: "1",
+    projectId: args.projectId ?? "local-canvas",
+    nodeId: node.id,
+    nodeKind: modality,
+    modality,
+    operation: "generate",
+    // G9：入边素材摘要前置一行（类型+标题），显式 @ 引用仍在 references 中。
+    prompt: withMaterialSummary(args.prompt, args.references),
+    references: args.references,
+    modelId: draftMode ? (args.draftModelId ?? args.modelId) : args.modelId,
+    parameters: {
+      generationType: isVideo ? args.genType : undefined,
+      image: isImage
+        ? {
+            ...(args.modelIgnoresSize ? { count: args.imageSettings.count, referenceStrength: args.imageSettings.referenceStrength } : args.imageSettings),
+            // 图生图/编辑源图（edit 路径）：编辑意图优先，否则取引用图片资产
+            sourceAssetIds: resolveEditSources(node, args.pickableNodes, args.references),
+          }
+        : undefined,
+      video: isVideo ? (draftMode ? { ...args.videoSettings, quality: DRAFT_VIDEO_QUALITY } : args.videoSettings) : undefined,
+      draft: draftMode || undefined,
+      finalModelId: draftMode ? args.modelId : undefined,
+      finalQuality: draftMode ? args.videoSettings.quality : undefined,
+      autoValidateAssets: args.advanced.autoValidateAssets,
+      autoLinkReferences: args.advanced.autoLinkReferences,
+      marks: args.markOn ? args.marks.map(({ referenceId, x, y, w, h }) => ({ referenceId, x, y, w, h })) : undefined,
+      effectId: args.selectedEffect?.id,
+      cameraMoveId: args.selectedCamera?.id,
+      styleId: args.selectedStyle?.id,
+      effectPrompt: args.selectedEffect?.promptPayload?.promptFragment,
+      cameraPrompt: args.selectedCamera?.promptPayload?.promptFragment,
+      stylePrompt: args.selectedStyle?.promptPayload?.promptFragment,
+      workspaceNodes: args.pickableNodes.slice(0, 80).map((item) => ({ id: item.id, title: item.title, kind: item.kind === "image" || item.kind === "video" || item.kind === "audio" ? item.kind : "text" as const })),
+    },
+  };
+}
+
 export function isLocalComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
   if (!node || node.status === "generating") return false;
   return node.kind === "text" || node.kind === "image" || node.kind === "video" || node.kind === "audio";
@@ -62,7 +144,7 @@ export function isLocalComposerNode(node: WorkflowNode | null | undefined): node
 
 export function isInstructionComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
   if (!node || node.status === "generating") return false;
-  return node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui";
+  return node.kind === "director" || node.kind === "smart-clip";
 }
 
 export function isCanvasComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
@@ -75,7 +157,7 @@ export function getComposerPrompt(node: WorkflowNode) {
   }
   if (node.content?.kind === "text") return node.content.prompt ?? "";
   if (node.content?.kind === "audio") return (node.content as { text?: string }).text ?? "";
-  if (node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui") {
+  if (node.kind === "director" || node.kind === "smart-clip") {
     return typeof node.config.instruction === "string" ? node.config.instruction : "";
   }
   return "";

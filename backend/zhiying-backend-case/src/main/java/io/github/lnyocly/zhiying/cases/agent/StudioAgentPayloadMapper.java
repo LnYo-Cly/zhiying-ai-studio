@@ -127,13 +127,16 @@ final class StudioAgentPayloadMapper {
     ModelCatalogItemResponseDTO toModel(Map<String, Object> row) {
         Integer contextWindow = row.get("contextWindowTokens") instanceof Number number
                 ? number.intValue() : null;
+        // credentialReady：markByok 对常驻条目写入的瞬时行字段，只透传到 DTO。
+        Boolean credentialReady = row.get("credentialReady") instanceof Boolean ready ? ready : null;
         return new ModelCatalogItemResponseDTO(
                 String.valueOf(row.get("id")), String.valueOf(row.get("modality")),
                 String.valueOf(row.get("providerId")), String.valueOf(row.get("protocol")),
                 String.valueOf(row.get("displayName")), contextWindow,
                 asBool(row.get("supportsVision")), asBool(row.get("supportsTools")),
                 asBool(row.get("enabled")), row.get("metadataJson") instanceof String metadata
-                        ? readJson(metadata) : Map.of());
+                        ? readJson(metadata) : Map.of(),
+                null, null, null, credentialReady);
     }
 
     String writeJson(Object value) {
@@ -154,7 +157,7 @@ final class StudioAgentPayloadMapper {
     }
 
     /**
-     * 助手文本统一净化（契约 §12.2 唯一权威点）：MiniMax/ai4j 会把正文打成损坏的
+     * 助手文本统一净化（契约 §12.2 唯一权威点）：上游/ai4j 会把正文打成损坏的
      * 内容块信封（合法 JSON / Java toString / 引号转义 / 多层嵌套 / 截断 / 尾部 [blocked] 标记）。
      * 循环剥壳 ≤6 层，非块形态原样返回。
      */

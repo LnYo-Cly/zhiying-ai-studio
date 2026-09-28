@@ -78,7 +78,16 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                                 + "update-node {nodeId, title?, detail?, config?}; delete-node {nodeId}; "
                                 + "connect-nodes {sourceNodeId, targetNodeId, edgeKind?}; select-nodes {nodeIds[] or nodeId}; "
                                 + "upsert-worldbook-entry {entry:{kind:character|scene|relationship|rule|timeline, title, summary, details?, tags?, hard?}} "
-                                + "— promote durable project worldview facts (characters, scenes, rules) into the project worldbook.")
+                                + "— promote durable project worldview facts (characters, scenes, rules) into the project worldbook; "
+                                + "timeline ops edit the TimelineProject inside a smart-clip node (tracks[]→clips[], times in seconds): "
+                                + "timeline.split {nodeId, atSeconds, clipIds?}; "
+                                + "timeline.trim {nodeId, clipId, edge:\"start\"|\"end\", toSeconds}; "
+                                + "timeline.removeClips {nodeId, clipIds[]}; "
+                                + "timeline.moveClip {nodeId, clipId, trackId?, startSeconds}; "
+                                + "timeline.duplicateClips {nodeId, clipIds[], dtSeconds}; "
+                                + "timeline.updateClip {nodeId, clipId, patch{title?,start?,duration?}}; "
+                                + "timeline.addCaption {nodeId, start, duration, text, title?}; "
+                                + "timeline.setTrackFlag {nodeId, trackId, muted?, hidden?, locked?, name?}")
                 ),
                 List.of("summary", "ops")));
         tools.add(tool(LIST_MODELS,
@@ -89,7 +98,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                 "Request an image/video generation task intent. Host validates credits and adapters; may require confirmation.",
                 Map.of(
                         "modality", prop("string", "image or video"),
-                        "modelId", prop("string", "Catalog model id such as seedance-2.0 or gpt-image-2"),
+                        "modelId", prop("string", "Catalog model id such as agnes-video-2.5-flash or agnes-image-2.5-flash"),
                         "prompt", prop("string", "Generation prompt"),
                         "aspectRatio", prop("string", "Optional aspect ratio e.g. 9:16")
                 ),
@@ -208,6 +217,16 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                     "error", "ops array is required and must not be empty"
             ));
         }
+        // Fail fast on malformed ops before parking an approval — the host applies
+        // these verbatim, so a shape violation must bounce back to the model here
+        // instead of reaching the approval card (or worse, the canvas).
+        String invalidOp = StudioWorkspaceOps.validate(list);
+        if (invalidOp != null) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "error", invalidOp
+            ));
+        }
         AgentTurnContext.ApprovalGrant grant = grantFor(ctx, call, args);
         if (grant == null) {
             throw requireApproval(call, "canvas ops must be approved by the user before they are applied");
@@ -219,27 +238,34 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                     "error", "User rejected this ops proposal; do not retry the same proposal."
             ));
         }
-        return objectMapper.writeValueAsString(Map.of(
-                "ok", true,
-                "status", "approved_applied",
-                "summary", summary == null ? "" : summary,
-                "opCount", list.size(),
-                "message", "User approved; the host has applied the ops to the canvas."
-        ));
+        // The host-apply receipt travels in the grant delivery: opsApplied/
+        // opsSkipped/skippedKinds were counted on the frontend at apply time.
+        // Echoing them here persists them on this call's TOOL span (output attr)
+        // and lets the resumed model report partial skips honestly.
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("status", "approved_applied");
+        out.put("summary", summary == null ? "" : summary);
+        out.put("opCount", list.size());
+        for (String key : List.of("opsApplied", "opsSkipped", "skippedKinds")) {
+            Object value = grant.delivery() == null ? null : grant.delivery().get(key);
+            if (value != null) {
+                out.put(key, value);
+            }
+        }
+        out.put("message", "User approved; the host has applied the ops to the canvas.");
+        return objectMapper.writeValueAsString(out);
     }
 
     private String listModels(AgentToolCall call) throws Exception {
         Map<String, Object> args = readArgs(call.getArguments());
         String modality = stringVal(args.get("modality"));
-        // Lightweight static view; authoritative list remains HTTP /studio/models.
+        // Lightweight static view of the enabled catalog; authoritative list remains HTTP /studio/models.
         List<Map<String, Object>> items = new ArrayList<>();
-        items.add(Map.of("id", "minimax-m3", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "minimax-2.7", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "glm-5.1", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "glm-4.7", "modality", "chat", "protocol", "anthropic_messages"));
-        items.add(Map.of("id", "seedance-2.0", "modality", "video", "protocol", "provider_native", "enabled", true));
-        items.add(Map.of("id", "gpt-image-2", "modality", "image", "protocol", "provider_native", "enabled", false));
-        items.add(Map.of("id", "nano-banana", "modality", "image", "protocol", "provider_native", "enabled", false));
+        items.add(Map.of("id", "agnes-2.5-flash", "modality", "chat", "protocol", "openai_chat_completions", "enabled", true));
+        items.add(Map.of("id", "agnes-video-2.5-flash", "modality", "video", "protocol", "provider_native", "enabled", true));
+        items.add(Map.of("id", "agnes-image-2.5-flash", "modality", "image", "protocol", "provider_native", "enabled", true));
+        items.add(Map.of("id", "local-chatterbox", "modality", "audio", "protocol", "provider_native", "enabled", true));
         if (modality != null && !modality.isBlank()) {
             String m = modality.toLowerCase();
             items = items.stream().filter(it -> m.equals(String.valueOf(it.get("modality")))).toList();

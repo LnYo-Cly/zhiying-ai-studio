@@ -1,6 +1,7 @@
 import type { MouseEvent } from "react";
 import {
   getWorkflowNodeTemplate,
+  isWorkflowNodeKind,
   type NodeGroup,
   type WorkflowDocument,
   type WorkflowNode,
@@ -10,9 +11,9 @@ import {
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
 
-export function isRenderableNode(node: WorkflowNode) {
-  return node.visible !== false && node.kind !== "start" && node.kind !== "end";
-}
+// 单一实现收敛在 workflow-graph（visible + kind 白名单）；此处保留 re-export
+// 以免画布层各调用点改 import 面。
+export { isRenderableNode } from "@/lib/zhiying/workflow-model";
 
 /**
  * LibTV §11.9: this workflow model currently exposes both React Flow sides
@@ -22,10 +23,7 @@ export function isRenderableNode(node: WorkflowNode) {
  * both a target and a source handle.
  */
 export function nodeHasPort(kind: WorkflowNodeKind, side: WorkflowPortSide): boolean {
-  if (kind === "start" || kind === "end") return false;
-  // 生成配置节点只进不出：上游连线是它的全部输入，生成结果总是派生新节点。
-  if (kind === "config") return side === "input";
-  return side === "input" || side === "output";
+  return isWorkflowNodeKind(kind) && (side === "input" || side === "output");
 }
 
 export function isInteractiveElement(target: EventTarget) {
@@ -69,13 +67,13 @@ export function resizeWorkflowNode(workflow: WorkflowDocument, nodeId: WorkflowN
 }
 
 export function getSpawnPosition(
-  kind: Exclude<WorkflowNodeKind, "start" | "end">,
+  kind: WorkflowNodeKind,
   anchorNode: WorkflowNode | undefined,
   workflow: WorkflowDocument,
   origin?: WorkflowPoint | null
 ): WorkflowPoint {
   const template = getWorkflowNodeTemplate(kind);
-  const fallback: Record<Exclude<WorkflowNodeKind, "start" | "end">, WorkflowPoint> = {
+  const fallback: Record<WorkflowNodeKind, WorkflowPoint> = {
     character: { x: 168, y: 184 },
     scene: { x: 448, y: 128 },
     image: { x: 448, y: 440 },
@@ -86,9 +84,7 @@ export function getSpawnPosition(
     text: { x: 80, y: 320 },
     audio: { x: 1044, y: 520 },
     "smart-clip": { x: 1262, y: 360 },
-    comfyui: { x: 1262, y: 560 },
     "frame-analysis": { x: 1262, y: 520 },
-    config: { x: 736, y: 520 },
   };
 
   // An explicit release/menu coordinate wins over the anchor layout. The

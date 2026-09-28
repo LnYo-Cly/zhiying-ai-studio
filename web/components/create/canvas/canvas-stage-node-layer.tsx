@@ -94,7 +94,7 @@ export type CanvasStageNodeLayerProps = {
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
   onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
-  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number }) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number; deriveToNewNode?: boolean }) => void;
   onArrangeSelection: () => void;
   onDuplicateSelection: () => void;
   onGroupSelection: () => void;
@@ -103,7 +103,7 @@ export type CanvasStageNodeLayerProps = {
   onBatchDownloadSelection?: () => void;
   onRunSelection?: () => void;
   onCloseMenu: () => void;
-  onPickMenu: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+  onPickMenu: (kind: WorkflowNodeKind) => void;
   onPickMenuResource: (action: "upload" | "history") => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
   onCloseQuickConnect: () => void;
@@ -180,7 +180,6 @@ export function CanvasStageNodeLayer({
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}
           outputConnectable={legalOutputIds.has(node.id)}
-          configInputs={node.kind === "config" ? getIncomingComposerReferences(node, referenceEdges, nodeMap) : undefined}
           canvasZoom={canvasZoom}
           editing={editingTextNodeId === node.id}
           onSelect={selectCard}
@@ -221,7 +220,7 @@ export function CanvasStageNodeLayer({
           onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
           onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
           onReferencePickModeChange={onReferencePickModeChange}
-          onSubmissionChange={(submission, prompt, draft) => onComposerSubmission(selectedNode.id, submission, prompt, { draft })}
+          onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })}
         />
       ) : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isInstructionComposerNode(selectedNode) ? (
@@ -257,7 +256,7 @@ export function CanvasStageNodeLayer({
         runnableCount={runnableSelectionCount}
       />
       {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} zoom={canvasZoom} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}
-      {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} zoom={canvasZoom} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
+      {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
       <svg className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible" aria-hidden="false">
         <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} canvasZoom={canvasZoom} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} controlsOnly />
       </svg>

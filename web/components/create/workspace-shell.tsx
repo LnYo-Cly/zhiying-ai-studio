@@ -1,14 +1,21 @@
 "use client";
 
-import { useEffect, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+// DIRECTION CONTRACT (LibTV 语法重做)
+// THESIS: 画布是产品本体——工作流画布铺满全部视口，所有面板与工具都是按需出现的浮层，永不切分画布。
+// OWN-WORLD: 冷石墨阶梯 + 青强调（已落地于 globals.css）；浮层=玻璃卡（bg-surface-panel/95 + backdrop-blur + shadow-pop）。
+// STORY: 用户打开即见整块画布；左缘浮动窄轨是唯一的常驻 chrome；输入走底部居中命令条。
+// FIRST VIEWPORT: inset-0 画布 + 左缘 40px 浮动竖轨 + 顶部浮岛 header + 底部居中命令条 + 右下 minimap；左右面板均以浮层覆盖画布。
+// FORM: LibTV canvas-first grammar（用户钉选）；Challenger: 三栏 dock（IDE 语法，已否决——用户认定其「还是原来的界面」）。
+// FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance.
+
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { X } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { CanvasHeader } from "./canvas/canvas-header";
 
 export type WorkspaceView = "workflow" | "storyboard" | "editing" | "worldbook";
 
-// 三栏 dock 手写像素宽度（不用 react-resizable-panels：条件重挂载的面板会回退
-// flexGrow:1 与画布 58 相比只剩一条缝）。拖宽钳制 min/max，宽度持久化 localStorage。
+// 浮层面板拖宽钳制（不用 react-resizable-panels：浮层只是覆盖物，不是布局栏）。
 const LEFT_KEY = "zhiying.canvas.leftPanelWidth";
 const AGENT_KEY = "zhiying.canvas.agentPanelWidth";
 const LEFT_MIN = 248;
@@ -49,7 +56,7 @@ export function WorkspaceShell({
   projectTitle: string;
   onProjectTitleChange: (title: string) => void;
   leftPanel: ReactNode;
-  /** 左面板收起时渲染在 48px 窄轨内的直达图标（视图相关，由调用方组合）。 */
+  /** 左缘浮动窄轨内容（视图相关，由调用方组合：面板 tab + 画布工具 + Agent 开关）。 */
   leftRail?: ReactNode;
   canvas: ReactNode;
   agentPanel: ReactNode;
@@ -75,6 +82,26 @@ export function WorkspaceShell({
 }) {
   const [leftWidth, setLeftWidth] = useState(LEFT_DEFAULT);
   const [agentWidth, setAgentWidth] = useState(AGENT_DEFAULT);
+  const leftRailRef = useRef<HTMLElement | null>(null);
+  const leftPanelRef = useRef<HTMLElement | null>(null);
+
+  // D3：浮层外 pointerdown 关闭左面板——目标在面板外且在左缘窄轨外才触发；
+  // 不 preventDefault/stopPropagation，同一按下照常走画布平移/框选/节点选中。
+  // <lg 时面板 display:none（Sheet 兜底），computed 守卫跳过避免误清展开态。
+  useEffect(() => {
+    if (!leftOpen) return;
+    function handlePointerDown(event: PointerEvent) {
+      const panel = leftPanelRef.current;
+      if (!panel || window.getComputedStyle(panel).display === "none") return;
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (panel.contains(target)) return;
+      if (leftRailRef.current?.contains(target)) return;
+      onToggleLeft();
+    }
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => window.removeEventListener("pointerdown", handlePointerDown);
+  }, [leftOpen, onToggleLeft]);
 
   useEffect(() => {
     const restore = (key: string, min: number, max: number, fallback: number) => {
@@ -86,7 +113,7 @@ export function WorkspaceShell({
     setAgentWidth(restore(AGENT_KEY, AGENT_MIN, AGENT_MAX, AGENT_DEFAULT));
   }, []);
 
-  // 面板外缘拖宽：钳制 min/max，pointerup 时持久化最终宽度。
+  // 浮层外缘拖宽：钳制 min/max，pointerup 时持久化最终宽度。
   const startResize = (options: { key: string; min: number; max: number; side: "left" | "right"; setWidth: (value: number) => void }) =>
     (down: ReactPointerEvent<HTMLDivElement>) => {
       down.preventDefault();
@@ -107,51 +134,75 @@ export function WorkspaceShell({
     };
 
   return (
-    // 三栏 dock 骨架：左资产面板 + 中画布 + 右 Agent 面板；
-    // 顶栏为透明浮岛悬浮于画布列；面板收起入口在面板底部、展开入口在底栏资产管理按钮。
-    <div className="flex size-full overflow-hidden border border-line-soft bg-surface-deep text-ink shadow-pop">
+    // LibTV 语法：画布 inset-0 全幅铺满；窄轨/面板/Agent 坞全部是覆盖其上的浮层。
+    <div
+      className="relative size-full overflow-hidden border border-line-soft bg-surface-deep text-ink shadow-pop"
+      // --agent-overlay-w = Agent 坞从视口右缘占用的内距（面板宽 + aside right-3）；
+      // 同侧浮层用它做 right/padding 偏移即可让出坞位，0px 时不影响既有定位。
+      style={{ "--agent-overlay-w": agentOpen ? `calc(min(90vw, ${agentWidth}px) + 0.75rem)` : "0px" } as CSSProperties}
+    >
+      <div className="absolute inset-0">{canvas}</div>
+
+      {/* 左缘浮动窄轨：唯一常驻 chrome（展开面板/工具/Agent 入口）。 */}
+      <aside
+        ref={leftRailRef}
+        className="absolute left-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-line-soft bg-surface-toolbar/90 p-1 shadow-pop backdrop-blur-xl lg:flex"
+        aria-label="画布工具栏"
+      >
+        {leftRail}
+      </aside>
+
+      {/* 左面板：按需浮层（覆盖画布，不参与布局）。 */}
       {leftOpen ? (
-        <aside className="relative hidden shrink-0 flex-col border-r border-line-soft bg-surface-panel lg:flex" style={{ width: `min(88vw, ${leftWidth}px)` }} aria-label="画布和资产">
+        <aside
+          ref={leftPanelRef}
+          className="absolute bottom-4 left-16 top-14 z-30 hidden flex-col overflow-hidden rounded-2xl border border-line-soft bg-surface-panel/95 shadow-pop backdrop-blur-xl lg:flex"
+          style={{ width: `min(88vw, ${leftWidth}px)` }}
+          aria-label={view === "worldbook" ? "世界书" : "画布和资产"}
+        >
           <div className="min-h-0 flex-1 overflow-hidden">{leftPanel}</div>
-          <PanelFooter side="left" label="资产面板" onClose={onToggleLeft} />
+          <FloatingPanelFooter side="left" label="资产面板" onClose={onToggleLeft} />
           <div
             onPointerDown={startResize({ key: LEFT_KEY, min: LEFT_MIN, max: LEFT_MAX, side: "left", setWidth: setLeftWidth })}
             aria-hidden="true"
             className="absolute inset-y-0 right-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-surface-hover"
           />
         </aside>
-      ) : (
-        // 收起不消失：48px 图标窄轨保留展开键与直达 tab 图标（LibTV 式 dock）。
-        <aside className="hidden w-12 shrink-0 flex-col items-center gap-1 border-r border-line-soft bg-surface-panel py-2 lg:flex" aria-label={view === "worldbook" ? "世界书（已收起）" : "画布和资产（已收起）"}>
-          <button type="button" onClick={onToggleLeft} aria-label={view === "worldbook" ? "展开世界书面板" : "展开资产面板"} title={view === "worldbook" ? "展开世界书面板" : "展开资产面板"} className="grid size-8 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">
-            <ChevronRight className="size-4" />
-          </button>
-          {leftRail}
+      ) : null}
+
+      {/* Agent 坞：全视图统一的右缘浮层。 */}
+      {agentOpen ? (
+        <aside
+          className="absolute bottom-4 right-3 top-14 z-30 hidden flex-col overflow-hidden rounded-2xl border border-line-soft bg-surface-panel/95 shadow-pop backdrop-blur-xl lg:flex"
+          style={{ width: `min(90vw, ${agentWidth}px)` }}
+          aria-label="工作区 Agent"
+        >
+          <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
+          <FloatingPanelFooter side="right" label="Agent" onClose={onToggleAgent} />
+          <div
+            onPointerDown={startResize({ key: AGENT_KEY, min: AGENT_MIN, max: AGENT_MAX, side: "right", setWidth: setAgentWidth })}
+            aria-hidden="true"
+            className="absolute inset-y-0 left-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-surface-hover"
+          />
         </aside>
-      )}
+      ) : null}
 
-      <div className="relative min-w-0 flex-1">
-        {canvas}
-        <CanvasHeader
-          view={view}
-          onViewChange={onViewChange}
-          projectTitle={projectTitle}
-          onProjectTitleChange={onProjectTitleChange}
-          persistenceLabel={persistenceLabel}
-          projectId={projectId}
-          presenceAvatars={presenceAvatars}
-          agentOpen={agentOpen}
-          onToggleAgent={onToggleAgent}
-          onExportWorkflow={onExportWorkflow}
-          onClearCanvas={onClearCanvas}
-          onOpenHistory={onOpenHistory}
-          commentMode={commentMode}
-          onToggleCommentMode={onToggleCommentMode}
-        />
-      </div>
+      <CanvasHeader
+        view={view}
+        onViewChange={onViewChange}
+        projectTitle={projectTitle}
+        onProjectTitleChange={onProjectTitleChange}
+        persistenceLabel={persistenceLabel}
+        projectId={projectId}
+        presenceAvatars={presenceAvatars}
+        onExportWorkflow={onExportWorkflow}
+        onClearCanvas={onClearCanvas}
+        onOpenHistory={onOpenHistory}
+        commentMode={commentMode}
+        onToggleCommentMode={onToggleCommentMode}
+      />
 
-      {/* <lg 兜底：侧栏 hidden lg:flex 直接消失会让资产/Agent 在窄屏不可达（此前
-          mobileLeftOpen 只有 setter 无消费者）。同一面板组件用 Sheet 承载。 */}
+      {/* <lg 兜底：浮层 hidden lg:flex 不渲染，窄屏经 Sheet 触达。 */}
       <Sheet open={mobileLeftOpen} onOpenChange={(next) => { if (!next) onCloseMobileLeft(); }}>
         <SheetContent side="left" className="w-[min(88vw,340px)] gap-0 border-r border-line-soft bg-surface-panel p-0">
           <SheetTitle className="sr-only">资产面板</SheetTitle>
@@ -164,28 +215,16 @@ export function WorkspaceShell({
           <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
         </SheetContent>
       </Sheet>
-
-      {agentOpen ? (
-        <aside className="relative hidden shrink-0 flex-col border-l border-line-soft bg-surface-panel lg:flex" style={{ width: `min(90vw, ${agentWidth}px)` }} aria-label="工作区 Agent">
-          <div className="min-h-0 flex-1 overflow-hidden">{agentPanel}</div>
-          <div
-            onPointerDown={startResize({ key: AGENT_KEY, min: AGENT_MIN, max: AGENT_MAX, side: "right", setWidth: setAgentWidth })}
-            aria-hidden="true"
-            className="absolute inset-y-0 left-0 z-[5] w-1.5 cursor-col-resize touch-none transition-colors hover:bg-surface-hover"
-          />
-        </aside>
-      ) : null}
     </div>
   );
 }
 
-// 面板底部收起键：面板展开时的收起入口（展开入口在底栏资产管理按钮 / 顶栏 Agent 钮）。
-function PanelFooter({ side, label, onClose }: { side: "left" | "right"; label: string; onClose: () => void }) {
+// 浮层面板底部收起键（展开入口在左缘窄轨 / 顶栏 Agent 钮）。
+function FloatingPanelFooter({ side, label, onClose }: { side: "left" | "right"; label: string; onClose: () => void }) {
   return (
-    <div className="flex h-10 shrink-0 items-center border-t border-line-soft px-3">
-      <button type="button" onClick={onClose} aria-label={`收起${label}`} title={`收起${label}`} className="flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-semibold text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">
-        {side === "left" ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />}
-        收起
+    <div className={`flex h-9 shrink-0 items-center border-t border-line-soft px-2 ${side === "right" ? "justify-end" : ""}`}>
+      <button type="button" onClick={onClose} aria-label={`收起${label}`} title={`收起${label}`} className="grid size-7 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong">
+        <X className="size-3.5" />
       </button>
     </div>
   );

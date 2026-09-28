@@ -16,13 +16,14 @@ import org.springframework.stereotype.Component;
 import java.util.Locale;
 
 /**
- * BGM 生成（Suno，经 OpenAI 兼容中转）。渠道实例优先：chatfire 渠道运营配好后
- * 直接用其 baseUrl/apiKey；无 DB 渠道时回落 env（链路先通，key 运营后配）。
+ * 音乐生成（Suno，经 OpenAI 兼容中转）。渠道实例优先：suno-music 渠道（V61 独立
+ * 身份，不复用已停用的 chatfire 通用渠道）运营配好后直接用其 baseUrl/apiKey；
+ * 无 DB 渠道时回落 env（链路先通，key 运营后配）。
  */
 @Component
 public class SunoMusicPortAdapter implements MusicGenerationPort {
 
-    private static final String LEGACY_INSTANCE = "chatfire";
+    private static final String MUSIC_INSTANCE = "suno-music";
 
     private final SunoMusicService musicService;
     private final ProviderResolver providerResolver;
@@ -118,7 +119,7 @@ public class SunoMusicPortAdapter implements MusicGenerationPort {
 
     private Credentials resolve(String userId) {
         if (providerResolver != null) {
-            ProviderResolver.Lookup lookup = providerResolver.lookup(LEGACY_INSTANCE, userId);
+            ProviderResolver.Lookup lookup = providerResolver.lookup(MUSIC_INSTANCE, userId);
             ProviderResolver.ResolvedProvider provider = lookup.usableOrNull();
             if (provider != null) {
                 return new Credentials(provider.baseUrl(), provider.apiKey());

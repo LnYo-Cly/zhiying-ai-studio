@@ -2,12 +2,15 @@ package io.github.lnyocly.zhiying.cases.studio.collab;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.CollabOpLogRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -37,6 +40,7 @@ public class CanvasCollabCase {
     private final ProjectWorkspaceRepository workspaces;
     private final CollabOpLogRepository opLog;
     private final ProjectRepository projects;
+    private final CurrentUserPort currentUser;
     private final ObjectMapper mapper;
     private final long flushDelayMs;
     private final Map<String, CollabRoom> rooms = new ConcurrentHashMap<>();
@@ -52,11 +56,13 @@ public class CanvasCollabCase {
     public CanvasCollabCase(ProjectWorkspaceRepository workspaces,
                             CollabOpLogRepository opLog,
                             ProjectRepository projects,
+                            CurrentUserPort currentUser,
                             ObjectMapper mapper,
                             @Value("${zhiying.collab.flush-delay-ms:" + FLUSH_DELAY_MS + "}") long flushDelayMs) {
         this.workspaces = workspaces;
         this.opLog = opLog;
         this.projects = projects;
+        this.currentUser = currentUser;
         this.mapper = mapper;
         this.flushDelayMs = Math.max(200, flushDelayMs);
     }
@@ -108,6 +114,43 @@ public class CanvasCollabCase {
             rooms.remove(projectId);
             session.send(rejected("seq_conflict", "版本序列冲突，请重新连接"));
         }
+    }
+
+    /**
+     * 服务端 op 通道（P9 MCP 受控写面）：actor 取当前登录用户（不信任客户端传入的 userId），
+     * editor 门槛与 WS join 一致但按 REST 语义抛 {@link ApiProblem}（404/403）。
+     * 之后与 {@link #handleOps} 完全同一条 validate→op_log→apply→广播→flush 持久化语义，
+     * 不旁路协作写路径。无在线会话时房间只是写管道：立即落 document 并驱逐，不留游离脏房间。
+     * 返回应用后的权威 seq；op 非法抛 {@link CollabOpRejectedException}。
+     */
+    public long applyServerOps(String projectId, List<JsonNode> ops) {
+        String actorId = currentUser.userId();
+        String role = projects.findRole(projectId, actorId);
+        if (role == null) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "project_not_found", "项目不存在或无权访问", false);
+        }
+        if (ProjectRepository.ROLE_VIEWER.equals(role)) {
+            throw new ApiProblem(HttpStatus.FORBIDDEN, "project_forbidden", "当前角色为只读，无权执行此操作", false);
+        }
+        CollabRoom room = rooms.compute(projectId, (id, existing) ->
+                existing != null ? existing : CollabRoom.load(id, mapper, workspaces, opLog));
+        cancelEviction(projectId);
+        long seq;
+        try {
+            seq = room.applyServerOps(actorId, ops);
+        } catch (RuntimeException exception) {
+            if (room.sessionCount() == 0) {
+                rooms.remove(projectId, room);
+            }
+            throw exception;
+        }
+        if (room.sessionCount() == 0) {
+            flushNow(projectId, room);
+            rooms.remove(projectId, room);
+        } else {
+            scheduleFlush(projectId, room);
+        }
+        return seq;
     }
 
     /** 断线重连：能按区间补发则补发，否则回全量 snapshot。 */

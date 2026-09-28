@@ -3,8 +3,11 @@
 import { Clapperboard, Zap } from "lucide-react";
 
 import type { Dispatch, SetStateAction } from "react";
-import type { NodeContent, WorkflowNode } from "@/lib/zhiying/workflow-model";
+import type { NodeContent, VideoReference, WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { MentionItem } from "@/components/canvas/mention-input";
+import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
+
+type VideoReferenceRole = VideoReference["role"];
 import { DURATIONS, RATIOS, REF_TYPES, VIDEO_MODELS } from "./video-panel-types";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "@/components/ui/toast";
@@ -26,6 +29,65 @@ export function VideoReferenceAssignments({ candidates, assignments, setAssignme
   return <div className="flex flex-col gap-1.5"><label className="text-[11px] font-semibold text-ink-muted">引用配置 <span className="text-ink-floor">（图生视频 / 视频接龙）</span></label><div className="flex flex-col gap-1.5">{candidates.map((candidate) => <div key={candidate.id} className="flex items-center gap-2">{candidate.thumbnail ? <img src={candidate.thumbnail} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="grid size-8 shrink-0 place-items-center rounded bg-surface-card text-[10px] font-bold text-ink-muted">{candidate.kind === "video" ? "vid" : "img"}</span>}<span className="min-w-0 flex-1 truncate text-xs text-ink-soft">{candidate.label}</span><Select value={assignments[candidate.id] ?? "none"} onValueChange={(next) => { if (next) setAssignments((current) => ({ ...current, [candidate.id]: next })); }}><SelectTrigger className="h-7 w-auto shrink-0 px-2 py-1 text-[10px]"><SelectValue /></SelectTrigger><SelectContent>{REF_TYPES.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent></Select></div>)}</div></div>;
 }
 
+/** 参考槽位 → VideoReference.role（content.references 持久化用）。 */
+export function videoReferenceRoleOf(slot: string): VideoReferenceRole {
+  if (slot === "first-frame") return "first-frame";
+  if (slot === "last-frame") return "last-frame";
+  if (slot === "style") return "style";
+  return "reference";
+}
+
+/**
+ * LibTV1.5 素材职责：入边图片参考逐张标注（「定义身材比例与服饰结构」…）。
+ * 写回 content.references（VideoReference.note），blur/Enter 提交；
+ * 已标注的职责经素材摘要进生成 prompt（composer-reference-utils.withMaterialSummary）。
+ */
+export function VideoReferenceNotes({ references, videoContent, onContentChange }: {
+  references: ComposerReferenceCard[];
+  videoContent?: Extract<NodeContent, { kind: "video" }>;
+  onContentChange: (content: NodeContent) => void;
+}) {
+  const imageRefs = references.filter((ref) => ref.sourceNodeKind === "image");
+  if (!imageRefs.length) return null;
+  const commit = (sourceNodeId: string, note: string) => {
+    const trimmed = note.trim();
+    const current = videoContent?.references ?? [];
+    if ((current.find((ref) => ref.nodeId === sourceNodeId)?.note ?? "") === trimmed) return;
+    const next: VideoReference[] = imageRefs.map((ref) => ({
+      role: videoReferenceRoleOf(ref.slot),
+      nodeId: ref.sourceNodeId,
+      assetId: ref.assetId,
+      resolvedUrl: ref.previewUrl,
+      note: (ref.sourceNodeId === sourceNodeId ? trimmed : current.find((item) => item.nodeId === ref.sourceNodeId)?.note) || undefined,
+    }));
+    onContentChange({ ...(videoContent ?? { kind: "video" }), kind: "video", references: next });
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <label className="text-[11px] font-semibold text-ink-muted">参考职责 <span className="text-ink-floor">（每张参考图管什么，进生成提示）</span></label>
+      <div className="flex flex-col gap-1.5">
+        {imageRefs.map((ref, index) => (
+          <div key={ref.sourceNodeId} className="flex items-center gap-2">
+            {ref.previewUrl ? <img src={ref.previewUrl} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="grid size-8 shrink-0 place-items-center rounded bg-surface-card text-[10px] font-bold text-ink-muted">img</span>}
+            <span className="w-24 shrink-0 truncate text-xs text-ink-soft" title={ref.sourceTitle}>图片{index + 1} · {ref.sourceTitle}</span>
+            <input
+              key={`${ref.sourceNodeId}:${ref.note ?? ""}`}
+              defaultValue={ref.note ?? ""}
+              placeholder="如：定义面部特征"
+              aria-label={`图片${index + 1} 职责`}
+              className="h-7 min-w-0 flex-1 rounded-md border border-line bg-surface-node px-2 text-[11px] text-ink outline-none placeholder:text-ink-floor focus:border-line-strong"
+              onBlur={(event) => commit(ref.sourceNodeId, event.target.value)}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
 export function VideoGenerationSettings({ model, setModel, duration, setDuration, ratio, setRatio }: { model: string; setModel: (value: string) => void; duration: number; setDuration: (value: number) => void; ratio: string; setRatio: (value: string) => void }) {
   return <div className="flex flex-col gap-2"><div className="flex flex-col gap-1.5"><label className="text-[11px] font-semibold text-ink-muted">模型</label><Select value={model} onValueChange={(next) => { if (next) setModel(next); }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{VIDEO_MODELS.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectContent></Select></div><div className="grid grid-cols-2 gap-2"><div className="flex flex-col gap-1.5"><label className="text-[11px] font-semibold text-ink-muted">时长</label><Select value={String(duration)} onValueChange={(next) => { if (next) setDuration(Number(next)); }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{DURATIONS.map((item) => <SelectItem key={item} value={String(item)}>{item}s</SelectItem>)}</SelectContent></Select></div><div className="flex flex-col gap-1.5"><label className="text-[11px] font-semibold text-ink-muted">比例</label><Select value={ratio} onValueChange={(next) => { if (next) setRatio(next); }}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent>{RATIOS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select></div></div></div>;
 }

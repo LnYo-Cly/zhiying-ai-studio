@@ -1,14 +1,21 @@
 import { api } from "@/lib/auth/auth-client";
+import type { WorkflowNode } from "./workflow-types";
 
 /** 版本历史（P2）：op_log 时间点浏览 + 任意 seq 快照重建（只读）。 */
 
 export type HistoryEntry = { seq: number; actorId: string; summary: string };
 
+/**
+ * 快照节点是某 seq 时刻的序列化 WorkflowNode；kind 放宽为 string——
+ * 旧 schema 可能含当前版本已移除的 kind，回画布入口按模板表再判可用性。
+ */
+export type HistorySnapshotNode = Omit<WorkflowNode, "kind"> & { kind: string };
+
 export type HistorySnapshot = {
   seq: number;
   revision: number;
   nodeCount: number;
-  workflow: { nodes?: Array<{ id: string; kind: string; title: string }>; title?: string } | null;
+  workflow: { nodes?: HistorySnapshotNode[]; title?: string } | null;
 };
 
 export async function listWorkspaceHistory(projectId: string): Promise<HistoryEntry[]> {

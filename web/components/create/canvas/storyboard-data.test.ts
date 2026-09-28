@@ -3,7 +3,7 @@ import { addWorkflowNode, createEmptyWorkflow, type NodeContent, type WorkflowNo
 import { deriveStoryboardColumns } from "./storyboard-data";
 
 function makeNode(kind: WorkflowNodeKind, title: string, content?: NodeContent, previewAssets: string[] = []): WorkflowNode {
-  const result = addWorkflowNode(createEmptyWorkflow(), kind as Exclude<WorkflowNodeKind, "start" | "end">, { x: 0, y: 0 }, { title, content });
+  const result = addWorkflowNode(createEmptyWorkflow(), kind as WorkflowNodeKind, { x: 0, y: 0 }, { title, content });
   const node = result.workflow.nodes.find((item) => item.id === result.nodeId);
   if (!node) throw new Error("fixture node was not created");
   return { ...node, preview: { ...node.preview, assets: previewAssets } };

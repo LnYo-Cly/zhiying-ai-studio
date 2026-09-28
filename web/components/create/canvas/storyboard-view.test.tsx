@@ -21,7 +21,7 @@ afterEach(() => {
 function makeWorkflow(): WorkflowDocument {
   let workflow = createEmptyWorkflow();
   const add = (kind: WorkflowNodeKind, title: string, content?: NodeContent) => {
-    const result = addWorkflowNode(workflow, kind as Exclude<WorkflowNodeKind, "start" | "end">, { x: 0, y: 0 }, { title, content });
+    const result = addWorkflowNode(workflow, kind as WorkflowNodeKind, { x: 0, y: 0 }, { title, content });
     workflow = result.workflow;
   };
   add("image", "图片节点", { kind: "image", urls: ["https://cdn.test/one.png", "https://cdn.test/two.png"], assetIds: ["asset_one", "asset_two"], width: 800, height: 600 });

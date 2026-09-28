@@ -3,6 +3,8 @@ import { getSpawnPosition } from "@/components/create/canvas/canvas-utils";
 import type { AgentOperation } from "@/lib/zhiying/agent-operation-model";
 import type { WorkspaceOp, WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { WorldbookEntry, WorldbookEntryKind } from "@/lib/zhiying/worldbook-model";
+import { isTimelineAgentOpKind, planTimelineWorkspaceOp } from "@/lib/zhiying/agent-timeline-ops";
+import type { TimelineProject } from "@/components/canvas/script/smart-clip/timeline-model";
 
 const WORLDBOOK_ENTRY_KINDS = new Set<string>(["character", "scene", "relationship", "rule", "timeline"]);
 
@@ -35,7 +37,20 @@ export function buildWorkspaceOpsFromAgent(operations: AgentOperation[], current
   let addedCount = 0;
   let working = current.workflow;
   let lastInserted: WorkflowNode | undefined;
+  // timeline.* 词表：同批次连击同一 smart-clip 节点时按序接续工程快照。
+  // 被跳过的 timeline op（未知节点/非法参数/模型拒写）计入 skipped 并记 kind，
+  // 审批投递时随回执落库（agent_approval_resolution + trace span output）。
+  const timelineWorking = new Map<WorkflowNodeId, TimelineProject>();
+  let skipped = 0;
+  const skippedKinds: string[] = [];
   for (const operation of operations) {
+    if (isTimelineAgentOpKind(operation.kind)) {
+      const plannedOp = planTimelineWorkspaceOp(operation, working, timelineWorking);
+      if (!plannedOp) { skipped += 1; skippedKinds.push(operation.kind); continue; }
+      ops.push(plannedOp.op);
+      touchedNodeIds.add(plannedOp.nodeId);
+      continue;
+    }
     if (operation.kind === "add-node" && operation.nodeKind) {
       const anchor = selectedNodeId ? getWorkflowNode(working, selectedNodeId) : undefined;
       const position = getSpawnPosition(operation.nodeKind, lastInserted ?? anchor, working);
@@ -60,5 +75,5 @@ export function buildWorkspaceOpsFromAgent(operations: AgentOperation[], current
       const video = working.nodes.find((node) => node.kind === "video"); if (video) { ops.push({ kind: "update-node", nodeId: video.id, status: "generating" }); touchedNodeIds.add(video.id); }
     }
   }
-  return { ops, touchedNodeIds, selection };
+  return { ops, touchedNodeIds, selection, skipped, skippedKinds };
 }

@@ -1,6 +1,38 @@
 import type { WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import type { AgentApproval, AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
 
+/**
+ * timeline.* 词表（对话式剪辑）：kind 词汇的唯一来源。
+ * payload 字段约定见 agent-timeline-ops.ts 头注释；后端校验在 StudioWorkspaceOps。
+ */
+export const TIMELINE_AGENT_OP_KINDS = [
+  "timeline.split",
+  "timeline.trim",
+  "timeline.removeClips",
+  "timeline.moveClip",
+  "timeline.duplicateClips",
+  "timeline.updateClip",
+  "timeline.addCaption",
+  "timeline.setTrackFlag",
+] as const;
+
+export type TimelineAgentOpKind = (typeof TIMELINE_AGENT_OP_KINDS)[number];
+
+export function isTimelineAgentOpKind(kind: string): kind is TimelineAgentOpKind {
+  return (TIMELINE_AGENT_OP_KINDS as readonly string[]).includes(kind);
+}
+
+const TIMELINE_OP_TITLES: Record<TimelineAgentOpKind, string> = {
+  "timeline.split": "时间线·劈切",
+  "timeline.trim": "时间线·修剪",
+  "timeline.removeClips": "时间线·删除片段",
+  "timeline.moveClip": "时间线·移动片段",
+  "timeline.duplicateClips": "时间线·复制片段",
+  "timeline.updateClip": "时间线·更新片段",
+  "timeline.addCaption": "时间线·加字幕",
+  "timeline.setTrackFlag": "时间线·轨道设置",
+};
+
 /** Structural kinds align with workspace-ops; confirm kinds stay agent-only. */
 export type AgentOperationKind =
   | "add-node"
@@ -14,7 +46,8 @@ export type AgentOperationKind =
   | "replace-workspace"
   | "generate-video"
   | "charge-credits"
-  | "delete-asset";
+  | "delete-asset"
+  | TimelineAgentOpKind;
 
 export type AgentPreviewStatus = "pending" | "applied" | "cancelled";
 
@@ -28,6 +61,8 @@ export interface AgentMessage {
   tokenInput?: number | null;
   /** run 失败/调用失败时的结构化错误（UI 错误卡 + 重试）。 */
   error?: { code: string; message: string } | null;
+  /** 非错误的温和警示（UI 渲染为 amber Badge），如部分操作被跳过。 */
+  warning?: string;
 }
 
 export interface AgentOperation {
@@ -38,7 +73,7 @@ export interface AgentOperation {
   targetNodeId?: WorkflowNodeId;
   /** connect-nodes：连线两端；select-nodes：复用 targetNodeId。 */
   sourceNodeId?: WorkflowNodeId;
-  nodeKind?: Exclude<WorkflowNodeKind, "start" | "end">;
+  nodeKind?: WorkflowNodeKind;
   payload?: Record<string, unknown>;
   confirmRequired: boolean;
 }
@@ -62,7 +97,7 @@ export function createAgentSnapshot<T>(value: T) {
   return { id: `agent_snapshot_${Date.now()}`, value, createdAt: new Date().toISOString() };
 }
 
-const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string> = {
+const agentNodeLabels: Record<WorkflowNodeKind, string> = {
   character: "角色",
   scene: "场景",
   director: "导演台",
@@ -73,12 +108,10 @@ const agentNodeLabels: Record<Exclude<WorkflowNodeKind, "start" | "end">, string
   text: "文本",
   audio: "音频",
   "smart-clip": "智能剪辑",
-  comfyui: "ComfyUI",
   "frame-analysis": "逐帧拉片",
-  config: "生成配置",
 };
 
-export function inferAgentNodeKind(text: string): Exclude<WorkflowNodeKind, "start" | "end"> {
+export function inferAgentNodeKind(text: string): WorkflowNodeKind {
   if (/角色/u.test(text)) return "character";
   if (/场景|空间|地点/u.test(text)) return "scene";
   if (/3d|导演台|机位/u.test(text)) return "director";
@@ -208,6 +241,20 @@ export function previewFromBackendWorkspaceOps(
           confirmRequired: true,
           payload: op,
         });
+      } else if (isTimelineAgentOpKind(kindRaw)) {
+        // timeline.*：payload 透传原始 op（clipId/at/... 字段在顶层），nodeId 定位目标 smart-clip 节点。
+        const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
+        if (nodeId) {
+          operations.push({
+            id,
+            kind: kindRaw,
+            title: TIMELINE_OP_TITLES[kindRaw],
+            summary: String(op.detail || batch.summary || "后端 Agent 提议时间线编辑"),
+            targetNodeId: nodeId as WorkflowNodeId,
+            payload: op,
+            confirmRequired: false,
+          });
+        }
       }
     }
   }
@@ -274,6 +321,7 @@ export function previewFromApproval(approval: AgentApproval): AgentOperationPrev
   };
 }
 
+// Agent 声明的 nodeKind 只认当前 kind 白名单；已退役/陌生词落入下面的启发式。
 const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));
 
 function firstId(op: Record<string, unknown>, keys: string[]): string | undefined {
@@ -310,10 +358,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function resolveBackendNodeKind(
   op: Record<string, unknown>,
   batchSummary: unknown,
-): Exclude<WorkflowNodeKind, "start" | "end"> {
+): WorkflowNodeKind {
   const declared = trimmed(op.nodeKind)?.toLowerCase();
   if (declared && workspaceNodeKinds.has(declared)) {
-    return declared as Exclude<WorkflowNodeKind, "start" | "end">;
+    return declared as WorkflowNodeKind;
   }
   // Feed every signal to the heuristic: an unrecognised nodeKind must not shadow the title,
   // but a Chinese one ("角色卡") is itself the best hint available.

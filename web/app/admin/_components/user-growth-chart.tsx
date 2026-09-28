@@ -12,11 +12,7 @@ import {
 } from "recharts";
 
 import type { UserSummaryRow } from "@/lib/zhiying/admin/client";
-
-// ponytail: admin is always dark-scoped; recharts needs concrete colors (CSS vars don't
-// resolve in SVG fill/stroke attributes), so these mirror the dark --foreground/--muted-foreground.
-const FG = "oklch(0.974 0 0)";
-const MUTED = "oklch(0.708 0 0)";
+import { useChartColors } from "./chart-theme";
 
 type Point = { date: string; count: number };
 
@@ -41,21 +37,22 @@ function buildDailyNew(users: UserSummaryRow[]): Point[] {
 
 export function NewUsersChart({ users }: { users: UserSummaryRow[] }) {
   const data = useMemo(() => buildDailyNew(users), [users]);
+  const colors = useChartColors();
   return (
     <div className="h-56 w-full">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 12, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="new-users-fill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={FG} stopOpacity={0.28} />
-              <stop offset="100%" stopColor={FG} stopOpacity={0} />
+              <stop offset="0%" stopColor={colors.fg} stopOpacity={0.28} />
+              <stop offset="100%" stopColor={colors.fg} stopOpacity={0} />
             </linearGradient>
           </defs>
-          <CartesianGrid vertical={false} stroke="oklch(1 0 0 / 0.06)" />
+          <CartesianGrid vertical={false} stroke={colors.grid} strokeOpacity={0.4} />
           <XAxis
             dataKey="date"
             tickFormatter={(d: string) => d.slice(5)}
-            tick={{ fontSize: 11, fill: MUTED }}
+            tick={{ fontSize: 11, fill: colors.muted }}
             tickLine={false}
             axisLine={false}
             minTickGap={24}
@@ -63,7 +60,7 @@ export function NewUsersChart({ users }: { users: UserSummaryRow[] }) {
           <YAxis
             allowDecimals={false}
             width={28}
-            tick={{ fontSize: 11, fill: MUTED }}
+            tick={{ fontSize: 11, fill: colors.muted }}
             tickLine={false}
             axisLine={false}
           />
@@ -81,11 +78,11 @@ export function NewUsersChart({ users }: { users: UserSummaryRow[] }) {
           <Area
             type="monotone"
             dataKey="count"
-            stroke={FG}
+            stroke={colors.fg}
             strokeWidth={2}
             fill="url(#new-users-fill)"
             dot={false}
-            activeDot={{ r: 4, fill: FG }}
+            activeDot={{ r: 4, fill: colors.fg }}
           />
         </AreaChart>
       </ResponsiveContainer>

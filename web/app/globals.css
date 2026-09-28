@@ -5,9 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  /* —— 暗房阶梯（DESIGN.md 权威）：表面/线/墨 三组 ——
+  /* —— 表面/线/墨 三组阶梯 ——
      值不在此写死：由 :root（浅色）与 .dark（深色）两套 sf/ln/ik 变量决定，
-     这样 surface、line、ink 这类工具类天生跟随主题切换。 */
+     这样 surface、line、ink 这类工具类天生跟随主题切换。
+     深色为冷石墨阶梯（LibTV 基准），浅色为中性浅灰。 */
   --color-surface-app: var(--sf-app);
   --color-surface-canvas: var(--sf-canvas);
   --color-surface-deep: var(--sf-deep);
@@ -27,7 +28,7 @@
   --color-ink-muted: var(--ik-muted);
   --color-ink-floor: var(--ik-floor);
 
-  /* —— 语义色阶（LibTV 基准对齐：青主强调 / 橙活动 / 绿成功 / 玫红危险；暗房单色系的功能性补充）—— */
+  /* —— 语义色阶（青主强调 / 橙警告 / 绿成功 / 玫红危险）—— */
   --color-accent-info: var(--ac-info);
   --color-accent-info-tint: var(--ac-info-tint);
   --color-accent-success: var(--ac-success);
@@ -36,8 +37,6 @@
   --color-accent-warning-tint: var(--ac-warning-tint);
   --color-accent-danger: var(--ac-danger);
   --color-accent-danger-tint: var(--ac-danger-tint);
-  --color-accent-brand: var(--ac-brand);
-  --color-accent-brand-tint: var(--ac-brand-tint);
   /* —— 认证页暖纸色阶（独立浅色世界：与 :root 冷灰浅色不同族，值原样收敛自 auth 三页 hex）—— */
   --color-auth-paper: var(--auth-paper);
   --color-auth-paper-soft: var(--auth-paper-soft);
@@ -140,14 +139,12 @@
   --ik-muted: #62666e;
   --ik-floor: #7c8189;
   /* 语义色 · 浅色（文字色可读、tint 为同族 8-12% 底） */
-  --ac-info: #0784b8;
+  --ac-info: #0e9fd8;
   --ac-info-tint: oklch(0.72 0.11 220 / 0.12);
   --ac-success: #0f8a4d;
   --ac-success-tint: oklch(0.7 0.12 155 / 0.12);
   --ac-warning: #b97414;
   --ac-warning-tint: oklch(0.75 0.12 70 / 0.14);
-  --ac-brand: #b98a2a;
-  --ac-brand-tint: oklch(0.72 0.12 80 / 0.14);
   --ac-danger: #cf3753;
   --ac-danger-tint: oklch(0.62 0.19 15 / 0.12);
   /* 品牌：高级黑单色系，无饱和强调色。深色模式主按钮白底黑字；浅色模式主按钮黑底白字——
@@ -172,7 +169,7 @@
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
   --ring: var(--brand);
-  --radius: 0.625rem;
+  --radius: 0.5rem;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: var(--brand);
@@ -181,10 +178,6 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: var(--brand);
-  /* 画布（liblib 对齐，Phase 2 复用） */
-  --canvas-grid: oklch(0.42 0 0);
-  --canvas-node: oklch(0.272 0 0);
-  --canvas-edge: var(--brand);
   /* 阴影两档（双主题校准）：pop=菜单/弹窗/浮层，card=卡片/悬浮 chrome */
   --sh-pop: 0 12px 40px rgba(0, 0, 0, 0.14);
   --sh-card: 0 2px 10px rgba(0, 0, 0, 0.08);
@@ -194,68 +187,65 @@
 }
 
 .dark {
-  /* 暗房阶梯 · 深色：暖调单色（暗房安全灯暖调）+ 档差拉开，相邻面板可辨 */
-  --sf-app: #171512;
-  --sf-canvas: #131210;
-  --sf-deep: #0f0e0c;
-  --sf-panel: #1a1815;
-  --sf-card: #1f1d19;
-  --sf-popover: #23211d;
-  --sf-input: #252219;
-  --sf-node: #28251f;
-  --sf-toolbar: #2c2923;
-  --sf-hover: #3b372f;
-  --ln-soft: #2a2721;
-  --ln: #36332c;
-  --ln-strong: #4e4a40;
-  --ik: #f7f5f1;
-  --ik-bright: #f3f1ec;
-  --ik-soft: #d4d1c9;
-  --ik-muted: #a09d94;
-  --ik-floor: #938f84;
-  /* 语义色 · 深色（暗房上的亮文字 + 深微光底；青对齐 LibTV #04CAF6） */
-  --ac-info: #35c3ec;
-  --ac-info-tint: oklch(0.78 0.11 220 / 0.12);
+  /* 石墨阶梯 · 深色：冷调中性（LibTV 基准），档差拉开、相邻面板可辨 */
+  --sf-app: #0a0b0e;
+  --sf-canvas: #07080b;
+  --sf-deep: #050608;
+  --sf-panel: #111318;
+  --sf-card: #161a20;
+  --sf-popover: #1b2027;
+  --sf-input: #191d24;
+  --sf-node: #1b2029;
+  --sf-toolbar: #20252e;
+  --sf-hover: #262c36;
+  --ln-soft: #1f242c;
+  --ln: #2a3039;
+  --ln-strong: #3d4450;
+  --ik: #eef1f5;
+  --ik-bright: #ffffff;
+  --ik-soft: #c9cfd8;
+  --ik-muted: #929aa6;
+  --ik-floor: #6b7480;
+  /* 语义色 · 深色（青为主功能强调；琥珀只留给积分/警告语义） */
+  --ac-info: #22c8f0;
+  --ac-info-tint: oklch(0.78 0.13 215 / 0.14);
   --ac-success: #4ade80;
   --ac-success-tint: oklch(0.72 0.14 155 / 0.12);
   --ac-warning: #f2a93a;
   --ac-warning-tint: oklch(0.78 0.13 70 / 0.14);
   --ac-danger: #fb7185;
   --ac-danger-tint: oklch(0.68 0.19 15 / 0.12);
-  /* 琥珀强调（暗房安全灯）：全站唯一产品强调色族——active/选中强调/积分共用 */
-  --ac-brand: #ffd76f;
-  --ac-brand-tint: oklch(0.85 0.14 90 / 0.14);
   color-scheme: dark;
-  /* 知影高级黑：深邃黑底 / 字 #F7F7F7 / 卡 #1c1c1c / 主按钮白底黑字（单色系） */
-  --brand: oklch(1 0 0);
-  --brand-foreground: oklch(0.18 0 0);
-  --background: oklch(0.21 0.008 65);
-  --foreground: oklch(0.974 0 0);
-  --card: oklch(0.27 0.01 65);
-  --card-foreground: oklch(0.974 0 0);
-  --popover: oklch(0.245 0.01 65);
-  --popover-foreground: oklch(0.974 0 0);
+  /* 主按钮 = 青底深字（LibTV 签名色）；ring 同色 */
+  --brand: #22c8f0;
+  --brand-foreground: #052532;
+  --background: var(--sf-app);
+  --foreground: var(--ik);
+  --card: var(--sf-card);
+  --card-foreground: var(--ik);
+  --popover: var(--sf-popover);
+  --popover-foreground: var(--ik);
   --primary: var(--brand);
   --primary-foreground: var(--brand-foreground);
-  --secondary: oklch(0.25 0.01 65);
-  --secondary-foreground: oklch(0.974 0 0);
-  --muted: oklch(0.25 0.01 65);
-  --muted-foreground: oklch(0.71 0.01 70);
-  --accent: oklch(0.3 0.012 65);
-  --accent-foreground: oklch(0.974 0 0);
+  --secondary: var(--sf-card);
+  --secondary-foreground: var(--ik);
+  --muted: var(--sf-card);
+  --muted-foreground: var(--ik-muted);
+  --accent: var(--sf-hover);
+  --accent-foreground: var(--ik);
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(0.96 0.02 80 / 10%);
-  --input: oklch(0.96 0.02 80 / 15%);
+  --border: rgb(255 255 255 / 8%);
+  --input: rgb(255 255 255 / 12%);
   --sh-pop: 0 12px 40px rgba(0, 0, 0, 0.55);
   --sh-card: 0 4px 10px rgba(0, 0, 0, 0.12);
   --ring: var(--brand);
-  --sidebar: oklch(0.21 0.008 65);
-  --sidebar-foreground: oklch(0.974 0 0);
+  --sidebar: var(--sf-panel);
+  --sidebar-foreground: var(--ik);
   --sidebar-primary: var(--brand);
   --sidebar-primary-foreground: var(--brand-foreground);
-  --sidebar-accent: oklch(0.25 0.01 65);
-  --sidebar-accent-foreground: oklch(0.974 0 0);
-  --sidebar-border: oklch(0.96 0.02 80 / 10%);
+  --sidebar-accent: var(--sf-hover);
+  --sidebar-accent-foreground: var(--ik);
+  --sidebar-border: rgb(255 255 255 / 8%);
   --sidebar-ring: var(--brand);
 }
 
@@ -298,33 +288,34 @@
     @apply border-border outline-ring/50;
   }
 
-  [data-canvas-viewport] {
+  /* 全局滚动条主题化：所有面板/浮层共用细深色 thumb，不再只有画布视口一档 */
+  * {
     scrollbar-color: var(--ln-strong) transparent;
     scrollbar-width: thin;
   }
 
-  [data-canvas-viewport]::-webkit-scrollbar {
-    width: 7px;
-    height: 7px;
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
   }
 
-  [data-canvas-viewport]::-webkit-scrollbar-track {
+  *::-webkit-scrollbar-track {
     background: transparent;
   }
 
-  [data-canvas-viewport]::-webkit-scrollbar-thumb {
+  *::-webkit-scrollbar-thumb {
     border: 2px solid transparent;
     border-radius: 999px;
     background: var(--ln-strong);
     background-clip: padding-box;
   }
 
-  [data-canvas-viewport]::-webkit-scrollbar-thumb:hover {
-    background: var(--ink-muted);
+  *::-webkit-scrollbar-thumb:hover {
+    background: var(--ik-muted);
     background-clip: padding-box;
   }
 
-  [data-canvas-viewport]::-webkit-scrollbar-corner {
+  *::-webkit-scrollbar-corner {
     background: transparent;
   }
 

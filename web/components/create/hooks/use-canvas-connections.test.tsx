@@ -176,7 +176,7 @@ test("快速连接创建的指令节点立即打开 Composer", () => {
   root = createRoot(host);
   act(() => root!.render(<Harness initialWorkflow={workflow} />));
 
-  for (const kind of ["director", "smart-clip", "comfyui"] as const) {
+  for (const kind of ["director", "smart-clip", "image"] as const) {
     act(() => current!.setQuickConnect({ anchorNodeId: source.nodeId!, anchorSide: "output", position: { x: 520, y: 120 } }));
     act(() => current!.handleQuickConnectPick(kind));
     const inserted = latestWorkflow.nodes.at(-1);

@@ -250,7 +250,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onOpenAdd={openToolbarMenu}
                   onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
                  onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
-                  onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history" | "characters") => current === nextPanel ? null : nextPanel)}
+                  onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history") => current === nextPanel ? null : nextPanel)}
                   onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
                  onClosePanel={() => setCanvasPanel(null)}
                  onUndo={undoCanvasOp}

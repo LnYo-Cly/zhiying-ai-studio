@@ -19,34 +19,34 @@ test("parseCanvasLaunchParams normalizes defaults and known values", () => {
 
   const full = parseCanvasLaunchParams({
     prompt: "  rain night  ",
-    model: "Kling",
+    model: "Agnes",
     ratio: "16:9",
     duration: "5s",
     projectId: "proj_1",
   });
   assert.equal(full.prompt, "rain night");
-  assert.equal(full.model, "kling");
+  assert.equal(full.model, "agnes");
   assert.equal(full.ratio, "16:9");
   assert.equal(full.duration, "5");
   assert.equal(full.projectId, "proj_1");
   assert.equal(full.hasPrompt, true);
-  assert.equal(formatLaunchBanner(full), "启动参数 · kling · 16:9 · 约 5s");
+  assert.equal(formatLaunchBanner(full), "启动参数 · agnes · 16:9 · 约 5s");
 });
 
 test("stampLaunchParamsOnWorkflow writes shot/script config without schema break", () => {
   const launch = parseCanvasLaunchParams({
     prompt: "seed",
-    model: "seedance",
+    model: "agnes",
     ratio: "1:1",
     duration: "10",
   });
   const stamped = stampLaunchParamsOnWorkflow(createSeedWorkflow(launch.prompt), launch);
   const script = stamped.nodes.find((node) => node.kind === "script");
   const shot = stamped.nodes.find((node) => node.kind === "script");
-  assert.equal(shot?.config.modelPreference, "seedance");
+  assert.equal(shot?.config.modelPreference, "agnes");
   assert.equal(shot?.config.ratio, "1:1");
   assert.equal(shot?.config.targetSeconds, 10);
-  assert.equal(script?.config.modelPreference, "seedance");
+  assert.equal(script?.config.modelPreference, "agnes");
   assert.equal(script?.config.ratio, "1:1");
 });
 

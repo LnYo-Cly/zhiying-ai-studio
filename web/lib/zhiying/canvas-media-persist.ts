@@ -54,10 +54,13 @@ export async function uploadBase64ToStorage(input: {
 /**
  * deliveryUrl 由后端签发为站内相对路径（/api/v1/...）；浏览器必须经 Next 的
  * /api/backend 代理访问，直连 3000 端口会 404。绝对地址（OSS 直链）原样返回。
+ * storage:// 是服务端内部存储 scheme、浏览器不可达（library_asset.preview_uri 即此形态，
+ * 见 ux-gap D1）；返回 "" 让调用方走占位/按 assetId 重签，而不是渲染黑块。
  */
-function toBrowserAssetUrl(url: string): string {
-  if (/^https?:\/\//i.test(url)) return url;
-  return url.startsWith("/api/backend") ? url : `/api/backend${url}`;
+export function toBrowserAssetUrl(url: string): string {
+  if (url.startsWith("storage://")) return "";
+  if (url.startsWith("/api/backend")) return url;
+  return url.startsWith("/api/") ? `/api/backend${url}` : url;
 }
 
 /** 按 assetId 拉 deliveryUrl（生成回写 hydrate）。 */
@@ -85,12 +88,16 @@ function mediaUrlOf(node: WorkflowNode): string {
   if (c.kind === "image") return (c.url || getImageContentUrls(c.urls)[0] || "").trim();
   if (c.kind === "video") return (c.videoUrl || "").trim();
   if (c.kind === "audio") return (c.audioUrl || "").trim();
+  // 角色卡设定图：profile.previewUrl 由 previewAssetId 重签刷新
+  if (c.kind === "character") return (c.profile.previewUrl ?? "").trim();
   return "";
 }
 
 function assetIdsOf(node: WorkflowNode): string[] {
   const c = node.content;
-  if (!c || (c.kind !== "image" && c.kind !== "video" && c.kind !== "audio")) return [];
+  if (!c) return [];
+  if (c.kind === "character") return c.profile.previewAssetId ? [c.profile.previewAssetId] : [];
+  if (c.kind !== "image" && c.kind !== "video" && c.kind !== "audio") return [];
   return c.assetIds ?? [];
 }
 
@@ -167,6 +174,17 @@ function applyMediaUrl(node: WorkflowNode, urls: string[], assetIds: string[]): 
       preview: { ...node.preview, assets: [first] },
     };
   }
+  // 角色卡设定图重签：previewUrl 过期换新，不置 error（角色资料字段与媒体成败无关）。
+  if (c.kind === "character") {
+    if (!first) {
+      return { ...node, content: { ...c, profile: { ...c.profile, previewUrl: undefined } }, preview: { ...node.preview, assets: [] } };
+    }
+    return {
+      ...node,
+      content: { ...c, profile: { ...c.profile, previewUrl: first } },
+      preview: { ...node.preview, kind: "image", assets: [first] },
+    };
+  }
   return node;
 }
 
@@ -194,7 +212,7 @@ export async function rehydrateWorkflowMedia(workflow: WorkflowDocument): Promis
   const next = sanitized;
 
   const jobs = next.nodes
-    .filter((node) => node.kind === "image" || node.kind === "video" || node.kind === "audio")
+    .filter((node) => node.kind === "image" || node.kind === "video" || node.kind === "audio" || node.kind === "character")
     .map((node) => ({ node, assetIds: assetIdsOf(node) }))
     .filter((row) => row.assetIds.some(Boolean));
 

@@ -9,6 +9,7 @@ import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-op
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserOption, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
 import { Empty, EmptyContent, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
 import { Message, MessageContent } from "@/components/ai-elements/message";
@@ -17,6 +18,7 @@ import { AgentMessageParts } from "./agent-message-parts";
 import { AgentPreviewTask } from "./agent-preview-task";
 import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
+import { AgentScriptEntries } from "./agent-script-entries";
 
 export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun }: {
   messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
@@ -62,6 +64,7 @@ function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void
   // 「我能帮你做什么？」「新的一天，新的 Skill」双标题垂直堆叠，视觉挤）。
   return <Empty className="py-10"><EmptyHeader><EmptyTitle className="text-base">我能帮你做什么？</EmptyTitle></EmptyHeader><EmptyContent className="max-w-md items-center gap-5">
     <p className="-mt-2 text-xs leading-5 text-ink-muted">描述你的创意，Agent 会帮你落到画布；或直接用一个 Skill 开始。</p>
+    <AgentScriptEntries onSubmit={onSubmit} />
     <AgentSkillCards onUse={(skill) => {
       if (onUseSkill && skill.id) onUseSkill(skill.id, skill.name);
       else onSubmit(`使用技能「${skill.name}」帮我开始创作`);
@@ -76,6 +79,7 @@ function MessageRow({ message, onRetry }: { message: AgentMessage; onRetry?: () 
   return <Message from={isUser ? "user" : "assistant"}><MessageContent>
     {message.parts?.length ? <AgentMessageParts parts={message.parts} /> : message.text ? <div className="whitespace-pre-wrap text-xs leading-5">{message.text}</div> : null}
     {message.error ? <AgentErrorCard error={message.error} onRetry={onRetry} /> : null}
+    {message.warning ? <Badge variant="outline" className="mt-1.5 text-[10px] text-accent-warning" role="status">{message.warning}</Badge> : null}
     {scriptText.length > 20 ? (
       <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" data-agent-to-script onClick={() => dispatchAgentToScript(scriptText)}>
         <Clapperboard className="size-3" />

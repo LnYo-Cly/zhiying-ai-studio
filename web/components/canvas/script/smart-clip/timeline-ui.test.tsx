@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { FilmTab, type FilmShotRow } from "../film-tab";
 import { createTimelineFromRows } from "./timeline-io";
 import { TimelineEditor } from "./timeline-ui";
+import { TimelineInspector } from "./timeline-inspector";
 
 function row(number: number, patch: Partial<FilmShotRow> = {}): FilmShotRow {
   return {
@@ -46,9 +47,15 @@ test("剪辑台渲染：工具条时长/画幅、多轨 clip 块与刻度、转�
   assert.ok(html.includes("data-timeline-playhead"));
   // 预览窗口：t=0 时每轨取当前 ±1（clip_3 不在初始窗口）
   assert.ok(html.includes('data-timeline-pv="'));
-  // 检查器概览
-  assert.ok(html.includes('data-timeline-inspector'));
-  assert.ok(html.includes("3 段"));
+  // 检查器为按需浮层：无选中不渲染，工具条有「详情面板」开关
+  assert.ok(!html.includes('data-timeline-inspector="'));
+  assert.ok(html.includes('data-timeline-inspector-toggle'));
+  // 概览态内容（直接渲染检查器验证契约）
+  const overview = renderToStaticMarkup(
+    <TimelineInspector project={project} selection={null} onCommit={() => undefined} onSelect={() => undefined} />,
+  );
+  assert.ok(overview.includes('data-timeline-inspector'));
+  assert.ok(overview.includes("3 段"));
 });
 
 test("剪辑台空轨道：空槽提示 + 无转场菱形", () => {

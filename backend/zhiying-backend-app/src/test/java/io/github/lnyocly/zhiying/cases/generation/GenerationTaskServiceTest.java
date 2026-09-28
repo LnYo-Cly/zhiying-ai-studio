@@ -48,8 +48,8 @@ class GenerationTaskServiceTest {
             public List<Map<String, Object>> listEnabled(String modality) {
                 if (!"video".equals(modality)) return List.of();
                 return List.of(
-                        Map.of("id", "grok-imagine-video", "modality", "video"),
-                        Map.of("id", "seedance-2.0-mini", "modality", "video"));
+                        Map.of("id", "agnes-video-2.5-flash", "modality", "video"),
+                        Map.of("id", "video-model-mini", "modality", "video"));
             }
 
             @Override
@@ -59,7 +59,7 @@ class GenerationTaskServiceTest {
 
             @Override
             public String findMetadataJson(String id) {
-                return "seedance-2.0-mini".equals(id) ? "{\"defaultResolution\":\"720p\"}" : null;
+                return "video-model-mini".equals(id) ? "{\"defaultResolution\":\"720p\"}" : null;
             }
         };
     }
@@ -67,10 +67,10 @@ class GenerationTaskServiceTest {
     @Test
     void acceptsCatalogVideoModel() {
         GenerationTaskResponseDTO created = service.create(
-                requestWithModel("shot_grok", "城市屋顶", "grok-imagine-video", "idem-grok"), "idem-grok");
+                requestWithModel("shot_agnes", "城市屋顶", "agnes-video-2.5-flash", "idem-agnes"), "idem-agnes");
 
         assertEquals("queued", created.status());
-        assertEquals("grok-imagine-video", created.model());
+        assertEquals("agnes-video-2.5-flash", created.model());
     }
 
     @Test
@@ -142,11 +142,11 @@ class GenerationTaskServiceTest {
         assertEquals("reference", references.get(1).path("refType").asText());
     }
 
-    /** shot 缺 resolution 时按模型目录 metadata.defaultResolution 注入（notoken mini 只收 480p/720p）。 */
+    /** shot 缺 resolution 时按模型目录 metadata.defaultResolution 注入。 */
     @Test
     void injectsCatalogDefaultResolutionWhenShotOmitsIt() throws Exception {
         GenerationTaskResponseDTO created = service.create(
-                requestWithModel("shot_mini", "推近", "seedance-2.0-mini", "idem-mini"), "idem-mini");
+                requestWithModel("shot_mini", "推近", "video-model-mini", "idem-mini"), "idem-mini");
 
         String resolution = objectMapper
                 .readTree(repository.findById(created.taskId()).orElseThrow().requestPayloadJson())
@@ -156,7 +156,7 @@ class GenerationTaskServiceTest {
 
     @Test
     void keepsExplicitShotResolutionOverCatalogDefault() throws Exception {
-        GenerationRequestDTO request = requestWithModel("shot_mini2", "推近", "seedance-2.0-mini", "idem-mini2");
+        GenerationRequestDTO request = requestWithModel("shot_mini2", "推近", "video-model-mini", "idem-mini2");
         ((ObjectNode) request.referencePackage().get("shot")).put("resolution", "480p");
 
         GenerationTaskResponseDTO created = service.create(request, "idem-mini2");
@@ -170,7 +170,7 @@ class GenerationTaskServiceTest {
     @Test
     void leavesResolutionAbsentWhenCatalogHasNoDefault() throws Exception {
         GenerationTaskResponseDTO created = service.create(
-                requestWithModel("shot_grok2", "推近", "grok-imagine-video", "idem-grok2"), "idem-grok2");
+                requestWithModel("shot_agnes2", "推近", "agnes-video-2.5-flash", "idem-agnes2"), "idem-agnes2");
 
         boolean hasResolution = objectMapper
                 .readTree(repository.findById(created.taskId()).orElseThrow().requestPayloadJson())
@@ -180,29 +180,32 @@ class GenerationTaskServiceTest {
 
     @Test
     void agentIntentQueuesTaskAndMapsCatalogModel() {
-        GenerationTaskResponseDTO task = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", "9:16", "ses_1:gen_a");
+        GenerationTaskResponseDTO task = service.createFromAgentIntent("ws_1", "agnes-video-2.5-flash", "一个转身镜头", "9:16", "ses_1:gen_a");
 
         assertEquals("queued", task.status());
-        assertEquals("seedance", task.model());
+        assertEquals("agnes-video-2.5-flash", task.model());
         assertEquals("ws_1", task.projectId());
     }
 
     @Test
     void agentIntentReplaysSameIntentKeyInsteadOfQueueingTwice() {
-        GenerationTaskResponseDTO first = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", null, "ses_1:gen_a");
-        GenerationTaskResponseDTO replay = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", null, "ses_1:gen_a");
+        GenerationTaskResponseDTO first = service.createFromAgentIntent("ws_1", "agnes-video-2.5-flash", "一个转身镜头", null, "ses_1:gen_a");
+        GenerationTaskResponseDTO replay = service.createFromAgentIntent("ws_1", "agnes-video-2.5-flash", "一个转身镜头", null, "ses_1:gen_a");
 
         assertEquals(first.taskId(), replay.taskId());
 
-        GenerationTaskResponseDTO other = service.createFromAgentIntent("ws_1", "seedance-2.0", "一个转身镜头", null, "ses_1:gen_b");
+        GenerationTaskResponseDTO other = service.createFromAgentIntent("ws_1", "agnes-video-2.5-flash", "一个转身镜头", null, "ses_1:gen_b");
         assertNotEquals(first.taskId(), other.taskId());
     }
 
     @Test
-    void agentIntentFallsBackToSeedanceForUnknownModelAndKeepsKling() {
-        assertEquals("kling", service.createFromAgentIntent("ws_1", "kling-v2", "p", null, "k1").model());
-        assertEquals("seedance", service.createFromAgentIntent("ws_1", null, "p", null, "k2").model());
-        assertEquals("seedance", service.createFromAgentIntent("ws_1", "gpt-image-2", "p", null, "k3").model());
+    void agentIntentDefaultsToAgnesVideoAndRejectsRetiredVocabulary() {
+        assertEquals("agnes-video-2.5-flash",
+                service.createFromAgentIntent("ws_1", null, "p", null, "k2").model());
+        assertThrows(GenerationProblem.class,
+                () -> service.createFromAgentIntent("ws_1", "kling-v2", "p", null, "k1"));
+        assertThrows(GenerationProblem.class,
+                () -> service.createFromAgentIntent("ws_1", "seedance", "p", null, "k3"));
     }
 
     @Test
@@ -282,7 +285,7 @@ class GenerationTaskServiceTest {
     }
 
     private GenerationRequestDTO request(String shotId, String prompt) {
-        return requestWithModel(shotId, prompt, "seedance", "idem-01");
+        return requestWithModel(shotId, prompt, "agnes-video-2.5-flash", "idem-01");
     }
 
     private GenerationRequestDTO requestWithModel(String shotId, String prompt, String model, String idempotencyKey) {

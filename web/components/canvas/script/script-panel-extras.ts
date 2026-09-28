@@ -20,6 +20,8 @@ export type ScriptPanelExtras = {
   atMentionCandidates?: AtMentionCandidate[];
   /** 画布全部可用视频节点（参考视频模式全量候选，与本镜 result 视频合并）。 */
   videoNodes?: VideoNodeOption[];
+  /** 可作镜头参考的画布节点 id 全集（characterNodes∪referenceOptions；提示词表「参考图数」与批量建边过滤）。 */
+  shotRefNodeIds?: ReadonlySet<string>;
 };
 
 export const ScriptPanelExtrasContext = createContext<ScriptPanelExtras>({});

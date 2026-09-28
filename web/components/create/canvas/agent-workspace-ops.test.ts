@@ -83,6 +83,29 @@ test("upsert-worldbook-entry lands in the worldbook document via apply", () => {
   assert.ok(entry.id && entry.updatedAt);
 });
 
+test("unplannable timeline ops are counted as skipped with their kinds", () => {
+  const snap = snapshot();
+  const ops: AgentOperation[] = [
+    { id: "op_ok", kind: "add-node", title: "加镜头", summary: "", nodeKind: "shot", confirmRequired: false },
+    // 目标节点不存在（等价于“删已删 clip”的宿主不可达情形）：计 skipped，不落 op。
+    {
+      id: "op_gone",
+      kind: "timeline.removeClips",
+      title: "删 clip",
+      summary: "",
+      targetNodeId: "node_missing",
+      payload: { clipIds: ["clip_gone"] },
+      confirmRequired: false,
+    },
+  ];
+
+  const planned = buildWorkspaceOpsFromAgent(ops, snap, null, readString);
+  assert.equal(planned.ops.length, 1, "only the plannable op survives");
+  assert.equal(planned.skipped, 1);
+  assert.deepEqual(planned.skippedKinds, ["timeline.removeClips"],
+    "the approval receipt must carry the skipped op kind for persistence");
+});
+
 test("upsert-worldbook-entry with an unknown entry kind falls back to rule", () => {
   const snap = snapshot();
   const op: AgentOperation = {

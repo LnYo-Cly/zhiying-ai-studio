@@ -1,7 +1,7 @@
 /**
  * 「AI 图片素材」全流程模板：首页官方示例 → 可直接生成的图片资产画布。
  *
- * 图片链路已真机打通（grok-imagine-image-lite），视频仍被渠道卡着，所以这条流程
+ * 图片链路已真机打通（agnes-image-2.5-flash），视频仍被渠道卡着，所以这条流程
  * 只铺图片节点：角色三视图 → 表情/服装变体 → 场景底图，全部带提示词，选中即出图。
  *
  * 图片能力分层（与 LibTV 对齐，后续 toolbar/Composer 的 SSoT）：
@@ -23,7 +23,6 @@ import {
   buildEdge,
   createNodeFromTemplate,
   createStableWorkflowId,
-  createSystemNode,
   type WorkflowDocument,
   type WorkflowNodeId,
   type WorkflowNode,
@@ -57,7 +56,6 @@ const now = "2026-08-19T00:00:00.000Z";
 
 export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: string): WorkflowDocument {
   const seed = `image-assets|${preset.id}|${preset.prompt}`;
-  const startNode = createSystemNode("start", { x: 240, y: 240 }, createStableWorkflowId("node", seed, "start"));
 
   // 文本节点 = 生图设定源（用户模型：文本放关键内容，即后续生图的提示词）。
   const settingsTextNode = createNodeFromTemplate(
@@ -104,7 +102,7 @@ export function buildImageAssetWorkflow(preset: ImageAssetPreset, projectId?: st
     { imageCount: 4 },
   );
 
-  const nodes: WorkflowNode[] = [startNode, settingsTextNode, threeView, expressions, costume, heroShot];
+  const nodes: WorkflowNode[] = [settingsTextNode, threeView, expressions, costume, heroShot];
   const edges = [
     edge(seed, settingsTextNode.id, threeView.id, "提示词", "生图设定来源"),
     edge(seed, settingsTextNode.id, expressions.id, "提示词", "生图设定来源"),

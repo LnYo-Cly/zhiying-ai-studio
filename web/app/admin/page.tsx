@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Activity, AlertCircle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 
 import {
   listAuditLogs,
@@ -26,13 +26,8 @@ import {
   type RequestLogPage,
 } from "@/lib/zhiying/admin/ops-monitor";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminPageHeader } from "./_components/page-header";
 import { NewUsersChart } from "./_components/user-growth-chart";
 import { AuditActivityChart } from "./_components/audit-activity-chart";
 
@@ -117,31 +112,23 @@ export default function AdminOverviewPage() {
 
   if (state.status === "loading") {
     return (
-      <div className="p-6">
-        <p className="text-xs text-muted-foreground">
-          库存与活动的运营快照。
-        </p>
-        <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="p-4 lg:p-6">
+        <AdminPageHeader title="概览" description="库存与活动的运营快照。" />
+        <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 7 }).map((_, i) => (
-            <Card key={i}>
-              <CardHeader>
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-7 w-20" />
-                <Skeleton className="h-3 w-24" />
-              </CardHeader>
-            </Card>
+            <div key={i} className="rounded-md border border-border/60 p-3">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="mt-2 h-6 w-20" />
+              <Skeleton className="mt-2 h-3 w-24" />
+            </div>
           ))}
         </div>
-        <div className="mt-8 grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <div className="mt-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
           {Array.from({ length: 2 }).map((_, i) => (
-            <Card key={i}>
-              <CardHeader>
-                <Skeleton className="h-3 w-24" />
-              </CardHeader>
-              <div className="px-6 pb-6">
-                <Skeleton className="h-56 w-full" />
-              </div>
-            </Card>
+            <div key={i} className="rounded-md border border-border/60 p-3">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="mt-3 h-52 w-full" />
+            </div>
           ))}
         </div>
       </div>
@@ -150,9 +137,10 @@ export default function AdminOverviewPage() {
 
   if (state.status === "error") {
     return (
-      <div className="p-6">
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+      <div className="p-4 lg:p-6">
+        <AdminPageHeader title="概览" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span className="flex-1">{state.message}</span>
           <Button variant="outline" size="xs" onClick={() => load()}>
             重试
@@ -193,8 +181,8 @@ export default function AdminOverviewPage() {
   ];
 
   return (
-    <div className="p-6">
-      <p className="text-xs text-muted-foreground">库存与活动的运营快照。</p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="概览" description="库存与活动的运营快照。" />
 
       <StatGroup title="库存">
         {inventory.map((c) => (
@@ -208,34 +196,29 @@ export default function AdminOverviewPage() {
         ))}
       </StatGroup>
 
-      <StatGroup title="可观测" cols={3}>
+      <StatGroup title="运行与观测" cols={3}>
         {observability.map((c) => (
           <StatCard key={c.href + c.label} {...c} />
         ))}
       </StatGroup>
 
-      <div className="mt-8">
-        <h2 className="mb-4 flex items-center gap-2 text-sm font-bold text-muted-foreground">
-          <Activity className="size-4" />
+      <div className="mt-6">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
           趋势
         </h2>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Card>
-            <CardHeader>
-              <CardDescription>近 30 天新增用户（按日）</CardDescription>
-            </CardHeader>
-            <div className="px-6 pb-6">
+        <div className="mt-2 grid grid-cols-1 gap-3 lg:grid-cols-2">
+          <div className="rounded-md border border-border/60 p-3">
+            <p className="text-xs text-muted-foreground">近 30 天新增用户（按日）</p>
+            <div className="mt-2">
               <NewUsersChart users={state.users} />
             </div>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardDescription>审计活动（近 14 天，按日）</CardDescription>
-            </CardHeader>
-            <div className="px-6 pb-6">
+          </div>
+          <div className="rounded-md border border-border/60 p-3">
+            <p className="text-xs text-muted-foreground">审计活动（近 14 天，按日）</p>
+            <div className="mt-2">
               <AuditActivityChart events={state.auditEvents} />
             </div>
-          </Card>
+          </div>
         </div>
       </div>
     </div>
@@ -244,9 +227,9 @@ export default function AdminOverviewPage() {
 
 function StatGroup({ title, children, cols = 4 }: { title: string; children: React.ReactNode; cols?: 3 | 4 }) {
   return (
-    <div className="mt-6">
-      <h2 className="mb-3 text-sm font-bold text-muted-foreground">{title}</h2>
-      <div className={`grid gap-3 sm:grid-cols-2 ${cols === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>{children}</div>
+    <div className="mt-4">
+      <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h2>
+      <div className={`mt-2 grid gap-2 sm:grid-cols-2 ${cols === 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"}`}>{children}</div>
     </div>
   );
 }
@@ -263,14 +246,13 @@ function StatCard({
   href: string;
 }) {
   return (
-    <Link href={href} className="block">
-      <Card className="h-full cursor-pointer transition-colors hover:bg-muted active:bg-accent">
-        <CardHeader>
-          <CardDescription>{label}</CardDescription>
-          <CardTitle className="text-2xl font-black text-foreground">{value}</CardTitle>
-          <CardDescription>{sub}</CardDescription>
-        </CardHeader>
-      </Card>
+    <Link
+      href={href}
+      className="block rounded-md border border-border/60 p-3 transition-colors hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+    >
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-1 text-xl font-semibold tabular-nums text-foreground">{value}</div>
+      <div className="mt-0.5 text-xs text-muted-foreground">{sub}</div>
     </Link>
   );
 }

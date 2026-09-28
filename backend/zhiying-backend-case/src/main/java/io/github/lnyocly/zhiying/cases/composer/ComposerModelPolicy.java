@@ -29,26 +29,37 @@ final class ComposerModelPolicy {
         this.objectMapper = objectMapper;
     }
 
-    List<ModelCatalogItemResponseDTO> list(String modality, Set<String> coveredPlatforms) {
+    /**
+     * configuredPlatforms = 凭据存在性集（含停用行，常驻判据）；coveredPlatforms =
+     * 已启用凭据集（credentialReady/计费判据）。covered ⊆ configured。
+     */
+    List<ModelCatalogItemResponseDTO> list(String modality, Set<String> configuredPlatforms,
+                                           Set<String> coveredPlatforms) {
         String requested = normalizeRequestedModality(modality);
         List<Map<String, Object>> rows = new ArrayList<>(catalog.listEnabled(requested));
         if ("text".equals(requested) && rows.stream().noneMatch(row -> Objects.equals(defaultTextModel(), row.get("id")))) {
             rows.add(syntheticTextModel());
         }
-        Map<String, Set<String>> routePlatforms = coveredPlatforms.isEmpty()
+        Map<String, Set<String>> routePlatforms = configuredPlatforms.isEmpty()
                 ? Map.of() : catalog.enabledRoutePlatformCodes();
-        return rows.stream().map(row -> toResponse(row, requested, coveredPlatforms, routePlatforms)).toList();
+        return rows.stream().map(row -> toResponse(row, requested, configuredPlatforms, coveredPlatforms, routePlatforms)).toList();
     }
 
-    ResolvedModel resolve(ComposerDraft draft, Set<String> coveredPlatforms) {
+    ResolvedModel resolve(ComposerDraft draft, Set<String> configuredPlatforms, Set<String> coveredPlatforms) {
         String modelId = draft.modelId();
+        Map<String, Set<String>> routePlatforms = catalog.enabledRoutePlatformCodes();
         Map<String, Object> row;
         if (modelId == null && "text".equals(draft.modality())) {
             modelId = defaultTextModel();
         }
         if (modelId == null) {
             List<Map<String, Object>> rows = catalog.listEnabled(draft.modality());
-            row = rows.isEmpty() ? null : rows.get(0);
+            // 默认档位跳过「凭据未就绪」的常驻条目——用户没有显式选择过它；
+            // 全表都未就绪时退回首行，交给下方 credential_required 给出可操作错误。
+            row = rows.stream()
+                    .filter(candidate -> usable(candidate, routePlatforms, configuredPlatforms, coveredPlatforms))
+                    .findFirst()
+                    .orElse(rows.isEmpty() ? null : rows.get(0));
             modelId = row == null ? null : String.valueOf(row.get("id"));
         } else {
             row = catalog.findById(modelId, draft.operation());
@@ -59,6 +70,12 @@ final class ComposerModelPolicy {
         }
         if (row == null || !asBool(row.getOrDefault("enabled", true))) {
             throw problem("model_unavailable", "所选模型当前不可用。");
+        }
+        boolean userScoped = ByokCatalogScope.userScoped(modelId, routePlatforms, coveredPlatforms);
+        // fail-closed：常驻条目凭据缺失/停用 → 硬拒绝，绝不静默回落平台凭据计费。
+        if (ByokCatalogScope.resident(modelId, routePlatforms, configuredPlatforms) && !userScoped) {
+            throw problem("credential_required",
+                    "所选模型需要在「设置 → 平台密钥」配置并启用凭据后再提交。");
         }
 
         String modelModality = normalizeCatalogModality(String.valueOf(row.get("modality")));
@@ -91,21 +108,29 @@ final class ComposerModelPolicy {
                 && !strings(capabilities.get("supportedGenerationTypes")).contains(String.valueOf(generationType))) {
             throw problem("unsupported_operation", "所选模型不支持当前视频生成类型。");
         }
-        boolean userScoped = ByokCatalogScope.userScoped(modelId, catalog.enabledRoutePlatformCodes(),
-                coveredPlatforms);
         return new ResolvedModel(modelId, String.valueOf(row.get("providerId")), modelModality,
                 intValue(row.get("creditCost"), defaultCredit(modelModality)),
                 stringOrNull(row.get("minModelTier")), capabilities, userScoped);
     }
 
+    /** 默认档位可用性：官方条目始终可用；常驻条目仅在凭据就绪时可用。 */
+    private boolean usable(Map<String, Object> row, Map<String, Set<String>> routePlatforms,
+                           Set<String> configuredPlatforms, Set<String> coveredPlatforms) {
+        String id = String.valueOf(row.get("id"));
+        return !ByokCatalogScope.resident(id, routePlatforms, configuredPlatforms)
+                || ByokCatalogScope.userScoped(id, routePlatforms, coveredPlatforms);
+    }
+
     private ModelCatalogItemResponseDTO toResponse(Map<String, Object> row, String requested,
+                                                   Set<String> configuredPlatforms,
                                                    Set<String> coveredPlatforms,
                                                    Map<String, Set<String>> routePlatforms) {
         String modality = normalizeCatalogModality(String.valueOf(row.get("modality")));
-        boolean userScoped = ByokCatalogScope.userScoped(String.valueOf(row.get("id")),
-                routePlatforms, coveredPlatforms);
+        String modelId = String.valueOf(row.get("id"));
+        boolean resident = ByokCatalogScope.resident(modelId, routePlatforms, configuredPlatforms);
+        boolean credentialReady = ByokCatalogScope.userScoped(modelId, routePlatforms, coveredPlatforms);
         Map<String, Object> metadata = metadata(row);
-        if (userScoped) {
+        if (resident) {
             Map<String, Object> marked = new LinkedHashMap<>(metadata);
             marked.put("catalogScope", ByokCatalogScope.USER_SCOPE);
             metadata = Map.copyOf(marked);
@@ -119,8 +144,9 @@ final class ComposerModelPolicy {
                 String.valueOf(row.get("protocol")), String.valueOf(row.get("displayName")),
                 row.get("contextWindowTokens") instanceof Number number ? number.intValue() : null,
                 asBool(row.get("supportsVision")), asBool(row.get("supportsTools")), enabled, metadata,
-                userScoped ? null : intValue(row.get("creditCost"), defaultCredit(modality)),
-                stringOrNull(row.get("minModelTier")), capabilities(row, modality));
+                resident ? null : intValue(row.get("creditCost"), defaultCredit(modality)),
+                stringOrNull(row.get("minModelTier")), capabilities(row, modality),
+                resident ? credentialReady : null);
     }
 
     private Map<String, Object> capabilities(Map<String, Object> row, String modality) {
@@ -181,7 +207,7 @@ final class ComposerModelPolicy {
 
     private String defaultTextModel() {
         String model = textProvider.defaultModelId();
-        return model == null || model.isBlank() ? "gpt-5.6-luna" : model;
+        return model == null || model.isBlank() ? "agnes-2.5-flash" : model;
     }
 
     static String normalizeRequestedModality(String value) {

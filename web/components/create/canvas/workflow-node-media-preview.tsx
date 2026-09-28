@@ -5,7 +5,8 @@ import { Film, Pause, Play, TriangleAlert } from "lucide-react";
 import { ImageCardStrip } from "./image-card-strip";
 import { ImageGridOverlay } from "./image-grid-overlay";
 import { useEffect, useRef, useState } from "react";
-import { getImageContentAssets, type WorkflowImageAsset, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { getImageContentAssets, type WorkflowImageAsset, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { VIDEO_FINAL_CUT_EVENT } from "../hooks/canvas-video-final-cut";
 
 export function resolveImageAssets(node: WorkflowNode): WorkflowImageAsset[] {
   const content = node.content?.kind === "image" ? node.content : null;
@@ -157,6 +158,24 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, nodeId, selec
           ) : null}
         </>
       ) : null}
+    </div>
+  );
+}
+
+/** G14 草稿视频结果覆层：左上「草稿」标 + 右上「生成本编」→ 正片生成落新节点（草稿保留）。 */
+export function DraftVideoResultPreview({ nodeId, children }: { nodeId: WorkflowNodeId; children: React.ReactNode }) {
+  return (
+    <div className="relative size-full" data-draft-result>
+      {children}
+      <span className="absolute left-2 top-2 rounded-full border border-line bg-surface-popover/90 px-2 py-0.5 text-[10px] font-semibold text-accent-warning shadow-sm" data-draft-badge>草稿</span>
+      <button
+        type="button"
+        className="absolute right-2 top-2 rounded-full bg-primary px-2.5 py-1 text-[10px] font-bold text-primary-foreground shadow-sm transition hover:opacity-90"
+        onClick={(event) => {
+          event.stopPropagation();
+          window.dispatchEvent(new CustomEvent(VIDEO_FINAL_CUT_EVENT, { detail: { nodeId } }));
+        }}
+      >生成本编</button>
     </div>
   );
 }

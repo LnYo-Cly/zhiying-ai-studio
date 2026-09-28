@@ -1,20 +1,26 @@
-import { workflowNodeTemplateMap, workflowNodeTemplates } from "./workflow-templates";
+import { workflowNodeTemplateMap } from "./workflow-templates";
 import { createWorkflowId } from "./workflow-ids";
 import { pruneGroupMemberships } from "./group-ops";
-import type {
-  WorkflowBox,
-  WorkflowDocument,
-  WorkflowEdge,
-  WorkflowEdgeId,
-  WorkflowEdgeKind,
-  WorkflowNode,
-  WorkflowNodeId,
-  WorkflowNodeKind,
-  WorkflowNodeTemplate,
+import {
+  isWorkflowNodeKind,
+  type WorkflowBox,
+  type WorkflowDocument,
+  type WorkflowEdge,
+  type WorkflowEdgeId,
+  type WorkflowEdgeKind,
+  type WorkflowNode,
+  type WorkflowNodeId,
+  type WorkflowNodeKind,
+  type WorkflowNodeTemplate,
 } from "./workflow-types";
 
+/**
+ * 渲染边界兜底：visible !== false 之外还要求 kind 仍在当前白名单内。
+ * 未过 parseWorkflow 的注入路径（协作 op / agent preview）若带入已退役或未知的
+ * kind（旧文档里的 start/end/config/comfyui 等），节点与其连线不进可见集。
+ */
 export function isRenderableNode(node: WorkflowNode) {
-  return node.visible !== false && node.kind !== "start" && node.kind !== "end";
+  return node.visible !== false && isWorkflowNodeKind(node.kind);
 }
 
 export function getWorkflowNode(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
@@ -60,19 +66,6 @@ export function buildEdgeIndex(workflow: WorkflowDocument) {
     else index.set(edge.target.nodeId, { in: [edge], out: [] });
   }
   return index;
-}
-
-export function getWorkflowSummary(workflow: WorkflowDocument) {
-  const visibleNodes = getWorkflowVisibleNodes(workflow);
-  return {
-    nodes: visibleNodes.length,
-    edges: getWorkflowVisibleEdges(workflow).length,
-    hiddenAnchors: workflow.nodes.length - visibleNodes.length,
-    kinds: workflowNodeTemplates.reduce<Record<string, number>>((accumulator, template) => {
-      accumulator[template.kind] = visibleNodes.filter((node) => node.kind === template.kind).length;
-      return accumulator;
-    }, {}),
-  };
 }
 
 export function getTextNodeTitleHighWaterMark(title: string): number {

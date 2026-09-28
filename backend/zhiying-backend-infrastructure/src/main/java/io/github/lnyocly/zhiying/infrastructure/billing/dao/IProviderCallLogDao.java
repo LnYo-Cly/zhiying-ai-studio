@@ -42,9 +42,9 @@ public interface IProviderCallLogDao {
                    credential_id as "credentialId", owner, status, error_code as "errorCode",
                    error_message as "errorMessage", duration_ms as "durationMs", request_id as "requestId"
               from provider_call_log
-             where (#{modelId} is null or model_id = #{modelId})
-               and (#{providerInstanceId} is null or provider_instance_id = #{providerInstanceId})
-               and (#{status} is null or status = #{status})
+             where model_id = coalesce(#{modelId,jdbcType=VARCHAR}, model_id)
+               and provider_instance_id = coalesce(#{providerInstanceId,jdbcType=VARCHAR}, provider_instance_id)
+               and status = coalesce(#{status,jdbcType=VARCHAR}, status)
              order by created_at desc
              limit #{limit} offset #{offset}
             """)
@@ -56,9 +56,9 @@ public interface IProviderCallLogDao {
 
     @Select("""
             select count(*) from provider_call_log
-             where (#{modelId} is null or model_id = #{modelId})
-               and (#{providerInstanceId} is null or provider_instance_id = #{providerInstanceId})
-               and (#{status} is null or status = #{status})
+             where model_id = coalesce(#{modelId,jdbcType=VARCHAR}, model_id)
+               and provider_instance_id = coalesce(#{providerInstanceId,jdbcType=VARCHAR}, provider_instance_id)
+               and status = coalesce(#{status,jdbcType=VARCHAR}, status)
             """)
     long count(@Param("modelId") String modelId,
                @Param("providerInstanceId") String providerInstanceId,

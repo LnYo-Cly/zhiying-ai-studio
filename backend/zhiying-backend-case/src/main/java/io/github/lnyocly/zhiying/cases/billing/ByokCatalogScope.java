@@ -24,8 +24,23 @@ public final class ByokCatalogScope {
 
     public static boolean userScoped(String modelId, Map<String, Set<String>> routePlatforms,
                                      Set<String> coveredPlatforms) {
-        if (modelId == null || coveredPlatforms == null || coveredPlatforms.isEmpty()) return false;
+        return servingCovered(modelId, routePlatforms, coveredPlatforms);
+    }
+
+    /**
+     * 常驻判据（凭据存在性）：模型全部 enabled 路由平台都被该用户已配置凭据行
+     * （含停用行）覆盖，条目即常驻归入「我的模型」。credentialReady=false 时
+     * 选择面禁用并引导设置页；提交路径硬拒绝，不静默回落平台凭据。
+     */
+    public static boolean resident(String modelId, Map<String, Set<String>> routePlatforms,
+                                   Set<String> configuredPlatforms) {
+        return servingCovered(modelId, routePlatforms, configuredPlatforms);
+    }
+
+    private static boolean servingCovered(String modelId, Map<String, Set<String>> routePlatforms,
+                                          Set<String> platforms) {
+        if (modelId == null || platforms == null || platforms.isEmpty()) return false;
         Set<String> serving = routePlatforms == null ? null : routePlatforms.get(modelId);
-        return serving != null && !serving.isEmpty() && coveredPlatforms.containsAll(serving);
+        return serving != null && !serving.isEmpty() && platforms.containsAll(serving);
     }
 }

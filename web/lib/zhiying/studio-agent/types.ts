@@ -102,8 +102,8 @@ export type AgentMessage = {
   createdAt: string;
 };
 
-/** 契约 §2.4 sendMessage.attachments：结构化上下文引用。 */
-export type AgentSendAttachment = { kind: "asset" | "node"; assetId?: string; nodeId?: string };
+/** 契约 §2.4 sendMessage.attachments：结构化上下文引用。label 仅本地 chip 展示名，发送时剥离不上行。 */
+export type AgentSendAttachment = { kind: "asset" | "node"; assetId?: string; nodeId?: string; label?: string };
 
 /** 契约 §10.1 parts 词表（AI Elements message 渲染词表，零胶水）。 */
 export type AgentMessagePart =
@@ -176,6 +176,12 @@ export type ModelCatalogItem = {
   supportsVision: boolean;
   supportsTools: boolean;
   enabled: boolean;
+  /**
+   * BYOK 常驻条目的凭据就绪派生（后端下发，仅 catalogScope=user 时出现）：
+   * false = 凭据缺失/停用 → 选择面禁用并引导 /settings，提交侧硬拒绝。
+   * 官方域条目不携带该字段。
+   */
+  credentialReady?: boolean;
   /** 每次调用消耗的积分（用于前端展示与预估） */
   creditCost?: number;
   composerCapabilities?: ComposerModelCapabilities;

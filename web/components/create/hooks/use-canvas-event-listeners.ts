@@ -6,11 +6,17 @@ import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-age
 import { attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener } from "./canvas-node-media-actions";
 import { attachImageAssetDeleteListener } from "./canvas-image-asset-actions";
 import { attachVideoFrameExtractListener } from "./canvas-video-frame-extract";
+import { attachNodeReshootListener } from "./canvas-node-reshoot";
+import { attachVideoContinueListener } from "./canvas-video-continue";
+import { attachVideoTitleCardListener } from "./canvas-video-title-card";
 import { attachCharacterMultiviewListener } from "./canvas-character-multiview";
 import { attachQuickAssetListener, attachSaveReferenceListener } from "./canvas-quick-asset";
 import { attachScriptSpawnListener } from "./canvas-script-spawn";
+import { attachShotNodeBatchListener } from "./canvas-shot-node-batch";
 import { attachCapturePromoteListener } from "./canvas-capture-promote";
-import { attachConfigNodeListeners } from "./canvas-config-node";
+import { attachVideoFinalCutListener } from "./canvas-video-final-cut";
+import { attachClipRegenerateListener } from "@/components/canvas/script/smart-clip/clip-regenerate";
+import { attachNodeRefineListener } from "./canvas-node-refine";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-types";
 
 /** 画布窗口事件监听挂载（从 use-canvas-node-actions 迁出控规模；纯迁出零行为变化）。 */
@@ -23,22 +29,28 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   setSelectedEdgeId: (value: null) => void;
   setComposerNodeId: import("react").Dispatch<import("react").SetStateAction<WorkflowNodeId | null>>;
   setBanner: (message: string) => void;
-  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId"> }) => void;
+  applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; deriveToNewNode?: boolean }) => void;
 }) {
   useEffect(() => attachComposerEditIntentListener({
     workflow, getNode, pushCanvasSnapshot, setWorkflow, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setBanner,
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
   useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachVideoFrameExtractListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, projectId: workflow.projectId }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
+  useEffect(() => attachNodeReshootListener({ workflow, setBanner, applyComposerSubmission }), [workflow, setBanner, applyComposerSubmission]);
+  useEffect(() => attachVideoContinueListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission]);
+  useEffect(() => attachVideoTitleCardListener({ workflow, setWorkflow, setSelectedNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
   useEffect(() => attachCharacterMultiviewListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission]);
   useEffect(() => attachSetPrimaryListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => attachImageAssetDeleteListener({ setWorkflow }), [setWorkflow]);
   useEffect(() => {
     const offSpawn = attachScriptSpawnListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission });
+    const offBatch = attachShotNodeBatchListener({ workflow, setWorkflow, setBanner });
     const offSave = attachSaveReferenceListener({ workflow, setWorkflow, setBanner });
-    return () => { offSpawn(); offSave(); };
+    return () => { offSpawn(); offBatch(); offSave(); };
   }, [setBanner, workflow]);
   useEffect(() => attachQuickAssetListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachCapturePromoteListener({ workflow, setWorkflow, setBanner }), [setBanner, workflow]);
-  useEffect(() => attachConfigNodeListeners({ workflow, setWorkflow, setSelectedNodeId, setBanner, pushCanvasSnapshot, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, pushCanvasSnapshot, applyComposerSubmission]);
+  useEffect(() => attachClipRegenerateListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setBanner, applyComposerSubmission]);
+  useEffect(() => attachVideoFinalCutListener({ workflow, setBanner, applyComposerSubmission }), [workflow, setBanner, applyComposerSubmission]);
+  useEffect(() => attachNodeRefineListener({ workflow, setWorkflow, setSelectedNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
 }

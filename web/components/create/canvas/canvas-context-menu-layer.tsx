@@ -16,7 +16,7 @@ export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, 
   onClose: () => void;
   /** 协作 P2：目标节点是否锁定（锁定/解锁菜单项文案）。 */
   nodeLocked: (nodeId: string) => boolean | undefined;
-  /** 类型化菜单项需要节点 kind（如 director → 打开 3D 导演台）。 */
+  /** 类型化菜单项需要节点 kind（如 director → 打开 3D 导演台、character → 造型工作室）。 */
   nodeKind?: (nodeId: string) => string | undefined;
 }) {
   if (!contextMenu) return null;

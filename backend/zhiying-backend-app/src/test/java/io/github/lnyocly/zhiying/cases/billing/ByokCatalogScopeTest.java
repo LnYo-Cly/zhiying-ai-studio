@@ -51,4 +51,16 @@ class ByokCatalogScopeTest {
         assertFalse(ByokCatalogScope.userScoped("m1", Map.of("m1", Set.of("grok")), Set.of()));
         assertFalse(ByokCatalogScope.userScoped("m1", Map.of("m1", Set.of("grok")), null));
     }
+
+    @Test
+    void residentFollowsConfiguredRowsIncludingDisabled() {
+        // 常驻判据看「凭据存在性」：configured 集（含停用行）全覆盖即常驻——
+        // 凭据停用不撤条目，凭据删除才撤出（删除=回到官方域的显式切换）。
+        Map<String, Set<String>> routes = Map.of("m1", Set.of("grok", "agnes"));
+        assertTrue(ByokCatalogScope.resident("m1", routes, Set.of("grok", "agnes")));
+        assertFalse(ByokCatalogScope.resident("m1", routes, Set.of("grok")));
+        assertFalse(ByokCatalogScope.resident("m1", routes, Set.of()));
+        assertFalse(ByokCatalogScope.resident("m1", null, Set.of("grok", "agnes")));
+        assertFalse(ByokCatalogScope.resident(null, routes, Set.of("grok", "agnes")));
+    }
 }

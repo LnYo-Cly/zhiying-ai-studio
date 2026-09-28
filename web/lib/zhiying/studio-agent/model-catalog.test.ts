@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ModelCatalogItem } from "./types";
-import { groupModelCatalog, modelCatalogScope } from "./model-catalog";
+import { groupModelCatalog, modelCatalogScope, modelCredentialReady } from "./model-catalog";
 
 function model(id: string, metadata?: Record<string, unknown>): ModelCatalogItem {
   return {
@@ -29,5 +29,16 @@ describe("model catalog ownership", () => {
       official: [official, unknownScope],
       user: [explicitUser],
     });
+  });
+
+  test("credentialReady=false marks a resident BYOK entry as not selectable", () => {
+    const notReady = { ...model("byok-disabled", { catalogScope: "user" }), credentialReady: false };
+    const ready = { ...model("byok-ready", { catalogScope: "user" }), credentialReady: true };
+    const official = model("official-row");
+
+    expect(modelCredentialReady(notReady)).toBe(false);
+    expect(modelCredentialReady(ready)).toBe(true);
+    // 官方域条目不携带该字段——不挡选择。
+    expect(modelCredentialReady(official)).toBe(true);
   });
 });

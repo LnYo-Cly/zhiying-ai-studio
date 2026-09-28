@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Clapperboard, Film, ImagePlus, LayoutGrid, List, RefreshCw, Trash2, TriangleAlert, X } from "lucide-react";
+import { Clapperboard, Film, ImagePlus, LayoutGrid, List, RefreshCw, Table2, Trash2, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "@/components/ui/toast";
@@ -11,6 +11,7 @@ import type { ShotQueueControls, ShotQueueStatus, ShotQueueTask } from "@/compon
 import { quoteShot } from "./use-script-generate";
 import { ShotCard } from "./shot-card";
 import { ShotsCompactList } from "./shots-compact-list";
+import { ShotsPromptTable } from "./shots-prompt-table";
 import { ShotsComposeButton } from "./shots-compose-button";
 import { BatchQuoteDialog, type QuoteRow } from "./batch-quote-dialog";
 import { FIRST_FRAME_MOTION_HINT, isImageDrivenVideoMode, type ShotVideoMode } from "./shot-video-mode";
@@ -67,10 +68,12 @@ export function ShotsTab({
   // 报价代际：取消/新报价后旧 Promise 的 setQuotePlan 丢弃（弹层不复活）
   const quoteSeqRef = useRef(0);
   const [clearOpen, setClearOpen] = useState<string | null>(null);
-  // G9 视图切换：默认卡片，用户切换后记忆（与全屏偏好同 key 前缀）
-  const [view, setView] = useState<"cards" | "list">(() =>
-    typeof window !== "undefined" && window.localStorage.getItem("zhiying.script.view") === "list" ? "list" : "cards");
-  const switchView = (next: "cards" | "list") => {
+  // G9 视图切换：默认卡片，用户切换后记忆（与全屏偏好同 key 前缀）；LibTV1.5 加第三视图「提示词表」
+  const [view, setView] = useState<"cards" | "list" | "prompts">(() => {
+    const saved = typeof window !== "undefined" ? window.localStorage.getItem("zhiying.script.view") : null;
+    return saved === "list" || saved === "prompts" ? saved : "cards";
+  });
+  const switchView = (next: "cards" | "list" | "prompts") => {
     setView(next);
     try { window.localStorage.setItem("zhiying.script.view", next); } catch { /* 私有模式等 */ }
   };
@@ -183,7 +186,7 @@ export function ShotsTab({
           ) : null}
           <div className="min-w-0 flex-1" />
           <div className="flex shrink-0 rounded-lg bg-surface-hover/50 p-0.5" role="group" aria-label="分镜视图" title="↑↓ 切换镜头">
-            {([["cards", LayoutGrid, "卡片视图"], ["list", List, "紧凑列表"]] as const).map(([key, Icon, label]) => (
+            {([["cards", LayoutGrid, "卡片视图"], ["list", List, "紧凑列表"], ["prompts", Table2, "提示词表"]] as const).map(([key, Icon, label]) => (
               <button key={key} type="button" aria-label={label} aria-pressed={view === key}
                 className={`grid size-6 place-items-center rounded-md transition ${view === key ? "bg-surface-card text-ink shadow-sm" : "text-ink-muted hover:text-ink"}`}
                 onClick={() => switchView(key)} data-shots-view-toggle={key}>
@@ -198,6 +201,8 @@ export function ShotsTab({
         <div className="grid h-full place-items-center text-center text-xs text-ink-floor">先在「剧本」Tab 拆出场次，分镜将按场分组展示。</div>
       ) : activeScenes.length === 0 ? (
         <div className="grid h-full place-items-center text-center text-xs text-ink-floor">场次已就绪（{content.scenes.length} 场）。回到「剧本」Tab 点 AI 拆镜生成镜头。</div>
+      ) : view === "prompts" ? (
+        <ShotsPromptTable content={content} scriptNodeId={scriptNodeId} shotMedia={shotMedia} />
       ) : view === "list" ? (
         <ShotsCompactList
           scenes={activeScenes}

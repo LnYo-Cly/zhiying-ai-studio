@@ -5,8 +5,11 @@
  * 输入 @ 弹资产候选建议条——固定在 textarea 下方不跟随光标
  * （ponytail: 光标内联浮层定位复杂度高，键盘优先的下方建议条覆盖主路径，要浮动跟随再升级），
  * 继续输入过滤、↑↓ 移动、Enter/Tab 插入 `@名称 `、Esc/失焦关闭。
- * query 解析/过滤/回写为纯函数独立导出，供测试与消费端复用。
+ * query 解析/过滤/回写为纯函数独立导出，供测试与消费端复用；
+ * 列表本体收敛到共享件 suggestion-listbox（同一能力单实现）。
  */
+
+import { SuggestionListbox } from "../suggestion-listbox";
 
 export type AtMentionCandidate = {
   id: string;
@@ -46,31 +49,30 @@ export function applyAtMention(text: string, caret: number, label: string): { te
   return { text: text.slice(0, start) + inserted + text.slice(caret), caret: start + inserted.length };
 }
 
-/** 建议条（受控）：候选 + 高亮位 + 点选回调；onMouseDown 阻断失焦，textarea 不丢焦点。 */
+/** 建议条（受控）：候选 + 高亮位 + 点选回调；选项 onMouseDown 阻断失焦由共享件统一，textarea 不丢焦点。 */
 export function AtMentionAutocomplete({ candidates, activeIndex, onPick }: {
   candidates: AtMentionCandidate[];
   activeIndex: number;
   onPick: (candidate: AtMentionCandidate) => void;
 }) {
   return (
-    <ul role="listbox" aria-label="资产引用候选" data-at-mention-list
-      className="mt-1 max-h-28 overflow-y-auto rounded-lg border border-line-strong bg-surface-card p-0.5">
-      {candidates.map((c, i) => (
-        <li key={c.id}>
-          <button
-            type="button"
-            role="option"
-            aria-selected={i === activeIndex}
-            data-at-mention-item={c.id}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => onPick(c)}
-            className={`flex w-full items-center gap-1.5 rounded px-1.5 py-1 text-left text-[11px] ${i === activeIndex ? "bg-surface-hover text-ink" : "text-ink-soft hover:bg-surface-hover/60"}`}
-          >
-            <span className="min-w-0 flex-1 truncate">{c.label}</span>
-            <span className={`shrink-0 rounded px-1 text-[9px] font-bold ${KIND_BADGES[c.kind].cls}`}>{KIND_BADGES[c.kind].label}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
+    <SuggestionListbox
+      items={candidates}
+      activeIndex={activeIndex}
+      onSelect={(candidate) => onPick(candidate)}
+      aria-label="资产引用候选"
+      data-at-mention-list
+      className="mt-1 max-h-28 overflow-y-auto rounded-lg border border-line-strong bg-surface-card p-0.5"
+      getOptionProps={(candidate, { active }) => ({
+        "data-at-mention-item": candidate.id,
+        className: `gap-1.5 rounded px-1.5 py-1 text-[11px] ${active ? "bg-surface-hover text-ink" : "text-ink-soft hover:bg-surface-hover/60"}`,
+      })}
+      renderItem={(candidate) => (
+        <>
+          <span className="min-w-0 flex-1 truncate">{candidate.label}</span>
+          <span className={`shrink-0 rounded px-1 text-[9px] font-bold ${KIND_BADGES[candidate.kind].cls}`}>{KIND_BADGES[candidate.kind].label}</span>
+        </>
+      )}
+    />
   );
 }

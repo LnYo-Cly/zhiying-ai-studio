@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 
 import {
   listPlans,
@@ -27,6 +28,10 @@ import {
   type PlanUpsertBody,
 } from "@/lib/zhiying/admin/client";
 import type { PlanRow } from "@/lib/zhiying/billing/types";
+import {
+  DEFAULT_PLAN_ENTITLEMENTS,
+  ENTITLEMENT_FLAG_DEFS,
+} from "@/lib/zhiying/entitlements";
 
 const EMPTY_FORM: PlanUpsertBody = {
   id: "",
@@ -37,6 +42,8 @@ const EMPTY_FORM: PlanUpsertBody = {
   maxConcurrentGen: 1,
   enabled: true,
   sortOrder: 0,
+  // 新套餐默认全开（与 V58 回填/dec_61749EF5 推广期一致），收档由 admin 逐键关闭。
+  entitlements: { ...DEFAULT_PLAN_ENTITLEMENTS },
 };
 
 type PageState =
@@ -85,6 +92,7 @@ export default function AdminPlansPage() {
       maxConcurrentGen: plan.maxConcurrentGen,
       enabled: plan.enabled,
       sortOrder: plan.sortOrder,
+      entitlements: { ...(plan.entitlements ?? {}) },
     });
     setShowForm(true);
     setActionError("");
@@ -195,7 +203,7 @@ export default function AdminPlansPage() {
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex justify-end">
+        <div className="flex justify-end opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
           <Button
             type="button"
             variant="ghost"
@@ -210,12 +218,15 @@ export default function AdminPlansPage() {
   ];
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">
-        编辑可用的订阅套餐和定价。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="订阅套餐" description="编辑可用的订阅套餐和定价。">
+        <Button type="button" onClick={startCreate} size="sm">
+          <Plus className="size-3.5" />
+          新增套餐
+        </Button>
+      </AdminPageHeader>
 
-      <div className="mt-5">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={state.status === "ok" ? state.plans : []}
@@ -225,12 +236,7 @@ export default function AdminPlansPage() {
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
-          toolbar={
-            <Button type="button" onClick={startCreate} size="sm">
-              <Plus />
-              新增套餐
-            </Button>
-          }
+          onRowActivate={startEdit}
         />
       </div>
 
@@ -330,6 +336,35 @@ export default function AdminPlansPage() {
                 </label>
               </FormField>
             </div>
+
+            {/* entitlements-v1：plan→feature 门；勾选=该套餐开放此功能。 */}
+            <FormField label="功能开关（entitlements）">
+              <div className="grid gap-1.5 rounded-md border border-border/60 px-3 py-2">
+                {ENTITLEMENT_FLAG_DEFS.map((flag) => (
+                  <label
+                    key={flag.key}
+                    className="flex items-center gap-2 text-xs text-foreground"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={form.entitlements[flag.key] === true}
+                      onChange={(e) =>
+                        setForm({
+                          ...form,
+                          entitlements: {
+                            ...form.entitlements,
+                            [flag.key]: e.target.checked,
+                          },
+                        })
+                      }
+                      className="size-4 accent-foreground"
+                    />
+                    {flag.label}
+                    <span className="text-muted-foreground/70">{flag.key}</span>
+                  </label>
+                ))}
+              </div>
+            </FormField>
 
             {actionError ? (
               <div className="flex items-start gap-2 text-xs text-destructive">

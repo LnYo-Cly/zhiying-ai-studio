@@ -7,6 +7,7 @@ import { isRenderableNode } from "../canvas/canvas-utils";
 import type { AgentWorkspace } from "./use-agent-workspace";
 import { useCanvasKeyboard } from "./use-canvas-keyboard";
 import { useCanvasNodeMutations } from "./use-canvas-node-mutations";
+import { usePileCommandEvents } from "./canvas-pile-actions";
 import { useCanvasSelection } from "./use-canvas-selection";
 import { useCanvasEditOps } from "./use-canvas-edit-ops";
 import { moveWorkflowNode } from "../canvas/canvas-utils";
@@ -46,7 +47,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const showStatusLine = Boolean(statusLine) && statusLine !== canvasHelp;
   const { modelCatalog } = agent;
   const agentMentionItems = useMemo<AgentMentionItem[]>(() => [
-    ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind as Exclude<typeof node.kind, "start" | "end">].label })),
+    ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind].label })),
     ...runtime.assetLibrary.referenceImages.map((asset) => ({ id: asset.id, label: asset.label, kind: asset.role === "scene-background" ? "场景" : asset.role === "style" ? "风格" : "资产" })),
     ...worldbook.entries.map((entry) => ({ id: entry.id, label: entry.title, kind: "世界书" })),
     ...modelCatalog.filter((model) => model.enabled).map((model) => ({ id: model.id, label: model.displayName + (typeof model.creditCost === "number" ? `（${model.creditCost}积分/次）` : "") + (model.minModelTier && model.minModelTier !== "free" ? ` 🔒${model.minModelTier}` : ""), kind: "模型" })),
@@ -83,16 +84,17 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const selection = useCanvasSelection({ workflow, selectedNodeId, setSelectedNodeIds, canvasViewportRef, canvasZoomRef, canvasPanRef, suppressCanvasClickRef, suppressNodeClickRef, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setConnectionDraft, setConnectionPreview, setQuickConnect, setComposerNodeId, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, setEditingTextNodeId, setDetailNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, setContextMenu, getCanvasPoint: setup.toCanvasPoint, onClearCanvas: workspaceActions.clearCanvas, onDuplicateNode: duplicateNode, onDeleteNode: deleteNodeById, setWorkflowSynced: setup.setWorkflowSynced, onOrganize: setup.organizeCanvas, onUndo: setup.undoCanvasOp, onRedo: setup.redoCanvasOp, readOnly: setup.launch.readOnly });
   const { clearWorkspaceSelection, selectNode } = selection;
   const closeRichTextEdit = () => runtime.closeRichTextEdit(setup.richTextReturnMode);
+  // 折叠/堆叠共用：把刚隐藏的成员清出选中态。
+  function clearHiddenSelection(hidden: ReadonlySet<WorkflowNodeId>) {
+    if (selectedNodeId && hidden.has(selectedNodeId)) setSelectedNodeId(null);
+    if (selectedNodeIds.size) setSelectedNodeIds(new Set([...selectedNodeIds].filter((id) => !hidden.has(id))));
+  }
   // SEL-04：折叠/展开/解散/改名统一入口；折叠时顺带清掉对已隐藏成员的选中。
   function handleGroupAction(groupId: string, action: "collapse" | "expand" | "dissolve" | "rename", title?: string) {
     if (action === "collapse") {
       const group = (workflow.groups ?? []).find((item) => item.id === groupId);
       nodeMutations.setGroupCollapsedById(groupId, true);
-      if (group) {
-        const hidden = new Set(group.nodeIds);
-        if (selectedNodeId && hidden.has(selectedNodeId)) setSelectedNodeId(null);
-        if (selectedNodeIds.size) setSelectedNodeIds(new Set([...selectedNodeIds].filter((id) => !hidden.has(id))));
-      }
+      if (group) clearHiddenSelection(new Set(group.nodeIds));
       return;
     }
     if (action === "expand") { nodeMutations.setGroupCollapsedById(groupId, false); return; }
@@ -111,7 +113,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     }
     workspaceActions.handleCanvasDrop(event);
   }
-  useCanvasKeyboard({ workspaceView: setup.workspaceView, richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, fitCanvas: setup.fitCanvas, selectAll: editOps.selectAll, nudge: editOps.nudge, copySelection: editOps.copy, pasteClipboard: editOps.paste, duplicateSelection: editOps.duplicate, toggleGroup: () => nodeMutations.toggleGroupSelection(selectedIdList), setMoveToolActive: setup.setMoveToolActive, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, spacePressedRef: setup.spacePressedRef });
+  useCanvasKeyboard({ workspaceView: setup.workspaceView, richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, leftOpen: setup.leftOpen, setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setZoomMenuOpen: setup.setZoomMenuOpen, setCanvasPanel: setup.setCanvasPanel, setLeftOpen: setup.setLeftOpen, setEditingTextNodeId, setBanner, closeRichTextEdit, clearWorkspaceSelection, deleteSelection, undoCanvasOp: setup.undoCanvasOp, redoCanvasOp: setup.redoCanvasOp, organizeCanvas: setup.organizeCanvas, resetCanvasZoom: setup.resetCanvasZoom, fitCanvas: setup.fitCanvas, selectAll: editOps.selectAll, nudge: editOps.nudge, copySelection: editOps.copy, pasteClipboard: editOps.paste, duplicateSelection: editOps.duplicate, toggleGroup: () => nodeMutations.toggleGroupSelection(selectedIdList), setMoveToolActive: setup.setMoveToolActive, followNodeId: setup.followNodeId, setFollowNodeId: setup.setFollowNodeId, spacePressedRef: setup.spacePressedRef });
   // Agent 预置 mention：跟随态绑定跟随节点（跟踪单选），否则用「添加到Chat」注入的多选。
   const agentPresetMentions = useMemo(() => {
     const ids = setup.followNodeId ? [setup.followNodeId] : setup.agentPresetMentionIds;
@@ -123,6 +125,18 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     selectNode(nodeId);
     setup.scrollNodesIntoView(workflow, [nodeId]);
   }
+
+  // G2 ③ 堆叠命令总线：多选栏「堆叠」/ 画廊成员定位 / 整堆送 Agent
+  // （事件面与语义见 canvas-pile-actions；成员收堆后同折叠一样清出选中态）。
+  usePileCommandEvents({
+    workflow,
+    setWorkflow: setup.setWorkflowSynced,
+    pushCanvasSnapshot: setup.pushCanvasSnapshot,
+    setBanner,
+    sendSelectionToChat: workspaceActions.sendSelectionToChat,
+    locateNode,
+    onPiled: (memberIds) => clearHiddenSelection(new Set(memberIds)),
+  });
 
   function deleteSelection() {
     if (selectedEdgeId && selectedEdge) {

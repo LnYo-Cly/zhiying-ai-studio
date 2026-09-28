@@ -1,6 +1,6 @@
 import type { FilmAspectRatio } from "@/lib/zhiying/film-compile-api";
 import type { FilmShotRow } from "./film-tab";
-import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-types";
+import type { CharacterVoiceBinding, SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowDocument, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-types";
 import { readScriptContent } from "@/lib/zhiying/script-storyboard";
 import { getWorkflowVisibleNodes } from "@/lib/zhiying/workflow-model";
 
@@ -100,12 +100,22 @@ export function workflowShotMedia(workflow: WorkflowDocument, scriptNodeId: Work
     }));
 }
 
-/** 画布节点 → 首个 assetId（image 源图 / video 成片资产解析）。 */
+/** 画布节点 → 首个 assetId（image 源图 / video 成片资产 / 角色卡设定图解析）。 */
 export function workflowAssetIdOfNode(workflow: WorkflowDocument): (nodeId: string) => string | undefined {
   return (nodeId) => {
     const n = workflow.nodes.find((item) => item.id === nodeId);
     const c = n?.content;
+    // 角色卡：造型工作室设定图资产就是角色的生成源图（shot.characterRefs 经此拿源资产）。
+    if (c?.kind === "character") return c.profile.previewAssetId || undefined;
     return (c?.kind === "image" || c?.kind === "video" || c?.kind === "audio") ? c.assetIds?.[0] : undefined;
+  };
+}
+
+/** 角色节点列表 → 音色绑定查询（shot.characterRefs 命中角色卡时透传 parameters.audio）。 */
+export function characterVoiceBindingOfNode(characterNodes: WorkflowNode[]): (nodeId: string) => CharacterVoiceBinding | undefined {
+  return (nodeId) => {
+    const c = characterNodes.find((item) => item.id === nodeId)?.content;
+    return c?.kind === "character" ? c.profile.voice : undefined;
   };
 }
 

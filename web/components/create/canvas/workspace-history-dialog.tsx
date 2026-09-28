@@ -4,13 +4,16 @@ import { useEffect, useState } from "react";
 import { History as HistoryIcon, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { listWorkspaceHistory, loadHistorySnapshot, type HistoryEntry, type HistorySnapshot } from "@/lib/zhiying/workspace-history-api";
+import { listWorkspaceHistory, loadHistorySnapshot, type HistoryEntry, type HistorySnapshot, type HistorySnapshotNode } from "@/lib/zhiying/workspace-history-api";
+import { isRestorableHistoryNode } from "./canvas-history-restore";
 
 /** 版本历史（P2）：op_log 时间点浏览 + 快照预览（只读——「恢复」后置，走协作 op 通道）。 */
-export function WorkspaceHistoryDialog({ projectId, open, onOpenChange }: {
+export function WorkspaceHistoryDialog({ projectId, open, onOpenChange, onRestoreNode }: {
   projectId: string;
   open: boolean;
   onOpenChange: (next: boolean) => void;
+  /** G4「回画布」：把快照节点克隆回当前画布；未提供（只读模式）时不渲染入口。 */
+  onRestoreNode?: (node: HistorySnapshotNode) => void;
 }) {
   const [entries, setEntries] = useState<HistoryEntry[] | null>(null);
   const [snapshot, setSnapshot] = useState<HistorySnapshot | null>(null);
@@ -74,7 +77,17 @@ export function WorkspaceHistoryDialog({ projectId, open, onOpenChange }: {
                   {(snapshot.workflow?.nodes ?? []).map((node) => (
                     <li key={node.id} className="flex items-center gap-2 rounded px-1.5 py-1 text-[11px] hover:bg-surface-hover/50">
                       <span className="shrink-0 rounded bg-surface-hover px-1 py-0.5 text-[10px] text-ink-muted">{node.kind}</span>
-                      <span className="truncate text-ink-soft">{node.title}</span>
+                      <span className="min-w-0 flex-1 truncate text-ink-soft">{node.title}</span>
+                      {onRestoreNode ? (
+                        <button
+                          type="button"
+                          disabled={!isRestorableHistoryNode(node)}
+                          onClick={() => onRestoreNode(node)}
+                          className="shrink-0 rounded border border-line px-1.5 py-0.5 text-[10px] text-ink-muted transition hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                          回画布
+                        </button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -82,7 +95,7 @@ export function WorkspaceHistoryDialog({ projectId, open, onOpenChange }: {
             )}
           </div>
         </div>
-        <p className="text-[10px] text-ink-floor">快照由操作日志重建（append-only，不删历史）。一键恢复将在后续版本提供。</p>
+        <p className="text-[10px] text-ink-floor">快照由操作日志重建（append-only，不删历史）。「回画布」把该时刻的节点副本插入当前画布，不覆盖现有内容。</p>
       </DialogContent>
     </Dialog>
   );

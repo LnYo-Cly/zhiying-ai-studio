@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MutableRefObject } from "react";
-import { AlertTriangle, CircleHelp, Download, Music, Redo2, Scissors, Undo2 } from "lucide-react";
+import { AlertTriangle, CircleHelp, Download, PanelRight, Redo2, Scissors, ScrollText, Undo2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,15 +11,19 @@ import { PreviewPlayer, type PreviewControls } from "./preview-player";
 import { TimelineCanvas } from "./timeline-canvas";
 import { TimelineInspector } from "./timeline-inspector";
 import { TimelineSwitcher, type TimelineListItem } from "./timeline-switcher";
+import { TimelineBgmPicker } from "./timeline-bgm-picker";
+import { TimelineTranscriptOverlay, transcriptAssetIdOf } from "./timeline-transcript-overlay";
 import { timelineDuration, type TimelineProject, type TimelineSelection } from "./timeline-model";
 import {
   EMPTY_TIMELINE_HISTORY, pushTimelineHistory, redoTimeline, removeClips, setBgmClip, splitClipsAt, undoTimeline,
   type TimelineHistory,
 } from "./timeline-ops";
+import { ENTITLEMENT_TRANSCRIPTION } from "@/lib/zhiying/entitlements";
+import { useEntitlements } from "@/hooks/use-entitlements";
 
 export type { TimelineProject, TimelineSelection } from "./timeline-model";
-
-export type TimelineBgmOption = { nodeId: string; assetId?: string; label: string; srcUrl?: string };
+export type { TimelineBgmOption } from "./timeline-bgm-picker";
+import type { TimelineBgmOption } from "./timeline-bgm-picker";
 
 /** 同一 tag 的连续 commit（滑杆拖动/输入连打）在该窗口内合并为一步历史。 */
 const HISTORY_COALESCE_MS = 1200;
@@ -32,7 +36,7 @@ const EDITABLE_SELECTOR = "input, textarea, select, [contenteditable=true], [rol
  * - 播放头由预览 rAF 经 playheadTRef/直写 transform 驱动，React 不逐帧渲染。
  * - 导出无实链时按钮禁用并给原因（exportDisabledReason），不做假按钮。
  */
-export function TimelineEditor({ project, timelines, activeTimelineId, storyboardStale, readOnly, active, bgmOptions, exportDisabledReason, nodeTitle, playheadTRef: playheadTProp, onProjectChange, onSelectTimeline, onCreateTimeline, onRenameTimeline, onDeleteTimeline, onSyncStoryboard, onLocateNode, onExport, onDropAsset }: {
+export function TimelineEditor({ project, timelines, activeTimelineId, storyboardStale, readOnly, active, bgmOptions, exportDisabledReason, nodeTitle, playheadTRef: playheadTProp, onProjectChange, onSelectTimeline, onCreateTimeline, onRenameTimeline, onDeleteTimeline, onSyncStoryboard, onLocateNode, onRegenerateClip, onExport, onDropAsset }: {
   project: TimelineProject;
   /** 全部成片时间线（smart-clip 节点） */
   timelines: TimelineListItem[];
@@ -55,10 +59,20 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
   onDeleteTimeline?: (id: string) => void;
   onSyncStoryboard?: () => void;
   onLocateNode?: (nodeId: string) => void;
+  /** G6 定点重拍：来源节点参数整段重生成，完成后原位替换 clip 媒体 */
+  onRegenerateClip?: (clipId: string) => void;
   onExport?: () => void;
   onDropAsset?: (assetId: string, at: { trackId: string; start: number }) => void;
 }) {
   const [selection, setSelection] = useState<TimelineSelection>(null);
+  // ChatCut 语法：检查器是按需浮层——有选中自动出现；无选中时经工具条「详情」钮开合。
+  const [inspectorPinned, setInspectorPinned] = useState(false);
+  const inspectorVisible = Boolean(selection?.ids?.length) || inspectorPinned;
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
+  const transcriptAssetId = transcriptAssetIdOf(project, selection);
+  // entitlements-v1：transcription_enabled=false → 入口禁用带说明；未解析不封锁。
+  const ent = useEntitlements();
+  const transcriptDenied = ent.resolved && !ent.enabled(ENTITLEMENT_TRANSCRIPTION);
   const [zoom, setZoom] = useState(60);
   const [seek, setSeek] = useState({ t: 0, nonce: 0 });
   const [trackHeights, setTrackHeights] = useState<Record<string, number>>({});
@@ -93,9 +107,6 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
   // 缩放变化后按新 px/s 重摆播放头线（transform 是直写样式，不走 React 渲染）。
   useEffect(() => { movePlayhead(playheadTRef.current); }, [movePlayhead, playheadTRef]);
   const handleSeek = useCallback((t: number) => setSeek((prev) => ({ t, nonce: prev.nonce + 1 })), []);
-  const handleTrackResize = useCallback((trackId: string, height: number) => {
-    setTrackHeights((prev) => ({ ...prev, [trackId]: height }));
-  }, []);
 
   /** 编辑提交通道：历史记账（tag 合并）→ 受控上抛（首个不合并的提交才压画布快照）。 */
   const commit = useCallback((mutate: (project: TimelineProject) => TimelineProject, tag?: string) => {
@@ -188,7 +199,7 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
   return (
     <div className="flex size-full min-h-0 flex-col" data-timeline-editor>
       {/* 工具条：时间线切换 + 时长/画幅 + 撤销重做/切分 + 故事板同步 + BGM + 导出 */}
-      <div className="flex shrink-0 items-center gap-1.5 border-b border-line-soft px-2 py-1.5" data-timeline-toolbar>
+      <div className="flex shrink-0 items-center gap-1.5 border-b border-line-soft px-2 py-1.5 pe-[var(--agent-overlay-w,0px)]" data-timeline-toolbar>
         <TimelineSwitcher
           timelines={timelines}
           activeId={activeTimelineId}
@@ -216,40 +227,18 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
             <AlertTriangle className="size-3" /> 故事板已更新 · 点此同步
           </Button>
         ) : null}
-        <Popover>
-          <PopoverTrigger
-            render={
-              <Button
-                type="button" size="sm" variant="outline" disabled={readOnly}
-                className={`h-7 max-w-[120px] gap-1 truncate text-xs ${bgmClip ? "border-accent-info/40 text-accent-info" : ""}`}
-                aria-label="选择 BGM"
-              />
-            }
-          >
-            <Music className="size-3 shrink-0" /> <span className="truncate">{bgmLabel ?? "BGM"}</span>
-          </PopoverTrigger>
-          <PopoverContent className="w-56 gap-1" align="end">
-            <p className="px-1 pb-1 text-[11px] font-bold text-ink-muted">全片背景音乐（音频轨 BGM 槽位）</p>
-            {(bgmOptions ?? []).length === 0 ? (
-              <p className="px-1 py-1.5 text-[11px] text-ink-floor">画布暂无可选音频节点</p>
-            ) : (
-              <>
-                <Button type="button" size="sm" variant={bgmClip ? "ghost" : "secondary"} className="w-full justify-start text-xs" onClick={() => chooseBgm(undefined)}>无 BGM</Button>
-                {(bgmOptions ?? []).map((option) => (
-                  <Button
-                    key={option.nodeId}
-                    type="button" size="sm"
-                    variant={option.assetId && option.assetId === bgmClip?.assetId ? "secondary" : "ghost"}
-                    className="w-full justify-start truncate text-xs"
-                    onClick={() => chooseBgm(option)}
-                  >
-                    {option.label}
-                  </Button>
-                ))}
-              </>
-            )}
-          </PopoverContent>
-        </Popover>
+        <TimelineBgmPicker bgmClip={bgmClip} bgmLabel={bgmLabel} bgmOptions={bgmOptions} readOnly={readOnly} onChoose={chooseBgm} />
+        <Button
+          type="button" size="sm" variant="ghost" className="size-7 p-0"
+          aria-label="转写面板" aria-pressed={transcriptOpen} data-timeline-transcript-toggle
+          disabled={!transcriptAssetId || transcriptDenied}
+          onClick={() => setTranscriptOpen((v) => !v)}
+          title={transcriptDenied
+            ? "转写面板（当前套餐未开放语音转写，升级套餐后可用）"
+            : transcriptAssetId ? "转写面板（语音转文字，点段定位播放头）" : "转写面板（时间线暂无可转写的视/音频片段）"}
+        >
+          <ScrollText className="size-3.5" />
+        </Button>
         <Button
           type="button" size="sm" className="h-7 gap-1 text-xs"
           disabled={!onExport || Boolean(exportDisabledReason) || duration <= 0}
@@ -258,6 +247,14 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
           data-timeline-export
         >
           <Download className="size-3" /> 导出成片
+        </Button>
+        <Button
+          type="button" size="sm" variant="ghost" className="size-7 p-0"
+          aria-label="详情面板" aria-pressed={inspectorVisible} data-timeline-inspector-toggle
+          onClick={() => setInspectorPinned((v) => !v)}
+          title="详情面板（选中片段时自动出现）"
+        >
+          <PanelRight className="size-3.5" />
         </Button>
         <Popover>
           <PopoverTrigger
@@ -280,35 +277,53 @@ export function TimelineEditor({ project, timelines, activeTimelineId, storyboar
         </Popover>
       </div>
 
-      {/* 主区：左=预览+轨道画布，右=检查器 */}
-      <div className="flex min-h-0 flex-1">
+      {/* 主区 ChatCut 语法：Viewer 主导（flex-1）+ 时间线收束为底部固定带（约 1/3 高，可滚动）；
+          检查器为右缘按需浮层，不占布局宽。 */}
+      <div className="relative flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col">
           <PreviewPlayer project={project} seekSignal={seek} controlsRef={previewControlsRef} onPlayheadMove={movePlayhead} />
-          <TimelineCanvas
+          <div className="flex h-[36%] min-h-[190px] max-h-[340px] shrink-0 flex-col border-t border-line-soft" data-timeline-band>
+            <TimelineCanvas
+              project={project}
+              pxPerSec={zoom}
+              selection={selection}
+              readOnly={readOnly}
+              playheadRef={playheadRef}
+              playheadTRef={playheadTRef}
+              trackHeights={trackHeights}
+              onSelect={setSelection}
+              onCommit={commit}
+              onSeek={handleSeek}
+              onZoom={setZoom}
+              onTrackResize={(trackId, height) => setTrackHeights((prev) => ({ ...prev, [trackId]: height }))}
+              onDropAsset={onDropAsset}
+            />
+          </div>
+        </div>
+        {transcriptOpen ? (
+          <TimelineTranscriptOverlay
             project={project}
-            pxPerSec={zoom}
             selection={selection}
             readOnly={readOnly}
-            playheadRef={playheadRef}
-            playheadTRef={playheadTRef}
-            trackHeights={trackHeights}
-            onSelect={setSelection}
-            onCommit={commit}
-            onSeek={handleSeek}
-            onZoom={setZoom}
-            onTrackResize={handleTrackResize}
-            onDropAsset={onDropAsset}
+            onSeekTime={(t) => { movePlayhead(t); handleSeek(t); }}
+            onCommit={(mutate) => commit(mutate)}
           />
-        </div>
-        <TimelineInspector
-          project={project}
-          selection={selection}
-          readOnly={readOnly}
-          onCommit={commit}
-          onSelect={setSelection}
-          nodeTitle={nodeTitle}
-          onLocateNode={onLocateNode}
-        />
+        ) : null}
+        {inspectorVisible ? (
+          <div className="absolute inset-y-2 right-[calc(0.5rem_+_var(--agent-overlay-w,0px))] z-30 w-64 overflow-hidden rounded-xl border border-line-soft bg-surface-panel/95 shadow-pop backdrop-blur-xl" data-timeline-inspector-overlay>
+            <TimelineInspector
+              project={project}
+              selection={selection}
+              readOnly={readOnly}
+              onCommit={commit}
+              onSelect={setSelection}
+              nodeTitle={nodeTitle}
+              onLocateNode={onLocateNode}
+              onRegenerateClip={onRegenerateClip}
+              playheadTRef={playheadTRef}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

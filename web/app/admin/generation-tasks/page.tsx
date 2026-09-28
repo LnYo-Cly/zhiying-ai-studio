@@ -13,6 +13,7 @@ import {
   type GenerationTaskRow,
 } from "@/lib/zhiying/admin/ops-monitor";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 
 const STATUS_VARIANT: Record<string, "outline" | "secondary" | "destructive" | "default"> = {
   queued: "outline",
@@ -90,7 +91,7 @@ export default function AdminGenerationTasksPage() {
       header: "任务",
       cell: ({ row }) => (
         <div className="min-w-0 max-w-[220px]">
-          <div className="truncate font-mono text-[11px]">{row.original.taskId}</div>
+          <div className="truncate font-mono text-xs">{row.original.taskId}</div>
           <div className="truncate text-xs text-muted-foreground">{row.original.projectId}</div>
         </div>
       ),
@@ -127,57 +128,67 @@ export default function AdminGenerationTasksPage() {
         const active = ACTIVE.has(row.original.status);
         if (!active) return <span className="text-xs text-muted-foreground">—</span>;
         return (
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-8"
-            disabled={busyId === row.original.taskId}
-            onClick={() => void cancel(row.original.taskId)}
-          >
-            {busyId === row.original.taskId ? <LoaderCircle className="animate-spin" /> : null}
-            取消
-          </Button>
+          <div className="flex justify-end opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              disabled={busyId === row.original.taskId}
+              onClick={() => void cancel(row.original.taskId)}
+            >
+              {busyId === row.original.taskId ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+              取消
+            </Button>
+          </div>
         );
       },
     },
   ];
 
   return (
-    <div className="space-y-4 p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">
-          全局生成任务（generation_task）。可取消排队/进行中任务；已完成与失败仅只读。
-        </p>
-        <Button type="button" size="sm" variant="outline" className="gap-1.5" disabled={loading} onClick={() => void load()}>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="生成任务"
+        description="全局生成任务（generation_task）。可取消排队/进行中任务；已完成与失败仅只读。"
+      >
+        <Button type="button" size="sm" variant="outline" disabled={loading} onClick={() => void load()}>
           {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
           刷新
         </Button>
-      </div>
-      <Tabs value={statusTab} onValueChange={(value) => setStatusTab(value as typeof statusTab)}>
-        <TabsList className="h-8">
-          {STATUS_TABS.map((tab) => (
-            <TabsTrigger key={tab.value} value={tab.value} className="text-xs">
-              {tab.label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
+      </AdminPageHeader>
       {error ? (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span>{error}</span>
         </div>
       ) : null}
-      <DataTable
-        columns={columns}
-        data={filtered}
-        loading={loading}
-        showSearch
-        searchPlaceholder="按任务 ID / 项目 / 模型筛选…"
-        emptyMessage="暂无生成任务。"
-        pageSize={20}
-      />
+      <div className="mt-3">
+        <DataTable
+          columns={columns}
+          data={filtered}
+          loading={loading}
+          showSearch
+          searchPlaceholder="按任务 ID / 项目 / 模型筛选…"
+          emptyMessage="暂无生成任务。"
+          pageSize={20}
+          toolbarLeft={
+            <Tabs value={statusTab} onValueChange={(value) => setStatusTab(value as typeof statusTab)}>
+              <TabsList>
+                {STATUS_TABS.map((tab) => (
+                  <TabsTrigger key={tab.value} value={tab.value} className="text-xs">
+                    {tab.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+          }
+        />
+        <p className="mt-3 text-xs text-muted-foreground">
+          转写（transcription）为同步链路：POST /assets/&#123;id&#125;/transcription 直写 asset_transcript，
+          不产生任务行；其供应商调用在 ASR 走 ProviderResolver（task_032ee81c）后按
+          operation=transcribe 落 provider_call_log，观测入口见「用量监控 → 供应商调用」。
+        </p>
+      </div>
     </div>
   );
 }

@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { getImageContentUrls, getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { nodeKindMeta } from "./canvas-types";
 import { dispatchTimelineDeliver } from "./film-workspace-surface";
 
@@ -24,11 +25,11 @@ function deliverableAssetId(node: WorkflowNode): string | undefined {
   return content.assetIds?.[0];
 }
 
-export type CanvasNodeKindFilter = "all" | Exclude<WorkflowNodeKind, "start" | "end">;
-export type CanvasNodeGroup = { kind: Exclude<WorkflowNodeKind, "start" | "end">; nodes: WorkflowNode[] };
+export type CanvasNodeKindFilter = "all" | WorkflowNodeKind;
+export type CanvasNodeGroup = { kind: WorkflowNodeKind; nodes: WorkflowNode[] };
 
 const GROUP_ORDER: CanvasNodeGroup["kind"][] = [
-  "text", "image", "video", "audio", "director", "smart-clip", "comfyui", "character", "scene", "script", "shot", "frame-analysis",
+  "text", "image", "video", "audio", "director", "smart-clip", "character", "scene", "script", "shot", "frame-analysis",
 ];
 
 function normalized(value: string) {
@@ -40,12 +41,12 @@ export function getCanvasNodeGroups(workflow: WorkflowDocument, filter: CanvasNo
   const byKind = new Map<CanvasNodeGroup["kind"], WorkflowNode[]>();
   for (const node of getWorkflowVisibleNodes(workflow)) {
     if (filter !== "all" && node.kind !== filter) continue;
-    const meta = nodeKindMeta[node.kind as CanvasNodeGroup["kind"]];
+    const meta = nodeKindMeta[node.kind];
     const haystack = normalized([node.title, node.summary, node.detail, meta.label, ...node.tags].join(" "));
     if (search && !haystack.includes(search)) continue;
-    const list = byKind.get(node.kind as CanvasNodeGroup["kind"]) ?? [];
+    const list = byKind.get(node.kind) ?? [];
     list.push(node);
-    byKind.set(node.kind as CanvasNodeGroup["kind"], list);
+    byKind.set(node.kind, list);
   }
   return [...byKind.entries()]
     .sort(([left], [right]) => GROUP_ORDER.indexOf(left) - GROUP_ORDER.indexOf(right))
@@ -54,9 +55,11 @@ export function getCanvasNodeGroups(workflow: WorkflowDocument, filter: CanvasNo
 
 function nodeThumbnail(node: WorkflowNode) {
   const content = node.content;
-  if (content?.kind === "image") return content.url ?? getImageContentUrls(content.urls)[0] ?? content.base64 ?? null;
-  if (content?.kind === "video") return content.thumbnailUrl ?? null;
-  return node.preview.assets?.[0] ?? null;
+  // 与资产列表同一归一化：/api/ → /api/backend 代理；storage:// 等不可达 scheme → null 走图标占位（D1）。
+  const resolve = (value: string | null | undefined) => (value ? toBrowserAssetUrl(value) || null : null);
+  if (content?.kind === "image") return resolve(content.url ?? getImageContentUrls(content.urls)[0] ?? content.base64);
+  if (content?.kind === "video") return resolve(content.thumbnailUrl);
+  return resolve(node.preview.assets?.[0]);
 }
 
 function nodeMetadata(node: WorkflowNode) {
@@ -199,7 +202,7 @@ function CanvasNodeRow({
   onCommitRename: () => void;
   onCancelRename: () => void;
 }) {
-  const meta = nodeKindMeta[node.kind as CanvasNodeGroup["kind"]];
+  const meta = nodeKindMeta[node.kind];
   const Icon = meta.icon;
   const thumbnail = nodeThumbnail(node);
   const metadata = nodeMetadata(node);

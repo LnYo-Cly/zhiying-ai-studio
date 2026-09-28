@@ -8,6 +8,8 @@ export type ComposerReferenceCard = ComposerReference & {
   sourceTitle: string;
   sourceKindLabel: string;
   previewUrl?: string;
+  /** LibTV1.5 素材职责标注（目标视频节点 content.references[].note 注入）。 */
+  note?: string;
 };
 
 export type ComposerMark = {
@@ -115,7 +117,7 @@ function ReferenceThumb({
   return (
     <div
       className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-ink-floor focus-within:border-ink-muted ${markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : ""}`}
-      title={`${reference.ordinal}. ${reference.sourceTitle}`}
+      title={`${reference.ordinal}. ${reference.sourceTitle}${reference.note ? ` · ${reference.note}` : ""}`}
       data-reference-card={reference.referenceId}
     >
       <div

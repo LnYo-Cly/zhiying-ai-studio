@@ -23,6 +23,7 @@ import {
 } from "@/lib/zhiying/admin/client";
 import { ConfirmDialog } from "../_components/confirm-dialog";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 
 type PageState =
   | { status: "loading" }
@@ -173,7 +174,7 @@ export default function AdminSkillsPage() {
       cell: ({ row }) => (
         <div className="min-w-0 max-w-[220px]">
           <div className="truncate font-medium">{row.original.displayName}</div>
-          <div className="truncate font-mono text-[11px] text-muted-foreground">{row.original.id}</div>
+          <div className="truncate font-mono text-xs text-muted-foreground">{row.original.id}</div>
         </div>
       ),
     },
@@ -215,15 +216,15 @@ export default function AdminSkillsPage() {
         const skill = row.original;
         const busy = busyId === skill.id;
         return (
-          <div className="flex justify-end gap-1.5">
-            <Button type="button" size="xs" variant="outline" disabled={busy} onClick={() => { setActionError(""); setForm(toForm(skill)); }}>
-              <Pencil className="size-3.5" />编辑
+          <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
+            <Button type="button" size="icon-xs" variant="ghost" disabled={busy} onClick={() => { setActionError(""); setForm(toForm(skill)); }} aria-label={`编辑 ${skill.displayName}`} title="编辑">
+              <Pencil className="size-3.5" />
             </Button>
-            <Button type="button" size="xs" variant={skill.enabled ? "secondary" : "outline"} disabled={busy} onClick={() => void toggleEnabled(skill)}>
-              {busy ? <LoaderCircle className="animate-spin" /> : null}
+            <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => void toggleEnabled(skill)} title={skill.enabled ? "点击停用" : "点击启用"}>
+              {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
               {skill.enabled ? "停用" : "启用"}
             </Button>
-            <Button type="button" size="xs" variant="ghost" disabled={busy} onClick={() => setDeleteId(skill.id)} aria-label={`删除 ${skill.displayName}`}>
+            <Button type="button" size="icon-xs" variant="ghost" className="hover:bg-destructive/10 hover:text-destructive" disabled={busy} onClick={() => setDeleteId(skill.id)} aria-label={`删除 ${skill.displayName}`} title="删除">
               <Trash2 className="size-3.5" />
             </Button>
           </div>
@@ -235,33 +236,36 @@ export default function AdminSkillsPage() {
   const data = state.status === "ok" ? state.skills : [];
 
   return (
-    <div className="space-y-4 p-6">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="max-w-2xl text-xs text-muted-foreground">
-          管理 Agent Skill 目录（门户快捷入口与画布空态卡）。ID/runtimeName 变更需与运行时工具注册一致。
-        </p>
-        <Button type="button" size="sm" className="gap-1.5" onClick={() => { setActionError(""); setForm({ ...EMPTY_FORM }); }}>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="Skills"
+        description="管理 Agent Skill 目录（门户快捷入口与画布空态卡）。ID/runtimeName 变更需与运行时工具注册一致。"
+      >
+        <Button type="button" size="sm" onClick={() => { setActionError(""); setForm({ ...EMPTY_FORM }); }}>
           <Plus className="size-3.5" />新建 Skill
         </Button>
-      </div>
+      </AdminPageHeader>
 
-      {actionError ? (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+      {actionError && !form ? (
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           {actionError}
         </div>
       ) : null}
 
-      <DataTable
-        columns={columns}
-        data={data}
-        searchPlaceholder="搜索 Skill 名称 / ID…"
-        loading={state.status === "loading"}
-        emptyMessage="暂无 Skill。"
-        error={state.status === "error" ? { message: state.message } : null}
-        onRetry={load}
-        pageSize={20}
-      />
+      <div className="mt-3">
+        <DataTable
+          columns={columns}
+          data={data}
+          searchPlaceholder="搜索 Skill 名称 / ID…"
+          loading={state.status === "loading"}
+          emptyMessage="暂无 Skill。"
+          error={state.status === "error" ? { message: state.message } : null}
+          onRetry={load}
+          pageSize={20}
+          onRowActivate={(skill) => { setActionError(""); setForm(toForm(skill)); }}
+        />
+      </div>
 
       <Dialog open={!!form} onOpenChange={(open) => { if (!open && !saving) setForm(null); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">

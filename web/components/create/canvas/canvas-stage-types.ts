@@ -104,9 +104,9 @@ export type CanvasStageProps = {
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
   onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
   assetLibrary?: AssetLibrary | null;
-  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number }) => void;
+  onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number; deriveToNewNode?: boolean }) => void;
   onCloseMenu: () => void;
-  onPickMenu: (kind: Exclude<WorkflowNodeKind, "start" | "end">) => void;
+  onPickMenu: (kind: WorkflowNodeKind) => void;
   onPickMenuResource: (action: "upload" | "history") => void;
   getNodeTitle: (nodeId: WorkflowNodeId) => string;
   onCloseQuickConnect: () => void;

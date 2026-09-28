@@ -2,16 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { MutableRefObject, PointerEvent as ReactPointerEvent, RefObject } from "react";
+import { ListPlus } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { formatTimecode } from "../film-tab";
 import { TimelineClipBlock } from "./timeline-clip-block";
 import { useTimelineGesture } from "./use-timeline-gesture";
 import { TimelineTrackHeader, TRACK_HEADER_WIDTH } from "./timeline-track-header";
 import { TimelineTransitionMark } from "./timeline-transition-mark";
+import { addCaptionAt } from "./timeline-caption-actions";
 import {
   clipEnd, timelineDuration, TRACK_KIND_LABELS,
   type TimelineProject, type TimelineSelection, type TimelineTrack, type TrackKind,
 } from "./timeline-model";
-import { setTrackFlag, updateClip } from "./timeline-ops";
+import { addTrack, removeTrack, setTrackFlag, updateClip } from "./timeline-ops";
 
 /** 刻度尺步长候选（秒）：取首个像素间距 ≥56px 的档位，随 zoom 自适应。 */
 const RULER_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600];
@@ -165,6 +169,8 @@ export function TimelineCanvas({ project, pxPerSec, selection, readOnly, playhea
                 readOnly={readOnly}
                 onFlag={(patch) => onCommit((p) => setTrackFlag(p, track.id, patch), `flag:${track.id}`)}
                 onResizeStart={(e, base) => startTrackResize(track, base)(e)}
+                onRemove={() => { onSelect(null); onCommit((p) => removeTrack(p, track.id)); }}
+                onAddCaption={track.kind === "caption" ? () => addCaptionAt(onCommit, onSelect, playheadTRef.current, track.id) : undefined}
               />
               <div
                 className={`relative flex-1 ${track.hidden ? "opacity-45" : ""}`}
@@ -176,7 +182,7 @@ export function TimelineCanvas({ project, pxPerSec, selection, readOnly, playhea
               >
                 {track.clips.length === 0 ? (
                   <span className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-[10px] text-ink-floor" data-timeline-empty={track.id}>
-                    {track.kind === "video" ? "拖入资产或等待故事板初始化" : `${TRACK_KIND_LABELS[track.kind]}（空）`}
+                    {track.kind === "video" ? "拖入资产或等待故事板初始化" : track.kind === "caption" ? "字幕轨（空）· 轨头 ⋯ 可加字幕" : `${TRACK_KIND_LABELS[track.kind]}（空）`}
                   </span>
                 ) : track.clips.map((clip) => (
                   <TimelineClipBlock
@@ -210,6 +216,34 @@ export function TimelineCanvas({ project, pxPerSec, selection, readOnly, playhea
             </div>
           );
         })}
+
+        {/* 加轨行：sticky 轨头列内的「+轨道」入口（与轨头同宽对齐，模型 addTrack 落同类末位） */}
+        {!readOnly ? (
+          <div className="relative flex h-7 items-center" data-timeline-add-track>
+            <div className="sticky left-0 z-20 flex h-full shrink-0 items-center border-r border-line-soft bg-surface-panel/95 px-1.5" style={{ width: TRACK_HEADER_WIDTH }}>
+              <Popover>
+                <PopoverTrigger
+                  render={<Button type="button" variant="ghost" size="sm" className="h-5 gap-1 px-1 text-[10px] text-ink-muted" aria-label="添加轨道" />}
+                >
+                  <ListPlus className="size-3" /> 加轨道
+                </PopoverTrigger>
+                <PopoverContent className="w-36 gap-1 p-1.5" align="start">
+                  <p className="px-1 pb-0.5 text-[10px] font-bold text-ink-floor">添加轨道</p>
+                  {(["video", "audio", "caption"] as const).map((kind) => (
+                    <Button
+                      key={kind} type="button" variant="ghost" size="sm"
+                      className="h-6 w-full justify-start text-[11px]"
+                      data-track-add={kind}
+                      onClick={() => onCommit((p) => addTrack(p, kind))}
+                    >
+                      {TRACK_KIND_LABELS[kind]}
+                    </Button>
+                  ))}
+                </PopoverContent>
+              </Popover>
+            </div>
+          </div>
+        ) : null}
 
         {/* 吸附参考线（手势直写 transform/display） */}
         <div ref={guideRef} className="pointer-events-none absolute bottom-0 left-0 top-5 z-40 w-px bg-accent-warning" style={{ marginLeft: TRACK_HEADER_WIDTH, display: "none" }} data-timeline-guide />

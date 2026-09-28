@@ -1,12 +1,9 @@
 import type { Dispatch, SetStateAction } from "react";
 import {
-  addWorkflowNode,
-  connectWorkflowNodes,
   createTextNodeContent,
   getImageContentAssets,
   getImageContentStatus,
   getRichTextDocument,
-  getTextContentPlainText,
   parseMarkdownToRichText,
   type NodeContent,
   type WorkflowDocument,
@@ -14,13 +11,15 @@ import {
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
 import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
-import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
-import { getSpawnPosition } from "../canvas/canvas-utils";
 import { hydrateSubmissionMedia } from "./canvas-submission-hydration";
+import { DERIVABLE_KINDS, hasCompletedContent, spawnGenerationResultNode } from "./canvas-result-derivation";
 
 export type ComposerSubmissionOptions = {
   imageIndex?: number;
   draft?: Omit<ComposerDraft, "clientRequestId">;
+  /** 显式派生（dec_1DE650D7）：用户在 Composer 选「生成到新节点」，
+   *  不看完稿内容直接派生结果节点；隐式 D2 分支仍要求源节点已有完稿。 */
+  deriveToNewNode?: boolean;
 };
 
 type Args = {
@@ -86,6 +85,10 @@ function persistGenerationSettings(content: NodeContent | undefined, draft?: Omi
       model: draft.modelId ?? content.model,
       generationType: typeof generationType === "string" ? generationType as typeof content.generationType : content.generationType,
       settings: video ? { ...content.settings, ...video } : content.settings,
+      // G14：草稿标记随提交参数落盘；正片提交（无 draft 参数）显式清掉。
+      draft: draft.parameters.draft === true ? true : undefined,
+      finalModelId: typeof draft.parameters.finalModelId === "string" ? draft.parameters.finalModelId : undefined,
+      finalQuality: typeof draft.parameters.finalQuality === "string" ? draft.parameters.finalQuality : undefined,
     };
   }
   if (content.kind === "audio") return { ...content, model: draft.modelId ?? content.model };
@@ -164,56 +167,6 @@ function imageSubmissionState(node: WorkflowNode, submission: ComposerSubmission
   return { content, status, errorDetails: status === "error" ? errorDetails : undefined, assetIds };
 }
 
-/** 派生语义（D2）：只有这些 kind 承接生成结果，可派生同类型结果节点。 */
-const DERIVABLE_KINDS = new Set(["image", "video", "audio", "text"]);
-
-/** 节点是否已有"完稿内容"——有新内容时才需要派生，空节点/纯加载态写回自身。 */
-function hasCompletedContent(node: WorkflowNode): boolean {
-  const content = node.content;
-  if (!content) return false;
-  if (content.kind === "image") {
-    return getImageContentAssets(content.urls).some((asset) => asset.status === "success")
-      || Boolean(content.url || content.base64 || content.assetIds?.length);
-  }
-  if (content.kind === "video") return Boolean(content.videoUrl || content.assetIds?.length);
-  if (content.kind === "audio") return Boolean(content.audioUrl || content.base64 || content.assetIds?.length);
-  if (content.kind === "text") return Boolean(getTextContentPlainText(content).trim());
-  return false;
-}
-
-/**
- * 有内容节点收到新 submission → 右侧派生同类型结果节点 + result 边（原件永不覆盖）。
- * 记账（D3）：config.derivedFrom 源节点 + referenceNodeIds 上游引用列表；
- * 同时清掉源节点的编辑意图（config.sourceAssetIds）——派生已发生，意图不再驻留。
- * 返回新节点 id；不适用返回 null。
- */
-function spawnGenerationResultNode(
-  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>,
-  workflow: WorkflowDocument,
-  source: WorkflowNode,
-): WorkflowNodeId | null {
-  const kind = source.kind as "image" | "video" | "audio" | "text";
-  const references = getIncomingComposerReferences(source, workflow.edges, new Map(workflow.nodes.map((item) => [item.id, item])));
-  const inserted = addWorkflowNode(workflow, kind, getSpawnPosition(kind, source, workflow), {
-    title: `${source.title} · 生成`,
-    status: "generating",
-    config: {
-      derivedFrom: source.id,
-      referenceNodeIds: references.map((reference) => reference.sourceNodeId),
-    },
-  });
-  if (!inserted.nodeId) return null;
-  const wired = connectWorkflowNodes(inserted.workflow, source.id, inserted.nodeId, "result");
-  const nextWorkflow = wired.edgeId ? wired.workflow : inserted.workflow;
-  setWorkflow({
-    ...nextWorkflow,
-    nodes: nextWorkflow.nodes.map((item) => item.id === source.id
-      ? { ...item, config: Object.fromEntries(Object.entries(item.config ?? {}).filter(([key]) => key !== "sourceAssetIds")) }
-      : item),
-  });
-  return inserted.nodeId;
-}
-
 /** 哪个节点持有该 submissionId（轮询按 content.submissionId 路由的同一约定）。 */
 function submissionOwnerId(workflow: WorkflowDocument, submissionId: string | undefined): WorkflowNodeId | null {
   if (!submissionId) return null;
@@ -233,7 +186,8 @@ export function applyComposerSubmissionImpl(
     && (Boolean(submission.result?.markdown?.trim()) || Boolean(submission.result?.richText));
   const assetIds = submission.result?.assetIds?.filter(Boolean) ?? [];
 
-  // D2 派生语义：有完稿内容的节点收到"别人的"新 submission → 右侧派生结果节点，
+  // D2 派生语义：有完稿内容的节点收到"别人的"新 submission → 右侧派生结果节点；
+  // 或用户显式选「生成到新节点」（deriveToNewNode）→ 无条件派生。
   // 本次及后续写入全部落到新节点（轮询按 content.submissionId 路由自然跟上）。
   // 幂等守卫：submissionId 已被某节点持有时，说明派生已发生——把游离的 apply
   // 重定向回持有者节点，绝不二次派生。imageIndex 槽位重试是同一节点的局部
@@ -243,7 +197,7 @@ export function applyComposerSubmissionImpl(
   const source = workflow.nodes.find((node) => node.id === nodeId);
   if (ownerId && ownerId !== nodeId) {
     targetNodeId = ownerId;
-  } else if (!ownerId && source && options?.imageIndex === undefined && submitted && DERIVABLE_KINDS.has(source.kind) && hasCompletedContent(source)) {
+  } else if (!ownerId && source && options?.imageIndex === undefined && submitted && DERIVABLE_KINDS.has(source.kind) && (options?.deriveToNewNode === true || hasCompletedContent(source))) {
     targetNodeId = spawnGenerationResultNode(setWorkflow, workflow, source) ?? nodeId;
   }
 

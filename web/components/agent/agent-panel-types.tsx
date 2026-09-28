@@ -84,6 +84,8 @@ export type AgentPanelProps = {
   onCancelRun?: () => void;
   /** 画布节点 Composer 提交后注入 Agent 的一次性草稿和结构化上下文。 */
   prefill?: AgentPanelPrefill | null;
+  /** 画布项目 id：输入框贴图走项目资产上传后入草稿附件；缺省/本地画布不启用贴图。 */
+  projectId?: string | null;
 };
 
 /** parts 中 text 片段拼接（消息文本派生，同契约 content.text 派生规则）。 */

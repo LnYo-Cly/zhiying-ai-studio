@@ -257,7 +257,7 @@ class ComposerAudioSubmissionTest {
         public List<PlanEntity> listEnabledPlans() { return List.of(free); }
         public List<PlanEntity> listAllPlans() { return List.of(free); }
         public PlanEntity findPlanById(String id) { return free; }
-        public int upsertPlan(String id, String name, int price, int monthly, String tier, int concurrent, boolean enabled, int order, Instant now) { return 1; }
+        public int upsertPlan(String id, String name, int price, int monthly, String tier, int concurrent, boolean enabled, int order, Map<String, Boolean> entitlements, Instant now) { return 1; }
         public SubscriptionEntity findUserSubscription(String userId) { return null; }
         public int upsertSubscription(String userId, String planId, Instant expiresAt, Instant now) { return 1; }
     }

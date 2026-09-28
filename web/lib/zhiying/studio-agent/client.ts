@@ -152,7 +152,15 @@ export async function listPendingAsync(sessionId: string): Promise<AgentPendingA
 export function deliverApproval(
   sessionId: string,
   waitId: string,
-  body: { decision: "approve" | "reject"; note?: string; workspaceSnapshot?: Record<string, unknown> },
+  body: {
+    decision: "approve" | "reject";
+    note?: string;
+    workspaceSnapshot?: Record<string, unknown>;
+    /** Host-apply receipt for approved ops batches (agent_approval_resolution + trace output). */
+    opsApplied?: number;
+    opsSkipped?: number;
+    skippedKinds?: string[];
+  },
 ) {
   return api<ApprovalDecisionResult>(
     `/api/v1/studio/agent/sessions/${encodeURIComponent(sessionId)}/approvals/${encodeURIComponent(waitId)}`,

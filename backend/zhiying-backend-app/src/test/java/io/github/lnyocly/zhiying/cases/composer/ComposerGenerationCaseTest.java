@@ -361,7 +361,59 @@ class ComposerGenerationCaseTest {
         ModelCatalogItemResponseDTO byok = service.listModels("image").stream()
                 .filter(item -> "image-model".equals(item.id())).findFirst().orElseThrow();
         assertEquals("user", byok.metadata().get("catalogScope"));
+        assertEquals(Boolean.TRUE, byok.credentialReady());
         assertNull(byok.creditCost());
+    }
+
+    @Test
+    void disabledCredentialKeepsByokEntryResidentButNotReady() {
+        // 条目常驻看凭据存在性：停用行仍在 → 条目留在「我的模型」但 credentialReady=false，
+        // 不显积分价（BYOK 条目永不标平台价）。
+        FakeModels models = new FakeModels();
+        models.routePlatforms = Map.of("image-model", Set.of("grok"));
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), models,
+                new FakeUserCredentials(userKey("grok", false)), provider, null, null, json, 300, true);
+
+        ModelCatalogItemResponseDTO byok = service.listModels("image").stream()
+                .filter(item -> "image-model".equals(item.id())).findFirst().orElseThrow();
+        assertEquals("user", byok.metadata().get("catalogScope"));
+        assertEquals(Boolean.FALSE, byok.credentialReady());
+        assertNull(byok.creditCost());
+    }
+
+    @Test
+    void notReadyByokEntryRejectsQuoteAndSubmitWithoutFallback() {
+        // fail-closed：凭据停用 → quote/resolve 直接拒绝，绝不静默回落平台凭据计费。
+        FakeModels models = new FakeModels();
+        models.routePlatforms = Map.of("image-model", Set.of("grok"));
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), models,
+                new FakeUserCredentials(userKey("grok", false)), provider, null, null, json, 300, true);
+
+        ComposerDraftRequestDTO draft = draft("停用的密钥", "byok-blocked", "image", "generate", List.of());
+        ComposerProblem problem = assertThrows(ComposerProblem.class, () -> service.quote(draft));
+        assertEquals("credential_required", problem.code());
+        assertEquals(0, accounts.freezeCalls);
+    }
+
+    @Test
+    void noCredentialStaysOfficialAndKeepsCreditCost() {
+        // 无凭据：条目不常驻（没有凭据存在性），归官方域并照常标价——平台价通道不被 BYOK 吃掉。
+        FakeModels models = new FakeModels();
+        models.routePlatforms = Map.of("image-model", Set.of("grok"));
+        service = new ComposerGenerationCaseImpl(
+                () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
+                new SubscriptionCaseImpl(new FakeSubscriptions()), models,
+                new FakeUserCredentials(), provider, null, null, json, 300, true);
+
+        ModelCatalogItemResponseDTO official = service.listModels("image").stream()
+                .filter(item -> "image-model".equals(item.id())).findFirst().orElseThrow();
+        assertNull(official.metadata().get("catalogScope"));
+        assertNull(official.credentialReady());
+        assertEquals(Integer.valueOf(10), official.creditCost());
     }
 
     @Test
@@ -378,6 +430,7 @@ class ComposerGenerationCaseTest {
         ModelCatalogItemResponseDTO official = service.listModels("image").stream()
                 .filter(item -> "image-model".equals(item.id())).findFirst().orElseThrow();
         assertNull(official.metadata().get("catalogScope"));
+        assertNull(official.credentialReady());
         assertEquals(Integer.valueOf(10), official.creditCost());
     }
 
@@ -515,8 +568,12 @@ class ComposerGenerationCaseTest {
     }
 
     private static UserProviderCredential userKey(String platformCode) {
+        return userKey(platformCode, true);
+    }
+
+    private static UserProviderCredential userKey(String platformCode, boolean enabled) {
         return new UserProviderCredential("uc-" + platformCode, "user-1", platformCode, null,
-                "cipher", "1234", true, Instant.now(), Instant.now());
+                "cipher", "1234", enabled, Instant.now(), Instant.now());
     }
 
     /** owner 边界的内存凭据仓——只回 ownerUserId 匹配的启用凭据。 */
@@ -596,7 +653,7 @@ class ComposerGenerationCaseTest {
         public List<PlanEntity> listEnabledPlans() { return List.of(free); }
         public List<PlanEntity> listAllPlans() { return List.of(free); }
         public PlanEntity findPlanById(String id) { return free; }
-        public int upsertPlan(String id, String name, int price, int monthly, String tier, int concurrent, boolean enabled, int order, Instant now) { return 1; }
+        public int upsertPlan(String id, String name, int price, int monthly, String tier, int concurrent, boolean enabled, int order, Map<String, Boolean> entitlements, Instant now) { return 1; }
         public SubscriptionEntity findUserSubscription(String userId) { return null; }
         public int upsertSubscription(String userId, String planId, Instant expiresAt, Instant now) { return 1; }
     }

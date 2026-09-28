@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   Cpu,
@@ -20,14 +20,8 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminPageHeader } from "../_components/page-header";
 
 const REFRESH_MS = 10000;
 
@@ -120,26 +114,21 @@ export default function AdminSystemPage() {
   }, [state.status, load]);
 
   return (
-    <div className="p-6">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <p className="mt-1 text-xs text-muted-foreground">
-            主机 / JVM 遥测与存储健康，每 10 秒自动刷新。
-          </p>
-        </div>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="系统监控" description="主机 / JVM 遥测与存储健康，每 10 秒自动刷新。">
         <Button variant="outline" size="sm" disabled={refreshing} onClick={() => load()}>
-          <RefreshCw className={cn(refreshing && "animate-spin")} />
+          <RefreshCw className={cn("size-3.5", refreshing && "animate-spin")} />
           刷新
         </Button>
-      </div>
+      </AdminPageHeader>
 
       {state.status === "loading" ? <LoadingGrid /> : null}
 
       {state.status === "error" ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           <span className="flex-1">{state.message}</span>
-          <Button variant="destructive" size="xs" onClick={() => load({ initial: true })}>
+          <Button variant="outline" size="xs" onClick={() => load({ initial: true })}>
             重试
           </Button>
         </div>
@@ -164,21 +153,16 @@ function Body({
   const ts = system.timestamp ? new Date(system.timestamp).toLocaleString("zh-CN") : "—";
 
   return (
-    <div className="mt-4 space-y-6">
+    <div className="mt-3 space-y-5">
       {/* 主机：CPU / 内存 / 磁盘 */}
-      <section className="space-y-3">
+      <section className="space-y-2">
         <SectionTitle icon={Cpu} label="主机" right={`运行 ${formatUptime(system.uptimeSeconds)} · 采样 ${ts}`} />
 
-        <div className="grid gap-3 lg:grid-cols-3">
+        <div className="grid gap-2 lg:grid-cols-3">
           {/* CPU */}
-          <Card>
-            <CardHeader>
-              <CardDescription>CPU</CardDescription>
-              <CardTitle className="text-2xl font-black text-foreground">
-                {cpuPct(system.cpu.systemCpuLoad)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-xs">
+          <Panel>
+            <PanelHead label="CPU" value={cpuPct(system.cpu.systemCpuLoad)} />
+            <div className="space-y-1.5 text-xs">
               <Metric label="系统负载" value={cpuPct(system.cpu.systemCpuLoad)} />
               <Metric label="进程负载" value={cpuPct(system.cpu.processCpuLoad)} />
               <Metric
@@ -190,19 +174,21 @@ function Body({
                 }
               />
               <Metric label="核心数" value={String(system.cpu.availableProcessors)} />
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
 
           {/* 内存 */}
-          <Card>
-            <CardHeader>
-              <CardDescription>内存</CardDescription>
-              <CardTitle className="flex items-center gap-2 text-base font-black text-foreground">
-                <MemoryStick className="size-4" />
-                堆 {diskPct(heapPct)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
+          <Panel>
+            <PanelHead
+              label="内存"
+              value={
+                <span className="flex items-center gap-1.5">
+                  <MemoryStick className="size-3.5" />
+                  堆 {diskPct(heapPct)}
+                </span>
+              }
+            />
+            <div className="space-y-2.5 text-xs">
               <div>
                 <div className="mb-1 flex items-center justify-between text-muted-foreground">
                   <span>堆 Heap</span>
@@ -222,26 +208,28 @@ function Body({
                 </div>
                 <Bar value={physPct} />
               </div>
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
 
           {/* 磁盘 */}
-          <Card>
-            <CardHeader>
-              <CardDescription>磁盘 FileStore</CardDescription>
-              <CardTitle className="flex items-center gap-2 text-base font-black text-foreground">
-                <HardDrive className="size-4" />
-                {system.disks.length} 个挂载点
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-3 text-xs">
+          <Panel>
+            <PanelHead
+              label="磁盘 FileStore"
+              value={
+                <span className="flex items-center gap-1.5">
+                  <HardDrive className="size-3.5" />
+                  {system.disks.length} 个挂载点
+                </span>
+              }
+            />
+            <div className="space-y-2.5 text-xs">
               {system.disks.length === 0 ? (
                 <span className="text-muted-foreground">无可读磁盘。</span>
               ) : (
                 system.disks.map((d, i) => (
                   <div key={`${d.mount ?? d.name ?? i}`}>
                     <div className="mb-1 flex items-center justify-between gap-2">
-                      <span className="truncate font-mono text-[11px] text-foreground">
+                      <span className="truncate font-mono text-xs text-foreground">
                         {d.name || d.mount || `disk-${i}`}
                       </span>
                       <span className="tabular-nums text-muted-foreground">{diskPct(d.usedPercent)}</span>
@@ -253,69 +241,67 @@ function Body({
                   </div>
                 ))
               )}
-            </CardContent>
-          </Card>
+            </div>
+          </Panel>
         </div>
       </section>
 
       {/* 网络 */}
-      <section className="space-y-3">
+      <section className="space-y-2">
         <SectionTitle
           icon={Network}
           label="网络"
           right={system.network.throughputSupported ? "支持吞吐统计" : "吞吐统计不可用"}
         />
-        <Card>
-          <CardContent className="overflow-x-auto p-0">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-border bg-card text-muted-foreground">
+        <div className="overflow-x-auto rounded-md border border-border/60">
+          <table className="w-full text-left text-[13px]">
+            <thead className="border-b border-border/60 bg-muted/40 text-xs font-medium text-muted-foreground">
+              <tr>
+                {["接口", "状态", "MTU", "IPv4", "RX", "TX"].map((c) => (
+                  <th key={c} className="h-8 px-3 font-medium">
+                    {c}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border/50 text-foreground">
+              {system.network.interfaces.length === 0 ? (
                 <tr>
-                  {["接口", "状态", "MTU", "IPv4", "RX", "TX"].map((c) => (
-                    <th key={c} className="px-3 py-2 font-bold">
-                      {c}
-                    </th>
-                  ))}
+                  <td colSpan={6} className="px-3 py-6 text-center text-xs text-muted-foreground">
+                    未枚举到网络接口。
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-border text-foreground">
-                {system.network.interfaces.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">
-                      未枚举到网络接口。
+              ) : (
+                system.network.interfaces.map((iface, i) => (
+                  <tr key={`${iface.name ?? i}`} className="h-9 transition-colors hover:bg-muted/30">
+                    <td className="px-3 py-2 font-mono text-xs">
+                      {iface.displayName || iface.name || `iface-${i}`}
+                    </td>
+                    <td className="px-3 py-2">
+                      <Badge variant={iface.up ? "secondary" : "outline"}>
+                        {iface.up ? "UP" : "DOWN"}
+                      </Badge>
+                    </td>
+                    <td className="px-3 py-2 tabular-nums text-muted-foreground">{iface.mtu || "—"}</td>
+                    <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
+                      {iface.ipv4 || "—"}
+                    </td>
+                    <td className="px-3 py-2 tabular-nums text-muted-foreground">
+                      {iface.rxBytes != null ? formatBytes(iface.rxBytes) : "—"}
+                    </td>
+                    <td className="px-3 py-2 tabular-nums text-muted-foreground">
+                      {iface.txBytes != null ? formatBytes(iface.txBytes) : "—"}
                     </td>
                   </tr>
-                ) : (
-                  system.network.interfaces.map((iface, i) => (
-                    <tr key={`${iface.name ?? i}`} className="hover:bg-muted">
-                      <td className="px-3 py-2 font-mono text-[11px]">
-                        {iface.displayName || iface.name || `iface-${i}`}
-                      </td>
-                      <td className="px-3 py-2">
-                        <Badge variant={iface.up ? "secondary" : "outline"}>
-                          {iface.up ? "UP" : "DOWN"}
-                        </Badge>
-                      </td>
-                      <td className="px-3 py-2 tabular-nums text-muted-foreground">{iface.mtu || "—"}</td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">
-                        {iface.ipv4 || "—"}
-                      </td>
-                      <td className="px-3 py-2 tabular-nums text-muted-foreground">
-                        {iface.rxBytes != null ? formatBytes(iface.rxBytes) : "—"}
-                      </td>
-                      <td className="px-3 py-2 tabular-nums text-muted-foreground">
-                        {iface.txBytes != null ? formatBytes(iface.txBytes) : "—"}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </CardContent>
-        </Card>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </section>
 
       {/* 存储 */}
-      <section className="space-y-3">
+      <section className="space-y-2">
         <SectionTitle icon={Gauge} label="存储" />
         <StorageCard storage={storage} />
       </section>
@@ -323,18 +309,29 @@ function Body({
   );
 }
 
+function Panel({ children }: { children: ReactNode }) {
+  return <div className="rounded-md border border-border/60 p-3">{children}</div>;
+}
+
+function PanelHead({ label, value }: { label: string; value: ReactNode }) {
+  return (
+    <div className="mb-2.5">
+      <div className="text-xs text-muted-foreground">{label}</div>
+      <div className="mt-0.5 text-base font-semibold tabular-nums text-foreground">{value}</div>
+    </div>
+  );
+}
+
 function StorageCard({ storage }: { storage: StorageSnapshot }) {
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardDescription>类型 {storage.type}</CardDescription>
-          <Badge variant={storage.healthy ? "secondary" : "destructive"}>
-            {storage.healthy ? "健康" : "异常"}
-          </Badge>
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3 text-xs">
+    <div className="rounded-md border border-border/60 p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs text-muted-foreground">类型 {storage.type}</span>
+        <Badge variant={storage.healthy ? "secondary" : "destructive"}>
+          {storage.healthy ? "健康" : "异常"}
+        </Badge>
+      </div>
+      <div className="mt-2.5 space-y-3 text-xs">
         {storage.message ? (
           <div className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-destructive">
             {storage.message}
@@ -345,21 +342,21 @@ function StorageCard({ storage }: { storage: StorageSnapshot }) {
           storage.buckets.length === 0 ? (
             <span className="text-muted-foreground">未发现 bucket。</span>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-border text-muted-foreground">
+            <div className="overflow-x-auto rounded-md border border-border/60">
+              <table className="w-full text-left text-[13px]">
+                <thead className="border-b border-border/60 bg-muted/40 text-xs font-medium text-muted-foreground">
                   <tr>
                     {["Bucket", "创建时间", "对象数(≤1000)"].map((c) => (
-                      <th key={c} className="px-3 py-2 font-bold">
+                      <th key={c} className="h-8 px-3 font-medium">
                         {c}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-border text-foreground">
+                <tbody className="divide-y divide-border/50 text-foreground">
                   {storage.buckets.map((b, i) => (
-                    <tr key={`${b.name ?? i}`} className="hover:bg-muted">
-                      <td className="px-3 py-2 font-mono text-[11px]">{b.name || "—"}</td>
+                    <tr key={`${b.name ?? i}`} className="h-9 transition-colors hover:bg-muted/30">
+                      <td className="px-3 py-2 font-mono text-xs">{b.name || "—"}</td>
                       <td className="px-3 py-2 text-muted-foreground">
                         {b.creationDate ? new Date(b.creationDate).toLocaleString("zh-CN") : "—"}
                       </td>
@@ -375,7 +372,7 @@ function StorageCard({ storage }: { storage: StorageSnapshot }) {
         ) : storage.local ? (
           <div className="space-y-2">
             <div className="mb-1 flex items-center justify-between text-muted-foreground">
-              <span className="truncate font-mono text-[11px] text-foreground">{storage.local.root}</span>
+              <span className="truncate font-mono text-xs text-foreground">{storage.local.root}</span>
               <span className="tabular-nums">{diskPct(storage.local.usedPercent)}</span>
             </div>
             <Bar value={storage.local.usedPercent} />
@@ -386,8 +383,8 @@ function StorageCard({ storage }: { storage: StorageSnapshot }) {
         ) : (
           <span className="text-muted-foreground">无可显示的存储详情。</span>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
@@ -403,10 +400,10 @@ function SectionTitle({
   right?: string;
 }) {
   return (
-    <h2 className="flex items-center gap-2 text-sm font-bold text-muted-foreground">
-      <Icon className="size-4" />
+    <h2 className="flex items-center gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      <Icon className="size-3.5" />
       {label}
-      {right ? <span className="ml-auto text-[11px] font-normal text-muted-foreground">{right}</span> : null}
+      {right ? <span className="ml-auto normal-case tracking-normal">{right}</span> : null}
     </h2>
   );
 }
@@ -435,19 +432,17 @@ function Bar({ value }: { value: number }) {
 
 function LoadingGrid() {
   return (
-    <div className="mt-4 grid gap-3 lg:grid-cols-3">
+    <div className="mt-3 grid gap-2 lg:grid-cols-3">
       {Array.from({ length: 3 }).map((_, i) => (
-        <Card key={i}>
-          <CardHeader>
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className="h-7 w-24" />
-          </CardHeader>
-          <CardContent className="space-y-2">
+        <div key={i} className="rounded-md border border-border/60 p-3">
+          <Skeleton className="h-3 w-16" />
+          <Skeleton className="mt-2 h-6 w-24" />
+          <div className="mt-3 space-y-2">
             <Skeleton className="h-3 w-full" />
             <Skeleton className="h-3 w-full" />
             <Skeleton className="h-1.5 w-full" />
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ))}
     </div>
   );

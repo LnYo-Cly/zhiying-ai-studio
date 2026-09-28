@@ -64,6 +64,29 @@ class HostStudioToolExecutorTest {
         assertTrue(out.contains("approved_applied"));
     }
 
+    /**
+     * The host-apply receipt rides the grant delivery and must land verbatim on the
+     * resumed TOOL span output — admin observability parses opsSkipped/skippedKinds
+     * out of this JSON.
+     */
+    @Test
+    void approvedGrantEchoesHostApplyReceipt() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> args = Map.of("summary", "add shot",
+                "ops", List.of(Map.of("kind", "add-node", "nodeKind", "shot")));
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("workspace_propose_ops", args, true,
+                        Map.of("opsApplied", 1, "opsSkipped", 1,
+                                "skippedKinds", List.of("timeline.removeClips")))));
+        String out = executor.execute(AgentToolCall.builder()
+                .name("workspace_propose_ops").arguments(OPS_ARGS).build());
+        var json = new ObjectMapper().readTree(out);
+        assertEquals("approved_applied", json.path("status").asText());
+        assertEquals(1, json.path("opsApplied").asInt());
+        assertEquals(1, json.path("opsSkipped").asInt());
+        assertEquals("timeline.removeClips", json.path("skippedKinds").get(0).asText());
+    }
+
     @Test
     void deniedGrantWithMatchingArgsReturnsDenied() throws Exception {
         HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
@@ -169,7 +192,7 @@ class HostStudioToolExecutorTest {
         var execution = executor.start(AgentToolCall.builder()
                 .name("list_models").arguments("{\"modality\":\"video\"}").build());
         assertTrue(!execution.isPending());
-        assertTrue(execution.getInitialResult().getOutput().contains("seedance-2.0"));
+        assertTrue(execution.getInitialResult().getOutput().contains("agnes-video-2.5-flash"));
     }
 
     @Test
@@ -179,8 +202,8 @@ class HostStudioToolExecutorTest {
                 .name("list_models")
                 .arguments("{\"modality\":\"video\"}")
                 .build());
-        assertTrue(out.contains("seedance-2.0"));
-        assertTrue(!out.contains("minimax-m3") || out.contains("models"));
+        assertTrue(out.contains("agnes-video-2.5-flash"));
+        assertTrue(!out.contains("agnes-2.5-flash\",") || out.contains("models"));
     }
 
     // ---------- H5: whitelisted harness_* governance tools ----------

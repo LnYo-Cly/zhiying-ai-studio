@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DataTable } from "../_components/data-table";
+import { AdminPageHeader } from "../_components/page-header";
 import { formatDurationMs } from "@/lib/zhiying/admin/format-duration";
 
 const METHODS = [
@@ -65,7 +66,7 @@ const columns: ColumnDef<RequestLogRow>[] = [
     header: "Path",
     accessorKey: "path",
     cell: ({ row }) => (
-      <span className="block max-w-[280px] truncate font-mono text-[11px]" title={row.original.path || undefined}>
+      <span className="block max-w-[280px] truncate font-mono text-xs" title={row.original.path || undefined}>
         {row.original.path || "—"}
       </span>
     ),
@@ -96,7 +97,7 @@ const columns: ColumnDef<RequestLogRow>[] = [
     header: "RequestId",
     accessorKey: "requestId",
     cell: ({ row }) => (
-      <span className="font-mono text-[11px] text-muted-foreground">
+      <span className="font-mono text-xs text-muted-foreground">
         {row.original.requestId || "—"}
       </span>
     ),
@@ -177,12 +178,13 @@ export default function AdminRequestsPage() {
   const rowHasError = (r: RequestLogRow) => !!r.errorType || !!r.errorMessage;
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">
-        trigger 模块内存环形缓冲（最新 1000 条）。点行展开入参 / 出参 / 异常。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader
+        title="请求日志"
+        description="trigger 模块内存环形缓冲（最新 1000 条）。点行展开入参 / 出参 / 异常。"
+      />
 
-      <div className="mt-4">
+      <div className="mt-3">
         <DataTable
           columns={columns}
           data={data?.items ?? []}
@@ -228,7 +230,7 @@ export default function AdminRequestsPage() {
                     <div className="text-destructive">{row.errorMessage}</div>
                   ) : null}
                   {row.errorStack ? (
-                    <pre className="mt-2 max-h-64 overflow-auto rounded bg-background p-2 font-mono text-[11px] text-muted-foreground">
+                    <pre className="mt-2 max-h-64 overflow-auto rounded bg-background p-2 font-mono text-xs text-muted-foreground">
                       {row.errorStack}
                     </pre>
                   ) : null}
@@ -306,7 +308,7 @@ function DetailBlock({ label, value }: { label: string; value: string | null }) 
   return (
     <div>
       <div className="mb-1 text-[11px] font-bold text-muted-foreground">{label}</div>
-      <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-[11px] text-foreground">
+      <pre className="max-h-64 overflow-auto rounded-md border border-border bg-background p-2 font-mono text-xs text-foreground">
         {tryPretty(value)}
       </pre>
     </div>

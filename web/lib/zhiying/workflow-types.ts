@@ -8,7 +8,21 @@ export const WORKFLOW_STORAGE_KEY = "zhiying:m1:workflow:v1";
 export type WorkflowNodeId = `node_${string}`;
 export type WorkflowEdgeId = `edge_${string}`;
 
-export type WorkflowNodeKind = "start" | "character" | "scene" | "director" | "shot" | "image" | "video" | "script" | "text" | "audio" | "smart-clip" | "comfyui" | "frame-analysis" | "config" | "end";
+/**
+ * 节点 kind 的唯一白名单。已退役的 start/end 锚点与 comfyui/config 节点不在其中：
+ * 旧文档反序列化时按此表过滤节点及其连线（见 workflow-persistence），渲染层
+ * isRenderableNode 以同一张表兜底，未知 kind 永不进入可见集。
+ */
+export const WORKFLOW_NODE_KINDS = [
+  "character", "scene", "director", "shot", "image", "video",
+  "script", "text", "audio", "smart-clip", "frame-analysis",
+] as const;
+
+export type WorkflowNodeKind = (typeof WORKFLOW_NODE_KINDS)[number];
+
+export function isWorkflowNodeKind(value: unknown): value is WorkflowNodeKind {
+  return typeof value === "string" && (WORKFLOW_NODE_KINDS as readonly string[]).includes(value);
+}
 export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
 export type WorkflowPortSide = "input" | "output";
 export type WorkflowNodeStatus = "default" | "active" | "success" | "generating" | "error";
@@ -241,12 +255,48 @@ export interface ScriptNodeContentV2 {
   scenes: SceneSection[];
 }
 
+/**
+ * 造型工作室参数快照。选项集合/提示词映射的唯一实现处在
+ * lib/zhiying/character-studio.ts 的 CHARACTER_STUDIO_SECTIONS；这里只承载序列化形态。
+ */
+export interface CharacterStyling {
+  /** fieldKey → 选中 option value（multi 字段为数组）；缺省/空数组 = 未选。 */
+  selections: Record<string, string | string[]>;
+  /** 自由文本特征补充（例「眼角美人痣」），原样拼进生成 prompt 尾部。 */
+  extra: string;
+}
+
+/**
+ * 结构化音色绑定：键位对齐 composer audio 参数面
+ * （parameters.audio.voice / parameters.audio.referenceAssetId，见 ComposerMediaGenerator）。
+ * 台词配音经 shot.characterRefs 找到角色节点后按此透传。
+ */
+export interface CharacterVoiceBinding {
+  /** 音频模型目录 id（listComposerModels("audio") 的 ModelCatalogItem.id）。 */
+  modelId?: string;
+  /** 模型音名（→ parameters.audio.voice）。 */
+  voice?: string;
+  /** 克隆参考音频资产 id（→ parameters.audio.referenceAssetId，voice-clone 能力）。 */
+  referenceAssetId?: string;
+}
+
 export interface CharacterProfile {
   name: string;
   appearance: string;
   personality: string;
+  /** 音色展示文案（自由文本）；结构化执行参数在 voice。 */
   voiceRef: string;
   referenceImages: string[];
+  /** 造型工作室参数快照（重开回显 + 写入角色资产 metadata）。 */
+  styling?: CharacterStyling;
+  /** 结构化音色绑定（音色音调页签写入；无绑定时缺省）。 */
+  voice?: CharacterVoiceBinding;
+  /** 生成设定图的项目资产 id（分镜源图解析 / 跨会话 deliveryUrl 重签入口）。 */
+  previewAssetId?: string;
+  /** 设定图当前可渲染地址（rehydrate 按 previewAssetId 刷新；勿当长期有效 URL 用）。 */
+  previewUrl?: string;
+  /** 资产库 character 资产 id（保存时创建/更新；角色节点 ↔ 资产的双向引用）。 */
+  characterAssetId?: string;
 }
 
 export interface SceneProfile {
@@ -291,6 +341,9 @@ export interface VideoReference {
   nodeId?: string;
   assetId?: string;
   resolvedUrl?: string;
+  /** LibTV1.5 素材职责：自由文本标注（如「定义身材比例与服饰结构」），
+   *  随节点 content.references 持久化；生成时并入素材摘要进 prompt。 */
+  note?: string;
 }
 
 export interface VideoGenerationSettings {
@@ -300,29 +353,6 @@ export interface VideoGenerationSettings {
   generateAudio?: boolean;
   count?: number;
   cameraMovementId?: string;
-}
-
-/**
- * ComfyUI is represented as one host-level workflow node. The internal graph
- * is kept opaque to the canvas; the backend/ai4j executor owns dispatch.
- */
-export type ComfyUIWorkflowSource = "saved" | "imported" | "recent";
-export type ComfyUIOutputKind = "image" | "video" | "audio";
-
-export interface ComfyUIWorkflowContent {
-  kind: "comfyui";
-  workflowId?: string;
-  workflowName?: string;
-  workflowSource?: ComfyUIWorkflowSource;
-  /** Imported API JSON, retained on this node for a later backend handoff. */
-  workflowJson?: string;
-  outputKind?: ComfyUIOutputKind;
-  inputCount?: number;
-  taskId?: string;
-  submissionId?: string;
-  status?: string;
-  progress?: number;
-  assetIds?: string[];
 }
 
 // ---- Node content types (set by work panels) ----
@@ -369,6 +399,12 @@ export type NodeContent =
       model?: string;
       /** Generation mode */
       generationType?: VideoGenerationType;
+      /** G14：本次结果出自草稿模式（低档模型/低分辨率）→ 节点上露「生成本编」。 */
+      draft?: boolean;
+      /** G14：草稿提交时用户选定的正片模型（生成本编时沿用）。 */
+      finalModelId?: string;
+      /** G14：草稿提交时用户选定的正片清晰度（生成本编时沿用）。 */
+      finalQuality?: string;
       references?: VideoReference[];
       settings?: VideoGenerationSettings;
       /** Progress 0-100 during generation */
@@ -391,7 +427,6 @@ export type NodeContent =
       status?: string;
       assetIds?: string[];
     }
-  | ComfyUIWorkflowContent
   | TextNodeContent
   | {
     /** 成片节点（kind: "smart-clip"）：剪辑时间线锚定在节点上，多成片节点 = 一项目多时间线。 */
@@ -412,6 +447,8 @@ export interface NodeGroup {
   title: string;
   nodeIds: WorkflowNodeId[];
   collapsed: boolean;
+  /** G2 堆叠标记：pile = TapNow Stack 语义（折叠堆叠单元 + 画廊/整堆送 Agent）；普通分组无此字段。 */
+  kind?: "pile";
 }
 
 
@@ -460,7 +497,7 @@ export interface NodeTryAction {
 }
 
 export interface WorkflowNodeTemplate {
-  kind: Exclude<WorkflowNodeKind, "start" | "end">;
+  kind: WorkflowNodeKind;
   label: string;
   subtitle: string;
   summary: string;

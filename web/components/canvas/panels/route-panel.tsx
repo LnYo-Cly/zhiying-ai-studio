@@ -93,7 +93,7 @@ export function RoutePanel({ node, onRouteChange, onOpenDirectorDesk }: RoutePan
         onClick={onOpenDirectorDesk}
       >
         <Clapperboard className="size-4" aria-hidden="true" />
-        打开 3D 导演台
+        打开 3D-BOX
         <ArrowUpRight className="size-3.5" aria-hidden="true" />
       </button>
     </div>

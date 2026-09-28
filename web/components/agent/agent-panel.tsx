@@ -2,17 +2,20 @@
 
 import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
+import { DIRECTOR_AUTO_ID, withDirectorPersona, type DirectorQuickAction } from "@/lib/zhiying/director-persona";
 import { AgentChatBody } from "./agent-chat-body";
+import { AgentDirectorBar } from "./agent-director-bar";
 import { AgentPanelComposer } from "./agent-panel-composer";
 import { AgentPanelHeader, type AgentPanelStatus } from "./agent-panel-header";
 import { AgentSessionList } from "./agent-session-list";
 import type { AgentMentionItem, AgentPanelProps } from "./agent-panel-types";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
+import { uploadPasteImageAttachment } from "@/lib/zhiying/paste-attachment";
 
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill,
+  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, prefill, projectId,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [tab, setTab] = useState<"chat" | "history">("chat");
@@ -20,6 +23,15 @@ export function AgentPanel({
   const [mentions, setMentions] = useState<AgentMentionItem[]>([]);
   // 结构化附件（契约 §2.4）：随消息提交，后端注入 agent 引用上下文。
   const [attachments, setAttachments] = useState<AgentSendAttachment[]>([]);
+  // 贴图上传在途数：>0 时禁止提交，避免附件未就绪就把消息发出去。
+  const [pendingImageUploads, setPendingImageUploads] = useState(0);
+  // LibTV1.5 导演分身人格（纯前端预设）：localStorage 记忆，提交时作前缀注入。
+  const [personaId, setPersonaId] = useState<string>(() =>
+    typeof window !== "undefined" ? window.localStorage.getItem("zhiying.agent.director-persona") ?? DIRECTOR_AUTO_ID : DIRECTOR_AUTO_ID);
+  const changePersona = (id: string) => {
+    setPersonaId(id);
+    try { window.localStorage.setItem("zhiying.agent.director-persona", id); } catch { /* 私有模式等 */ }
+  };
   const prefillToken = prefill?.token ?? 0;
   const prefillText = prefill?.text ?? "";
   const prefillAttachments = prefill?.attachments;
@@ -63,7 +75,27 @@ export function AgentPanel({
     const prefix = mentions.map((mention) => `@${mention.label}`).join(" ");
     const payload = [prefix, text].filter(Boolean).join(" ").trim();
     if (!payload && !attachments.length) return;
-    onSubmit(payload, attachments.length ? attachments : undefined);
+    onSubmit(withDirectorPersona(payload, personaId), attachments.length ? attachments : undefined);
+    setDraft("");
+    setMentions([]);
+    setAttachments([]);
+  }
+
+  /** 快捷动作：草稿非空直接带文本提交；空草稿填入指令前缀 + 自动挂剧本 chip，留给用户补一句。 */
+  function runQuickAction(action: DirectorQuickAction) {
+    if (busy || pendingAskUser || liveRun || preview || pendingAsync) return;
+    const scriptMention = mentionItems.find((item) => item.kind === "剧本" && !mentions.some((m) => m.id === item.id));
+    const merged = scriptMention ? [...mentions, scriptMention] : mentions;
+    const typed = draft.trim();
+    if (!typed) {
+      setMentions(merged);
+      setDraft(action.draftPrefix);
+      inputRef.current?.focus();
+      return;
+    }
+    const prefix = merged.map((mention) => `@${mention.label}`).join(" ");
+    const payload = [prefix, `${action.draftPrefix}${typed}`].filter(Boolean).join(" ");
+    onSubmit(withDirectorPersona(payload, personaId), attachments.length ? attachments : undefined);
     setDraft("");
     setMentions([]);
     setAttachments([]);
@@ -73,6 +105,16 @@ export function AgentPanel({
     if (!attachableNode) return;
     setAttachments((current) => current.some((item) => item.nodeId === attachableNode.id) ? current : [...current, { kind: "node", nodeId: attachableNode.id }]);
     inputRef.current?.focus();
+  }
+
+  // Ctrl+V 贴图：上传为 reference_image 项目资产后追加 asset 附件；失败即丢弃，不留半成 chip。
+  function handlePasteImages(files: File[]) {
+    if (!projectId) return;
+    setPendingImageUploads((count) => count + 1);
+    void Promise.all(files.map((file) => uploadPasteImageAttachment(projectId, file)))
+      .then((uploaded) => setAttachments((current) => [...current, ...uploaded]))
+      .catch(() => {})
+      .finally(() => setPendingImageUploads((count) => count - 1));
   }
 
   function handleDrop(event: DragEvent<HTMLFormElement>) {
@@ -146,10 +188,13 @@ export function AgentPanel({
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
       attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      onPasteImages={projectId && projectId !== "local-canvas" ? handlePasteImages : undefined}
+      attachmentsUploading={pendingImageUploads > 0}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}
       onSubmit={submitPrompt}
       onRetry={() => { if (!busy && !pendingAskUser && !liveRun && !preview && !pendingAsync && lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}
+      directorBar={<AgentDirectorBar personaId={personaId} onPersonaChange={changePersona} onQuickAction={runQuickAction} actionsDisabled={Boolean(composerStatus)} />}
     />
   </div>;
 }

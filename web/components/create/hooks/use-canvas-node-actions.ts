@@ -68,7 +68,20 @@ export function useCanvasNodeActions({
     const setter = setWorkflowSynced ?? setWorkflow;
     setter((current) => ({
       ...current, updatedAt: new Date().toISOString(),
-      nodes: current.nodes.map((node) => node.id === nodeId ? { ...node, content: normalizedContent } : node),
+      nodes: current.nodes.map((node) => {
+        if (node.id !== nodeId) return node;
+        // 角色卡：设定图同步为节点封面（preview.assets），过期 URL 由 rehydrate 按 previewAssetId 重签。
+        if (normalizedContent.kind === "character") {
+          const cover = normalizedContent.profile.previewUrl?.trim();
+          return {
+            ...node,
+            content: normalizedContent,
+            preview: cover ? { ...node.preview, kind: "image" as const, assets: [cover] } : { ...node.preview, assets: [] },
+            status: cover ? "success" as const : node.status,
+          };
+        }
+        return { ...node, content: normalizedContent };
+      }),
     }));
   }, [setWorkflow, setWorkflowSynced]);
   const handleComposerPromptCommit = useCallback((nodeId: WorkflowNodeId, prompt: string) => {
@@ -95,7 +108,7 @@ export function useCanvasNodeActions({
           changed = true;
           return { ...node, content: { ...content, text: prompt } };
         }
-        if (node.kind === "director" || node.kind === "smart-clip" || node.kind === "comfyui") {
+        if (node.kind === "director" || node.kind === "smart-clip") {
           if (node.config.instruction === prompt) return node;
           changed = true;
           return { ...node, config: { ...node.config, instruction: prompt } };

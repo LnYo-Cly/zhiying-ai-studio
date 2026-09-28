@@ -15,8 +15,8 @@ export function useStoryboardActions({ focusAgentOnNode, locateNode, setAgentPre
   const onAddToChat = useCallback((item: StoryboardItem) => {
     focusAgentOnNode(item.nodeId, false, { follow: false });
     const attachment = item.assetId
-      ? { kind: "asset" as const, assetId: item.assetId }
-      : { kind: "node" as const, nodeId: item.nodeId };
+      ? { kind: "asset" as const, assetId: item.assetId, label: item.title }
+      : { kind: "node" as const, nodeId: item.nodeId, label: item.title };
     setAgentPrefill((current) => ({
       token: (current?.token ?? 0) + 1,
       text: "",

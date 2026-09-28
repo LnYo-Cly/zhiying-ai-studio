@@ -10,7 +10,7 @@ import { useAgentPreview } from "./use-agent-preview";
 import type { AgentPanelPrefill } from "@/components/agent/agent-panel-types";
 
 export function useAgentWorkspace({ initialPrompt, initialSessionId, seedWorkflow, workflow, worldbook, selectedNodeId, setWorkflow, setWorldbook, setBanner, scrollNodesIntoView, readString, setSelectedNodeId }: { initialPrompt: string; initialSessionId: string | null; seedWorkflow: WorkflowDocument; workflow: WorkflowDocument; worldbook: WorldbookDocument; selectedNodeId: WorkflowNodeId | null; setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>; setWorldbook: Dispatch<SetStateAction<WorldbookDocument>>; setBanner: (value: string) => void; scrollNodesIntoView: (workflow: WorkflowDocument, nodeIds: Iterable<WorkflowNodeId>) => void; readString: (value: unknown) => string | undefined; setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>> }) {
-  const [currentModel, setCurrentModel] = useState("minimax-m3");
+  const [currentModel, setCurrentModel] = useState("agnes-2.5-flash");
   const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
   const [agentSnapshots, setAgentSnapshots] = useState<WorkspaceSnapshot[]>([]);
   const [agentFocusToken, setAgentFocusToken] = useState(0);

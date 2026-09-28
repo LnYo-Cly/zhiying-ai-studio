@@ -2,8 +2,10 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Copy, Download, FolderPlus, Link2, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Rows3, Ungroup } from "lucide-react";
-import type { NodeGroup, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { isPileGroup, PILEABLE_KINDS, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { emitPileSelection } from "../hooks/canvas-pile-actions";
+import { PileStackCard } from "./pile-stack-card";
 import { getGroupDropTargetId, subscribeGroupDropTarget } from "./group-drop-target";
 
 // 多选态三件套（LibTV §11.22.5）：选区包络虚线框 + 选区上方居中操作栏 + 分组底板。
@@ -76,6 +78,13 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
             </DropdownMenuTrigger>
             <DropdownMenuContent align="center" className="min-w-[148px]">
               <DropdownMenuItem onClick={onGroup}>打组</DropdownMenuItem>
+              {/* G2 ③ 堆叠：≥2 个结果/媒体节点收进一个 pile 折叠组（≤50，点卡开画廊）。 */}
+              <DropdownMenuItem
+                disabled={nodes.filter((node) => PILEABLE_KINDS.has(node.kind)).length < 2}
+                onClick={() => emitPileSelection(nodes.map((node) => node.id))}
+              >
+                堆叠
+              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <ToolbarTextButton onClick={onAddToChat}><MessageSquarePlus className="size-3.5" />添加到Chat</ToolbarTextButton>
@@ -102,7 +111,10 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAc
         if (members.length < 1) return null;
         const bounds = selectionBounds(members, 10);
         if (group.collapsed) {
-          return <CollapsedGroupCard key={group.id} group={group} memberCount={members.length} bounds={bounds} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />;
+          // G2 ③：kind:"pile" 折叠组走堆叠卡（点开画廊），普通折叠组维持位移叠卡。
+          return isPileGroup(group)
+            ? <PileStackCard key={group.id} group={group} members={members} bounds={bounds} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />
+            : <CollapsedGroupCard key={group.id} group={group} memberCount={members.length} bounds={bounds} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />;
         }
         const isDropTarget = dropTargetId === group.id;
         // 组框必须可命中：pointer-events-none 时点组内空白落到画布被判空白点击，

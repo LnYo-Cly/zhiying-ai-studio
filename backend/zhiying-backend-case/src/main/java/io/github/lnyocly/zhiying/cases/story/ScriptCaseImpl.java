@@ -39,7 +39,7 @@ public class ScriptCaseImpl implements IScriptCase {
 
     private static final Logger log = LoggerFactory.getLogger(ScriptCaseImpl.class);
 
-    private static final String DEFAULT_MODEL = "minimax-m3";
+    private static final String DEFAULT_MODEL = "agnes-2.5-flash";
 
     private static final String FORMAT_INSTRUCTIONS = """
             你是一个专业的短剧分镜编剧。根据用户提供的剧情方向，生成结构化的分镜脚本。

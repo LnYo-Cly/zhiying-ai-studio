@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity;
@@ -45,6 +46,7 @@ public class GenerationTaskPoller {
     private final CreditLedgerRepository creditLedger;
     private final StorageService storageService;
     private final ComposerSubmissionFinalizerPort composerFinalizer;
+    private final GeneratedAssetRegistrar generatedAssets;
     private final IStudioAgentCase agentCase;
     private final ObjectMapper objectMapper;
 
@@ -56,6 +58,7 @@ public class GenerationTaskPoller {
             CreditLedgerRepository creditLedger,
             StorageService storageService,
             ComposerSubmissionFinalizerPort composerFinalizer,
+            GeneratedAssetRegistrar generatedAssets,
             IStudioAgentCase agentCase,
             ObjectMapper objectMapper
     ) {
@@ -66,6 +69,7 @@ public class GenerationTaskPoller {
         this.creditLedger = creditLedger;
         this.storageService = storageService;
         this.composerFinalizer = composerFinalizer;
+        this.generatedAssets = generatedAssets;
         this.agentCase = agentCase;
         this.objectMapper = objectMapper;
     }
@@ -117,13 +121,13 @@ public class GenerationTaskPoller {
         VideoGenerationAdapter.ProviderTaskStatus response = adapter.poll(task);
         GenerationTaskStatus next = response.status();
         if (next == GenerationTaskStatus.SUCCEEDED) {
-            final StorageService.StoredFile[] composerVideo = new StorageService.StoredFile[1];
+            final StorageService.StoredFile[] firstStored = new StorageService.StoredFile[1];
             List<GenerationCandidate> candidates = response.candidates().stream().map(candidate -> {
                 String videoUrl = candidate.videoUri();
                 try {
                     StorageService.StoredFile stored = storageService.storeFromUrl(task.projectId(), "video", videoUrl);
                     videoUrl = stored.storageUri();
-                    if (composerVideo[0] == null) composerVideo[0] = stored;
+                    if (firstStored[0] == null) firstStored[0] = stored;
                 } catch (Exception exception) {
                     log.warn("video storage failed for {}: {}", task.taskId(), exception.toString());
                 }
@@ -138,7 +142,8 @@ public class GenerationTaskPoller {
             }
             save(task, next, task.providerTaskId(), candidates, null, Instant.now());
             settleCredits(task.taskId());
-            finalizeComposerSuccess(task, composerVideo[0]);
+            finalizeComposerSuccess(task, firstStored[0]);
+            registerAgentAsset(task, firstStored[0]);
             wakeAgent(task, taskResult(task.taskId(), next, candidates, null));
             return;
         }
@@ -233,6 +238,33 @@ public class GenerationTaskPoller {
             composerFinalizer.onVideoTaskFailed(submissionId, code, message);
         } catch (Exception exception) {
             log.warn("generation poll: composer finalize failed for {}: {}", task.taskId(), exception.toString());
+        }
+    }
+
+    /**
+     * Agent 发起的任务没有 composerSubmissionId，但其产物同样要登记为项目资产并归
+     * Agent 域——否则生成视频只留在任务 candidates 里，资产面板永远看不到。
+     * 登记失败不阻断终态：任务本身已 succeeded，视频仍在 candidates 可达。
+     */
+    private void registerAgentAsset(GenerationTask task, StorageService.StoredFile stored) {
+        if (stored == null || generatedAssets == null) {
+            return;
+        }
+        JsonNode pkg;
+        try {
+            pkg = objectMapper.readTree(task.requestPayloadJson()).path("referencePackage");
+        } catch (Exception exception) {
+            return;
+        }
+        if (!"agent".equals(pkg.path("origin").asText(null))) {
+            return;
+        }
+        String name = pkg.path("shot").path("prompt").asText(null);
+        try {
+            generatedAssets.register(task.projectId(), task.ownerUserId(), "video", name, stored,
+                    GeneratedAssetRegistrar.Origin.AGENT);
+        } catch (Exception exception) {
+            log.warn("generation poll: agent asset register failed for {}: {}", task.taskId(), exception.toString());
         }
     }
 

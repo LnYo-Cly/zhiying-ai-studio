@@ -1,0 +1,111 @@
+import { expect, test } from "vitest";
+import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
+import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import {
+  buildComposerDraft,
+  DEFAULT_IMAGE_SETTINGS,
+  DEFAULT_VIDEO_SETTINGS,
+  DRAFT_VIDEO_QUALITY,
+  pickDraftModel,
+} from "./node-local-composer-types";
+
+function nodeOf(kind: "image" | "video" | "audio" | "text") {
+  const created = addWorkflowNode(createEmptyWorkflow(), kind, { x: 0, y: 0 });
+  return created.workflow.nodes.find((node) => node.id === created.nodeId)!;
+}
+
+function draftArgs(overrides: Partial<Parameters<typeof buildComposerDraft>[0]> = {}) {
+  return {
+    node: nodeOf("image"),
+    modality: "image" as const,
+    prompt: "雨夜街头",
+    references: [],
+    modelId: "image-model",
+    genType: "text-to-video" as const,
+    imageSettings: DEFAULT_IMAGE_SETTINGS,
+    videoSettings: DEFAULT_VIDEO_SETTINGS,
+    advanced: { autoValidateAssets: true, autoLinkReferences: true },
+    markOn: false,
+    marks: [],
+    pickableNodes: [],
+    modelIgnoresSize: false,
+    ...overrides,
+  };
+}
+
+function model(id: string, providerId: string, creditCost?: number): ModelCatalogItem {
+  return {
+    id,
+    modality: "video",
+    providerId,
+    protocol: "provider_native",
+    displayName: id,
+    supportsVision: true,
+    supportsTools: false,
+    enabled: true,
+    creditCost,
+  };
+}
+
+test("composer settings reach the submission payload unchanged (G12)", () => {
+  const draft = buildComposerDraft(draftArgs({
+    imageSettings: { ratio: "9:16", resolution: "2k", count: 4, referenceStrength: 72 },
+  }));
+  expect(draft.parameters.image).toMatchObject({ ratio: "9:16", resolution: "2k", count: 4, referenceStrength: 72 });
+  expect(draft.modelId).toBe("image-model");
+});
+
+test("video settings reach the payload: ratio, quality, duration, audio, count", () => {
+  const draft = buildComposerDraft(draftArgs({
+    node: nodeOf("video"),
+    modality: "video",
+    genType: "image-to-video",
+    videoSettings: { ratio: "9:16", quality: "1080p", durationSeconds: 8, generateAudio: false, count: 2 },
+  }));
+  expect(draft.parameters.generationType).toBe("image-to-video");
+  expect(draft.parameters.video).toEqual({ ratio: "9:16", quality: "1080p", durationSeconds: 8, generateAudio: false, count: 2 });
+});
+
+test("pickDraftModel selects the lowest-cost same-provider enabled model", () => {
+  const catalog = [
+    model("video-hd", "prov_a", 30),
+    model("video-lite", "prov_a", 4),
+    model("video-mid", "prov_a", 12),
+    model("other-provider", "prov_b", 1),
+  ];
+  const pick = pickDraftModel(catalog, catalog[0]);
+  expect(pick?.id).toBe("video-lite");
+});
+
+test("pickDraftModel falls back to the cheapest enabled model across providers", () => {
+  const catalog = [model("video-hd", "prov_a", 30), model("other-cheap", "prov_b", 2)];
+  const missing = { ...catalog[0], providerId: "prov_z" };
+  expect(pickDraftModel(catalog, missing)?.id).toBe("other-cheap");
+  // 全部无价数据时按 id 确定性兜底。
+  const priceless = [model("zeta", "prov_a"), model("alpha", "prov_a")];
+  expect(pickDraftModel(priceless, priceless[0])?.id).toBe("alpha");
+});
+
+test("draft mode routes through the draft model at the lowest quality and records the final intent (G14)", () => {
+  const draft = buildComposerDraft(draftArgs({
+    node: nodeOf("video"),
+    modality: "video",
+    modelId: "video-hd",
+    videoSettings: { ratio: "16:9", quality: "1080p", durationSeconds: 7, generateAudio: true, count: 1 },
+    draftMode: true,
+    draftModelId: "video-lite",
+  }));
+  expect(draft.modelId).toBe("video-lite");
+  expect(draft.parameters.draft).toBe(true);
+  expect(draft.parameters.finalModelId).toBe("video-hd");
+  expect(draft.parameters.finalQuality).toBe("1080p");
+  expect((draft.parameters.video as { quality: string }).quality).toBe(DRAFT_VIDEO_QUALITY);
+  expect((draft.parameters.video as { ratio: string }).ratio).toBe("16:9");
+});
+
+test("non-draft submissions carry no draft fields", () => {
+  const draft = buildComposerDraft(draftArgs({ node: nodeOf("video"), modality: "video" }));
+  expect(draft.parameters.draft).toBeUndefined();
+  expect(draft.parameters.finalModelId).toBeUndefined();
+  expect(draft.parameters.finalQuality).toBeUndefined();
+});

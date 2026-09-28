@@ -16,6 +16,7 @@ import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentAskUserRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
@@ -91,6 +92,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             SubscriptionCaseImpl subscriptionService,
             StudioAgentSkillSelection skillSelection,
             AgentRunEventBus bus,
+            AgentApprovalResolutionRepository resolutions,
             ObjectMapper objectMapper
     ) {
         this.currentUser = currentUser;
@@ -109,7 +111,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         this.bus = bus == null ? new AgentRunEventBus() : bus;
         this.turnRunner = new StudioAgentTurnRunner(sessions, messages, runs, asks, dialTone,
                 reactGateway, creditService, payloads, this.bus);
-        this.approvals = new StudioAgentApprovalSupport(messages, runs, reactGateway,
+        this.approvals = new StudioAgentApprovalSupport(messages, runs, resolutions, reactGateway,
                 generationTaskService, creditService, modelCatalog, userCredentials, skillSelection, payloads,
                 this.turnRunner, this::submitTurn);
         this.asyncOps = new StudioAgentAsyncSupport(sessions, runs, reactGateway, modelCatalog,
@@ -131,7 +133,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             ObjectMapper objectMapper
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
-                generationTaskService, creditService, subscriptionService, null, null, objectMapper);
+                generationTaskService, creditService, subscriptionService, null, null, null, objectMapper);
     }
 
     @PreDestroy
@@ -141,27 +143,37 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
 
     public List<ModelCatalogItemResponseDTO> listModels(String modality) {
         List<Map<String, Object>> rows = modelCatalog.listEnabled(modality);
-        Set<String> covered = byokPlatforms(currentUser.userId());
-        if (covered.isEmpty()) return rows.stream().map(payloads::toModel).toList();
+        String userId = currentUser.userId();
+        Set<String> configured = byokConfiguredPlatforms(userId);
+        if (configured.isEmpty()) return rows.stream().map(payloads::toModel).toList();
+        Set<String> covered = byokPlatforms(userId);
         Map<String, Set<String>> routePlatforms = modelCatalog.enabledRoutePlatformCodes();
-        return rows.stream().map(row -> payloads.toModel(markByok(row, routePlatforms, covered))).toList();
+        return rows.stream().map(row -> payloads.toModel(markByok(row, routePlatforms, configured, covered))).toList();
     }
 
-    /** 用户已启用 BYOK 凭据覆盖的平台集；测试构造允许 repo 为空。 */
+    /** 用户已启用 BYOK 凭据覆盖的平台集（credentialReady/计费判据）；测试构造允许 repo 为空。 */
     private Set<String> byokPlatforms(String userId) {
         return userCredentials == null ? Set.of() : userCredentials.enabledPlatformCodes(userId);
     }
 
+    /** 用户已配置 BYOK 凭据的平台集（含停用行，常驻判据）。 */
+    private Set<String> byokConfiguredPlatforms(String userId) {
+        return userCredentials == null ? Set.of() : userCredentials.configuredPlatformCodes(userId);
+    }
+
     /**
      * BYOK 派生覆盖（dec_5AD7D15A）：同一 modelId 归入用户域——metadata.catalogScope=user。
-     * 判据是该模型全部 enabled 路由渠道的平台都被覆盖，而非目录声明实例被覆盖。
+     * 常驻判据是凭据存在性（configured），credentialReady 再看启用态（covered）——
+     * 凭据停用/缺失时条目仍在「我的模型」但不可选，选择面引导去设置页。
      */
     private Map<String, Object> markByok(Map<String, Object> row, Map<String, Set<String>> routePlatforms,
-                                         Set<String> covered) {
+                                         Set<String> configured, Set<String> covered) {
         Object id = row.get("id");
-        if (!ByokCatalogScope.userScoped(id == null ? null : String.valueOf(id), routePlatforms, covered)) {
+        String modelId = id == null ? null : String.valueOf(id);
+        if (!ByokCatalogScope.resident(modelId, routePlatforms, configured)) {
             return row;
         }
+        row.put("credentialReady", ByokCatalogScope.userScoped(modelId, routePlatforms, covered));
         Object raw = row.get("metadataJson");
         Map<String, Object> metadata = new LinkedHashMap<>();
         if (raw instanceof Map<?, ?> map) {
@@ -186,11 +198,13 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             return payloads.toSession(existing);
         }
 
-        String modelId = payloads.blankTo(request.modelId(), "minimax-m3");
+        String modelId = payloads.blankTo(request.modelId(), "agnes-2.5-flash");
         Map<String, Object> model = modelCatalog.findById(modelId);
         if (model == null || !payloads.asBool(model.get("enabled"))) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "MODEL_DISABLED", "model not available: " + modelId, false);
         }
+        // BYOK 常驻条目凭据未就绪：不允许以平台计费静默回落开新会话。
+        StudioAgentByokGuard.requireReady(userId, modelId, modelCatalog, userCredentials);
         // `enabled` alone is not enough: the catalog holds provider_native video/image rows and
         // protocols with no runtime. Opening a session on those would fail every single turn.
         String unsupported = reactGateway.unsupportedReason(
@@ -298,6 +312,8 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         List<String> selectedSkillIds = request.selectedSkillIds() == null
                 ? readSelectedSkillIds(session) : (skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds()));
         if (request.selectedSkillIds() != null) saveSelectedSkillIds(session, selectedSkillIds);
+        // 会话期间凭据被停用/删除 → 常驻条目回到未就绪态，计费前 fail-closed。
+        StudioAgentByokGuard.requireReady(session.getUserId(), session.getModelId(), modelCatalog, userCredentials);
         // Chat turns cost credits (user-confirmed policy). The amount is small (1 per turn)
         // but without it, unlimited usage drains the API budget.
         int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
@@ -415,15 +431,26 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         // A parked run leaves a durable harness wait behind: cancel that wait first
         // so a later decision/delivery cannot resurrect a cancelled execution. The
         // session task is the cascade unit — the next turn mints a fresh task epoch.
+        // The approval card payload is read before the harness-side cancel because
+        // cancelled waits leave the open-wait view.
+        String approvalWaitId = null;
+        Map<String, Object> approvalWaitView = null;
         if ("waiting_approval".equals(run.getStatus()) || "waiting_async".equals(run.getStatus())) {
             Object waitId = payloads.readJson(run.getResultJson()).get("waitId");
             if (waitId != null) {
+                if ("waiting_approval".equals(run.getStatus())) {
+                    approvalWaitId = String.valueOf(waitId);
+                    approvalWaitView = approvals.approvalView(run.getSessionId(), approvalWaitId);
+                }
                 reactGateway.cancelOpenWait(run.getSessionId(), String.valueOf(waitId));
             }
         }
         Instant now = Instant.now();
         int updated = runs.cancelIfActive(run.getId(), run.getUserId(), now, "用户取消");
         if (updated == 1) {
+            if (approvalWaitId != null) {
+                approvals.recordCancellation(run, approvalWaitId, approvalWaitView);
+            }
             bus.publish(run.getId(), "run.cancelled", Map.of("reason", "user"));
         }
         AgentRunEntity latest = runs.findById(run.getId());

@@ -167,6 +167,40 @@ test("model selector puts user-scope rows in 我的模型 with the key badge", (
   expect(view.textContent).not.toContain("≈0 积分/次");
 });
 
+test("not-ready BYOK row stays visible but disabled with a settings CTA", () => {
+  // 常驻条目（credentialReady=false）：仍列在「我的模型」，不可选，行内给设置页 CTA。
+  const onSelect = vi.fn();
+  const models = [
+    model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 }),
+    model({ id: "m2", displayName: "自有模型", metadata: { catalogScope: "user" }, credentialReady: false }),
+  ];
+  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={onSelect} />);
+  expect(view.textContent).toContain("我的模型");
+  expect(view.textContent).toContain("自有模型");
+  expect(view.textContent).toContain("需配置密钥");
+  const link = view.querySelector('a[href="/settings"]');
+  expect(link).not.toBeNull();
+  expect(link?.textContent).toContain("去设置页配置密钥");
+  // 禁用态不是 button——点击不回传选择。
+  const row = view.querySelector('[aria-disabled="true"]');
+  expect(row).not.toBeNull();
+  row?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(onSelect).not.toHaveBeenCalled();
+});
+
+test("ready BYOK row stays selectable and keeps the 你的密钥 badge", () => {
+  const onSelect = vi.fn();
+  const models = [
+    model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 }),
+    model({ id: "m2", displayName: "自有模型", metadata: { catalogScope: "user" }, credentialReady: true }),
+  ];
+  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={onSelect} />);
+  expect(view.textContent).toContain("你的密钥");
+  const button = [...view.querySelectorAll("button")].find((node) => node.textContent?.includes("自有模型"));
+  button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  expect(onSelect).toHaveBeenCalledWith("m2");
+});
+
 test("model selector offers the settings entry when 我的模型 is empty", () => {
   const models = [model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 })];
   const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={vi.fn()} />);

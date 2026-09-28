@@ -7,10 +7,12 @@ import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
+import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentApprovalResolutionEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
@@ -37,6 +39,8 @@ final class StudioAgentApprovalSupport {
 
     private final AgentMessageRepository messages;
     private final AgentRunRepository runs;
+    /** Terminal resolution ledger; null only on the no-persistence compat wiring. */
+    private final AgentApprovalResolutionRepository resolutions;
     private final AgentRuntimePort reactGateway;
     private final GenerationTaskCaseImpl generationTaskService;
     private final CreditCaseImpl creditService;
@@ -50,6 +54,7 @@ final class StudioAgentApprovalSupport {
 
     StudioAgentApprovalSupport(AgentMessageRepository messages,
                                AgentRunRepository runs,
+                               AgentApprovalResolutionRepository resolutions,
                                AgentRuntimePort reactGateway,
                                GenerationTaskCaseImpl generationTaskService,
                                CreditCaseImpl creditService,
@@ -61,6 +66,7 @@ final class StudioAgentApprovalSupport {
                                Consumer<Runnable> turnSubmitter) {
         this.messages = messages;
         this.runs = runs;
+        this.resolutions = resolutions;
         this.reactGateway = reactGateway;
         this.generationTaskService = generationTaskService;
         this.creditService = creditService;
@@ -129,9 +135,23 @@ final class StudioAgentApprovalSupport {
         if (request.note() != null && !request.note().isBlank()) {
             delivery.put("note", request.note());
         }
+        // Host-apply receipt for ops batches: the frontend counted skipped ops at
+        // apply time; the delivery carries it back so the resumed tool output and
+        // the resolution row record the real outcome instead of losing it.
+        if (request.opsApplied() != null) {
+            delivery.put("opsApplied", request.opsApplied());
+        }
+        if (request.opsSkipped() != null) {
+            delivery.put("opsSkipped", request.opsSkipped());
+        }
+        if (request.skippedKinds() != null && !request.skippedKinds().isEmpty()) {
+            delivery.put("skippedKinds", request.skippedKinds());
+        }
         delivery.put("decidedBy", session.getUserId());
         delivery.put("decidedAtEpochMs", Instant.now().toEpochMilli());
 
+        // BYOK 常驻条目凭据未就绪 → 恢复回合不得回落平台计费。
+        StudioAgentByokGuard.requireReady(session.getUserId(), session.getModelId(), modelCatalog, userCredentials);
         int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
         if (chatCost > 0 && creditService.balance(session.getUserId()) < chatCost) {
             throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
@@ -174,6 +194,8 @@ final class StudioAgentApprovalSupport {
                     session.getId() + ":" + waitId);
             // Freeze credits against the task — generation spends real money. The ref is the
             // taskId so the poller can settle (on success) or refund (on failure).
+            // BYOK 常驻条目凭据未就绪 → 不允许以平台计费执行生成（先判后冻）。
+            StudioAgentByokGuard.requireReady(session.getUserId(), modelId, modelCatalog, userCredentials);
             int creditCost = modelCreditCost(session.getUserId(), modelId);
             if (creditCost > 0) {
                 try {
@@ -210,6 +232,11 @@ final class StudioAgentApprovalSupport {
         run.setStartedAt(now);
         runs.insert(run);
 
+        // Terminal decision history: same transaction as the parked-run close and
+        // the resume-run insert, so a failed write keeps the wait open and retryable.
+        recordResolution(session, waitId, parked == null ? null : parked.getId(), resumeRunId,
+                wait, approved ? "approved" : "rejected", request, taskId, now);
+
         List<String> runtimeSkillNames = skillSelection == null
                 ? List.of() : skillSelection.runtimeNames(readSelectedSkillIds(session));
         AgentTurnContext.ApprovalGrant grant = new AgentTurnContext.ApprovalGrant(
@@ -226,6 +253,82 @@ final class StudioAgentApprovalSupport {
         result.put("streamUrl", "/api/v1/studio/agent/runs/" + run.getId() + "/events");
         if (taskId != null) result.put("taskId", taskId);
         return result;
+    }
+
+    /**
+     * User-cancelled approval wait (the parked run was cancelled, which cascades the
+     * harness wait). {@code waitView} is the open-wait view captured before the
+     * harness-side cancel; it may be null when the wait was already gone.
+     */
+    void recordCancellation(AgentRunEntity run, String waitId, Map<String, Object> waitView) {
+        recordResolution(run, waitId, run.getId(), null, waitView, "cancelled", null, null,
+                Instant.now());
+    }
+
+    private void recordResolution(AgentSessionEntity session, String waitId, String parkedRunId,
+                                  String resumeRunId, Map<String, Object> wait, String verdict,
+                                  ApprovalDecisionRequestDTO request, String taskId, Instant now) {
+        AgentApprovalResolutionEntity row = baseRow(waitId, session.getId(), session.getUserId(),
+                parkedRunId, resumeRunId, wait, verdict, session.getUserId(), now);
+        if (request != null) {
+            row.setNote(request.note());
+            row.setOpsApplied(request.opsApplied());
+            row.setOpsSkipped(request.opsSkipped());
+            if (request.skippedKinds() != null && !request.skippedKinds().isEmpty()) {
+                row.setSkippedKindsJson(payloads.writeJson(request.skippedKinds()));
+            }
+        }
+        row.setTaskId(taskId);
+        insertResolution(row);
+    }
+
+    private void recordResolution(AgentRunEntity run, String waitId, String parkedRunId,
+                                  String resumeRunId, Map<String, Object> wait, String verdict,
+                                  String note, String taskId, Instant now) {
+        AgentApprovalResolutionEntity row = baseRow(waitId, run.getSessionId(), run.getUserId(),
+                parkedRunId, resumeRunId, wait, verdict, run.getUserId(), now);
+        row.setNote(note);
+        row.setTaskId(taskId);
+        insertResolution(row);
+    }
+
+    private AgentApprovalResolutionEntity baseRow(String waitId, String sessionId, String userId,
+                                                  String runId, String resumeRunId,
+                                                  Map<String, Object> wait, String verdict,
+                                                  String decidedBy, Instant resolvedAt) {
+        AgentApprovalResolutionEntity row = new AgentApprovalResolutionEntity();
+        row.setWaitId(waitId);
+        row.setSessionId(sessionId);
+        row.setUserId(userId);
+        row.setRunId(runId);
+        row.setResumeRunId(resumeRunId);
+        if (wait != null) {
+            row.setToolName(textOrNull(wait.get("toolName")));
+            row.setCallId(textOrNull(wait.get("callId")));
+            // approvalView carries the raw arguments JSON string; the parsed view
+            // (cancel path) carries a Map — both must serialize back to JSONB.
+            Object arguments = wait.get("arguments");
+            if (arguments instanceof String raw) {
+                row.setArgumentsJson(raw.isBlank() ? null : raw);
+            } else if (arguments != null) {
+                row.setArgumentsJson(payloads.writeJson(arguments));
+            }
+            Object createdAt = wait.get("createdAtEpochMs");
+            if (createdAt instanceof Number number) {
+                row.setWaitCreatedAt(Instant.ofEpochMilli(number.longValue()));
+            }
+        }
+        row.setVerdict(verdict);
+        row.setDecidedBy(decidedBy);
+        row.setResolvedAt(resolvedAt);
+        return row;
+    }
+
+    private void insertResolution(AgentApprovalResolutionEntity row) {
+        // resolutions is null only on the compat wiring used by non-DB hosts/tests.
+        if (resolutions != null) {
+            resolutions.insertIfAbsent(row);
+        }
     }
 
     /**

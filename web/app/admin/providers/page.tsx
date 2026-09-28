@@ -5,6 +5,7 @@ import {
   AlertCircle,
   Check,
   LoaderCircle,
+  Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -22,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { DataTable } from "../_components/data-table";
 import { ConfirmDialog } from "../_components/confirm-dialog";
+import { AdminPageHeader } from "../_components/page-header";
 import type { ColumnDef } from "@tanstack/react-table";
 import {
   deleteProvider,
@@ -52,6 +54,7 @@ export default function AdminProvidersPage() {
   const [state, setState] = useState<PageState>({ status: "loading" });
   const [form, setForm] = useState<ProviderUpsertBody>(EMPTY_FORM);
   const [showForm, setShowForm] = useState(false);
+  const [showDisabled, setShowDisabled] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -76,6 +79,13 @@ export default function AdminProvidersPage() {
     state.status === "ok"
       ? state.providers.find((provider) => provider.id === form.id) ?? null
       : null;
+
+  // 默认只显示启用渠道（V60 后剩 agnes / siliconflow-asr / local-tts）；
+  // 「显示已停用渠道」切换为全量视图，便于审计与回滚操作。
+  const visibleProviders =
+    state.status === "ok"
+      ? state.providers.filter((provider) => showDisabled || provider.enabled)
+      : [];
 
   function startEdit(provider: ProviderRow) {
     setForm({
@@ -204,20 +214,24 @@ export default function AdminProvidersPage() {
       enableHiding: false,
       enableSorting: false,
       cell: ({ row }) => (
-        <div className="flex items-center justify-end gap-1">
+        <div className="flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100">
           <Button
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             onClick={() => startEdit(row.original)}
+            aria-label={`编辑 ${row.original.id}`}
+            title="编辑"
           >
-            编辑
+            <Pencil className="size-3.5" />
           </Button>
           <Button
-            variant="destructive"
-            size="icon-sm"
+            variant="ghost"
+            size="icon-xs"
+            className="hover:bg-destructive/10 hover:text-destructive"
             onClick={() => setDeleteTarget(row.original.id)}
             disabled={deletingId === row.original.id}
             aria-label={`删除 ${row.original.id}`}
+            title="删除"
           >
             {deletingId === row.original.id ? (
               <LoaderCircle className="size-3.5 animate-spin" />
@@ -231,14 +245,24 @@ export default function AdminProvidersPage() {
   ];
 
   return (
-    <div className="p-6">
-      <p className="mt-1 text-xs text-muted-foreground">
-        管理模型 Provider 的接入配置。
-      </p>
+    <div className="p-4 lg:p-6">
+      <AdminPageHeader title="Provider" description="管理模型 Provider 的接入配置。">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setShowDisabled((v) => !v)}
+        >
+          {showDisabled ? "隐藏已停用渠道" : "显示已停用渠道"}
+        </Button>
+        <Button onClick={startCreate} size="sm">
+          <Plus className="size-3.5" />
+          新增 Provider
+        </Button>
+      </AdminPageHeader>
 
-      {actionError ? (
-        <div className="mt-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
-          <AlertCircle className="mt-0.5 size-4 shrink-0" />
+      {actionError && !showForm ? (
+        <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
           {actionError}
         </div>
       ) : null}
@@ -371,7 +395,7 @@ export default function AdminProvidersPage() {
             </div>
 
             {actionError ? (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-3 text-xs text-destructive">
+              <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 {actionError}
               </div>
@@ -411,22 +435,21 @@ export default function AdminProvidersPage() {
       />
 
       {/* Table */}
-      <div className="mt-5">
+      <div className="mt-3">
         <DataTable
           columns={columns}
-          data={state.status === "ok" ? state.providers : []}
+          data={visibleProviders}
           searchPlaceholder="搜索 ID、名称、Base URL…"
           loading={state.status === "loading"}
-          emptyMessage="暂无 Provider，点击右上角新增。"
+          emptyMessage={
+            showDisabled
+              ? "暂无 Provider，点击右上角新增。"
+              : "暂无启用的 Provider。"
+          }
           error={state.status === "error" ? { message: state.message } : null}
           onRetry={load}
           pageSize={20}
-          toolbar={
-            <Button onClick={startCreate} size="sm">
-              <Plus className="size-3.5" />
-              新增 Provider
-            </Button>
-          }
+          onRowActivate={startEdit}
         />
       </div>
     </div>

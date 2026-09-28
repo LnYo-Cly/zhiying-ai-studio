@@ -7,17 +7,18 @@ import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 import { InpaintOverlay } from "./inpaint-overlay";
 
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
-import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
+import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
-import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 import { PortButton } from "./workflow-port-button";
-import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle, MediaNodeContentToolbar } from "./workflow-node-card-header";
+import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "./workflow-node-card-header";
+import { MediaNodeContentToolbar } from "./media-node-toolbar";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
 import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
-import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
 import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
+import { refineActionsFor } from "./node-refine-actions";
+import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
 function titleMeta(node: WorkflowNode): string | undefined {
@@ -35,7 +36,6 @@ function WorkflowNodeCardImpl({
   connectionDraft,
   inputConnectable,
   outputConnectable,
-  configInputs,
   canvasZoom,
   editing = false,
   onSelect,
@@ -65,8 +65,6 @@ function WorkflowNodeCardImpl({
   connectionDraft: ConnectionDraft | null;
   inputConnectable: boolean;
   outputConnectable: boolean;
-  /** 生成配置节点卡体的上游输入（仅 kind==="config" 时由 node-layer 计算注入）。 */
-  configInputs?: ComposerReferenceCard[];
   canvasZoom: number;
   /** LibTV §11.9: when set, the text node renders the inline TipTap editor and
    * floating toolbar instead of its regular preview body. */
@@ -94,10 +92,10 @@ function WorkflowNodeCardImpl({
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const [inpaintOpen, setInpaintOpen] = useState(false);
-  const template = getWorkflowNodeTemplate(node.kind as Exclude<WorkflowNodeKind, "start" | "end">);
+  const template = getWorkflowNodeTemplate(node.kind);
   if (!template) return null;
 
-  const meta = nodeKindMeta[node.kind as Exclude<WorkflowNodeKind, "start" | "end">];
+  const meta = nodeKindMeta[node.kind];
   const isGenerating = node.status === "generating";
   const isError = node.status === "error";
   const isTextNode = node.kind === "text";
@@ -213,7 +211,7 @@ function WorkflowNodeCardImpl({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, configInputs, node.kind === "director" && onOpenDirector ? { onOpen: () => onOpenDirector(node.id), readNodeContent } : undefined)}
+            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, node.kind === "director" && onOpenDirector ? { onOpen: () => onOpenDirector(node.id), readNodeContent } : undefined)}
           </div>
         )}
 
@@ -256,41 +254,11 @@ function WorkflowNodeCardImpl({
         <MediaNodeContentToolbar
           kind={node.kind}
           canvasZoom={canvasZoom}
-          onAction={(action) => {
-            if (action === "download") {
-              void downloadMediaItems(collectNodeMedia(node));
-              return;
-            }
-            if (action === "inpaint") {
-              // 局部重绘：打开涂抹弹层（mask 合成+上传后经 zhiying:canvas-inpaint headless 提交）。
-              const c = node.content?.kind === "image" ? node.content : null;
-              if (c?.assetIds?.length) setInpaintOpen(true);
-              return;
-            }
-            if (action.startsWith("outpaint|")) return void window.dispatchEvent(new CustomEvent("zhiying:canvas-outpaint", { detail: { nodeId: node.id, mode: action.slice(9) } }));
-            if (action === "hd" || action === "vary") {
-              // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
-              const content = node.content?.kind === "image" ? node.content : null;
-              const sourceAssetId = content?.assetIds?.[0];
-              if (sourceAssetId) {
-                window.dispatchEvent(new CustomEvent("zhiying:composer-edit", {
-                  detail: {
-                    nodeId: node.id,
-                    preset: action === "hd"
-                      ? "提升这张图的分辨率与细节清晰度，保持构图、人物与风格完全不变"
-                      : "基于这张图生成一个风格延续的变体，调整光影与细节，保持主体特征",
-                    sourceAssetIds: [sourceAssetId],
-                  },
-                }));
-              }
-              return;
-            }
-            if (action === "expand") {
-              // requestFullscreen 在 transform 缩放的画布内不可用；改用 portal 查看层。
-              openMediaLightbox();
-              return;
-            }
-          }}
+          refineActions={refineActionsFor(node)}
+          onAction={(action) => dispatchMediaToolbarAction(node, action, {
+            onInpaint: () => setInpaintOpen(true),
+            onExpand: openMediaLightbox,
+          })}
         />
         </div>
       ) : null}

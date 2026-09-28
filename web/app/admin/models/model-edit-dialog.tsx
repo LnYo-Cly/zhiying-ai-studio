@@ -110,7 +110,7 @@ export function ModelEditDialog({ model, open, onOpenChange, onSaved }: Props) {
         </DialogHeader>
         {model && form ? (
           <form onSubmit={onSubmit} className="space-y-3">
-            <p className="font-mono text-[11px] text-muted-foreground">{model.id}</p>
+            <p className="font-mono text-xs text-muted-foreground">{model.id}</p>
             <label className="block">
               <span className="mb-1 flex text-[11px] font-bold text-muted-foreground">显示名称</span>
               <Input value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} className="h-[34px]" />
@@ -144,7 +144,7 @@ export function ModelEditDialog({ model, open, onOpenChange, onSaved }: Props) {
               </label>
             </div>
             {error ? (
-              <div className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">
                 <AlertCircle className="mt-0.5 size-4 shrink-0" />
                 {error}
               </div>

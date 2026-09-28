@@ -17,7 +17,6 @@ import {
   Plus,
   Sun,
   Trash2,
-  Users,
   ZoomIn,
   ZoomOut, Minus } from "lucide-react";
 import type { ReactElement, RefObject } from "react";
@@ -29,9 +28,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import {
   CANVAS_ZOOM_PRESETS,
 } from "./canvas-types";
-import { CharacterLibraryModal } from "./character-library-modal";
 import { CanvasOrganizeConfirm } from "./canvas-organize-confirm";
-import { dispatchCharacterLibraryApply } from "./canvas-menu-resource";
 
 // 工具栏悬浮提示：Tooltip 走 body portal，吃不到画布暗色作用域，需显式暗色配色。
 /** 工具组分隔：dock 内的轻竖线（LibTV 工具栏分组惯例）。 */
@@ -114,7 +111,7 @@ export function CanvasToolbar({
   selectedNodeId: string | null;
   miniMapOpen: boolean;
   zoomMenuOpen: boolean;
-  panel: null | "shortcuts" | "history" | "characters";
+  panel: null | "shortcuts" | "history";
   hideEdges: boolean;
   gridSnap: boolean;
   moveToolActive: boolean;
@@ -148,7 +145,7 @@ export function CanvasToolbar({
   onOpenAdd: React.MouseEventHandler<HTMLButtonElement>;
   onToggleMoveTool: () => void;
   onOpenAssets: () => void;
-  onOpenPanel: (panel: "shortcuts" | "history" | "characters") => void;
+  onOpenPanel: (panel: "shortcuts" | "history") => void;
   onShowTutorial: () => void;
   onClosePanel: () => void;
   onUndo: () => void;
@@ -224,7 +221,6 @@ export function CanvasToolbar({
         <Tip label="添加节点"><button type="button" className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground transition hover:opacity-90" onClick={onOpenAdd} aria-label="添加节点"><Plus className="size-4" /></button></Tip>
         <Divider /><Tip label="抓手 H（V 切回选择）"><button type="button" className={`grid size-8 place-items-center rounded-lg transition hover:bg-surface-hover ${moveToolActive ? "bg-surface-hover text-ink-bright" : "text-ink-muted"}`} onClick={onToggleMoveTool} aria-label={moveToolActive ? "切换到选择工具" : "切换到抓手工具"}><Hand className="size-4" /></button></Tip>
         <Divider /><Tip label="素材库"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onOpenAssets} aria-label="素材库"><FolderArchive className="size-4" /></button></Tip>
-        <Tip label="角色库"><button type="button" className={`grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover ${panel === "characters" ? "bg-surface-hover text-ink-bright" : ""}`} onClick={() => onOpenPanel("characters")} aria-label="角色库" aria-haspopup="dialog" aria-expanded={panel === "characters"}><Users className="size-4" /></button></Tip>
         <Popover open={panel === "history"} onOpenChange={(open) => { if (open) onOpenPanel("history"); else onClosePanel(); }}><Tip label="历史记录"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="历史记录"><History className="size-4" /></button>} /></Tip>
         <PopoverContent side="top" className="w-[280px] rounded-[12px] p-3 text-ink-soft"><div className="mb-2 flex items-center justify-between"><span className="text-[13px] font-semibold">历史记录</span></div><div className="flex gap-2"><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onUndo} disabled={!canUndo}>撤销 ⌘Z</button><button type="button" className="flex-1 rounded-lg border border-line-strong bg-surface-app px-3 py-2 text-[12px] transition hover:bg-surface-hover disabled:opacity-40" onClick={onRedo} disabled={!canRedo}>重做 ⇧⌘Z</button></div><p className="mt-2 text-[11px] text-ink-muted">画布级快照最多保留 20 步。</p></PopoverContent></Popover>
         <Popover open={panel === "shortcuts"} onOpenChange={(open) => { if (open) onOpenPanel("shortcuts"); else onClosePanel(); }}><Tip label="快捷键"><PopoverTrigger render={<button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" aria-label="快捷键"><Keyboard className="size-4" /></button>} /></Tip>
@@ -232,8 +228,6 @@ export function CanvasToolbar({
         {hasSelection ? <><Divider /><Tip label="删除选中 Delete"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-accent-danger" onClick={onDeleteSelected} aria-label="删除选中"><Trash2 className="size-4" /></button></Tip></> : null}
         <Divider /><Tip label="教程"><button type="button" className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover" onClick={onShowTutorial} aria-label="教程"><GraduationCap className="size-4" /></button></Tip>
       </div>
-
-      <CharacterLibraryModal open={panel === "characters"} onOpenChange={(open) => { if (open) onOpenPanel("characters"); else onClosePanel(); }} onApply={dispatchCharacterLibraryApply} />
 
       {showStatusLine ? <div className="absolute bottom-[120px] left-1/2 z-20 flex max-w-[calc(100%-2rem)] -translate-x-1/2 items-center gap-2 rounded-md border border-line-soft bg-surface-popover/92 px-3 py-1.5 text-center text-[11px] font-semibold text-ink-muted shadow-sm backdrop-blur-xl md:bottom-[74px] md:max-w-[calc(100%-340px)]" role="status" aria-live="polite"><span className="truncate">{statusLine}</span>{bannerAction ? <button type="button" onClick={onRedo} className="pointer-events-auto shrink-0 rounded bg-surface-hover px-2 py-0.5 text-[10px] font-bold text-ink transition hover:bg-line-soft" data-banner-redo>{bannerAction.label}</button> : null}</div> : null}
       <CanvasOrganizeConfirm open={organizeConfirm.open} onRestore={organizeConfirm.onRestore} onKeep={organizeConfirm.onKeep} />

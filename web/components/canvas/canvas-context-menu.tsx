@@ -1,8 +1,16 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useMemo } from "react";
 import type { LucideIcon } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem as ContextMenuPrimitiveItem,
+  ContextMenuSeparator,
+  ContextMenuShortcut,
+} from "@/components/ui/context-menu";
 
 export interface ContextMenuItem {
   id: string;
@@ -22,64 +30,57 @@ export interface CanvasContextMenuProps {
   onClose: () => void;
 }
 
-/** 右键菜单：portal 到 body，避免父级 transform 让 fixed 错位。 */
+/** 画布右键菜单：虚拟锚点落在右键坐标（x/y 为视口坐标），
+ *  外点关闭/Esc/方向键导航交给 base-ui ContextMenu（手写监听已退役）。
+ *  条目结构由 canvas-context-menu-items.ts 提供。 */
 export function CanvasContextMenu({ x, y, items, onSelect, onClose }: CanvasContextMenuProps) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [mounted, setMounted] = useState(false);
+  const anchor = useMemo(
+    () => ({
+      getBoundingClientRect: () => ({
+        x, y, top: y, left: x, right: x, bottom: y, width: 0, height: 0,
+      }),
+    }),
+    [x, y],
+  );
 
-  useEffect(() => { setMounted(true); }, []);
-
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [onClose]);
-
-  if (!mounted) return null;
-
-  const maxX = window.innerWidth - 200;
-  const maxY = window.innerHeight - items.length * 32 - 16;
-  const left = Math.min(x, maxX);
-  const top = Math.min(y, maxY);
-
-  return createPortal(
-    <div
-      ref={ref}
-      className="fixed z-[700] min-w-[160px] rounded-lg border border-line-soft bg-surface-popover p-1 shadow-pop backdrop-blur-xl"
-      style={{ left, top }}
-      data-canvas-context-menu
-      role="menu"
-    >
-      {items.map((item) =>
-        item.separator ? (
-          <div key={item.id} className="my-1 h-px bg-surface-hover" />
-        ) : (
-          <button
-            key={item.id}
-            type="button"
-            role="menuitem"
-            disabled={item.disabled}
-            className={`flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition ${
-              item.destructive
-                ? "text-accent-danger hover:bg-accent-danger/15"
-                : "text-ink-soft hover:bg-surface-hover disabled:opacity-40 disabled:hover:bg-transparent"
-            }`}
-            onClick={() => { onSelect(item.id); onClose(); }}
-          >
-            {item.icon ? <item.icon className="size-3.5 shrink-0" /> : <span className="w-4" />}
-            <span className="flex-1 truncate font-medium">{item.label}</span>
-            {item.hint ? <span className="text-[10px] text-ink-floor">{item.hint}</span> : null}
-          </button>
-        ),
-      )}
-    </div>,
-    document.body,
+  return (
+    <ContextMenu open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <ContextMenuContent
+        anchor={anchor}
+        side="right"
+        align="start"
+        sideOffset={0}
+        alignOffset={0}
+        data-canvas-context-menu
+        className="z-[700] w-auto min-w-[160px] rounded-lg border border-line-soft bg-surface-popover p-1 shadow-pop ring-0 backdrop-blur-xl"
+      >
+        {items.map((item) =>
+          item.separator ? (
+            <ContextMenuSeparator key={item.id} className="mx-0 my-1 bg-surface-hover" />
+          ) : (
+            <ContextMenuPrimitiveItem
+              key={item.id}
+              disabled={item.disabled}
+              variant={item.destructive ? "destructive" : "default"}
+              className={cn(
+                "gap-2 rounded-md px-2.5 py-1.5 text-xs transition data-disabled:opacity-40",
+                item.destructive
+                  ? "data-[variant=destructive]:text-accent-danger data-[variant=destructive]:focus:bg-accent-danger/15 data-[variant=destructive]:focus:text-accent-danger data-[variant=destructive]:focus:**:text-accent-danger"
+                  : "text-ink-soft focus:bg-surface-hover focus:text-ink-soft focus:**:text-ink-soft",
+              )}
+              onClick={() => onSelect(item.id)}
+            >
+              {item.icon ? <item.icon className="size-3.5 shrink-0" /> : <span className="w-4" />}
+              <span className="flex-1 truncate font-medium">{item.label}</span>
+              {item.hint ? (
+                <ContextMenuShortcut className="text-[10px] tracking-normal text-ink-floor group-focus/context-menu-item:text-ink-muted">
+                  {item.hint}
+                </ContextMenuShortcut>
+              ) : null}
+            </ContextMenuPrimitiveItem>
+          ),
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }

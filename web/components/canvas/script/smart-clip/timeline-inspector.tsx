@@ -1,11 +1,13 @@
 "use client";
 
-import { Crosshair, Music, Trash2 } from "lucide-react";
+import type { MutableRefObject } from "react";
+import { Crosshair, Music, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatTimecode } from "../film-tab";
+import { addCaptionAt } from "./timeline-caption-actions";
 import {
   clipDuration, clipEnd, findClip, MAX_TRANSITION_MS, MIN_TRANSITION_MS, timelineDuration, trackClipCount,
   TRACK_KIND_LABELS, type TimelineProject, type TimelineSelection,
@@ -19,10 +21,10 @@ type Commit = (mutate: (project: TimelineProject) => TimelineProject, tag?: stri
  * - 单选 clip：轨属/落位/标题/入出点/时长直改/转场（与下一 clip 相邻才开放）/
  *   音量（音频轨）/字幕文本（字幕轨）/溯源（来源节点定位回画布）/删除。
  * - 多选：数量摘要 + 批量删除。
- * - 无选中：时间线概览 + 操作提示。
+ * - 无选中：时间线概览 + 字幕操作面（字幕轨计数/空态 + 在播放头加字幕）+ 操作提示。
  * 全部走 onCommit（编辑器历史栈记账）。
  */
-export function TimelineInspector({ project, selection, readOnly, onCommit, onSelect, nodeTitle, onLocateNode }: {
+export function TimelineInspector({ project, selection, readOnly, onCommit, onSelect, nodeTitle, onLocateNode, onRegenerateClip, playheadTRef }: {
   project: TimelineProject;
   selection: TimelineSelection;
   readOnly?: boolean;
@@ -32,6 +34,10 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
   nodeTitle?: (nodeId: string) => string | undefined;
   /** 「回到来源节点」→ 工作区定位画布节点 */
   onLocateNode?: (nodeId: string) => void;
+  /** G6 定点重拍：clip.sourceNodeId 参数重生成，完成后原位替换媒体 */
+  onRegenerateClip?: (clipId: string) => void;
+  /** 播放头时间 ref（「在播放头加字幕」读它；未接入时按钮禁用而非隐藏） */
+  playheadTRef?: MutableRefObject<number>;
 }) {
   const ids = selection?.ids ?? [];
   const total = timelineDuration(project);
@@ -39,7 +45,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
   if (ids.length > 1) {
     const hits = ids.map((id) => findClip(project, id)).filter((hit): hit is NonNullable<typeof hit> => Boolean(hit));
     return (
-      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="multi">
+      <aside className="flex size-full flex-col gap-3 overflow-y-auto p-3" data-timeline-inspector="multi">
         <p className="text-xs font-bold text-ink">已选 {hits.length} 个片段</p>
         <div className="flex flex-wrap gap-1.5 text-[11px] text-ink-muted">
           {(["video", "audio", "caption"] as const).map((kind) => {
@@ -65,7 +71,7 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
     const mediaType = clip.mediaType ?? (track.kind === "audio" ? "audio" : track.kind === "caption" ? "caption" : "video");
     const sourceTitle = clip.sourceNodeId ? nodeTitle?.(clip.sourceNodeId) : undefined;
     return (
-      <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="clip">
+      <aside className="flex size-full flex-col gap-3 overflow-y-auto p-3" data-timeline-inspector="clip">
         <div className="flex items-center justify-between gap-2">
           <p className="min-w-0 truncate text-xs font-bold text-ink">
             {TRACK_KIND_LABELS[track.kind]} · {track.name}
@@ -137,9 +143,22 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
         <div className="flex flex-col gap-1 rounded-md bg-surface-input/50 px-2 py-1.5 text-[11px] text-ink-muted" data-timeline-source>
           <span className="truncate">资产 <span className="font-mono text-[10px] text-ink-floor">{clip.assetId || "—"}</span></span>
           {clip.sourceNodeId ? (
-            <Button type="button" size="sm" variant="outline" className="h-6 gap-1 self-start px-1.5 text-[11px]" onClick={() => onLocateNode?.(clip.sourceNodeId!)} disabled={!onLocateNode} title="在工作流画布上定位来源节点">
-              <Crosshair className="size-3" /> 回画布：{sourceTitle ?? clip.sourceNodeId}
-            </Button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button type="button" size="sm" variant="outline" className="h-6 gap-1 px-1.5 text-[11px]" onClick={() => onLocateNode?.(clip.sourceNodeId!)} disabled={!onLocateNode} title="在工作流画布上定位来源节点">
+                <Crosshair className="size-3" /> 回画布：{sourceTitle ?? clip.sourceNodeId}
+              </Button>
+              {!readOnly && !track.locked && mediaType !== "caption" && onRegenerateClip ? (
+                <Button
+                  type="button" size="sm" variant="outline"
+                  className="h-6 gap-1 px-1.5 text-[11px]"
+                  onClick={() => onRegenerateClip(clip.id)}
+                  title="沿用来源节点参数整段重生成（非破坏：完成后才原位替换，源节点派生新结果）"
+                  data-regenerate-clip={clip.id}
+                >
+                  <RefreshCw className="size-3" /> 重生成片段
+                </Button>
+              ) : null}
+            </div>
           ) : mediaType === "image" ? (
             <span className="text-[10px] text-ink-floor">静帧资产（资产投递进轨）</span>
           ) : (
@@ -150,14 +169,35 @@ export function TimelineInspector({ project, selection, readOnly, onCommit, onSe
     );
   }
 
+  const captionTracks = project.tracks.filter((track) => track.kind === "caption");
+  const captionCount = captionTracks.reduce((count, track) => count + track.clips.length, 0);
   return (
-    <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-l border-line-soft p-3" data-timeline-inspector="none">
+    <aside className="flex size-full flex-col gap-3 overflow-y-auto p-3" data-timeline-inspector="none">
       <p className="text-xs font-bold text-ink">时间线</p>
       <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-muted">
         <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{trackClipCount(project)} 段</Badge>
         <Badge variant="outline" className="tabular-nums text-[10px] text-ink-muted">{formatTimecode(total)}</Badge>
         <Badge variant="outline" className="text-[10px] text-ink-muted">{project.aspectRatio}</Badge>
         <Badge variant="outline" className="text-[10px] text-ink-muted">{project.tracks.length} 轨</Badge>
+      </div>
+      {/* 字幕操作面：无字幕轨时给空态说明但不藏按钮（addCaptionItem 会自建字幕轨）。 */}
+      <div className="flex flex-col gap-1.5 rounded-md bg-surface-input/50 px-2 py-2" data-timeline-caption-box>
+        <p className="text-[11px] font-bold text-ink-muted">字幕</p>
+        {captionTracks.length ? (
+          <p className="text-[11px] text-ink-floor">{captionTracks.length} 条字幕轨 · {captionCount} 条字幕</p>
+        ) : (
+          <p className="text-[11px] leading-4 text-ink-floor">还没有字幕轨——加字幕时会自动创建。</p>
+        )}
+        <Button
+          type="button" size="sm" variant="outline"
+          className="h-6 gap-1 self-start px-1.5 text-[11px]"
+          disabled={readOnly || !playheadTRef}
+          title={playheadTRef ? "在当前播放头位置加一条字幕" : "播放头未接入"}
+          data-timeline-add-caption
+          onClick={() => { if (playheadTRef) addCaptionAt(onCommit, onSelect, playheadTRef.current); }}
+        >
+          <Plus className="size-3" /> 在播放头加字幕
+        </Button>
       </div>
       <p className="text-[11px] leading-5 text-ink-floor">点选片段查看与编辑属性；全部快捷键见工具条「?」。</p>
     </aside>
