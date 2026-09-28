@@ -4,10 +4,12 @@ import { Euler, Quaternion } from "three";
 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { DIRECTOR_CAMERA_TEMPLATES, type DirectorCameraTemplateId } from "@/lib/zhiying/director/director-camera-templates";
+import { DIRECTOR_PERSONA_BODY_TYPES, DIRECTOR_PERSONA_HEIGHT_MAX_CM, DIRECTOR_PERSONA_HEIGHT_MIN_CM, DIRECTOR_PERSONA_HEIGHT_POLICIES, DIRECTOR_PERSONA_POSTURE_MAX_DEG, DIRECTOR_PERSONA_SAFE_DISTANCE_MAX_M, DIRECTOR_PERSONA_TURN_MAX_DEG, clampDirectorPersonaHeight } from "@/lib/zhiying/director/director-persona";
 import { DIRECTOR_ACTOR_COLORS, directorBoneLabel, directorFocalLengthToFov, directorPoseLabel } from "@/lib/zhiying/director/director-scene";
 import { DIRECTOR_CAMERA_MOVE_OPTIONS, DIRECTOR_LIGHT_TYPE_OPTIONS, DIRECTOR_POSE_OPTIONS, DIRECTOR_SHOT_SIZE_OPTIONS } from "@/lib/zhiying/director/director-workbench-options";
 import type { DirectorModeCapabilities } from "@/lib/zhiying/director/director-modes";
-import type { DirectorCamera, DirectorCameraMove, DirectorHumanoidBone, DirectorLight, DirectorObject, DirectorPose, DirectorQuat, DirectorScene, DirectorShot, DirectorShotSize, DirectorTransform, DirectorVec3 } from "@/lib/zhiying/director/types";
+import type { DirectorCamera, DirectorCameraMove, DirectorHumanoidBone, DirectorLight, DirectorObject, DirectorPersona, DirectorPersonaBodyType, DirectorPersonaHeightPolicy, DirectorPose, DirectorQuat, DirectorScene, DirectorShot, DirectorShotSize, DirectorTransform, DirectorVec3 } from "@/lib/zhiying/director/types";
 
 export function DirectorObjectInspector({ object, rendered, playhead, selectedBone, capabilities, onSelectBone, onUpdate, onTransformEdit, onBoneRotationStage, onBoneRotationCommit, onAddKeyframe, onDelete }: { object: DirectorObject; rendered: DirectorTransform; playhead: number; selectedBone: string | null; capabilities: DirectorModeCapabilities; onSelectBone: (bone: string | null) => void; onUpdate: (patch: Partial<DirectorObject>) => void; onTransformEdit: (transform: DirectorTransform) => void; onBoneRotationStage: (rotation: DirectorQuat) => void; onBoneRotationCommit: () => void; onAddKeyframe: () => void; onDelete: () => void }) {
     const motionClips = object.motionClips || [];
@@ -28,6 +30,9 @@ export function DirectorObjectInspector({ object, rendered, playhead, selectedBo
         {object.kind === "actor" || object.primitive === "character"
             ? <Field label="角色颜色"><div className="director-actor-colors">{DIRECTOR_ACTOR_COLORS.map((color) => <button key={color} type="button" className={`director-actor-color ${object.color.toLowerCase() === color ? "is-active" : ""}`} style={{ background: color }} aria-label={`设置颜色 ${color}`} onClick={() => onUpdate({ color })} />)}<ColorField value={object.color} onChange={(color) => onUpdate({ color })} /></div></Field>
             : <Field label="颜色"><ColorField value={object.color} onChange={(color) => onUpdate({ color })} /></Field>}
+        {/* 人物语义区（updream 对齐）：体型/身高/姿势微调/移动辅助。
+            移动辅助是语义标记（碰撞执行层在 F6），其余字段渲染层立即生效。 */}
+        {object.kind === "actor" || object.primitive === "character" ? <DirectorPersonaFields object={object} onUpdate={onUpdate} /> : null}
         {/*
           骨骼与姿势入口：只在姿态/动画模式出现，且只对演员出现。
           规格要求「仅在演员选择时展示现有骨骼/姿势入口」——
@@ -67,7 +72,39 @@ export function DirectorLightInspector({ light, onUpdate, onDelete }: { light: D
     </Inspector>;
 }
 
-export function DirectorShotInspector({ shot, camera, cameras, capabilities, onUpdateShot, onUpdateCamera, onAddCameraKeyframe, onApplyCameraMove, onAlignCameraToView, onExportClay, recording }: { shot: DirectorShot; camera: DirectorCamera | null; cameras: DirectorScene["cameras"]; capabilities: DirectorModeCapabilities; onUpdateShot: (patch: Partial<DirectorShot>) => void; onUpdateCamera: (patch: Partial<DirectorCamera>) => void; onAddCameraKeyframe: () => void; onApplyCameraMove: () => void; onAlignCameraToView: () => void; onExportClay: () => void; recording: boolean }) {
+/** 演员人物语义字段组：只读写 object.persona，不碰 transform/骨骼数据。 */
+function DirectorPersonaFields({ object, onUpdate }: { object: DirectorObject; onUpdate: (patch: Partial<DirectorObject>) => void }) {
+    const persona = object.persona || {};
+    const updatePersona = (patch: Partial<DirectorPersona>) => onUpdate({ persona: { ...persona, ...patch } });
+    return <section className="director-pose-section">
+        <div className="director-inspector-section-title"><span>人物</span><span>{persona.heightCm ? `${persona.heightCm}cm` : "默认"}</span></div>
+        <div className="grid grid-cols-2 gap-2">
+            <Field label="体型"><DirectorSelect className="w-full" value={persona.bodyType || "standard"} options={DIRECTOR_PERSONA_BODY_TYPES.map((item) => ({ label: item.label, value: item.value }))} onChange={(bodyType) => updatePersona({ bodyType: bodyType as DirectorPersonaBodyType })} /></Field>
+            <Field label="身高"><NumberField min={DIRECTOR_PERSONA_HEIGHT_MIN_CM} max={DIRECTOR_PERSONA_HEIGHT_MAX_CM} value={persona.heightCm ?? 175} suffix="cm" onChange={(value) => updatePersona({ heightCm: value === null ? undefined : clampDirectorPersonaHeight(value) })} /></Field>
+        </div>
+        <PersonaSlider label="前倾" min={-DIRECTOR_PERSONA_POSTURE_MAX_DEG} max={DIRECTOR_PERSONA_POSTURE_MAX_DEG} value={persona.postureLean ?? 0} onChange={(postureLean) => updatePersona({ postureLean })} />
+        <PersonaSlider label="转身" min={-DIRECTOR_PERSONA_TURN_MAX_DEG} max={DIRECTOR_PERSONA_TURN_MAX_DEG} value={persona.postureTurn ?? 0} onChange={(postureTurn) => updatePersona({ postureTurn })} />
+        <PersonaSlider label="侧倾" min={-DIRECTOR_PERSONA_POSTURE_MAX_DEG} max={DIRECTOR_PERSONA_POSTURE_MAX_DEG} value={persona.postureTilt ?? 0} onChange={(postureTilt) => updatePersona({ postureTilt })} />
+        <div className="flex items-center justify-between text-[11px]"><span>移动辅助 · 自动规避碰撞</span><DirectorSwitch checked={Boolean(persona.avoidCollision)} onChange={(avoidCollision) => updatePersona({ avoidCollision })} label="自动规避碰撞" /></div>
+        <div className="flex items-center justify-between text-[11px]"><span>移动辅助 · 限制在场景范围</span><DirectorSwitch checked={Boolean(persona.clampToScene)} onChange={(clampToScene) => updatePersona({ clampToScene })} label="限制在场景范围" /></div>
+        <div className="grid grid-cols-2 gap-2">
+            <Field label="安全距离"><NumberField min={0} max={DIRECTOR_PERSONA_SAFE_DISTANCE_MAX_M} step={0.1} value={persona.safeDistanceM ?? 0.5} suffix="m" onChange={(value) => updatePersona({ safeDistanceM: value === null ? undefined : Math.max(0, value) })} /></Field>
+            <Field label="高度策略"><DirectorSelect className="w-full" value={persona.heightPolicy || "auto"} options={DIRECTOR_PERSONA_HEIGHT_POLICIES} onChange={(heightPolicy) => updatePersona({ heightPolicy: heightPolicy as DirectorPersonaHeightPolicy })} /></Field>
+        </div>
+    </section>;
+}
+
+/** 人物滑杆：range + 读数，拖动即写（commit 进历史，松手即终态）。 */
+function PersonaSlider({ label, min, max, value, onChange }: { label: string; min: number; max: number; value: number; onChange: (value: number) => void }) {
+    return <Field label={label}><div className="grid grid-cols-[minmax(0,1fr)_44px] items-center gap-2">
+        <input type="range" className="m-0 w-full accent-white/70" min={min} max={max} step={1} value={value} onChange={(event) => onChange(event.target.valueAsNumber)} />
+        <span className="text-right text-[10px] tabular-nums opacity-65">{value.toFixed(0)}°</span>
+    </div></Field>;
+}
+
+export function DirectorShotInspector({ shot, camera, cameras, actors, capabilities, onUpdateShot, onUpdateCamera, onAddCameraKeyframe, onApplyCameraMove, onApplyCameraTemplate, onAlignCameraToView, onExportClay, recording }: { shot: DirectorShot; camera: DirectorCamera | null; cameras: DirectorScene["cameras"]; actors: DirectorObject[]; capabilities: DirectorModeCapabilities; onUpdateShot: (patch: Partial<DirectorShot>) => void; onUpdateCamera: (patch: Partial<DirectorCamera>) => void; onAddCameraKeyframe: () => void; onApplyCameraMove: () => void; onApplyCameraTemplate: (templateId: DirectorCameraTemplateId, targetObjectId: string) => void; onAlignCameraToView: () => void; onExportClay: () => void; recording: boolean }) {
+    const [templateTargetId, setTemplateTargetId] = useState("");
+    const templateTarget = actors.find((item) => item.id === templateTargetId) || actors[0] || null;
     return <Inspector title={shot.name} onTitleChange={(name) => onUpdateShot({ name })}>
         <Field label="摄影机"><DirectorSelect className="w-full" value={shot.cameraId} options={cameras.map((item) => ({ label: item.name, value: item.id }))} onChange={(cameraId) => onUpdateShot({ cameraId })} /></Field>
         <div className="grid grid-cols-2 gap-2"><Field label="景别"><DirectorSelect className="w-full" value={shot.shotSize} options={DIRECTOR_SHOT_SIZE_OPTIONS} onChange={(shotSize) => onUpdateShot({ shotSize: shotSize as DirectorShotSize })} /></Field><Field label="帧率"><DirectorSelect className="w-full" value={String(shot.fps)} options={[24, 25, 30].map((fps) => ({ label: `${fps} fps`, value: String(fps) }))} onChange={(fps) => onUpdateShot({ fps: Number(fps) as DirectorShot["fps"] })} /></Field></div>
@@ -81,6 +118,12 @@ export function DirectorShotInspector({ shot, camera, cameras, capabilities, onU
             <div className="grid grid-cols-2 gap-2"><Field label="光圈"><NumberField min={0.7} max={32} step={0.1} value={camera.aperture} prefix="f/" onChange={(aperture) => onUpdateCamera({ aperture: aperture || 2.8 })} /></Field><Field label="焦点距离"><NumberField min={0.1} max={200} step={0.1} value={camera.focusDistance} suffix="m" onChange={(focusDistance) => onUpdateCamera({ focusDistance: focusDistance || 5 })} /></Field></div>
             <BlockButton icon={<Camera className="size-3.5" />} onClick={onAlignCameraToView}>摄影机对齐当前视图</BlockButton>
             <BlockButton icon={<Video className="size-3.5" />} onClick={onApplyCameraMove}>按运镜生成轨迹</BlockButton>
+            {/* 内置机位模板（updream）：以目标演员路径生成摄影机关键帧，产物可继续手改。 */}
+            {actors.length ? <section className="director-pose-section">
+                <div className="director-inspector-section-title"><span>机位模板</span><span>可继续编辑</span></div>
+                <Field label="跟随目标"><DirectorSelect className="w-full" value={templateTarget?.id || ""} options={actors.map((item) => ({ label: item.name, value: item.id }))} onChange={setTemplateTargetId} /></Field>
+                <div className="director-pose-grid">{DIRECTOR_CAMERA_TEMPLATES.map((template) => <button key={template.id} type="button" className="director-pose-button" title={template.summary} disabled={!templateTarget} onClick={() => templateTarget && onApplyCameraTemplate(template.id, templateTarget.id)}>{template.name}</button>)}</div>
+            </section> : null}
             {capabilities.keyframes ? <BlockButton icon={<Focus className="size-3.5" />} onClick={onAddCameraKeyframe}>记录摄影机关键帧</BlockButton> : null}
             <BlockButton primary icon={<Video className="size-3.5" />} busy={recording} onClick={onExportClay}>导出白膜视频</BlockButton>
         </> : null}

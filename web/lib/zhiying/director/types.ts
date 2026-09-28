@@ -19,6 +19,8 @@ export type DirectorKeyframe = {
     id: string;
     time: number;
     transform: DirectorTransform;
+    /** 摄影机专用：该时刻的焦点。缺省沿用摄影机静态 target（旧数据语义不变）。 */
+    target?: DirectorVec3;
     easing?: DirectorKeyframeEasing;
 };
 
@@ -55,6 +57,31 @@ export type DirectorRig = {
     animationNames: string[];
 };
 
+export type DirectorPersonaBodyType = "slim" | "standard" | "stocky" | "burly";
+export type DirectorPersonaHeightPolicy = "auto" | "grounded" | "free";
+
+/**
+ * 演员语义人设（updream 对齐）：体型/身高/姿势微调/移动辅助。
+ * 全部可选——旧场景数据不迁移；渲染层按缺省语义处理 undefined。
+ */
+export type DirectorPersona = {
+    bodyType?: DirectorPersonaBodyType;
+    /** 目标身高（厘米），驱动模型整体缩放。 */
+    heightCm?: number;
+    /** 前倾角（度），绕躯干 X 轴。 */
+    postureLean?: number;
+    /** 转身角（度），绕躯干 Y 轴。 */
+    postureTurn?: number;
+    /** 侧倾角（度），绕躯干 Z 轴。 */
+    postureTilt?: number;
+    /** 移动辅助：自动规避碰撞（F6 碰撞接管执行层，此字段为语义标记）。 */
+    avoidCollision?: boolean;
+    /** 移动辅助：限制在场景范围。 */
+    clampToScene?: boolean;
+    safeDistanceM?: number;
+    heightPolicy?: DirectorPersonaHeightPolicy;
+};
+
 export type DirectorMotionClip = {
     id: string;
     name: string;
@@ -81,6 +108,7 @@ export type DirectorObject = {
     activeMotionClipId?: string;
     boneOverrides?: Partial<Record<DirectorHumanoidBone, DirectorQuat>>;
     boneTracks?: DirectorBoneTrack[];
+    persona?: DirectorPersona;
     sourceNodeId?: string;
     assetId?: string;
     storageKey?: string;
@@ -107,6 +135,8 @@ export type DirectorLight = {
     id: string;
     name: string;
     type: "directional" | "point" | "spot" | "ambient";
+    /** 缺省视为 true；false 时灯光不参与渲染。 */
+    visible?: boolean;
     transform: DirectorTransform;
     color: string;
     intensity: number;

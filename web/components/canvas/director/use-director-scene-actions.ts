@@ -5,6 +5,8 @@ import type { RefObject } from "react";
 
 import { toast } from "@/components/ui/toast";
 import { resolveDirectorCameraAlignment, resolveDirectorCameraMoveKeyframes, resolveDirectorKeyframeRecord, resolveDirectorObjectTransformEdit } from "@/lib/zhiying/director/director-animation-semantics";
+import { applyDirectorCameraTemplate, type DirectorCameraTemplateId } from "@/lib/zhiying/director/director-camera-templates";
+import { directorPathToKeyframes } from "@/lib/zhiying/director/director-path-draw";
 import { resolveDirectorPlacement, resolveDirectorPlacementAnchor } from "@/lib/zhiying/director/director-placement";
 import { createDirectorActor, createDirectorBillboard, createDirectorCamera, createDirectorLight, createDirectorModel, createDirectorObject, DIRECTOR_ACTOR_COLORS, removeDirectorSceneKeyframe, setDirectorSceneKeyframeEasing, upsertDirectorBoneKeyframe } from "@/lib/zhiying/director/director-scene";
 import { cameraMoveTransform } from "@/lib/zhiying/director/director-workbench-options";
@@ -182,6 +184,28 @@ export function useDirectorSceneActions(input: {
         commit((current) => ({ ...current, cameras: current.cameras.map((item) => item.id === cameraId ? { ...item, keyframes: resolveDirectorCameraMoveKeyframes(item.keyframes, item.transform, cameraMoveTransform(item.transform, activeShot.cameraMove), activeShot.duration) } : item) }));
         toast.add({ title: "已更新运镜首尾关键帧，可在动画模式继续编辑", type: "success" });
     };
+
+    /** 内置机位模板：以目标演员路径生成摄影机关键帧（含随动 target），同 commit 进历史。 */
+    const applyCameraTemplate = (templateId: DirectorCameraTemplateId, targetObjectId: string) => {
+        if (!activeShot) return;
+        const shotId = activeShot.id;
+        commit((current) => {
+            const next = applyDirectorCameraTemplate(current, { shotId, templateId, targetObjectId });
+            if (next === current) return current;
+            return next;
+        });
+        toast.add({ title: "机位模板已应用，关键帧可继续编辑", type: "success" });
+    };
+
+    /** 画线收尾：地面点序列 → 目标对象的 transform 关键帧，不足两点即丢弃不进历史。 */
+    const commitDrawnPath = (objectId: string, points: DirectorVec3[]) => {
+        const target = draftRef.current?.objects.find((item) => item.id === objectId);
+        const keyframes = target ? directorPathToKeyframes(points, activeShot?.duration || 5, target.transform) : [];
+        if (keyframes.length < 2) return false;
+        commit((current) => ({ ...current, objects: current.objects.map((item) => (item.id === objectId ? { ...item, keyframes } : item)) }));
+        toast.add({ title: `已生成 ${keyframes.length} 个路径关键帧`, type: "success" });
+        return true;
+    };
     /**
      * F 聚焦：把自由相机框取到当前选中物（对象用 transform 半径估包围球；
      * 灯光用固定半径），无选中回退场景原点。纯视口操作，不进 commit/history。
@@ -214,6 +238,6 @@ export function useDirectorSceneActions(input: {
         addObject, addPrimitive, addActor, addModelAsset, uploadModel, addBillboard, addCamera, addLight, addShot,
         addObjectKeyframe, addCameraKeyframe, recordSelectedKeyframe, deleteKeyframe, setKeyframeEasing,
         handleObjectTransform, writeBoneRotation, handleBoneTransform, handleActorRigReady,
-        applyCameraMove, alignCameraToView, focusActive,
+        applyCameraMove, applyCameraTemplate, commitDrawnPath, alignCameraToView, focusActive,
     };
 }

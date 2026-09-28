@@ -692,6 +692,41 @@
     line-height: 1;
 }
 
+/* 轨道画法会话提示条：浮动在视口底部中央，不挡采点（容器不拦截指针）。 */
+.director-pathdraw-chip {
+    position: absolute;
+    bottom: 96px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px;
+    border: 1px solid var(--director-sequencer-border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--director-dock-surface) 85%, transparent);
+    color: var(--director-dock-fg);
+    font-size: 11px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    pointer-events: none;
+}
+
+.director-pathdraw-chip button {
+    pointer-events: auto;
+    padding: 2px 8px;
+    border-radius: 4px;
+    border: 1px solid var(--director-sequencer-border);
+    background: transparent;
+    color: var(--director-dock-fg-strong);
+    font-size: 10px;
+    cursor: pointer;
+}
+
+.director-pathdraw-chip button:hover {
+    background: var(--director-control-hover);
+}
+
 .director-mode-switch {
     display: flex;
     min-width: 0;
