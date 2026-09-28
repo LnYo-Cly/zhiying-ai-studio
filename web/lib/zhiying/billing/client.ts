@@ -17,3 +17,37 @@ export function getHistory(limit = 50) {
 export function getPlans() {
   return api<PlanRow[]>("/api/v1/billing/plans");
 }
+
+/** POST /api/v1/billing/checkout → 订单 + 网关支付链接 */
+export type CheckoutResponse = {
+  id: string;
+  gatewayPayUrl: string;
+  amountCents: number;
+  credits: number;
+  status: string;
+};
+
+export function checkout(planId: string, signal?: AbortSignal) {
+  return api<CheckoutResponse>("/api/v1/billing/checkout", {
+    method: "POST",
+    body: { planId },
+    signal,
+  });
+}
+
+/** GET /api/v1/billing/orders 当前用户订单（充值轮询用） */
+export type MyOrderRow = {
+  id: string;
+  status: string;
+  credits: number;
+  amountCents: number;
+  gatewayPayUrl?: string;
+  createdAt: string;
+};
+
+export function listMyOrders(page = 1, size = 10, signal?: AbortSignal) {
+  return api<MyOrderRow[]>(
+    `/api/v1/billing/orders?page=${encodeURIComponent(page)}&size=${encodeURIComponent(size)}`,
+    { signal },
+  );
+}

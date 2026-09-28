@@ -5,6 +5,7 @@ import { AlertCircle, Coins, LoaderCircle } from "lucide-react";
 
 import { BalanceBadge } from "@/components/billing/balance-badge";
 import { Button } from "@/components/ui/button";
+import { RechargeDialog } from "@/components/settings/recharge-dialog";
 import { getBalance, getHistory } from "@/lib/zhiying/billing/client";
 import type { BalanceResponse, LedgerRow } from "@/lib/zhiying/billing/types";
 
@@ -24,6 +25,7 @@ type BillingState =
 
 export function BillingSection() {
   const [state, setState] = useState<BillingState>({ status: "loading" });
+  const [showRecharge, setShowRecharge] = useState(false);
 
   const load = useCallback(() => {
     setState({ status: "loading" });
@@ -69,8 +71,19 @@ export function BillingSection() {
         <>
           <div className="mt-5 flex items-center justify-between rounded-xl border border-line-soft bg-surface-card px-4 py-3.5">
             <span className="text-sm font-bold">当前余额</span>
-            <BalanceBadge balance={state.balance.balance} plan={state.balance.plan} />
+            <div className="flex items-center gap-3">
+              <BalanceBadge balance={state.balance.balance} plan={state.balance.plan} />
+              <Button size="sm" variant="outline" onClick={() => setShowRecharge(true)}>
+                充值
+              </Button>
+            </div>
           </div>
+
+          <RechargeDialog
+            open={showRecharge}
+            onOpenChange={setShowRecharge}
+            onPaid={load}
+          />
 
           <div className="mt-3 rounded-xl border border-line-soft bg-surface-card">
             {state.rows.length === 0 ? (

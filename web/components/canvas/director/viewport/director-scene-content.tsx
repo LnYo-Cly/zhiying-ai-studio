@@ -1,0 +1,275 @@
+import { useThree } from "@react-three/fiber";
+import { Grid, Line, OrbitControls } from "@react-three/drei";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Color, MeshBasicMaterial, MeshDepthMaterial, MeshNormalMaterial, OrthographicCamera, PerspectiveCamera, Plane, Quaternion, Raycaster, Vector2, Vector3, type Camera } from "three";
+
+import { applyClaySceneMaterials } from "@/lib/zhiying/director/director-clay-materials";
+import { finiteDirectorGroundPoint } from "@/lib/zhiying/director/director-placement";
+import { installDirectorContextListeners, restoreDirectorCapture } from "@/lib/zhiying/director/director-recovery";
+import { directorTransformPathLength, finiteDirectorTransformKeyframes, interpolateDirectorTransform } from "@/lib/zhiying/director/director-scene";
+import { DIRECTOR_DEFAULT_VIEW_MODE, directorViewFramingKey, resolveDirectorEffectiveViewport, resolveDirectorOrthographicFraming, resolveDirectorOrthographicFrustum, resolveDirectorViewFraming, type DirectorOrthographicFraming, type DirectorViewFraming } from "@/lib/zhiying/director/director-view-modes";
+import type { CaptureContext } from "@/lib/zhiying/director/director-viewport-capture";
+import type { DirectorObject, DirectorQuat } from "@/lib/zhiying/director/types";
+
+import { DirectorObjectView } from "./director-object-view";
+import { DirectorLightView } from "./director-billboard";
+import { directorCanvasCamera, DIRECTOR_FREE_ORBIT_TARGET, type DirectorCanvasSurfaceProps, type DirectorOrbitControls } from "./director-viewport-shared";
+
+export function DirectorSceneContent({ scene, selectedObjectId, selectedBone, transformMode, renderMode, playhead, showMotionPaths = false, viewMode = DIRECTOR_DEFAULT_VIEW_MODE, onSelectObject, onSelectBone, onObjectTransform, onBoneTransform, onActorRigReady, onCaptureContext, onRelease, onContextLost, onContextRestored, onLoadStateChange, onGroundPoint, onOrbitControls }: DirectorCanvasSurfaceProps) {
+    const { gl, camera, scene: threeScene, invalidate, set, size } = useThree();
+    const orbitRef = useRef<DirectorOrbitControls>(null);
+    const [transforming, setTransforming] = useState(false);
+    const displayClayRestoreRef = useRef<(() => void) | null>(null);
+    // 三台相机各司其职、互不共享：free 只由 OrbitControls 驱动，CAM/正交只在各自模式下
+    // 由取景数据接管。切换 viewMode 只挪动「谁是活动相机」这个指针，任何一台的内部状态
+    // 都不会因为切换而被读写——这是「切换不丢失/不污染任一相机状态」的唯一来源。
+    const [freeCamera] = useState(() => {
+        const instance = new PerspectiveCamera(directorCanvasCamera.fov, 1, directorCanvasCamera.near, directorCanvasCamera.far);
+        instance.position.set(...directorCanvasCamera.position);
+        return instance;
+    });
+    const [camCamera] = useState(() => new PerspectiveCamera(directorCanvasCamera.fov, 1, directorCanvasCamera.near, directorCanvasCamera.far));
+    const [orthoCamera] = useState(() => new OrthographicCamera(-1, 1, 1, -1, 0.05, 500));
+    // CAM 与正交轴向的取景解算都是纯函数：mode 不匹配时各自返回 null，互不冲突。
+    // 活动相机不直接看 viewMode：CAM 取景失败必须回落 free，否则会露出从未写入的 camCamera。
+    const camFraming = resolveDirectorViewFraming({ scene, mode: viewMode, playhead });
+    const orthoFraming = resolveDirectorOrthographicFraming({ scene, mode: viewMode });
+    const effectiveViewport = resolveDirectorEffectiveViewport({ mode: viewMode, framing: camFraming });
+    const actorMotionPaths = useMemo(() => showMotionPaths ? scene.objects.filter((object) => object.visible && (object.kind === "actor" || object.primitive === "character") && directorTransformPathLength(object.keyframes) > 0.001) : [], [scene.objects, showMotionPaths]);
+    const cameraMotionPaths = useMemo(() => showMotionPaths ? scene.cameras.filter((item) => directorTransformPathLength(item.keyframes) > 0.001) : [], [scene.cameras, showMotionPaths]);
+    const suspendDisplayMaterialOverride = useCallback(() => {
+        const suspended = Boolean(displayClayRestoreRef.current);
+        displayClayRestoreRef.current?.();
+        displayClayRestoreRef.current = null;
+        return () => {
+            if (suspended) displayClayRestoreRef.current = applyClaySceneMaterials(threeScene);
+        };
+    }, [threeScene]);
+
+    const readCaptureContext = useCallback((): CaptureContext => ({ gl, camera: camera as Camera, scene: threeScene, suspendDisplayMaterialOverride }), [camera, gl, suspendDisplayMaterialOverride, threeScene]);
+
+    useEffect(() => {
+        onCaptureContext(readCaptureContext());
+    }, [onCaptureContext, readCaptureContext]);
+
+    // 子树卸载（重试重建、boundary 捕获后 React 卸载）时同步释放：
+    // 此后 captureContext 指向已销毁的 renderer，必须清空并打回不可用。
+    // 单独 effect 且只依赖稳定的 onRelease，不会被 readCaptureContext 变化连带触发。
+    useEffect(() => () => onRelease(), [onRelease]);
+
+    // 上下文丢失/恢复监听绑定在 renderer 自己的 canvas 上，随 renderer 与重试精确摘除。
+    useEffect(() => installDirectorContextListeners(gl.domElement, {
+        onLost: onContextLost,
+        // 恢复后 registered 会被置回 false，必须用当前 renderer 重新登记，
+        // 否则 capture/record/readCameraTransform 会一直不可用。走与测试共用的序列 helper。
+        onRestored: () => restoreDirectorCapture({
+            readContext: readCaptureContext,
+            onAvailability: onContextRestored,
+            onRegister: onCaptureContext,
+            invalidate,
+        }),
+    }), [gl, invalidate, onCaptureContext, onContextLost, onContextRestored, readCaptureContext]);
+
+    /**
+     * 地面拾取：renderer 自己的 canvas 上做 pointer 监听，再用真实 Raycaster 与
+     * 世界 y=0 Plane 求交。不走 mesh onPointerMove（会被物体 stopPropagation 截断），
+     * 也不做 DOM 像素伪换算；因此 pointer 悬停在物体上方时射线仍与地面相交。
+     * 高频路径只写 ref，绝不 setState。
+     */
+    useEffect(() => {
+        const canvasElement = gl.domElement;
+        const raycaster = new Raycaster();
+        const groundPlane = new Plane(new Vector3(0, 1, 0), 0);
+        const hit = new Vector3();
+        const ndc = new Vector2();
+
+        const onPointerMove = (event: PointerEvent) => {
+            const bounds = canvasElement.getBoundingClientRect();
+            if (bounds.width <= 0 || bounds.height <= 0) return;
+            ndc.set(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -((event.clientY - bounds.top) / bounds.height) * 2 + 1);
+            raycaster.setFromCamera(ndc, camera);
+            // 射线与地面平行或背离时 intersectPlane 返回 null：保留上一个合法点，不写非法值。
+            if (!raycaster.ray.intersectPlane(groundPlane, hit)) return;
+            const point = finiteDirectorGroundPoint(hit.x, hit.z);
+            if (point) onGroundPoint(canvasElement, point);
+        };
+
+        canvasElement.addEventListener("pointermove", onPointerMove, { passive: true });
+        return () => {
+            canvasElement.removeEventListener("pointermove", onPointerMove);
+            // 这个 renderer 的 canvas 卸载后，它记录的地面点不得再被读到。
+            onGroundPoint(canvasElement, null);
+        };
+    }, [camera, gl, onGroundPoint]);
+
+    // OrbitControls 的真实 target 只能从实例读；activeCamera.target 只是初始 prop。
+    // 挂载期登记一次即可：drei 重建实例会连带重跑本 effect。
+    useEffect(() => {
+        onOrbitControls(orbitRef.current);
+        return () => onOrbitControls(null);
+    }, [onOrbitControls]);
+
+    useEffect(() => {
+        threeScene.background = new Color(scene.background);
+        invalidate();
+    }, [invalidate, scene.background, threeScene]);
+
+    useEffect(() => {
+        const material = renderMode === "depth" ? new MeshDepthMaterial() : renderMode === "normal" ? new MeshNormalMaterial() : renderMode === "pose" ? new MeshBasicMaterial({ color: "#ffffff", wireframe: true }) : null;
+        if (renderMode === "clay") displayClayRestoreRef.current = applyClaySceneMaterials(threeScene);
+        threeScene.overrideMaterial = material;
+        invalidate();
+        return () => {
+            if (threeScene.overrideMaterial === material) threeScene.overrideMaterial = null;
+            displayClayRestoreRef.current?.();
+            displayClayRestoreRef.current = null;
+            material?.dispose();
+        };
+    }, [invalidate, renderMode, scene.objects, threeScene]);
+
+    // 透视相机（free/CAM）的宽高比随容器尺寸变化；正交相机的半范围在自己的同步 effect 里
+    // 按水平/竖直跨度与 aspect 同时拟合，这里只负责两台透视相机的 aspect + 投影矩阵。
+    useEffect(() => {
+        const aspect = size.width / Math.max(size.height, 1);
+        freeCamera.aspect = aspect;
+        freeCamera.updateProjectionMatrix();
+        camCamera.aspect = aspect;
+        camCamera.updateProjectionMatrix();
+        invalidate();
+    }, [camCamera, freeCamera, invalidate, size]);
+
+    // 唯一决定「视口活动相机是谁」的入口：只挪动 state.camera 指针，从不读写另外两台
+    // 相机对象的内部状态——这是「切换模式互不污染」的保证来源。
+    // CAM 无合法取景时指针指向 freeCamera，取景恢复后再指回 camCamera。
+    useEffect(() => {
+        const next = effectiveViewport.camera === "orthographic" ? orthoCamera : effectiveViewport.camera === "camera" ? camCamera : freeCamera;
+        set({ camera: next });
+        invalidate();
+    }, [camCamera, effectiveViewport.camera, freeCamera, invalidate, orthoCamera, set]);
+
+    return (
+        <>
+            {/* CAM 与正交轴向的取景各自独立同步到专属相机对象，互不干扰；free 完全交给
+                下面的 OrbitControls，这里不对它做任何写入。 */}
+            <DirectorShotCameraSync camera={camCamera} framing={camFraming} />
+            <DirectorOrthoCameraSync camera={orthoCamera} framing={orthoFraming} aspect={size.width / Math.max(size.height, 1)} />
+            <ambientLight intensity={scene.environmentIntensity * 0.35} />
+            {scene.lights.map((light) => <DirectorLightView key={light.id} light={light} />)}
+            {scene.gridVisible ? <Grid position={[0, 0, 0]} infiniteGrid fadeDistance={40} fadeStrength={5} cellSize={0.5} sectionSize={5} cellColor="#8f99a3" sectionColor="#626d77" /> : null}
+            <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.012, 0]}>
+                <planeGeometry args={[120, 120]} />
+                <meshStandardMaterial color="#aeb7bf" roughness={0.92} />
+            </mesh>
+            {actorMotionPaths.map((object) => <DirectorTransformPath key={`actor-path-${object.id}`} keyframes={object.keyframes} playhead={playhead} color="#61d2ad" />)}
+            {cameraMotionPaths.map((item) => <DirectorTransformPath key={`camera-path-${item.id}`} keyframes={item.keyframes} playhead={playhead} color="#78a9ff" />)}
+            {scene.objects.filter((item) => item.visible).map((object) => (
+                <DirectorObjectView
+                    key={object.id}
+                    object={object}
+                    selected={selectedObjectId === object.id}
+                    selectedBone={selectedObjectId === object.id ? selectedBone : null}
+                    transformMode={transformMode}
+                    playhead={playhead}
+                    onSelect={() => onSelectObject(object.id)}
+                    onSelectBone={(bone) => { onSelectObject(object.id); onSelectBone(bone); }}
+                    onTransforming={setTransforming}
+                    onTransform={(from, to) => onObjectTransform(object.id, from, to)}
+                    onBoneTransform={(bone, rotation) => onBoneTransform(object.id, bone, rotation)}
+                    onActorRigReady={(rig, animations) => onActorRigReady(object.id, rig, animations)}
+                    onLoadStateChange={onLoadStateChange}
+                />
+            ))}
+            {/* 只有有效 free 回落允许环绕：drei 只在 enabled 时调 controls.update()，CAM/正交下这是
+                真正的锁定，不会有 controls 每帧把相机拽回自己 target 的回写竞争。
+                camera 显式绑定 freeCamera：即使 state.camera 当前指向别的相机，也绝不会
+                被这份环绕状态误伤。CAM 取景失败时 orbit 打开，用已有的自由视角，不改场景。 */}
+            <OrbitControls ref={orbitRef} makeDefault camera={freeCamera} enabled={!transforming && effectiveViewport.orbit} target={DIRECTOR_FREE_ORBIT_TARGET} minDistance={0.6} maxDistance={80} />
+        </>
+    );
+}
+
+/** 起点、终点、路径点、方向与当前进度共用一条 Transform 关键帧路径。 */
+function DirectorTransformPath({ keyframes, playhead, color }: { keyframes: DirectorObject["keyframes"]; playhead: number; color: string }) {
+    const sorted = useMemo(() => finiteDirectorTransformKeyframes(keyframes).toSorted((left, right) => left.time - right.time), [keyframes]);
+    const points = useMemo(() => sorted.map((keyframe) => keyframe.transform.position), [sorted]);
+    const current = interpolateDirectorTransform(sorted[0].transform, sorted, playhead).position;
+    const previous = points[points.length - 2];
+    const end = points[points.length - 1];
+    const direction = useMemo(() => {
+        const vector = new Vector3(...end).sub(new Vector3(...previous));
+        if (vector.lengthSq() < 1e-8) return [0, 0, 0, 1] as DirectorQuat;
+        return new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), vector.normalize()).toArray() as DirectorQuat;
+    }, [end, previous]);
+
+    return <group>
+        <Line points={points} color={color} lineWidth={2} />
+        {points.map((point, index) => <mesh key={`${index}-${point.join("-")}`} position={point}>
+            <sphereGeometry args={[index === 0 || index === points.length - 1 ? 0.11 : 0.075, 10, 8]} />
+            <meshBasicMaterial color={index === 0 ? "#61d2ad" : index === points.length - 1 ? "#f08b6a" : color} />
+        </mesh>)}
+        <mesh position={end} quaternion={direction}>
+            <coneGeometry args={[0.1, 0.28, 10]} />
+            <meshBasicMaterial color={color} />
+        </mesh>
+        <mesh position={current}>
+            <sphereGeometry args={[0.14, 12, 8]} />
+            <meshBasicMaterial color="#f0d36a" />
+        </mesh>
+    </group>;
+}
+
+/**
+ * CAM 取景：把 shot 摄影机的解算结果写进专属的机位相机对象。
+ *
+ * 这台相机独立持有，不是共享的视口默认相机：离开 CAM 模式后不需要任何快照/还原——
+ * 没有人会在其他模式下碰它，回到 CAM 时上一次写入的状态原样还在，物理上不可能被污染。
+ *
+ * 只写这台相机对象，绝不触碰 DirectorScene：换一只眼睛看场景不是内容改动，
+ * 因此不产生任何 undo/history 记录，也不会触发保存。
+ */
+function DirectorShotCameraSync({ camera, framing }: { camera: PerspectiveCamera; framing: DirectorViewFraming | null }) {
+    const invalidate = useThree((state) => state.invalidate);
+    const framingKey = directorViewFramingKey(framing);
+    useEffect(() => {
+        if (!framing) return;
+        // up 必须先写：lookAt 用当前 camera.up 解基向量，顺序颠倒会丢掉荷兰角。
+        camera.up.set(...framing.up);
+        camera.position.set(...framing.position);
+        camera.fov = framing.fov;
+        camera.near = framing.near;
+        camera.far = framing.far;
+        camera.lookAt(...framing.target);
+        camera.updateProjectionMatrix();
+        invalidate();
+        // framing 只通过 framingKey 参与依赖：草稿对象身份变化不触发无谓回写。
+    }, [framingKey, invalidate, camera]);
+    return null;
+}
+
+/**
+ * 正交轴向取景：把包围盒解算结果写进专属的正交相机对象，语义与 DirectorShotCameraSync
+ * 完全对称——独立持有、无需快照还原、绝不碰 DirectorScene。
+ *
+ * 水平/竖直跨度由领域层给出；视口只传入运行时 aspect，半范围换算走
+ * resolveDirectorOrthographicFrustum，同时装下两条轴，避免宽内容被裁切。
+ */
+function DirectorOrthoCameraSync({ camera, framing, aspect }: { camera: OrthographicCamera; framing: DirectorOrthographicFraming | null; aspect: number }) {
+    const invalidate = useThree((state) => state.invalidate);
+    const framingKey = framing ? [...framing.position, ...framing.target, ...framing.up, framing.horizontalSpan, framing.verticalSpan, framing.near, framing.far].map((value) => value.toFixed(4)).join("|") : "";
+    useEffect(() => {
+        if (!framing) return;
+        const frustum = resolveDirectorOrthographicFrustum({ horizontalSpan: framing.horizontalSpan, verticalSpan: framing.verticalSpan, aspect });
+        camera.up.set(...framing.up);
+        camera.position.set(...framing.position);
+        camera.left = frustum.left;
+        camera.right = frustum.right;
+        camera.top = frustum.top;
+        camera.bottom = frustum.bottom;
+        camera.near = framing.near;
+        camera.far = framing.far;
+        camera.lookAt(...framing.target);
+        camera.updateProjectionMatrix();
+        invalidate();
+    }, [framingKey, aspect, invalidate, camera]);
+    return null;
+}

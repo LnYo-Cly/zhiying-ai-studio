@@ -41,6 +41,7 @@ type OverviewState =
       users: UserSummaryRow[];
       models: ModelRow[];
       orders: OrderRow[];
+      ordersTotal: number;
       auditEvents: AuditLogRow[];
       auditTotal14d: number;
       genTasks: GenerationTaskRow[];
@@ -63,7 +64,7 @@ export default function AdminOverviewPage() {
             listPlans(),
             listUsers(""),
             listModels(),
-            listOrders(1, 20),
+            listOrders({ page: 1, size: 20 }),
             listAuditLogs({ days: 14, size: 100, page: 1 }),
             listGenerationTasks(50).catch(() => [] as GenerationTaskRow[]),
             listLlmUsageRecent({ page: 1, size: 50 }).catch(() => ({ items: [], total: 0, page: 1, size: 50 })),
@@ -86,7 +87,8 @@ export default function AdminOverviewPage() {
           plans,
           users,
           models,
-          orders,
+          orders: orders.items,
+          ordersTotal: orders.total,
           auditEvents,
           auditTotal14d: auditPage.total,
           genTasks,
@@ -167,7 +169,7 @@ export default function AdminOverviewPage() {
   const activity = [
     { label: "近 14 天审计", value: state.auditTotal14d, sub: "条事件", href: "/admin/logs" },
     { label: "近 7 天新增用户", value: newUsers7d, sub: "人", href: "/admin/users" },
-    { label: "近 20 笔订单", value: state.orders.length, sub: `其中 ${paidOrders} 笔已支付`, href: "/admin/recharge" },
+    { label: "支付订单", value: state.ordersTotal, sub: `近 20 笔中 ${paidOrders} 笔已支付`, href: "/admin/recharge" },
   ];
   const activeGen = state.genTasks.filter((t) => ["queued", "submitted", "running"].includes(t.status)).length;
   const llmErrors = state.llmRecent.items.filter((i) => i.status && i.status !== "ok").length;

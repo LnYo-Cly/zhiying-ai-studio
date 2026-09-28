@@ -35,9 +35,7 @@ import { COMPOSER_SCREEN_WIDTH } from "./composer-geometry";
 export type { PromptTarget } from "./node-local-composer-types";
 export { isLocalComposerNode } from "./node-local-composer-types";
 
-function modalityFor(node: WorkflowNode) {
-  return node.kind === "image" || node.kind === "video" || node.kind === "audio" ? node.kind : "text" as const;
-}
+function modalityFor(node: WorkflowNode) { return node.kind === "image" || node.kind === "video" || node.kind === "audio" ? node.kind : "text" as const; }
 
 const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
 
@@ -107,6 +105,11 @@ export function NodeLocalComposer({
   const hasImageRef = references.some((reference) => reference.sourceNodeKind === "image");
   const { genType, setGenType, genTypeHint, resetGenType } = useVideoGenType(isVideo, generationTypes, hasImageRef);
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
+  // AutoLink 候选 = 已连接引用（ordinal 即引用卡上的编号角标）。
+  const autolinkItems = useMemo(
+    () => composerReferences.map((r) => ({ id: r.sourceNodeId, nodeId: r.sourceNodeId, kind: r.sourceNodeKind, title: r.sourceTitle, ordinal: r.ordinal })),
+    [composerReferences],
+  );
   const draft: Omit<ComposerDraft, "clientRequestId"> = useMemo(() => buildComposerDraft({
     node, projectId, modality, prompt,
     references: composerReferences, modelId: effectiveModel, genType,
@@ -210,14 +213,13 @@ export function NodeLocalComposer({
     // submit 提前返回/失败时不发 submission 事件——清旗防污染下次发送。
     void submit().then((result) => { if (!result) deriveNextRef.current = false; });
   };
-  const handleTranslate = async () => {
-    await translate();
-  };
+  const handleTranslate = async () => { await translate(); };
   const insertToken = (token: string) => {
     const next = `${prompt}${token}`;
     setPrompt(next);
     onPromptCommit(next);
   };
+
   const pickAsset = (item: AssetPickItem) => {
     if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId);
     else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl });
@@ -232,10 +234,7 @@ export function NodeLocalComposer({
   const pickCatalog = (item: CreativeCatalogItem) => {
     if (item.kind === "effect") setSelectedEffect(item);
     else if (item.kind === "camera_move") setSelectedCamera(item);
-    else {
-      setSelectedStyle(item);
-      applyStyleModelLock(item);
-    }
+    else { setSelectedStyle(item); applyStyleModelLock(item); }
     setCatalogOpen(null);
   };
   useEffect(() => {
@@ -269,6 +268,7 @@ export function NodeLocalComposer({
       initialPrompt={prompt}
       placeholder={promptPlaceholder}
       mentionItems={mentionOptions}
+      autolinkItems={autolinkItems}
       expanded={expanded}
       autoFocus={expanded || isText}
       className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative min-h-20 flex-1 overflow-hidden"}
