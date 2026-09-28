@@ -14,6 +14,8 @@ export function useDirectorShortcuts(input: {
     selectedLightId: string | null;
     selectedBone: string | null;
     playing: boolean;
+    pip: boolean;
+    setPip: (pip: boolean) => void;
     setTransformMode: (mode: "translate" | "rotate" | "scale") => void;
     setSelectedObjectId: (id: string | null) => void;
     setSelectedLightId: (id: string | null) => void;
@@ -41,6 +43,7 @@ export function useDirectorShortcuts(input: {
             case "deselect": if (!input.selectedObjectId && !input.selectedLightId && !input.selectedBone) return false; input.setSelectedObjectId(null); input.setSelectedLightId(null); input.setSelectedBone(null); return true;
             case "focus": return input.onFocus();
             case "toggle-play": input.setPlaying(!input.playing); return true;
+            case "toggle-pip": input.setPip(!input.pip); return true;
         }
     };
     const runShortcutRef = useRef(runShortcut);

@@ -25,11 +25,13 @@ export function DirectorViewportHud({ onFocus }: { onFocus: () => boolean }) {
     const transformMode = useDirectorWorkbenchStore((state) => state.transformMode);
     const displayMode = useDirectorWorkbenchStore((state) => state.displayMode);
     const quadView = useDirectorWorkbenchStore((state) => state.quadView);
+    const pip = useDirectorWorkbenchStore((state) => state.pip);
     const renderMode = useDirectorWorkbenchStore((state) => state.renderMode);
     const selectedObjectId = useDirectorWorkbenchStore((state) => state.selectedObjectId);
     const setTransformMode = useDirectorWorkbenchStore((state) => state.setTransformMode);
     const setDisplayMode = useDirectorWorkbenchStore((state) => state.setDisplayMode);
     const setQuadView = useDirectorWorkbenchStore((state) => state.setQuadView);
+    const setPip = useDirectorWorkbenchStore((state) => state.setPip);
     const setSelectedObjectId = useDirectorWorkbenchStore((state) => state.setSelectedObjectId);
     const setSelectedLightId = useDirectorWorkbenchStore((state) => state.setSelectedLightId);
     const setSelectedBone = useDirectorWorkbenchStore((state) => state.setSelectedBone);
@@ -102,6 +104,20 @@ export function DirectorViewportHud({ onFocus }: { onFocus: () => boolean }) {
                 }}
             >
                 田
+            </button>
+            <button
+                type="button"
+                aria-pressed={pip}
+                aria-label="机位监视器"
+                title="机位监视器 (P)：右上角 16:9 浮窗实时预览当前镜头取景；CAM/四视图下隐藏"
+                className="inline-flex h-7 items-center justify-center rounded-[var(--radius-md)] px-1.5 text-[9px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none"
+                style={pip ? hudActiveStyle : undefined}
+                onClick={(event) => {
+                    setPip(!pip);
+                    releaseDirectorFocusAfterPointer(event);
+                }}
+            >
+                PIP
             </button>
             <div className="my-0.5 h-px w-5" style={{ background: "var(--director-sequencer-border)" }} />
             <div role="group" aria-label="显示模式" className="flex flex-col items-center gap-0.5">

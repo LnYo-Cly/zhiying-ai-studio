@@ -3,6 +3,7 @@ import { create } from "zustand";
 import { DIRECTOR_DEFAULT_DISPLAY_MODE, type DirectorDisplayMode } from "@/lib/zhiying/director/director-display-modes";
 import { DIRECTOR_DEFAULT_MODE, directorModeCapabilities, resolveDirectorModeTransition, type DirectorMode } from "@/lib/zhiying/director/director-modes";
 import { DIRECTOR_DEFAULT_VIEW_MODE, type DirectorViewMode } from "@/lib/zhiying/director/director-view-modes";
+import type { DirectorPipAnchor } from "@/lib/zhiying/director/director-pip";
 import type { DirectorRenderMode } from "@/lib/zhiying/director/types";
 
 type DirectorWorkbenchStore = {
@@ -18,6 +19,14 @@ type DirectorWorkbenchStore = {
     displayMode: DirectorDisplayMode;
     /** 四视图为视口布局（自由+三正交窗格），不是第八种取景模式：开启时输入只在自由窗格。 */
     quadView: boolean;
+    /** 相机 PIP 浮窗（纯视口状态）：右上角 16:9 inset 渲染当前 shot 摄影机取景。 */
+    pip: boolean;
+    /** PIP 内白色轮廓（模型白边）开关。 */
+    pipOutlines: boolean;
+    /** PIP 内人物姓名牌开关。 */
+    pipNameplates: boolean;
+    /** PIP 名牌锚点（inset 归一化坐标），由渲染层每帧产出、覆盖层消费。 */
+    pipAnchors: DirectorPipAnchor[];
     playhead: number;
     playing: boolean;
     autoKey: boolean;
@@ -35,6 +44,10 @@ type DirectorWorkbenchStore = {
     setRenderMode: (mode: DirectorRenderMode) => void;
     setDisplayMode: (mode: DirectorDisplayMode) => void;
     setQuadView: (quadView: boolean) => void;
+    setPip: (pip: boolean) => void;
+    setPipOutlines: (pipOutlines: boolean) => void;
+    setPipNameplates: (pipNameplates: boolean) => void;
+    setPipAnchors: (anchors: DirectorPipAnchor[]) => void;
     setPlayhead: (time: number) => void;
     setPlaying: (playing: boolean) => void;
     setAutoKey: (autoKey: boolean) => void;
@@ -53,6 +66,10 @@ const initialState = {
     renderMode: "beauty" as const,
     displayMode: DIRECTOR_DEFAULT_DISPLAY_MODE,
     quadView: false,
+    pip: false,
+    pipOutlines: true,
+    pipNameplates: true,
+    pipAnchors: [],
     playhead: 0,
     playing: false,
     autoKey: false,
@@ -75,6 +92,11 @@ export const useDirectorWorkbenchStore = create<DirectorWorkbenchStore>((set) =>
     setRenderMode: (renderMode) => set((state) => (directorModeCapabilities(state.mode).renderModes.includes(renderMode) ? { renderMode } : {})),
     setDisplayMode: (displayMode) => set({ displayMode }),
     setQuadView: (quadView) => set({ quadView }),
+    setPip: (pip) => set(pip ? { pip } : { pip, pipAnchors: [] }),
+    setPipOutlines: (pipOutlines) => set({ pipOutlines }),
+    setPipNameplates: (pipNameplates) => set(pipNameplates ? { pipNameplates } : { pipNameplates, pipAnchors: [] }),
+    // 渲染层每帧产出锚点：坐标四舍五入后逐项等值比对，没变就不触发订阅者重渲染。
+    setPipAnchors: (anchors) => set((state) => (pipAnchorsEqual(state.pipAnchors, anchors) ? {} : { pipAnchors: anchors })),
     setPlayhead: (playhead) => set({ playhead }),
     setPlaying: (playing) => set({ playing }),
     setAutoKey: (autoKey) => set({ autoKey }),
@@ -82,3 +104,11 @@ export const useDirectorWorkbenchStore = create<DirectorWorkbenchStore>((set) =>
     setSequencerVisible: (sequencerVisible) => set({ sequencerVisible }),
     reset: () => set(initialState),
 }));
+
+function pipAnchorsEqual(left: DirectorPipAnchor[], right: DirectorPipAnchor[]): boolean {
+    if (left.length !== right.length) return false;
+    return left.every((item, index) => {
+        const other = right[index];
+        return other && item.id === other.id && item.name === other.name && item.x.toFixed(3) === other.x.toFixed(3) && item.y.toFixed(3) === other.y.toFixed(3);
+    });
+}
