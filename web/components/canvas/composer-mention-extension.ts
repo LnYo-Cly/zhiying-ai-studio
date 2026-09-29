@@ -22,13 +22,13 @@ export interface ComposerMentionItem {
   previewUrl?: string;
 }
 
-/** 类型色 token（chip 与 inline 共用） */
+/** 类型色 token（chip 与 inline 共用）——语义 accent 变量，深浅主题同源。 */
 export const MENTION_KIND_COLORS: Record<string, string> = {
-  text: "border-sky-400/30 bg-sky-400/10 text-sky-300",
-  image: "border-amber-400/30 bg-amber-400/10 text-amber-300",
-  video: "border-rose-400/30 bg-rose-400/10 text-rose-300",
-  audio: "border-emerald-400/30 bg-emerald-400/10 text-emerald-300",
-  character: "border-violet-400/30 bg-violet-400/10 text-violet-300",
+  text: "border-accent-info/30 bg-accent-info/10 text-accent-info",
+  image: "border-accent-warning/30 bg-accent-warning/10 text-accent-warning",
+  video: "border-accent-danger/30 bg-accent-danger/10 text-accent-danger",
+  audio: "border-accent-success/30 bg-accent-success/10 text-accent-success",
+  character: "border-accent-info/30 bg-accent-info/10 text-accent-info",
 };
 
 export function mentionChipClass(kind: string): string {

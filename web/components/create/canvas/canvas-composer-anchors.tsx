@@ -2,10 +2,12 @@
 
 import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
-import type { NodeContent, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { WorkflowNode, WorkflowNodeId, WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { NodeLocalComposer } from "@/components/canvas/node-local-composer";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
-import { NodeInstructionComposer } from "./node-instruction-composer";
+import { COMPOSER_SCREEN_HEIGHT, TASK_COMPOSER_SCREEN_HEIGHT, composerAnchorPoint } from "@/components/canvas/composer-geometry";
+import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
+import { NodeTaskComposer } from "./node-task-composer";
 
 type ComposerAnchorBase = {
   node: WorkflowNode;
@@ -14,6 +16,10 @@ type ComposerAnchorBase = {
   assetLibrary?: AssetLibrary | null;
   screenWidth: number;
   canvasZoom: number;
+  /** 世界平移（屏幕空间钳位用）。 */
+  canvasPan: WorkflowPoint;
+  /** 视口屏幕尺寸；未测量（0×0）退化为节点正下方无钳位。 */
+  viewportSize: { width: number; height: number };
   onClose: () => void;
   onPromptCommit: (prompt: string) => void;
   onRemoveReference: (edgeId: string) => void;
@@ -21,12 +27,34 @@ type ComposerAnchorBase = {
   onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
 };
 
-/** 浮出面板定位：锚点落在节点正下沿中心，面板以 translateX(-50%) scale(1/zoom)
- *  + transformOrigin:center top 反向缩放——任意缩放级中心恒对齐（与
- *  MediaNodeContentToolbar 同款数学；旧 left=-(W/2)/zoom 只在 zoom=1 居中）。 */
+/** 浮出面板定位：锚点 = 屏幕空间钳位后的面板中心点（世界坐标），面板以
+ *  translateX(-50%) scale(1/zoom) + transformOrigin:center top 反向缩放——
+ *  任意缩放级中心恒对齐、控件尺寸恒为屏幕像素。 */
 function composerPanelStyle(canvasZoom: number): React.CSSProperties {
   const safeZoom = Math.max(canvasZoom, 0.1);
   return { position: "absolute", left: 0, top: 0, transform: `translateX(-50%) scale(${1 / safeZoom})`, transformOrigin: "center top", pointerEvents: "auto" };
+}
+
+function ComposerAnchorFrame({ node, canvasPan, canvasZoom, viewportSize, screenWidth, panelScreenHeight, children }: ComposerAnchorBase & { panelScreenHeight: number; children: React.ReactNode }) {
+  const anchor = composerAnchorPoint({
+    nodeBox: node.box,
+    pan: canvasPan,
+    zoom: canvasZoom,
+    viewportWidth: viewportSize.width,
+    viewportHeight: viewportSize.height,
+    panelScreenWidth: screenWidth,
+    panelScreenHeight,
+  });
+  return (
+    <div
+      style={{ position: "absolute", left: anchor.x, top: anchor.y, width: 0, height: 0, pointerEvents: "none" }}
+      data-composer-anchor
+      data-anchor-node-id={node.id}
+      data-anchor-placement={anchor.placement}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function ComposerAnchor({
@@ -37,6 +65,8 @@ export function ComposerAnchor({
   assetLibrary,
   screenWidth,
   canvasZoom,
+  canvasPan,
+  viewportSize,
   models,
   currentModel,
   onClose,
@@ -60,10 +90,12 @@ export function ComposerAnchor({
   onSubmissionChange: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
 }) {
   return (
-    <div
-      style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }}
-      data-composer-anchor
-      data-anchor-node-id={node.id}
+    <ComposerAnchorFrame
+      node={node} references={references} pickableNodes={pickableNodes} assetLibrary={assetLibrary}
+      screenWidth={screenWidth} canvasZoom={canvasZoom} canvasPan={canvasPan} viewportSize={viewportSize}
+      panelScreenHeight={COMPOSER_SCREEN_HEIGHT}
+      onClose={onClose} onPromptCommit={onPromptCommit} onRemoveReference={onRemoveReference}
+      onAddReferenceFromNode={onAddReferenceFromNode} onAddReferenceFromAsset={onAddReferenceFromAsset}
     >
       <NodeLocalComposer
         node={node}
@@ -86,52 +118,57 @@ export function ComposerAnchor({
         onSwitchModel={onSwitchModel}
         onSubmissionChange={onSubmissionChange}
       />
-    </div>
+    </ComposerAnchorFrame>
   );
 }
 
-export function InstructionComposerAnchor({
+/** 业务任务条锚点（smart-clip / director）：指令进节点业务 execution，不走全局 Agent 预填。 */
+export function TaskComposerAnchor({
   node,
+  projectId,
   references,
   pickableNodes,
   assetLibrary,
   screenWidth,
   canvasZoom,
+  canvasPan,
+  viewportSize,
   onClose,
   onPromptCommit,
-  onSubmitInstruction,
+  onSubmitTask,
   onOpenDirector,
   onRemoveReference,
   onAddReferenceFromNode,
   onAddReferenceFromAsset,
-  onNodeContentChange,
 }: ComposerAnchorBase & {
-  onSubmitInstruction: (nodeId: WorkflowNodeId, prompt: string) => void;
+  projectId?: string;
+  onSubmitTask: NodeTaskSubmitFn;
   onOpenDirector: (nodeId: WorkflowNodeId) => void;
-  onNodeContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void;
 }) {
   return (
-    <div
-      style={{ position: "absolute", left: node.box.x + node.box.width / 2, top: node.box.y + node.box.height + 8, width: 0, height: 0, pointerEvents: "none" }}
-      data-composer-anchor
-      data-anchor-node-id={node.id}
+    <ComposerAnchorFrame
+      node={node} references={references} pickableNodes={pickableNodes} assetLibrary={assetLibrary}
+      screenWidth={screenWidth} canvasZoom={canvasZoom} canvasPan={canvasPan} viewportSize={viewportSize}
+      panelScreenHeight={TASK_COMPOSER_SCREEN_HEIGHT}
+      onClose={onClose} onPromptCommit={onPromptCommit} onRemoveReference={onRemoveReference}
+      onAddReferenceFromNode={onAddReferenceFromNode} onAddReferenceFromAsset={onAddReferenceFromAsset}
     >
-      <NodeInstructionComposer
+      <NodeTaskComposer
         node={node}
         references={references}
         pickableNodes={pickableNodes}
         assetLibrary={assetLibrary}
+        projectId={projectId}
         screenWidth={screenWidth}
         style={composerPanelStyle(canvasZoom)}
         onClose={onClose}
         onPromptCommit={onPromptCommit}
-        onSubmitInstruction={onSubmitInstruction}
+        onSubmitTask={onSubmitTask}
         onOpenDirector={onOpenDirector}
         onRemoveReference={onRemoveReference}
         onAddReferenceFromNode={onAddReferenceFromNode}
         onAddReferenceFromAsset={onAddReferenceFromAsset}
-        onContentChange={onNodeContentChange}
       />
-    </div>
+    </ComposerAnchorFrame>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
 import { createTextNodeContent, markTextEditOpened, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
-import type { AgentPanelPrefill } from "@/components/agent/agent-panel-types";
+import { submitNodeTask, type NodeTaskRequest } from "@/lib/zhiying/studio-agent/node-task-client";
+import { workspaceSnapshotPayload } from "../hooks/agent-session-history";
 import { CanvasDetailOverlays } from "./canvas-detail-overlays";
 import { WorkspaceShell } from "@/components/create/workspace-shell";
 import { WorldbookEditor, WorldbookSidebar } from "@/components/worldbook/worldbook-panel";
@@ -51,6 +52,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflowSynced, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
     setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
+    studioSessionId, ensureStudioSession,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
     miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
@@ -65,14 +67,12 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
   const handleStageFocusAgent = useCallback((nodeId: string) => {
     focusAgentOnNode(nodeId as WorkflowNodeId, false);
   }, [focusAgentOnNode]);
-  const handleStageInstructionSubmit = useCallback((nodeId: WorkflowNodeId, prompt: string) => {
-    focusAgentOnNode(nodeId, false, { follow: false });
-    setAgentPrefill((current: AgentPanelPrefill | null) => ({
-      token: (current?.token ?? 0) + 1,
-      text: prompt,
-      attachments: [{ kind: "node", nodeId }],
-    }));
-  }, [focusAgentOnNode, setAgentPrefill]);
+  // 节点业务任务提交（smart-clip/director 任务条）：复用会话 run/Wait 传输面，
+  // taskScope 携带节点业务域标记；不再预填全局 Agent 聊天输入。
+  const handleStageNodeTaskSubmit = useCallback(async (request: NodeTaskRequest) => {
+    const sessionId = studioSessionId ?? (await ensureStudioSession());
+    return submitNodeTask(sessionId, request, workspaceSnapshotPayload(workflow, request.nodeId, worldbook));
+  }, [studioSessionId, ensureStudioSession, workflow, worldbook]);
   const { onAddToChat: handleStoryboardAddToChat, onOpenDetails: handleStoryboardOpenDetails } = useStoryboardActions({
     focusAgentOnNode, locateNode, setAgentPrefill, setDetailNodeId, setBanner,
   });
@@ -196,8 +196,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onOpenTextEditor={beginInlineTextEdit}
                  onExpandTextEditor={handleStageExpandTextEditor}
                  onPromptCommit={handleComposerPromptCommit}
-                 onInstructionSubmit={handleStageInstructionSubmit}
-                 onNodeContentChange={handleNodeContentChange}
+                 onSubmitNodeTask={handleStageNodeTaskSubmit}
                  onSwitchModel={handleSwitchModel}
                  onRemoveComposerReference={removeComposerReference}
                  onAddComposerReference={addComposerReference}

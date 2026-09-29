@@ -301,6 +301,6 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     pendingAsync,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
     handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
-    handleRenameSession, handleRetryLast, handleCancelRun, startRunStream,
+    handleRenameSession, handleRetryLast, handleCancelRun, startRunStream, ensureStudioSession,
   };
 }

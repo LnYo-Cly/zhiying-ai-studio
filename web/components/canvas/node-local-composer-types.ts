@@ -7,6 +7,7 @@ import {
   type VideoGenerationType,
 } from "@/lib/zhiying/workflow-model";
 import { withMaterialSummary } from "./composer-reference-utils";
+import { isTaskComposerNode } from "./node-task-composer-types";
 
 export type PromptTarget = "image" | "video" | "audio";
 
@@ -142,13 +143,8 @@ export function isLocalComposerNode(node: WorkflowNode | null | undefined): node
   return node.kind === "text" || node.kind === "image" || node.kind === "video" || node.kind === "audio";
 }
 
-export function isInstructionComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
-  if (!node || node.status === "generating") return false;
-  return node.kind === "director" || node.kind === "smart-clip";
-}
-
 export function isCanvasComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
-  return isLocalComposerNode(node) || isInstructionComposerNode(node);
+  return isLocalComposerNode(node) || isTaskComposerNode(node);
 }
 
 export function getComposerPrompt(node: WorkflowNode) {

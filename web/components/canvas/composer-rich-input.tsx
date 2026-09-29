@@ -298,9 +298,9 @@ export function ComposerRichInput({
           font-weight: 600;
           font-size: 0.95em;
           white-space: nowrap;
-          border: 1px solid rgba(56, 189, 248, 0.35);
-          background: rgba(56, 189, 248, 0.12);
-          color: #7dd3fc;
+          border: 1px solid color-mix(in srgb, var(--ac-info) 35%, transparent);
+          background: var(--ac-info-tint);
+          color: var(--ac-info);
           line-height: 1.4;
         }
         .composer-mention::before {
@@ -308,7 +308,7 @@ export function ComposerRichInput({
           font-weight: 800;
           opacity: 0.75;
         }
-        .composer-mention:hover { background: rgba(56, 189, 248, 0.2); }
+        .composer-mention:hover { background: color-mix(in srgb, var(--ac-info) 20%, transparent); }
       `}</style>
     </ComposerInputArea>
     </div>
