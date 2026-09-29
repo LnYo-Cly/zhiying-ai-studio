@@ -96,6 +96,8 @@ export function ComposerRichInput({
   }, []);
 
   const editor = useEditor({
+    // SSR/首帧水合安全：不立即同步渲染 ProseMirror DOM，消除 immediatelyRender 警告。
+    immediatelyRender: false,
     extensions: [
       Document,
       Paragraph,
@@ -221,7 +223,7 @@ export function ComposerRichInput({
     <ComposerInputArea
       placeholder={placeholder}
       showPlaceholder={editor.isEmpty && chips.length === 0}
-      className={expanded ? "min-h-0 flex-1" : "min-h-[80px]"}
+      className={expanded ? "min-h-0 flex-1" : "min-h-[44px]"}
     >
       {/* B：chip 栏（派生视图，X 删 = 删 doc 里的 Mention 节点） */}
       {chips.length > 0 ? (
@@ -229,7 +231,7 @@ export function ComposerRichInput({
           {chips.map((chip) => (
             <span
               key={`${chip.pos}_${chip.id}`}
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${mentionChipClass(chip.kind)}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs font-bold ${mentionChipClass(chip.kind)}`}
             >
               {chip.label}
               <button
@@ -251,7 +253,7 @@ export function ComposerRichInput({
           {autolinkHint ? (
             <button
               type="button"
-              className="rounded-full border border-accent-info/40 bg-accent-info/10 px-2 py-0.5 text-[10px] text-accent-info hover:bg-accent-info/20"
+              className="rounded-full border border-accent-info/40 bg-accent-info/10 px-2 py-0.5 text-xs text-accent-info hover:bg-accent-info/20"
               onClick={applyHint}
             >
               {autolinkHint.hit.matched} → @{autolinkTokenLabel(autolinkHint.hit.reference)}
@@ -260,7 +262,7 @@ export function ComposerRichInput({
           {autolinkCount > 0 ? (
             <button
               type="button"
-              className="rounded-full border border-line bg-surface-card px-2 py-0.5 text-[10px] text-ink-muted hover:text-ink"
+              className="rounded-full border border-line bg-surface-card px-2 py-0.5 text-xs text-ink-muted hover:text-ink"
               onClick={applyAll}
             >
               一键引用（{autolinkCount}）
@@ -279,7 +281,7 @@ export function ComposerRichInput({
       </div>
 
       <style>{`
-        .composer-rich-editor .tiptap { outline: none; min-height: 60px; }
+        .composer-rich-editor .tiptap { outline: none; min-height: 25.2px; }
         .composer-rich-editor .tiptap p { margin: 0; }
         .composer-rich-editor .tiptap p.is-editor-empty:first-child::before {
           content: attr(data-placeholder);

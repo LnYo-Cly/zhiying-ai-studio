@@ -60,7 +60,7 @@ export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListPro
               )}
             </span>
             <span className="min-w-0 flex-1 truncate">@{item.label}</span>
-            <span className={`shrink-0 rounded border px-1 text-[9px] font-bold ${mentionChipClass(item.kind)}`}>
+            <span className={`shrink-0 rounded border px-1 text-xs font-bold ${mentionChipClass(item.kind)}`}>
               {item.kind}
             </span>
           </>

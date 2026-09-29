@@ -51,18 +51,18 @@ export function ComposerAssetPicker({
     <div className="absolute bottom-full left-2 z-[620] mb-2 w-[200px] overflow-hidden rounded-xl border border-line-strong bg-surface-panel shadow-pop" data-composer-asset-picker>
       <div className="flex gap-1 border-b border-line-soft p-1.5">
         {mode === "character" ? (
-          <span className="px-1.5 py-0.5 text-[10px] text-ink-soft">角色</span>
+          <span className="px-1.5 py-0.5 text-xs text-ink-soft">角色</span>
         ) : (
           (["all", "image", "video", "audio", "text", "character"] as const).map((value) => (
-            <button key={value} type="button" className={`rounded px-1.5 py-0.5 text-[10px] ${filter === value ? "bg-surface-hover text-ink" : "text-ink-floor"}`} onClick={() => setFilter(value)}>
+            <button key={value} type="button" className={`rounded px-1.5 py-0.5 text-xs ${filter === value ? "bg-surface-hover text-ink" : "text-ink-floor"}`} onClick={() => setFilter(value)}>
               {value === "all" ? "全部" : value === "image" ? "图" : value === "video" ? "视" : value === "audio" ? "音" : value === "text" ? "文" : "角"}
             </button>
           ))
         )}
-        <button type="button" className="ml-auto text-[10px] text-ink-floor hover:text-ink" onClick={onClose}>关闭</button>
+        <button type="button" className="ml-auto text-xs text-ink-floor hover:text-ink" onClick={onClose}>关闭</button>
       </div>
       {!visible.length ? (
-        <p className="m-1 px-2 py-6 text-center text-[11px] text-ink-floor">{mode === "character" ? "暂无角色资产" : "暂无可引用素材"}</p>
+        <p className="m-1 px-2 py-6 text-center text-xs text-ink-floor">{mode === "character" ? "暂无角色资产" : "暂无可引用素材"}</p>
       ) : (
         <SuggestionListbox
           items={visible}
@@ -75,14 +75,14 @@ export function ComposerAssetPicker({
           })}
           renderItem={(item) => (
             <>
-              <span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-surface-node text-[9px] text-ink-muted">
+              <span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-surface-node text-xs text-ink-muted">
                 {item.previewUrl ? (
                   <DeliveryImage src={item.previewUrl} assetId={item.assetId} alt="" className="absolute inset-0 size-full object-cover" />
                 ) : (item.kind === "character" ? "角" : item.kind.slice(0, 1).toUpperCase())}
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[11px] text-ink">{item.label}</span>
-                <span className="block text-[10px] text-ink-floor">
+                <span className="block truncate text-xs text-ink">{item.label}</span>
+                <span className="block text-xs text-ink-floor">
                   {item.source === "node" ? "画布节点" : item.source === "character" ? "角色库" : "资产库"}
                 </span>
               </span>

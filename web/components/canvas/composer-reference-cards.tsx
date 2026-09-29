@@ -133,7 +133,7 @@ function ReferenceThumb({
     >
       <div
         ref={boxRef}
-        className="relative grid size-full place-items-center overflow-hidden rounded-[8px] bg-surface-node text-[10px] text-ink-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,.04)]"
+        className="relative grid size-full place-items-center overflow-hidden rounded-[8px] bg-surface-node text-xs text-ink-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,.04)]"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}

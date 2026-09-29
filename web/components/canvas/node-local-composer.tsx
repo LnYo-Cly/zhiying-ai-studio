@@ -271,7 +271,7 @@ export function NodeLocalComposer({
       autolinkItems={autolinkItems}
       expanded={expanded}
       autoFocus={expanded || isText}
-      className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative min-h-20 flex-1 overflow-hidden"}
+      className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative flex-1 overflow-hidden"}
       ariaLabel={`${node.title} 提示词`}
       onPromptChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}
@@ -302,12 +302,9 @@ export function NodeLocalComposer({
     );
   }
 
-  // 高度对齐 §11.22.2 live：文本 149.6px；媒体（带快捷行）192px；引用区出现时改用 min-h 自然增高。
-  const heightClass = isText
-    ? (composerReferences.length ? "min-h-[201.6px]" : "h-[149.6px]")
-    : (composerReferences.length ? "min-h-[244px]" : "h-[192px]");
+  // 高度随内容：空输入 = 单行输入区最小高度；输入增长到 min(45vh,15rem) 后滚动（编辑器内）。
   return <>
-    <ComposerSurface className={heightClass} data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+    <ComposerSurface data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} />
       {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
       <div className="flex min-h-0 flex-1 flex-col p-2">
@@ -316,7 +313,7 @@ export function NodeLocalComposer({
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
         {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
       </div>
-      {statusLabel || isQuoteExpired || genTypeHint ? <div className="px-3 pb-1 text-[10px] text-ink-floor" aria-live="polite">{statusLabel ?? genTypeHint ?? "报价已过期"}</div> : null}
+      {statusLabel || isQuoteExpired || genTypeHint ? <div className="px-3 pb-1 text-xs text-ink-floor" aria-live="polite">{statusLabel ?? genTypeHint ?? "报价已过期"}</div> : null}
       {bottomBar}
       {pendingConfirm ? confirmLayer : null}
     </ComposerSurface>

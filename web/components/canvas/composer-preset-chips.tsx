@@ -1,7 +1,5 @@
 "use client";
 
-import { toast } from "@/components/ui/toast";
-
 /**
  * Composer 起手预设 chips：按宿主业务注入（图片节点三视图、任务条业务起手）。
  * 仅空输入时预填；非空 toast 提示（不覆盖用户输入）。
@@ -23,19 +21,16 @@ export function ComposerPresetChips({ prompt, presets = IMAGE_PRESETS, onPrefill
   presets?: ComposerPreset[];
   onPrefill: (text: string) => void;
 }) {
-  if (!presets.length) return null;
+  // 预设只在空输入时出现一行（起手引导）；有内容即让位，不再 toast 拦截。
+  if (!presets.length || prompt.trim()) return null;
   return (
-    <div className="flex shrink-0 items-center gap-1 pb-1" data-composer-presets>
-      <span className="text-[9px] font-bold uppercase tracking-wider text-ink-floor">预设</span>
+    <div className="flex shrink-0 items-center gap-1 px-2 pb-1" data-composer-presets>
       {presets.map((preset) => (
         <button
           key={preset.label}
           type="button"
-          className="rounded-full border border-line-strong bg-surface-hover/50 px-2 py-px text-[10px] text-ink-soft transition hover:border-accent-info/50 hover:text-accent-info"
-          onClick={() => {
-            if (prompt.trim()) { toast.add({ title: "输入框已有内容" }); return; }
-            onPrefill(preset.prompt);
-          }}
+          className="rounded-full border border-line-strong bg-surface-hover/50 px-2 py-px text-xs text-ink-soft transition hover:border-accent-info/50 hover:text-accent-info"
+          onClick={() => onPrefill(preset.prompt)}
         >
           {preset.label}
         </button>

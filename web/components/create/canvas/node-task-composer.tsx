@@ -91,8 +91,8 @@ export function NodeTaskComposer({
     >
       <div className="flex min-h-10 items-center gap-2 border-b border-line-soft px-3">
         {KindIcon ? <KindIcon className="size-3.5 text-ink-muted" aria-hidden="true" /> : null}
-        <span className="text-[11px] font-semibold text-ink-muted">{meta.taskLabel}</span>
-        <span className="truncate text-[10px] text-ink-floor">{node.title}</span>
+        <span className="text-xs font-semibold text-ink-muted">{meta.taskLabel}</span>
+        <span className="truncate text-xs text-ink-floor">{node.title}</span>
         <div className="ml-auto flex items-center gap-0.5">
           {meta.workspaceLabel ? (
             <ComposerIconButton label={meta.workspaceLabel} className="size-8" onClick={openWorkspace}>
@@ -105,14 +105,14 @@ export function NodeTaskComposer({
 
       <ComposerReferenceCards references={references} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
 
-      <div className="min-h-[64px] flex-1 px-2 pt-1">
+      <div className="min-h-[52px] flex-1 px-2 pt-1">
         <ComposerRichInput
           key={node.id}
           initialPrompt={prompt}
           placeholder={meta.placeholder}
           mentionItems={mentionItems}
           autoFocus
-          className="relative min-h-[60px] flex-1 overflow-hidden"
+          className="relative flex-1 overflow-hidden"
           ariaLabel={`${node.title} 任务指令`}
           onPromptChange={changePrompt}
           onSubmit={submit}
@@ -125,7 +125,7 @@ export function NodeTaskComposer({
       <NodeTaskStatusBar view={task.view} meta={meta} answer={answer} onAnswerChange={setAnswer} onAnswerSubmit={() => { void task.answerAsk(answer); setAnswer(""); }} onApproval={task.decideApproval} onCancel={() => void task.cancel()} onRetry={task.retry} />
 
       <ComposerControls className="border-t border-line-soft px-2" data-node-task-controls>
-        <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-ink-floor">在本节点执行 · ⌘↵</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-ink-floor">在本节点执行 · ⌘↵</span>
         <span className="min-w-0 flex-1" />
         <ComposerSendButton label={meta.submitLabel} disabled={!prompt.trim() || task.busy} onClick={submit} />
       </ComposerControls>
@@ -149,7 +149,7 @@ function NodeTaskStatusBar({
   const { status } = view;
   if (!status && !view.submitting) return null;
 
-  const row = "flex items-center gap-2 text-[11px]";
+  const row = "flex items-center gap-2 text-xs";
 
   if (view.submitting || status === "queued" || status === "running") {
     return (
@@ -165,7 +165,7 @@ function NodeTaskStatusBar({
     const question = view.askUser?.request?.question ?? view.askUser?.request?.questions?.[0]?.question;
     return (
       <div className="mx-2 mb-1 flex flex-col gap-1.5 rounded-lg border border-accent-info/40 bg-accent-info/10 px-2.5 py-2" data-node-task-status="waiting_user">
-        <span className="text-[11px] font-semibold text-accent-info">等待你的补充</span>
+        <span className="text-xs font-semibold text-accent-info">等待你的补充</span>
         {question ? <p className="text-[12px] leading-4 text-ink-soft">{question}</p> : null}
         <div className="flex items-center gap-1.5">
           <input
@@ -176,7 +176,7 @@ function NodeTaskStatusBar({
             aria-label="回复任务提问"
             className="min-w-0 flex-1 rounded-lg border border-line-soft bg-surface-node px-2 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
           />
-          <button type="button" disabled={!answer.trim()} className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground disabled:opacity-50" onClick={onAnswerSubmit}>回复</button>
+          <button type="button" disabled={!answer.trim()} className="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground disabled:opacity-50" onClick={onAnswerSubmit}>回复</button>
         </div>
       </div>
     );
@@ -186,10 +186,10 @@ function NodeTaskStatusBar({
     const toolName = view.approval?.toolName;
     return (
       <div className="mx-2 mb-1 flex flex-col gap-1.5 rounded-lg border border-accent-warning/40 bg-accent-warning/10 px-2.5 py-2" data-node-task-status="waiting_approval">
-        <span className="text-[11px] font-semibold text-accent-warning">等待审批{toolName ? ` · ${toolName}` : ""}</span>
+        <span className="text-xs font-semibold text-accent-warning">等待审批{toolName ? ` · ${toolName}` : ""}</span>
         <div className="flex items-center gap-1.5">
-          <button type="button" className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground" onClick={() => onApproval("approve")}>批准</button>
-          <button type="button" className="rounded-lg border border-line-soft px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => onApproval("reject")}>拒绝</button>
+          <button type="button" className="rounded-lg bg-primary px-2.5 py-1 text-xs font-semibold text-primary-foreground" onClick={() => onApproval("approve")}>批准</button>
+          <button type="button" className="rounded-lg border border-line-soft px-2.5 py-1 text-xs text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => onApproval("reject")}>拒绝</button>
           <button type="button" className="ml-auto px-2 py-0.5 text-ink-floor transition hover:text-ink" onClick={onCancel}>取消任务</button>
         </div>
       </div>

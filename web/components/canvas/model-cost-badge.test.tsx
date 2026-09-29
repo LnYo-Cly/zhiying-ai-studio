@@ -102,7 +102,8 @@ test("model selector rows show version badge and cost together", () => {
   expect(view.textContent).toContain("≈20 积分/次");
 });
 
-test("composer bottom bar prints the current model cost badge in the params row", () => {
+test("composer bottom bar shows credits once in the zap zone, no ≈N 积分/次 duplicate", () => {
+  // Composer 瘦身：「≈N 积分/次」徽标与 ⚡ 合并为单处积分显示。
   const models = [model({ id: "m1", modality: "chat", displayName: "GVLM 3.1", creditCost: 6 })];
   const view = render(
     <ComposerBottomBar
@@ -120,10 +121,13 @@ test("composer bottom bar prints the current model cost badge in the params row"
     />,
   );
   const bar = view.querySelector("[data-composer-bottom-bar]");
-  expect(bar?.textContent).toContain("≈6 积分/次");
+  expect(bar?.querySelectorAll('[aria-label="预计消耗积分"]')).toHaveLength(1);
+  expect(bar?.querySelector('[aria-label="预计消耗积分"]')?.textContent).toContain("6");
+  expect(bar?.textContent).not.toContain("积分/次");
 });
 
-test("composer bottom bar falls back to the version badge when the catalog has no price", () => {
+test("composer bottom bar omits the version badge for unpriced platform models", () => {
+  // 版本徽标仍可在模型选择弹层中看到；底栏不再为它单独占位（积分单显）。
   const models = [model({ id: "m1", modality: "chat", displayName: "GVLM 3.1" })];
   const view = render(
     <ComposerBottomBar
