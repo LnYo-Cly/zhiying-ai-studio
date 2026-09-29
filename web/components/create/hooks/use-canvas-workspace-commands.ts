@@ -105,8 +105,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     const file = event.dataTransfer.files?.[0];
     if (file) {
       event.preventDefault();
-      const nodeId = runtime.createNodeFromFile(file, setup.toCanvasPoint(event.clientX, event.clientY));
-      if (nodeId && (file.type.startsWith("image/") || file.type.startsWith("video/") || file.type.startsWith("audio/"))) runtime.applyLocalMediaFile(nodeId, file);
+      runtime.createNodeFromFile(file, setup.toCanvasPoint(event.clientX, event.clientY));
       return;
     }
     workspaceActions.handleCanvasDrop(event);

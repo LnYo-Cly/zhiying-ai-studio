@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download } from "lucide-react";
+import { Download, Pencil } from "lucide-react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export function NodeTitleDisplay({
@@ -48,15 +48,27 @@ export function NodeTitleDisplay({
   }
 
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-2">
+    <span className="flex min-w-0 flex-1 items-center gap-1.5">
       <span
-        className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-ink-muted underline decoration-dashed decoration-ink-floor/60 underline-offset-4 hover:text-ink"
+        className="min-w-0 cursor-default truncate text-[13px] leading-[20px] text-ink-muted opacity-[0.78]"
         onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
         title={title}
       >
         {title}
       </span>
-      {meta ? <span className="shrink-0 text-[11px] tabular-nums text-ink-floor">{meta}</span> : null}
+      {meta ? <span className="shrink-0 text-[11px] tabular-nums text-ink-floor opacity-[0.78]">{meta}</span> : null}
+      {/* 可发现的单击重命名入口（D）：铅笔仅 hover/聚焦显现，双击文本仍可进编辑。 */}
+      <button
+        type="button"
+        className="grid size-4 shrink-0 place-items-center rounded text-ink-floor opacity-0 transition-opacity hover:text-ink focus-visible:opacity-100 group-hover/node:opacity-100"
+        aria-label="重命名节点"
+        title="重命名"
+        onClick={(e) => { e.stopPropagation(); setEditing(true); }}
+        onDoubleClick={(e) => e.stopPropagation()}
+        onPointerDown={(e) => e.stopPropagation()}
+      >
+        <Pencil className="size-3" aria-hidden="true" />
+      </button>
     </span>
   );
 }
@@ -67,11 +79,11 @@ export function TextNodeContentToolbar({
   onDownload: () => void;
 }) {
   return (
-    <div className="absolute left-1/2 top-[-56px] z-40 h-0 w-0" data-node-floating-ui>
+    <div className="absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui>
       <div
         data-text-content-toolbar
-        className="absolute left-[-20px] top-0 grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface-toolbar shadow-card"
-        style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center top" }}
+        className="absolute left-[-20px] top-[-56px] grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface-toolbar shadow-card"
+        style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label="文本内容工具条"
         onPointerDown={(event) => event.stopPropagation()}

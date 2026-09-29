@@ -90,6 +90,57 @@ function renderRichTextPreviewText(node: JSONContent, key: string) {
   return <span key={key}>{content}</span>;
 }
 
+const TRY_ACTION_ICONS: Record<TryActionKind, ComponentType<{ className?: string }>> = {
+  "open-text-editor": FileText,
+  "create-video": Film,
+  "create-image": ImageIcon,
+  "create-audio": Volume2,
+  "audio-to-video": Film,
+  "open-composer": ImageIcon,
+  "upload-media": Upload,
+};
+
+/** D 统一空态：所有 kind 同一语法——中性 kind 图标 + 可选引导语 + 至多 3 条
+ *  尝试项（13px），无 kind 渐变底。mid/far 缩放档由
+ *  [data-canvas-zoom-tier] CSS 把尝试项收成纯图标。 */
+function NodeEmptyState({
+  node,
+  actions,
+  onTryAction,
+  hint,
+}: {
+  node: WorkflowNode;
+  actions: readonly { label: string; action: TryActionKind }[];
+  onTryAction: (action: TryActionKind) => void;
+  hint?: string;
+}) {
+  const Icon = node.kind === "audio" ? Music : (nodeKindMeta[node.kind]?.icon ?? FileText);
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-5 py-4" data-node-empty>
+      <Icon className="size-10 shrink-0 text-ink/10" aria-hidden="true" />
+      {hint ? <p className="text-center text-[13px] leading-5 text-ink-muted">{hint}</p> : null}
+      {actions.length > 0 ? (
+        <div className="flex w-full max-w-[230px] flex-col gap-0.5" data-node-empty-actions>
+          {actions.slice(0, 3).map((action) => {
+            const ActionIcon = TRY_ACTION_ICONS[action.action] ?? ImageIcon;
+            return (
+              <button
+                key={action.label}
+                type="button"
+                className="flex min-h-8 items-center gap-2 rounded-lg px-2.5 text-left transition-colors hover:bg-surface-hover"
+                onClick={(e) => { e.stopPropagation(); onTryAction(action.action); }}
+              >
+                <ActionIcon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                <span className="truncate text-[13px] text-ink">{action.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function renderMiniPreview(
   node: WorkflowNode,
   template: ReturnType<typeof getWorkflowNodeTemplate>,
@@ -117,15 +168,6 @@ export function renderMiniPreview(
   // 3D 预演台：卡面整体是缩略图面板，点击缩略图进全屏 workbench（3D-B）。
   if (node.kind === "director" && directorEntry) return <DirectorNodeBody node={node} entry={directorEntry} />;
 
-  if (node.kind === "text" && node.config?.textEditorOpened === true && !hasContent) {
-    return (
-      <div className="flex size-full flex-col items-center justify-center gap-3 bg-surface-app px-6 py-5 text-center">
-        <FileText className="size-10 text-ink/10" aria-hidden="true" />
-        <p className="text-[14px] leading-[1.8] text-ink-muted">请编写内容，开始你的创作。</p>
-      </div>
-    );
-  }
-
   if (node.kind === "text" && hasContent) {
     return (
       <div className="size-full overflow-hidden bg-surface-app px-6 py-5 text-left" data-rich-text-preview>
@@ -141,15 +183,8 @@ export function renderMiniPreview(
   if (node.kind === "script") {
     const script = readScriptContent(node);
     if (script.scenes.length === 0) {
-      // 0 镜空态：不走模板渐变 fallback，直接引导去写剧本（双击=打开详情抽屉，已是节点卡既有交互）。
-      const ScriptIcon = nodeKindMeta.script.icon;
-      return (
-        <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-6 py-5 text-center" data-script-empty-preview>
-          <ScriptIcon className="size-8 text-ink/10" aria-hidden="true" />
-          <p className="text-[13px] font-medium text-ink-muted">打开编写剧本</p>
-          <p className="text-[11px] text-ink-floor">双击节点开始编写</p>
-        </div>
-      );
+      // 0 镜空态：走统一空态语法 + 剧本引导语（双击=打开详情抽屉，节点卡既有交互）。
+      return <NodeEmptyState node={node} actions={[]} onTryAction={onTryAction} hint="双击节点开始编写剧本" />;
     }
     const progress = scriptProgress(script);
     return (
@@ -177,7 +212,7 @@ export function renderMiniPreview(
     const timeline = nodeTimeline(node);
     const clipCount = timeline?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
     return (
-      <div className="flex size-full flex-col justify-between bg-gradient-to-br from-surface-node to-surface-deep p-2.5" data-smart-clip-preview>
+      <div className="flex size-full flex-col justify-between bg-surface-app p-2.5" data-smart-clip-preview>
         <div className="flex items-center gap-1.5">
           <span className="grid size-6 place-items-center rounded-md border border-line-soft bg-surface-node text-ink-muted"><Film className="size-3.5" /></span>
           <span className="text-[11px] font-semibold text-ink">成片时间线</span>
@@ -236,59 +271,8 @@ export function renderMiniPreview(
     );
   }
 
-  if (!hasContent && template && template.tryActions.length > 0) {
-    const tryIcons: Record<TryActionKind, ComponentType<{ className?: string }>> = {
-      "open-text-editor": FileText,
-      "create-video": Film,
-      "create-image": ImageIcon,
-      "create-audio": Volume2,
-      "audio-to-video": Film,
-      "open-composer": ImageIcon,
-      "upload-media": Upload,
-    };
-    const TypeIcon = node.kind === "audio" ? Music : nodeKindMeta[node.kind]?.icon;
-    const isTextEmpty = node.kind === "text";
-    const hoverBg = isTextEmpty ? "hover:bg-surface-hover" : "hover:bg-surface-hover";
-    return (
-      <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : "bg-gradient-to-br from-surface-node to-surface-deep p-2.5 pb-2"}`} data-node-empty-preview>
-        <div className="flex flex-1 items-center justify-center">
-          {TypeIcon ? (
-            isTextEmpty ? (
-              <TypeIcon className="size-12 text-ink/10" />
-            ) : (
-              <span className="grid size-12 place-items-center rounded-2xl border border-line bg-surface-toolbar">
-                <TypeIcon className="size-5 text-ink-floor" />
-              </span>
-            )
-          ) : null}
-        </div>
-        <div>
-          <span className={isTextEmpty ? "text-[14px] text-ink-muted" : "text-[10px] text-ink-floor"}>尝试：</span>
-          <div className={isTextEmpty ? "mt-2 space-y-2" : "mt-0.5 space-y-0.5"}>
-            {template.tryActions.map((action) => {
-              const ActionIcon = tryIcons[action.action] ?? ImageIcon;
-              return (
-                <button key={action.label} type="button" className={`flex items-center gap-2 text-left transition-colors duration-150 ${isTextEmpty ? `min-h-9 w-full rounded-lg px-3 ${hoverBg}` : `w-full gap-1.5 rounded px-0.5 py-0.5 ${hoverBg}`}`} onClick={(e) => { e.stopPropagation(); onTryAction(action.action); }}>
-                  <ActionIcon className={isTextEmpty ? "size-4 shrink-0 text-ink" : "size-3 shrink-0 text-ink-floor"} />
-                  <span className={isTextEmpty ? "text-[14px] font-medium text-ink" : "text-[11px] font-medium text-ink-muted"}>{action.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   if (!hasContent) {
-    const TypeIcon = node.kind === "audio" ? Music : node.kind === "video" ? Film : node.kind === "image" ? ImageIcon : FileText;
-    return (
-      <div className="relative grid size-full place-items-center overflow-hidden bg-gradient-to-br from-surface-node to-surface-deep text-ink-floor" data-node-empty-icon>
-        <span className="grid size-12 place-items-center rounded-2xl border border-line bg-surface-toolbar">
-          <TypeIcon className="size-5" />
-        </span>
-      </div>
-    );
+    return <NodeEmptyState node={node} actions={template?.tryActions ?? []} onTryAction={onTryAction} />;
   }
 
   if (node.preview.kind === "image-grid") {

@@ -25,7 +25,9 @@ describe("WorkflowNodeErrorOverlay", () => {
   test("renders the upstream reason and falls back when it is blank", () => {
     act(() => root.render(<WorkflowNodeErrorOverlay nodeId={"node_error"} errorDetails="额度不足" />));
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("额度不足");
-    expect(host.querySelector(".max-w-\\[260px\\]"))?.toBeTruthy();
+    // D：错误态是右上角标 + 底部一行，不允许出现整卡覆盖层。
+    expect(host.querySelector('[data-node-error-strip]')).toBeTruthy();
+    expect(host.querySelector(".inset-0")).toBeNull();
 
     act(() => root.render(<WorkflowNodeErrorOverlay nodeId={"node_error"} errorDetails="  " />));
     expect(host.querySelector('[role="alert"]')?.textContent).toBe("生成失败");

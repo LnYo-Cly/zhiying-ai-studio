@@ -14,6 +14,8 @@ function dispatchRetry(nodeId: WorkflowNodeId, mode: RetryMode) {
   window.dispatchEvent(new CustomEvent("zhiying:canvas-retry-generation", { detail: { nodeId, mode } }));
 }
 
+/** D 错误态：不再整卡刷红——右上角标 + 底部一行错误摘要 + 重试/改参入口。
+ *  节点仍是内容容器，错误信息降为次级提示，不遮挡主要内容。 */
 export function WorkflowNodeErrorOverlay({ nodeId, errorDetails }: { nodeId: WorkflowNodeId; errorDetails?: string }) {
   const { summary, detail } = friendlyGenerationError(errorDetails);
   const retry = (mode: RetryMode) => (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -22,41 +24,44 @@ export function WorkflowNodeErrorOverlay({ nodeId, errorDetails }: { nodeId: Wor
   };
 
   return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center bg-surface-deep/70 p-3">
-      <div className="flex max-w-[260px] flex-col items-center justify-center gap-2 text-center">
-        <TriangleAlert className="size-5 text-accent-danger" aria-hidden="true" />
-        <p className="max-w-[260px] text-[11px] leading-5 text-accent-danger" role="alert">{summary}</p>
-        {detail !== summary ? (
-          <details className="max-w-[260px] text-left text-[10px] leading-4 text-ink-muted" onClick={stopPropagation} onMouseDown={stopPropagation} onPointerDown={stopPropagation}>
-            <summary className="cursor-pointer select-none text-center text-ink-muted/80">技术详情</summary>
-            <p className="mt-1 max-h-24 overflow-y-auto break-all">{detail}</p>
-          </details>
-        ) : null}
-        <div className="flex h-8 items-center overflow-hidden rounded-full border border-accent-danger/50 text-[11px] text-accent-danger">
-          <button
-            type="button"
-            className="flex h-full items-center gap-1.5 px-3 transition hover:bg-accent-danger/10 hover:scale-[1.02]"
-            aria-label="直接重试生成"
-            onMouseDown={stopPropagation}
-            onPointerDown={stopPropagation}
-            onClick={retry("direct")}
-          >
-            <RefreshCw className="size-3.5" aria-hidden="true" />
-            <span>直接重试</span>
-          </button>
-          <button
-            type="button"
-            className="grid size-8 place-items-center border-l border-accent-danger/50 transition hover:bg-accent-danger/10 hover:scale-[1.02]"
-            aria-label="编辑参数后重试"
-            title="编辑参数后重试"
-            onMouseDown={stopPropagation}
-            onPointerDown={stopPropagation}
-            onClick={retry("edit")}
-          >
-            <Pencil className="size-3.5" aria-hidden="true" />
-          </button>
-        </div>
+    <>
+      <span
+        className="absolute right-2 top-2 z-10 grid size-6 place-items-center rounded-full border border-accent-danger/40 bg-surface-node text-accent-danger"
+        title={detail}
+        aria-label="生成失败"
+      >
+        <TriangleAlert className="size-3.5" aria-hidden="true" />
+      </span>
+      <div
+        className="absolute inset-x-0 bottom-0 z-10 flex items-center gap-1.5 border-t border-line bg-surface-node/95 px-2.5 py-1.5"
+        data-node-error-strip
+        onClick={stopPropagation}
+        onMouseDown={stopPropagation}
+        onPointerDown={stopPropagation}
+        onDoubleClick={stopPropagation}
+      >
+        <span className="min-w-0 flex-1 truncate text-[11px] text-ink-muted" role="alert" title={detail !== summary ? detail : undefined}>
+          {summary}
+        </span>
+        <button
+          type="button"
+          className="flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[11px] text-ink transition hover:bg-surface-hover"
+          aria-label="直接重试生成"
+          onClick={retry("direct")}
+        >
+          <RefreshCw className="size-3" aria-hidden="true" />
+          重试
+        </button>
+        <button
+          type="button"
+          className="grid size-6 shrink-0 place-items-center rounded-md text-ink-muted transition hover:bg-surface-hover hover:text-ink"
+          aria-label="编辑参数后重试"
+          title="编辑参数后重试"
+          onClick={retry("edit")}
+        >
+          <Pencil className="size-3" aria-hidden="true" />
+        </button>
       </div>
-    </div>
+    </>
   );
 }
