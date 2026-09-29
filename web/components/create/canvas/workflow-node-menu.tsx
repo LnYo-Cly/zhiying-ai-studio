@@ -78,8 +78,8 @@ export function WorkflowNodeMenu({
                         onSelect={() => onPick(template.kind)}
                         className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card data-selected:text-ink-soft [&>svg:last-child]:hidden"
                       >
-                        <span className={`grid size-4 shrink-0 place-items-center rounded ${meta.port}`}>
-                          <Icon className="size-2.5 text-white" />
+                        <span className="grid size-4 shrink-0 place-items-center rounded border border-line-soft bg-surface-hover text-ink-muted">
+                          <Icon className="size-2.5" />
                         </span>
                         <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">{template.label}</span>
                         <Plus className="size-3 shrink-0 text-ink-floor transition group-hover:text-ink" />

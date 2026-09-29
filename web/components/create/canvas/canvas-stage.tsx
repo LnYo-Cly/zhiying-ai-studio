@@ -175,12 +175,12 @@ function CanvasStageImpl({
 
   return (
     <div ref={viewportRef} className={viewportClassName} data-canvas-viewport onClick={onBackgroundClick} onDoubleClick={onDoubleClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
-        {marqueeRect ? <div aria-hidden="true" data-canvas-marquee className="pointer-events-none absolute z-30 rounded-[2px] border border-dashed border-accent-info bg-accent-info/15 shadow-card" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
+        {marqueeRect ? <div aria-hidden="true" data-canvas-marquee className="pointer-events-none absolute z-30 rounded-[2px] border border-dashed border-canvas-emphasis bg-canvas-emphasis/15 shadow-card" style={{ left: marqueeRect.left, top: marqueeRect.top, width: marqueeRect.width, height: marqueeRect.height }} /> : null}
         {referencePickActive ? (
           <div className="pointer-events-none absolute inset-x-0 top-3 z-40 flex justify-center" data-reference-pick-banner>
-            <div className="pointer-events-auto rounded-full border border-accent-info/40 bg-surface-popover/95 px-4 py-1.5 text-[12px] text-sky-100 shadow-lg">
+            <div className="pointer-events-auto rounded-full border border-canvas-emphasis/40 bg-surface-popover/95 px-4 py-1.5 text-[12px] text-ink shadow-lg">
               从画布选择参考
-              <button type="button" className="ml-3 rounded-full px-1.5 font-bold text-accent-info transition hover:bg-accent-info/15" onClick={() => setReferencePickActive(false)}>返回节点</button>
+              <button type="button" className="ml-3 rounded-full px-1.5 font-bold text-canvas-emphasis transition hover:bg-canvas-emphasis/15" onClick={() => setReferencePickActive(false)}>返回节点</button>
             </div>
           </div>
         ) : null}

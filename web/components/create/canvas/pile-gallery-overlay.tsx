@@ -101,7 +101,7 @@ function PileMemberTile({ node, onOpen }: { node: WorkflowNode; onOpen: () => vo
       type="button"
       data-pile-member
       data-node-id={node.id}
-      className="relative aspect-square overflow-hidden rounded-lg bg-foreground/5 ring-1 ring-foreground/10 transition hover:ring-2 hover:ring-accent-info"
+      className="relative aspect-square overflow-hidden rounded-lg bg-foreground/5 ring-1 ring-foreground/10 transition hover:ring-2 hover:ring-canvas-emphasis"
       title={`${node.title}（点击定位到画布）`}
       onClick={onOpen}
     >

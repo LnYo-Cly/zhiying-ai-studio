@@ -19,7 +19,6 @@ export interface QuickConnectOption {
   label: string;
   hint: string;
   icon: ComponentType<{ className?: string }>;
-  accent: string;
 }
 
 export interface NodeQuickConnectPanelProps {
@@ -100,8 +99,8 @@ export function NodeQuickConnectPanel({
                     onSelect={() => onPick(option.kind)}
                     className="w-full gap-2 rounded-lg px-2 py-1.5 transition data-selected:bg-surface-hover data-selected:text-ink-soft [&>svg:last-child]:hidden"
                   >
-                    <span className={`grid size-5 shrink-0 place-items-center rounded-md ${option.accent}`}>
-                      <Icon className="size-3 text-white" />
+                    <span className="grid size-5 shrink-0 place-items-center rounded-md border border-line-soft bg-surface-hover text-ink-muted">
+                      <Icon className="size-3" />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12px] font-medium text-ink-soft">{option.label}</span>

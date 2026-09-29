@@ -173,7 +173,7 @@ export function CharacterStudioDialog({ node, projectId, onContentChange, onClos
           <label className="flex items-center gap-1.5 text-[11px] text-ink-soft">
             <input
               type="checkbox"
-              className="size-3.5 accent-[#22c8f0]"
+              className="size-3.5 accent-[var(--color-ink)]"
               checked={createAsset}
               onChange={(e) => setCreateAsset(e.target.checked)}
               disabled={!backendReady}

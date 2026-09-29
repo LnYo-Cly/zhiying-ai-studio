@@ -46,7 +46,7 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
           被当成空白点击而清空选区；拖动则整组移动。 */}
       {/* U3 视觉区分：选区虚线无底（验收 #3/#4），与组框 solid+surface-node/60 不撞车。 */}
       <div
-        className="absolute cursor-move rounded-lg border-[0.8px] border-dashed border-[#a8a8a8]"
+        className="absolute cursor-move rounded-lg border-[0.8px] border-dashed border-canvas-emphasis"
         style={{ left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }}
         data-multi-select-rect
         onPointerDown={(event) => { event.stopPropagation(); onGroupDragStart?.(event); }}
@@ -97,7 +97,7 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
 
 // 分组底板（§11.8 预设分组样式）：成员包围盒 + 10px 内衬，白 10% 圆角 20px + 组名。
 // drop-target 高亮（P2 U1）：拖拽预览期被拖节点中心点悬停其上 → 边线提亮 line-strong
-// + 内衬 accent-info/6 亮起（验收 §2 裁决色同族）；组永远 solid，不与选区虚线撞车。
+// + 内衬 canvas-emphasis/6 亮起；组永远 solid，不与选区虚线撞车。
 export type GroupAction = "collapse" | "expand" | "dissolve" | "rename";
 
 export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAction }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
@@ -128,7 +128,7 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAc
           onPointerDown={(event) => onGroupFrameDragStart?.(group.nodeIds, event)}
           onClick={(event) => event.stopPropagation()}
         >
-          {isDropTarget ? <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[20px] bg-accent-info/[0.06]" /> : null}
+          {isDropTarget ? <span aria-hidden="true" className="pointer-events-none absolute inset-0 rounded-[20px] bg-canvas-emphasis/[0.06]" /> : null}
           <span
             className="absolute -top-0.5 left-3 flex -translate-y-full cursor-move items-center gap-1 whitespace-nowrap rounded-t-md border border-b-0 border-line-soft bg-surface-node/60 px-1.5 text-xs text-ink-muted"
             onDoubleClick={(event) => { event.stopPropagation(); onGroupAction?.(group.id, "collapse"); }}

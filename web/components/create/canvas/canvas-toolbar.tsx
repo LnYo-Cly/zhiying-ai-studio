@@ -48,13 +48,6 @@ type MiniMapProjection = {
   maskPath: string;
 };
 
-/** 小地图节点着色（P-ux）：按 kind 的端口色 hex（nodeKindMeta.port 同源）。 */
-const MINIMAP_KIND_HEX: Record<string, string> = {
-  character: "#35c6d8", scene: "#4ac994", shot: "#9a7cf5", image: "#e7ad3c",
-  video: "#fb7185", script: "#9298a3", text: "#7dd3fc", audio: "#f472b6",
-  director: "#9ca3af", "smart-clip": "#a3e635", comfyui: "#60a5fa", "frame-analysis": "#818cf8",
-};
-
 export function CanvasToolbar({
   visibleNodes,
   selectedNodeId,
@@ -209,7 +202,7 @@ export function CanvasToolbar({
         <div className="absolute bottom-[120px] left-[45px] z-30 overflow-hidden rounded-xl border border-line bg-surface-toolbar/95 p-0 text-ink-soft shadow-card backdrop-blur-md md:bottom-[60px]" style={{ width: miniMapWidth, height: miniMapHeight }} aria-label="画布小地图">
           <button type="button" className={`absolute inset-0 touch-none overflow-hidden p-0 text-left ${miniMapDraggingRef.current ? "cursor-grabbing" : "cursor-crosshair"}`} aria-label="在小地图中定位画布" onPointerDown={onMiniMapPointerDown} onPointerMove={onMiniMapPointerMove} onPointerUp={onMiniMapPointerUp} onPointerCancel={onMiniMapPointerUp}>
             <svg ref={miniMapSvgRef} width={miniMapWidth} height={miniMapHeight} viewBox={`${projection.worldLeft} ${projection.worldTop} ${projection.worldWidth} ${projection.worldHeight}`} preserveAspectRatio="none" style={{ display: "block", userSelect: "none", pointerEvents: "none" }}>
-              {visibleNodes.map((node) => <rect key={node.id} className="react-flow__minimap-node" x={node.box.x} y={node.box.y} width={node.box.width} height={node.box.height} rx={2} ry={2} fill={selectedNodeId === node.id ? "var(--color-ink)" : MINIMAP_KIND_HEX[node.kind] ?? "#4b4f57"} shapeRendering="crispEdges" />)}
+              {visibleNodes.map((node) => <rect key={node.id} className="react-flow__minimap-node" x={node.box.x} y={node.box.y} width={node.box.width} height={node.box.height} rx={2} ry={2} fill={selectedNodeId === node.id ? "var(--color-canvas-emphasis)" : "var(--color-ink-muted)"} shapeRendering="crispEdges" />)}
               <path ref={miniMapMaskRef} className="react-flow__minimap-mask" d={projection.maskPath} fill="color-mix(in srgb, var(--color-ink) 5%, transparent)" fillRule="evenodd" pointerEvents="none" />
             </svg>
           </button>

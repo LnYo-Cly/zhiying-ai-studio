@@ -38,9 +38,9 @@ export function CanvasEmptyState({
         <button
           type="button"
           onClick={onOpenMenu}
-          className="group inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface-node px-4 text-xs font-semibold text-ink transition hover:border-accent-info/60 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-info/50"
+          className="group inline-flex min-h-10 items-center gap-2 rounded-lg border border-line-strong bg-surface-node px-4 text-xs font-semibold text-ink transition hover:border-canvas-emphasis/60 hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-canvas-emphasis/50"
         >
-          <Plus className="size-4 text-ink-floor transition group-hover:text-accent-info" aria-hidden="true" />
+          <Plus className="size-4 text-ink-floor transition group-hover:text-canvas-emphasis" aria-hidden="true" />
           添加节点
         </button>
         {onEmptyTemplate ? (
@@ -50,9 +50,9 @@ export function CanvasEmptyState({
                 key={template.flow}
                 type="button"
                 onClick={() => onEmptyTemplate(template.flow)}
-                className="group flex w-40 flex-col items-start gap-1.5 rounded-xl border border-line-soft bg-surface-panel/80 px-3 py-2.5 text-left transition hover:border-accent-info/50 hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-info/40"
+                className="group flex w-40 flex-col items-start gap-1.5 rounded-xl border border-line-soft bg-surface-panel/80 px-3 py-2.5 text-left transition hover:border-canvas-emphasis/50 hover:bg-surface-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-canvas-emphasis/40"
               >
-                <span className="grid size-7 place-items-center rounded-md bg-surface-node text-ink-muted transition group-hover:text-accent-info">
+                <span className="grid size-7 place-items-center rounded-md bg-surface-node text-ink-muted transition group-hover:text-canvas-emphasis">
                   <template.icon className="size-3.5" aria-hidden="true" />
                 </span>
                 <span className="text-[11px] font-semibold text-ink">{template.label}</span>
