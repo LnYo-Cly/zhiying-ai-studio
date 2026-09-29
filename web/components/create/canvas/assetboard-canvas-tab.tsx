@@ -13,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { getImageContentUrls, getWorkflowVisibleNodes, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { getImageContentUrls, getWorkflowVisibleNodes, isWorkflowNodeKind, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { nodeKindMeta } from "./canvas-types";
 import { dispatchTimelineDeliver } from "./film-workspace-surface";
@@ -29,7 +29,7 @@ export type CanvasNodeKindFilter = "all" | WorkflowNodeKind;
 export type CanvasNodeGroup = { kind: WorkflowNodeKind; nodes: WorkflowNode[] };
 
 const GROUP_ORDER: CanvasNodeGroup["kind"][] = [
-  "text", "image", "video", "audio", "director", "smart-clip", "character", "scene", "script", "shot", "frame-analysis",
+  "text", "image", "video", "audio", "director", "smart-clip", "character", "scene", "script",
 ];
 
 function normalized(value: string) {
@@ -40,6 +40,8 @@ export function getCanvasNodeGroups(workflow: WorkflowDocument, filter: CanvasNo
   const search = normalized(query);
   const byKind = new Map<CanvasNodeGroup["kind"], WorkflowNode[]>();
   for (const node of getWorkflowVisibleNodes(workflow)) {
+    // 退役节点（已停用兜底卡）不进资产板分组/筛选——列表只承载可工作 kind。
+    if (!isWorkflowNodeKind(node.kind)) continue;
     if (filter !== "all" && node.kind !== filter) continue;
     const meta = nodeKindMeta[node.kind];
     const haystack = normalized([node.title, node.summary, node.detail, meta.label, ...node.tags].join(" "));

@@ -12,7 +12,7 @@ function opsBatch(ops: unknown[]) {
 
 test("backend nodeKind is trusted verbatim", () => {
   // The Chinese text heuristic matches none of the canonical English kinds, so routing every
-  // op through it turned "character"/"scene" into the default "shot".
+  // op through it turned "character"/"scene" into the default kind.
   const preview = previewFromBackendWorkspaceOps(
     opsBatch([
       { kind: "add-node", nodeKind: "character", title: "主角色卡" },
@@ -171,7 +171,8 @@ test("workspace_propose_ops wait → 画布操作审批卡（携带 waitId）", 
   assert.equal(preview.toolName, "workspace_propose_ops");
   assert.equal(preview.operations.length, 1);
   assert.equal(preview.operations[0].kind, "add-node");
-  assert.equal(preview.operations[0].nodeKind, "shot");
+  // shot 已退役：声明 kind 不被承认，「分镜」启发式降级映射到脚本节点。
+  assert.equal(preview.operations[0].nodeKind, "script");
 });
 
 test("request_generation wait → 生成审批卡（confirm-required op，携带 waitId）", () => {

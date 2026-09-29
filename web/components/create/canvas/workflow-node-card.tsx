@@ -9,6 +9,7 @@ import { InpaintOverlay } from "./inpaint-overlay";
 import { RichTextEditor } from "@/components/canvas/rich-text-editor";
 import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, type RichTextDocument, type TryActionKind, type WorkflowNode, type WorkflowNodeId, type WorkflowPortSide } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
+import { RetiredNodeCard } from "./workflow-node-retired-card";
 import { PortButton } from "./workflow-port-button";
 import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "./workflow-node-card-header";
 import { MediaNodeContentToolbar } from "./media-node-toolbar";
@@ -94,7 +95,10 @@ function WorkflowNodeCardImpl({
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const [inpaintOpen, setInpaintOpen] = useState(false);
   const template = getWorkflowNodeTemplate(node.kind);
-  if (!template) return null;
+  // 无模板 = 退役 kind（白名单外的未知 kind 已被 isRenderableNode 挡在渲染集外）。
+  if (!template) {
+    return <RetiredNodeCard node={node} selected={selected} onSelect={onSelect} onDragStart={onDragStart} />;
+  }
 
   const meta = nodeKindMeta[node.kind];
   const isGenerating = node.status === "generating";

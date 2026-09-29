@@ -9,19 +9,34 @@ export type WorkflowNodeId = `node_${string}`;
 export type WorkflowEdgeId = `edge_${string}`;
 
 /**
- * 节点 kind 的唯一白名单。已退役的 start/end 锚点与 comfyui/config 节点不在其中：
- * 旧文档反序列化时按此表过滤节点及其连线（见 workflow-persistence），渲染层
- * isRenderableNode 以同一张表兜底，未知 kind 永不进入可见集。
+ * 节点 kind 的唯一白名单（可新建/可连线/Agent 可提）。已退役的 start/end 锚点、
+ * comfyui/config 节点不在其中；shot/frame-analysis 亦按 dec_06BF21DB6CA48D58A56DE7D3B0
+ * 摘出——见 RETIRED_NODE_KINDS。未知 kind 永不进入可见集。
  */
 export const WORKFLOW_NODE_KINDS = [
-  "character", "scene", "director", "shot", "image", "video",
-  "script", "text", "audio", "smart-clip", "frame-analysis",
+  "character", "scene", "director", "image", "video",
+  "script", "text", "audio", "smart-clip",
 ] as const;
 
 export type WorkflowNodeKind = (typeof WORKFLOW_NODE_KINDS)[number];
 
+/**
+ * 已退役 kind（停用兜底语义）：旧文档中的节点仍可反序列化，渲染为「已停用」卡
+ * ——可见、可选中、可删除，不可编辑、不可连线、不可新建、Agent 词汇表不承认。
+ * isWorkflowNodeKind 保持严格白名单；需要放行旧文档处显式叠加 isRetiredNodeKind。
+ */
+export const RETIRED_NODE_KINDS = ["shot", "frame-analysis"] as const;
+export type RetiredNodeKind = (typeof RETIRED_NODE_KINDS)[number];
+
+/** 节点文档上可能出现的全部 kind（白名单 ∪ 退役）。 */
+export type AnyWorkflowNodeKind = WorkflowNodeKind | RetiredNodeKind;
+
 export function isWorkflowNodeKind(value: unknown): value is WorkflowNodeKind {
   return typeof value === "string" && (WORKFLOW_NODE_KINDS as readonly string[]).includes(value);
+}
+
+export function isRetiredNodeKind(value: unknown): value is RetiredNodeKind {
+  return typeof value === "string" && (RETIRED_NODE_KINDS as readonly string[]).includes(value);
 }
 export type WorkflowEdgeKind = "reference" | "continuity" | "compose" | "result";
 export type WorkflowPortSide = "input" | "output";
@@ -130,7 +145,8 @@ export interface DirectorVideoExport {
 
 export interface WorkflowNode {
   id: WorkflowNodeId;
-  kind: WorkflowNodeKind;
+  /** 白名单 ∪ 退役 kind（旧文档兼容）；创建路径只允许 WorkflowNodeKind。 */
+  kind: AnyWorkflowNodeKind;
   title: string;
   subtitle: string;
   summary: string;

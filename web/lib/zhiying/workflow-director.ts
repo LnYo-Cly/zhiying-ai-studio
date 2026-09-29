@@ -2,11 +2,11 @@ import type { JSONContent } from "@tiptap/core";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { richTextMarkTypes, richTextNodeTypes } from "./workflow-rich-text";
 import type { DirectorScene } from "./director/types";
-import { isWorkflowNodeKind } from "./workflow-types";
+import { isRetiredNodeKind, isWorkflowNodeKind } from "./workflow-types";
 import type { DirectorSceneBinding, DirectorVideoExport, NodeContent, RichTextDocument, WorkflowEdgeKind } from "./workflow-types";
 
 export function isWorkflowNode(value: unknown) {
-  return isRecord(value) && typeof value.id === "string" && isWorkflowNodeKind(value.kind) && typeof value.title === "string" &&
+  return isRecord(value) && typeof value.id === "string" && (isWorkflowNodeKind(value.kind) || isRetiredNodeKind(value.kind)) && typeof value.title === "string" &&
     isRecord(value.box) && [value.box.x, value.box.y, value.box.width, value.box.height].every((item) => typeof item === "number") &&
     Array.isArray(value.tags) && Array.isArray(value.metrics) && Array.isArray(value.actions) && isRecord(value.preview) && isRecord(value.config) &&
     (value.content === undefined || isWorkflowNodeContent(value.content)) &&

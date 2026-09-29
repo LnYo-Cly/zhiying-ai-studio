@@ -97,18 +97,18 @@ export function createAgentSnapshot<T>(value: T) {
   return { id: `agent_snapshot_${Date.now()}`, value, createdAt: new Date().toISOString() };
 }
 
+// Agent 词汇表 = 白名单 kind（dec_06BF…）：shot/frame-analysis 已退役，
+// 后端再提这两个 kind 走启发式降级，不会落成 active 节点。
 const agentNodeLabels: Record<WorkflowNodeKind, string> = {
   character: "角色",
   scene: "场景",
   director: "导演台",
-  shot: "分镜",
   image: "图片",
   video: "视频",
   script: "脚本",
   text: "文本",
   audio: "音频",
   "smart-clip": "智能剪辑",
-  "frame-analysis": "逐帧拉片",
 };
 
 export function inferAgentNodeKind(text: string): WorkflowNodeKind {
@@ -117,8 +117,9 @@ export function inferAgentNodeKind(text: string): WorkflowNodeKind {
   if (/3d|导演台|机位/u.test(text)) return "director";
   if (/图片|参考图|图像/u.test(text)) return "image";
   if (/视频|候选/u.test(text)) return "video";
-  if (/脚本|台词|文本/u.test(text)) return "script";
-  return "shot";
+  // 分镜语义已并入脚本节点：shot/storyboard/分镜/镜头 一律落 script。
+  if (/shot|storyboard|分镜|镜头|脚本|台词|文本/u.test(text)) return "script";
+  return "text";
 }
 
 /**
@@ -353,7 +354,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 /**
  * The backend emits canonical English kinds ("character", "scene", ...) that already match
  * WorkflowNodeKind. Trust those; the Chinese text heuristic is only a fallback for ops that
- * omit the field — it would otherwise map every English kind to the default "shot".
+ * omit the field or declare a retired kind — unmatched text degrades to "text".
  */
 function resolveBackendNodeKind(
   op: Record<string, unknown>,

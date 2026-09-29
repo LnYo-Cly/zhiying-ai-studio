@@ -624,11 +624,13 @@ test("addWorkflowNode applies the I5 offset so a second node does not stack on t
 
 // 防漂移：每种节点模板 kind 都必须能通过 serialize → parse 往返（catch isWorkflowNodeKind 白名单遗漏）。
 // 历史教训：新增 kind 忘记同步 workflow-director.ts 的运行时白名单，会导致含该节点的整个项目重载后 parse 失败、节点全丢。
-// 已退役/未知 kind（旧文档里的 start/end/config/comfyui 等）：parseWorkflow 滤掉节点
-// 及指向它们的连线，其余节点照常加载——不整篇拒绝、不写回新 schema。
-test("parseWorkflow filters retired and unknown node kinds plus their dangling edges", () => {
+// 退役 kind（shot/frame-analysis，dec_06BF…）：parseWorkflow 保留节点及其既有连线，
+// 渲染层给「已停用」兜底卡；真正未知的 kind（start/end/config/comfyui 等）才滤掉。
+test("parseWorkflow keeps retired kinds visible and drops unknown kinds plus their dangling edges", () => {
   const seeded = createSeedWorkflow("legacy kinds");
   const raw = JSON.parse(serializeWorkflow(seeded));
+  raw.nodes.push({ ...seeded.nodes[0], id: "node_retired_1", kind: "shot", title: "旧分镜" });
+  raw.nodes.push({ ...seeded.nodes[0], id: "node_retired_2", kind: "frame-analysis", title: "旧拉片" });
   raw.nodes.push({ ...seeded.nodes[0], id: "node_legacy_1", kind: "start", title: "旧锚点" });
   raw.nodes.push({ ...seeded.nodes[0], id: "node_legacy_2", kind: "hologram", title: "未知节点" });
   raw.edges.push({
@@ -639,12 +641,37 @@ test("parseWorkflow filters retired and unknown node kinds plus their dangling e
     label: "旧连线",
     note: "",
   });
+  raw.edges.push({
+    id: "edge_retired_1",
+    kind: "reference",
+    source: { nodeId: "node_retired_1", side: "output" },
+    target: { nodeId: seeded.nodes[0].id, side: "input" },
+    label: "退役连线",
+    note: "",
+  });
 
   const parsed = parseWorkflow(JSON.stringify(raw));
   assert.ok(parsed, "含退役/未知 kind 的旧文档应正常解析");
-  assert.equal(parsed!.nodes.length, seeded.nodes.length, "退役与未知节点应被滤掉");
+  assert.equal(parsed!.nodes.length, seeded.nodes.length + 2, "退役节点保留、未知节点滤掉");
+  assert.deepEqual(parsed!.nodes.slice(-2).map((node) => node.kind), ["shot", "frame-analysis"]);
   assert.ok(!parsed!.edges.some((edge) => edge.id === "edge_legacy_1"), "指向被滤节点的连线应一并丢弃");
-  assert.equal(getWorkflowVisibleNodes(parsed!).length, parsed!.nodes.length);
+  assert.ok(parsed!.edges.some((edge) => edge.id === "edge_retired_1"), "指向退役节点的既有连线应保留（只读展示）");
+  assert.equal(getWorkflowVisibleNodes(parsed!).length, parsed!.nodes.length, "退役节点仍在可见集（渲染「已停用」卡）");
+});
+
+test("retired node kinds cannot be connected or created through the graph API", () => {
+  const seeded = createSeedWorkflow("retired connect");
+  const raw = JSON.parse(serializeWorkflow(seeded));
+  raw.nodes.push({ ...seeded.nodes[0], id: "node_retired_1", kind: "shot", title: "旧分镜" });
+  const workflow = parseWorkflow(JSON.stringify(raw))!;
+  const retired = workflow.nodes.find((node) => node.id === "node_retired_1")!;
+  const active = workflow.nodes.find((node) => node.kind === "video")!;
+
+  for (const [a, b] of [[retired.id, active.id], [active.id, retired.id]] as const) {
+    const connected = connectWorkflowNodes(workflow, a, b);
+    assert.equal(connected.edgeId, undefined, `退役节点不可连线：${a} → ${b}`);
+    assert.equal(connected.workflow.edges.length, workflow.edges.length);
+  }
 });
 
 test("empty and seed workflows contain no system anchor nodes", () => {

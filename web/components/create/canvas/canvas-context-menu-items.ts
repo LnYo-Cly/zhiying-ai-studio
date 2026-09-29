@@ -1,5 +1,6 @@
 import { Clapperboard, Copy, Crosshair, Lock, LockOpen, Maximize2, Pencil, Plus, Redo2, Sparkles, Trash2, Undo2, Upload, Wand2, type LucideIcon } from "lucide-react";
 import { formatShortcut } from "@/lib/zhiying/format-shortcut";
+import { isRetiredNodeKind } from "@/lib/zhiying/workflow-model";
 
 const SEP = { label: "", separator: true } as const;
 
@@ -12,6 +13,14 @@ export function canvasContextMenuItems(input: {
   nodeKind?: string;
 }): Array<{ id: string; label: string; icon?: LucideIcon; hint?: string; destructive?: boolean; separator?: boolean; disabled?: boolean }> {
   if (input.nodeId) {
+    // 退役节点（已停用卡）：只留定位与删除——编辑/复制/锁定对它无意义。
+    if (input.nodeKind && isRetiredNodeKind(input.nodeKind)) {
+      return [
+        { id: "locate", label: "定位到此节点", icon: Crosshair },
+        { ...SEP, id: "sep1" },
+        { id: "delete", label: "删除节点", icon: Trash2, destructive: true },
+      ];
+    }
     return [
       ...(input.nodeKind === "director" ? [{ id: "open-director", label: "打开 3D 导演台", icon: Clapperboard }] : []),
       { id: "expand", label: "打开详细编辑", icon: Pencil },

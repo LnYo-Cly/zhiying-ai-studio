@@ -1,6 +1,7 @@
 import {
   addWorkflowNode,
   getWorkflowNode,
+  isWorkflowNodeKind,
   type WorkflowDocument,
   type WorkflowNode,
   type WorkflowNodeId,
@@ -37,7 +38,8 @@ export function duplicateWorkflowNodes(
   const idMap = new Map<string, WorkflowNodeId>();
   for (const nodeId of [...new Set(nodeIds)]) {
     const node = getWorkflowNode(next, nodeId);
-    if (!node || !isRenderableNode(node)) continue;
+    // 退役节点不可复制——副本等同新建 active 节点，白名单外 kind 直接跳过。
+    if (!node || !isRenderableNode(node) || !isWorkflowNodeKind(node.kind)) continue;
     const requested = positionOf(node);
     const duplicated = addWorkflowNode(
       next,
