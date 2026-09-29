@@ -64,12 +64,19 @@ export function DirectorObjectInspector({ object, rendered, playhead, selectedBo
 }
 
 export function DirectorLightInspector({ light, onUpdate, onDelete }: { light: DirectorLight; onUpdate: (patch: Partial<DirectorLight>) => void; onDelete: () => void }) {
+    // ambientLight 无位置与阴影语义；spot 独有聚光角/半影——死字段不渲染，不画成"像能点"的灰框。
+    const isAmbient = light.type === "ambient";
+    const angleDeg = light.angle !== undefined ? Math.round((light.angle * 180) / Math.PI) : 45;
     return <Inspector title={light.name} onTitleChange={(name) => onUpdate({ name })} onDelete={onDelete}>
         <Field label="类型"><DirectorSelect className="w-full" value={light.type} options={DIRECTOR_LIGHT_TYPE_OPTIONS} onChange={(type) => onUpdate({ type: type as DirectorLight["type"] })} /></Field>
-        <Vec3Field label="位置" value={light.transform.position} onChange={(position) => onUpdate({ transform: { ...light.transform, position } })} />
+        {!isAmbient ? <Vec3Field label="位置" value={light.transform.position} onChange={(position) => onUpdate({ transform: { ...light.transform, position } })} /> : null}
         <Field label="颜色"><ColorField value={light.color} onChange={(color) => onUpdate({ color })} /></Field>
         <Field label="强度"><NumberField min={0} max={20} step={0.1} value={light.intensity} onChange={(value) => onUpdate({ intensity: value || 0 })} /></Field>
-        <Field label="投射阴影"><DirectorSwitch checked={light.castShadow} onChange={(castShadow) => onUpdate({ castShadow })} label="投射阴影" /></Field>
+        {light.type === "spot" ? <div className="grid grid-cols-2 gap-2">
+            <Field label="聚光角"><NumberField min={1} max={89} value={angleDeg} suffix="°" onChange={(value) => onUpdate({ angle: ((value || 45) * Math.PI) / 180 })} /></Field>
+            <Field label="半影"><NumberField min={0} max={1} step={0.05} value={light.penumbra ?? 0.35} onChange={(value) => onUpdate({ penumbra: Math.min(1, Math.max(0, value || 0)) })} /></Field>
+        </div> : null}
+        {!isAmbient ? <Field label="投射阴影"><DirectorSwitch checked={light.castShadow} onChange={(castShadow) => onUpdate({ castShadow })} label="投射阴影" /></Field> : null}
     </Inspector>;
 }
 
@@ -135,7 +142,7 @@ function Inspector({ title, children, onTitleChange, onDelete }: { title: string
     return <div className="space-y-3 p-3"><div className="flex items-center gap-2"><input value={title} aria-label="名称" className="min-w-0 flex-1 bg-transparent px-0 text-sm font-medium outline-none focus-visible:[box-shadow:0_1px_0_var(--color-line-strong)]" onChange={(event) => onTitleChange(event.target.value)} />{onDelete ? <button type="button" aria-label="删除" title="删除" className="grid size-8 shrink-0 place-items-center rounded-md transition hover:bg-white/10" onClick={(event) => { onDelete(); (event.currentTarget as HTMLButtonElement).blur(); }}><Trash2 className="size-4" /></button> : null}</div>{children}</div>;
 }
 
-export function DirectorField({ label, children }: { label: string; children: ReactNode }) { return <label className="block"><span className="mb-1 block text-[11px] opacity-55">{label}</span>{children}</label>; }
+export function DirectorField({ label, children }: { label: string; children: ReactNode }) { return <label className="block"><span className="mb-1 block text-[11px] opacity-70">{label}</span>{children}</label>; }
 const Field = DirectorField;
 
 /** 检查器里的原生数字输入：提交才生效（change 语义），不用 input 连续事件制造历史噪音。 */
