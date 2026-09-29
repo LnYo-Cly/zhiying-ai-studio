@@ -1,6 +1,7 @@
 import { workflowNodeTemplateMap } from "./workflow-templates";
 import { createWorkflowId } from "./workflow-ids";
 import { pruneGroupMemberships } from "./group-ops";
+import { countNodeInputs, nodeCapability } from "./node-capability-registry";
 import {
   isRetiredNodeKind,
   isWorkflowNodeKind,
@@ -105,6 +106,13 @@ export function connectWorkflowNodes(
   // 连线只认白名单 kind：退役节点保持可见可删但不可参与新连线（dec_06BF…）。
   if (!source || !target || !isRenderableNode(source) || !isRenderableNode(target)
     || !isWorkflowNodeKind(source.kind) || !isWorkflowNodeKind(target.kind)) {
+    return { workflow, edgeId: undefined as WorkflowEdgeId | undefined };
+  }
+  // 能力注册表（H）：源必须产出目标接受的资源，且目标输入未达上限。
+  const sourceCap = nodeCapability(source.kind);
+  const targetCap = nodeCapability(target.kind)!;
+  if (!sourceCap?.produces || !targetCap.accepts.includes(sourceCap.produces)
+    || countNodeInputs(workflow, targetNodeId) >= targetCap.maxInputs) {
     return { workflow, edgeId: undefined as WorkflowEdgeId | undefined };
   }
 

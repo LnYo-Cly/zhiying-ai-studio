@@ -22,7 +22,7 @@ import type {
   WorkflowDocument,
   WorkflowEdgeId,
 } from "@/lib/zhiying/workflow-model";
-import { serializeWorkflow } from "@/lib/zhiying/workflow-model";
+import { serializeWorkflow, NODE_CAPABILITIES } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 
 export type PersistenceState = "loading" | "resolving" | "saving" | "saved" | "offline" | "conflict" | "error" | "unavailable";
@@ -164,17 +164,10 @@ export const TEXT_NODE_MIN_WIDTH = 350;
 export const TEXT_NODE_MIN_HEIGHT = 200;
 
 /** User-facing creation surface: the only kinds offered in menus and
- * quick-connect suggestions. Retired kinds (shot/frame-analysis) stay
- * loadable in old documents as「已停用」cards but are never user-creatable. */
-export const CANVAS_CREATABLE_NODE_KINDS = [
-  "text",
-  "image",
-  "video",
-  "audio",
-  "director",
-  "smart-clip",
-] as const satisfies readonly WorkflowNodeKind[];
-export type CanvasCreatableNodeKind = typeof CANVAS_CREATABLE_NODE_KINDS[number];
+ * quick-connect suggestions. Derived from the capability registry
+ * (creatable=true) — retired kinds stay loadable as「已停用」cards. */
+export const CANVAS_CREATABLE_NODE_KINDS = (Object.keys(NODE_CAPABILITIES) as WorkflowNodeKind[])
+  .filter((kind) => NODE_CAPABILITIES[kind].creatable) as readonly WorkflowNodeKind[];
 
 export type CanvasView = { panX: number; panY: number; zoom: number };
 

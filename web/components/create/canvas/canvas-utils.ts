@@ -1,7 +1,8 @@
 import type { MouseEvent } from "react";
 import {
   getWorkflowNodeTemplate,
-  isWorkflowNodeKind,
+  nodeAcceptsInput,
+  nodeProducesOutput,
   type AnyWorkflowNodeKind,
   type NodeGroup,
   type WorkflowDocument,
@@ -17,15 +18,11 @@ import {
 export { isRenderableNode } from "@/lib/zhiying/workflow-model";
 
 /**
- * LibTV §11.9: this workflow model currently exposes both React Flow sides
- * for every renderable node. Keep the capability check centralized so a
- * future template can opt out without duplicating conditional JSX; do not
- * infer one-sided ports from composer modality because the live text node has
- * both a target and a source handle.
+ * 端口显示由节点能力注册表派生：无接受面无输入端口，无产出无输出端口；
+ * 退役/未知 kind 双侧都不出现（「已停用」卡无端口）。
  */
 export function nodeHasPort(kind: AnyWorkflowNodeKind, side: WorkflowPortSide): boolean {
-  // 退役节点渲染「已停用」卡且不出现端口——isWorkflowNodeKind 白名单一并拦截。
-  return isWorkflowNodeKind(kind) && (side === "input" || side === "output");
+  return side === "input" ? nodeAcceptsInput(kind) : nodeProducesOutput(kind);
 }
 
 export function isInteractiveElement(target: EventTarget) {

@@ -1,4 +1,5 @@
 import type { WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { NODE_CAPABILITIES } from "./node-capability-registry";
 import type { AgentApproval, AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
 
 /**
@@ -322,10 +323,13 @@ export function previewFromApproval(approval: AgentApproval): AgentOperationPrev
   };
 }
 
-// Agent 声明的 nodeKind 只认当前 kind 白名单；已退役/陌生词落入下面的启发式。
-const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));
+// Agent 声明的 nodeKind 只认可建 kind（注册表 creatable=true；dec_06BF…/H）；
+// 退役/非可建/陌生词落入下面的启发式。
+const workspaceNodeKinds = new Set<string>(
+  (Object.keys(NODE_CAPABILITIES) as WorkflowNodeKind[]).filter((kind) => NODE_CAPABILITIES[kind].creatable),
+);
 
-/** Agent add-node 可建 kind 集合（当前=白名单；H 注册表落地后收窄为 creatable）。 */
+/** Agent add-node 可建 kind 集合 = 注册表 creatable 集合（能说的就能建）。 */
 export function agentNodeKinds(): readonly WorkflowNodeKind[] {
   return [...workspaceNodeKinds] as WorkflowNodeKind[];
 }

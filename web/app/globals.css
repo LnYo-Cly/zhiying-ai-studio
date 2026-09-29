@@ -402,6 +402,16 @@ body:has([data-canvas-viewport]) {
   stroke-opacity: 0.95;
   stroke-width: 2px;
 }
+/* 无效边（能力注册表判定不合的旧边）：虚线 + 警示色，悬停时 <title> 给原因。 */
+[data-canvas-viewport] g[data-edge-invalid] .edge-base {
+  stroke: var(--color-accent-warning, #f59e0b);
+  stroke-opacity: 0.8;
+  stroke-dasharray: 5 4;
+}
+[data-canvas-viewport] g[data-edge-invalid] .edge-dot,
+[data-canvas-viewport] g[data-edge-invalid] .edge-arrow polygon {
+  fill: var(--color-accent-warning, #f59e0b);
+}
 [data-canvas-viewport] .edge-dot {
   fill: var(--color-ink-muted);
   fill-opacity: 0.56;

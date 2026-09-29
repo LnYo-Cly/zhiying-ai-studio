@@ -52,11 +52,11 @@ test("an agent-proposed title reaches apply, not just the card", () => {
 
 test("no title proposed means apply keeps the node template default", () => {
   const preview = previewFromBackendWorkspaceOps(
-    opsBatch([{ kind: "add-node", nodeKind: "character" }]),
+    opsBatch([{ kind: "add-node", nodeKind: "image" }]),
     "reply",
   );
 
-  assert.equal(preview?.operations[0].title, "新增角色");
+  assert.equal(preview?.operations[0].title, "新增图片");
   assert.equal(preview?.operations[0].payload?.title, undefined);
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { addWorkflowNode, connectWorkflowNodes, getWorkflowNode, getWorkflowNodeTemplate, removeWorkflowEdge, type WorkflowDocument, type WorkflowEdgeId, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, connectWorkflowNodes, countNodeInputs, getConnectionBlockReason, getWorkflowNode, getWorkflowNodeTemplate, nodeCapability, removeWorkflowEdge, type WorkflowDocument, type WorkflowEdgeId, type WorkflowNodeId, type WorkflowNodeKind, type WorkflowPortSide, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import type { QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
@@ -55,7 +55,7 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     if (!connectionDraft || connectionDraft.nodeId === nodeId || connectionDraft.side === side) return false;
     const sourceNodeId = connectionDraft.side === "output" ? connectionDraft.nodeId : nodeId;
     const targetNodeId = connectionDraft.side === "input" ? connectionDraft.nodeId : nodeId;
-    return !workflow.edges.some((edge) => edge.source.nodeId === sourceNodeId && edge.target.nodeId === targetNodeId);
+    return getConnectionBlockReason(workflow, sourceNodeId, targetNodeId) === null;
   }, [connectionDraft, workflow]);
 
   const completeConnection = useCallback((draft: ConnectionDraft, nodeId: WorkflowNodeId, side: WorkflowPortSide) => {
@@ -67,7 +67,7 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     const edgeCountBefore = nextWorkflow.edges.length; const result = connectWorkflowNodes(nextWorkflow, source.nodeId, target.nodeId); const duplicate = Boolean(result.edgeId) && result.workflow.edges.length === edgeCountBefore;
     if (result.edgeId && !duplicate) pushCanvasSnapshot();
     setWorkflow(result.workflow); setConnectionDraft(null); setConnectionPreview(null); setSelectedNodeId(result.edgeId ? null : target.nodeId); setSelectedEdgeId(result.edgeId ?? null);
-    setBanner(!result.edgeId ? "连接失败，请重试。" : duplicate ? "这两个节点已经连接，无需重复添加。" : `已连接 ${getNodeTitle(result.workflow, source.nodeId)} → ${getNodeTitle(result.workflow, target.nodeId)}。`);
+    setBanner(!result.edgeId ? (getConnectionBlockReason(workflow, source.nodeId, target.nodeId) ?? "连接失败，请重试。") : duplicate ? "这两个节点已经连接，无需重复添加。" : `已连接 ${getNodeTitle(result.workflow, source.nodeId)} → ${getNodeTitle(result.workflow, target.nodeId)}。`);
   }, [workflow, pushCanvasSnapshot, setWorkflow, setConnectionDraft, setConnectionPreview, setSelectedNodeId, setSelectedEdgeId, setBanner, getNodeTitle]);
 
   const handlePortClick = useCallback((nodeId: WorkflowNodeId, side: WorkflowPortSide) => {
@@ -76,7 +76,23 @@ export function useCanvasConnections({ workflow, setWorkflow, setSelectedNodeId,
     completeConnection(connectionDraft, nodeId, side);
   }, [suppressPortClickRef, connectionDraft, beginConnectionDraft, completeConnection, setConnectionPreview, setBanner]);
 
-  const quickConnectOptions: QuickConnectOption[] = useMemo(() => CANVAS_CREATABLE_NODE_KINDS.map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon }; }), []);
+  // 快连选项按注册表合法性收窄：只列能连到锚点（或承接锚点输出）的可建 kind。
+  const quickConnectOptions: QuickConnectOption[] = useMemo(() => {
+    const anchor = quickConnect ? getWorkflowNode(workflow, quickConnect.anchorNodeId) : null;
+    const anchorCap = nodeCapability(anchor?.kind);
+    return CANVAS_CREATABLE_NODE_KINDS
+      .filter((kind) => {
+        if (!quickConnect || !anchor || !anchorCap) return Boolean(!quickConnect);
+        const kindCap = nodeCapability(kind);
+        if (!kindCap) return false;
+        if (quickConnect.anchorSide === "output") {
+          return anchorCap.produces !== null && kindCap.accepts.includes(anchorCap.produces);
+        }
+        return kindCap.produces !== null && anchorCap.accepts.includes(kindCap.produces)
+          && countNodeInputs(workflow, anchor.id) < anchorCap.maxInputs;
+      })
+      .map((kind) => { const meta = nodeKindMeta[kind]; const template = getWorkflowNodeTemplate(kind); return { kind, label: meta.label, hint: template?.menuHint ?? meta.label, icon: meta.icon }; });
+  }, [quickConnect, workflow]);
 
   function handleQuickConnectPick(kind: WorkflowNodeKind) {
     if (readOnly) { setQuickConnect(null); setConnectionDraft(null); setConnectionPreview(null); return; } // 只读模式：不创建节点
@@ -144,14 +160,17 @@ function useConnectionPointerEffects({ workflow, pendingPortDraft, connectionPre
       pending = toCanvasPoint(event.clientX, event.clientY);
       if (!frame) frame = window.requestAnimationFrame(flush);
       const card = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-node-card]") ?? null;
-      setHover(card && card.dataset.nodeId !== preview.nodeId ? card : null);
+      const cardId = card?.dataset.nodeId as WorkflowNodeId | undefined;
+      // H：只高亮注册表意义上的合法目标（类型矩阵 + 输入上限一并生效）。
+      const hoverSide: WorkflowPortSide = connectionDraft?.side === "output" ? "input" : "output";
+      setHover(cardId && cardId !== preview.nodeId && connectionDraft && isLegalConnectionTarget(cardId, hoverSide) ? card : null);
     }
     function up(event: PointerEvent) {
       clearHover();
       const port = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-workflow-port]");
       if (port && connectionDraft) {
         const nodeId = port.dataset.nodeId as WorkflowNodeId | undefined; const side = port.dataset.portSide as WorkflowPortSide | undefined;
-        if (nodeId && side) { if (nodeId === connectionDraft.nodeId && side === connectionDraft.side) { const hadDraft = connectionPointerHadDraftRef.current; if (hadDraft) suppressPortClickRef.current = true; setConnectionPreview(null); setConnectionDraft(hadDraft ? null : connectionDraft); if (hadDraft) setBanner("已取消连线。"); return; } if (!isLegalConnectionTarget(nodeId, side)) { suppressPortClickRef.current = true; setConnectionPreview(null); setConnectionDraft(null); setBanner("目标端口不可连接，已取消连线。"); return; } suppressPortClickRef.current = true; completeConnection(connectionDraft, nodeId, side); return; }
+        if (nodeId && side) { if (nodeId === connectionDraft.nodeId && side === connectionDraft.side) { const hadDraft = connectionPointerHadDraftRef.current; if (hadDraft) suppressPortClickRef.current = true; setConnectionPreview(null); setConnectionDraft(hadDraft ? null : connectionDraft); if (hadDraft) setBanner("已取消连线。"); return; } if (!isLegalConnectionTarget(nodeId, side)) { suppressPortClickRef.current = true; setConnectionPreview(null); const src = connectionDraft.side === "output" ? connectionDraft.nodeId : nodeId; const tgt = connectionDraft.side === "input" ? connectionDraft.nodeId : nodeId; const reason = getConnectionBlockReason(workflow, src, tgt); setConnectionDraft(null); setBanner(reason ?? "目标端口不可连接，已取消连线。"); return; } suppressPortClickRef.current = true; completeConnection(connectionDraft, nodeId, side); return; }
       }
       const element = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
       if (connectionDraft && !element?.closest("[data-node-card],[data-menu],[data-node-local-composer],[data-quick-connect-panel]")) { suppressPortClickRef.current = true; setQuickConnect({ anchorNodeId: connectionDraft.nodeId, anchorSide: connectionDraft.side, position: toCanvasPoint(event.clientX, event.clientY) }); // LibTV §三.06：面板打开期间保留源节点到面板的蓝色预览线（此前释放即清，反馈断裂）

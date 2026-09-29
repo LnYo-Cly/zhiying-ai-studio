@@ -1,4 +1,5 @@
 export * from "./workflow-types";
+export * from "./node-capability-registry";
 export * from "./workflow-rich-text";
 export * from "./workflow-templates";
 export * from "./workflow-ids";

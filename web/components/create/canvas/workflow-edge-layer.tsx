@@ -3,6 +3,7 @@
 import { memo } from "react";
 
 import { buildCurve, getPortPoint } from "./canvas-utils";
+import { getPersistedEdgeInvalidReason } from "@/lib/zhiying/workflow-model";
 import type { WorkflowEdge, WorkflowEdgeId, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 function WorkflowEdgeLayerImpl({
@@ -37,6 +38,8 @@ function WorkflowEdgeLayerImpl({
         const targetPoint = getPortPoint(target, "input");
         const edgeSelected = selectedEdgeId === edge.id;
         const adjacent = !edgeSelected && (selectedNodeId === edge.source.nodeId || selectedNodeId === edge.target.nodeId);
+        // 能力注册表（H）：新规则下不合法的旧边照常渲染并标记——虚线 + 悬停提示原因。
+        const invalidReason = getPersistedEdgeInvalidReason(nodesById, edges, edge);
         if (controlsOnly) {
           return edgeSelected ? (
             <g key={edge.id} data-edge-selected="">
@@ -53,9 +56,11 @@ function WorkflowEdgeLayerImpl({
             data-edge-id={edge.id}
             {...(edgeSelected ? { "data-edge-selected": "" } : {})}
             {...(adjacent ? { "data-edge-adjacent": "" } : {})}
+            {...(invalidReason ? { "data-edge-invalid": "" } : {})}
             onPointerEnter={(event) => event.currentTarget.setAttribute("data-edge-hover", "")}
             onPointerLeave={(event) => event.currentTarget.removeAttribute("data-edge-hover")}
           >
+            {invalidReason ? <title>{`连线已失效：${invalidReason}`}</title> : null}
             <path
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
