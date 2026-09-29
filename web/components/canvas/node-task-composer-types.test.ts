@@ -3,7 +3,7 @@ import { isTaskComposerNode, NODE_TASK_META } from "./node-task-composer-types";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 
 function nodeOf(kind: string, status: WorkflowNode["status"] = "default"): WorkflowNode {
-  return { id: "n1", kind, status } as WorkflowNode;
+  return { id: "n1", kind, status } as unknown as WorkflowNode;
 }
 
 describe("isTaskComposerNode", () => {
