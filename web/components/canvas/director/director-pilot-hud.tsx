@@ -27,7 +27,7 @@ export function DirectorPilotHud({ scene }: { scene: DirectorScene | null }) {
             </div>
 
             {/* 顶部状态条 */}
-            <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 text-[10px] font-medium text-white/85 backdrop-blur">
+            <div className="absolute left-1/2 top-3 flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/15 bg-black/55 px-3 py-1.5 text-[11px] font-medium text-white/85 backdrop-blur">
                 <Video className="size-3.5 text-[var(--director-accent,#78a9ff)]" />
                 <span>掌镜中</span>
                 {lockedName ? <span className="rounded bg-white/12 px-1.5 py-0.5">锁定 {lockedName}</span> : hoveredName ? <span className="text-white/55">悬停 {hoveredName}</span> : <span className="text-white/45">自由飞行</span>}
@@ -35,14 +35,14 @@ export function DirectorPilotHud({ scene }: { scene: DirectorScene | null }) {
             </div>
 
             {/* 底部键位帮助 */}
-            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 rounded-lg border border-white/10 bg-black/55 px-3 py-2 text-[10px] leading-5 text-white/65 backdrop-blur">
+            <div className="absolute bottom-14 left-1/2 -translate-x-1/2 rounded-lg border border-white/10 bg-black/55 px-3 py-2 text-[11px] leading-5 text-white/65 backdrop-blur">
                 <span className="text-white/85">WASD</span> 平移 · <span className="text-white/85">Q/E</span> 升降 · <span className="text-white/85">鼠标</span> 转向{lockedName ? "（环绕锁定目标）" : ""} · <span className="text-white/85">滚轮</span> 变焦 · <span className="text-white/85">F</span> 锁定/解锁 · <span className="text-white/85">Enter</span> 记录机位 · <span className="text-white/85">空格</span> 播放 · <span className="text-white/85">Esc</span> 退出
             </div>
 
             {/* 退出按钮（pointer-lock 下浏览器先吃 Esc 退锁，锁丢失即退出掌镜；此按钮是 DOM 侧兜底） */}
             <button
                 type="button"
-                className="pointer-events-auto absolute right-3 top-3 rounded-md border border-white/15 bg-black/60 px-2.5 py-1.5 text-[10px] font-medium text-white/85 backdrop-blur transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
+                className="pointer-events-auto absolute right-3 top-3 rounded-md border border-white/15 bg-black/60 px-2.5 py-1.5 text-[11px] font-medium text-white/85 backdrop-blur transition-colors hover:bg-black/80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--ring)]"
                 onClick={() => setPiloting(false)}
             >
                 退出掌镜

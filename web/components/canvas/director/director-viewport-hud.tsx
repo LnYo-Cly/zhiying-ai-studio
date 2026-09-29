@@ -19,7 +19,7 @@ const TRANSFORM_ITEMS: Array<{ mode: "translate" | "rotate" | "scale"; key: stri
     { mode: "scale", key: "R", label: "缩放", hint: "缩放选中对象 (R)" },
 ];
 
-const hudButtonClass = "inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-md)] text-[10px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none";
+const hudButtonClass = "inline-flex h-7 w-7 items-center justify-center rounded-[var(--radius-md)] text-[11px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none";
 const hudActiveStyle = { background: "var(--director-dock-active-surface)", color: "var(--director-dock-fg-strong)" } as const;
 
 export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () => boolean; onStartPathDraw?: (mode: DirectorPathDrawMode) => void }) {
@@ -123,7 +123,7 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
                 aria-pressed={pip}
                 aria-label="机位监视器"
                 title="机位监视器 (P)：右上角 16:9 浮窗实时预览当前镜头取景；CAM/四视图下隐藏"
-                className="inline-flex h-7 items-center justify-center rounded-[var(--radius-md)] px-1.5 text-[9px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none"
+                className="inline-flex h-7 items-center justify-center rounded-[var(--radius-md)] px-1.5 text-[10px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none"
                 style={pip ? hudActiveStyle : undefined}
                 onClick={(event) => {
                     setPip(!pip);
@@ -175,7 +175,7 @@ export function DirectorViewportHud({ onFocus, onStartPathDraw }: { onFocus: () 
                         aria-pressed={displayMode === item.mode}
                         aria-label={`${item.label}：${item.hint}`}
                         title={displayDisabled ? "诊断渲染视图下显示模式不生效" : item.hint}
-                        className="inline-flex h-7 items-center justify-center rounded-[var(--radius-md)] px-1.5 text-[10px] font-medium transition-colors enabled:hover:bg-[var(--director-control-hover)] enabled:hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+                        className="inline-flex h-7 items-center justify-center rounded-[var(--radius-md)] px-1.5 text-[11px] font-medium transition-colors enabled:hover:bg-[var(--director-control-hover)] enabled:hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
                         style={displayMode === item.mode && !displayDisabled ? hudActiveStyle : undefined}
                         onClick={(event) => {
                             setDisplayMode(item.mode);

@@ -275,7 +275,7 @@ export function CanvasDirectorWorkbench({ open, scene, imageNodes, modelAssets, 
                     {/* PIP DOM 覆盖层与 GL inset 共用同一矩形公式；CAM/四视图下与 GL 侧同步隐藏。 */}
                     {pip && !quadView && viewMode !== "camera" ? <DirectorPipOverlay shot={activeShot} camera={activeCamera} /> : null}
                     <DirectorShotStrip scene={draft} onSelectShot={(id) => { commit((current) => ({ ...current, activeShotId: id })); setPlayhead(0); }} />
-                    <div className="pointer-events-none absolute left-3 top-3 text-[10px] font-medium text-white/70">{activeShot.name} · {activeCamera?.name || "无摄影机"} · {activeShot.duration}s</div>
+                    <div className="pointer-events-none absolute left-3 top-3 rounded-md bg-black/60 px-2 py-1 text-[11px] font-medium text-white/85 backdrop-blur">{activeShot.name} · {activeCamera?.name || "无摄影机"} · {activeShot.duration}s</div>
                     <CanvasDirectorOnboarding scope={onboardingScope} open={open} restartSignal={onboardingRestartSignal} className="absolute right-3 top-3 z-50 w-[min(360px,calc(100%-24px))]" />
                     <DirectorViewportDock transformMode={transformMode} renderMode={renderMode} renderModes={capabilities.renderModes} onTransformModeChange={setTransformMode} onRenderModeChange={setRenderMode} onAddActor={actions.addActor} onAddBox={() => actions.addPrimitive("box", "立方体")} onAddLight={actions.addLight} onAddCamera={actions.addCamera} onAlignCamera={actions.alignCameraToView} />
                 </main>

@@ -35,7 +35,7 @@ export function DirectorViewToolbar({ viewMode, onViewModeChange }: DirectorView
                         aria-pressed={active}
                         aria-label={`${item.label} ${item.hint}`}
                         title={item.hint}
-                        className="inline-flex h-8 min-w-11 items-center justify-center rounded-[var(--radius-md)] px-2 text-[10px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none"
+                        className="inline-flex h-8 min-w-11 items-center justify-center rounded-[var(--radius-md)] px-2 text-[11px] font-semibold tracking-wide transition-colors hover:bg-[var(--director-control-hover)] hover:text-[var(--director-dock-fg-strong)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] motion-reduce:transition-none"
                         style={active ? { background: "var(--director-dock-active-surface)", color: "var(--director-dock-fg-strong)" } : undefined}
                         onClick={(event) => {
                             onViewModeChange(item.mode);
