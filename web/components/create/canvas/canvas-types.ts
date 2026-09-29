@@ -247,4 +247,3 @@ export const nodeKindMeta = {
   label: string;
   icon: ComponentType<{ className?: string }>;
 }>;
-
