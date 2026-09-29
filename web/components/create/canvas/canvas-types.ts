@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 import type {
   DirectorReferenceVideoMeta,
-  WorkflowEdgeKind,
   WorkflowNodeId,
   WorkflowNodeKind,
   WorkflowPortSide,
@@ -249,10 +248,3 @@ export const nodeKindMeta = {
   icon: ComponentType<{ className?: string }>;
 }>;
 
-export const edgeKindMeta = {
-  // 语义分色：引用=青（默认）/ 连续=琥珀 / 组合=紫 / 结果=绿。色相复用节点调色板保持一致。
-  reference:  { stroke: "rgba(56,189,248,0.55)" },
-  continuity: { stroke: "rgba(231,173,60,0.70)" },
-  compose:    { stroke: "rgba(168,117,244,0.65)" },
-  result:     { stroke: "rgba(74,201,148,0.70)" },
-} satisfies Record<WorkflowEdgeKind, { stroke: string }>;

@@ -377,9 +377,74 @@ body:has([data-canvas-viewport]) {
   cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 24.2461 24.2729'><defs><filter id='cs' x='-40%25' y='-40%25' width='180%25' height='180%25'><feDropShadow dx='0' dy='1.75' stdDeviation='0.875' flood-color='%23000000' flood-opacity='0.4'/></filter></defs><g filter='url(%23cs)'><path d='M3.62 3.28V20.89c0 .45.54.67.85.35l4.87-4.87a.5.5 0 0 1 .35-.15h6.87a.5.5 0 0 0 .35-.85L3.97 2.43a.5.5 0 0 0-.85.35z' fill='none' stroke='%23ffffff' stroke-width='1.3125' stroke-linejoin='round'/><path d='M3.62 3.28V20.89c0 .45.54.67.85.35l4.87-4.87a.5.5 0 0 1 .35-.15h6.87a.5.5 0 0 0 .35-.85L3.97 2.43a.5.5 0 0 0-.85.35z' fill='%2317181a'/></g></svg>") 3 2, default;
 }
 
-/* edge 命中区（32px 透明 stroke 热区）恒 pointer。 */
+/* edge 命中区（12px 屏幕宽透明 stroke 热区）恒 pointer。 */
 [data-canvas-viewport] [data-workflow-edge] {
   cursor: pointer;
+}
+
+/* ═══ 连线语法（BeefTV 对齐）═══
+   常态：中性实线 1.5px 屏幕恒定线宽（vector-effect 在元素上）。
+   adjacent（选中节点的邻接边）：只提升为强调色描边，不出控件、不变虚线。
+   focused（悬停 data-edge-hover 或选中 data-edge-selected）：
+   强调色 2px + 流光（edge-comet 沿路径跑）+ 中点控件。
+   悬停完全由 DOM data 属性驱动，不经 React state。 */
+[data-canvas-viewport] .edge-base {
+  stroke: var(--color-ink-muted);
+  stroke-opacity: 0.62;
+}
+[data-canvas-viewport] g[data-edge-adjacent] .edge-base {
+  stroke: var(--color-canvas-emphasis);
+  stroke-opacity: 0.9;
+}
+[data-canvas-viewport] g[data-edge-hover] .edge-base,
+[data-canvas-viewport] g[data-edge-selected] .edge-base {
+  stroke: var(--color-canvas-emphasis);
+  stroke-opacity: 0.95;
+  stroke-width: 2px;
+}
+[data-canvas-viewport] .edge-dot {
+  fill: var(--color-ink-muted);
+  fill-opacity: 0.56;
+}
+[data-canvas-viewport] g[data-edge-hover] .edge-dot,
+[data-canvas-viewport] g[data-edge-selected] .edge-dot,
+[data-canvas-viewport] g[data-edge-adjacent] .edge-dot {
+  fill: var(--color-canvas-emphasis);
+  fill-opacity: 0.9;
+}
+[data-canvas-viewport] .edge-arrow polygon {
+  fill: var(--color-ink-muted);
+  fill-opacity: 0.85;
+}
+[data-canvas-viewport] g[data-edge-hover] .edge-arrow polygon,
+[data-canvas-viewport] g[data-edge-selected] .edge-arrow polygon,
+[data-canvas-viewport] g[data-edge-adjacent] .edge-arrow polygon {
+  fill: var(--color-canvas-emphasis);
+}
+[data-canvas-viewport] .edge-flow,
+[data-canvas-viewport] .edge-controls {
+  visibility: hidden;
+}
+[data-canvas-viewport] .edge-flow {
+  stroke: var(--color-canvas-emphasis);
+  stroke-opacity: 0.85;
+  animation: edge-comet 2.1s linear infinite;
+}
+[data-canvas-viewport] g[data-edge-hover] .edge-flow,
+[data-canvas-viewport] g[data-edge-selected] .edge-flow,
+[data-canvas-viewport] g[data-edge-hover] .edge-controls,
+[data-canvas-viewport] g[data-edge-selected] .edge-controls {
+  visibility: visible;
+}
+@keyframes edge-comet {
+  to {
+    stroke-dashoffset: -134;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-canvas-viewport] .edge-flow {
+    animation: none;
+  }
 }
 
 /* mode-alt-copy：Alt+拖拽复制进行中——子树全覆盖（含被拖卡自身的 cursor-grabbing
@@ -437,7 +502,7 @@ body[data-canvas-interacting="1"] [class*="backdrop-blur"] {
   filter: none !important;
   backdrop-filter: none !important;
 }
-body[data-canvas-interacting="1"] [data-workflow-edge-path] {
+body[data-canvas-interacting="1"] .edge-flow {
   animation: none !important;
 }
 

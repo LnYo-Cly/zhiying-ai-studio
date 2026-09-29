@@ -1,8 +1,7 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo } from "react";
 
-import { edgeKindMeta } from "./canvas-types";
 import { buildCurve, getPortPoint } from "./canvas-utils";
 import type { WorkflowEdge, WorkflowEdgeId, WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
@@ -27,10 +26,8 @@ function WorkflowEdgeLayerImpl({
   controlsOnly?: boolean;
   selectedControlsInOverlay?: boolean;
 }) {
-  const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   return (
     <g>
-      <style>{`@keyframes edge-flow { to { stroke-dashoffset: -10; } }`}</style>
       {edges.map((edge) => {
         const source = nodesById.get(edge.source.nodeId);
         const target = nodesById.get(edge.target.nodeId);
@@ -38,27 +35,33 @@ function WorkflowEdgeLayerImpl({
 
         const sourcePoint = getPortPoint(source, "output");
         const targetPoint = getPortPoint(target, "input");
-        const selected = selectedEdgeId === edge.id || selectedNodeId === edge.source.nodeId || selectedNodeId === edge.target.nodeId;
-        const theme = edgeKindMeta[edge.kind];
-        const hasFlow = source.content != null;
+        const edgeSelected = selectedEdgeId === edge.id;
+        const adjacent = !edgeSelected && (selectedNodeId === edge.source.nodeId || selectedNodeId === edge.target.nodeId);
         if (controlsOnly) {
-          return selected ? (
-            <g key={edge.id}>
+          return edgeSelected ? (
+            <g key={edge.id} data-edge-selected="">
               <EdgeControls edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} onReconnect={onReconnectEdge} />
             </g>
           ) : null;
         }
-        // P-ux：选中=白（系统级）；有流=kind 色 + 流动虚线动画（语义色不再被覆盖）
-        const strokeColor = selected ? "var(--ik-bright)" : theme.stroke;
-        const showControls = selectedControlsInOverlay ? hoveredEdge === edge.id && !selected : hoveredEdge === edge.id || selected;
-
+        // 悬停态不走 React state：命中区 pointerenter/leave 在 <g> 上写
+        // data-edge-hover，强调描边/流光/控件全部由 globals.css 的选择器开合。
+        const renderControls = !selectedControlsInOverlay || !edgeSelected;
         return (
-          <g key={edge.id} onMouseEnter={() => setHoveredEdge(edge.id)} onMouseLeave={() => setHoveredEdge((current) => current === edge.id ? null : current)}>
+          <g
+            key={edge.id}
+            data-edge-id={edge.id}
+            {...(edgeSelected ? { "data-edge-selected": "" } : {})}
+            {...(adjacent ? { "data-edge-adjacent": "" } : {})}
+            onPointerEnter={(event) => event.currentTarget.setAttribute("data-edge-hover", "")}
+            onPointerLeave={(event) => event.currentTarget.removeAttribute("data-edge-hover")}
+          >
             <path
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
               stroke="transparent"
-              strokeWidth={32}
+              strokeWidth={12}
+              vectorEffect="non-scaling-stroke"
               pointerEvents="stroke"
               data-workflow-edge={edge.id}
               data-workflow-edge-path={edge.id}
@@ -69,22 +72,33 @@ function WorkflowEdgeLayerImpl({
               onDoubleClick={(event) => event.stopPropagation()}
             />
             <path
+              className="edge-base"
               d={buildCurve(sourcePoint, targetPoint)}
               fill="none"
-              stroke={strokeColor}
-              strokeWidth={selected ? 2.4 : hoveredEdge === edge.id ? 2.0 : hasFlow ? 1.6 : 1.0}
+              strokeWidth={1.5}
+              vectorEffect="non-scaling-stroke"
               strokeLinecap="round"
-              strokeDasharray={hasFlow ? "6 4" : selected ? "9 8" : "0"}
-              opacity={selected ? 1 : hasFlow ? 0.85 : 0.82}
               data-workflow-edge-path={edge.id}
-              style={hasFlow ? { animation: "edge-flow 1s linear infinite" } : undefined}
             />
-            {showControls ? <EdgeControls edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} onReconnect={onReconnectEdge} /> : null}
-            <ArrowMarker to={targetPoint} from={sourcePoint} color={strokeColor} />
-            {hasFlow ? (<>
-              <circle cx={sourcePoint.x} cy={sourcePoint.y} r={3.2} fill={theme.stroke} pointerEvents="none" />
-              <circle cx={targetPoint.x} cy={targetPoint.y} r={3.2} fill={theme.stroke} pointerEvents="none" />
-            </>) : null}
+            <path
+              className="edge-flow"
+              d={buildCurve(sourcePoint, targetPoint)}
+              fill="none"
+              strokeWidth={2.2}
+              vectorEffect="non-scaling-stroke"
+              strokeLinecap="round"
+              strokeDasharray="16 118"
+              pointerEvents="none"
+              data-workflow-edge-path={edge.id}
+            />
+            <circle className="edge-dot" cx={sourcePoint.x} cy={sourcePoint.y} r={2} pointerEvents="none" />
+            <circle className="edge-dot" cx={targetPoint.x} cy={targetPoint.y} r={2} pointerEvents="none" />
+            {renderControls ? (
+              <g className="edge-controls">
+                <EdgeControls edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} onReconnect={onReconnectEdge} />
+              </g>
+            ) : null}
+            <EdgeArrow to={targetPoint} from={sourcePoint} />
           </g>
         );
       })}
@@ -104,17 +118,23 @@ function EdgeControls({ edgeId, source, target, onDelete, onReconnect }: { edgeI
  * 无关 state 更新不再重渲全部边路径（千边时是最大单项渲染成本）。 */
 export const WorkflowEdgeLayer = memo(WorkflowEdgeLayerImpl);
 
-/** 方向箭头（P-ux）：终点前 12px 沿切线方向的小箭头（ComfyUI/React Flow 基线）。 */
-function ArrowMarker({ to, from, color }: { to: { x: number; y: number }; from: { x: number; y: number }; color: string }) {
+/** 方向箭头（P-ux）：终点前 12px 沿切线方向的小箭头（ComfyUI/React Flow 基线）。
+ *  屏幕恒定尺寸：用 --canvas-inv-zoom 反缩放，不随画布倍率变大变小。 */
+function EdgeArrow({ to, from }: { to: { x: number; y: number }; from: { x: number; y: number } }) {
   const angle = Math.atan2(to.y - from.y, to.x - from.x);
   const tip = { x: to.x - Math.cos(angle) * 2, y: to.y - Math.sin(angle) * 2 };
-  const base = { x: tip.x - Math.cos(angle) * 12, y: tip.y - Math.sin(angle) * 12 };
-  const normal = { x: Math.sin(angle) * 4, y: -Math.cos(angle) * 4 };
-  const points = `${tip.x},${tip.y} ${base.x + normal.x},${base.y + normal.y} ${base.x - normal.x},${base.y - normal.y}`;
-  return <polygon points={points} fill={color} opacity={0.9} pointerEvents="none" />;
+  return (
+    <g
+      className="edge-arrow"
+      pointerEvents="none"
+      style={{ transform: `translate(${tip.x}px, ${tip.y}px) rotate(${(angle * 180) / Math.PI}deg) scale(var(--canvas-inv-zoom, 1))` }}
+    >
+      <polygon points="0,0 -12,4 -12,-4" />
+    </g>
+  );
 }
 
-/** 边中点删除钮（P-ux #4）：hover/选中边时在中点浮出 ×，点击删边。
+/** 边中点删除钮（P-ux #4）：悬停/选中边时在中点浮出 ×，点击删边。
  *  反缩放走 --canvas-inv-zoom CSS 变量：缩放 live 帧逐帧生效，不等 React 提交。 */
 function EdgeDeleteButton({ edgeId, source, target, onDelete }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onDelete: (edgeId: WorkflowEdgeId) => void }) {
   const cx = (source.x + target.x) / 2;
