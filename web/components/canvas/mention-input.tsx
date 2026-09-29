@@ -115,6 +115,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
 
       <textarea
         ref={textareaRef}
+        name="mention-input"
         value={value}
         onChange={(e) => onChange(e.target.value, refs)}
         onKeyDown={onKeyDown}

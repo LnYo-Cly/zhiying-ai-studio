@@ -22,7 +22,6 @@ type Args = {
   setCanvasPanel: (value: null) => void;
   setLeftOpen?: (value: boolean) => void;
   setEditingTextNodeId: (value: null) => void;
-  setBanner: (value: string) => void;
   closeRichTextEdit: () => void;
   clearWorkspaceSelection: () => void;
   deleteSelection: () => boolean;
@@ -48,7 +47,7 @@ export function useCanvasKeyboard({
   workspaceView,
   richTextNodeId, editingTextNodeId, connectionDraft, menuOpen, zoomMenuOpen, canvasPanel, leftOpen,
   setConnectionDraft, setConnectionPreview, setMenuOpen, setMenuAnchorNodeId, setMenuPosition,
-  setZoomMenuOpen, setCanvasPanel, setLeftOpen, setEditingTextNodeId, setBanner, closeRichTextEdit,
+  setZoomMenuOpen, setCanvasPanel, setLeftOpen, setEditingTextNodeId, closeRichTextEdit,
   clearWorkspaceSelection, deleteSelection, undoCanvasOp, redoCanvasOp, organizeCanvas,
   resetCanvasZoom, fitCanvas, selectAll, nudge, copySelection, pasteClipboard, duplicateSelection,
   toggleGroup, setMoveToolActive, followNodeId, setFollowNodeId, spacePressedRef,
@@ -61,14 +60,14 @@ export function useCanvasKeyboard({
       if (event.code === "Space") { event.preventDefault(); spacePressedRef.current = true; return; }
       if (event.key === "Escape") {
         event.preventDefault();
-        if (richTextNodeId) { closeRichTextEdit(); setBanner("已关闭展开编辑。"); }
-        else if (editingTextNodeId) { setEditingTextNodeId(null); setBanner("已退出富文本编辑。"); }
-        else if (connectionDraft) { setConnectionDraft(null); setConnectionPreview(null); setBanner("已取消连线。"); }
-        else if (menuOpen) { setMenuOpen(false); setMenuAnchorNodeId(null); setMenuPosition(null); setBanner("已关闭节点菜单。"); }
+        if (richTextNodeId) closeRichTextEdit();
+        else if (editingTextNodeId) setEditingTextNodeId(null);
+        else if (connectionDraft) { setConnectionDraft(null); setConnectionPreview(null); }
+        else if (menuOpen) { setMenuOpen(false); setMenuAnchorNodeId(null); setMenuPosition(null); }
         else if (zoomMenuOpen) setZoomMenuOpen(false);
         else if (canvasPanel) setCanvasPanel(null);
         else if (leftOpen && setLeftOpen) setLeftOpen(false);
-        else if (followNodeId) { setFollowNodeId(null); setBanner("已退出跟随。"); }
+        else if (followNodeId) setFollowNodeId(null);
         else clearWorkspaceSelection();
         return;
       }
@@ -90,7 +89,7 @@ export function useCanvasKeyboard({
       }
       if (event.altKey && event.shiftKey && event.key.toLowerCase() === "f" || event.key === "0") { event.preventDefault(); organizeCanvas(); return; }
       if (event.key === "1" && event.shiftKey) { event.preventDefault(); fitCanvas(); return; }
-      if (event.key === "1") { event.preventDefault(); resetCanvasZoom(); setBanner("已恢复 100% 缩放。"); return; }
+      if (event.key === "1") { event.preventDefault(); resetCanvasZoom(); return; }
       const toolKey = event.key.toLowerCase();
       if (toolKey === "v") { setMoveToolActive(false); return; }
       if (toolKey === "h") { setMoveToolActive(true); return; }

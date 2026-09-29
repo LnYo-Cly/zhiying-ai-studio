@@ -57,6 +57,7 @@ export function CanvasMediaUploadHost({
     <input
       ref={mediaInputRef}
       type="file"
+      name="canvas-media-upload"
       className="hidden"
       data-canvas-media-upload
       onChange={async (event) => {

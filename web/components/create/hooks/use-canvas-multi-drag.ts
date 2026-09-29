@@ -21,7 +21,7 @@ type NodeIndex = ReturnType<typeof buildNodeIndex>;
 /** 多选拖动：整组按 delta 平移（snap 作用于组），rAF 内 DOM 直写，up 时一次
  *  setWorkflow 提交；Alt 拖拽复制（I4）与组归属重算/组框随动/drop-target（I2/I3）
  *  在此收口——与单拖共用同一套提交语义。 */
-export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setMultiDragDraft, canvasZoomRef, canvasViewportRef, gridSnapRef, pushCanvasSnapshot, suppressPostDragClicks, setBanner }: {
+export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setMultiDragDraft, canvasZoomRef, canvasViewportRef, gridSnapRef, pushCanvasSnapshot, suppressPostDragClicks }: {
   workflow?: WorkflowDocument;
   setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
   multiDragDraft: MultiDragDraft | null;
@@ -31,7 +31,6 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
   gridSnapRef: { current: boolean };
   pushCanvasSnapshot: () => void;
   suppressPostDragClicks: () => void;
-  setBanner: (value: string) => void;
 }) {
   useEffect(() => {
     if (!multiDragDraft) return;
@@ -89,7 +88,6 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
       // I4：Esc 取消 Alt 多选复制拖拽（不产生副本）。
       if (event.key !== "Escape" || !draft.duplicate) return;
       restoreDragPreview();
-      setBanner("已取消复制。");
       setMultiDragDraft(null);
     }
     function up(event: PointerEvent) {
@@ -105,13 +103,11 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
             const positions = new Map(draft.startBoxes.map((box) => [box.id, { x: box.x + delta.x, y: box.y + delta.y }]));
             pushCanvasSnapshot();
             setWorkflow((current) => duplicateWorkflowNodes(current, draft.nodeIds, (node) => positions.get(node.id) ?? { x: node.box.x, y: node.box.y }, { exactPosition: true }).workflow);
-            setBanner(`已复制 ${draft.nodeIds.length} 个节点。`);
           }
         } else {
           // 落点提交 = 平移 + 组归属重算（同单拖语义）。
           const moves: GroupDropMove[] = draft.startBoxes.map((box) => ({ id: box.id, from: { x: box.x, y: box.y }, to: { x: box.x + delta.x, y: box.y + delta.y } }));
           setWorkflow((current) => applyGroupDrop(current, moves));
-          setBanner(`已移动 ${draft.nodeIds.length} 个节点。`);
         }
         suppressPostDragClicks();
       }
