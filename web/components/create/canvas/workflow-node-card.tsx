@@ -155,10 +155,10 @@ function WorkflowNodeCardImpl({
       <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
         <div
           className="flex items-center gap-1 px-0.5 opacity-0 transition-opacity duration-150 group-hover/node:opacity-100 group-data-[selected=true]/node:opacity-100 focus-within:opacity-100"
-          style={{ transform: `scale(${1 / canvasZoom})`, transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `${Math.round(node.box.width * canvasZoom)}px` }}
+          style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `calc(${Math.round(node.box.width)}px * var(--canvas-zoom, 1))` }}
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
-          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} canvasZoom={canvasZoom} meta={titleMeta(node)} />
+          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} meta={titleMeta(node)} />
           {node.locked ? <span className="ml-0.5 shrink-0" title="已锁定（右键解锁）" aria-label="已锁定"><Lock className="size-3 text-ink-floor" aria-hidden="true" /></span> : null}
           {isGenerating && (
             <span className="size-2.5 shrink-0 animate-spin rounded-full border border-line border-t-ink-soft" />
@@ -243,7 +243,6 @@ function WorkflowNodeCardImpl({
       {hasTextContent && !editing ? (
         <div className="pointer-events-none opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100">
           <TextNodeContentToolbar
-            canvasZoom={canvasZoom}
             onDownload={() => onDownloadText?.(node)}
           />
         </div>
@@ -253,7 +252,6 @@ function WorkflowNodeCardImpl({
         <div className="pointer-events-none opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100">
         <MediaNodeContentToolbar
           kind={node.kind}
-          canvasZoom={canvasZoom}
           refineActions={refineActionsFor(node)}
           onAction={(action) => dispatchMediaToolbarAction(node, action, {
             onInpaint: () => setInpaintOpen(true),
@@ -272,7 +270,6 @@ function WorkflowNodeCardImpl({
       {editing && node.kind === "text" ? (
         <RichTextEditor
           variant="inline"
-          canvasZoom={canvasZoom}
           content={getRichTextDocument(node.content?.kind === "text" ? node.content : undefined)}
           onChange={(document) => onInlineContentChange?.(node.id, document)}
           onEscape={() => onCloseInlineEdit?.()}

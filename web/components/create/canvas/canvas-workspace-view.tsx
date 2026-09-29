@@ -43,8 +43,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     worldbookQuery, worldbookKind, selectWorldbookEntry, setWorldbookQuery, setWorldbookKind, createWorldbookEntry,
     agentTargetTitle, followNodeId, setFollowNodeId, arrangeSelectedNodes, groupSelectedNodes, sendSelectionToChat, setBanner,
     modelCatalog, currentModel, handleSwitchModel,
-    canvasViewportRef, canvasRootRef, canvasPatternRef, canvasDotRef,
-    moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef, canvasGridSize, canvasDotRadius,
+    canvasViewportRef, canvasRootRef, canvasGridRef,
+    moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef,
     nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
@@ -138,8 +138,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  marqueeRect={stageMarqueeRect}
                  selectedNodeIds={selectedNodeIds}
                  rootRef={canvasRootRef}
-                 patternRef={canvasPatternRef}
-                 dotRef={canvasDotRef}
+                 gridRef={canvasGridRef}
                  viewportClassName={`absolute inset-0 overflow-hidden overscroll-contain bg-surface-canvas touch-none ${canvasCursorClass}${canvasModeClass ? ` ${canvasModeClass}` : ""}`}
                  canvasZoom={canvasZoom}
                  canvasPan={canvasPan}
@@ -147,7 +146,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  canvasPanRef={canvasPanRef}
                  onGroupFrameDragStart={startGroupDrag}
                  onGroupAction={handleGroupAction}
-                 canvasGridSize={canvasGridSize} canvasDotRadius={canvasDotRadius} gridStyle={appearance.grid}
+                 gridStyle={appearance.grid}
                  displayedEdges={stageDisplayedEdges}
                  referenceEdges={stageVisibleEdges}
                  projectId={workflow.projectId}

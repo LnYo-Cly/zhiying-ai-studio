@@ -131,7 +131,7 @@ test("list buttons leave a heading before toggling, so the list action is not de
 });
 
 test("inline variant editor surface uses z-40 so it renders above the z-30 selected article", () => {
-  mount(createRichTextDocument("内容"), { variant: "inline", canvasZoom: 1 });
+  mount(createRichTextDocument("内容"), { variant: "inline" });
   const editorSurface = container?.querySelector<HTMLElement>("[data-rich-text-inline-editor]");
   assert(editorSurface, "expected the inline editor surface to be mounted");
   // z-40 places it above the selected node article (z-30); z-10 (the buggy

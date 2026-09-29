@@ -16,8 +16,6 @@ export function WorkflowNodeMenu({
 }: {
   anchorLabel: string | null;
   position: WorkflowPoint | null;
-  /** @deprecated 世界坐标锚点 + Popover 视口定位自带 1:1 屏显尺寸，不再需要手写 counter-scale；保留 prop 兼容调用方。 */
-  zoom: number;
   onClose: () => void;
   onPick: (kind: WorkflowNodeKind) => void;
   /** 资源组动作（§三.01 添加资源）。 */

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, pruneGroupMemberships, removeWorkflowEdge, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { AgentMentionItem } from "@/components/agent/agent-panel";
-import { CANVAS_DOT_RADIUS_BASE, CANVAS_GRID_SIZE, canvasHelp, nodeKindMeta } from "../canvas/canvas-types";
+import { canvasHelp, nodeKindMeta } from "../canvas/canvas-types";
 import { findFallbackSelectedNodeId, getNodeTitle } from "../canvas/director-desk-utils";
 import { isRenderableNode } from "../canvas/canvas-utils";
 import type { AgentWorkspace } from "./use-agent-workspace";
@@ -28,8 +28,6 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const richTextNode = richTextNodeId ? getWorkflowNode(workflow, richTextNodeId) : null;
   const selectedWorldbookEntry = worldbook.entries.find((entry) => entry.id === worldbookSelectedId);
   const agentTargetTitle = selectedNode?.title ?? selectedWorldbookEntry?.title ?? null;
-  const canvasGridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * setup.canvasZoom);
-  const canvasDotRadius = CANVAS_DOT_RADIUS_BASE * setup.canvasZoom;
   const displayedEdges = useMemo(() => (setup.hideEdges ? [] : visibleEdges), [setup.hideEdges, visibleEdges]);
   // B9 组折叠：折叠组成员与其边只从渲染面剔除——nodeMap/workflow 保持完整
   // （边端点解析、组框几何、Agent mention 列表都还需要全量）。
@@ -162,7 +160,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     return false;
   }
 
-  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, handleCanvasDrop, handleGroupAction, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, canvasGridSize, canvasDotRadius, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap };
+  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, handleCanvasDrop, handleGroupAction, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap };
 }
 
 export type CanvasWorkspaceCommands = ReturnType<typeof useCanvasWorkspaceCommands>;

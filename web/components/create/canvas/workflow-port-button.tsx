@@ -19,12 +19,12 @@ export function PortButton({
 }) {
   const isInput = side === "input";
   const safeZoom = zoom > 0 ? zoom : 1;
-  // The hit area and visual handle are screen-stable, so their world-space
-  // dimensions are divided by the canvas zoom before the parent transform.
-  const hitSize = 80 / safeZoom;
-  const visualSize = 20 / safeZoom;
+  // 命中区/视觉 handle 屏幕定尺：尺寸走 --canvas-inv-zoom 逐帧生效（live 缩放
+  // 不等 React 提交）；指针位移数学仍用 prop zoom（事件期换算世界单位）。
+  const hitSize = "calc(80px * var(--canvas-inv-zoom, 1))";
+  const visualSize = "calc(20px * var(--canvas-inv-zoom, 1))";
   // Clamp radius so the 20px visual stays fully inside the 80px hit circle.
-  const maxOffset = Math.max(0, (hitSize - visualSize) / 2);
+  const maxOffset = Math.max(0, (80 / safeZoom - 20 / safeZoom) / 2);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [pointerInside, setPointerInside] = useState(false);
   // LibTV §11.8 follow/snap-back timing: ~80ms while the pointer is inside
@@ -77,13 +77,13 @@ export function PortButton({
       style={{
         width: hitSize,
         height: hitSize,
-        top: cardHeight / 2 - hitSize / 2,
+        top: `calc(${cardHeight / 2}px - 40px * var(--canvas-inv-zoom, 1))`,
         // LibTV §11.9: shift the entire hit area outward by visualSize/2 so
         // the 20px visual "+" sits fully outside the card boundary and is
         // never occluded by the node card's background or border. The 80px
         // hit area still overlaps the card edge (by 30/zoom world units) so
         // approaching the edge from inside the card still reveals the port.
-        ...(isInput ? { left: -(hitSize / 2 + visualSize / 2) } : { right: -(hitSize / 2 + visualSize / 2) }),
+        ...(isInput ? { left: "calc(-50px * var(--canvas-inv-zoom, 1))" } : { right: "calc(-50px * var(--canvas-inv-zoom, 1))" }),
         cursor: "crosshair",
         background: "transparent",
         border: 0,

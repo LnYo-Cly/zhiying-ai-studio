@@ -28,11 +28,10 @@ type ComposerAnchorBase = {
 };
 
 /** 浮出面板定位：锚点 = 屏幕空间钳位后的面板中心点（世界坐标），面板以
- *  translateX(-50%) scale(1/zoom) + transformOrigin:center top 反向缩放——
- *  任意缩放级中心恒对齐、控件尺寸恒为屏幕像素。 */
-function composerPanelStyle(canvasZoom: number): React.CSSProperties {
-  const safeZoom = Math.max(canvasZoom, 0.1);
-  return { position: "absolute", left: 0, top: 0, transform: `translateX(-50%) scale(${1 / safeZoom})`, transformOrigin: "center top", pointerEvents: "auto" };
+ *  translateX(-50%) scale(--canvas-inv-zoom) + transformOrigin:center top 反向缩放——
+ *  任意缩放级中心恒对齐、控件尺寸恒为屏幕像素；live 缩放帧经 CSS 变量逐帧生效。 */
+function composerPanelStyle(): React.CSSProperties {
+  return { position: "absolute", left: 0, top: 0, transform: "translateX(-50%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center top", pointerEvents: "auto" };
 }
 
 function ComposerAnchorFrame({ node, canvasPan, canvasZoom, viewportSize, screenWidth, panelScreenHeight, children }: ComposerAnchorBase & { panelScreenHeight: number; children: React.ReactNode }) {
@@ -110,7 +109,7 @@ export function ComposerAnchor({
         models={models}
         currentModel={currentModel}
         screenWidth={screenWidth}
-        style={composerPanelStyle(canvasZoom)}
+        style={composerPanelStyle()}
         onClose={onClose}
         onOpenTextEditor={onOpenTextEditor}
         onExpandTextEditor={onExpandTextEditor}
@@ -160,7 +159,7 @@ export function TaskComposerAnchor({
         assetLibrary={assetLibrary}
         projectId={projectId}
         screenWidth={screenWidth}
-        style={composerPanelStyle(canvasZoom)}
+        style={composerPanelStyle()}
         onClose={onClose}
         onPromptCommit={onPromptCommit}
         onSubmitTask={onSubmitTask}

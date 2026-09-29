@@ -8,13 +8,11 @@ export function NodeTitleDisplay({
   nodeId,
   title,
   onRename,
-  canvasZoom,
   meta,
 }: {
   nodeId: WorkflowNodeId;
   title: string;
   onRename: (id: WorkflowNodeId, title: string) => void;
-  canvasZoom: number;
   /** 可选副标（如 1620×1080） */
   meta?: string;
 }) {
@@ -54,7 +52,7 @@ export function NodeTitleDisplay({
       <span
         className="min-w-0 cursor-text truncate text-[13px] leading-[20.15px] text-ink-muted underline decoration-dashed decoration-ink-floor/60 underline-offset-4 hover:text-ink"
         onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
-        title={`${title}（缩放 ${Math.round(canvasZoom * 100)}%）`}
+        title={title}
       >
         {title}
       </span>
@@ -64,19 +62,16 @@ export function NodeTitleDisplay({
 }
 
 export function TextNodeContentToolbar({
-  canvasZoom,
   onDownload,
 }: {
-  canvasZoom: number;
   onDownload: () => void;
 }) {
-  const safeZoom = canvasZoom > 0 ? canvasZoom : 1;
   return (
     <div className="absolute left-1/2 top-[-56px] z-40 h-0 w-0" data-node-floating-ui>
       <div
         data-text-content-toolbar
         className="absolute left-[-20px] top-0 grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface-toolbar shadow-card"
-        style={{ transform: `scale(${1 / safeZoom})`, transformOrigin: "center top" }}
+        style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center top" }}
         role="toolbar"
         aria-label="文本内容工具条"
         onPointerDown={(event) => event.stopPropagation()}

@@ -104,26 +104,31 @@ export function projectMiniMap({ nodes, pan, zoom, viewportWidth, viewportHeight
   };
 }
 
-/** 渲染后以 ref 重申网格 pattern 属性：滚轮缩放帧直写 pattern/dot（ref 是事实源），
- *  state 提交前的无关重渲染不得用过期 state 覆盖它们。 */
-export function applyCanvasPatternAttributes(pattern: SVGPatternElement | null, dot: SVGGraphicsElement | null, pan: { x: number; y: number }, zoom: number) {
-  const gridSize = Math.max(CANVAS_GRID_SIZE, CANVAS_GRID_SIZE * zoom);
-  if (pattern) {
-    pattern.setAttribute("width", String(gridSize));
-    pattern.setAttribute("height", String(gridSize));
-    pattern.setAttribute("patternTransform", `translate(${pan.x} ${pan.y})`);
-  }
-  // tagName 分派（jsdom 无 SVGCircleElement/SVGPathElement 接口，instanceof 会抛）。
-  if (dot?.tagName === "circle") {
-    const radius = CANVAS_DOT_RADIUS_BASE * zoom;
-    dot.setAttribute("cx", String(radius));
-    dot.setAttribute("cy", String(radius));
-    dot.setAttribute("r", String(radius));
-  } else if (dot?.tagName === "path") {
-    // 网格线：每格画左+上两边，tile 成全网；线宽恒定 1 屏幕 px。
-    dot.setAttribute("d", `M ${gridSize} 0 L 0 0 0 ${gridSize}`);
-    dot.setAttribute("stroke-width", "1");
-  }
+// ---- 画布交互降级态：高频视图/拖拽帧路径逐帧调用；~180ms 静默后自动解除 ----
+let canvasInteractTimer = 0;
+export function markCanvasInteracting() {
+  const body = typeof document === "undefined" ? null : document.body;
+  if (!body) return;
+  if (body.dataset.canvasInteracting !== "1") body.dataset.canvasInteracting = "1";
+  if (canvasInteractTimer) window.clearTimeout(canvasInteractTimer);
+  canvasInteractTimer = window.setTimeout(() => { canvasInteractTimer = 0; delete body.dataset.canvasInteracting; }, 180);
+}
+export function clearCanvasInteracting() {
+  if (canvasInteractTimer) { window.clearTimeout(canvasInteractTimer); canvasInteractTimer = 0; }
+  if (typeof document !== "undefined" && document.body) delete document.body.dataset.canvasInteracting;
+}
+
+// ---- 屏幕坐标网格：CSS background 直写。SVG pattern 的 patternTransform/尺寸属性
+//  每帧触发矢量重排；backgroundImage 的 tile 由合成器处理，无布局。 ----
+export function applyCanvasGridBackground(el: HTMLElement | null, pan: { x: number; y: number }, zoom: number, gridSize = CANVAS_GRID_SIZE, dotRadius = CANVAS_DOT_RADIUS_BASE) {
+  if (!el) return;
+  const size = Math.max(gridSize, gridSize * zoom);
+  const radius = Math.max(0.4, dotRadius * zoom);
+  el.style.backgroundPosition = `${pan.x}px ${pan.y}px`;
+  el.style.backgroundSize = `${size}px ${size}px`;
+  el.style.backgroundImage = el.dataset.canvasGrid === "line"
+    ? "linear-gradient(to right, var(--canvas-grid-line) 1px, transparent 1px), linear-gradient(to bottom, var(--canvas-grid-line) 1px, transparent 1px)"
+    : `radial-gradient(circle ${radius}px at center, var(--canvas-grid-dot) 99%, transparent 100%)`;
 }
 
 // 框选矩形（viewport 局部坐标）；无草稿时为 null。

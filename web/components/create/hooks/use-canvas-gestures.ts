@@ -5,7 +5,7 @@ import { applyGroupDrop, buildEdgeIndex, buildNodeIndex, findDropTargetGroupId, 
 import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
 import { clearComposerAnchorOffsets, clearGroupFrameOffsets, findNodeCard, marqueeHitNodes, writeComposerAnchorOffset, writeGroupFrameOffsets } from "../canvas/canvas-utils";
 import { buildCurve, getPortPoint, resizeWorkflowNode } from "../canvas/canvas-utils";
-import { marqueeRectFor } from "../canvas/canvas-viewport-utils";
+import { marqueeRectFor, markCanvasInteracting } from "../canvas/canvas-viewport-utils";
 import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
 import { setGroupDropTargetId } from "../canvas/group-drop-target";
 import { useCanvasMultiDrag } from "./use-canvas-multi-drag";
@@ -28,6 +28,30 @@ export function indexEdgePaths(scope: ParentNode) {
   return pathsByEdge;
 }
 
+/** 按 positions 覆盖重算一组节点邻接边的曲线 d（去重、双端同移时两端都取新位）。
+ *  单拖/多拖共用：单拖传一个 id，多拖传整组。 */
+export function writeAdjacentEdgePaths(nodeIds: Iterable<WorkflowNodeId>, positions: Map<WorkflowNodeId, WorkflowPoint>, nodeIndex: NodeIndex, edgeIndex: EdgeIndex, pathsByEdge: Map<string, SVGPathElement[]>) {
+  const nodeAt = (id: WorkflowNodeId) => {
+    const node = nodeIndex.get(id);
+    const position = positions.get(id);
+    return node && position ? { ...node, box: { ...node.box, x: position.x, y: position.y } } : node;
+  };
+  const seen = new Set<string>();
+  for (const nodeId of nodeIds) {
+    const adjacency = edgeIndex.get(nodeId);
+    if (!adjacency) continue;
+    for (const edge of [...adjacency.out, ...adjacency.in]) {
+      if (seen.has(edge.id)) continue;
+      seen.add(edge.id);
+      const source = nodeAt(edge.source.nodeId);
+      const target = nodeAt(edge.target.nodeId);
+      if (!source || !target) continue;
+      const path = buildCurve(getPortPoint(source, "output"), getPortPoint(target, "input"));
+      for (const element of pathsByEdge.get(edge.id) ?? []) element.setAttribute("d", path);
+    }
+  }
+}
+
 /** 千节点性能 L2：拖拽帧 DOM 直写改走索引（O(1) 查节点/邻接边/边路径）+ viewport
  *  scope 查询。pathsByEdge 缺省时内部构建（测试/一次性调用路径）；拖拽帧由调用方
  *  传入拖拽期缓存的 indexEdgePaths 结果。
@@ -35,18 +59,8 @@ export function indexEdgePaths(scope: ParentNode) {
 export function updateDragDom(scope: ParentNode, nodeId: WorkflowNodeId, position: WorkflowPoint, nodeIndex: NodeIndex, edgeIndex: EdgeIndex, pathsByEdge?: Map<string, SVGPathElement[]>) {
   const card = findNodeCard(scope, nodeId);
   if (card) card.style.transform = `translate3d(${position.x}px, ${position.y}px, 0)`;
-  const movedNode = nodeIndex.get(nodeId);
-  const adjacency = edgeIndex.get(nodeId);
-  if (!movedNode || !adjacency) return;
-  const previewNode = { ...movedNode, box: { ...movedNode.box, x: position.x, y: position.y } };
-  const paths = pathsByEdge ?? indexEdgePaths(scope);
-  for (const edge of adjacency.in.length ? [...adjacency.out, ...adjacency.in] : adjacency.out) {
-    const source = edge.source.nodeId === nodeId ? previewNode : nodeIndex.get(edge.source.nodeId);
-    const target = edge.target.nodeId === nodeId ? previewNode : nodeIndex.get(edge.target.nodeId);
-    if (!source || !target) continue;
-    const path = buildCurve(getPortPoint(source, "output"), getPortPoint(target, "input"));
-    for (const element of paths.get(edge.id) ?? []) element.setAttribute("d", path);
-  }
+  if (!nodeIndex.get(nodeId) || !edgeIndex.get(nodeId)) return;
+  writeAdjacentEdgePaths([nodeId], new Map([[nodeId, position]]), nodeIndex, edgeIndex, pathsByEdge ?? indexEdgePaths(scope));
 }
 
 export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDraft, multiDragDraft, setMultiDragDraft, marqueeDraft, setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame, pushCanvasSnapshot, suppressCanvasClickRef, suppressNodeClickRef, setBanner }: { workflow?: WorkflowDocument; setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>; dragDraft: DragDraft | null; setDragDraft: Dispatch<SetStateAction<DragDraft | null>>; multiDragDraft: MultiDragDraft | null; setMultiDragDraft: Dispatch<SetStateAction<MultiDragDraft | null>>; marqueeDraft: MarqueeDraft | null; setMarqueeDraft: Dispatch<SetStateAction<MarqueeDraft | null>>; onMarqueeHit: (hit: string[], additive: boolean, base: string[]) => void; resizeDraft: ResizeDraft | null; setResizeDraft: Dispatch<SetStateAction<ResizeDraft | null>>; panDraft: PanDraft | null; setPanDraft: Dispatch<SetStateAction<PanDraft | null>>; canvasZoomRef: { current: number }; canvasPanRef: { current: { x: number; y: number } }; canvasViewportRef: { current: HTMLDivElement | null }; gridSnapRef: { current: boolean }; panMovedRef: { current: boolean }; setCanvasPanPosition: (next: { x: number; y: number }) => void; applyPanFrame: (next: { x: number; y: number }) => void; pushCanvasSnapshot: () => void; suppressCanvasClickRef: { current: boolean }; suppressNodeClickRef: { current: boolean }; setBanner: (value: string) => void }) {
@@ -78,6 +92,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       const position = pending;
       pending = null;
       latestPosition = position;
+      markCanvasInteracting();
       const scope = canvasViewportRef.current ?? document;
       updateDragDom(scope, draft.nodeId, position, nodeIndex, edgeIndex, pathsByEdge);
       const delta = { x: position.x - draft.startX, y: position.y - draft.startY };
@@ -161,6 +176,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       if (!pending) return;
       latestSize = pending;
       pending = null;
+      markCanvasInteracting();
       // DOM 直写：拖动期间只写卡宽高（外层定位 div + 内层 article 同步），
       // up 时一次性 setWorkflow 提交。
       const card = findNodeCard(canvasViewportRef.current ?? document, draft.nodeId);
@@ -205,7 +221,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
   useEffect(() => {
     if (!panDraft) return;
     const draft = panDraft; let frame = 0; let pending: { x: number; y: number } | null = null;
-    function flush() { frame = 0; if (pending) { applyPanFrame(pending); pending = null; } }
+    function flush() { frame = 0; if (pending) { markCanvasInteracting(); applyPanFrame(pending); pending = null; } }
     function move(event: PointerEvent) { const dx = event.clientX - draft.startClientX; const dy = event.clientY - draft.startClientY; const moved = draft.moved || Math.abs(dx) > 3 || Math.abs(dy) > 3; panMovedRef.current ||= moved; pending = { x: draft.startPanX + dx, y: draft.startPanY + dy }; if (!frame) frame = window.requestAnimationFrame(flush); if (moved !== draft.moved) setPanDraft((current) => current ? { ...current, moved } : current); }
     function up() { if (frame) window.cancelAnimationFrame(frame); if (pending) { applyPanFrame(pending); pending = null; } setCanvasPanPosition(canvasPanRef.current); if (panMovedRef.current) { suppressCanvasClickRef.current = true; window.setTimeout(() => { suppressCanvasClickRef.current = false; }, 0); setBanner("已平移画布。"); } setPanDraft(null); }
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { if (frame) window.cancelAnimationFrame(frame); window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
@@ -214,32 +230,45 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
   // 多选拖动：抽到 use-canvas-multi-drag（与单拖共用组归属/Alt 复制语义）。
   useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setMultiDragDraft, canvasZoomRef, canvasViewportRef, gridSnapRef, pushCanvasSnapshot, suppressPostDragClicks, setBanner });
 
-  // 框选：选框几何 + 实时命中（rAF 节流），松手保留结果并抑制误清空
+  // 框选：选框几何 + 命中标记全走 DOM 直写（data-canvas-marquee / data-marquee-hit），
+  // 松手才把最终命中集合一次性提交 React——此前每帧 onMarqueeHit 全量重渲选中态。
   useEffect(() => {
     if (!marqueeDraft) return;
     const draft = marqueeDraft;
     let frame = 0;
     let pending = { x: draft.currentClientX, y: draft.currentClientY };
     let moved = false;
-    function hitAt(x: number, y: number) {
+    const markedIds = new Set<string>();
+    const scopeEl = (): ParentNode => {
       const viewport = canvasViewportRef.current;
-      if (!viewport) return;
+      return viewport && typeof viewport.querySelectorAll === "function" ? viewport : document;
+    };
+    function worldRectAt(x: number, y: number) {
+      const viewport = canvasViewportRef.current;
+      if (!viewport) return null;
       const rect = viewport.getBoundingClientRect();
       const zoom = canvasZoomRef.current || 1;
       const pan = canvasPanRef.current;
-      const worldRect = {
+      return {
         x: (Math.min(draft.startClientX, x) - rect.left - pan.x) / zoom,
         y: (Math.min(draft.startClientY, y) - rect.top - pan.y) / zoom,
         width: Math.abs(x - draft.startClientX) / zoom,
         height: Math.abs(y - draft.startClientY) / zoom,
       };
-      onMarqueeHit(marqueeHitNodes(workflow?.nodes ?? [], worldRect), draft.additive, draft.base);
+    }
+    function writeHitMarks(ids: string[]) {
+      const next = new Set(ids);
+      const scope = scopeEl();
+      for (const id of markedIds) if (!next.has(id)) { findNodeCard(scope, id as WorkflowNodeId)?.removeAttribute("data-marquee-hit"); markedIds.delete(id); }
+      for (const id of next) if (!markedIds.has(id)) { findNodeCard(scope, id as WorkflowNodeId)?.setAttribute("data-marquee-hit", "1"); markedIds.add(id); }
+    }
+    function clearHitMarks() {
+      const scope = scopeEl();
+      for (const id of markedIds) findNodeCard(scope, id as WorkflowNodeId)?.removeAttribute("data-marquee-hit");
+      markedIds.clear();
     }
     function flush() {
       frame = 0;
-      // 选框几何走 DOM 直写（data-canvas-marquee 由 CanvasStage 渲染）：此前每帧
-      // setMarqueeDraft 重渲整棵 stage。draft 只承载生命周期（开始/结束），实时命中
-      // 仍走 onMarqueeHit（选中高亮是产品行为，保留状态更新）。
       const rect = marqueeRectFor(canvasViewportRef, { startClientX: draft.startClientX, startClientY: draft.startClientY, currentClientX: pending.x, currentClientY: pending.y });
       const marquee = canvasViewportRef.current?.querySelector?.<HTMLElement>("[data-canvas-marquee]");
       if (marquee && rect) {
@@ -248,7 +277,9 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
         marquee.style.width = `${rect.width}px`;
         marquee.style.height = `${rect.height}px`;
       }
-      hitAt(pending.x, pending.y);
+      markCanvasInteracting();
+      const worldRect = worldRectAt(pending.x, pending.y);
+      if (worldRect) writeHitMarks(marqueeHitNodes(workflow?.nodes ?? [], worldRect));
     }
     function move(event: PointerEvent) {
       if (event.buttons === 0) { setMarqueeDraft(null); return; }
@@ -257,14 +288,13 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       if (!frame) frame = window.requestAnimationFrame(flush);
     }
     function up() {
-      // 命中只在 rAF 回调里算；直接 cancel 会丢掉最后一次（也是最终矩形的）命中，
-      // 表现为快速拖选“有时选不上”。先按最终坐标补算一次，再取消挂起帧。
-      if (frame) {
-        window.cancelAnimationFrame(frame);
-        frame = 0;
-        hitAt(pending.x, pending.y);
-      }
+      // 命中只在 rAF 回调里算；先按最终坐标补算一次，再取消挂起帧（快速拖选不丢命中）。
+      if (frame) { window.cancelAnimationFrame(frame); frame = 0; }
+      const worldRect = worldRectAt(pending.x, pending.y);
+      const hit = worldRect ? marqueeHitNodes(workflow?.nodes ?? [], worldRect) : [];
+      clearHitMarks();
       if (moved) {
+        onMarqueeHit(hit, draft.additive, draft.base);
         // 事件顺序是 pointerup → click，setTimeout(0) 会在 click 之前清掉标志，
         // 于是背景 click 把刚框好的选区当空白点击清空。交给 click 自己消费一次。
         suppressCanvasClickRef.current = true;
@@ -284,6 +314,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       if (frame) window.cancelAnimationFrame(frame);
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      clearHitMarks();
     };
   }, [marqueeDraft, workflow, onMarqueeHit]);
 }

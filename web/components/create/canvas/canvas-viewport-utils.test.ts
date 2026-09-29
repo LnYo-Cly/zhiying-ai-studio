@@ -3,36 +3,37 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 
-import { applyCanvasPatternAttributes } from "./canvas-viewport-utils";
+import { applyCanvasGridBackground } from "./canvas-viewport-utils";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
+// 屏幕坐标网格：background 位/尺寸随 pan/zoom 直写；样式形（dot/line）经
+// data-canvas-grid 分派（jsdom 不渲染，断言写的是 style 字符串本身）。
 
-// 画布外观-网格样式：pattern 尺寸/位移对所有样式一致；子元素按 tagName 分派
-// （jsdom 不保证 SVGCircleElement/SVGPathElement 构造器，断言走 tagName 分支本身）。
-
-test("applyCanvasPatternAttributes writes pattern size and pan transform", () => {
-  const pattern = document.createElementNS(SVG_NS, "pattern");
-  applyCanvasPatternAttributes(pattern, null, { x: 12, y: -8 }, 2);
-  assert.equal(pattern.getAttribute("width"), "32"); // 16 * 2
-  assert.equal(pattern.getAttribute("height"), "32");
-  assert.equal(pattern.getAttribute("patternTransform"), "translate(12 -8)");
+test("applyCanvasGridBackground writes position and size tracking pan/zoom", () => {
+  const el = document.createElement("div");
+  el.dataset.canvasGrid = "dot";
+  applyCanvasGridBackground(el, { x: 12, y: -8 }, 2);
+  assert.equal(el.style.backgroundPosition, "12px -8px");
+  assert.equal(el.style.backgroundSize, "32px 32px"); // 16 * 2
+  assert.match(el.style.backgroundImage, /radial-gradient/);
 });
 
-test("applyCanvasPatternAttributes circle: dot tracks zoom", () => {
-  const circle = document.createElementNS(SVG_NS, "circle");
-  applyCanvasPatternAttributes(null, circle, { x: 0, y: 0 }, 1.5);
-  assert.equal(circle.getAttribute("cx"), "0.75"); // 0.5 * 1.5
-  assert.equal(circle.getAttribute("cy"), "0.75");
-  assert.equal(circle.getAttribute("r"), "0.75");
+test("applyCanvasGridBackground dot radius tracks zoom with floor", () => {
+  const el = document.createElement("div");
+  el.dataset.canvasGrid = "dot";
+  applyCanvasGridBackground(el, { x: 0, y: 0 }, 1.5);
+  assert.match(el.style.backgroundImage, /circle 0\.75px/); // 0.5 * 1.5
+  applyCanvasGridBackground(el, { x: 0, y: 0 }, 0.2);
+  assert.match(el.style.backgroundImage, /circle 0\.4px/); // clamp floor
+  assert.equal(el.style.backgroundSize, "16px 16px"); // size 不低于基准格
 });
 
-test("applyCanvasPatternAttributes path: line grid tracks zoom tile", () => {
-  const path = document.createElementNS(SVG_NS, "path");
-  applyCanvasPatternAttributes(null, path, { x: 0, y: 0 }, 2);
-  assert.equal(path.getAttribute("d"), "M 32 0 L 0 0 0 32");
-  assert.equal(path.getAttribute("stroke-width"), "1");
+test("applyCanvasGridBackground line style emits two linear-gradients", () => {
+  const el = document.createElement("div");
+  el.dataset.canvasGrid = "line";
+  applyCanvasGridBackground(el, { x: 0, y: 0 }, 1);
+  assert.match(el.style.backgroundImage, /linear-gradient.*linear-gradient/);
 });
 
-test("applyCanvasPatternAttributes tolerates null refs", () => {
-  applyCanvasPatternAttributes(null, null, { x: 1, y: 2 }, 0.5);
+test("applyCanvasGridBackground tolerates null ref", () => {
+  applyCanvasGridBackground(null, { x: 1, y: 2 }, 0.5);
 });

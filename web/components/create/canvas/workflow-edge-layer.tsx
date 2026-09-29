@@ -16,7 +16,6 @@ function WorkflowEdgeLayerImpl({
   onReconnectEdge,
   controlsOnly = false,
   selectedControlsInOverlay = false,
-  canvasZoom = 1,
 }: {
   edges: WorkflowEdge[];
   nodesById: Map<WorkflowNodeId, WorkflowNode>;
@@ -27,7 +26,6 @@ function WorkflowEdgeLayerImpl({
   onReconnectEdge?: (edgeId: WorkflowEdgeId) => void;
   controlsOnly?: boolean;
   selectedControlsInOverlay?: boolean;
-  canvasZoom?: number;
 }) {
   const [hoveredEdge, setHoveredEdge] = useState<string | null>(null);
   return (
@@ -46,7 +44,7 @@ function WorkflowEdgeLayerImpl({
         if (controlsOnly) {
           return selected ? (
             <g key={edge.id}>
-              <EdgeControls edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} onReconnect={onReconnectEdge} canvasZoom={canvasZoom} />
+              <EdgeControls edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} onReconnect={onReconnectEdge} />
             </g>
           ) : null;
         }
@@ -81,7 +79,7 @@ function WorkflowEdgeLayerImpl({
               data-workflow-edge-path={edge.id}
               style={hasFlow ? { animation: "edge-flow 1s linear infinite" } : undefined}
             />
-            {showControls ? <EdgeControls edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} onReconnect={onReconnectEdge} canvasZoom={canvasZoom} /> : null}
+            {showControls ? <EdgeControls edgeId={edge.id} source={sourcePoint} target={targetPoint} onDelete={onDeleteEdge} onReconnect={onReconnectEdge} /> : null}
             <ArrowMarker to={targetPoint} from={sourcePoint} color={strokeColor} />
             {hasFlow ? (<>
               <circle cx={sourcePoint.x} cy={sourcePoint.y} r={3.2} fill={theme.stroke} pointerEvents="none" />
@@ -94,10 +92,10 @@ function WorkflowEdgeLayerImpl({
   );
 }
 
-function EdgeControls({ edgeId, source, target, onDelete, onReconnect, canvasZoom }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onDelete: (edgeId: WorkflowEdgeId) => void; onReconnect?: (edgeId: WorkflowEdgeId) => void; canvasZoom: number }) {
+function EdgeControls({ edgeId, source, target, onDelete, onReconnect }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onDelete: (edgeId: WorkflowEdgeId) => void; onReconnect?: (edgeId: WorkflowEdgeId) => void }) {
   return <>
-    <EdgeDeleteButton edgeId={edgeId} source={source} target={target} onDelete={onDelete} canvasZoom={canvasZoom} />
-    {onReconnect ? <EdgeReconnectButton edgeId={edgeId} source={source} target={target} onReconnect={onReconnect} canvasZoom={canvasZoom} /> : null}
+    <EdgeDeleteButton edgeId={edgeId} source={source} target={target} onDelete={onDelete} />
+    {onReconnect ? <EdgeReconnectButton edgeId={edgeId} source={source} target={target} onReconnect={onReconnect} /> : null}
   </>;
 }
 
@@ -116,13 +114,13 @@ function ArrowMarker({ to, from, color }: { to: { x: number; y: number }; from: 
   return <polygon points={points} fill={color} opacity={0.9} pointerEvents="none" />;
 }
 
-/** 边中点删除钮（P-ux #4）：hover/选中边时在中点浮出 ×，点击删边。 */
-function EdgeDeleteButton({ edgeId, source, target, onDelete, canvasZoom }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onDelete: (edgeId: WorkflowEdgeId) => void; canvasZoom: number }) {
+/** 边中点删除钮（P-ux #4）：hover/选中边时在中点浮出 ×，点击删边。
+ *  反缩放走 --canvas-inv-zoom CSS 变量：缩放 live 帧逐帧生效，不等 React 提交。 */
+function EdgeDeleteButton({ edgeId, source, target, onDelete }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onDelete: (edgeId: WorkflowEdgeId) => void }) {
   const cx = (source.x + target.x) / 2;
   const cy = (source.y + target.y) / 2;
-  const offset = 12 / canvasZoom;
   return (
-    <g transform={`translate(${cx - offset} ${cy}) scale(${1 / canvasZoom})`} style={{ cursor: "pointer" }} pointerEvents="all" data-edge-delete={edgeId}
+    <g style={{ transform: `translate(calc(${cx}px - 12px * var(--canvas-inv-zoom, 1)), ${cy}px) scale(var(--canvas-inv-zoom, 1))`, cursor: "pointer" }} pointerEvents="all" data-edge-delete={edgeId}
       onClick={(event) => { event.stopPropagation(); onDelete(edgeId); }}>
       <circle r={9} fill="var(--color-surface-toolbar)" stroke="rgba(251,113,133,0.7)" strokeWidth={1.2} />
       <path d="M-3.5 -3.5 L3.5 3.5 M3.5 -3.5 L-3.5 3.5" stroke="#fb7185" strokeWidth={1.6} strokeLinecap="round" />
@@ -131,13 +129,12 @@ function EdgeDeleteButton({ edgeId, source, target, onDelete, canvasZoom }: { ed
 }
 
 /** 边中点重连钮：固定从目标输入口起草，随后选择新的源输出口。 */
-function EdgeReconnectButton({ edgeId, source, target, onReconnect, canvasZoom }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onReconnect: (edgeId: WorkflowEdgeId) => void; canvasZoom: number }) {
+function EdgeReconnectButton({ edgeId, source, target, onReconnect }: { edgeId: WorkflowEdgeId; source: { x: number; y: number }; target: { x: number; y: number }; onReconnect: (edgeId: WorkflowEdgeId) => void }) {
   const cx = (source.x + target.x) / 2 + 12;
   const cy = (source.y + target.y) / 2;
-  const offset = 12 / canvasZoom;
   const activate = () => onReconnect(edgeId);
   return (
-    <g transform={`translate(${cx - 12 + offset} ${cy}) scale(${1 / canvasZoom})`} style={{ cursor: "pointer" }} pointerEvents="all" role="button" tabIndex={0} aria-label="重连边" data-edge-reconnect={edgeId}
+    <g style={{ transform: `translate(calc(${cx}px - 12px + 12px * var(--canvas-inv-zoom, 1)), ${cy}px) scale(var(--canvas-inv-zoom, 1))`, cursor: "pointer" }} pointerEvents="all" role="button" tabIndex={0} aria-label="重连边" data-edge-reconnect={edgeId}
        onClick={(event) => { event.stopPropagation(); activate(); }}
        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); activate(); } }}>
       <title>重连边</title>
