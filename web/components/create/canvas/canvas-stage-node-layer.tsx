@@ -4,7 +4,6 @@ import { useCallback, useEffect, useMemo, type PointerEvent } from "react";
 import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { getImageContentUrls } from "@/lib/zhiying/workflow-types";
 import type {
-  NodeContent,
   NodeGroup,
   RichTextDocument,
   TryActionKind,
@@ -17,10 +16,11 @@ import type {
   WorkflowPortSide,
 } from "@/lib/zhiying/workflow-model";
 import { isLocalComposerNode } from "@/components/canvas/node-local-composer";
-import { isInstructionComposerNode } from "@/components/canvas/node-local-composer-types";
+import { isTaskComposerNode } from "@/components/canvas/node-task-composer-types";
+import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
 import { NodeQuickConnectPanel, type QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
-import { ComposerAnchor, InstructionComposerAnchor } from "./canvas-composer-anchors";
+import { ComposerAnchor, TaskComposerAnchor } from "./canvas-composer-anchors";
 import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
@@ -49,6 +49,9 @@ export type CanvasStageNodeLayerProps = {
   editingTextNodeId: WorkflowNodeId | null;
   composerScreenWidth: number;
   canvasZoom: number;
+  /** Composer 锚点屏幕空间钳位：世界平移 + 视口尺寸。 */
+  canvasPan: WorkflowPoint;
+  composerViewportSize: { width: number; height: number };
   projectId?: string;
   modelCatalog: ModelCatalogItem[];
   currentModel: string;
@@ -88,8 +91,8 @@ export type CanvasStageNodeLayerProps = {
   onComposerClose: () => void;
   onExpandTextEditor: (nodeId: WorkflowNodeId) => void;
   onPromptCommit: (nodeId: WorkflowNodeId, prompt: string) => void;
-  onInstructionSubmit: (nodeId: WorkflowNodeId, prompt: string) => void;
-  onNodeContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void;
+  /** 节点业务任务提交（smart-clip/director）：→ 节点业务 execution，非全局 Agent 预填。 */
+  onSubmitNodeTask: NodeTaskSubmitFn;
   onSwitchModel: (modelId: string) => void | Promise<void>;
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
@@ -113,14 +116,14 @@ export type CanvasStageNodeLayerProps = {
 export function CanvasStageNodeLayer({
   stageNodes, visibleNodes, stageEdges, referenceEdges, nodeMap, groups, selectedEdgeId, selectedNodeId,
   selectedNodeIds, highlightedNodeIds, connectionDraft, connectionPreview, dragDraft, multiDragDraft,
-  selectedNode, composerNodeId, editingTextNodeId, composerScreenWidth, canvasZoom, projectId, modelCatalog,
+  selectedNode, composerNodeId, editingTextNodeId, composerScreenWidth, canvasZoom, canvasPan, composerViewportSize, projectId, modelCatalog,
   currentModel, referencePickActive, menuOpen, menuAnchorLabel, menuPosition, quickConnect, quickConnectOptions,
   legalInputIds, legalOutputIds, multiSelectNodes, runnableSelectionCount, multiSelectBusy, assetLibrary,
   onReferencePickModeChange, onSelectEdge, onDeleteEdge, onReconnectEdge, onSelectNode, onFocusAgent,
   onOpenDirector, onDownloadText, onPortClick, onPortPointerDown, onDragStart, onResizeStart, onTryAction,
   onMediaDimensions, onGroupFrameDragStart, onGroupAction, onTitleRename, onOpenTextEditor, onInlineContentChange,
   onCloseInlineEdit, onExpandInlineEdit, onComposerClose, onExpandTextEditor, onPromptCommit,
-  onInstructionSubmit, onNodeContentChange, onSwitchModel, onRemoveComposerReference, onAddComposerReference,
+  onSubmitNodeTask, onSwitchModel, onRemoveComposerReference, onAddComposerReference,
   onAddComposerReferenceFromAsset, onComposerSubmission, onArrangeSelection, onDuplicateSelection,
   onGroupSelection, onAddSelectionToChat, onSaveSelectionToAssets, onBatchDownloadSelection, onRunSelection,
   onCloseMenu, onPickMenu, onPickMenuResource, getNodeTitle, onCloseQuickConnect, onPickQuickConnect,
@@ -209,6 +212,8 @@ export function CanvasStageNodeLayer({
           assetLibrary={assetLibrary}
           screenWidth={composerScreenWidth}
           canvasZoom={canvasZoom}
+          canvasPan={canvasPan}
+          viewportSize={composerViewportSize}
           models={modelCatalog}
           currentModel={currentModel}
           onClose={onComposerClose}
@@ -223,22 +228,24 @@ export function CanvasStageNodeLayer({
           onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })}
         />
       ) : null}
-      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isInstructionComposerNode(selectedNode) ? (
-        <InstructionComposerAnchor
+      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isTaskComposerNode(selectedNode) ? (
+        <TaskComposerAnchor
           node={selectedNode}
+          projectId={projectId}
           references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)}
           pickableNodes={visibleNodes}
           assetLibrary={assetLibrary}
           screenWidth={composerScreenWidth}
           canvasZoom={canvasZoom}
+          canvasPan={canvasPan}
+          viewportSize={composerViewportSize}
           onClose={onComposerClose}
           onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)}
-          onSubmitInstruction={onInstructionSubmit}
+          onSubmitTask={onSubmitNodeTask}
           onOpenDirector={onOpenDirector}
           onRemoveReference={onRemoveComposerReference}
           onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
           onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
-          onNodeContentChange={onNodeContentChange}
         />
       ) : null}
       <MultiSelectLayer

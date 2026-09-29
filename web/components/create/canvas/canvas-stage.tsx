@@ -89,8 +89,7 @@ function CanvasStageImpl({
   onOpenTextEditor,
   onExpandTextEditor,
   onPromptCommit,
-  onInstructionSubmit,
-  onNodeContentChange,
+  onSubmitNodeTask,
   onSwitchModel,
   onRemoveComposerReference,
   onAddComposerReference,
@@ -214,6 +213,8 @@ function CanvasStageImpl({
           editingTextNodeId={editingTextNodeId}
           composerScreenWidth={composerScreenWidth}
           canvasZoom={canvasZoom}
+          canvasPan={canvasPan}
+          composerViewportSize={viewportSize}
           projectId={projectId}
           modelCatalog={modelCatalog}
           currentModel={currentModel}
@@ -253,8 +254,7 @@ function CanvasStageImpl({
           onComposerClose={onComposerClose}
           onExpandTextEditor={onExpandTextEditor}
           onPromptCommit={onPromptCommit}
-          onInstructionSubmit={onInstructionSubmit}
-          onNodeContentChange={onNodeContentChange}
+          onSubmitNodeTask={onSubmitNodeTask}
           onSwitchModel={onSwitchModel}
           onRemoveComposerReference={onRemoveComposerReference}
           onAddComposerReference={onAddComposerReference}

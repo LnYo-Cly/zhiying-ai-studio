@@ -2,7 +2,6 @@ import type { DragEventHandler, MouseEventHandler, PointerEvent, PointerEventHan
 import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type {
-  NodeContent,
   NodeGroup,
   RichTextDocument,
   TryActionKind,
@@ -15,6 +14,7 @@ import type {
   WorkflowPortSide,
 } from "@/lib/zhiying/workflow-model";
 import type { QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
+import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
 export type CanvasStageProps = {
@@ -97,8 +97,8 @@ export type CanvasStageProps = {
   onOpenTextEditor: (nodeId: WorkflowNodeId) => void;
   onExpandTextEditor: (nodeId: WorkflowNodeId) => void;
   onPromptCommit: (nodeId: WorkflowNodeId, prompt: string) => void;
-  onInstructionSubmit: (nodeId: WorkflowNodeId, prompt: string) => void;
-  onNodeContentChange: (nodeId: WorkflowNodeId, content: NodeContent) => void;
+  /** 节点业务任务提交（smart-clip/director 任务条）：返回任务句柄供轮询。 */
+  onSubmitNodeTask: NodeTaskSubmitFn;
   onSwitchModel: (modelId: string) => void | Promise<void>;
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
