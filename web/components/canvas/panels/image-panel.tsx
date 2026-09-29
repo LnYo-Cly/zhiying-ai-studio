@@ -10,6 +10,7 @@ import { MentionInput, type MentionItem, type NodeRef } from "@/components/canva
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 export interface ImagePanelProps {
   node: WorkflowNode;
@@ -192,8 +193,10 @@ export function ImagePanel({ node, projectId, onContentChange, mentionItems }: I
       {/* preview / placeholder */}
       {previewSrc ? (
         <div className="rounded-xl bg-surface-deep p-1.5 ring-1 ring-line">
-          <img
+          <DeliveryImage
             src={previewSrc}
+            assetId={imageContent?.assetIds?.[0]}
+            projectId={projectId}
             alt={prompt || "生成的图片"}
             className="max-h-64 w-full rounded-[10px] object-contain"
           />

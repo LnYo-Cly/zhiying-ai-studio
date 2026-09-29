@@ -8,6 +8,7 @@ import { toast } from "@/components/ui/toast";
 import { collectGuideRefs, type GuideRefsStatus } from "@/lib/zhiying/script-guide";
 import type { ScriptNodeContentV2, WorkflowNode } from "@/lib/zhiying/workflow-types";
 import type { ReferenceOption } from "./style-ref-slot";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 /**
  * 资产准备面板（状态条缺图段 / 就绪 badge 打开，Esc 或返回关闭）：
@@ -124,7 +125,7 @@ export function AssetsPrepareView({ assets, urlOf, onClose, onNext }: {
           return (
             <div key={asset.nodeId} className="flex items-center gap-2.5 rounded-lg border border-line-soft bg-surface-node/60 p-2" data-asset-row={asset.nodeId}>
               {asset.hasImage && url ? (
-                <img src={url} alt="" className="size-10 shrink-0 rounded object-cover ring-1 ring-line-strong" />
+                <DeliveryImage src={url} alt="" className="size-10 shrink-0 rounded object-cover ring-1 ring-line-strong" />
               ) : (
                 <span className="grid size-10 shrink-0 place-items-center rounded border border-dashed border-line-strong text-[10px] text-ink-floor">缺</span>
               )}

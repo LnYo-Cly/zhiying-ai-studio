@@ -8,10 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { listComposerModels, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerDraft, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { awaitSubmission } from "@/components/canvas/script/use-script-generate";
-import { persistCanvasMediaFile, resolveAssetDeliveryUrls, toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
+import { deliveryRefFromUrl, persistCanvasMediaFile, resolveAssetDeliveryUrls, toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { listProjectAssets, type AssetDto } from "@/lib/zhiying/library-asset-api";
 import { CHARACTER_VOICE_PRESETS, voiceBindingLabel } from "@/lib/zhiying/character-studio";
 import type { CharacterVoiceBinding } from "@/lib/zhiying/workflow-model";
+import { DeliveryAudio } from "@/components/canvas/asset-delivery-media";
 
 const inputClass =
   "w-full rounded-md border border-line-soft bg-surface-node px-2.5 py-2 text-xs text-ink-soft outline-none focus:border-line-strong";
@@ -24,12 +25,22 @@ function useAudition() {
   const [playingSrc, setPlayingSrc] = useState("");
   const play = useCallback((src: string) => {
     audioRef.current?.pause();
-    const audio = new Audio(src);
-    audioRef.current = audio;
+    const start = (url: string, retried: boolean) => {
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.onended = () => setPlayingSrc((cur) => (cur === src ? "" : cur));
+      audio.onerror = () => {
+        if (audioRef.current !== audio) return;
+        const ref = !retried ? deliveryRefFromUrl(src) : null;
+        if (!ref) { setPlayingSrc((cur) => (cur === src ? "" : cur)); return; }
+        void resolveAssetDeliveryUrls(ref.projectId, [ref.assetId])
+          .then(([fresh]) => { if (fresh && audioRef.current === audio) start(fresh, true); })
+          .catch(() => setPlayingSrc((cur) => (cur === src ? "" : cur)));
+      };
+      void audio.play().then(() => setPlayingSrc(src)).catch(() => setPlayingSrc((cur) => (cur === src ? "" : cur)));
+    };
     setPlayingSrc(src);
-    audio.onended = () => setPlayingSrc((cur) => (cur === src ? "" : cur));
-    audio.onerror = () => setPlayingSrc((cur) => (cur === src ? "" : cur));
-    void audio.play().catch(() => setPlayingSrc(""));
+    start(src, false);
   }, []);
   const stop = useCallback(() => {
     audioRef.current?.pause();
@@ -281,7 +292,7 @@ export function StudioVoicePanel({ projectId, nodeId, binding, onBind, backendRe
               </Button>
             ) : null}
           </div>
-          {genUrl ? <audio controls src={genUrl} className="h-8 w-full" /> : null}
+          {genUrl ? <DeliveryAudio src={genUrl} assetId={genAssetId || undefined} projectId={projectId} controls className="h-8 w-full" /> : null}
         </div>
       ) : null}
     </div>

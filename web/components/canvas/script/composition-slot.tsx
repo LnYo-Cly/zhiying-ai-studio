@@ -5,6 +5,7 @@ import { Camera, Check, ImagePlus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 /**
  * 镜头卡「构图参考」多选槽（G16）：选中集合写 shot.compositionRefNodeIds
@@ -68,7 +69,7 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
         // T3 @ 形态 chip：名称（节点 title）+ 微缩图；dangling 显 @已失效
         return (
           <button key={id} type="button" className="group inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-accent-info/10 px-2 py-px text-[10px] font-bold text-accent-info hover:bg-accent-info/20" onClick={() => toggle(id)} title={`${opt?.label ?? "引用已失效"}（点击移除）`} aria-label={`移除构图参考 ${opt?.label ?? id}`}>
-            {opt?.url ? <img src={opt.url} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" /> : null}
+            {opt?.url ? <DeliveryImage src={opt.url} alt="" className="size-3.5 shrink-0 rounded-sm object-cover" /> : null}
             <span className="max-w-24 truncate">@{opt?.label ?? "已失效"}</span>
             <X className="size-2.5 opacity-50 group-hover:opacity-100" />
           </button>
@@ -88,7 +89,7 @@ export function CompositionSlot({ value, imageOptions, directorCaptures, onPatch
                 return (
                   <button key={o.id} type="button" disabled={!isSel && atCapacity} className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[12px] text-ink-soft transition hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-40" onClick={() => toggle(o.id)}>
                     {isSel ? <Check className="size-3 shrink-0 text-accent-info" /> : <span className="size-3 shrink-0" />}
-                    {o.url ? <img src={o.url} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="size-8 shrink-0 rounded bg-surface-deep" />}
+                    {o.url ? <DeliveryImage src={o.url} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="size-8 shrink-0 rounded bg-surface-deep" />}
                     <span className="min-w-0 flex-1 truncate">{o.label}</span>
                   </button>
                 );

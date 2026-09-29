@@ -1,11 +1,11 @@
 "use client";
 
-import Image from "next/image";
 import { FileText, Image as ImageIcon, MessageSquarePlus, Music2, PanelTopOpen, Play } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
+import { DeliveryAudio, DeliveryImage, DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 import { deriveStoryboardColumns, type StoryboardColumnKind, type StoryboardItem } from "./storyboard-data";
 
 export function StoryboardView({ workflow, onAddToChat, onOpenDetails }: {
@@ -112,7 +112,7 @@ function MediaPreview({ item }: { item: StoryboardItem }) {
   const poster = item.thumbnailUrl ? toBrowserAssetUrl(item.thumbnailUrl) : undefined;
   if (!src) return <Placeholder kind={item.kind} />;
   if (item.kind === "image") {
-    return <div className="relative aspect-video overflow-hidden bg-surface-deep"><Image src={src} alt={item.title} fill sizes="320px" unoptimized className="object-cover" /></div>;
+    return <div className="relative aspect-video overflow-hidden bg-surface-deep"><DeliveryImage src={src} assetId={item.assetId} alt={item.title} className="absolute inset-0 size-full object-cover" /></div>;
   }
   if (item.kind === "video") {
     // preview_uri=NULL 的视频没有海报帧：无 poster 的 <video> 渲成黑块，
@@ -126,12 +126,12 @@ function MediaPreview({ item }: { item: StoryboardItem }) {
     }
     return (
       <div className="relative aspect-video overflow-hidden bg-black">
-        <video src={src} poster={poster} muted playsInline preload="metadata" className="size-full object-cover" aria-label={item.title} />
+        <DeliveryVideo src={src} assetId={item.assetId} poster={poster} muted playsInline preload="metadata" className="size-full object-cover" aria-label={item.title} />
         <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid size-10 place-items-center rounded-full bg-black/55 text-white shadow-lg"><Play className="size-5 translate-x-px" fill="currentColor" /></span></span>
       </div>
     );
   }
-  return <div className="relative flex aspect-video items-center justify-center bg-surface-deep"><Music2 className="size-10 text-ink-muted" aria-hidden="true" /><audio src={src} controls className="absolute inset-x-3 bottom-3 w-[calc(100%-1.5rem)]" aria-label={item.title} /></div>;
+  return <div className="relative flex aspect-video items-center justify-center bg-surface-deep"><Music2 className="size-10 text-ink-muted" aria-hidden="true" /><DeliveryAudio src={src} assetId={item.assetId} controls className="absolute inset-x-3 bottom-3 w-[calc(100%-1.5rem)]" aria-label={item.title} /></div>;
 }
 
 function Placeholder({ kind }: { kind: Exclude<StoryboardColumnKind, "text"> }) {

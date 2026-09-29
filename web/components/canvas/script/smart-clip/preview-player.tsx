@@ -9,6 +9,7 @@ import {
   captionAt, clipEnd, timelineDuration, videoStackAt,
   type TimelineProject, type TimelineTrack, type TrackClip,
 } from "./timeline-model";
+import { DeliveryAudio, DeliveryImage, DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 
 /** 逐帧步进步长（30fps）。 */
 const FRAME_STEP = 1 / 30;
@@ -225,20 +226,22 @@ export function PreviewPlayer({ project, seekSignal, controlsRef, onPlayheadMove
             const mediaType = clip.mediaType ?? "video";
             const common = { "data-timeline-pv": elKey(track.id, index), playsInline: true, className: "absolute inset-0 size-full bg-black object-contain", style: { opacity: 0, zIndex: project.tracks.indexOf(track) + 1 } } as const;
             return mediaType === "image" ? (
-              <img
+              <DeliveryImage
                 key={`${track.id}-${clip.id}`}
                 {...common}
                 ref={(element) => { if (element) videosRef.current.set(elKey(track.id, index), element); else videosRef.current.delete(elKey(track.id, index)); }}
                 src={clip.srcUrl}
+                assetId={clip.assetId}
                 alt={clip.title}
                 draggable={false}
               />
             ) : (
-              <video
+              <DeliveryVideo
                 key={`${track.id}-${clip.id}`}
                 {...common}
                 ref={(element) => { if (element) videosRef.current.set(elKey(track.id, index), element); else videosRef.current.delete(elKey(track.id, index)); }}
                 src={clip.srcUrl}
+                assetId={clip.assetId}
               />
             );
           })}
@@ -262,10 +265,11 @@ export function PreviewPlayer({ project, seekSignal, controlsRef, onPlayheadMove
       </div>
       {/* 音频轨：每个 clip 一个 <audio>（隐藏元素；轨静音/clip.volume 在 apply 里生效） */}
       {audioClips.map(({ track, clip }) => (
-        <audio
+        <DeliveryAudio
           key={clip.id}
           ref={(element) => { if (element) audioElsRef.current.set(clip.id, element); else audioElsRef.current.delete(clip.id); }}
           src={clip.srcUrl}
+          assetId={clip.assetId}
           preload="auto"
           data-timeline-audio={clip.id}
           data-track={track.id}

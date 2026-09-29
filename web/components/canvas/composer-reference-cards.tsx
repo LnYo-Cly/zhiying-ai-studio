@@ -3,11 +3,14 @@
 import { X } from "lucide-react";
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { ComposerReference } from "@/lib/zhiying/studio-agent/types";
+import { useAssetDeliveryPreviewUrl } from "./use-asset-delivery-preview";
 
 export type ComposerReferenceCard = ComposerReference & {
   sourceTitle: string;
   sourceKindLabel: string;
   previewUrl?: string;
+  /** 缩略图对应的资产 id：previewUrl 是时效签名地址，过期经它续签（缺失时由 URL 反推）。 */
+  previewAssetId?: string;
   /** LibTV1.5 素材职责标注（目标视频节点 content.references[].note 注入）。 */
   note?: string;
 };
@@ -25,12 +28,15 @@ export function ComposerReferenceCards({
   references,
   marks = [],
   markMode = false,
+  projectId,
   onRemove,
   onMarksChange,
 }: {
   references: ComposerReferenceCard[];
   marks?: ComposerMark[];
   markMode?: boolean;
+  /** 续签 projectId：引用卡缩略图的签名地址过期后经它换发。 */
+  projectId?: string;
   onRemove: (edgeId: string) => void;
   onMarksChange?: (marks: ComposerMark[]) => void;
 }) {
@@ -43,6 +49,7 @@ export function ComposerReferenceCards({
           reference={reference}
           marks={marks.filter((mark) => mark.referenceId === reference.referenceId)}
           markMode={markMode}
+          projectId={projectId}
           onRemove={onRemove}
           onMarksChange={onMarksChange}
           allMarks={marks}
@@ -57,6 +64,7 @@ function ReferenceThumb({
   marks,
   allMarks,
   markMode,
+  projectId,
   onRemove,
   onMarksChange,
 }: {
@@ -64,9 +72,12 @@ function ReferenceThumb({
   marks: ComposerMark[];
   allMarks: ComposerMark[];
   markMode: boolean;
+  projectId?: string;
   onRemove: (edgeId: string) => void;
   onMarksChange?: (marks: ComposerMark[]) => void;
 }) {
+  const delivery = useAssetDeliveryPreviewUrl(projectId, reference.previewAssetId, reference.previewUrl ?? "");
+  const thumbUrl = delivery.failed ? "" : delivery.src;
   const boxRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ x0: number; y0: number } | null>(null);
   const [draft, setDraft] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -122,13 +133,23 @@ function ReferenceThumb({
     >
       <div
         ref={boxRef}
-        className="relative grid size-full place-items-center overflow-hidden rounded-[8px] bg-surface-node bg-cover bg-center text-[10px] text-ink-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,.04)]"
-        style={reference.previewUrl ? { backgroundImage: `url(${JSON.stringify(reference.previewUrl)})` } : undefined}
+        className="relative grid size-full place-items-center overflow-hidden rounded-[8px] bg-surface-node text-[10px] text-ink-muted shadow-[inset_0_0_0_1px_rgba(255,255,255,.04)]"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
       >
-        {!reference.previewUrl ? <span aria-hidden="true">{reference.sourceKindLabel.slice(0, 2)}</span> : null}
+        {thumbUrl ? (
+          <img
+            src={thumbUrl}
+            alt=""
+            className="pointer-events-none absolute inset-0 size-full object-cover"
+            draggable={false}
+            onLoad={delivery.onLoad}
+            onError={delivery.onError}
+          />
+        ) : (
+          <span aria-hidden="true">{reference.sourceKindLabel.slice(0, 2)}</span>
+        )}
         {marks.map((mark) => (
           <span
             key={mark.id}

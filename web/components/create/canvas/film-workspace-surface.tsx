@@ -119,7 +119,7 @@ export function FilmWorkspaceSurface({ workflow, active, readOnly, assetLibrary,
     const stale = project.tracks.flatMap((t) => t.clips).filter((c) => c.assetId && clipUrlStale(c.srcUrl));
     if (!stale.length) return;
     let alive = true;
-    void resolveAssetDeliveryUrls(projectId, stale.map((c) => c.assetId)).then((urls) => {
+    void resolveAssetDeliveryUrls(projectId, stale.map((c) => c.assetId), { forceRefresh: true }).then((urls) => {
       if (!alive) return;
       const patch = new Map<string, string>();
       stale.forEach((clip, i) => { const url = urls[i]; if (url && url !== clip.srcUrl) patch.set(clip.id, url); });

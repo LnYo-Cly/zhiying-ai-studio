@@ -1,6 +1,5 @@
 "use client";
 
-import Image from "next/image";
 import { useEffect, useState } from "react";
 import { FileText, Layers, MessageSquarePlus, Music, Ungroup } from "lucide-react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -13,6 +12,7 @@ import {
   type WorkflowNodeId,
 } from "@/lib/zhiying/workflow-model";
 import { emitPileMemberOpen, emitPileSendAgent, PILE_OPEN_EVENT } from "../hooks/canvas-pile-actions";
+import { DeliveryImage, DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 
 /**
  * G2 ③ 堆叠画廊挂载点（canvas-stage 世界层外，屏幕坐标 Dialog）：
@@ -106,9 +106,9 @@ function PileMemberTile({ node, onOpen }: { node: WorkflowNode; onOpen: () => vo
       onClick={onOpen}
     >
       {media?.type === "image" ? (
-        <Image src={media.url} alt={node.title} fill sizes="180px" unoptimized className="object-cover" draggable={false} />
+        <DeliveryImage src={media.url} alt={node.title} className="absolute inset-0 size-full object-cover" draggable={false} />
       ) : media?.type === "video" ? (
-        <video src={media.url} muted playsInline preload="metadata" className="size-full object-cover" />
+        <DeliveryVideo src={media.url} muted playsInline preload="metadata" className="size-full object-cover" />
       ) : text ? (
         <span className="block size-full overflow-hidden p-2 text-left text-[10px] leading-4 text-muted-foreground">{text.slice(0, 120)}</span>
       ) : (

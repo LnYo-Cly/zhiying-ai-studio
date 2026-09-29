@@ -6,6 +6,7 @@ import type { Dispatch, SetStateAction } from "react";
 import type { NodeContent, VideoReference, WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
+import { DeliveryImage, DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 
 type VideoReferenceRole = VideoReference["role"];
 import { DURATIONS, RATIOS, REF_TYPES, VIDEO_MODELS } from "./video-panel-types";
@@ -13,8 +14,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 
-export function VideoPreview({ videoUrl, directorVideo }: { videoUrl?: string; directorVideo?: WorkflowNode["directorReferenceVideo"] }) {
-  if (videoUrl) return <video src={videoUrl} controls className="w-full max-h-64 rounded-lg border border-line-soft bg-surface-deep" />;
+export function VideoPreview({ videoUrl, assetId, projectId, directorVideo }: { videoUrl?: string; assetId?: string; projectId?: string; directorVideo?: WorkflowNode["directorReferenceVideo"] }) {
+  if (videoUrl) return <DeliveryVideo src={videoUrl} assetId={assetId} projectId={projectId} controls className="w-full max-h-64 rounded-lg border border-line-soft bg-surface-deep" />;
   if (directorVideo?.videoUrl) return <div className="flex flex-col gap-2"><DirectorVideoMeta directorVideo={directorVideo} label="可用" /><video src={directorVideo.videoUrl} controls className="w-full max-h-48 rounded-lg border border-line-soft bg-surface-deep" /><div className="text-center text-[10px] text-ink-floor">导演台运镜视频，可基于此参数生成最终视频</div></div>;
   if (directorVideo) return <div className="flex flex-col gap-2"><DirectorVideoMeta directorVideo={directorVideo} label="元数据已就绪" /><div className="flex h-24 items-center justify-center rounded-lg border border-dashed border-line-soft bg-surface-deep text-xs text-ink-floor">导演台视频元数据已接收，视频URL在当前会话中不可用</div></div>;
   return <div className="flex h-32 items-center justify-center rounded-lg border border-dashed border-line-soft bg-surface-deep text-xs text-ink-floor">生成视频后在此预览</div>;
@@ -24,9 +25,9 @@ function DirectorVideoMeta({ directorVideo, label }: { directorVideo: NonNullabl
   return <div className="flex items-center gap-2 rounded-lg border border-line-soft bg-surface-deep p-2"><div className="grid size-8 place-items-center rounded-md bg-surface-card"><Clapperboard className="size-4 text-accent-warning" aria-hidden="true" /></div><div className="min-w-0 flex-1"><div className="text-xs font-bold text-ink-soft">导演台参考视频</div><div className="text-[10px] text-ink-floor">{Math.round(directorVideo.durationMs / 100) / 10}s · {directorVideo.width}×{directorVideo.height} · {directorVideo.fps}fps</div></div><div className="rounded bg-accent-warning/15 px-2 py-0.5 text-[10px] font-bold text-accent-warning">{label}</div></div>;
 }
 
-export function VideoReferenceAssignments({ candidates, assignments, setAssignments }: { candidates: MentionItem[]; assignments: Record<string, string>; setAssignments: Dispatch<SetStateAction<Record<string, string>>> }) {
+export function VideoReferenceAssignments({ candidates, assignments, setAssignments, projectId }: { candidates: MentionItem[]; assignments: Record<string, string>; setAssignments: Dispatch<SetStateAction<Record<string, string>>>; projectId?: string }) {
   if (!candidates.length) return null;
-  return <div className="flex flex-col gap-1.5"><label className="text-[11px] font-semibold text-ink-muted">引用配置 <span className="text-ink-floor">（图生视频 / 视频接龙）</span></label><div className="flex flex-col gap-1.5">{candidates.map((candidate) => <div key={candidate.id} className="flex items-center gap-2">{candidate.thumbnail ? <img src={candidate.thumbnail} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="grid size-8 shrink-0 place-items-center rounded bg-surface-card text-[10px] font-bold text-ink-muted">{candidate.kind === "video" ? "vid" : "img"}</span>}<span className="min-w-0 flex-1 truncate text-xs text-ink-soft">{candidate.label}</span><Select value={assignments[candidate.id] ?? "none"} onValueChange={(next) => { if (next) setAssignments((current) => ({ ...current, [candidate.id]: next })); }}><SelectTrigger className="h-7 w-auto shrink-0 px-2 py-1 text-[10px]"><SelectValue /></SelectTrigger><SelectContent>{REF_TYPES.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent></Select></div>)}</div></div>;
+  return <div className="flex flex-col gap-1.5"><label className="text-[11px] font-semibold text-ink-muted">引用配置 <span className="text-ink-floor">（图生视频 / 视频接龙）</span></label><div className="flex flex-col gap-1.5">{candidates.map((candidate) => <div key={candidate.id} className="flex items-center gap-2">{candidate.thumbnail ? <DeliveryImage src={candidate.thumbnail} projectId={projectId} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="grid size-8 shrink-0 place-items-center rounded bg-surface-card text-[10px] font-bold text-ink-muted">{candidate.kind === "video" ? "vid" : "img"}</span>}<span className="min-w-0 flex-1 truncate text-xs text-ink-soft">{candidate.label}</span><Select value={assignments[candidate.id] ?? "none"} onValueChange={(next) => { if (next) setAssignments((current) => ({ ...current, [candidate.id]: next })); }}><SelectTrigger className="h-7 w-auto shrink-0 px-2 py-1 text-[10px]"><SelectValue /></SelectTrigger><SelectContent>{REF_TYPES.map((type) => <SelectItem key={type.value} value={type.value}>{type.label}</SelectItem>)}</SelectContent></Select></div>)}</div></div>;
 }
 
 /** 参考槽位 → VideoReference.role（content.references 持久化用）。 */
@@ -42,9 +43,10 @@ export function videoReferenceRoleOf(slot: string): VideoReferenceRole {
  * 写回 content.references（VideoReference.note），blur/Enter 提交；
  * 已标注的职责经素材摘要进生成 prompt（composer-reference-utils.withMaterialSummary）。
  */
-export function VideoReferenceNotes({ references, videoContent, onContentChange }: {
+export function VideoReferenceNotes({ references, videoContent, projectId, onContentChange }: {
   references: ComposerReferenceCard[];
   videoContent?: Extract<NodeContent, { kind: "video" }>;
+  projectId?: string;
   onContentChange: (content: NodeContent) => void;
 }) {
   const imageRefs = references.filter((ref) => ref.sourceNodeKind === "image");
@@ -57,7 +59,6 @@ export function VideoReferenceNotes({ references, videoContent, onContentChange 
       role: videoReferenceRoleOf(ref.slot),
       nodeId: ref.sourceNodeId,
       assetId: ref.assetId,
-      resolvedUrl: ref.previewUrl,
       note: (ref.sourceNodeId === sourceNodeId ? trimmed : current.find((item) => item.nodeId === ref.sourceNodeId)?.note) || undefined,
     }));
     onContentChange({ ...(videoContent ?? { kind: "video" }), kind: "video", references: next });
@@ -68,7 +69,7 @@ export function VideoReferenceNotes({ references, videoContent, onContentChange 
       <div className="flex flex-col gap-1.5">
         {imageRefs.map((ref, index) => (
           <div key={ref.sourceNodeId} className="flex items-center gap-2">
-            {ref.previewUrl ? <img src={ref.previewUrl} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="grid size-8 shrink-0 place-items-center rounded bg-surface-card text-[10px] font-bold text-ink-muted">img</span>}
+            {ref.previewUrl ? <DeliveryImage src={ref.previewUrl} assetId={ref.previewAssetId} projectId={projectId} alt="" className="size-8 shrink-0 rounded object-cover" /> : <span className="grid size-8 shrink-0 place-items-center rounded bg-surface-card text-[10px] font-bold text-ink-muted">img</span>}
             <span className="w-24 shrink-0 truncate text-xs text-ink-soft" title={ref.sourceTitle}>图片{index + 1} · {ref.sourceTitle}</span>
             <input
               key={`${ref.sourceNodeId}:${ref.note ?? ""}`}

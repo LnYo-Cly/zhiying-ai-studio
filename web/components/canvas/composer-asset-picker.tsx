@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { getImageContentAssets, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { SuggestionListbox } from "./suggestion-listbox";
+import { DeliveryImage } from "./asset-delivery-media";
 
 export type AssetPickItem = {
   id: string;
@@ -74,8 +75,10 @@ export function ComposerAssetPicker({
           })}
           renderItem={(item) => (
             <>
-              <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-surface-node text-[9px] text-ink-muted" style={item.previewUrl ? { backgroundImage: `url(${JSON.stringify(item.previewUrl)})`, backgroundSize: "cover" } : undefined}>
-                {!item.previewUrl ? (item.kind === "character" ? "角" : item.kind.slice(0, 1).toUpperCase()) : null}
+              <span className="relative grid size-7 shrink-0 place-items-center overflow-hidden rounded bg-surface-node text-[9px] text-ink-muted">
+                {item.previewUrl ? (
+                  <DeliveryImage src={item.previewUrl} assetId={item.assetId} alt="" className="absolute inset-0 size-full object-cover" />
+                ) : (item.kind === "character" ? "角" : item.kind.slice(0, 1).toUpperCase())}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[11px] text-ink">{item.label}</span>

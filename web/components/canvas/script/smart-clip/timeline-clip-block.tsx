@@ -5,6 +5,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { Film, ImageIcon, Music } from "lucide-react";
 import { clipDuration, type TrackClip, type TrackKind } from "./timeline-model";
 import { clipDurationLabel } from "./timeline-gestures";
+import { DeliveryImage, DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 
 export type ClipGestureMode = "move" | "in" | "out";
 
@@ -45,11 +46,11 @@ function ClipBlockImpl({ clip, trackKind, pxPerSec, selected, readOnly, onGestur
     >
       {mediaType === "video" ? (
         clip.srcUrl
-          ? <video ref={videoRef} src={clip.srcUrl} muted preload="metadata" className="min-h-0 w-full flex-1 bg-black object-cover" />
+          ? <DeliveryVideo ref={videoRef} src={clip.srcUrl} assetId={clip.assetId} muted preload="metadata" className="min-h-0 w-full flex-1 bg-black object-cover" />
           : <div className="grid min-h-0 w-full flex-1 place-items-center bg-surface-deep"><Film className="size-3.5 text-ink-muted" aria-hidden /></div>
       ) : mediaType === "image" ? (
         clip.srcUrl
-          ? <img src={clip.srcUrl} alt="" draggable={false} className="min-h-0 w-full flex-1 bg-black object-cover" />
+          ? <DeliveryImage src={clip.srcUrl} assetId={clip.assetId} alt="" draggable={false} className="min-h-0 w-full flex-1 bg-black object-cover" />
           : <div className="grid min-h-0 w-full flex-1 place-items-center bg-surface-deep"><ImageIcon className="size-3.5 text-ink-muted" aria-hidden /></div>
       ) : mediaType === "audio" ? (
         <div className="flex min-h-0 flex-1 items-center gap-1.5 px-2">

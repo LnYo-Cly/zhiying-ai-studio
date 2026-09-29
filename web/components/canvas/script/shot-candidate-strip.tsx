@@ -5,6 +5,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui/toast";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 /**
  * T2 候选缩略条（动作菜单化）：点击缩略 = 选为画面；hover 浮出 ⋯ 菜单——
@@ -36,7 +37,7 @@ export function ShotCandidateStrip({ shotNumber, thumbs, selectedNodeId, onSelec
             title="选为画面"
             aria-label={`镜头 ${shotNumber} 候选，选为画面`}
           >
-            <img src={t.url} alt="" className="size-full object-cover" />
+            <DeliveryImage src={t.url} alt="" className="size-full object-cover" />
           </button>
           {t.nodeId === selectedNodeId ? <span className="pointer-events-none absolute bottom-0 right-0 rounded-tl bg-white px-0.5 text-[7px] font-black text-black">画面</span> : null}
           <DropdownMenu>

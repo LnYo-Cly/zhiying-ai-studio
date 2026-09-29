@@ -7,7 +7,7 @@ import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDoc
 import { isWorkspaceConflict, isWorkspaceMissing, loadProjectWorkspace, loadWorkspaceRevision, saveProjectWorkspace } from "@/lib/zhiying/project-workspace-api";
 import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { CanvasLaunchParams } from "@/lib/zhiying/launch-params";
-import { rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist } from "@/lib/zhiying/canvas-media-persist";
+import { prepareWorkflowMediaForDisplay, rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist } from "@/lib/zhiying/canvas-media-persist";
 import { isWorkspaceTransportError, workspaceFingerprintOf, type PersistenceState } from "../canvas/canvas-types";
 
 type Args = {
@@ -97,7 +97,7 @@ export function useWorkspacePersistence({
     if (!storedWorkflow && !loadError) {
       try { saveWorkflow(window.localStorage, nextWorkflow); saveWorldbook(window.localStorage, nextWorldbook); } catch { setPersistenceState("error"); }
     }
-    const localSanitized = sanitizeWorkflowMediaForPersist(nextWorkflow);
+    const localSanitized = prepareWorkflowMediaForDisplay(nextWorkflow);
     onLocalWorkspaceLoaded(localSanitized, nextWorldbook, snapshots);
     workflowLoadedRef.current = true;
     // MED-01: local first paint may still have stale signed URLs; rehydrate in background.

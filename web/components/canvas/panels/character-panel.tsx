@@ -14,6 +14,7 @@ import {
   consumeCharacterStudioRequest,
 } from "@/components/canvas/character-studio/character-studio-dialog";
 import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 import { hasBackendProject } from "@/components/canvas/character-studio/use-character-studio";
 import { voiceBindingLabel } from "@/lib/zhiying/character-studio";
 
@@ -149,7 +150,7 @@ export function CharacterPanel({ node, projectId, onContentChange }: CharacterPa
           data-character-cover
         >
           {previewUrl ? (
-            <img src={previewUrl} alt={`${profile.name || node.title} 设定图`} className="size-full object-cover" />
+            <DeliveryImage src={previewUrl} assetId={profile.previewAssetId} projectId={projectId} alt={`${profile.name || node.title} 设定图`} className="size-full object-cover" />
           ) : (
             <span className="grid size-full place-items-center text-ink-floor"><ImageIcon className="size-5" /></span>
           )}

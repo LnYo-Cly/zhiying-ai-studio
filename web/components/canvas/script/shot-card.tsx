@@ -13,6 +13,7 @@ import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
 import type { CompositionImageOption, DirectorCaptureOption } from "./composition-slot";
 import { ShotAdvancedBlock } from "./shot-advanced-block";
 import { ShotCandidateStrip } from "./shot-candidate-strip";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 import { ShotRefsBlock } from "./shot-refs-block";
 import { ShotVideoMenu } from "./shot-video-menu";
 import type { ShotVideoMode } from "./shot-video-mode";
@@ -153,7 +154,7 @@ export function ShotCard({
             </div>
           ) : shot.firstFrameNodeId ? (
             <button type="button" className="group relative w-full overflow-hidden rounded-lg bg-surface-deep" style={{ aspectRatio: ratioCss }} onClick={() => setPreviewIdx(Math.max(0, candidateThumbs.findIndex((t) => t.nodeId === shot.firstFrameNodeId)))} title="点击放大预览" data-shot-frame-preview>
-              <img src={candidateThumbs.find((t) => t.nodeId === shot.firstFrameNodeId)?.url ?? ""} alt={`镜头 ${shot.number} 画面`} className="size-full object-cover" />
+              <DeliveryImage src={candidateThumbs.find((t) => t.nodeId === shot.firstFrameNodeId)?.url ?? ""} projectId={projectId} alt={`镜头 ${shot.number} 画面`} className="size-full object-cover" />
               <span className="absolute inset-0 grid place-items-center bg-black/55 opacity-0 transition-opacity group-hover:opacity-100">
                 <Maximize2 className="size-4 text-white" />
               </span>
@@ -269,7 +270,7 @@ export function ShotCard({
           <DialogContent showCloseButton className="max-h-[92vh] w-auto max-w-[92vw] border-0 bg-transparent p-0 shadow-none sm:max-w-[92vw]">
             <DialogTitle className="sr-only">镜头 {shot.number} 画面预览</DialogTitle>
             <div className="relative">
-              <img src={candidateThumbs[previewIdx].url} alt={`镜头 ${shot.number} 候选 ${previewIdx + 1}`} className="max-h-[92vh] max-w-[92vw] rounded-lg object-contain" />
+              <DeliveryImage src={candidateThumbs[previewIdx].url} projectId={projectId} alt={`镜头 ${shot.number} 候选 ${previewIdx + 1}`} className="max-h-[92vh] max-w-[92vw] rounded-lg object-contain" />
               {candidateThumbs.length > 1 ? (<>
                 <button type="button" aria-label="上一张候选" className="absolute left-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80" data-shot-preview-prev onClick={() => setPreviewIdx((i) => ((i ?? 0) - 1 + candidateThumbs.length) % candidateThumbs.length)}><ChevronLeft className="size-4" /></button>
                 <button type="button" aria-label="下一张候选" className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-black/60 text-white hover:bg-black/80" data-shot-preview-next onClick={() => setPreviewIdx((i) => ((i ?? 0) + 1) % candidateThumbs.length)}><ChevronRight className="size-4" /></button>
