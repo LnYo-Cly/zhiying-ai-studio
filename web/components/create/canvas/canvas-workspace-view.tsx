@@ -57,7 +57,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
     miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
-    detailNode, scrollNodesIntoView, ensureComposerInView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
+    detailNode, scrollNodesIntoView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
     handleContextAction, resolveWorkspaceConflict, deleteSelection, directorDesk, closeDirectorDesk, receiveDirectorDeskCaptures,
     receiveDirectorDeskReferenceVideo, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
@@ -209,7 +209,6 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onCloseQuickConnect={handleCloseQuickConnect}
                  onPickQuickConnect={handleQuickConnectPick}
                  isLegalConnectionTarget={isLegalConnectionTarget}
-                 onEnsureComposerInView={ensureComposerInView}
                  onMediaDimensions={adaptMediaNodeBox}
                  dragExemptNodeIds={stageDragExemptIds}
                />{isCanvasEmpty && !menuOpen ? <CanvasEmptyState canCreateNodes={!props.launch?.readOnly} onOpenMenu={openToolbarMenu} onEmptyTemplate={props.onEmptyTemplate} /> : null}
@@ -237,8 +236,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
 
                  onOrganize={organizeCanvas} organizeConfirm={{ open: Boolean(organizeConfirm), onRestore: restoreOrganizedLayout, onKeep: dismissOrganizeConfirm }}
                   onToggleMiniMap={() => { setCanvasMiniMapOpen((current: boolean) => !current); setZoomMenuOpen(false); }}
-                  onToggleHideEdges={() => setHideEdges((current: boolean) => { const next = !current; setBanner(next ? "已隐藏节点连线。" : "已显示节点连线。"); return next; })}
-                  onToggleGridSnap={() => setGridSnap((current: boolean) => { const next = !current; setBanner(next ? "已开启网格吸附，拖动节点时将按 16px 对齐。" : "已关闭网格吸附。"); return next; })}
+                  onToggleHideEdges={() => setHideEdges((current: boolean) => !current)}
+                  onToggleGridSnap={() => setGridSnap((current: boolean) => !current)}
                   onToggleZoomMenu={() => { setZoomMenuOpen((current: boolean) => !current); setCanvasMiniMapOpen(false); }}
                  onZoomInputChange={setZoomInputValue}
                  onCommitZoomInput={commitZoomInput}
@@ -246,8 +245,8 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onZoomOut={() => changeCanvasZoom(-CANVAS_ZOOM_STEP)}
                  onFit={() => fitCanvas()} onSetZoomPreset={setZoomPreset}
                  onOpenAdd={openToolbarMenu}
-                  onToggleMoveTool={() => { setMoveToolActive((current: boolean) => !current); setBanner(moveToolActive ? "已切换到选择工具。" : "已切换到移动工具 (V)。"); }}
-                 onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); setBanner("素材库请通过左侧资产管理访问。"); }}
+                  onToggleMoveTool={() => setMoveToolActive((current: boolean) => !current)}
+                 onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); }}
                   onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history") => current === nextPanel ? null : nextPanel)}
                   onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
                  onClosePanel={() => setCanvasPanel(null)}

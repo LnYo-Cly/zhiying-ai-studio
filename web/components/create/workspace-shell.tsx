@@ -146,7 +146,7 @@ export function WorkspaceShell({
       {/* 左缘浮动窄轨：唯一常驻 chrome（展开面板/工具/Agent 入口）。 */}
       <aside
         ref={leftRailRef}
-        className="absolute left-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-line-soft bg-surface-toolbar/90 p-1 shadow-pop backdrop-blur-xl lg:flex"
+        className="absolute left-3 top-1/2 z-40 hidden -translate-y-1/2 flex-col items-center gap-0.5 rounded-2xl border border-line-soft bg-surface-toolbar p-1 shadow-pop lg:flex"
         aria-label="画布工具栏"
       >
         {leftRail}

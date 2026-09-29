@@ -102,6 +102,7 @@ export function CanvasCommentsLayer({ projectId, commentMode, canvasZoom, canvas
         <div className="pointer-events-auto absolute" style={newPinScreen}>
           <div className="absolute left-7 top-0 w-56 rounded-lg border border-line-soft bg-surface-popover/97 p-2 shadow-lg" data-comment-composer>
             <textarea
+              name="canvas-comment-draft"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void submit(); } if (e.key === "Escape") { setOpenId(null); onPendingConsumed(); } }}

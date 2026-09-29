@@ -10,7 +10,6 @@ type Args = {
   workflow: WorkflowDocument;
   gridSnap: boolean;
   setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
-  setBanner: (value: string) => void;
   onPushSnapshot: () => void;
 };
 
@@ -19,7 +18,7 @@ const EMPTY_NODES: WorkflowNode[] = [];
 /** 「整理画布」确认条：整理前逐节点坐标快照 + 10s 无操作默认保留（LibTV §20.1）。 */
 export type OrganizeConfirm = { previousBoxes: Map<WorkflowNodeId, WorkflowBox> };
 
-export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, onPushSnapshot }: Args) {
+export function useCanvasViewport({ workflow, gridSnap, setWorkflow, onPushSnapshot }: Args) {
   // 视口按项目持久化（localStorage，契约：视图状态分层）。初始 state 必须是默认值：
   // 渲染期读 localStorage 会让 SSR HTML 与 client 首渲染不一致（hydration mismatch）；
   // 恢复统一交给文档加载完成后的 restoreCanvasViewport（canvas-workspace 装配时调用）。
@@ -265,7 +264,6 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
       onPushSnapshot(); setWorkflow(next); fitCanvas(next);
       setOrganizeConfirm({ previousBoxes });
     } else fitCanvas();
-    setBanner("已整理画布。");
   }
 
   /** 确认条「还原」：把整理前坐标回填到当前文档——只动 box，整理后新增的节点/改动不丢。 */
@@ -285,7 +283,6 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     };
     setWorkflow(restored);
     fitCanvas(restored);
-    setBanner("已还原整理前的画布布局。");
   }
 
   /** 确认条「保留」/10s 超时：关闭浮层，整理结果不变。 */

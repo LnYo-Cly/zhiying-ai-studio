@@ -233,7 +233,7 @@ function CanvasNodeRow({
     >
       {renaming ? (
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <input ref={renameInputRef} value={renameValue} onChange={(event) => onRenameValueChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onCommitRename(); if (event.key === "Escape") onCancelRename(); }} aria-label={`重命名 ${node.title}`} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-input px-2 text-xs text-ink outline-none focus:ring-2 focus:ring-line-strong" />
+          <input ref={renameInputRef} name="asset-rename" value={renameValue} onChange={(event) => onRenameValueChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") onCommitRename(); if (event.key === "Escape") onCancelRename(); }} aria-label={`重命名 ${node.title}`} className="h-8 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-input px-2 text-xs text-ink outline-none focus:ring-2 focus:ring-line-strong" />
           <button type="button" onClick={onCommitRename} aria-label="确认重命名" className="grid size-7 shrink-0 place-items-center rounded-md text-accent-success hover:bg-surface-card"><Check className="size-3.5" /></button>
           <button type="button" onClick={onCancelRename} aria-label="取消重命名" className="grid size-7 shrink-0 place-items-center rounded-md text-ink-floor hover:bg-surface-card hover:text-ink"><ChevronDown className="size-3.5 rotate-45" /></button>
         </div>

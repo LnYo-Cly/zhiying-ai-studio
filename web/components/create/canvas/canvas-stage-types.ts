@@ -109,6 +109,5 @@ export type CanvasStageProps = {
   onCloseQuickConnect: () => void;
   onPickQuickConnect: (kind: QuickConnectOption["kind"]) => void;
   isLegalConnectionTarget: (nodeId: WorkflowNodeId, side: WorkflowPortSide) => boolean;
-  onEnsureComposerInView?: (node: WorkflowNode) => void;
   dragExemptNodeIds?: Set<WorkflowNodeId>;
 };

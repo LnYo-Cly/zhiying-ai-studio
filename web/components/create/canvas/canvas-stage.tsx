@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from "react";
 
 import {
   type RichTextDocument,
@@ -100,7 +100,6 @@ function CanvasStageImpl({
   onCloseQuickConnect,
   onPickQuickConnect,
   isLegalConnectionTarget,
-  onEnsureComposerInView,
   dragExemptNodeIds,
 }: CanvasStageProps) {
   const [referencePickActive, setReferencePickActive] = useState(false);
@@ -150,15 +149,8 @@ function CanvasStageImpl({
   const handleCardResizeStart = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => onResizeStart(nodeId, event), [onResizeStart]);
   const handleCardTryAction = useCallback((action: TryActionKind, nodeId: WorkflowNodeId) => onTryAction(action, nodeId), [onTryAction]);
   const handleCardInlineChange = useCallback((nodeId: WorkflowNodeId, document: RichTextDocument) => onInlineContentChange(nodeId, document), [onInlineContentChange]);
-  // Composer 进视口：每个 composer 目标只 ensure 一次。此前 onEnsureComposerInView
-  // 每渲染新引用 + box 依赖，用户平移画布后 effect 重跑把视口拉回（「拖拽回来」）。
-  const ensuredComposerRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (!composerTargetId || !selectedNode || !onEnsureComposerInView) return;
-    if (ensuredComposerRef.current === composerTargetId) return;
-    ensuredComposerRef.current = composerTargetId;
-    onEnsureComposerInView(selectedNode);
-  }, [composerTargetId, selectedNode, onEnsureComposerInView]);
+  // 点选节点不移动相机：composer 定位交给 composerAnchorPoint 的视口内钳位；
+  // 相机只在显式「定位到节点」类命令（scrollNodesIntoView）下移动。
   // 每次渲染后以 ref 重申 transform/CSS 变量/网格背景：滚轮/动画/小地图是命令式
   // 直写 DOM 的快路径，ref 是事实源；否则任何无关重渲染（poller/自动保存）会拿
   // 过期 state 把画布拉回。

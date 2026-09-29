@@ -41,7 +41,7 @@ function mountViewport(initialWorkflow: WorkflowDocument) {
     const [workflow, setWorkflow] = useState(initialWorkflow);
     latestWorkflow = workflow;
     setWorkflowExternal = setWorkflow;
-    current = useCanvasViewport({ workflow, gridSnap: false, setWorkflow, setBanner: vi.fn(), onPushSnapshot: pushCanvasSnapshot });
+    current = useCanvasViewport({ workflow, gridSnap: false, setWorkflow, onPushSnapshot: pushCanvasSnapshot });
     return null;
   }
 

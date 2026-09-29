@@ -72,7 +72,6 @@ test("node dragging coalesces pointer moves into one workflow update per frame",
       pushCanvasSnapshot: pushSnapshot,
       suppressCanvasClickRef: { current: false },
       suppressNodeClickRef: { current: false },
-      setBanner: () => {},
     });
     const node = workflow.nodes.find((item) => item.id === nodeId)!;
     return <output>{`${node.box.x},${node.box.y}`}</output>;
@@ -178,7 +177,6 @@ test("marquee draft previews via DOM and commits selection once on release", () 
       pushCanvasSnapshot: () => {},
       suppressCanvasClickRef: { current: false },
       suppressNodeClickRef: { current: false },
-      setBanner: () => {},
     });
     return null;
   }
@@ -246,7 +244,6 @@ test("marquee release keeps the suppress flag for the click that follows", () =>
       pushCanvasSnapshot: () => {},
       suppressCanvasClickRef,
       suppressNodeClickRef: { current: false },
-      setBanner: () => {},
     });
     return null;
   }
@@ -281,7 +278,7 @@ test("marquee clears without changing the current selection when buttons are rel
       canvasZoomRef: { current: 1 }, canvasPanRef: { current: { x: 0, y: 0 } },
       canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
       gridSnapRef: { current: false }, panMovedRef: { current: false }, setCanvasPanPosition: () => {}, applyPanFrame: () => {},
-      pushCanvasSnapshot: () => {}, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false }, setBanner: () => {},
+      pushCanvasSnapshot: () => {}, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
     });
     return <output>{draft ? "draft:existing-node" : "clear:existing-node"}</output>;
   }
@@ -341,7 +338,6 @@ test("marquee release flushes the pending hit for the final rect", () => {
       pushCanvasSnapshot: () => {},
       suppressCanvasClickRef: { current: false },
       suppressNodeClickRef: { current: false },
-      setBanner: () => {},
     });
     return null;
   }
@@ -377,7 +373,7 @@ test("marquee release without movement clears the draft without suppressing a cl
       canvasZoomRef: { current: 1 }, canvasPanRef: { current: { x: 0, y: 0 } },
       canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
       gridSnapRef: { current: false }, panMovedRef: { current: false }, setCanvasPanPosition: () => {}, applyPanFrame: () => {},
-      pushCanvasSnapshot: () => {}, suppressCanvasClickRef, suppressNodeClickRef, setBanner: () => {},
+      pushCanvasSnapshot: () => {}, suppressCanvasClickRef, suppressNodeClickRef,
     });
     return <output>{draft ? "draft" : "clear"}</output>;
   }
@@ -415,7 +411,7 @@ test("slow marquee ending over a node suppresses the node click too", () => {
       canvasZoomRef: { current: 1 }, canvasPanRef: { current: { x: 0, y: 0 } },
       canvasViewportRef: { current: { getBoundingClientRect: () => ({ left: 0, top: 0 }), clientWidth: 800, clientHeight: 600 } as unknown as HTMLDivElement },
       gridSnapRef: { current: false }, panMovedRef: { current: false }, setCanvasPanPosition: () => {}, applyPanFrame: () => {},
-      pushCanvasSnapshot: () => {}, suppressCanvasClickRef, suppressNodeClickRef, setBanner: () => {},
+      pushCanvasSnapshot: () => {}, suppressCanvasClickRef, suppressNodeClickRef,
     });
     return null;
   }
@@ -460,7 +456,6 @@ function gestureArgs(overrides: Partial<GestureArgs>): GestureArgs {
     pushCanvasSnapshot: () => {},
     suppressCanvasClickRef: { current: false },
     suppressNodeClickRef: { current: false },
-    setBanner: () => {},
     ...overrides,
   };
 }
@@ -713,7 +708,6 @@ test("node drop inside a group frame joins membership and clamps to inner paddin
       pushCanvasSnapshot: () => {},
       suppressCanvasClickRef: { current: false },
       suppressNodeClickRef: { current: false },
-      setBanner: () => {},
     });
     const node = workflow.nodes.find((item) => item.id === secondNode.id)!;
     const memberOf = workflow.groups?.find((item) => item.id === "grp_1")?.nodeIds.join(",") ?? "";
@@ -783,7 +777,6 @@ test("multi-drag of every group member translates the group without changing mem
       pushCanvasSnapshot: () => {},
       suppressCanvasClickRef: { current: false },
       suppressNodeClickRef: { current: false },
-      setBanner: () => {},
     });
     const g1 = workflow.groups?.find((item) => item.id === "grp_1");
     return <output>{`${boxOf(workflow, first.nodeId!).x},${boxOf(workflow, first.nodeId!).y}|${g1?.nodeIds.join(",") ?? ""}`}</output>;
@@ -832,7 +825,6 @@ test("dragging a node carries its composer anchor transform and clears it on dro
       setCanvasPanPosition: () => {}, applyPanFrame: () => {},
       pushCanvasSnapshot: () => {},
       suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
-      setBanner: () => {},
     });
     return null;
   }

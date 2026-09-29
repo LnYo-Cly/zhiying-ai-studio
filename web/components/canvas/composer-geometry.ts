@@ -48,8 +48,12 @@ export function composerAnchorPoint(args: {
   const nodeTopScreenY = pan.y + nodeBox.y * safeZoom;
   const fitsBelow = nodeBottomScreenY + COMPOSER_ANCHOR_GAP_SCREEN + panelScreenHeight <= viewportHeight - COMPOSER_VIEWPORT_GUTTER;
   const fitsAbove = nodeTopScreenY - COMPOSER_ANCHOR_GAP_SCREEN - panelScreenHeight >= COMPOSER_VIEWPORT_GUTTER;
-  if (fitsBelow || !fitsAbove) {
-    return { x, y: nodeBox.y + nodeBox.height + gap, placement: "below" };
-  }
-  return { x, y: nodeBox.y - gap - panelScreenHeight / safeZoom, placement: "above" };
+  if (fitsBelow) return { x, y: nodeBox.y + nodeBox.height + gap, placement: "below" };
+  if (fitsAbove) return { x, y: nodeBox.y - gap - panelScreenHeight / safeZoom, placement: "above" };
+  // 上下都放不下（点选不再动相机）：面板顶贴视口边钳位，允许盖住节点。
+  const topScreen = Math.min(
+    Math.max(nodeBottomScreenY + COMPOSER_ANCHOR_GAP_SCREEN, COMPOSER_VIEWPORT_GUTTER),
+    Math.max(COMPOSER_VIEWPORT_GUTTER, viewportHeight - COMPOSER_VIEWPORT_GUTTER - panelScreenHeight),
+  );
+  return { x, y: (topScreen - pan.y) / safeZoom, placement: "below" };
 }

@@ -29,7 +29,7 @@ function mountKeyboard() {
   const state: { current: PanelState | null } = { current: null };
   const spies = {
     setCanvasPanel: vi.fn(), setLeftOpen: vi.fn(), clearWorkspaceSelection: vi.fn(),
-    undoCanvasOp: vi.fn(), redoCanvasOp: vi.fn(), setBanner: vi.fn(),
+    undoCanvasOp: vi.fn(), redoCanvasOp: vi.fn(),
   };
 
   function Harness() {
@@ -54,7 +54,6 @@ function mountKeyboard() {
       setCanvasPanel: (value) => { spies.setCanvasPanel(value); setCanvasPanelState(value); },
       setLeftOpen: (value) => { spies.setLeftOpen(value); setLeftOpenState(value); },
       setEditingTextNodeId: vi.fn(),
-      setBanner: spies.setBanner,
       closeRichTextEdit: vi.fn(),
       clearWorkspaceSelection: spies.clearWorkspaceSelection,
       deleteSelection: () => false,

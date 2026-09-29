@@ -34,7 +34,6 @@ type Args = {
   setDetailNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setRichTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setRichTextReturnMode: Dispatch<SetStateAction<"inline" | "preview" | null>>;
-  setBanner: (value: string) => void;
   setContextMenu: Dispatch<SetStateAction<{ x: number; y: number; nodeId: WorkflowNodeId | null } | null>>;
   getCanvasPoint: (clientX: number, clientY: number) => WorkflowPoint;
   onClearCanvas: () => void;
@@ -75,7 +74,6 @@ export function useCanvasSelection({
   setDetailNodeId,
   setRichTextNodeId,
   setRichTextReturnMode,
-  setBanner,
   setContextMenu,
   getCanvasPoint,
   onClearCanvas,
@@ -204,8 +202,7 @@ export function useCanvasSelection({
     setConnectionDraft(null);
     setConnectionPreview(null);
     openMenu(null, getCanvasPoint(event.clientX, event.clientY));
-    setBanner("已从空白画布打开节点菜单。");
-  }, [clearWorkspaceSelection, openMenu, setConnectionDraft, setConnectionPreview, setBanner, setSelectedNodeId, setSelectedEdgeId, getCanvasPoint]);
+  }, [clearWorkspaceSelection, openMenu, setConnectionDraft, setConnectionPreview, setSelectedNodeId, setSelectedEdgeId, getCanvasPoint]);
 
   const openToolbarMenu = useCallback((event: React.MouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();

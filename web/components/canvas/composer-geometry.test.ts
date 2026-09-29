@@ -46,9 +46,13 @@ describe("composerAnchorPoint", () => {
     expect(p.y).toBe(800 - COMPOSER_ANCHOR_GAP_SCREEN - base.panelScreenHeight);
   });
 
-  test("上下都不够时仍选下方", () => {
+  test("上下都不够时面板顶贴视口内钳位（不裁出视口、允许盖节点）", () => {
     const p = composerAnchorPoint({ ...base, viewportHeight: 500 });
     expect(p.placement).toBe("below");
+    // 面板顶屏幕 y 钳进 [gutter, vh - gutter - panelH]，底缘不越出视口
+    const topScreen = p.y * base.zoom + base.pan.y;
+    expect(topScreen).toBe(Math.max(COMPOSER_VIEWPORT_GUTTER, 500 - COMPOSER_VIEWPORT_GUTTER - base.panelScreenHeight));
+    expect(topScreen + base.panelScreenHeight).toBeLessThanOrEqual(500 - COMPOSER_VIEWPORT_GUTTER + 0.001);
   });
 
   test("视口未测量退化到节点正下方", () => {
