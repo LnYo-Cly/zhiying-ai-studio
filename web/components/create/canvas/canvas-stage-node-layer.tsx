@@ -25,7 +25,7 @@ import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
 import { WorkflowNodeMenu } from "./workflow-node-menu";
-import { buildCurve, getPortPoint } from "./canvas-utils";
+import { buildPreviewCurve, getPortPoint } from "./canvas-utils";
 import { emitReferencePickMode, refPickableState } from "./use-canvas-modes";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
@@ -274,6 +274,6 @@ export function CanvasStageNodeLayer({
 function PreviewLine({ workflowNodes, preview }: { workflowNodes: Map<string, WorkflowNode>; preview: ConnectionPreview }) {
   const node = workflowNodes.get(preview.nodeId);
   if (!node) return null;
-  const path = buildCurve(getPortPoint(node, preview.side), preview);
+  const path = buildPreviewCurve(getPortPoint(node, preview.side), preview, preview.side);
   return <svg className="pointer-events-none absolute inset-0 z-20 size-full overflow-visible" aria-hidden="true"><path d={path} data-connection-preview-path fill="none" stroke="var(--color-canvas-emphasis)" strokeOpacity={0.75} strokeWidth="2" strokeLinecap="round" strokeDasharray="7 7" /><circle cx={preview.x} cy={preview.y} r="3.5" fill="var(--color-canvas-emphasis)" data-connection-preview-dot /></svg>;
 }

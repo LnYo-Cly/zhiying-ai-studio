@@ -120,10 +120,17 @@ export function getPortPoint(node: WorkflowNode, side: WorkflowPortSide): Workfl
 }
 
 export function buildCurve(source: WorkflowPoint, target: WorkflowPoint) {
+  // 端口朝向固定向外：出端口朝 +x、入端口朝 -x。目标在源左侧时曲线先外推
+  // 再回旋（BeefTV 同款），而不是反向穿进源节点包围盒。
   const distance = Math.max(110, Math.abs(target.x - source.x) * 0.48);
-  const direction = target.x >= source.x ? 1 : -1;
   const curve = Math.min(distance, 240);
-  return `M ${source.x} ${source.y} C ${source.x + curve * direction} ${source.y}, ${target.x - curve * direction} ${target.y}, ${target.x} ${target.y}`;
+  return `M ${source.x} ${source.y} C ${source.x + curve} ${source.y}, ${target.x - curve} ${target.y}, ${target.x} ${target.y}`;
+}
+
+/** 拖线/快连预览：固定端是端口、自由端是指针。输入口起草时交换端点顺序，
+ *  保证曲线始终从入端口向 -x 外出线，不穿节点自身。 */
+export function buildPreviewCurve(port: WorkflowPoint, point: WorkflowPoint, side: WorkflowPortSide) {
+  return side === "output" ? buildCurve(port, point) : buildCurve(point, port);
 }
 
 

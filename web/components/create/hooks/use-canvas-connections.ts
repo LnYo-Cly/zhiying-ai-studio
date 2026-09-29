@@ -5,7 +5,7 @@ import { addWorkflowNode, connectWorkflowNodes, getWorkflowNode, getWorkflowNode
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import type { QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
 import { getNodeDisplayLabel } from "../canvas/director-desk-utils";
-import { buildCurve, getPortPoint, getSpawnPosition } from "../canvas/canvas-utils";
+import { buildPreviewCurve, getPortPoint, getSpawnPosition } from "../canvas/canvas-utils";
 import { CANVAS_CREATABLE_NODE_KINDS, nodeKindMeta, type ConnectionDraft, type ConnectionPreview, type QuickConnectRequest } from "../canvas/canvas-types";
 
 type Args = {
@@ -137,7 +137,7 @@ function useConnectionPointerEffects({ workflow, pendingPortDraft, connectionPre
       const node = getWorkflowNode(workflow, preview.nodeId);
       const pathEl = document.querySelector<SVGPathElement>("[data-connection-preview-path]");
       const dotEl = document.querySelector<SVGCircleElement>("[data-connection-preview-dot]");
-      if (node && pathEl) pathEl.setAttribute("d", buildCurve(getPortPoint(node, preview.side), point));
+      if (node && pathEl) pathEl.setAttribute("d", buildPreviewCurve(getPortPoint(node, preview.side), point, preview.side));
       if (dotEl) { dotEl.setAttribute("cx", String(point.x)); dotEl.setAttribute("cy", String(point.y)); }
     }
     function move(event: PointerEvent) {
