@@ -60,9 +60,9 @@ function renderRichTextPreviewNode(node: JSONContent, key: string): ReactNode {
     case "listItem":
       return <li key={key} className="my-[0.15em] pl-1">{children}</li>;
     case "blockquote":
-      return <blockquote key={key} className="border-l-2 border-line-strong pl-3 text-[#c4c4c4]">{children}</blockquote>;
+      return <blockquote key={key} className="border-l-2 border-line-strong pl-3 text-ink-muted">{children}</blockquote>;
     case "codeBlock":
-      return <pre key={key} className="overflow-x-auto rounded-md bg-[#101010] px-3 py-2 font-mono text-[12px] leading-[1.6] text-[#d4d4d4]"><code>{children}</code></pre>;
+      return <pre key={key} className="overflow-x-auto rounded-md bg-surface-deep px-3 py-2 font-mono text-[12px] leading-[1.6] text-ink-soft"><code>{children}</code></pre>;
     case "horizontalRule":
       return <hr key={key} className="my-[0.75em] border-0 border-t border-line-strong" />;
     default:
@@ -254,8 +254,8 @@ export function renderMiniPreview(
             isTextEmpty ? (
               <TypeIcon className="size-12 text-ink/10" />
             ) : (
-              <span className="grid size-12 place-items-center rounded-2xl border border-white/10 bg-white/5">
-                <TypeIcon className="size-5 text-white/45" />
+              <span className="grid size-12 place-items-center rounded-2xl border border-line bg-surface-toolbar">
+                <TypeIcon className="size-5 text-ink-floor" />
               </span>
             )
           ) : null}
@@ -267,7 +267,7 @@ export function renderMiniPreview(
               const ActionIcon = tryIcons[action.action] ?? ImageIcon;
               return (
                 <button key={action.label} type="button" className={`flex items-center gap-2 text-left transition-colors duration-150 ${isTextEmpty ? `min-h-9 w-full rounded-lg px-3 ${hoverBg}` : `w-full gap-1.5 rounded px-0.5 py-0.5 ${hoverBg}`}`} onClick={(e) => { e.stopPropagation(); onTryAction(action.action); }}>
-                  <ActionIcon className={isTextEmpty ? "size-4 shrink-0 text-ink" : "size-3 shrink-0 text-white/40"} />
+                  <ActionIcon className={isTextEmpty ? "size-4 shrink-0 text-ink" : "size-3 shrink-0 text-ink-floor"} />
                   <span className={isTextEmpty ? "text-[14px] font-medium text-ink" : "text-[11px] font-medium text-ink-muted"}>{action.label}</span>
                 </button>
               );
@@ -282,8 +282,8 @@ export function renderMiniPreview(
     const TypeIcon = node.kind === "audio" ? Music : node.kind === "video" ? Film : node.kind === "image" ? ImageIcon : FileText;
     const kindTint = nodeKindMeta[node.kind]?.preview ?? "from-surface-node to-surface-deep";
     return (
-      <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br text-white/40 ${kindTint}`} data-node-empty-icon>
-        <span className="grid size-12 place-items-center rounded-2xl border border-white/10 bg-white/5">
+      <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br text-ink-floor ${kindTint}`} data-node-empty-icon>
+        <span className="grid size-12 place-items-center rounded-2xl border border-line bg-surface-toolbar">
           <TypeIcon className="size-5" />
         </span>
       </div>

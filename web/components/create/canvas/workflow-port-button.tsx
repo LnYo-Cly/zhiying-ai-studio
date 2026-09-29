@@ -58,9 +58,11 @@ export function PortButton({
   // shifts to the sky highlight. Active sources get a subtle inner ring so the
   // user can tell which end they're holding, without re-introducing a colored
   // selection chrome around the node card.
-  const visualBg = connectable ? "rgba(56,189,248,0.92)" : "#1e1e1ee6";
-  const visualBorder = connectable ? "#7dd3fc" : "#ffffffb3";
-  const ringShadow = connectable ? "0 0 0 4px rgba(56,189,248,0.20)" : active ? "0 0 0 4px rgba(255,255,255,0.10)" : "none";
+  // 非连接态 handle 用浮起面板 token（深色主题=深圆浅十字，浅色=白圆深十字）；
+  // 仅连接目标走 sky 高亮。旧 #1e1e1e 实心圆在浅色画布上是突兀黑点。
+  const visualBg = connectable ? "rgba(56,189,248,0.92)" : "var(--color-surface-toolbar)";
+  const visualBorder = connectable ? "#7dd3fc" : "var(--color-line-strong)";
+  const ringShadow = connectable ? "0 0 0 4px rgba(56,189,248,0.20)" : active ? "0 0 0 4px color-mix(in srgb, var(--color-ink) 10%, transparent)" : "none";
 
   return (
     <button
@@ -129,8 +131,8 @@ export function PortButton({
       >
         <svg viewBox="0 0 20 20" width="100%" height="100%" aria-hidden="true">
           <circle cx="10" cy="10" r="9.35" fill={visualBg} stroke={visualBorder} strokeWidth="1.5" />
-          {ringShadow !== "none" ? <circle cx="10" cy="10" r="9.35" fill="none" stroke={connectable ? "rgba(56,189,248,0.20)" : "rgba(255,255,255,0.10)"} strokeWidth="4" /> : null}
-          <path d="M10 6.5v7M6.5 10h7" stroke="#ffffffb3" strokeWidth="1.5" strokeLinecap="round" fill="none" />
+          {ringShadow !== "none" ? <circle cx="10" cy="10" r="9.35" fill="none" stroke={connectable ? "rgba(56,189,248,0.20)" : "color-mix(in srgb, var(--color-ink) 10%, transparent)"} strokeWidth="4" /> : null}
+          <path d="M10 6.5v7M6.5 10h7" stroke={connectable ? "#ffffffb3" : "var(--color-ink-muted)"} strokeWidth="1.5" strokeLinecap="round" fill="none" />
         </svg>
       </span>
     </button>
