@@ -166,6 +166,10 @@ export function createNodeFromFileImpl(deps: MediaActionDeps, file: File, point?
           : node),
       }));
     });
+  } else {
+    // 同一 tick 内直接应用媒体：deps.workflow 是插入前的闭包态，
+    // getNode 找不到新节点会静默 return——必须传入含新节点的 inserted.workflow。
+    applyLocalMediaFileImpl({ ...deps, workflow: inserted.workflow }, inserted.nodeId, file);
   }
   setSelectedNodeId(inserted.nodeId);
   setSelectedEdgeId(null);

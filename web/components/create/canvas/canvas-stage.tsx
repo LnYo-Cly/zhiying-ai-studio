@@ -14,6 +14,7 @@ import { PileGalleryMount } from "./pile-gallery-overlay";
 import { getComposerScreenWidth } from "@/components/canvas/composer-geometry";
 
 import { applyCanvasGridBackground, cullEdges, cullNodes, worldViewportRect } from "./canvas-viewport-utils";
+import { writeCanvasZoomTier } from "@/lib/zhiying/canvas-zoom-tier";
 
 function CanvasStageImpl({
   viewportRef,
@@ -162,6 +163,8 @@ function CanvasStageImpl({
     root.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`;
     root.style.setProperty("--canvas-zoom", String(zoom));
     root.style.setProperty("--canvas-inv-zoom", String(1 / zoom));
+    // 缩放分级（D）：渲染提交路径同步换档——far 隐藏标题、mid/far 空态收图标。
+    writeCanvasZoomTier(viewportRef.current, zoom);
     applyCanvasGridBackground(gridRef.current, pan, zoom);
   });
 

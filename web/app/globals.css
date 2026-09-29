@@ -480,6 +480,26 @@ body:has([data-canvas-viewport]) {
   outline-offset: 2px;
 }
 
+/* ═══ 节点缩放分级（D）═══
+   data-canvas-zoom-tier 由视口帧路径按 zoom 写入（near ≥0.6 / mid ≥0.35 / far）。
+   far 档隐藏外部标题；mid/far 档空态只留中性图标。 */
+[data-canvas-viewport][data-canvas-zoom-tier="far"] [data-node-title] {
+  display: none;
+}
+[data-canvas-viewport][data-canvas-zoom-tier="mid"] [data-node-empty-actions],
+[data-canvas-viewport][data-canvas-zoom-tier="far"] [data-node-empty-actions] {
+  display: none;
+}
+
+/* 内容工具条贴顶翻转：节点上缘逼近视口顶时卡片在 pointerenter 挂
+   data-media-toolbar-below，工具条翻到节点下方（--node-box-h=卡片世界高度）。
+   只翻条本体，锚点/反缩放逻辑不变。 */
+[data-node-card][data-media-toolbar-below] [data-media-content-toolbar] > div,
+[data-node-card][data-media-toolbar-below] [data-text-content-toolbar] > div {
+  top: calc(var(--node-box-h, 0px) + 10px);
+  transform-origin: center top;
+}
+
 /* ═══ 画布交互降级态（A/性能管线）═══
    pan/zoom/拖拽/框选进行中由 markCanvasInteracting 在 <body> 挂
    data-canvas-interacting，停手 ~180ms 自动解除。降级期关掉重绘昂贵的装饰：

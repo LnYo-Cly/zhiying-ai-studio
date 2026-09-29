@@ -1,4 +1,4 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useRef, type Dispatch, type SetStateAction } from "react";
 import {
   addWorkflowNode,
   connectWorkflowNodes,
@@ -25,6 +25,7 @@ import { markImageAssetLoading } from "./canvas-image-asset-actions";
 import { buildVideoPreset, buildReversePromptPreset } from "../canvas/preset-builders";
 import { runSelectionGeneration } from "../canvas/run-selection-generation";
 import { useCanvasEventListeners } from "./use-canvas-event-listeners";
+import { computeOverlapShifts } from "@/lib/zhiying/node-overlap";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -243,21 +244,38 @@ export function useCanvasNodeActions({
     URL.revokeObjectURL(url);
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
-  /** 图片内容按真实宽高比适配节点高度（宽 350 基准，200–720 clamp），只调一次。 */
+  // 媒体定尺避让（D）：ref 保证回调身份稳定（它是 memo 卡片的 props），
+  // 快照只在确认会产生变更时推一次——定尺+避让合成一条 undo 记录。
+  const workflowRef = useRef(workflow);
+  workflowRef.current = workflow;
+  const pushSnapshotRef = useRef(pushCanvasSnapshot);
+  pushSnapshotRef.current = pushCanvasSnapshot;
+  /** 图片/视频内容按真实宽高比适配节点高度（宽 350 基准，200–720 clamp）；
+   *  定尺同时把与新包围盒相交且水平重叠的邻居整体下推（相交高度+24px，单轮）。 */
   const adaptImageNodeBox = useCallback((nodeId: string, width: number, height: number) => {
     if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) return;
+    const nextHeight = Math.max(200, Math.min(720, Math.round(350 * height / width)));
+    // 用最新 workflow 预判是否会产生变更，避免无操作时污染撤销栈。
+    const target = workflowRef.current.nodes.find((item) => item.id === nodeId);
+    if (!target || (target.kind !== "image" && target.kind !== "video")) return;
+    const dimsRecorded = target.content && (target.content.kind === "image" || target.content.kind === "video") && target.content.width === width && target.content.height === height;
+    if (target.box.width === 350 && target.box.height === nextHeight && dimsRecorded) return;
+    pushSnapshotRef.current();
     setWorkflow((current: WorkflowDocument) => {
-      const target = current.nodes.find((item) => item.id === nodeId);
-      if (!target || (target.kind !== "image" && target.kind !== "video")) return current;
-      const nextHeight = Math.max(200, Math.min(720, Math.round(350 * height / width)));
-      const content = target.content;
-      const dimsRecorded = content && (content.kind === "image" || content.kind === "video") && content.width === width && content.height === height;
-      if (target.box.width === 350 && target.box.height === nextHeight && dimsRecorded) return current;
+      const currentTarget = current.nodes.find((item) => item.id === nodeId);
+      if (!currentTarget || (currentTarget.kind !== "image" && currentTarget.kind !== "video")) return current;
+      const content = currentTarget.content;
+      const newBox = { x: currentTarget.box.x, y: currentTarget.box.y, width: 350, height: nextHeight };
+      const shifts = computeOverlapShifts(newBox, current.nodes, nodeId);
       return {
         ...current,
-        nodes: current.nodes.map((item: WorkflowDocument["nodes"][number]) => item.id === nodeId
-          ? { ...item, box: { ...item.box, width: 350, height: nextHeight }, content: content && (content.kind === "image" || content.kind === "video") ? { ...content, width, height } : content }
-          : item),
+        nodes: current.nodes.map((item: WorkflowDocument["nodes"][number]) => {
+          if (item.id === nodeId) {
+            return { ...item, box: { ...item.box, width: 350, height: nextHeight }, content: content && (content.kind === "image" || content.kind === "video") ? { ...content, width, height } : content };
+          }
+          const dy = shifts.get(item.id);
+          return dy ? { ...item, box: { ...item.box, y: item.box.y + dy } } : item;
+        }),
       };
     });
   }, [setWorkflow]);

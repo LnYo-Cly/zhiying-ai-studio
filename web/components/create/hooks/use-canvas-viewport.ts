@@ -5,6 +5,7 @@ import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowBox
 import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
 import { clamp } from "../canvas/canvas-utils";
 import { applyCanvasGridBackground, markCanvasInteracting, projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
+import { writeCanvasZoomTier } from "@/lib/zhiying/canvas-zoom-tier";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -113,6 +114,8 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, onPushSnaps
       root.style.setProperty("--canvas-zoom", String(zoom));
       root.style.setProperty("--canvas-inv-zoom", String(1 / zoom));
     }
+    // 缩放分级（D）：命令式帧路径也要即时换档（far<0.35 / mid<0.6 / near）。
+    writeCanvasZoomTier(canvasViewportRef.current, zoom);
     applyCanvasGridBackground(canvasGridRef.current, next, zoom);
     markCanvasInteracting();
     // 小地图关闭时两个 ref 都为 null：跳过整段投影计算（含 maskPath 大字符串拼接）。

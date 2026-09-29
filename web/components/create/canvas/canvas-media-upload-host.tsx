@@ -66,12 +66,12 @@ export function CanvasMediaUploadHost({
         pendingRef.current = null;
         event.target.value = "";
         if (!file || !pending) return;
-        let nodeId = pending.nodeId as WorkflowNodeId | undefined;
-        if (!nodeId && pending.createIfMissing && createNodeFromFile) {
-          nodeId = (await createNodeFromFile(file)) ?? undefined;
-        }
+        const nodeId = pending.nodeId as WorkflowNodeId | undefined;
         if (nodeId && applyLocalMediaFile && (file.type.startsWith("image/") || file.type.startsWith("video/") || file.type.startsWith("audio/"))) {
           applyLocalMediaFile(nodeId, file);
+        } else if (!nodeId && pending.createIfMissing && createNodeFromFile) {
+          // 新建路径：createNodeFromFile 内部已用插入后 workflow 应用媒体，勿重复 apply。
+          await createNodeFromFile(file);
         }
       }}
     />

@@ -115,11 +115,13 @@ function WorkflowNodeCardImpl({
   // 图即卡：有内容的媒体节点未选中/未高亮/非 error 时剥掉卡面 chrome，
   // 媒体 object-cover 直接撑满圆角轮廓（对齐参照件的透明底媒体节点）。
   const mediaBare = hasMediaContent && !selected && !highlighted && !isError;
+  // D 外壳语法：12px 圆角 + 1px 边框；idle 无投影无发光，hover 加深边框，
+  // selected/highlighted 用画布强调色。错误态不再整卡描红（角标+底条承担）。
   const shellClass = selected
     ? `z-30 border-canvas-emphasis shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-canvas-emphasis)_35%,transparent)]${dragging ? " cursor-grabbing" : ""}`
     : highlighted
-      ? "z-20 border-canvas-emphasis ring-2 ring-inset ring-canvas-emphasis/35 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-canvas-emphasis)_28%,transparent)]"
-      : `z-10 ${mediaBare ? "border-transparent bg-transparent" : "border-line bg-surface-node"}`;
+      ? "z-20 border-canvas-emphasis ring-1 ring-inset ring-canvas-emphasis/40"
+      : `z-10 ${mediaBare ? "border-transparent bg-transparent" : "border-line bg-surface-node hover:border-line-strong"}`;
 
   // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
   // plus only appears for a selected node, an active connection, or while the
@@ -139,23 +141,26 @@ function WorkflowNodeCardImpl({
   return (
     <div
       className="group/node select-none"
-      style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined, contain: "layout style" }}
+      style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined, contain: "layout style", "--node-box-h": `${node.box.height}px` } as React.CSSProperties}
       data-node-card
       data-node-id={node.id} data-selected={selected} data-ref-pickable={refPickable}
       onPointerDown={(event) => onDragStart(node.id, event)}
+      onPointerEnter={(event) => {
+        // 内容工具条贴顶翻转（D）：节点上缘距视口顶不足（头栏 ~56 + 条高 ~58）时
+        // 挂 data-media-toolbar-below，globals.css 把文本/媒体工具条翻到节点下方。
+        const viewport = event.currentTarget.closest("[data-canvas-viewport]");
+        const top = event.currentTarget.getBoundingClientRect().top - (viewport?.getBoundingClientRect().top ?? 0);
+        event.currentTarget.toggleAttribute("data-media-toolbar-below", top < 112);
+      }}
       onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >
       {/* ── External title (floats 24px above card) ──
-          LibTV §11.9: the title chrome only carries a grey node-kind icon and
-          the title text (no @ drag handle, no colored icon background). The
-          icon uses a neutral grey chip so the title reads as a label, not a
-          badge. Two layers keep things zoom-stable: an outer world-space
-          anchor pinned to the node's top edge, and an inner counter-scaled
-          bar (scale(1/zoom), origin top-left) so icon + title + indicators
-          never drift apart. */}
-      <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} aria-label={`节点标题 ${node.title}`}>
+          D：标题常显（far 档由 [data-canvas-zoom-tier] 隐藏），文字 13px/0.78
+          不透明度，重命名走标题旁铅笔或双击文本。两层结构保持缩放稳定：
+          外层世界坐标锚在节点顶边，内层 scale(1/zoom) 反向缩放。 */}
+      <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} data-node-title aria-label={`节点标题 ${node.title}`}>
         <div
-          className="flex items-center gap-1 px-0.5 opacity-0 transition-opacity duration-150 group-hover/node:opacity-100 group-data-[selected=true]/node:opacity-100 focus-within:opacity-100"
+          className="flex items-center gap-1 px-0.5"
           style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `calc(${Math.round(node.box.width)}px * var(--canvas-zoom, 1))` }}
         >
           <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
@@ -170,7 +175,7 @@ function WorkflowNodeCardImpl({
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[20px] border-2 transition-shadow duration-150 ${shellClass} ${isError ? "!border-accent-danger/60" : ""} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        className={`relative overflow-hidden rounded-[12px] border transition-colors duration-150 ${shellClass} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
         style={{ width: node.box.width, height: node.box.height }}
         role="group"
         tabIndex={0}
