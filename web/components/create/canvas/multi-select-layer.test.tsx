@@ -40,7 +40,7 @@ afterEach(() => {
 const CALLBACKS = { onArrange: vi.fn(), onDuplicate: vi.fn(), onGroup: vi.fn(), onAddToChat: vi.fn() };
 
 test("multi-select layer renders dashed rect and toolbar for 2+ nodes", () => {
-  const host = render(<MultiSelectLayer nodes={makeNodes()} zoom={1} {...CALLBACKS} />);
+  const host = render(<MultiSelectLayer nodes={makeNodes()} {...CALLBACKS} />);
   expect(host.querySelector("[data-multi-select-rect]")).not.toBeNull();
   const toolbar = host.querySelector("[data-multi-select-toolbar]");
   expect(toolbar).not.toBeNull();
@@ -50,13 +50,13 @@ test("multi-select layer renders dashed rect and toolbar for 2+ nodes", () => {
 
 test("multi-select layer hides for fewer than 2 nodes", () => {
   const [solo] = makeNodes();
-  const host = render(<MultiSelectLayer nodes={[solo]} zoom={1} {...CALLBACKS} />);
+  const host = render(<MultiSelectLayer nodes={[solo]} {...CALLBACKS} />);
   expect(host.querySelector("[data-multi-select-rect]")).toBeNull();
   expect(host.querySelector("[data-multi-select-toolbar]")).toBeNull();
 });
 
 test("toolbar buttons dispatch arrange/duplicate/add-to-chat; 打组 menu item dispatches group", async () => {
-  render(<MultiSelectLayer nodes={makeNodes()} zoom={1} {...CALLBACKS} />);
+  render(<MultiSelectLayer nodes={makeNodes()} {...CALLBACKS} />);
   const byLabel = (label: string) => {
     const button = [...document.querySelectorAll("button")].find((item) => item.textContent.includes(label) || item.getAttribute("aria-label")?.includes(label));
     assert(button, `button ${label} missing`);
@@ -91,7 +91,7 @@ test("打组菜单「堆叠」项发 PILE_SELECTION_EVENT（全量选中 id）",
   const received: CustomEvent[] = [];
   const listener = (event: Event) => received.push(event as CustomEvent);
   window.addEventListener(PILE_SELECTION_EVENT, listener);
-  render(<MultiSelectLayer nodes={nodes} zoom={1} {...CALLBACKS} />);
+  render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
   const trigger = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("打组"));
   act(() => trigger!.click());
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });

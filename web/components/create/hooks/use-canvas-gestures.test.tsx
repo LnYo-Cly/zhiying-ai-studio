@@ -136,7 +136,7 @@ test("pointerdown creates a zero-size marquee and inherits the Shift selection",
   expect(container.querySelector("output")?.textContent).toBe("0x0:node_existing");
 });
 
-test("marquee draft tracks pointer and reports live hit on release-safe path", () => {
+test("marquee draft previews via DOM and commits selection once on release", () => {
   const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
   let frame: FrameRequestCallback | null = null;
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
@@ -194,9 +194,15 @@ test("marquee draft tracks pointer and reports live hit on release-safe path", (
   expect(frame).not.toBeNull();
   act(() => frame!(performance.now()));
 
-  expect(onMarqueeHit).toHaveBeenCalled();
+  // DOM-only 预览契约：移动帧只写选框/hit 标记，不提交 React 选区；
+  // onMarqueeHit 只在 pointerup 时以最终命中集一次性调用。
+  expect(onMarqueeHit).not.toHaveBeenCalled();
+  act(() => {
+    window.dispatchEvent(new PointerEvent("pointerup", { clientX: 220, clientY: 260 }));
+  });
+  expect(onMarqueeHit).toHaveBeenCalledTimes(1);
   const hitArg = onMarqueeHit.mock.calls[0][0] as string[];
-  expect(hitArg.length).toBeGreaterThanOrEqual(0);
+  expect(hitArg).toContain(workflow.nodes[0].id);
 });
 
 // 回归：pointerup 之后 suppress 标志必须留给随后的 click 消费。

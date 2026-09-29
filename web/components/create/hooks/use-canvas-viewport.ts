@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateActio
 import { getWorkflowVisibleNodes, organizeWorkflowCanvasLayout, type WorkflowBox, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { CANVAS_MAX_ZOOM, CANVAS_MIN_ZOOM, DEFAULT_CANVAS_PAN, interpolateCanvasView, type CanvasView } from "../canvas/canvas-types";
 import { clamp } from "../canvas/canvas-utils";
-import { applyCanvasPatternAttributes, projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
+import { applyCanvasGridBackground, markCanvasInteracting, projectMiniMap, type MiniMapProjection } from "../canvas/canvas-viewport-utils";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -28,14 +28,16 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   const [zoomInputValue, setZoomInputValue] = useState("");
   const [organizeConfirm, setOrganizeConfirm] = useState<OrganizeConfirm | null>(null);
   const canvasRootRef = useRef<HTMLDivElement | null>(null);
-  const canvasPatternRef = useRef<SVGPatternElement | null>(null);
+  const canvasGridRef = useRef<HTMLDivElement | null>(null);
   const canvasViewportRef = useRef<HTMLDivElement | null>(null);
+  // 视口几何缓存：滚轮缩放每 tick 曾 getBoundingClientRect 强制同步布局；
+  // ResizeObserver 维护缓存，渲染循环里只做属性读取。
+  const viewportRectRef = useRef<{ left: number; top: number; width: number; height: number } | null>(null);
   const miniMapSvgRef = useRef<SVGSVGElement | null>(null);
   const miniMapMaskRef = useRef<SVGPathElement | null>(null);
   const canvasZoomRef = useRef(1);
   const canvasPanRef = useRef(DEFAULT_CANVAS_PAN);
   const canvasAnimationRef = useRef<{ cancel: () => void } | null>(null);
-  const canvasDotRef = useRef<SVGGraphicsElement | null>(null);
   const gridSnapRef = useRef(false);
   const spacePressedRef = useRef(false);
   const panMovedRef = useRef(false);
@@ -85,11 +87,35 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   miniMapBoundsRef.current = miniMapBounds;
   const miniMapProjection = useMemo(() => getMiniMapProjection(), [workflow, canvasPan, canvasZoom, miniMapBounds]);
 
+  // 视口几何缓存维护（RO；首帧未观测到时各消费方回退一次性 getBoundingClientRect）。
+  useEffect(() => {
+    const viewport = canvasViewportRef.current;
+    if (!viewport) return;
+    const measure = () => { const r = viewport.getBoundingClientRect(); viewportRectRef.current = { left: r.left, top: r.top, width: r.width, height: r.height }; };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => observer.disconnect();
+  }, []);
+
+  function viewportRect() {
+    return viewportRectRef.current ?? canvasViewportRef.current?.getBoundingClientRect() ?? null;
+  }
+
   function applyCanvasPanVisual(next: { x: number; y: number }) {
     canvasPanRef.current = next;
     const zoom = canvasZoomRef.current || 1;
-    canvasRootRef.current?.style.setProperty("transform", `translate3d(${next.x}px, ${next.y}px, 0) scale(${zoom})`);
-    canvasPatternRef.current?.setAttribute("patternTransform", `translate(${next.x} ${next.y})`);
+    const root = canvasRootRef.current;
+    if (root) {
+      root.style.transform = `translate3d(${next.x}px, ${next.y}px, 0) scale(${zoom})`;
+      // 反缩放消费者（端口/标题栏/边控件）走 CSS 变量：live 帧更新即时生效，
+      // 不用等 150ms 后的 React state 提交，也不会每 tick 全树重渲。
+      root.style.setProperty("--canvas-zoom", String(zoom));
+      root.style.setProperty("--canvas-inv-zoom", String(1 / zoom));
+    }
+    applyCanvasGridBackground(canvasGridRef.current, next, zoom);
+    markCanvasInteracting();
     // 小地图关闭时两个 ref 都为 null：跳过整段投影计算（含 maskPath 大字符串拼接）。
     if (!miniMapSvgRef.current && !miniMapMaskRef.current) return;
     const projection = getMiniMapProjection(next, zoom, miniMapBoundsRef.current);
@@ -123,7 +149,8 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
     const currentZoom = canvasZoomRef.current || 1;
     const clamped = clamp(Number(nextZoom.toFixed(4)), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM);
     if (clamped === currentZoom) return;
-    const rect = viewport.getBoundingClientRect();
+    const rect = viewportRect();
+    if (!rect) return;
     const pointerX = clientX - rect.left;
     const pointerY = clientY - rect.top;
     const pan = canvasPanRef.current;
@@ -149,9 +176,6 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   function applyCanvasViewVisual(view: CanvasView) {
     canvasZoomRef.current = view.zoom;
     applyCanvasPanVisual({ x: view.panX, y: view.panY });
-    // 网格 pattern/dot 属性统一走 applyCanvasPatternAttributes——按 tagName
-    // 分派 circle（点阵）与 path（网格线）两种子元素（画布外观-网格样式）。
-    applyCanvasPatternAttributes(canvasPatternRef.current, canvasDotRef.current, { x: view.panX, y: view.panY }, view.zoom);
   }
 
   function animateCanvasView(target: CanvasView, durationMs: number) {
@@ -176,10 +200,10 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   }
 
   function canvasPanAtWorldPoint(x: number, y: number) {
-    const viewport = canvasViewportRef.current;
-    if (!viewport) return null;
+    const rect = viewportRect();
+    if (!rect) return null;
     const zoom = canvasZoomRef.current || 1;
-    return { x: viewport.clientWidth / 2 - x * zoom, y: viewport.clientHeight / 2 - y * zoom };
+    return { x: rect.width / 2 - x * zoom, y: rect.height / 2 - y * zoom };
   }
 
   function miniMapWorldPoint(clientX: number, clientY: number, rect: DOMRect) {
@@ -213,21 +237,23 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   function zoomAroundPoint(nextZoom: number, clientX: number, clientY: number, durationMs = 0) {
     const viewport = canvasViewportRef.current; if (!viewport) return;
     const currentZoom = canvasZoomRef.current; const clamped = clamp(Number(nextZoom.toFixed(2)), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM); if (clamped === currentZoom && durationMs <= 0) return;
-    const rect = viewport.getBoundingClientRect(); const pointerX = clientX - rect.left; const pointerY = clientY - rect.top; const pan = canvasPanRef.current;
+    const rect = viewportRect() ?? viewport.getBoundingClientRect(); const pointerX = clientX - rect.left; const pointerY = clientY - rect.top; const pan = canvasPanRef.current;
     const worldX = (pointerX - pan.x) / currentZoom; const worldY = (pointerY - pan.y) / currentZoom; const targetPan = { x: pointerX - worldX * clamped, y: pointerY - worldY * clamped };
     if (durationMs > 0) animateCanvasView({ panX: targetPan.x, panY: targetPan.y, zoom: clamped }, durationMs); else { canvasZoomRef.current = clamped; setCanvasZoom(clamped); setCanvasPanPosition(targetPan); }
   }
 
-  function changeCanvasZoom(delta: number) { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(canvasZoomRef.current + delta, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 200); }
-  function resetCanvasZoom() { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(1, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 300); }
+  function changeCanvasZoom(delta: number) { const rect = viewportRect(); if (!rect) return; zoomAroundPoint(canvasZoomRef.current + delta, rect.left + rect.width / 2, rect.top + rect.height / 2, 200); }
+  function resetCanvasZoom() { const rect = viewportRect(); if (!rect) return; zoomAroundPoint(1, rect.left + rect.width / 2, rect.top + rect.height / 2, 300); }
 
   function fitCanvas(target = workflow) {
     const viewport = canvasViewportRef.current; if (!viewport) return;
+    const rect = viewportRect();
+    const viewportWidth = rect?.width ?? viewport.clientWidth; const viewportHeight = rect?.height ?? viewport.clientHeight;
     const nodes = getWorkflowVisibleNodes(target);
-    if (!nodes.length) { animateCanvasView({ panX: viewport.clientWidth / 2, panY: viewport.clientHeight / 2, zoom: 1 }, 300); return; }
+    if (!nodes.length) { animateCanvasView({ panX: viewportWidth / 2, panY: viewportHeight / 2, zoom: 1 }, 300); return; }
     const left = Math.min(...nodes.map((node) => node.box.x)); const top = Math.min(...nodes.map((node) => node.box.y)); const right = Math.max(...nodes.map((node) => node.box.x + node.box.width)); const bottom = Math.max(...nodes.map((node) => node.box.y + node.box.height));
-    const width = Math.max(1, right - left); const height = Math.max(1, bottom - top); const padding = 96; const nextZoom = clamp(Math.min((viewport.clientWidth - padding * 2) / width, (viewport.clientHeight - padding * 2) / height), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM); const centerX = (left + right) / 2; const centerY = (top + bottom) / 2;
-    animateCanvasView({ panX: viewport.clientWidth / 2 - centerX * nextZoom, panY: viewport.clientHeight / 2 - centerY * nextZoom, zoom: nextZoom }, 300);
+    const width = Math.max(1, right - left); const height = Math.max(1, bottom - top); const padding = 96; const nextZoom = clamp(Math.min((viewportWidth - padding * 2) / width, (viewportHeight - padding * 2) / height), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM); const centerX = (left + right) / 2; const centerY = (top + bottom) / 2;
+    animateCanvasView({ panX: viewportWidth / 2 - centerX * nextZoom, panY: viewportHeight / 2 - centerY * nextZoom, zoom: nextZoom }, 300);
   }
 
   function organizeCanvas() {
@@ -265,7 +291,7 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   /** 确认条「保留」/10s 超时：关闭浮层，整理结果不变。 */
   function dismissOrganizeConfirm() { setOrganizeConfirm(null); }
 
-  function setZoomPreset(zoom: number) { const viewport = canvasViewportRef.current; if (!viewport) return; const rect = viewport.getBoundingClientRect(); zoomAroundPoint(zoom, rect.left + viewport.clientWidth / 2, rect.top + viewport.clientHeight / 2, 300); }
+  function setZoomPreset(zoom: number) { const rect = viewportRect(); if (!rect) return; zoomAroundPoint(zoom, rect.left + rect.width / 2, rect.top + rect.height / 2, 300); }
   function commitZoomInput() { const raw = zoomInputValue.trim().replace("%", ""); const parsed = Number(raw); if (!Number.isFinite(parsed) || parsed <= 0) { setZoomInputValue(`${Math.round(canvasZoom * 100)}%`); return; } setZoomPreset(Number(clamp(parsed / 100, CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM).toFixed(2))); }
   function resetCanvasViewport() { canvasZoomRef.current = 1; setCanvasZoom(1); setCanvasPanPosition(DEFAULT_CANVAS_PAN); }
   function restoreCanvasViewport() {
@@ -284,6 +310,13 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
   }, [organizeConfirm]);
 
   useEffect(() => {
+    // rAF 合帧：触控板/滚轮高频事件逐条直写会强制同步布局；每帧只应用累计增量一次。
+    const pending = { panX: 0, panY: 0, zoomFactor: 1, clientX: 0, clientY: 0, frame: 0 };
+    function flushWheel() {
+      pending.frame = 0;
+      if (pending.zoomFactor !== 1) { const factor = pending.zoomFactor; pending.zoomFactor = 1; zoomFrame(canvasZoomRef.current * factor, pending.clientX, pending.clientY); }
+      if (pending.panX !== 0 || pending.panY !== 0) { const dx = pending.panX; const dy = pending.panY; pending.panX = 0; pending.panY = 0; panFrame({ x: canvasPanRef.current.x + dx, y: canvasPanRef.current.y + dy }); }
+    }
     // 挂 window 而非 viewport 元素：CanvasStage 随视图切换/HMR 卸载重挂后元素会换血，
     // 元素级监听器指向已销毁节点导致滚轮永久失灵；委托 + contains 判定对任意代际元素恒生效。
     function handleWheel(event: WheelEvent) {
@@ -300,18 +333,23 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, setBanner, 
       // 缩放走连续比例（1.1^(−deltaY/100)）而非档位步进——触控板捏合的小 delta 产生小步长，
       // 滚轮一格 deltaY≈100 恰为 ×1.1，逐帧渐变是参照画布"流畅"感知的主要来源。
       if (event.ctrlKey || event.metaKey) {
-        zoomFrame(canvasZoomRef.current * Math.pow(1.1, -event.deltaY / 100), event.clientX, event.clientY);
-        return;
+        pending.zoomFactor *= Math.pow(1.1, -event.deltaY / 100);
+        pending.clientX = event.clientX;
+        pending.clientY = event.clientY;
+      } else {
+        pending.panX += event.shiftKey ? -event.deltaY : -event.deltaX;
+        pending.panY += event.shiftKey ? 0 : -event.deltaY;
       }
-      const dx = event.shiftKey ? -event.deltaY : -event.deltaX;
-      const dy = event.shiftKey ? 0 : -event.deltaY;
-      panFrame({ x: canvasPanRef.current.x + dx, y: canvasPanRef.current.y + dy });
+      if (!pending.frame) pending.frame = window.requestAnimationFrame(flushWheel);
     }
     window.addEventListener("wheel", handleWheel, { passive: false });
-    return () => window.removeEventListener("wheel", handleWheel);
+    return () => {
+      window.removeEventListener("wheel", handleWheel);
+      if (pending.frame) window.cancelAnimationFrame(pending.frame);
+    };
   }, []);
 
-  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasPatternRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, canvasDotRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, panFrame, resetCanvasViewport, restoreCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, setZoomPreset, commitZoomInput };
+  return { canvasZoom, canvasPan, setCanvasZoom, zoomInputValue, setZoomInputValue, canvasRootRef, canvasGridRef, canvasViewportRef, miniMapSvgRef, miniMapMaskRef, canvasZoomRef, canvasPanRef, gridSnapRef, spacePressedRef, panMovedRef, miniMapDraggingRef, miniMapWidth, miniMapHeight, miniMapProjection, setCanvasPanPosition, panFrame, resetCanvasViewport, restoreCanvasViewport, cancelCanvasAnimation, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, zoomAroundPoint, changeCanvasZoom, resetCanvasZoom, fitCanvas, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, setZoomPreset, commitZoomInput };
 }
 
 

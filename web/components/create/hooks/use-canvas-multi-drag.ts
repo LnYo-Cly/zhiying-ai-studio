@@ -3,6 +3,7 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import {
   applyGroupDrop,
+  buildEdgeIndex,
   buildNodeIndex,
   findDropTargetGroupId,
   type GroupDropMove,
@@ -10,8 +11,10 @@ import {
 } from "@/lib/zhiying/workflow-model";
 import { CANVAS_GRID_SIZE, type MultiDragDraft } from "../canvas/canvas-types";
 import { clearComposerAnchorOffsets, clearGroupFrameOffsets, findNodeCard, writeComposerAnchorOffset, writeGroupFrameOffsets } from "../canvas/canvas-utils";
+import { markCanvasInteracting } from "../canvas/canvas-viewport-utils";
 import { setGroupDropTargetId } from "../canvas/group-drop-target";
 import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
+import { indexEdgePaths, writeAdjacentEdgePaths } from "./use-canvas-gestures";
 
 type NodeIndex = ReturnType<typeof buildNodeIndex>;
 
@@ -35,6 +38,10 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
     const draft = multiDragDraft;
     const groups = workflow?.groups ?? [];
     const nodeIndex: NodeIndex = workflow ? buildNodeIndex(workflow) : new Map();
+    const edgeIndex = workflow ? buildEdgeIndex(workflow) : new Map();
+    // 边路径索引拖拽期建一次：整组平移时所有移动节点的邻接边随帧直写（去重），
+    // 不再等 pointerup 提交才跳变。
+    const pathsByEdge = indexEdgePaths(canvasViewportRef.current ?? document);
     const movedIds = new Set(draft.nodeIds);
     let didMove = draft.moved;
     let frame = 0;
@@ -45,13 +52,16 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
       if (!pending) return;
       latestDelta = pending;
       pending = null;
-      // DOM 直写（与单节点 updateDragDom 同族）：拖动期间只写 transform，
+      markCanvasInteracting();
+      // DOM 直写（与单节点 updateDragDom 同族）：拖动期间只写 transform + 邻接边，
       // up 时一次性 setWorkflow 提交——多选拖拽不再每帧整树重渲。
       const scope = canvasViewportRef.current ?? document;
+      const positions = new Map(draft.startBoxes.map((box) => [box.id, { x: box.x + latestDelta.x, y: box.y + latestDelta.y }]));
       for (const box of draft.startBoxes) {
         const card = findNodeCard(scope, box.id);
         if (card) card.style.transform = `translate3d(${box.x + latestDelta.x}px, ${box.y + latestDelta.y}px, 0)`;
       }
+      writeAdjacentEdgePaths(movedIds, positions, nodeIndex, edgeIndex, pathsByEdge);
       writeComposerAnchorOffset(scope, movedIds, latestDelta);
       if (groups.length) {
         // 整组平移时组框跟着走；drop-target 命中只在外置 store 变化时通知 GroupLayer。

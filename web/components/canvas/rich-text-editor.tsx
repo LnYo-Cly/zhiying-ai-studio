@@ -47,7 +47,6 @@ export function RichTextEditor({
   expanded = false,
   compact = false,
   variant = "panel",
-  canvasZoom = 1,
 }: {
   content: RichTextDocument;
   onChange: (next: RichTextDocument) => void;
@@ -66,8 +65,6 @@ export function RichTextEditor({
    *   a text node enters TipTap editing without leaving the canvas.
    */
   variant?: "panel" | "inline";
-  /** Counter-scale factor (1/zoom) used only by the `inline` variant. */
-  canvasZoom?: number;
 }) {
   const editor = useEditor({
     extensions: [StarterKit.configure({ link: false, underline: false }), HighlightMark as Extension],
@@ -121,14 +118,14 @@ export function RichTextEditor({
   // exits to node view, the expand button opens the fixed overlay. Returning
   // a fragment keeps the editor absolutely positioned by the caller.
   if (variant === "inline") {
-    const safeZoom = canvasZoom > 0 ? canvasZoom : 1;
     const toolbarWidth = 535;
     // LibTV §11.9: two-layer positioning keeps the toolbar centered on the
     // node at every zoom without the translateX(-50%)+scale() compounding
     // drift. The outer div is a 0-size anchor pinned to the node's top-center
-    // (left:50% of the parent card). The inner toolbar is counter-scaled
-    // (scale(1/zoom)) around its own center-top, so the toolbar's visual
-    // top-center always sits 82 screen pixels above the node's top-center.
+    // (left:50% of the parent card). The inner toolbar is counter-scaled via
+    // --canvas-inv-zoom (per-frame during live zoom, no React commit needed)
+    // around its own center-top, so the toolbar's visual top-center always
+    // sits 82 screen pixels above the node's top-center.
     return (
       <>
         <div style={{ position: "absolute", left: "50%", top: 0, width: 0, height: 0, pointerEvents: "none" }}>
@@ -139,8 +136,8 @@ export function RichTextEditor({
             style={{
               width: toolbarWidth,
               left: -toolbarWidth / 2,
-              top: -82 / safeZoom,
-              transform: `scale(${1 / safeZoom})`,
+              top: "calc(-82px * var(--canvas-inv-zoom, 1))",
+              transform: "scale(var(--canvas-inv-zoom, 1))",
               transformOrigin: "center top",
               pointerEvents: "auto",
             }}

@@ -21,9 +21,8 @@ export function selectionBounds(nodes: WorkflowNode[], padding: number) {
   return { left, top, width: right - left, height: bottom - top, centerX: (left + right) / 2 };
 }
 
-export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart }: {
+export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart }: {
   nodes: WorkflowNode[];
-  zoom: number;
   busy?: boolean;
   onArrange: () => void;
   onDuplicate: () => void;
@@ -53,10 +52,10 @@ export function MultiSelectLayer({ nodes, zoom, busy = false, onArrange, onDupli
         onPointerDown={(event) => { event.stopPropagation(); onGroupDragStart?.(event); }}
         onClick={stop}
       />
-      <div className="absolute" style={{ left: bounds.centerX, top: bounds.top - 12 / zoom, width: 0, height: 0 }} data-multi-select-anchor>
+      <div className="absolute" style={{ left: bounds.centerX, top: `calc(${bounds.top}px - 12px * var(--canvas-inv-zoom, 1))`, width: 0, height: 0 }} data-multi-select-anchor>
         <div
           className="absolute left-0 top-0 flex h-[50px] w-[535px] max-w-none flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-line bg-surface-toolbar px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
-          style={{ transform: `translate(-50%, -100%) scale(${1 / zoom})`, transformOrigin: "center bottom" }}
+          style={{ transform: "translate(-50%, -100%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
           role="toolbar"
           aria-label="多选操作"
           data-multi-select-toolbar

@@ -20,17 +20,14 @@ import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./
 export type CanvasStageProps = {
   viewportRef: RefObject<HTMLDivElement | null>;
   rootRef: RefObject<HTMLDivElement | null>;
-  patternRef: RefObject<SVGPatternElement | null>;
-  /** 网格子元素 ref：点阵时是 circle，网格线时是 path（applyCanvasPatternAttributes 按 tagName 分派）。 */
-  dotRef: RefObject<SVGGraphicsElement | null>;
+  /** 屏幕坐标网格层 ref：背景位/尺寸由 applyCanvasGridBackground 逐帧直写。 */
+  gridRef: RefObject<HTMLDivElement | null>;
   viewportClassName: string;
   canvasZoom: number;
   canvasPan: { x: number; y: number };
   /** 命令式视口快路径的事实源；滚轮、动画和小地图更新后由 ref 重申 DOM。 */
   canvasZoomRef: { current: number };
   canvasPanRef: { current: { x: number; y: number } };
-  canvasGridSize: number;
-  canvasDotRadius: number;
   /** 画布外观-网格样式：dot=点阵 / line=网格线 / none=空白（缺省 dot）。 */
   gridStyle?: "dot" | "line" | "none";
   displayedEdges: WorkflowEdge[];

@@ -138,6 +138,9 @@
   --ik-soft: #35373c;
   --ik-muted: #62666e;
   --ik-floor: #7c8189;
+  /* 画布网格标记（dot/line）：原 SVG pattern 的 fill-ink-floor/50、stroke-ink-floor/30。 */
+  --canvas-grid-dot: color-mix(in srgb, var(--ik-floor) 50%, transparent);
+  --canvas-grid-line: color-mix(in srgb, var(--ik-floor) 30%, transparent);
   /* 语义色 · 浅色（文字色可读、tint 为同族 8-12% 底） */
   --ac-info: #0e9fd8;
   --ac-info-tint: oklch(0.72 0.11 220 / 0.12);
@@ -206,6 +209,9 @@
   --ik-soft: #c9cfd8;
   --ik-muted: #929aa6;
   --ik-floor: #6b7480;
+  /* 画布网格标记（dot/line）：原 SVG pattern 的 #474747、#2a2f36。 */
+  --canvas-grid-dot: #474747;
+  --canvas-grid-line: #2a2f36;
   /* 语义色 · 深色（青为主功能强调；琥珀只留给积分/警告语义） */
   --ac-info: #22c8f0;
   --ac-info-tint: oklch(0.78 0.13 215 / 0.14);
@@ -384,6 +390,39 @@
 [data-node-card][data-connect-hover] {
   outline: 2px solid var(--color-accent-info);
   outline-offset: 2px;
+}
+
+/* 框选实时命中：marquee 拖动期间手势层写 data-marquee-hit（DOM-only，松手才提交
+   React 选区）；视觉与 connect-hover 同族描边。 */
+[data-node-card][data-marquee-hit] {
+  outline: 2px solid var(--color-accent-info);
+  outline-offset: 2px;
+}
+
+/* ═══ 画布交互降级态（A/性能管线）═══
+   pan/zoom/拖拽/框选进行中由 markCanvasInteracting 在 <body> 挂
+   data-canvas-interacting，停手 ~180ms 自动解除。降级期关掉重绘昂贵的装饰：
+   阴影、滤镜、毛玻璃、过渡动画、边流光；canvas-root 仅此时拿 will-change。 */
+body[data-canvas-interacting="1"] [data-canvas-root] {
+  will-change: transform;
+}
+body[data-canvas-interacting="1"] [data-canvas-viewport] *,
+body[data-canvas-interacting="1"] [data-node-local-composer] *,
+body[data-canvas-interacting="1"] [data-node-task-composer] * {
+  transition: none !important;
+}
+body[data-canvas-interacting="1"] [data-canvas-viewport] [class*="shadow-"],
+body[data-canvas-interacting="1"] [data-node-local-composer] [class*="shadow-"],
+body[data-canvas-interacting="1"] [data-node-task-composer] [class*="shadow-"] {
+  box-shadow: none !important;
+}
+body[data-canvas-interacting="1"] [data-canvas-viewport] [class*="blur"],
+body[data-canvas-interacting="1"] [class*="backdrop-blur"] {
+  filter: none !important;
+  backdrop-filter: none !important;
+}
+body[data-canvas-interacting="1"] [data-workflow-edge-path] {
+  animation: none !important;
 }
 
 /* ═══ 导演台（3D Director Desk）═══

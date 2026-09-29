@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import {
   type RichTextDocument,
@@ -13,20 +13,17 @@ import { CanvasStageNodeLayer } from "./canvas-stage-node-layer";
 import { PileGalleryMount } from "./pile-gallery-overlay";
 import { getComposerScreenWidth } from "@/components/canvas/composer-geometry";
 
-import { applyCanvasPatternAttributes, cullEdges, cullNodes, worldViewportRect } from "./canvas-viewport-utils";
+import { applyCanvasGridBackground, cullEdges, cullNodes, worldViewportRect } from "./canvas-viewport-utils";
 
 function CanvasStageImpl({
   viewportRef,
   rootRef,
-  patternRef,
-  dotRef,
+  gridRef,
   viewportClassName,
   canvasZoom,
   canvasPan,
   canvasZoomRef,
   canvasPanRef,
-  canvasGridSize,
-  canvasDotRadius,
   gridStyle = "dot",
   displayedEdges,
   referenceEdges,
@@ -162,16 +159,18 @@ function CanvasStageImpl({
     ensuredComposerRef.current = composerTargetId;
     onEnsureComposerInView(selectedNode);
   }, [composerTargetId, selectedNode, onEnsureComposerInView]);
-  // 每次渲染后以 ref 重申 transform：滚轮/动画/小地图是命令式直写 DOM 的快路径，
-  // ref 是事实源；否则任何无关重渲染（poller/自动保存）会拿过期 state 把画布拉回。
-  // 网格 pattern 属性同理（滚轮缩放帧直写 pattern/dot，state 提交前是旧值）。
+  // 每次渲染后以 ref 重申 transform/CSS 变量/网格背景：滚轮/动画/小地图是命令式
+  // 直写 DOM 的快路径，ref 是事实源；否则任何无关重渲染（poller/自动保存）会拿
+  // 过期 state 把画布拉回。
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const pan = canvasPanRef.current;
     const zoom = canvasZoomRef.current || 1;
     root.style.transform = `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`;
-    applyCanvasPatternAttributes(patternRef.current, dotRef.current, pan, zoom);
+    root.style.setProperty("--canvas-zoom", String(zoom));
+    root.style.setProperty("--canvas-inv-zoom", String(1 / zoom));
+    applyCanvasGridBackground(gridRef.current, pan, zoom);
   });
 
   return (
@@ -186,11 +185,7 @@ function CanvasStageImpl({
           </div>
         ) : null}
       {gridStyle !== "none" ? (
-        <svg className="pointer-events-none absolute inset-0 z-0 size-full" aria-hidden="true"><defs><pattern ref={patternRef} id="zhiying-canvas-dot-pattern" width={canvasGridSize} height={canvasGridSize} patternUnits="userSpaceOnUse" patternTransform={`translate(${canvasPan.x} ${canvasPan.y})`}>{gridStyle === "line" ? (
-          <path ref={dotRef as RefObject<SVGPathElement>} d={`M ${canvasGridSize} 0 L 0 0 0 ${canvasGridSize}`} fill="none" strokeWidth={1} className="stroke-ink-floor/30 dark:stroke-[#2a2f36]" />
-        ) : (
-          <circle ref={dotRef as RefObject<SVGCircleElement>} cx={canvasDotRadius} cy={canvasDotRadius} r={canvasDotRadius} className="fill-ink-floor/50 dark:fill-[#474747]" />
-        )}</pattern></defs><rect width="100%" height="100%" fill="url(#zhiying-canvas-dot-pattern)" /></svg>
+        <div ref={gridRef} aria-hidden="true" data-canvas-grid={gridStyle} className="pointer-events-none absolute inset-0 z-0" />
       ) : null}
             <div ref={rootRef} className="absolute inset-0 touch-manipulation" style={{ transform: `translate3d(${canvasPan.x}px, ${canvasPan.y}px, 0) scale(${canvasZoom})`, transformOrigin: "0 0", overflow: "visible" }} data-canvas-root>
         <CanvasStageNodeLayer

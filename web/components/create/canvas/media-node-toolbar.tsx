@@ -29,17 +29,14 @@ const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 tex
  *  每项都接真实链路（node-media-toolbar-actions 分发 window 事件），无假按钮。 */
 export function MediaNodeContentToolbar({
   kind,
-  canvasZoom,
   refineActions,
   onAction,
 }: {
   kind: "image" | "video";
-  canvasZoom: number;
   /** G11 节点级 refine 动作（refine:* id，注册表 node-refine-actions.ts） */
   refineActions?: NodeRefineAction[];
   onAction: (action: string) => void;
 }) {
-  const safeZoom = canvasZoom > 0 ? canvasZoom : 1;
   const items = kind === "video"
     ? [
         { id: "tail-frame", label: "尾帧→下镜", icon: ImagePlay },
@@ -59,7 +56,7 @@ export function MediaNodeContentToolbar({
     <div className="pointer-events-none absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui data-media-content-toolbar>
       <div
         className="pointer-events-auto absolute left-1/2 top-[-58px] flex items-center gap-0.5 rounded-[12px] border border-line-strong bg-surface-toolbar px-1.5 py-1 shadow-card"
-        style={{ transform: `translateX(-50%) scale(${1 / safeZoom})`, transformOrigin: "center bottom" }}
+        style={{ transform: "translateX(-50%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label={kind === "video" ? "视频内容工具条" : "图片内容工具条"}
         onPointerDown={(event) => event.stopPropagation()}
