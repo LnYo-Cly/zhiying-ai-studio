@@ -174,9 +174,8 @@ export function renderMiniPreview(
   if (node.kind === "smart-clip") {
     const timeline = nodeTimeline(node);
     const clipCount = timeline?.tracks.reduce((sum, track) => sum + track.clips.length, 0) ?? 0;
-    const kindTint = nodeKindMeta["smart-clip"].preview;
     return (
-      <div className={`flex size-full flex-col justify-between bg-gradient-to-br p-2.5 ${kindTint}`} data-smart-clip-preview>
+      <div className="flex size-full flex-col justify-between bg-gradient-to-br from-surface-node to-surface-deep p-2.5" data-smart-clip-preview>
         <div className="flex items-center gap-1.5">
           <span className="grid size-6 place-items-center rounded-md border border-line-soft bg-surface-node text-ink-muted"><Film className="size-3.5" /></span>
           <span className="text-[11px] font-semibold text-ink">成片时间线</span>
@@ -245,10 +244,9 @@ export function renderMiniPreview(
     };
     const TypeIcon = node.kind === "audio" ? Music : nodeKindMeta[node.kind]?.icon;
     const isTextEmpty = node.kind === "text";
-    const kindTint = nodeKindMeta[node.kind]?.preview ?? "from-surface-node to-surface-deep";
     const hoverBg = isTextEmpty ? "hover:bg-surface-hover" : "hover:bg-surface-hover";
     return (
-      <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : `bg-gradient-to-br p-2.5 pb-2 ${kindTint}`}`} data-node-empty-preview>
+      <div className={`relative flex size-full flex-col ${isTextEmpty ? "bg-surface-toolbar p-6 pb-5" : "bg-gradient-to-br from-surface-node to-surface-deep p-2.5 pb-2"}`} data-node-empty-preview>
         <div className="flex flex-1 items-center justify-center">
           {TypeIcon ? (
             isTextEmpty ? (
@@ -280,9 +278,8 @@ export function renderMiniPreview(
 
   if (!hasContent) {
     const TypeIcon = node.kind === "audio" ? Music : node.kind === "video" ? Film : node.kind === "image" ? ImageIcon : FileText;
-    const kindTint = nodeKindMeta[node.kind]?.preview ?? "from-surface-node to-surface-deep";
     return (
-      <div className={`relative grid size-full place-items-center overflow-hidden bg-gradient-to-br text-ink-floor ${kindTint}`} data-node-empty-icon>
+      <div className="relative grid size-full place-items-center overflow-hidden bg-gradient-to-br from-surface-node to-surface-deep text-ink-floor" data-node-empty-icon>
         <span className="grid size-12 place-items-center rounded-2xl border border-line bg-surface-toolbar">
           <TypeIcon className="size-5" />
         </span>

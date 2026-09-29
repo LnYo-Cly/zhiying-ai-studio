@@ -50,7 +50,7 @@ describe("GroupLayer 组框交互", () => {
     expect(onGroupFrameDragStart.mock.calls[0][0]).toEqual(["node_1", "node_2"]);
   });
 
-  it("drop-target 命中时边线提亮 line-strong + accent-info 内衬；组框永远 solid 不虚线", () => {
+  it("drop-target 命中时边线提亮 line-strong + canvas-emphasis 内衬；组框永远 solid 不虚线", () => {
     const group = { id: "grp_1", title: "组 1", nodeIds: ["node_1" as const], collapsed: false } as unknown as NodeGroup;
     const other = { id: "grp_2", title: "组 2", nodeIds: ["node_2" as const], collapsed: false } as unknown as NodeGroup;
     const byId = new Map([
@@ -75,7 +75,7 @@ describe("GroupLayer 组框交互", () => {
     expect(frame.className).toContain("border-line-strong");
     expect(frame.className).not.toContain("border-dashed");
     expect(frame.hasAttribute("data-group-drop-target")).toBe(true);
-    expect(frame.querySelector("span[aria-hidden]")?.className).toContain("accent-info");
+    expect(frame.querySelector("span[aria-hidden]")?.className).toContain("bg-canvas-emphasis/");
     // 未命中的组保持原样。
     expect(otherFrame.className).toContain("border-line-soft");
     expect(otherFrame.hasAttribute("data-group-drop-target")).toBe(false);

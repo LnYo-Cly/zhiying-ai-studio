@@ -28,7 +28,7 @@
   --color-ink-muted: var(--ik-muted);
   --color-ink-floor: var(--ik-floor);
 
-  /* —— 语义色阶（青主强调 / 橙警告 / 绿成功 / 玫红危险）—— */
+  /* —— 状态语义色阶（信息/警告/成功/危险）；品牌强调色独立使用黑白阶梯 —— */
   --color-accent-info: var(--ac-info);
   --color-accent-info-tint: var(--ac-info-tint);
   --color-accent-success: var(--ac-success);
@@ -60,6 +60,8 @@
   --color-foreground: var(--foreground);
   --color-brand: var(--brand);
   --color-brand-foreground: var(--brand-foreground);
+  --color-canvas-emphasis: var(--canvas-emphasis);
+  --color-canvas-emphasis-foreground: var(--canvas-emphasis-foreground);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-sans);
@@ -136,11 +138,13 @@
   --ik: #17181a;
   --ik-bright: #0f1012;
   --ik-soft: #35373c;
-  --ik-muted: #62666e;
-  --ik-floor: #7c8189;
-  /* 画布网格标记（dot/line）：原 SVG pattern 的 fill-ink-floor/50、stroke-ink-floor/30。 */
-  --canvas-grid-dot: color-mix(in srgb, var(--ik-floor) 50%, transparent);
-  --canvas-grid-line: color-mix(in srgb, var(--ik-floor) 30%, transparent);
+  --ik-muted: #555a62;
+  --ik-floor: #62666e;
+  --canvas-emphasis: var(--ik-bright);
+  --canvas-emphasis-foreground: var(--brand-foreground);
+  /* 画布网格标记（dot/line）：保持中性低对比度，不参与文字对比度层级。 */
+  --canvas-grid-dot: color-mix(in srgb, var(--ik-floor) 28%, transparent);
+  --canvas-grid-line: color-mix(in srgb, var(--ik-floor) 16%, transparent);
   /* 语义色 · 浅色（文字色可读、tint 为同族 8-12% 底） */
   --ac-info: #0e9fd8;
   --ac-info-tint: oklch(0.72 0.11 220 / 0.12);
@@ -150,8 +154,7 @@
   --ac-warning-tint: oklch(0.75 0.12 70 / 0.14);
   --ac-danger: #cf3753;
   --ac-danger-tint: oklch(0.62 0.19 15 / 0.12);
-  /* 品牌：高级黑单色系，无饱和强调色。深色模式主按钮白底黑字；浅色模式主按钮黑底白字——
-     primary 始终是与背景对比的极色，使 --ring(=--brand)/--primary 在浅色页（登录页）也可见。 */
+  /* 全局品牌保留既有角色；画布按主题使用 --canvas-emphasis，避免共享主按钮色污染固定浅色面板。 */
   --brand: oklch(0.18 0 0);
   --brand-foreground: oklch(1 0 0);
   --background: oklch(1 0 0);
@@ -190,29 +193,31 @@
 }
 
 .dark {
-  /* 石墨阶梯 · 深色：冷调中性（LibTV 基准），档差拉开、相邻面板可辨 */
-  --sf-app: #0a0b0e;
-  --sf-canvas: #07080b;
-  --sf-deep: #050608;
-  --sf-panel: #111318;
-  --sf-card: #161a20;
-  --sf-popover: #1b2027;
-  --sf-input: #191d24;
-  --sf-node: #1b2029;
-  --sf-toolbar: #20252e;
-  --sf-hover: #262c36;
-  --ln-soft: #1f242c;
-  --ln: #2a3039;
-  --ln-strong: #3d4450;
-  --ik: #eef1f5;
+  /* 石墨阶梯 · 深色：中性灰阶，画布/节点采样采用 LibTV 的 #141414/#262626。 */
+  --sf-app: #141414;
+  --sf-canvas: #141414;
+  --sf-deep: #101010;
+  --sf-panel: #1b1b1b;
+  --sf-card: #222222;
+  --sf-popover: #262626;
+  --sf-input: #1e1e1e;
+  --sf-node: #262626;
+  --sf-toolbar: #222222;
+  --sf-hover: #303030;
+  --ln-soft: #303030;
+  --ln: #424242;
+  --ln-strong: #565656;
+  --ik: #ededed;
   --ik-bright: #ffffff;
-  --ik-soft: #c9cfd8;
-  --ik-muted: #929aa6;
-  --ik-floor: #6b7480;
-  /* 画布网格标记（dot/line）：原 SVG pattern 的 #474747、#2a2f36。 */
+  --ik-soft: #d4d4d4;
+  --ik-muted: #a3a3a3;
+  --ik-floor: #9a9a9a;
+  --canvas-emphasis: #f5f5f5;
+  --canvas-emphasis-foreground: var(--sf-app);
+  /* 画布网格使用中性灰，不借用品牌或状态色。 */
   --canvas-grid-dot: #474747;
-  --canvas-grid-line: #2a2f36;
-  /* 语义色 · 深色（青为主功能强调；琥珀只留给积分/警告语义） */
+  --canvas-grid-line: #303030;
+  /* 状态语义色；主强调色由单色品牌阶梯承担。 */
   --ac-info: #22c8f0;
   --ac-info-tint: oklch(0.78 0.13 215 / 0.14);
   --ac-success: #4ade80;
@@ -253,6 +258,17 @@
   --sidebar-accent-foreground: var(--ik);
   --sidebar-border: rgb(255 255 255 / 8%);
   --sidebar-ring: var(--brand);
+}
+
+body:has([data-canvas-viewport]) {
+  --brand: var(--canvas-emphasis);
+  --brand-foreground: var(--canvas-emphasis-foreground);
+  --primary: var(--canvas-emphasis);
+  --primary-foreground: var(--canvas-emphasis-foreground);
+  --ring: var(--canvas-emphasis);
+  --sidebar-primary: var(--canvas-emphasis);
+  --sidebar-primary-foreground: var(--canvas-emphasis-foreground);
+  --sidebar-ring: var(--canvas-emphasis);
 }
 
 @keyframes shimmer {
@@ -388,14 +404,14 @@
 /* C12：拖线预览悬停节点卡——手势层每帧挂/换 data-connect-hover（零 React 重渲），
    整卡描边提示可投放目标；端口级合法性另由 connectable 态承担。 */
 [data-node-card][data-connect-hover] {
-  outline: 2px solid var(--color-accent-info);
+  outline: 2px solid var(--color-canvas-emphasis);
   outline-offset: 2px;
 }
 
 /* 框选实时命中：marquee 拖动期间手势层写 data-marquee-hit（DOM-only，松手才提交
    React 选区）；视觉与 connect-hover 同族描边。 */
 [data-node-card][data-marquee-hit] {
-  outline: 2px solid var(--color-accent-info);
+  outline: 2px solid var(--color-canvas-emphasis);
   outline-offset: 2px;
 }
 

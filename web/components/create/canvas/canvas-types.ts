@@ -232,32 +232,21 @@ export function interpolateCanvasView(from: CanvasView, to: CanvasView, viewport
   };
 }
 
-/** 空态预览底色：kind 端口色 14% 叠 surface-node → surface-deep。
- *  color-mix 走语义 token，浅色=同族浅染、深色=同族暗染；不再写死深色 hex
- *  （旧实现浅色主题下出现整块深色卡面）。 */
-function kindPreviewTint(hex: string): string {
-  return `from-[color-mix(in_srgb,${hex}_14%,var(--color-surface-node))] to-[var(--color-surface-deep)]`;
-}
-
 export const nodeKindMeta = {
-  character: { label: "角色", icon: UserRound, port: "bg-[#35c6d8]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#35c6d8") },
-  scene: { label: "场景", icon: Boxes, port: "bg-[#4ac994]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#4ac994") },
-  shot: { label: "分镜", icon: Clapperboard, port: "bg-[#9a7cf5]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#9a7cf5") },
-  image: { label: "图片", icon: ImageIcon, port: "bg-[#e7ad3c]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#e7ad3c") },
-  director: { label: "3D-BOX", icon: Box, port: "bg-[#9ca3af]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#9ca3af") },
-  video: { label: "视频", icon: Film, port: "bg-[#fb7185]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#fb7185") },
-  script: { label: "剧本", icon: Type, port: "bg-[#9298a3]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#9298a3") },
-  text: { label: "文本", icon: FileText, port: "bg-[#7dd3fc]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#7dd3fc") },
-  audio: { label: "音频", icon: Volume2, port: "bg-[#f472b6]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#f472b6") },
-  "smart-clip": { label: "智能剪辑", icon: Scissors, port: "bg-[#a3e635]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#a3e635") },
-  "frame-analysis": { label: "逐帧拉片", icon: ScanLine, port: "bg-[#818cf8]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#818cf8") },
+  character: { label: "角色", icon: UserRound },
+  scene: { label: "场景", icon: Boxes },
+  shot: { label: "分镜", icon: Clapperboard },
+  image: { label: "图片", icon: ImageIcon },
+  director: { label: "3D-BOX", icon: Box },
+  video: { label: "视频", icon: Film },
+  script: { label: "剧本", icon: Type },
+  text: { label: "文本", icon: FileText },
+  audio: { label: "音频", icon: Volume2 },
+  "smart-clip": { label: "智能剪辑", icon: Scissors },
+  "frame-analysis": { label: "逐帧拉片", icon: ScanLine },
 } satisfies Record<WorkflowNodeKind, {
   label: string;
   icon: ComponentType<{ className?: string }>;
-  port: string;
-  shell: string;
-  selected: string;
-  preview: string;
 }>;
 
 export const edgeKindMeta = {

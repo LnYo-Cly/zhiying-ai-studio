@@ -138,8 +138,8 @@ function EdgeReconnectButton({ edgeId, source, target, onReconnect }: { edgeId: 
        onClick={(event) => { event.stopPropagation(); activate(); }}
        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); activate(); } }}>
       <title>重连边</title>
-      <circle r={9} fill="var(--color-surface-toolbar)" stroke="rgba(56,189,248,0.85)" strokeWidth={1.2} />
-      <path d="M-4 -2.5h7l-2-2 M4 2.5h-7l2 2" fill="none" stroke="#7dd3fc" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
+      <circle r={9} fill="var(--color-surface-toolbar)" stroke="var(--color-canvas-emphasis)" strokeWidth={1.2} />
+      <path d="M-4 -2.5h7l-2-2 M4 2.5h-7l2 2" fill="none" stroke="var(--color-canvas-emphasis)" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
     </g>
   );
 }

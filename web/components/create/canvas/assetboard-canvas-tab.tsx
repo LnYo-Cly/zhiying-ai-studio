@@ -240,7 +240,7 @@ function CanvasNodeRow({
       ) : (
         <>
           <button type="button" onClick={handleLocateClick} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-line-strong" aria-label={`定位到节点：${node.title}`} title={assetId ? "单击定位到节点，双击追加到剪辑时间线" : "定位到节点"}>
-            {thumbnail ? <span className="relative size-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-deep"><Image src={thumbnail} alt="" fill sizes="40px" unoptimized className="object-cover" /></span> : <span className={`grid size-10 shrink-0 place-items-center rounded-[10px] ${meta.port}`}><Icon className="size-4 text-white" /></span>}
+            {thumbnail ? <span className="relative size-10 shrink-0 overflow-hidden rounded-[10px] bg-surface-deep"><Image src={thumbnail} alt="" fill sizes="40px" unoptimized className="object-cover" /></span> : <span className="grid size-10 shrink-0 place-items-center rounded-[10px] border border-line-soft bg-surface-hover text-ink-muted"><Icon className="size-4" /></span>}
             <span className="min-w-0 flex-1"><span className={`block truncate text-xs ${active ? "font-bold text-ink" : "font-semibold text-ink-soft"}`}>{node.title}</span>{metadata ? <span className="mt-0.5 block text-[10px] tabular-nums text-ink-floor">{metadata}</span> : null}</span>
           </button>
           <DropdownMenu>

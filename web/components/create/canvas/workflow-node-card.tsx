@@ -115,10 +115,10 @@ function WorkflowNodeCardImpl({
   // 媒体 object-cover 直接撑满圆角轮廓（对齐参照件的透明底媒体节点）。
   const mediaBare = hasMediaContent && !selected && !highlighted && !isError;
   const shellClass = selected
-    ? `z-30 ${meta.selected}${dragging ? " cursor-grabbing" : ""}`
+    ? `z-30 border-canvas-emphasis shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-canvas-emphasis)_35%,transparent)]${dragging ? " cursor-grabbing" : ""}`
     : highlighted
-      ? "z-20 border-accent-info ring-2 ring-inset ring-accent-info/35 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-accent-info)_28%,transparent)]"
-      : `z-10 ${mediaBare ? "border-transparent bg-transparent" : meta.shell}`;
+      ? "z-20 border-canvas-emphasis ring-2 ring-inset ring-canvas-emphasis/35 shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-canvas-emphasis)_28%,transparent)]"
+      : `z-10 ${mediaBare ? "border-transparent bg-transparent" : "border-line bg-surface-node"}`;
 
   // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
   // plus only appears for a selected node, an active connection, or while the
@@ -320,8 +320,8 @@ function WorkflowNodeCardImpl({
  *     while the pointer is inside, and ~400ms when it snaps back after leave.
  *   - shown on selection, while a connection draft is active, or while the
  *     pointer is inside that individual hit area;
- *   - legal targets highlight (sky); the drag source keeps the LibTV grey/white
- *     token — no purple selected ring — and illegal targets dim.
+ *   - legal targets use the canvas emphasis token; the drag source stays neutral
+ *     and illegal targets dim.
  * Sizes are expressed in canvas world units and counter-scaled by 1/zoom so
  * the screen footprint stays stable at every zoom level.
  */
