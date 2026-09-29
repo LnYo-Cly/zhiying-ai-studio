@@ -136,9 +136,9 @@ function MediaPreview({ item }: { item: StoryboardItem }) {
 
 function Placeholder({ kind }: { kind: Exclude<StoryboardColumnKind, "text"> }) {
   return (
-    <div className="flex aspect-video flex-col items-center justify-center gap-2 bg-[#121212] text-center">
-      {kind === "image" ? <ImageIcon className="size-8 text-white/45" aria-hidden="true" /> : kind === "video" ? <Play className="size-8 fill-white/45 text-white/45" aria-hidden="true" /> : <Music2 className="size-8 text-white/45" aria-hidden="true" />}
-      <span className="text-[11px] text-white/45">待确认后生成</span>
+    <div className="flex aspect-video flex-col items-center justify-center gap-2 bg-surface-deep text-center">
+      {kind === "image" ? <ImageIcon className="size-8 text-ink-floor" aria-hidden="true" /> : kind === "video" ? <Play className="size-8 fill-ink-floor text-ink-floor" aria-hidden="true" /> : <Music2 className="size-8 text-ink-floor" aria-hidden="true" />}
+      <span className="text-[11px] text-ink-floor">待确认后生成</span>
     </div>
   );
 }

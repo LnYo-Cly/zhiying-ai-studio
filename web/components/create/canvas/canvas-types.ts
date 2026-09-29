@@ -232,23 +232,29 @@ export function interpolateCanvasView(from: CanvasView, to: CanvasView, viewport
   };
 }
 
+/** 空态预览底色：kind 端口色 14% 叠 surface-node → surface-deep。
+ *  color-mix 走语义 token，浅色=同族浅染、深色=同族暗染；不再写死深色 hex
+ *  （旧实现浅色主题下出现整块深色卡面）。 */
+function kindPreviewTint(hex: string): string {
+  return `from-[color-mix(in_srgb,${hex}_14%,var(--color-surface-node))] to-[var(--color-surface-deep)]`;
+}
+
 export const nodeKindMeta = {
-  character: { label: "角色", icon: UserRound, port: "bg-[#35c6d8]", badge: "border-[#215d66] bg-[#15383d] text-[#8debf2]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#15383d] to-[#202225]" },
-  scene: { label: "场景", icon: Boxes, port: "bg-[#4ac994]", badge: "border-[#245b48] bg-[#17362d] text-[#93e9bf]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#17362d] to-[#202225]" },
-  shot: { label: "分镜", icon: Clapperboard, port: "bg-[#9a7cf5]", badge: "border-[#514078] bg-[#2b2146] text-[#c9baff]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#2b2146] to-[#202225]" },
-  image: { label: "图片", icon: ImageIcon, port: "bg-[#e7ad3c]", badge: "border-[#6d5224] bg-[#3b2b12] text-[#f7d995]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#252a24] to-[#202225]" },
-  director: { label: "3D-BOX", icon: Box, port: "bg-[#9ca3af]", badge: "border-[#4b5058] bg-[#2b2e33] text-[#d9dde3]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#2b2e33] to-[#202225]" },
-  video: { label: "视频", icon: Film, port: "bg-[#fb7185]", badge: "border-[#6d3a48] bg-[#3d2230] text-[#fecdd3]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#34224d] to-[#202225]" },
-  script: { label: "剧本", icon: Type, port: "bg-[#9298a3]", badge: "border-[#444951] bg-[#292c31] text-[#d1d4da]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#292c31] to-[#202225]" },
-  text: { label: "文本", icon: FileText, port: "bg-[#7dd3fc]", badge: "border-[#3a5a73] bg-[#1e3a4a] text-[#bae6fd]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#1e3a4a] to-[#202225]" },
-  audio: { label: "音频", icon: Volume2, port: "bg-[#f472b6]", badge: "border-[#6d3a58] bg-[#3d2235] text-[#fbbacf]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#3d2235] to-[#202225]" },
-  "smart-clip": { label: "智能剪辑", icon: Scissors, port: "bg-[#a3e635]", badge: "border-[#47571f] bg-[#28320f] text-[#d9f99d]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#123a37] to-[#202225]" },
-  "frame-analysis": { label: "逐帧拉片", icon: ScanLine, port: "bg-[#818cf8]", badge: "border-[#3f3f72] bg-[#26264a] text-[#c7c9ff]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: "from-[#26264a] to-[#202225]" },
+  character: { label: "角色", icon: UserRound, port: "bg-[#35c6d8]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#35c6d8") },
+  scene: { label: "场景", icon: Boxes, port: "bg-[#4ac994]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#4ac994") },
+  shot: { label: "分镜", icon: Clapperboard, port: "bg-[#9a7cf5]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#9a7cf5") },
+  image: { label: "图片", icon: ImageIcon, port: "bg-[#e7ad3c]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#e7ad3c") },
+  director: { label: "3D-BOX", icon: Box, port: "bg-[#9ca3af]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#9ca3af") },
+  video: { label: "视频", icon: Film, port: "bg-[#fb7185]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#fb7185") },
+  script: { label: "剧本", icon: Type, port: "bg-[#9298a3]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#9298a3") },
+  text: { label: "文本", icon: FileText, port: "bg-[#7dd3fc]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#7dd3fc") },
+  audio: { label: "音频", icon: Volume2, port: "bg-[#f472b6]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#f472b6") },
+  "smart-clip": { label: "智能剪辑", icon: Scissors, port: "bg-[#a3e635]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#a3e635") },
+  "frame-analysis": { label: "逐帧拉片", icon: ScanLine, port: "bg-[#818cf8]", shell: "border-line bg-surface-node", selected: "border-[#22c8f0] shadow-[0_0_0_1px_rgba(34,200,240,0.35)]", preview: kindPreviewTint("#818cf8") },
 } satisfies Record<WorkflowNodeKind, {
   label: string;
   icon: ComponentType<{ className?: string }>;
   port: string;
-  badge: string;
   shell: string;
   selected: string;
   preview: string;
@@ -256,8 +262,8 @@ export const nodeKindMeta = {
 
 export const edgeKindMeta = {
   // 语义分色：引用=青（默认）/ 连续=琥珀 / 组合=紫 / 结果=绿。色相复用节点调色板保持一致。
-  reference:  { stroke: "rgba(56,189,248,0.55)",  badge: "border-sky-300 bg-sky-500/15 text-sky-300" },
-  continuity: { stroke: "rgba(231,173,60,0.70)",  badge: "border-amber-300 bg-amber-500/15 text-amber-300" },
-  compose:    { stroke: "rgba(168,117,244,0.65)", badge: "border-violet-300 bg-violet-500/15 text-violet-300" },
-  result:     { stroke: "rgba(74,201,148,0.70)",  badge: "border-emerald-300 bg-emerald-500/15 text-emerald-300" },
-} satisfies Record<WorkflowEdgeKind, { stroke: string; badge: string }>;
+  reference:  { stroke: "rgba(56,189,248,0.55)" },
+  continuity: { stroke: "rgba(231,173,60,0.70)" },
+  compose:    { stroke: "rgba(168,117,244,0.65)" },
+  result:     { stroke: "rgba(74,201,148,0.70)" },
+} satisfies Record<WorkflowEdgeKind, { stroke: string }>;

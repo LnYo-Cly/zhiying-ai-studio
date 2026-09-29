@@ -209,8 +209,8 @@ export function CanvasToolbar({
         <div className="absolute bottom-[120px] left-[45px] z-30 overflow-hidden rounded-xl border border-line bg-surface-toolbar/95 p-0 text-ink-soft shadow-card backdrop-blur-md md:bottom-[60px]" style={{ width: miniMapWidth, height: miniMapHeight }} aria-label="画布小地图">
           <button type="button" className={`absolute inset-0 touch-none overflow-hidden p-0 text-left ${miniMapDraggingRef.current ? "cursor-grabbing" : "cursor-crosshair"}`} aria-label="在小地图中定位画布" onPointerDown={onMiniMapPointerDown} onPointerMove={onMiniMapPointerMove} onPointerUp={onMiniMapPointerUp} onPointerCancel={onMiniMapPointerUp}>
             <svg ref={miniMapSvgRef} width={miniMapWidth} height={miniMapHeight} viewBox={`${projection.worldLeft} ${projection.worldTop} ${projection.worldWidth} ${projection.worldHeight}`} preserveAspectRatio="none" style={{ display: "block", userSelect: "none", pointerEvents: "none" }}>
-              {visibleNodes.map((node) => <rect key={node.id} className="react-flow__minimap-node" x={node.box.x} y={node.box.y} width={node.box.width} height={node.box.height} rx={2} ry={2} fill={selectedNodeId === node.id ? "#f2f2f3" : MINIMAP_KIND_HEX[node.kind] ?? "#4b4f57"} shapeRendering="crispEdges" />)}
-              <path ref={miniMapMaskRef} className="react-flow__minimap-mask" d={projection.maskPath} fill="rgba(255, 255, 255, 0.04)" fillRule="evenodd" pointerEvents="none" />
+              {visibleNodes.map((node) => <rect key={node.id} className="react-flow__minimap-node" x={node.box.x} y={node.box.y} width={node.box.width} height={node.box.height} rx={2} ry={2} fill={selectedNodeId === node.id ? "var(--color-ink)" : MINIMAP_KIND_HEX[node.kind] ?? "#4b4f57"} shapeRendering="crispEdges" />)}
+              <path ref={miniMapMaskRef} className="react-flow__minimap-mask" d={projection.maskPath} fill="color-mix(in srgb, var(--color-ink) 5%, transparent)" fillRule="evenodd" pointerEvents="none" />
             </svg>
           </button>
         </div>

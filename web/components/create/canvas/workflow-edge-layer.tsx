@@ -124,7 +124,7 @@ function EdgeDeleteButton({ edgeId, source, target, onDelete, canvasZoom }: { ed
   return (
     <g transform={`translate(${cx - offset} ${cy}) scale(${1 / canvasZoom})`} style={{ cursor: "pointer" }} pointerEvents="all" data-edge-delete={edgeId}
       onClick={(event) => { event.stopPropagation(); onDelete(edgeId); }}>
-      <circle r={9} fill="#1b1d20" stroke="rgba(251,113,133,0.7)" strokeWidth={1.2} />
+      <circle r={9} fill="var(--color-surface-toolbar)" stroke="rgba(251,113,133,0.7)" strokeWidth={1.2} />
       <path d="M-3.5 -3.5 L3.5 3.5 M3.5 -3.5 L-3.5 3.5" stroke="#fb7185" strokeWidth={1.6} strokeLinecap="round" />
     </g>
   );
@@ -141,7 +141,7 @@ function EdgeReconnectButton({ edgeId, source, target, onReconnect, canvasZoom }
        onClick={(event) => { event.stopPropagation(); activate(); }}
        onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); event.stopPropagation(); activate(); } }}>
       <title>重连边</title>
-      <circle r={9} fill="#1b1d20" stroke="rgba(56,189,248,0.85)" strokeWidth={1.2} />
+      <circle r={9} fill="var(--color-surface-toolbar)" stroke="rgba(56,189,248,0.85)" strokeWidth={1.2} />
       <path d="M-4 -2.5h7l-2-2 M4 2.5h-7l2 2" fill="none" stroke="#7dd3fc" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" />
     </g>
   );
