@@ -325,6 +325,11 @@ export function previewFromApproval(approval: AgentApproval): AgentOperationPrev
 // Agent 声明的 nodeKind 只认当前 kind 白名单；已退役/陌生词落入下面的启发式。
 const workspaceNodeKinds = new Set<string>(Object.keys(agentNodeLabels));
 
+/** Agent add-node 可建 kind 集合（当前=白名单；H 注册表落地后收窄为 creatable）。 */
+export function agentNodeKinds(): readonly WorkflowNodeKind[] {
+  return [...workspaceNodeKinds] as WorkflowNodeKind[];
+}
+
 function firstId(op: Record<string, unknown>, keys: string[]): string | undefined {
   for (const key of keys) {
     const value = trimmed(op[key]);
