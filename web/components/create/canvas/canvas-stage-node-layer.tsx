@@ -175,6 +175,7 @@ export function CanvasStageNodeLayer({
         <WorkflowNodeCard
           key={node.id}
           node={node}
+          projectId={projectId}
           dragDraft={dragDraft}
           multiDragDraft={multiDragDraft}
           selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))}

@@ -23,6 +23,7 @@ import {
   VideoContentPreview,
 } from "./workflow-node-media-preview";
 import { AudioContentPreview } from "./audio-content-preview";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 import { DirectorNodeBody } from "./director-node-body";
 import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
 
@@ -95,6 +96,7 @@ export function renderMiniPreview(
   onTryAction: (action: TryActionKind) => void,
   onMediaDimensions?: (width: number, height: number) => void,
   directorEntry?: { onOpen: () => void; readNodeContent?: DirectorNodeContentReader },
+  projectId?: string,
 ) {
   const previewText = node.content?.kind === "text" ? getTextContentPlainText(node.content) || node.preview.text : node.preview.text;
   const imageAssets = resolveImageAssets(node);
@@ -202,6 +204,7 @@ export function renderMiniPreview(
       <ImageContentPreview
         assets={imageAssets}
         assetIds={c?.assetIds}
+        projectId={projectId}
         nodeId={node.id}
         selectedIndex={c?.selectedIndex}
         onSelectIndex={(index) => window.dispatchEvent(new CustomEvent("zhiying:node-set-primary", { detail: { nodeId: node.id, index } }))}
@@ -211,12 +214,13 @@ export function renderMiniPreview(
   }
   if (node.kind === "video" && videoSrc) {
     const content = node.content?.kind === "video" ? node.content : undefined;
-    const preview = <VideoContentPreview src={videoSrc} poster={content?.thumbnailUrl} onVideoDimensions={onMediaDimensions} />;
+    const preview = <VideoContentPreview src={videoSrc} poster={content?.thumbnailUrl} projectId={projectId} assetId={content?.assetIds?.[0]} onVideoDimensions={onMediaDimensions} />;
     if (!content?.draft) return preview;
     return <DraftVideoResultPreview nodeId={node.id}>{preview}</DraftVideoResultPreview>;
   }
   if (node.kind === "audio" && audioSrc) {
-    return <AudioContentPreview src={audioSrc} />;
+    const content = node.content?.kind === "audio" ? node.content : undefined;
+    return <AudioContentPreview src={audioSrc} projectId={projectId} assetId={content?.assetIds?.[0]} />;
   }
 
   // 角色卡封面：造型工作室设定图（preview.assets 由保存/重签写入）；无图回落文字摘要。
@@ -224,7 +228,7 @@ export function renderMiniPreview(
     const profile = node.content?.kind === "character" ? node.content.profile : null;
     return (
       <div className="relative size-full overflow-hidden bg-surface-deep" data-character-cover>
-        <img src={imageSrcs[0]} alt={profile?.name || node.title} className="size-full object-cover" />
+        <DeliveryImage src={imageSrcs[0]} assetId={profile?.previewAssetId} projectId={projectId} alt={profile?.name || node.title} className="size-full object-cover" />
         <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-black/70 to-transparent px-2 pb-1 pt-4 text-[11px] font-semibold text-white">
           {profile?.name || node.title}
         </span>

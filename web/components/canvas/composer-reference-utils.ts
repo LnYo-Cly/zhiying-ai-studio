@@ -13,6 +13,15 @@ export function getPreviewUrl(node: WorkflowNode | undefined) {
   return undefined;
 }
 
+/** 引用卡缩略图对应的稳定资产 id：previewUrl 是时效签名地址，续签靠它（+URL 反推兜底）。 */
+export function getPreviewAssetId(node: WorkflowNode | undefined): string | undefined {
+  const content = node?.content;
+  if (content?.kind === "image") return content.assetIds?.[content.selectedIndex ?? 0] || content.assetIds?.[0];
+  if (content?.kind === "video" || content?.kind === "audio") return content.assetIds?.[0];
+  if (content?.kind === "character") return content.profile.previewAssetId;
+  return undefined;
+}
+
 export function getComposerModality(kind: WorkflowNode["kind"]): ComposerModality {
   return kind === "image" || kind === "video" || kind === "audio" ? kind : "text";
 }
@@ -63,6 +72,7 @@ export function getIncomingComposerReferences(node: WorkflowNode, edges: Workflo
       sourceTitle: sourceNode?.title ?? "未命名节点",
       sourceKindLabel: KIND_LABELS[sourceKind],
       previewUrl: getPreviewUrl(sourceNode),
+      previewAssetId: getPreviewAssetId(sourceNode),
       note: dutyNotes.get(edge.source.nodeId),
     };
   });

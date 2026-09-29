@@ -1,7 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { DeliveryImage, DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 
 /**
  * 媒体查看层。用 shadcn Dialog（自带 portal / 遮罩 / ESC / focus trap），
@@ -17,18 +17,9 @@ export function MediaLightbox({ src, kind, onClose }: { src: string; kind: "imag
       >
         <DialogTitle className="sr-only">媒体查看</DialogTitle>
         {kind === "video" ? (
-          <video src={src} controls autoPlay className="max-h-[92vh] max-w-[92vw] rounded-lg" />
+          <DeliveryVideo src={src} controls autoPlay className="max-h-[92vh] max-w-[92vw] rounded-lg" />
         ) : (
-          // 尺寸未知：unoptimized + fill 会要求父容器定高；这里用固有尺寸让浏览器按原比例排版。
-          <Image
-            src={src}
-            alt="媒体放大预览"
-            width={0}
-            height={0}
-            sizes="92vw"
-            unoptimized
-            className="h-auto max-h-[92vh] w-auto max-w-[92vw] rounded-lg object-contain"
-          />
+          <DeliveryImage src={src} alt="媒体放大预览" className="h-auto max-h-[92vh] w-auto max-w-[92vw] rounded-lg object-contain" />
         )}
       </DialogContent>
     </Dialog>

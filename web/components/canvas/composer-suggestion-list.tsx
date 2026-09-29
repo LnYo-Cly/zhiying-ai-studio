@@ -4,6 +4,7 @@ import { forwardRef, useImperativeHandle, useRef, type ForwardRefExoticComponent
 
 import { mentionChipClass } from "./composer-mention-extension";
 import { SuggestionListbox, type SuggestionListboxHandle } from "./suggestion-listbox";
+import { DeliveryImage } from "./asset-delivery-media";
 
 /**
  * TipTap suggestion 弹出层（React）：
@@ -53,7 +54,7 @@ export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListPro
             {/* 媒体预览缩略（§11.23.2：图片/视频节点一眼可辨） */}
             <span className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-md ${active ? "bg-surface-card" : "bg-surface-node"}`}>
               {item.previewUrl ? (
-                <img src={item.previewUrl} alt="" className="size-full object-cover" loading="lazy" />
+                <DeliveryImage src={item.previewUrl} alt="" className="size-full object-cover" loading="lazy" />
               ) : (
                 <span className={`size-2 rounded-sm ${mentionChipClass(item.kind)}`} aria-hidden="true" />
               )}

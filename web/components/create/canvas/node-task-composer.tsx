@@ -103,7 +103,7 @@ export function NodeTaskComposer({
         </div>
       </div>
 
-      <ComposerReferenceCards references={references} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
+      <ComposerReferenceCards references={references} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
 
       <div className="min-h-[64px] flex-1 px-2 pt-1">
         <ComposerRichInput

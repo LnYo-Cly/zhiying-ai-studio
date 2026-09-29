@@ -3,6 +3,7 @@
 import { MENTION_KIND_COLORS } from "./composer-mention-extension";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { X } from "lucide-react";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 export interface MentionItem {
   id: string;
@@ -136,7 +137,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
               onMouseEnter={() => setHighlightIdx(idx)}
             >
               {item.thumbnail ? (
-                <img src={item.thumbnail} alt="" className="size-7 shrink-0 rounded object-cover" />
+                <DeliveryImage src={item.thumbnail} alt="" className="size-7 shrink-0 rounded object-cover" />
               ) : (
                 <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${KIND_COLORS[item.kind] ?? FALLBACK_COLOR}`}>
                   {item.kind.slice(0, 2)}

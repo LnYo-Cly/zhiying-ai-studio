@@ -5,6 +5,7 @@ import { MapPin, X } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ReferenceOption } from "./style-ref-slot";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 /**
  * 场块 locationRef chip：场景头旁选画布 image/scene 节点（地点资产）。
@@ -61,7 +62,7 @@ export function SceneLocationChip({ value, options, asReference, onPatch, onPatc
           <div className="p-1.5">
             {options.length === 0 ? <p className="px-2 py-3 text-center text-[11px] text-ink-floor">画布上暂无图片/场景节点</p> : options.map((o) => (
               <button key={o.id} type="button" className="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left text-[12px] text-ink-soft transition hover:bg-surface-hover" onClick={() => { onPatch(o.id); setOpen(false); }}>
-                {o.url ? <img src={o.url} alt="" className="size-7 shrink-0 rounded object-cover" /> : <span className="grid size-7 shrink-0 place-items-center rounded bg-surface-deep text-[9px] text-ink-floor">场景</span>}
+                {o.url ? <DeliveryImage src={o.url} alt="" className="size-7 shrink-0 rounded object-cover" /> : <span className="grid size-7 shrink-0 place-items-center rounded bg-surface-deep text-[9px] text-ink-floor">场景</span>}
                 <span className="min-w-0 flex-1 truncate">{o.label}</span>
               </button>
             ))}

@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "@/components/ui/toast";
 import { compileTransition, formatTimecode, type FilmShotRow } from "./film-tab";
 import { groupFilmScenes } from "./film-tab-rows";
+import { DeliveryVideo } from "@/components/canvas/asset-delivery-media";
 
 /**
  * 时间轨道（即梦故事模式形态）：横向卡片条 = 场头分隔卡 + 场内镜卡列。
@@ -109,7 +110,7 @@ export function FilmTrack({ rows, selectedNumber, onPatchTransition, onPatchDura
                     {row.audioAssetId ? <Music className="size-3 shrink-0 text-accent-info" data-film-dub aria-label="已配音" /> : null}
                   </div>
                   {row.ready && row.videoUrl ? (
-                    <video src={row.videoUrl} muted preload="metadata" className="min-h-20 w-full flex-1 bg-black object-cover" />
+                    <DeliveryVideo src={row.videoUrl} assetId={row.assetId} muted preload="metadata" className="min-h-20 w-full flex-1 bg-black object-cover" />
                   ) : (
                     <button
                       type="button"

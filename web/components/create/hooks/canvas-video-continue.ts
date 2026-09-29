@@ -121,7 +121,7 @@ export function attachVideoContinueListener(args: {
               prompt,
               generationType: "first-frame",
               settings: video.settings,
-              references: [{ role: "first-frame", nodeId: frameNodeId, assetId: persisted.assetId, resolvedUrl: persisted.url }],
+              references: [{ role: "first-frame", nodeId: frameNodeId, assetId: persisted.assetId }],
             },
           });
           if (!videoInsert.nodeId) return next;

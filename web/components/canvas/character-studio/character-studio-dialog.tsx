@@ -11,6 +11,7 @@ import type { NodeContent, WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { StudioParamPanel } from "./studio-param-panel";
 import { StudioVoicePanel } from "./voice-panel";
 import { STUDIO_RATIOS, useCharacterStudio, type StudioRatio } from "./use-character-studio";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 /** 造型工作室打开请求：右键菜单先到、面板后到时的跨挂载信标。 */
 const pendingStudioNodes = new Set<string>();
@@ -36,7 +37,7 @@ export function CharacterStudioDialog({ node, projectId, onContentChange, onClos
   const [section, setSection] = useState<CharacterStudioSectionId>("face");
   const studio = useCharacterStudio({ node, projectId, onContentChange });
   const {
-    stored, styling, previewUrl, models, modelId, setModelId, ratio, setRatio,
+    stored, styling, previewUrl, previewAssetId, models, modelId, setModelId, ratio, setRatio,
     quote, quoting, generating, saving, createAsset, setCreateAsset,
     error, notice, backendReady, generate, save,
   } = studio;
@@ -81,7 +82,7 @@ export function CharacterStudioDialog({ node, projectId, onContentChange, onClos
           <div className="flex min-w-0 flex-1 flex-col gap-2 p-3">
             <div className="relative min-h-0 flex-1 overflow-hidden rounded-lg border border-line-soft bg-surface-deep" data-studio-preview>
               {previewUrl ? (
-                <img src={previewUrl} alt={`${stored.name || node.title} 设定图`} className="size-full object-contain" />
+                <DeliveryImage src={previewUrl} assetId={previewAssetId} projectId={projectId} alt={`${stored.name || node.title} 设定图`} className="size-full object-contain" />
               ) : (
                 <div className="grid size-full place-items-center px-6 text-center">
                   <p className="text-[12px] leading-5 text-ink-floor">

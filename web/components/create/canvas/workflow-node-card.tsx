@@ -29,7 +29,7 @@ function titleMeta(node: WorkflowNode): string | undefined {
 }
 
 function WorkflowNodeCardImpl({
-  node, dragDraft, multiDragDraft,
+  node, projectId, dragDraft, multiDragDraft,
   selected,
   highlighted,
   refPickable,
@@ -56,6 +56,7 @@ function WorkflowNodeCardImpl({
   onExpandInlineEdit,
 }: {
   node: WorkflowNode;
+  projectId?: string;
   dragDraft?: { nodeId: string | null } | null; multiDragDraft?: { ids?: string[] } | null;
   selected: boolean;
   highlighted: boolean;
@@ -211,7 +212,7 @@ function WorkflowNodeCardImpl({
             article's `overflow-hidden` rounded clip. */}
         {editing && node.kind === "text" ? null : (
           <div className="size-full overflow-hidden">
-            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, node.kind === "director" && onOpenDirector ? { onOpen: () => onOpenDirector(node.id), readNodeContent } : undefined)}
+            {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, node.kind === "director" && onOpenDirector ? { onOpen: () => onOpenDirector(node.id), readNodeContent } : undefined, projectId)}
           </div>
         )}
 

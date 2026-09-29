@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef } from "react";
-import Image from "next/image";
 import { GalleryHorizontalEnd, Layers, Ungroup } from "lucide-react";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 import { pileMemberMedia, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { emitPileOpen } from "../hooks/canvas-pile-actions";
 
@@ -49,7 +49,7 @@ export function PileStackCard({ group, members, bounds, onGroupFrameDragStart, o
         <div className="flex items-center gap-2">
           <span className="relative size-10 shrink-0 overflow-hidden rounded-md bg-surface-deep">
             {cover ? (
-              <Image src={cover.url} alt="" fill sizes="40px" unoptimized className="object-cover" draggable={false} />
+              <DeliveryImage src={cover.url} alt="" className="absolute inset-0 size-full object-cover" draggable={false} />
             ) : (
               <Layers className="absolute inset-0 m-auto size-4 text-ink-muted" aria-hidden="true" />
             )}

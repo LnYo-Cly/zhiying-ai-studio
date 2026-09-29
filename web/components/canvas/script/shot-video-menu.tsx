@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { VIDEO_MODE_ITEMS, type ShotVideoMode } from "./shot-video-mode";
 import { useScriptPanelExtras } from "./script-panel-extras";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 const MODE_ICONS: Record<ShotVideoMode, LucideIcon> = {
   "text-to-video": Sparkles,
@@ -80,7 +81,7 @@ export function ShotVideoMenu({ busy, hasFrame, matchCut, hasRefs, videoCandidat
                   <DropdownMenuSubContent className="w-44 p-1">
                     {allVideoCandidates.map((c, j) => (
                       <DropdownMenuItem key={c.nodeId} className="gap-2 py-1 text-[11px]" onClick={() => onPick("reference-video", c.nodeId)}>
-                        {c.url ? <img src={c.url} alt="" className="size-7 shrink-0 rounded object-cover" /> : <Film className="size-3.5 shrink-0" />}
+                        {c.url ? <DeliveryImage src={c.url} alt="" className="size-7 shrink-0 rounded object-cover" /> : <Film className="size-3.5 shrink-0" />}
                         视频 {j + 1}
                       </DropdownMenuItem>
                     ))}

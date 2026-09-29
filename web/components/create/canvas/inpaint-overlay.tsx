@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { resolveImageSrcs } from "./workflow-node-media-preview";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 /**
  * 局部重绘涂抹弹层：
@@ -162,7 +163,7 @@ export function InpaintOverlay({ node, onClose }: { node: WorkflowNode; onClose:
         <div className="relative grid min-h-0 flex-1 place-items-center overflow-hidden p-4">
           {imageSrc && displaySize ? (
             <div className="relative" style={{ width: displaySize.w, height: displaySize.h }}>
-              <img ref={imgRef} src={imageSrc} alt={node.title} className="pointer-events-none absolute inset-0 size-full select-none rounded-lg object-contain" onLoad={onImageLoad} draggable={false} />
+              <DeliveryImage ref={imgRef} src={imageSrc} assetId={sourceAssetId} alt={node.title} className="pointer-events-none absolute inset-0 size-full select-none rounded-lg object-contain" onLoad={onImageLoad} draggable={false} />
               <canvas
                 ref={canvasRef}
                 width={displaySize.w}
@@ -176,7 +177,7 @@ export function InpaintOverlay({ node, onClose }: { node: WorkflowNode; onClose:
             </div>
           ) : imageSrc ? (
             // 首帧：测量自然尺寸
-            <img ref={imgRef} src={imageSrc} alt="" className="max-h-full max-w-full rounded-lg object-contain" onLoad={onImageLoad} />
+            <DeliveryImage ref={imgRef} src={imageSrc} assetId={sourceAssetId} alt="" className="max-h-full max-w-full rounded-lg object-contain" onLoad={onImageLoad} />
           ) : (
             <p className="text-sm text-ink-floor">该节点没有可重绘的图片。</p>
           )}

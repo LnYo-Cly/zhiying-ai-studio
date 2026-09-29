@@ -5,6 +5,7 @@ import { AudioLines, ImagePlus, Trash2, Grid2x2 } from "lucide-react";
 import { CAMERA_MOVE_LABELS, SHOT_SIZE_LABELS } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import type { ShotQueueStatus } from "@/components/create/hooks/use-shot-queue";
+import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
 
 /**
  * G9 紧凑总览：按场分组的单行镜序列表（镜号/32px 缩略/景别·焦距·运镜摘要/时长/状态徽章）。
@@ -114,7 +115,7 @@ function CompactRow({ scene, shot, pending, queueStatus, media, currentAssetIds,
     >
       <span className="w-8 shrink-0 text-[11px] font-black tabular-nums text-ink-muted">#{shot.number}</span>
       {thumb ? (
-        <img src={thumb} alt="" className="size-8 shrink-0 rounded object-cover" />
+        <DeliveryImage src={thumb} alt="" className="size-8 shrink-0 rounded object-cover" />
       ) : (
         <span className={`grid size-8 shrink-0 place-items-center rounded border border-dashed text-ink-floor ${shot.firstFrameNodeId ? "border-amber-400/50 bg-accent-warning/5" : "border-line-strong bg-surface-deep"}`}>
           <ImagePlus className="size-3" />
