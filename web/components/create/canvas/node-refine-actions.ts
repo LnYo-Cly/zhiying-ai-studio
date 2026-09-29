@@ -1,5 +1,5 @@
 import { Scissors, type LucideIcon } from "lucide-react";
-import type { WorkflowNode, WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { isWorkflowNodeKind, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 
 /**
  * G11 节点级 refine 动作注册表：按 node.kind 声明可扩展动作，
@@ -32,6 +32,7 @@ const REGISTRY: Partial<Record<WorkflowNodeKind, NodeRefineAction[]>> = {
 };
 
 export function refineActionsFor(node: WorkflowNode): NodeRefineAction[] {
+  if (!isWorkflowNodeKind(node.kind)) return [];
   return (REGISTRY[node.kind] ?? []).filter((action) => action.when?.(node) ?? true);
 }
 

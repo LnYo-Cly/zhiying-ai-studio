@@ -374,12 +374,14 @@ export function createNodeFromTemplate(
     id: nodeId ?? (createWorkflowId("node") as WorkflowNodeId),
     kind,
     title: overrides.title ?? template.label,
-    subtitle: overrides.subtitle ?? template.subtitle,
+    // 模板营销字段（subtitle/detail/tags/metrics/actions）是展示文案而非文档种子：
+    // 不再复制进节点状态，显式 overrides 仍可写入。K 任务裁决——渲染侧无消费方。
+    subtitle: overrides.subtitle ?? "",
     summary: overrides.summary ?? template.summary,
-    detail: overrides.detail ?? template.detail,
-    tags: overrides.tags ?? [...template.tags],
-    metrics: overrides.metrics ?? template.metrics.map((metric) => ({ ...metric })),
-    actions: template.actions.map((action) => ({ ...action })),
+    detail: overrides.detail ?? "",
+    tags: overrides.tags ?? [],
+    metrics: overrides.metrics ?? [],
+    actions: [],
     preview: overrides.preview ?? clonePreview(template.preview),
     box: {
       x: position.x,

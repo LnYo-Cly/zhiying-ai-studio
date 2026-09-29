@@ -1,4 +1,4 @@
-import { WORKFLOW_SCHEMA_VERSION, WORKFLOW_STORAGE_KEY, isWorkflowNodeKind, type WorkflowDocument, type WorkflowEdge, type WorkflowNode } from "./workflow-types";
+import { WORKFLOW_SCHEMA_VERSION, WORKFLOW_STORAGE_KEY, isRetiredNodeKind, isWorkflowNodeKind, type WorkflowDocument, type WorkflowEdge, type WorkflowNode } from "./workflow-types";
 import { getTextNodeHighWaterMark } from "./workflow-graph";
 import { migrateWorkflowCanvasLayout } from "./workflow-layout";
 import { isRecord, isWorkflowEdge, isWorkflowNode, normalizeDirectorRoute } from "./workflow-director";
@@ -24,10 +24,11 @@ export function parseWorkflow(rawValue: string | null): WorkflowDocument | null 
     if (typeof value.projectId !== "string" || typeof value.title !== "string" || typeof value.prompt !== "string" || typeof value.updatedAt !== "string") return null;
     if (value.textNodeSequence !== undefined && (typeof value.textNodeSequence !== "number" || !Number.isInteger(value.textNodeSequence) || value.textNodeSequence < 0)) return null;
     if (!Array.isArray(value.nodes) || !Array.isArray(value.edges) || !value.edges.every(isWorkflowEdge)) return null;
-    // 已退役/未知 kind（旧文档里的 start/end/config/comfyui 等）：滤掉该节点，
-    // 连同指向它的连线一起丢弃，其余节点照常加载——不整篇拒绝。
-    // kind 合法但结构残缺的节点仍走 isWorkflowNode 整体验证，失败即 null。
-    const candidates = value.nodes.filter((node) => isRecord(node) && isWorkflowNodeKind(node.kind));
+    // 未知 kind（旧文档里的 start/end/config/comfyui 等）：滤掉该节点，连同指向它
+    // 的连线一起丢弃；白名单外的退役 kind（shot/frame-analysis，dec_06BF…）保留，
+    // 渲染层给「已停用」兜底卡。kind 合法但结构残缺的节点仍走 isWorkflowNode
+    // 整体验证，失败即 null。
+    const candidates = value.nodes.filter((node) => isRecord(node) && (isWorkflowNodeKind(node.kind) || isRetiredNodeKind(node.kind)));
     if (!candidates.every(isWorkflowNode)) return null;
     const nodes = candidates as unknown as WorkflowNode[];
     const keptIds = new Set(nodes.map((node) => node.id));

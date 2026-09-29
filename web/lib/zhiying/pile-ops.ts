@@ -3,7 +3,6 @@ import {
   type NodeGroup,
   type WorkflowNode,
   type WorkflowNodeId,
-  type WorkflowNodeKind,
 } from "./workflow-types";
 
 /**
@@ -17,8 +16,9 @@ export const PILE_MAX_MEMBERS = 50;
 /** 堆叠组 id 前缀（生成堆叠 pile_<sourceId> / 手动堆叠 pile_<ts>）。 */
 export const PILE_ID_PREFIX = "pile_";
 
-/** 可入堆叠的节点 kind：结果/媒体语义（图片/视频/音频/文本）。 */
-export const PILEABLE_KINDS: ReadonlySet<WorkflowNodeKind> = new Set(["image", "video", "audio", "text"]);
+/** 可入堆叠的节点 kind：结果/媒体语义（图片/视频/音频/文本）。
+ *  ReadonlySet<string>：node.kind 已放宽到含退役 kind，has() 调用面不用再收窄。 */
+export const PILEABLE_KINDS: ReadonlySet<string> = new Set(["image", "video", "audio", "text"]);
 
 /** pile 判定：kind 标记为准；pile_ 前缀兼容标记落地前已持久化的生成堆叠。 */
 export function isPileGroup(group: NodeGroup): boolean {

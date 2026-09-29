@@ -86,7 +86,7 @@ test("upsert-worldbook-entry lands in the worldbook document via apply", () => {
 test("unplannable timeline ops are counted as skipped with their kinds", () => {
   const snap = snapshot();
   const ops: AgentOperation[] = [
-    { id: "op_ok", kind: "add-node", title: "加镜头", summary: "", nodeKind: "shot", confirmRequired: false },
+    { id: "op_ok", kind: "add-node", title: "加镜头", summary: "", nodeKind: "video", confirmRequired: false },
     // 目标节点不存在（等价于“删已删 clip”的宿主不可达情形）：计 skipped，不落 op。
     {
       id: "op_gone",

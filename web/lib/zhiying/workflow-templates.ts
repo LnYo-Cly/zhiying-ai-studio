@@ -54,32 +54,6 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
     composerMode: "none" as const,
   },
   {
-    kind: "script",
-    label: "分镜脚本",
-    subtitle: "脚本拆镜 / 节奏控制",
-    summary: "把一段剧情拆成可执行镜头，再把首尾帧串起来。",
-    detail: "分镜节点是创作粒度的最小闭环，负责接收脚本上下文、角色锚点和场景规则，然后拆出镜头节奏与生成参数。",
-    tags: ["首帧", "尾帧", "模型偏好"],
-    metrics: [
-      { label: "时长", value: "5s" },
-      { label: "模型", value: "Auto" },
-    ],
-    actions: [
-      { id: "generate", label: "生成候选", hint: "提交当前分镜的候选生成", kind: "primary" },
-      { id: "duplicate", label: "复制分镜", hint: "基于当前镜头拷贝一个新镜头", kind: "secondary" },
-    ],
-    preview: {
-      kind: "text",
-      text: "雨夜天台短剧，角色在护栏边回头，镜头缓慢推进。",
-      caption: "Shot 01 · 30s 拆镜",
-    },
-    box: { width: 198, height: 136 },
-    menuHint: "脚本拆镜与节奏",
-    tryActions: [],
-    composerPlaceholder: "描述分镜内容、动作与情感…",
-    composerMode: "none" as const,
-  },
-  {
     kind: "image",
     label: "图片",
     subtitle: "图生图 / 三视图 / 风格参考",
@@ -277,31 +251,6 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
     tryActions: [],
     composerPlaceholder: "描述成片风格、节奏或转场要求…",
     composerMode: "instruction" as const,
-  },
-  {
-    kind: "frame-analysis",
-    label: "逐帧拉片",
-    subtitle: "关键帧提取 / 镜头分析",
-    summary: "逐帧拆解一段视频，提取关键帧与镜头亮点。",
-    detail: "逐帧拉片节点对输入视频做关键帧提取与镜头分析，输出可复用的镜头清单和分镜参考，便于拆解爆款或做风格学习。",
-    tags: ["关键帧", "拉片", "镜头"],
-    metrics: [
-      { label: "帧数", value: "0" },
-      { label: "镜头", value: "0" },
-    ],
-    actions: [
-      { id: "extract", label: "提取关键帧", hint: "按间隔抽取关键帧并分析", kind: "primary" },
-    ],
-    preview: {
-      kind: "image-grid",
-      assets: [],
-      caption: "关键帧 / 镜头清单",
-    },
-    box: { width: 196, height: 150 },
-    menuHint: "关键帧提取与拉片",
-    tryActions: [],
-    composerPlaceholder: "描述要重点分析的画面或镜头…",
-    composerMode: "none" as const,
   },
 ] satisfies ReadonlyArray<WorkflowNodeTemplate>;
 

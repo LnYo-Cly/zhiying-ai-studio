@@ -2,6 +2,7 @@ import type { MouseEvent } from "react";
 import {
   getWorkflowNodeTemplate,
   isWorkflowNodeKind,
+  type AnyWorkflowNodeKind,
   type NodeGroup,
   type WorkflowDocument,
   type WorkflowNode,
@@ -22,7 +23,8 @@ export { isRenderableNode } from "@/lib/zhiying/workflow-model";
  * infer one-sided ports from composer modality because the live text node has
  * both a target and a source handle.
  */
-export function nodeHasPort(kind: WorkflowNodeKind, side: WorkflowPortSide): boolean {
+export function nodeHasPort(kind: AnyWorkflowNodeKind, side: WorkflowPortSide): boolean {
+  // 退役节点渲染「已停用」卡且不出现端口——isWorkflowNodeKind 白名单一并拦截。
   return isWorkflowNodeKind(kind) && (side === "input" || side === "output");
 }
 
@@ -79,12 +81,10 @@ export function getSpawnPosition(
     image: { x: 448, y: 440 },
     director: { x: 704, y: 408 },
     script: { x: 736, y: 272 },
-    shot: { x: 1044, y: 360 },
     video: { x: 1262, y: 156 },
     text: { x: 80, y: 320 },
     audio: { x: 1044, y: 520 },
     "smart-clip": { x: 1262, y: 360 },
-    "frame-analysis": { x: 1262, y: 520 },
   };
 
   // An explicit release/menu coordinate wins over the anchor layout. The

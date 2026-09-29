@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { addWorkflowNode, createEmptyWorkflow, getWorkflowNodeTemplate, type WorkflowNode, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, createEmptyWorkflow, getWorkflowNodeTemplate, isRetiredNodeKind, workflowNodeTemplates, WORKFLOW_NODE_KINDS, type WorkflowNode, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { renderMiniPreview } from "./workflow-node-preview";
 import { WorkflowNodeCard } from "./workflow-node-card";
+import { canvasContextMenuItems } from "./canvas-context-menu-items";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -108,5 +109,96 @@ describe("D 节点外壳与状态语法", () => {
     const article = host.querySelector("article")!;
     expect(article.className).not.toContain("accent-danger");
     expect(host.querySelector(".absolute.inset-0")).toBeNull();
+  });
+});
+
+/** 构造退役 kind 节点：addWorkflowNode 只认白名单，这里直接覆写 kind（旧文档形态）。 */
+function makeRetiredNode(kind: string, overrides: Partial<WorkflowNode> = {}): WorkflowNode {
+  const node = makeNode("text", overrides);
+  return { ...node, kind: kind as WorkflowNode["kind"] };
+}
+
+describe("K 节点 kind 卫生", () => {
+  let host: HTMLDivElement;
+  let root: Root;
+
+  beforeEach(() => {
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(() => {
+    act(() => root.unmount());
+    host.remove();
+  });
+
+  test("每个白名单 kind 都渲出非空卡片（防 whitelist 里有渲染 null 的幽灵 kind）", () => {
+    for (const kind of WORKFLOW_NODE_KINDS) {
+      const node = makeNode(kind);
+      act(() => root.render(<WorkflowNodeCard node={node} {...CARD_PROPS} />));
+      expect(host.querySelector(`[data-node-id="${node.id}"]`), `${kind} 应渲染节点卡`).toBeTruthy();
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  test("退役 kind 渲染「已停用」兜底卡：可见、可选中、无端口不可连线", () => {
+    for (const kind of ["shot", "frame-analysis"]) {
+      const node = makeRetiredNode(kind, { title: `旧${kind}` });
+      act(() => root.render(<WorkflowNodeCard node={node} {...CARD_PROPS} />));
+      const card = host.querySelector(`[data-node-id="${node.id}"]`);
+      expect(card, `${kind} 应渲染兜底卡而非消失`).toBeTruthy();
+      expect(card!.textContent).toContain("已停用节点");
+      expect(host.querySelector("[data-workflow-port]"), "退役节点不得出现端口").toBeNull();
+      expect(host.querySelector('[aria-label="重命名节点"]'), "退役节点不可重命名").toBeNull();
+      act(() => root.unmount());
+      root = createRoot(host);
+    }
+  });
+
+  test("退役节点右键菜单只剩定位与删除", () => {
+    const items = canvasContextMenuItems({ nodeId: "n1", canUndo: false, canRedo: false, nodeKind: "shot" });
+    const ids = items.map((item) => item.id);
+    expect(ids).toContain("locate");
+    expect(ids).toContain("delete");
+    expect(ids).not.toContain("expand");
+    expect(ids).not.toContain("duplicate");
+    expect(ids).not.toContain("lock");
+  });
+
+  test("场景节点：有 profile 出领域摘要，无 profile 是诚实空态", () => {
+    const withProfile = makeNode("scene", {
+      content: { kind: "scene", profile: { location: "天台", lighting: "冷光", mood: "压抑", timeOfDay: "夜晚", referenceImages: [] } },
+    });
+    act(() => root.render(<div>{renderMiniPreview(withProfile, getWorkflowNodeTemplate("scene"), noop)}</div>));
+    const summary = host.querySelector("[data-profile-summary]");
+    expect(summary?.textContent).toContain("天台");
+    expect(summary?.textContent).toContain("冷光");
+
+    const bare = makeNode("scene");
+    act(() => root.render(<div>{renderMiniPreview(bare, getWorkflowNodeTemplate("scene"), noop)}</div>));
+    expect(host.querySelector("[data-node-empty]")).toBeTruthy();
+  });
+
+  test("角色节点：无封面图时按 profile 出摘要，全空走统一空态而非假 image-grid", () => {
+    const withProfile = makeNode("character", {
+      content: { kind: "character", profile: { name: "林晚", appearance: "黑色短发", personality: "冷静", voiceRef: "", referenceImages: [] } },
+    });
+    act(() => root.render(<div>{renderMiniPreview(withProfile, getWorkflowNodeTemplate("character"), noop)}</div>));
+    expect(host.querySelector("[data-profile-summary]")?.textContent).toContain("黑色短发");
+    // 不再渲三格假占位。
+    expect(host.querySelector(".grid-cols-3")).toBeNull();
+
+    const bare = makeNode("character");
+    act(() => root.render(<div>{renderMiniPreview(bare, getWorkflowNodeTemplate("character"), noop)}</div>));
+    expect(host.querySelector("[data-node-empty]")).toBeTruthy();
+  });
+
+  test("模板 kind 与白名单一致（组件侧负控：模板 ⇄ 白名单 ⇄ 渲染三者闭环）", () => {
+    expect([...workflowNodeTemplates.map((t) => t.kind)].sort()).toEqual([...WORKFLOW_NODE_KINDS].sort());
+    for (const node of [makeRetiredNode("shot"), makeRetiredNode("frame-analysis")]) {
+      expect(isRetiredNodeKind(node.kind)).toBe(true);
+    }
   });
 });

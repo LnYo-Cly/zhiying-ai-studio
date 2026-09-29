@@ -13,6 +13,7 @@ import {
   Volume2,
 } from "lucide-react";
 import type {
+  AnyWorkflowNodeKind,
   DirectorReferenceVideoMeta,
   WorkflowNodeId,
   WorkflowNodeKind,
@@ -163,8 +164,8 @@ export const TEXT_NODE_MIN_WIDTH = 350;
 export const TEXT_NODE_MIN_HEIGHT = 200;
 
 /** User-facing creation surface: the only kinds offered in menus and
- * quick-connect suggestions. Other registered kinds stay valid in the
- * document (e.g. frame-analysis is reserved) but are never user-creatable. */
+ * quick-connect suggestions. Retired kinds (shot/frame-analysis) stay
+ * loadable in old documents as「已停用」cards but are never user-creatable. */
 export const CANVAS_CREATABLE_NODE_KINDS = [
   "text",
   "image",
@@ -243,7 +244,8 @@ export const nodeKindMeta = {
   audio: { label: "音频", icon: Volume2 },
   "smart-clip": { label: "智能剪辑", icon: Scissors },
   "frame-analysis": { label: "逐帧拉片", icon: ScanLine },
-} satisfies Record<WorkflowNodeKind, {
+  // 退役 kind 条目保留：已停用兜底卡/assetboard/搜索仍按此露图标与标签。
+} satisfies Record<AnyWorkflowNodeKind, {
   label: string;
   icon: ComponentType<{ className?: string }>;
 }>;

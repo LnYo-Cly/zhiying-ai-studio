@@ -271,18 +271,28 @@ export function renderMiniPreview(
     );
   }
 
-  if (!hasContent) {
-    return <NodeEmptyState node={node} actions={template?.tryActions ?? []} onTryAction={onTryAction} />;
-  }
-
-  if (node.preview.kind === "image-grid") {
+  // 角色/场景无封面图时按 content.profile 出领域摘要；无档案则是诚实空态——
+  // 不再用模板 image-grid 假占位或营销 caption 冒充内容（K 节点 kind 卫生）。
+  if (node.kind === "scene" || node.kind === "character") {
+    const content = node.content;
+    const summary = content?.kind === "scene"
+      ? [content.profile.location, content.profile.timeOfDay, content.profile.lighting, content.profile.mood].filter(Boolean).join(" · ")
+      : content?.kind === "character"
+        ? [content.profile.name, content.profile.appearance, content.profile.personality, content.profile.voiceRef].filter(Boolean).join(" · ")
+        : "";
+    if (!summary) {
+      return <NodeEmptyState node={node} actions={template?.tryActions ?? []} onTryAction={onTryAction} />;
+    }
     return (
-      <div className="grid size-full grid-cols-3 gap-1 bg-surface-deep p-1">
-        {[0, 1, 2].map((index) => (
-          <div key={index} className={`size-full min-w-0 rounded-[6px] border border-line-soft bg-surface-node ${index === 1 ? "bg-surface-toolbar" : ""}`} />
-        ))}
+      <div className="flex size-full flex-col justify-between bg-surface-deep p-2.5" data-profile-summary>
+        <p className="line-clamp-3 text-[11px] leading-[17px] text-ink-soft">{summary}</p>
+        <span className="text-[11px] font-black uppercase tracking-[0.12em] text-ink-floor">{nodeKindMeta[node.kind].label}</span>
       </div>
     );
+  }
+
+  if (!hasContent) {
+    return <NodeEmptyState node={node} actions={template?.tryActions ?? []} onTryAction={onTryAction} />;
   }
 
   return (

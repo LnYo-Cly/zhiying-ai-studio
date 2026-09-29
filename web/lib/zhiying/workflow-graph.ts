@@ -2,6 +2,7 @@ import { workflowNodeTemplateMap } from "./workflow-templates";
 import { createWorkflowId } from "./workflow-ids";
 import { pruneGroupMemberships } from "./group-ops";
 import {
+  isRetiredNodeKind,
   isWorkflowNodeKind,
   type WorkflowBox,
   type WorkflowDocument,
@@ -15,12 +16,12 @@ import {
 } from "./workflow-types";
 
 /**
- * 渲染边界兜底：visible !== false 之外还要求 kind 仍在当前白名单内。
- * 未过 parseWorkflow 的注入路径（协作 op / agent preview）若带入已退役或未知的
- * kind（旧文档里的 start/end/config/comfyui 等），节点与其连线不进可见集。
+ * 渲染边界兜底：visible !== false，且 kind 在白名单或退役表内（退役节点渲染
+ * 「已停用」兜底卡）。未过 parseWorkflow 的注入路径（协作 op / agent preview）
+ * 若带入未知 kind（旧文档里的 start/end/config/comfyui 等），节点与其连线不进可见集。
  */
 export function isRenderableNode(node: WorkflowNode) {
-  return node.visible !== false && isWorkflowNodeKind(node.kind);
+  return node.visible !== false && (isWorkflowNodeKind(node.kind) || isRetiredNodeKind(node.kind));
 }
 
 export function getWorkflowNode(workflow: WorkflowDocument, nodeId: WorkflowNodeId) {
@@ -101,7 +102,9 @@ export function connectWorkflowNodes(
 
   const source = getWorkflowNode(workflow, sourceNodeId);
   const target = getWorkflowNode(workflow, targetNodeId);
-  if (!source || !target || !isRenderableNode(source) || !isRenderableNode(target)) {
+  // 连线只认白名单 kind：退役节点保持可见可删但不可参与新连线（dec_06BF…）。
+  if (!source || !target || !isRenderableNode(source) || !isRenderableNode(target)
+    || !isWorkflowNodeKind(source.kind) || !isWorkflowNodeKind(target.kind)) {
     return { workflow, edgeId: undefined as WorkflowEdgeId | undefined };
   }
 
@@ -142,15 +145,13 @@ export function removeWorkflowEdge(workflow: WorkflowDocument, edgeId: WorkflowE
   return { ...workflow, updatedAt: new Date().toISOString(), edges: workflow.edges.filter((edge) => edge.id !== edgeId) };
 }
 
-export function getWorkflowNodeTemplate(kind: WorkflowNodeTemplate["kind"]) {
-  return workflowNodeTemplateMap.get(kind);
+export function getWorkflowNodeTemplate(kind: string) {
+  return workflowNodeTemplateMap.get(kind as WorkflowNodeTemplate["kind"]);
 }
 
 export function inferWorkflowEdgeKind(sourceKind: WorkflowNodeKind, targetKind: WorkflowNodeKind): WorkflowEdgeKind {
   if (sourceKind === "director") return "reference";
-  if (sourceKind === "shot" && targetKind === "video") return "continuity";
   if (sourceKind === "video") return "result";
-  if (sourceKind === "script" && targetKind === "shot") return "compose";
   if (targetKind === "script") return "reference";
   return "reference";
 }
