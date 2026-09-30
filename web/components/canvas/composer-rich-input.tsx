@@ -5,15 +5,19 @@ import Document from "@tiptap/extension-document";
 import Paragraph from "@tiptap/extension-paragraph";
 import Text from "@tiptap/extension-text";
 import Placeholder from "@tiptap/extension-placeholder";
-import { Mention } from "@tiptap/extension-mention";
-import { X } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { mentionChipClass, type ComposerMentionItem } from "./composer-mention-extension";
-import { ComposerSuggestionList, type SuggestionListRef, type SuggestionItem } from "./composer-suggestion-list";
+import {
+  buildComposerInitialHtml,
+  ComposerMention,
+  syncComposerEdgeTokens,
+  type ComposerEdgeToken,
+  type ComposerMentionItem,
+} from "./composer-mention-extension";
+import { ComposerAutolinkBar, ComposerMentionChips, createSuggestionList, type ComposerChip } from "./composer-rich-input-chrome";
+import type { SuggestionItem, SuggestionListRef } from "./composer-suggestion-list";
 import { applyAutolinkAll, applyAutolinkAtCursor, autolinkHintAtCursor, collectAutolinkTargets, type ComposerAutolinkHint } from "./composer-autolink";
-import { autolinkTokenLabel, type AutolinkReference } from "@/lib/zhiying/autolink";
-import { createRoot } from "react-dom/client";
+import type { AutolinkReference } from "@/lib/zhiying/autolink";
 import { ComposerInputArea } from "./composer-shell";
 
 export type { ComposerMentionItem };
@@ -21,43 +25,22 @@ export type { ComposerMentionItem };
 /**
  * 真 A+B Composer 输入（TipTap 富文本）：
  * - A：@token 内嵌 prompt（模型可见，作为整体选中/删除）
- * - B：上方 chip 卡片同步管理（X 一键移除/类型色）
+ * - B：上方 chip 卡片同步管理（X 一键移除/类型色，见 composer-rich-input-chrome）
  * 单一事实源 = TipTap 文档的 Mention 节点；chip 栏是派生视图。
+ * I 引用语法：入边 ↔ @token 由 edgeTokens + syncComposerEdgeTokens 维护。
  */
 
-type MentionAttrs = { id: string; label: string; kind: string; nodeId?: string; assetId?: string };
-
-/** TipTap suggestion React 渲染器（手动 root，不依赖 ReactRenderer 包）。 */
-function createSuggestionList(
-  items: SuggestionItem[],
-  command: (item: SuggestionItem) => void,
-  clientRect: (() => { left: number; top: number; bottom: number } | null) | null,
-) {
-  const container = document.createElement("div");
-  document.body.appendChild(container);
-  const root = createRoot(container);
-  const ref = { current: null as SuggestionListRef | null };
-  const rect = clientRect?.() ?? null;
-  const style = rect ? { left: `${Math.min(rect.left, window.innerWidth - 216)}px`, top: `${Math.min(rect.bottom + 6, window.innerHeight - 260)}px` } : undefined;
-  root.render(
-    <ComposerSuggestionList
-      ref={{ get current() { return ref.current; }, set current(v: SuggestionListRef | null) { ref.current = v; } } as never}
-      items={items}
-      command={command}
-      style={style}
-    />,
-  );
-  return { ref, destroy: () => { root.unmount(); container.remove(); } };
-}
-
+type MentionAttrs = ComposerChip & { nodeId?: string; assetId?: string; edgeId?: string };
 export function ComposerRichInput({
   initialPrompt = "",
   placeholder,
   mentionItems,
   autolinkItems,
+  edgeTokens,
   onPromptChange,
   onSubmit,
   onPickMention,
+  onTokenClick,
   expanded = false,
   autoFocus = false,
   ariaLabel = "Composer 提示词",
@@ -68,9 +51,13 @@ export function ComposerRichInput({
   mentionItems: ComposerMentionItem[];
   /** 已连接引用候选（AutoLink 只解析这些；区别于 @ 建议的全量 items）。 */
   autolinkItems?: AutolinkReference[];
+  /** I 引用语法：在档入边的 @token 清单（缺则补插、删则标失效）。 */
+  edgeTokens?: ComposerEdgeToken[];
   onPromptChange: (text: string) => void;
   onSubmit: () => void;
   onPickMention?: (item: ComposerMentionItem) => void;
+  /** 点击行内 token → 高亮上游节点与边。 */
+  onTokenClick?: (token: { edgeId?: string; nodeId?: string }) => void;
   expanded?: boolean;
   autoFocus?: boolean;
   ariaLabel?: string;
@@ -79,6 +66,11 @@ export function ComposerRichInput({
   const editorRef = useRef<Editor | null>(null);
   const autolinkRef = useRef(autolinkItems);
   autolinkRef.current = autolinkItems;
+  const edgeTokensRef = useRef(edgeTokens ?? []);
+  edgeTokensRef.current = edgeTokens ?? [];
+  const onTokenClickRef = useRef(onTokenClick);
+  onTokenClickRef.current = onTokenClick;
+  const edgeTokensKey = useMemo(() => (edgeTokens ?? []).map((token) => `${token.edgeId}:${token.label}`).join(","), [edgeTokens]);
   const [chips, setChips] = useState<(MentionAttrs & { pos: number })[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [autolinkHint, setAutolinkHint] = useState<ComposerAutolinkHint | null>(null);
@@ -101,7 +93,7 @@ export function ComposerRichInput({
       Paragraph,
       Text,
       Placeholder.configure({ placeholder, showOnlyWhenEditable: true }),
-      Mention.configure({
+      ComposerMention.configure({
         HTMLAttributes: { class: "composer-mention" },
         renderText: ({ node }) => `@${node.attrs.label ?? node.attrs.id}`,
         suggestion: {
@@ -146,11 +138,22 @@ export function ComposerRichInput({
         },
       }),
     ],
-    content: initialPrompt ? `<p>${initialPrompt.replace(/</g, "&lt;")}</p>` : "<p></p>",
+    content: buildComposerInitialHtml(initialPrompt, edgeTokensRef.current),
     editorProps: {
       attributes: {
         "aria-label": ariaLabel,
         class: "composer-rich-editor outline-none",
+      },
+      handleDOMEvents: {
+        click: (_view, event) => {
+          const element = (event.target as HTMLElement | null)?.closest?.(".composer-mention");
+          if (!(element instanceof HTMLElement)) return false;
+          onTokenClickRef.current?.({
+            edgeId: element.dataset.edgeId || undefined,
+            nodeId: element.dataset.nodeId || undefined,
+          });
+          return false;
+        },
       },
       handleKeyDown: (_view, event) => {
         if ((event as unknown as { isComposing: boolean }).isComposing) return false;
@@ -193,6 +196,13 @@ export function ComposerRichInput({
     }
   }, [autoFocus, editor]);
 
+  // I 引用语法：入边增删 → 行内 token 补插/标失效。只碰 Mention 节点，不改用户文字。
+  // 用 useEditor 返回的 editor（onCreate 的 ref 赋值晚于首批 effect，不可依赖）。
+  useEffect(() => {
+    if (!editor || !edgeTokens) return;
+    syncComposerEdgeTokens(editor, edgeTokens);
+  }, [edgeTokens, edgeTokensKey, editor]);
+
   const applyHint = () => {
     const ed = editorRef.current;
     if (!ed || !autolinkHint) return;
@@ -224,50 +234,9 @@ export function ComposerRichInput({
       className={expanded ? "min-h-0 flex-1" : "min-h-[80px]"}
     >
       {/* B：chip 栏（派生视图，X 删 = 删 doc 里的 Mention 节点） */}
-      {chips.length > 0 ? (
-        <div className="mb-1.5 flex flex-wrap gap-1" data-composer-chips>
-          {chips.map((chip) => (
-            <span
-              key={`${chip.pos}_${chip.id}`}
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${mentionChipClass(chip.kind)}`}
-            >
-              {chip.label}
-              <button
-                type="button"
-                className="grid size-4 place-items-center opacity-60 hover:opacity-100"
-                onClick={() => removeChip(chip.pos)}
-                aria-label={`移除 ${chip.label}`}
-              >
-                <X className="size-3" aria-hidden="true" />
-              </button>
-            </span>
-          ))}
-        </div>
-      ) : null}
-
+      <ComposerMentionChips chips={chips} onRemove={removeChip} />
       {/* AutoLink 提示条：光标处别名 → 单条转换；存在命中 → 一键全文引用 */}
-      {autolinkHint || autolinkCount > 0 ? (
-        <div className="mb-1 flex items-center gap-1.5" data-autolink-hint>
-          {autolinkHint ? (
-            <button
-              type="button"
-              className="rounded-full border border-accent-info/40 bg-accent-info/10 px-2 py-0.5 text-[10px] text-accent-info hover:bg-accent-info/20"
-              onClick={applyHint}
-            >
-              {autolinkHint.hit.matched} → @{autolinkTokenLabel(autolinkHint.hit.reference)}
-            </button>
-          ) : null}
-          {autolinkCount > 0 ? (
-            <button
-              type="button"
-              className="rounded-full border border-line bg-surface-card px-2 py-0.5 text-[10px] text-ink-muted hover:text-ink"
-              onClick={applyAll}
-            >
-              一键引用（{autolinkCount}）
-            </button>
-          ) : null}
-        </div>
-      ) : null}
+      <ComposerAutolinkBar hint={autolinkHint} count={autolinkCount} onApplyHint={applyHint} onApplyAll={applyAll} />
 
       {/* A：TipTap 编辑器（@token 内嵌，整体选中/删除） */}
       <div
@@ -309,6 +278,13 @@ export function ComposerRichInput({
           opacity: 0.75;
         }
         .composer-mention:hover { background: color-mix(in srgb, var(--ac-info) 20%, transparent); }
+        /* I 引用语法：入边已删的 token 只做失效标记（删除线），不自动删除 */
+        .composer-mention[data-stale] {
+          border-style: dashed;
+          opacity: 0.55;
+          text-decoration: line-through;
+          cursor: help;
+        }
       `}</style>
     </ComposerInputArea>
     </div>

@@ -11,6 +11,7 @@ function WorkflowEdgeLayerImpl({
   nodesById,
   selectedEdgeId,
   selectedNodeId,
+  focusedEdgeId,
   onSelectEdge,
   onDeleteEdge,
   onReconnectEdge,
@@ -21,6 +22,8 @@ function WorkflowEdgeLayerImpl({
   nodesById: Map<WorkflowNodeId, WorkflowNode>;
   selectedEdgeId: WorkflowEdgeId | null;
   selectedNodeId: WorkflowNodeId | null;
+  /** I 引用语法：composer token 点选的高亮边——走选中视觉但不抢真实选择态/控件。 */
+  focusedEdgeId?: WorkflowEdgeId | null;
   onSelectEdge: (edgeId: WorkflowEdgeId) => void;
   onDeleteEdge: (edgeId: WorkflowEdgeId) => void;
   onReconnectEdge?: (edgeId: WorkflowEdgeId) => void;
@@ -36,7 +39,7 @@ function WorkflowEdgeLayerImpl({
 
         const sourcePoint = getPortPoint(source, "output");
         const targetPoint = getPortPoint(target, "input");
-        const edgeSelected = selectedEdgeId === edge.id;
+        const edgeSelected = selectedEdgeId === edge.id || focusedEdgeId === edge.id;
         const adjacent = !edgeSelected && (selectedNodeId === edge.source.nodeId || selectedNodeId === edge.target.nodeId);
         // 能力注册表（H）：新规则下不合法的旧边照常渲染并标记——虚线 + 悬停提示原因。
         const invalidReason = getPersistedEdgeInvalidReason(nodesById, edges, edge);

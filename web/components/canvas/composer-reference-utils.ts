@@ -1,9 +1,51 @@
 import type { ComposerModality, ComposerReference, ComposerReferenceSlot } from "@/lib/zhiying/studio-agent/types";
-import { getImageContentAssets, type WorkflowEdge, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { nodeCapability, type NodeResourceKind } from "@/lib/zhiying/node-capability-registry";
+import { getImageContentAssets, getTextContentPlainText, type WorkflowEdge, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
+import type { ComposerEdgeToken } from "./composer-mention-extension";
 import type { ComposerReferenceCard } from "./composer-reference-cards";
 
 const KIND_LABELS: Record<ComposerModality, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
+
+/** I 引用语法：行内 @token 的类型标签按源 produces 资源定（图片1/文本1/成片1…）。 */
+const RESOURCE_TOKEN_LABELS: Record<NodeResourceKind, string> = {
+  text: "文本",
+  image: "图片",
+  video: "视频",
+  audio: "音频",
+  timeline: "成片",
+  scene3d: "场景",
+};
+
+/** 源节点产出的资源类型；无能力条目（退役/未知 kind）返回 null。 */
+export function referenceResourceKind(node: WorkflowNode | undefined): NodeResourceKind | null {
+  return nodeCapability(node?.kind)?.produces ?? null;
+}
+
+/** token 标签：@图片1 中的「图片1」。无资源类型时退回「素材」。 */
+export function referenceTokenLabel(node: WorkflowNode | undefined, ordinal: number): string {
+  const resource = referenceResourceKind(node);
+  return `${resource ? RESOURCE_TOKEN_LABELS[resource] : "素材"}${ordinal}`;
+}
+
+function formatDuration(ms: number): string {
+  const seconds = Math.round(ms / 1000);
+  return seconds >= 60 ? `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` : `${seconds}s`;
+}
+
+/** 卡片时长文案：视频取生成设定，音频取实测毫秒。 */
+function getDurationLabel(node: WorkflowNode | undefined): string | undefined {
+  const content = node?.content;
+  if (content?.kind === "video" && content.settings?.durationSeconds) return formatDuration(content.settings.durationSeconds * 1000);
+  if (content?.kind === "audio" && content.durationMs) return formatDuration(content.durationMs);
+  return undefined;
+}
+
+/** 文本类引用卡的 1–2 行内容摘要。 */
+function getTextPreview(node: WorkflowNode | undefined): string | undefined {
+  const plain = getTextContentPlainText(node?.content).replace(/\s+/g, " ").trim();
+  return plain || undefined;
+}
 
 export function getPreviewUrl(node: WorkflowNode | undefined) {
   if (node?.content?.kind === "image") {
@@ -55,10 +97,13 @@ export function getIncomingComposerReferences(node: WorkflowNode, edges: Workflo
       .filter((ref) => ref.nodeId && ref.note?.trim())
       .map((ref) => [ref.nodeId!, ref.note!.trim()]),
   );
+  // I 引用语法：序号按资源类型（源 produces）各自单调递增。存量旧边的
+  // referenceOrdinal 是目标级全局号——保持原值不重排（spec：删边编号不漂移）。
   return incoming.map((edge, index) => {
     const sourceNode = nodes.get(edge.source.nodeId);
     const sourceKind = getComposerModality(sourceNode?.kind ?? "text");
     const ordinal = edge.referenceOrdinal ?? index + 1;
+    const tokenLabel = referenceTokenLabel(sourceNode, ordinal);
     const reference: ComposerReference = {
       referenceId: `edge:${edge.id}`,
       sourceNodeId: edge.source.nodeId,
@@ -66,16 +111,34 @@ export function getIncomingComposerReferences(node: WorkflowNode, edges: Workflo
       edgeId: edge.id,
       slot: getReferenceSlot(sourceKind, targetKind, ordinal),
       ordinal,
+      assetId: getPreviewAssetId(sourceNode),
     };
     return {
       ...reference,
       sourceTitle: sourceNode?.title ?? "未命名节点",
       sourceKindLabel: KIND_LABELS[sourceKind],
+      tokenLabel,
+      resourceKind: referenceResourceKind(sourceNode) ?? undefined,
+      badgeLabel: `${tokenLabel.replace(/\d+$/, "").slice(0, 1)}${ordinal}`,
       previewUrl: getPreviewUrl(sourceNode),
       previewAssetId: getPreviewAssetId(sourceNode),
+      textPreview: getTextPreview(sourceNode),
+      durationLabel: getDurationLabel(sourceNode),
       note: dutyNotes.get(edge.source.nodeId),
     };
   });
+}
+
+/** 入边 → 行内 @token 清单（两个 composer 共用，与引用卡同一编号真源）。 */
+export function referenceEdgeTokens(references: ComposerReferenceCard[]): ComposerEdgeToken[] {
+  return references
+    .filter((r): r is ComposerReferenceCard & { edgeId: string } => Boolean(r.edgeId))
+    .map((r) => ({ edgeId: r.edgeId, nodeId: r.sourceNodeId, kind: r.sourceNodeKind, label: r.tokenLabel ?? `${r.sourceKindLabel}${r.ordinal}` }));
+}
+
+/** AutoLink 候选 = 已连接引用；kind 用 produces 资源类型，别名与 @token 同真源。 */
+export function referenceAutolinkItems(references: ComposerReferenceCard[]) {
+  return references.map((r) => ({ id: r.sourceNodeId, nodeId: r.sourceNodeId, kind: r.resourceKind ?? r.sourceNodeKind, title: r.sourceTitle, ordinal: r.ordinal }));
 }
 
 export function remapComposerReferenceSlots(

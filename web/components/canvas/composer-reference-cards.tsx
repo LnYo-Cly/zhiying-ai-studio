@@ -8,9 +8,19 @@ import { useAssetDeliveryPreviewUrl } from "./use-asset-delivery-preview";
 export type ComposerReferenceCard = ComposerReference & {
   sourceTitle: string;
   sourceKindLabel: string;
+  /** I 引用语法：prompt 行内 token 全文（图片1/文本1…），按源 produces + 类型内序号。 */
+  tokenLabel?: string;
+  /** 源节点产出资源类型（produces）；autolink 与 token 标签共用这一个分类真源。 */
+  resourceKind?: string;
+  /** 卡片角标短形（图1/文1…），与 tokenLabel 序号一致。 */
+  badgeLabel?: string;
   previewUrl?: string;
   /** 缩略图对应的资产 id：previewUrl 是时效签名地址，过期经它续签（缺失时由 URL 反推）。 */
   previewAssetId?: string;
+  /** 文本类引用的 1–2 行内容摘要。 */
+  textPreview?: string;
+  /** 媒体类引用的时长文案（视频=生成设定秒数，音频=实测毫秒）。 */
+  durationLabel?: string;
   /** LibTV1.5 素材职责标注（目标视频节点 content.references[].note 注入）。 */
   note?: string;
 };
@@ -31,6 +41,7 @@ export function ComposerReferenceCards({
   projectId,
   onRemove,
   onMarksChange,
+  onFocus,
 }: {
   references: ComposerReferenceCard[];
   marks?: ComposerMark[];
@@ -39,6 +50,8 @@ export function ComposerReferenceCards({
   projectId?: string;
   onRemove: (edgeId: string) => void;
   onMarksChange?: (marks: ComposerMark[]) => void;
+  /** I 引用语法：点卡片高亮对应上游节点与边（与行内 token 同一交互）。 */
+  onFocus?: (reference: ComposerReferenceCard) => void;
 }) {
   if (!references.length) return null;
   return (
@@ -53,6 +66,7 @@ export function ComposerReferenceCards({
           onRemove={onRemove}
           onMarksChange={onMarksChange}
           allMarks={marks}
+          onFocus={onFocus}
         />
       ))}
     </div>
@@ -67,6 +81,7 @@ function ReferenceThumb({
   projectId,
   onRemove,
   onMarksChange,
+  onFocus,
 }: {
   reference: ComposerReferenceCard;
   marks: ComposerMark[];
@@ -75,6 +90,7 @@ function ReferenceThumb({
   projectId?: string;
   onRemove: (edgeId: string) => void;
   onMarksChange?: (marks: ComposerMark[]) => void;
+  onFocus?: (reference: ComposerReferenceCard) => void;
 }) {
   const delivery = useAssetDeliveryPreviewUrl(projectId, reference.previewAssetId, reference.previewUrl ?? "");
   const thumbUrl = delivery.failed ? "" : delivery.src;
@@ -125,11 +141,19 @@ function ReferenceThumb({
     ]);
   }
 
+  const isTextRef = !thumbUrl && !reference.previewAssetId && reference.textPreview !== undefined;
+
   return (
     <div
-      className={`group/reference relative size-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-ink-floor focus-within:border-ink-muted ${markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : ""}`}
-      title={`${reference.ordinal}. ${reference.sourceTitle}${reference.note ? ` · ${reference.note}` : ""}`}
+      className={`group/reference relative h-12 shrink-0 rounded-[12px] border border-line-strong bg-surface-popover p-1 outline-none transition-[border-color,background-color,transform] duration-150 hover:border-ink-floor focus-within:border-ink-muted ${isTextRef ? "w-32" : "w-12"} ${markMode ? "cursor-crosshair ring-1 ring-accent-info/50" : ""}`}
+      title={`@${reference.tokenLabel ?? `${reference.sourceKindLabel}${reference.ordinal}`} · ${reference.sourceTitle}${reference.durationLabel ? ` · ${reference.durationLabel}` : ""}${reference.note ? ` · ${reference.note}` : ""}`}
       data-reference-card={reference.referenceId}
+      data-edge-id={reference.edgeId}
+      data-source-node-id={reference.sourceNodeId}
+      onClick={() => onFocus?.(reference)}
+      onKeyDown={(event) => { if (event.key === "Enter") onFocus?.(reference); }}
+      role={onFocus ? "button" : undefined}
+      tabIndex={onFocus ? 0 : undefined}
     >
       <div
         ref={boxRef}
@@ -147,9 +171,18 @@ function ReferenceThumb({
             onLoad={delivery.onLoad}
             onError={delivery.onError}
           />
+        ) : isTextRef ? (
+          <p className="pointer-events-none line-clamp-2 w-full px-1.5 text-left text-[10px] leading-3 text-ink-soft" data-reference-text-preview>
+            {reference.textPreview}
+          </p>
         ) : (
           <span aria-hidden="true">{reference.sourceKindLabel.slice(0, 2)}</span>
         )}
+        {reference.durationLabel ? (
+          <span className="pointer-events-none absolute bottom-0.5 right-0.5 rounded bg-black/70 px-1 text-[9px] tabular-nums leading-3 text-white/90" data-reference-duration>
+            {reference.durationLabel}
+          </span>
+        ) : null}
         {marks.map((mark) => (
           <span
             key={mark.id}
@@ -178,14 +211,14 @@ function ReferenceThumb({
           />
         ) : null}
       </div>
-      <span className="pointer-events-none absolute left-1 top-1 grid size-[14px] place-items-center rounded-full bg-black/65 text-[10px] tabular-nums text-white/90">
-        {reference.ordinal}
+      <span className="pointer-events-none absolute left-1 top-1 grid h-[14px] min-w-[14px] place-items-center rounded-full bg-black/65 px-0.5 text-[10px] tabular-nums text-white/90">
+        {reference.badgeLabel ?? reference.ordinal}
       </span>
       <button
         type="button"
         className="absolute -right-1.5 -top-1.5 grid size-6 scale-75 place-items-center rounded-full border border-line-strong bg-surface-deep text-white/75 opacity-0 transition-[opacity,scale,background-color] duration-150 group-hover/reference:scale-100 group-hover/reference:opacity-100 focus-visible:scale-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]"
-        aria-label={`移除引用 ${reference.ordinal}`}
-        onClick={() => reference.edgeId && onRemove(reference.edgeId)}
+        aria-label={`移除引用 ${reference.tokenLabel ?? reference.ordinal}`}
+        onClick={(event) => { event.stopPropagation(); if (reference.edgeId) onRemove(reference.edgeId); }}
       >
         <X className="size-3" strokeWidth={1.7} />
       </button>

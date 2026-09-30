@@ -25,6 +25,8 @@ type ComposerAnchorBase = {
   onRemoveReference: (edgeId: string) => void;
   onAddReferenceFromNode: (sourceNodeId: WorkflowNodeId) => void;
   onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
+  /** I 引用语法：点引用卡/行内 token → 高亮对应上游节点与边。 */
+  onTokenFocus?: (token: { nodeId?: string; edgeId?: string }) => void;
 };
 
 /** 浮出面板定位：锚点 = 屏幕空间钳位后的面板中心点（世界坐标），面板以
@@ -76,6 +78,7 @@ export function ComposerAnchor({
   onRemoveReference,
   onAddReferenceFromNode,
   onAddReferenceFromAsset,
+  onTokenFocus,
   onReferencePickModeChange,
   onSubmissionChange,
 }: ComposerAnchorBase & {
@@ -116,6 +119,7 @@ export function ComposerAnchor({
         onPromptCommit={onPromptCommit}
         onSwitchModel={onSwitchModel}
         onSubmissionChange={onSubmissionChange}
+        onTokenFocus={onTokenFocus}
       />
     </ComposerAnchorFrame>
   );
@@ -139,6 +143,7 @@ export function TaskComposerAnchor({
   onRemoveReference,
   onAddReferenceFromNode,
   onAddReferenceFromAsset,
+  onTokenFocus,
 }: ComposerAnchorBase & {
   projectId?: string;
   onSubmitTask: NodeTaskSubmitFn;
@@ -167,6 +172,7 @@ export function TaskComposerAnchor({
         onRemoveReference={onRemoveReference}
         onAddReferenceFromNode={onAddReferenceFromNode}
         onAddReferenceFromAsset={onAddReferenceFromAsset}
+        onTokenFocus={onTokenFocus}
       />
     </ComposerAnchorFrame>
   );

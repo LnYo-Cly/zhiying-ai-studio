@@ -13,7 +13,7 @@ import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { ComposerRichInput } from "./composer-rich-input";
 import { ComposerIconButton, ComposerSurface } from "./composer-shell";
 import { useComposerGeneration } from "./use-composer-generation";
-import { remapComposerReferenceSlots } from "./composer-reference-utils";
+import { referenceAutolinkItems, referenceEdgeTokens, remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
   buildComposerDraft, DEFAULT_VIDEO_SETTINGS, DRAFT_VIDEO_QUALITY, getAvailableGenerationTypes, getComposerModels,
   getComposerPrompt, pickDraftModel, seedImageSettings, type ImageSettings, type PromptTarget, type VideoSettings,
@@ -42,7 +42,7 @@ const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
 export function NodeLocalComposer({
   node, projectId, models, currentModel, references = [], pickableNodes = [], assetLibrary,
   onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onClose,
-  onPromptCommit, onSwitchModel, onSubmissionChange, screenWidth = COMPOSER_SCREEN_WIDTH, style,
+  onPromptCommit, onSwitchModel, onSubmissionChange, onTokenFocus, screenWidth = COMPOSER_SCREEN_WIDTH, style,
 }: {
   node: WorkflowNode;
   projectId?: string;
@@ -64,6 +64,8 @@ export function NodeLocalComposer({
   onPromptCommit: (prompt: string) => void;
   onSwitchModel: (modelId: string) => void;
   onSubmissionChange?: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
+  /** I 引用语法：点引用卡/行内 token → 高亮对应上游节点与边。 */
+  onTokenFocus?: (token: { nodeId?: string; edgeId?: string }) => void;
   screenWidth?: number;
   style?: CSSProperties;
 }) {
@@ -105,11 +107,10 @@ export function NodeLocalComposer({
   const hasImageRef = references.some((reference) => reference.sourceNodeKind === "image");
   const { genType, setGenType, genTypeHint, resetGenType } = useVideoGenType(isVideo, generationTypes, hasImageRef);
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
-  // AutoLink 候选 = 已连接引用（ordinal 即引用卡上的编号角标）。
-  const autolinkItems = useMemo(
-    () => composerReferences.map((r) => ({ id: r.sourceNodeId, nodeId: r.sourceNodeId, kind: r.sourceNodeKind, title: r.sourceTitle, ordinal: r.ordinal })),
-    [composerReferences],
-  );
+  // AutoLink 候选 = 已连接引用（kind 用 produces 资源类型，别名与行内 @token 同真源）。
+  const autolinkItems = useMemo(() => referenceAutolinkItems(composerReferences), [composerReferences]);
+  // I 引用语法：每条入边 → 一个行内 @token（按类型编号，与引用卡一一对应）。
+  const edgeTokens = useMemo(() => referenceEdgeTokens(composerReferences), [composerReferences]);
   const draft: Omit<ComposerDraft, "clientRequestId"> = useMemo(() => buildComposerDraft({
     node, projectId, modality, prompt,
     references: composerReferences, modelId: effectiveModel, genType,
@@ -269,6 +270,7 @@ export function NodeLocalComposer({
       placeholder={promptPlaceholder}
       mentionItems={mentionOptions}
       autolinkItems={autolinkItems}
+      edgeTokens={edgeTokens}
       expanded={expanded}
       autoFocus={expanded || isText}
       className={expanded ? "relative flex size-full min-h-0 flex-col overflow-hidden px-1" : "relative min-h-20 flex-1 overflow-hidden"}
@@ -276,6 +278,7 @@ export function NodeLocalComposer({
       onPromptChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}
       onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as Parameters<NonNullable<typeof onAddReferenceFromNode>>[0]); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label }); }}
+      onTokenClick={onTokenFocus}
     />
   );
 
@@ -308,7 +311,7 @@ export function NodeLocalComposer({
     : (composerReferences.length ? "min-h-[244px]" : "h-[192px]");
   return <>
     <ComposerSurface className={heightClass} data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
-      <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} />
+      <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} onFocus={(reference) => onTokenFocus?.({ nodeId: reference.sourceNodeId, edgeId: reference.edgeId })} />
       {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
       <div className="flex min-h-0 flex-1 flex-col p-2">
         {isImage ? <ComposerPresetChips prompt={prompt} onPrefill={(text) => { setPrompt(text); onPromptCommit(text); }} /> : null}
