@@ -39,6 +39,29 @@ describe("ImageContentPreview 多图折叠展开（NC-05）", () => {
     expect(container.querySelector("[data-image-content-preview]")).not.toBeNull();
   });
 
+  test.each(["persisted", "delivery"] as const)("图片 %s 失败使用中性卡面和紧凑角标", async (failure) => {
+    await act(async () => {
+      root.render(
+        <ImageContentPreview assets={[{ url: "https://cdn.example/broken.png", ...(failure === "persisted" ? { status: "error" as const } : {}) }]} />,
+      );
+    });
+    if (failure === "delivery") {
+      const image = container.querySelector("img");
+      expect(image).not.toBeNull();
+      await act(async () => { image!.dispatchEvent(new Event("error")); });
+    }
+    const surface = container.querySelector<HTMLElement>("[data-image-asset-error]");
+    expect(surface).not.toBeNull();
+    expect(surface!.getAttribute("aria-label")).toBe("图片加载失败");
+    expect(surface!.textContent).toContain("图片加载失败，请重新上传");
+    expect(surface!.classList).toContain("bg-surface-deep");
+    expect(surface!.className).not.toContain("accent-danger");
+    const badge = surface!.querySelector<HTMLElement>('[data-slot="badge"]');
+    expect(badge!.classList).toContain("size-6");
+    expect(badge!.classList).toContain("text-accent-danger");
+    expect(container.querySelector('[aria-label="直接重试生成"]')).toBeNull();
+  });
+
   test("多图角标点开 overlay：网格数=资产数，主图卡带收起", async () => {
     const picks: number[] = [];
     await act(async () => {

@@ -48,7 +48,7 @@ export function ComposerMentionChips({ chips, onRemove }: { chips: ComposerChip[
         <span
           key={`${chip.pos}_${chip.id}`}
           title={chip.stale ? "对应引用已移除——可点 X 删除此标记" : undefined}
-          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${chip.stale ? "border-dashed border-line text-ink-floor line-through opacity-60" : mentionChipClass(chip.kind)}`}
+          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${chip.stale ? "border-dashed border-line text-ink-floor line-through opacity-60" : mentionChipClass()}`}
         >
           {chip.label}
           <button

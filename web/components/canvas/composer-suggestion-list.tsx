@@ -56,11 +56,11 @@ export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListPro
               {item.previewUrl ? (
                 <DeliveryImage src={item.previewUrl} alt="" className="size-full object-cover" loading="lazy" />
               ) : (
-                <span className={`size-2 rounded-sm ${mentionChipClass(item.kind)}`} aria-hidden="true" />
+                <span className={`size-2 rounded-sm ${mentionChipClass()}`} aria-hidden="true" />
               )}
             </span>
             <span className="min-w-0 flex-1 truncate">@{item.label}</span>
-            <span className={`shrink-0 rounded border px-1 text-[9px] font-bold ${mentionChipClass(item.kind)}`}>
+            <span className={`shrink-0 rounded border px-1 text-[9px] font-bold ${mentionChipClass()}`}>
               {item.kind}
             </span>
           </>
