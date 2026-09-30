@@ -1,0 +1,176 @@
+/**
+ * 节点能力注册表测试（H）：覆盖完整性、派生面一致性、合法矩阵快照与
+ * 已持久化边的无效判定。
+ */
+import assert from "node:assert/strict";
+import { test } from "vitest";
+
+import {
+  addWorkflowNode,
+  buildEdge,
+  connectWorkflowNodes,
+  countNodeInputs,
+  createEmptyWorkflow,
+  CREATABLE_NODE_KINDS,
+  getConnectionBlockReason,
+  getPersistedEdgeInvalidReason,
+  getWorkflowNodeTemplate,
+  isCreatableNodeKind,
+  NODE_CAPABILITIES,
+  nodeAcceptsInput,
+  nodeCapability,
+  nodeProducesOutput,
+  RETIRED_NODE_KINDS,
+  WORKFLOW_NODE_KINDS,
+  type WorkflowNodeKind,
+} from "@/lib/zhiying/workflow-model";
+
+test("注册表覆盖全部白名单 kind，且不收纳退役 kind", () => {
+  assert.deepEqual(
+    Object.keys(NODE_CAPABILITIES).sort(),
+    [...WORKFLOW_NODE_KINDS].sort(),
+  );
+  for (const kind of RETIRED_NODE_KINDS) {
+    assert.equal(nodeCapability(kind), null, `退役 kind ${kind} 不得有注册项`);
+  }
+});
+
+test("每个注册项字段完整：maxInputs 有具体上限，composer/generationMode 一致", () => {
+  for (const [kind, cap] of Object.entries(NODE_CAPABILITIES)) {
+    assert.ok(Number.isFinite(cap.maxInputs) && cap.maxInputs >= 0, `${kind} maxInputs`);
+    assert.equal(cap.accepts.length > 0, cap.maxInputs > 0, `${kind} accepts/maxInputs 一致`);
+    if (cap.maxInputs === 0) assert.equal(cap.accepts.length, 0, `${kind} 零输入时 accepts 为空`);
+    assert.ok(cap.produces !== null || cap.maxInputs === 0 || cap.composer !== null, `${kind} 形状自洽`);
+  }
+});
+
+test("creatable ⇒ 模板存在；agent 可建集合 = creatable 集合", async () => {
+  const { agentNodeKinds } = await import("./agent-operation-model");
+  for (const kind of WORKFLOW_NODE_KINDS) {
+    if (NODE_CAPABILITIES[kind].creatable) {
+      assert.ok(getWorkflowNodeTemplate(kind), `creatable kind ${kind} 必须有模板`);
+    }
+  }
+  assert.deepEqual([...agentNodeKinds()].sort(), [...CREATABLE_NODE_KINDS].sort());
+  assert.ok(isCreatableNodeKind("image") && !isCreatableNodeKind("scene") && !isCreatableNodeKind("shot"));
+});
+
+test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () => {
+  // 矩阵断言：produces ∈ accepts 的 kind 对可连，其余拒连。
+  const legalPairs: [WorkflowNodeKind, WorkflowNodeKind][] = [
+    ["text", "text"], ["text", "image"], ["text", "video"], ["text", "audio"], ["text", "script"], ["text", "character"], ["text", "scene"], ["text", "director"], ["text", "smart-clip"],
+    ["image", "text"], ["image", "image"], ["image", "video"], ["image", "audio"], ["image", "script"], ["image", "character"], ["image", "scene"], ["image", "director"], ["image", "smart-clip"],
+    ["video", "text"], ["video", "image"], ["video", "video"], ["video", "audio"], ["video", "smart-clip"],
+    ["audio", "text"], ["audio", "video"], ["audio", "smart-clip"],
+    ["script", "text"], ["script", "image"], ["script", "video"], ["script", "audio"], ["script", "script"], ["script", "character"], ["script", "scene"], ["script", "director"], ["script", "smart-clip"],
+    ["character", "text"], ["character", "image"], ["character", "video"], ["character", "audio"], ["character", "script"], ["character", "character"], ["character", "scene"], ["character", "director"], ["character", "smart-clip"],
+    ["scene", "text"], ["scene", "image"], ["scene", "video"], ["scene", "audio"], ["scene", "script"], ["scene", "character"], ["scene", "scene"], ["scene", "director"], ["scene", "smart-clip"],
+    ["director", "text"], ["director", "image"], ["director", "video"], ["director", "audio"], ["director", "script"], ["director", "character"], ["director", "scene"], ["director", "director"], ["director", "smart-clip"],
+    ["smart-clip", "video"],
+  ];
+  for (const [sourceKind, targetKind] of legalPairs) {
+    let workflow = createEmptyWorkflow();
+    const source = addWorkflowNode(workflow, sourceKind, { x: 0, y: 0 });
+    workflow = source.workflow;
+    const target = addWorkflowNode(workflow, targetKind, { x: 400, y: 0 });
+    workflow = target.workflow;
+    assert.ok(
+      connectWorkflowNodes(workflow, source.nodeId!, target.nodeId!).edgeId,
+      `${sourceKind} → ${targetKind} 应可连`,
+    );
+  }
+  const illegalPairs: [WorkflowNodeKind, WorkflowNodeKind][] = [
+    // 类型不合：video/audio/timeline 输出不喂档案锚点与脚本
+    ["video", "character"], ["video", "scene"], ["video", "script"], ["video", "director"],
+    ["audio", "character"], ["audio", "scene"], ["audio", "script"], ["audio", "director"], ["audio", "image"],
+    ["smart-clip", "text"], ["smart-clip", "image"], ["smart-clip", "audio"], ["smart-clip", "script"],
+    ["smart-clip", "character"], ["smart-clip", "scene"], ["smart-clip", "director"], ["smart-clip", "smart-clip"],
+  ];
+  for (const [sourceKind, targetKind] of illegalPairs) {
+    let workflow = createEmptyWorkflow();
+    const source = addWorkflowNode(workflow, sourceKind, { x: 0, y: 0 });
+    workflow = source.workflow;
+    const target = addWorkflowNode(workflow, targetKind, { x: 400, y: 0 });
+    workflow = target.workflow;
+    assert.equal(
+      connectWorkflowNodes(workflow, source.nodeId!, target.nodeId!).edgeId,
+      undefined,
+      `${sourceKind} → ${targetKind} 应被拒`,
+    );
+  }
+});
+
+test("端口显示由能力派生：白名单 kind 双端口，退役 kind 无端口", () => {
+  // 现役 9 个 kind 都消费/产出资源（锚点收设定图回连），无端口场景只落在退役节点上。
+  for (const kind of WORKFLOW_NODE_KINDS) {
+    assert.equal(nodeAcceptsInput(kind), true, `${kind} 应有输入口`);
+    assert.equal(nodeProducesOutput(kind), true, `${kind} 应有输出口`);
+  }
+  for (const kind of RETIRED_NODE_KINDS) {
+    assert.equal(nodeAcceptsInput(kind), false, `${kind} 无输入口`);
+    assert.equal(nodeProducesOutput(kind), false, `${kind} 无输出口`);
+  }
+});
+
+test("maxInputs 上限：目标入边打满后拒绝新连线并给出原因", () => {
+  let workflow = createEmptyWorkflow();
+  const target = addWorkflowNode(workflow, "text", { x: 400, y: 0 });
+  workflow = target.workflow;
+  for (let i = 0; i < 4; i += 1) {
+    const source = addWorkflowNode(workflow, "image", { x: 0, y: i * 200 });
+    workflow = source.workflow;
+    const wired = connectWorkflowNodes(workflow, source.nodeId!, target.nodeId!);
+    workflow = wired.workflow;
+    assert.ok(wired.edgeId, `第 ${i + 1} 条入边应可连`);
+  }
+  const extra = addWorkflowNode(workflow, "image", { x: 0, y: 1000 });
+  workflow = extra.workflow;
+  assert.equal(countNodeInputs(workflow, target.nodeId!), 4);
+  assert.equal(connectWorkflowNodes(workflow, extra.nodeId!, target.nodeId!).edgeId, undefined);
+  assert.equal(getConnectionBlockReason(workflow, extra.nodeId!, target.nodeId!), "目标节点输入已满。");
+});
+
+test("getConnectionBlockReason 覆盖自连/停用/类型不合/重复", () => {
+  let workflow = createEmptyWorkflow();
+  const textA = addWorkflowNode(workflow, "text", { x: 0, y: 0 });
+  workflow = textA.workflow;
+  const charA = addWorkflowNode(workflow, "character", { x: 400, y: 0 });
+  workflow = charA.workflow;
+  const videoA = addWorkflowNode(workflow, "video", { x: 0, y: 400 });
+  workflow = videoA.workflow;
+  const imgA = addWorkflowNode(workflow, "image", { x: 0, y: 800 });
+  workflow = imgA.workflow;
+  assert.equal(getConnectionBlockReason(workflow, textA.nodeId!, textA.nodeId!), "同一个节点不能自连。");
+  assert.equal(getConnectionBlockReason(workflow, videoA.nodeId!, charA.nodeId!), "目标节点不接受该类型输出。");
+  const wired = connectWorkflowNodes(workflow, textA.nodeId!, imgA.nodeId!);
+  workflow = wired.workflow;
+  assert.equal(getConnectionBlockReason(workflow, textA.nodeId!, imgA.nodeId!), "这两个节点已经连接。");
+});
+
+test("getConnectionBlockReason 对退役端点给出停用原因", () => {
+  let workflow = createEmptyWorkflow();
+  const textA = addWorkflowNode(workflow, "text", { x: 0, y: 0 });
+  workflow = textA.workflow;
+  const shotNode = { ...textA.workflow.nodes[0]!, id: "node_retired_shot" as const, kind: "shot" as const };
+  workflow = { ...workflow, nodes: [...workflow.nodes, shotNode] };
+  assert.equal(getConnectionBlockReason(workflow, textA.nodeId!, shotNode.id), "已停用节点不可连线。");
+});
+
+test("已持久化的不合规边被标记而非删除：退役端点/类型不合/超限", () => {
+  let workflow = createEmptyWorkflow();
+  const charA = addWorkflowNode(workflow, "character", { x: 0, y: 0 });
+  workflow = charA.workflow;
+  const charB = addWorkflowNode(workflow, "character", { x: 400, y: 0 });
+  workflow = charB.workflow;
+  const textA = addWorkflowNode(workflow, "text", { x: 0, y: 400 });
+  workflow = textA.workflow;
+  const videoA = addWorkflowNode(workflow, "video", { x: 800, y: 0 });
+  workflow = videoA.workflow;
+  // 历史遗留边直接 buildEdge 注入（绕过 connectWorkflowNodes 的新校验）：
+  const legacy = buildEdge(videoA.nodeId!, charB.nodeId!, "reference", "旧边", "video→character 类型不合");
+  const videoToScript = buildEdge(charA.nodeId!, textA.nodeId!, "reference", "旧边", "character→text 合法");
+  workflow = { ...workflow, edges: [...workflow.edges, legacy, videoToScript] };
+  const nodesById = new Map(workflow.nodes.map((node) => [node.id, node]));
+  assert.equal(getPersistedEdgeInvalidReason(nodesById, workflow.edges, legacy), "该连线类型组合已不受支持。");
+  assert.equal(getPersistedEdgeInvalidReason(nodesById, workflow.edges, videoToScript), null);
+});

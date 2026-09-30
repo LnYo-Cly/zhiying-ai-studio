@@ -1,4 +1,4 @@
-import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { nodeCapability, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { NodeTaskBusinessKind } from "@/lib/zhiying/studio-agent/node-task-client";
 
 /**
@@ -45,8 +45,8 @@ export const NODE_TASK_META: Record<NodeTaskBusinessKind, NodeTaskMeta> = {
   },
 };
 
-/** 任务条宿主 kind：smart-clip/director（generating 态不挂 composer）。 */
+/** 任务条宿主 kind：注册表 composer="task" 的节点（generating 态不挂 composer）。 */
 export function isTaskComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
   if (!node || node.status === "generating") return false;
-  return node.kind === "director" || node.kind === "smart-clip";
+  return nodeCapability(node.kind)?.composer === "task";
 }

@@ -3,6 +3,7 @@ import type { CreativeCatalogItem } from "@/lib/zhiying/creative-catalog-api";
 import {
   getImageContentUrls,
   getTextContentPlainText,
+  nodeCapability,
   type WorkflowNode,
   type VideoGenerationType,
 } from "@/lib/zhiying/workflow-model";
@@ -140,7 +141,7 @@ export function buildComposerDraft(args: {
 
 export function isLocalComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
   if (!node || node.status === "generating") return false;
-  return node.kind === "text" || node.kind === "image" || node.kind === "video" || node.kind === "audio";
+  return nodeCapability(node.kind)?.composer === "media";
 }
 
 export function isCanvasComposerNode(node: WorkflowNode | null | undefined): node is WorkflowNode {
@@ -153,7 +154,7 @@ export function getComposerPrompt(node: WorkflowNode) {
   }
   if (node.content?.kind === "text") return node.content.prompt ?? "";
   if (node.content?.kind === "audio") return (node.content as { text?: string }).text ?? "";
-  if (node.kind === "director" || node.kind === "smart-clip") {
+  if (nodeCapability(node.kind)?.composer === "task") {
     return typeof node.config.instruction === "string" ? node.config.instruction : "";
   }
   return "";

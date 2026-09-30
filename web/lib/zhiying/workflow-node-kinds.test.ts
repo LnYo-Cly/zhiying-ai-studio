@@ -5,6 +5,7 @@ import {
   addWorkflowNode,
   createEmptyWorkflow,
   createNodeFromTemplate,
+  isCreatableNodeKind,
   isRetiredNodeKind,
   isWorkflowNodeKind,
   RETIRED_NODE_KINDS,
@@ -38,17 +39,21 @@ test("白名单与退役表互斥", () => {
   }
 });
 
-test("Agent 词汇表与 active kind 一致：白名单 kind 全部原样通过，退役声明走启发式降级", () => {
+test("Agent 词汇表 = creatable 集：可建 kind 原样通过，非可建/退役声明走启发式降级", () => {
   const preview = previewFromBackendWorkspaceOps(
     [{ previewId: "k", summary: "s", ops: WORKFLOW_NODE_KINDS.map((kind) => ({ kind: "add-node", nodeKind: kind })) }],
     "reply",
   );
   assert.ok(preview);
-  assert.deepEqual(
-    preview.operations.map((op) => op.nodeKind),
-    [...WORKFLOW_NODE_KINDS],
-    "每个白名单 kind 都必须被 Agent add-node 词汇表承认",
-  );
+  for (const [index, kind] of WORKFLOW_NODE_KINDS.entries()) {
+    const resolved: string | undefined = preview.operations[index].nodeKind;
+    assert.ok(resolved, "add-node op 必须解析出 nodeKind");
+    if (isCreatableNodeKind(kind)) {
+      assert.equal(resolved, kind, `可建 kind ${kind} 必须被 Agent add-node 词汇表承认`);
+    } else {
+      assert.equal(isCreatableNodeKind(resolved), true, `${kind} 不可建 → 降级到可建 kind（实得 ${resolved}）`);
+    }
+  }
 
   const retired = previewFromBackendWorkspaceOps(
     [{ previewId: "r", summary: "s", ops: [{ kind: "add-node", nodeKind: "frame-analysis", title: "逐帧拉片" }] }],
