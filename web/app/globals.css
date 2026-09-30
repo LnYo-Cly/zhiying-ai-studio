@@ -538,7 +538,7 @@ body[data-canvas-interacting="1"] .edge-flow {
 
 /* ═══ 导演台（3D Director Desk）═══
    自 BeefTV 移植：固定暗房 UI，--director-* 变量始终深色，不随主题切换。
-   组件 token 已映射到本仓 --color-surface-*/--color-ink-*/--radius-* 体系。 */
+   组件 token 已映射到本仓 --color-surface-* / --color-ink-* / --radius-* 体系。 */
 
 /* director：固定暗房值，有意放 :root——浮层 portal 会渲到 workbench 根外。 */
 :root {

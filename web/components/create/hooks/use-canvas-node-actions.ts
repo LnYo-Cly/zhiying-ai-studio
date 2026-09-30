@@ -16,6 +16,7 @@ import {
   type WorkflowNodeId,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
+import { countNodeInputs, getConnectionBlockReason, nodeCapability } from "@/lib/zhiying/node-capability-registry";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
@@ -140,8 +141,10 @@ export function useCanvasNodeActions({
   }, [pushCanvasSnapshot, setBanner, setWorkflow, workflow.edges]);
 
   const addComposerReference = useCallback((sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => {
-    if (sourceNodeId === targetNodeId) return;
     if (!getNode(workflow, sourceNodeId) || !getNode(workflow, targetNodeId)) return;
+    // I：注册表校验（自连/类型矩阵/重复/maxInputs）可能拒绝——把一行原因透出来，不报假成功。
+    const blocked = getConnectionBlockReason(workflow, sourceNodeId, targetNodeId);
+    if (blocked) { setBanner(blocked); return; }
     pushCanvasSnapshot();
     setWorkflow((current) => connectWorkflowNodes(current, sourceNodeId, targetNodeId, "reference").workflow);
     setBanner("已添加参考引用。");
@@ -150,6 +153,20 @@ export function useCanvasNodeActions({
   /** CMP-01: 资产库/角色库条目 → 复用或新建 image 节点并连到当前 Composer 节点。 */
   const addComposerReferenceFromAsset = useCallback((targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => {
     if (!getNode(workflow, targetNodeId)) return;
+    // I：复用已存在源节点时走统一阻断原因；新建 image 源则先验「接受 image + 输入未满」。
+    const existingSource = workflow.nodes.find((node) =>
+      node.kind === "image"
+      && (node.config?.assetId === item.assetId || (node.content?.kind === "image" && node.content.assetIds?.includes(item.assetId))),
+    );
+    const blocked = existingSource
+      ? getConnectionBlockReason(workflow, existingSource.id, targetNodeId)
+      : (() => {
+        const targetCap = nodeCapability(getNode(workflow, targetNodeId)?.kind);
+        if (!targetCap || !targetCap.accepts.includes("image")) return "目标节点不接受该类型输出。";
+        if (countNodeInputs(workflow, targetNodeId) >= targetCap.maxInputs) return "目标节点输入已满。";
+        return null;
+      })();
+    if (blocked) { setBanner(blocked); return; }
     pushCanvasSnapshot();
     setWorkflow((current) => {
       const target = getNode(current, targetNodeId);

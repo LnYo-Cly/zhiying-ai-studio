@@ -6,6 +6,7 @@ import type { WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model"
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 import { ComposerReferenceCards } from "@/components/canvas/composer-reference-cards";
+import { referenceEdgeTokens } from "@/components/canvas/composer-reference-utils";
 import { ComposerRichInput } from "@/components/canvas/composer-rich-input";
 import { ComposerControls, ComposerIconButton, ComposerSendButton, ComposerSurface } from "@/components/canvas/composer-shell";
 import { ComposerPresetChips } from "@/components/canvas/composer-preset-chips";
@@ -37,6 +38,7 @@ export function NodeTaskComposer({
   onRemoveReference,
   onAddReferenceFromNode,
   onAddReferenceFromAsset,
+  onTokenFocus,
   style,
 }: {
   node: WorkflowNode;
@@ -52,6 +54,8 @@ export function NodeTaskComposer({
   onRemoveReference?: (edgeId: string) => void;
   onAddReferenceFromNode?: (sourceNodeId: WorkflowNodeId) => void;
   onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
+  /** I 引用语法：点引用卡/行内 token → 高亮对应上游节点与边。 */
+  onTokenFocus?: (token: { nodeId?: string; edgeId?: string }) => void;
   style?: CSSProperties;
 }) {
   const meta = NODE_TASK_META[node.kind as keyof typeof NODE_TASK_META];
@@ -59,6 +63,8 @@ export function NodeTaskComposer({
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
   const [answer, setAnswer] = useState("");
   const mentionItems = useMemo(() => buildMentionOptions(pickableNodes, assetLibrary), [assetLibrary, pickableNodes]);
+  // I 引用语法：每条入边 → 一个行内 @token（按类型编号，与引用卡一一对应）。
+  const edgeTokens = useMemo(() => referenceEdgeTokens(references), [references]);
   const task = useNodeTask({ projectId, node, submit: onSubmitTask });
 
   const savedPrompt = getComposerPrompt(node);
@@ -103,7 +109,7 @@ export function NodeTaskComposer({
         </div>
       </div>
 
-      <ComposerReferenceCards references={references} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} />
+      <ComposerReferenceCards references={references} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onFocus={(reference) => onTokenFocus?.({ nodeId: reference.sourceNodeId, edgeId: reference.edgeId })} />
 
       <div className="min-h-[64px] flex-1 px-2 pt-1">
         <ComposerRichInput
@@ -111,12 +117,14 @@ export function NodeTaskComposer({
           initialPrompt={prompt}
           placeholder={meta.placeholder}
           mentionItems={mentionItems}
+          edgeTokens={edgeTokens}
           autoFocus
           className="relative min-h-[60px] flex-1 overflow-hidden"
           ariaLabel={`${node.title} 任务指令`}
           onPromptChange={changePrompt}
           onSubmit={submit}
           onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl }); }}
+          onTokenClick={onTokenFocus}
         />
       </div>
 

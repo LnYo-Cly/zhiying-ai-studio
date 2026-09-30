@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, pruneGroupMemberships, removeWorkflowEdge, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, pruneGroupMemberships, removeWorkflowEdge, type WorkflowEdgeId, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { AgentMentionItem } from "@/components/agent/agent-panel";
 import { canvasHelp, nodeKindMeta } from "../canvas/canvas-types";
 import { findFallbackSelectedNodeId, getNodeTitle } from "../canvas/director-desk-utils";
@@ -135,13 +135,20 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     onPiled: (memberIds) => clearHiddenSelection(new Set(memberIds)),
   });
 
+  // 边悬浮删除控件指定了目标边；不能先 selectEdge 再走 deleteSelection——
+  // deleteSelection 读的是渲染闭包里的 selectedEdgeId（本 tick 仍为旧值），
+  // 会错落到节点/多选分支把选中节点删掉。
+  function deleteEdgeById(edgeId: WorkflowEdgeId) {
+    const edge = getWorkflowEdge(workflow, edgeId);
+    if (!edge) return false;
+    setup.pushCanvasSnapshot();
+    setWorkflow((current) => removeWorkflowEdge(current, edge.id));
+    setSelectedEdgeId(null); setSelectedNodeId(edge.source.nodeId); setConnectionDraft(null); setBanner(`已删除连线 ${edge.label}。`);
+    return true;
+  }
+
   function deleteSelection() {
-    if (selectedEdgeId && selectedEdge) {
-      setup.pushCanvasSnapshot();
-      setWorkflow((current) => removeWorkflowEdge(current, selectedEdge.id));
-      setSelectedEdgeId(null); setSelectedNodeId(selectedEdge.source.nodeId); setConnectionDraft(null); setBanner(`已删除连线 ${selectedEdge.label}。`);
-      return true;
-    }
+    if (selectedEdgeId && selectedEdge) return deleteEdgeById(selectedEdge.id);
     if (selectedNodeIds.size > 1) {
       setup.pushCanvasSnapshot();
       const ids = new Set(selectedNodeIds);
@@ -159,7 +166,7 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
     return false;
   }
 
-  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, handleCanvasDrop, handleGroupAction, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, isCanvasEmpty: visibleNodes.length === 0, nodeMap };
+  return { ...agent, ...workspaceActions, ...nodeMutations, ...selection, handleCanvasDrop, handleGroupAction, visibleNodes, visibleEdges, displayedEdges, displayedConnectionPreview, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, statusLine, showStatusLine, selectedNode, selectedEdge, detailNode, richTextNode, selectedWorldbookEntry, agentTargetTitle, agentMentionItems, agentPresetMentions, followNodeId: setup.followNodeId, closeRichTextEdit, locateNode, deleteSelection, deleteEdgeById, isCanvasEmpty: visibleNodes.length === 0, nodeMap };
 }
 
 export type CanvasWorkspaceCommands = ReturnType<typeof useCanvasWorkspaceCommands>;

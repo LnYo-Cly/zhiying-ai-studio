@@ -48,6 +48,9 @@ const KIND_LABEL: Record<string, string> = {
   audio: "音频",
   text: "文本",
   character: "角色",
+  // I 引用语法：与 composer-reference-utils 的 RESOURCE_TOKEN_LABELS 对齐。
+  timeline: "成片",
+  scene3d: "场景",
 };
 
 const KIND_EN: Record<string, string> = {

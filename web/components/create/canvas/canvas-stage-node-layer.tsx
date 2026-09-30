@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, type PointerEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type PointerEvent } from "react";
 import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { getImageContentUrls } from "@/lib/zhiying/workflow-types";
 import type {
@@ -129,7 +129,15 @@ export function CanvasStageNodeLayer({
   onCloseMenu, onPickMenu, onPickMenuResource, getNodeTitle, onCloseQuickConnect, onPickQuickConnect,
 }: CanvasStageNodeLayerProps) {
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
+  // I 引用语法：点行内 token/引用卡的高亮——只点亮上游节点与边，不换选择态
+  // （selectNode/selectEdge 都会关掉当前 composer，token 点击必须无镜头/无切换）。
+  const [tokenFocus, setTokenFocus] = useState<{ nodeId?: WorkflowNodeId; edgeId?: WorkflowEdgeId } | null>(null);
+  useEffect(() => { setTokenFocus(null); }, [composerTargetId]);
+  const handleTokenFocus = useCallback((token: { nodeId?: string; edgeId?: string }) => {
+    setTokenFocus({ nodeId: token.nodeId as WorkflowNodeId | undefined, edgeId: token.edgeId as WorkflowEdgeId | undefined });
+  }, []);
   const selectCard = useCallback((nodeId: WorkflowNodeId, additive?: boolean) => {
+    setTokenFocus(null);
     if (referencePickActive && composerTargetId && nodeId !== composerTargetId) {
       onAddComposerReference?.(nodeId, composerTargetId);
       return;
@@ -167,7 +175,7 @@ export function CanvasStageNodeLayer({
   return (
     <>
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-        <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} selectedControlsInOverlay />
+        <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} focusedEdgeId={tokenFocus?.edgeId ?? null} onSelectEdge={(edgeId) => { setTokenFocus(null); onSelectEdge(edgeId); }} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} selectedControlsInOverlay />
       </svg>
       <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />
       {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
@@ -179,7 +187,7 @@ export function CanvasStageNodeLayer({
           dragDraft={dragDraft}
           multiDragDraft={multiDragDraft}
           selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))}
-          highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId)}
+          highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId) || tokenFocus?.nodeId === node.id}
           refPickable={refPickableFor?.(node.id)}
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}
@@ -227,6 +235,7 @@ export function CanvasStageNodeLayer({
           onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
           onReferencePickModeChange={onReferencePickModeChange}
           onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })}
+          onTokenFocus={handleTokenFocus}
         />
       ) : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isTaskComposerNode(selectedNode) ? (
@@ -247,6 +256,7 @@ export function CanvasStageNodeLayer({
           onRemoveReference={onRemoveComposerReference}
           onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
           onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
+          onTokenFocus={handleTokenFocus}
         />
       ) : null}
       <MultiSelectLayer

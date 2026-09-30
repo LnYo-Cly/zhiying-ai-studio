@@ -122,8 +122,15 @@ export function connectWorkflowNodes(
   );
   if (existing) return { workflow, edgeId: existing.id };
 
+  // I 引用语法：序号按资源类型（源 produces）各自从 1 递增、随入边创建顺序；
+  // 删边不重排（取现存同类型最大号 +1），与 composer @token 编号一一对应。
+  const sourceResource = sourceCap.produces;
   const incoming = workflow.edges.filter((edge) => edge.target.nodeId === targetNodeId);
-  const referenceOrdinal = incoming.reduce((max, edge, index) => Math.max(max, edge.referenceOrdinal ?? index + 1), 0) + 1;
+  const referenceOrdinal = incoming.reduce((max, edge, index) => {
+    const edgeSource = workflow.nodes.find((node) => node.id === edge.source.nodeId);
+    const sameType = nodeCapability(edgeSource?.kind)?.produces === sourceResource;
+    return sameType ? Math.max(max, edge.referenceOrdinal ?? index + 1) : max;
+  }, 0) + 1;
 
   const edge: WorkflowEdge = {
     id: createWorkflowId("edge") as WorkflowEdgeId,
