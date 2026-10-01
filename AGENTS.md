@@ -107,6 +107,16 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 6. 若出现 credential_unknown / journal_unavailable，先查 ha daemon status --json、harness/people.yaml 和 repo registry；只有恢复场景才临时使用 HARNESS_DAEMON_MODE=direct + HARNESS_DIRECT_WRITE_REASON=recovery。
 7. 收口时说明：改了哪些文件、验证命令、残余风险。
 
+### 已验证的 HA 任务生命周期（命令面以 `ha <domain> --help` 为准）
+
+1. `ha task create --title "<title>" --preset <preset>`；工作分组（旧里程碑职责）用 `ha work create --title "<name>"` 建 work 根任务，再以 `ha task create --work <id>` 挂载子任务；`--task-class` 仅接受 `standard|work|long_running`。
+2. 填满 `task_plan.md` 全部小节（含 `CI/Gate Authority Stop Condition`）→ `ha doc sync --submit --path tasks/<id>-<slug>/task_plan.md`。
+3. 派发执行：`ha agent run <agent-id> --task <id>`（`ha runtime run` 只派无绑定 prompt）；无派发记录的执行无法 declare-executor，单人仓评审会卡 `actor_unauthorized`。
+4. `ha task start <id>` 取执行租约（Harness 托管 worktree，无需手切）。
+5. 提交：`ha task submit <id>`；或 `ha task settle <id>` 一次跑通租约准入→文档同步→提交→证据准备的确定性链。
+6. owner 分诊：`ha task adjudicate <id> --forward` 转独立评审（`--return --note` 退回重做）→ 独立评审 `ha task review-execution <id> --review-id <rid> --from-file <review.json>`（JSON：verdict、reason、evidenceChecked）→ owner `ha task review-consent <id> --review-id <rid>` 采纳（冲突评审 `--dispose <id> --rationale`）。
+7. `ha fact record` 0..N → 填 `closeout.md` → `ha doc sync --submit` → `ha task complete <id>`。声明了 gate 的任务先留见证：`ci` gate 由 GitHub Actions 观测或 `ha task attest --gate ci --result pass` 人工见证，code-doc gate 用 `ha task code-doc reconcile --path <p>`；无派发记录的已提交执行先 `ha task declare-executor` 修复归属。
+
 ## 本地命令
 
 | 用途 | 命令 |
@@ -121,7 +131,7 @@ docs/project-context/ 已退役，只保留迁移指针；不要再往 docs/proj
 | 当前任务列表 | ha task list --json |
 | 新建普通任务 | ha task create --title "<title>" --vertical software/coding --preset standard-task |
 | 新建文档/设计任务 | ha task create --title "<title>" --vertical software/coding --preset docs-task |
-| 新建里程碑 | ha task create --title "<title>" --vertical software/coding --preset create-milestone |
+| 新建工作（里程碑接替） | ha work create --title "<title>"；子任务 ha task create --work <work-id> --title "<title>" |
 
 ## 外部依赖
 
