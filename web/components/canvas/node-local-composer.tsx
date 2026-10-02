@@ -29,7 +29,7 @@ import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
 import { ComposerPresetChips } from "./composer-preset-chips";
 import { ComposerExpandedOverlay, resizeDelta, type ExpandedResizeDraft } from "./composer-expanded-overlay";
-import { buildMentionOptions } from "./node-local-composer-types";
+import { useComposerMentions } from "./use-composer-mentions";
 import { COMPOSER_SCREEN_WIDTH } from "./composer-geometry";
 
 export type { PromptTarget } from "./node-local-composer-types";
@@ -257,7 +257,7 @@ export function NodeLocalComposer({
   const confirmLayer = <GenerationConfirmLayer fixed={expanded} pending={pendingConfirm} modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`} onConfirm={() => void confirmPendingGeneration()} onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }} />;
   const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={billingModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
-  const mentionOptions = buildMentionOptions(pickableNodes, assetLibrary);
+  const { mentionItems: mentionOptions, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, paramSource: { modality, models: composerModels, generationTypes }, imageSettings, setImageSettings, videoSettings, setVideoSettings, setGenType, onSwitchModel, onAddReferenceFromNode, onAddReferenceFromAsset });
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
@@ -277,7 +277,7 @@ export function NodeLocalComposer({
       ariaLabel={`${node.title} 提示词`}
       onPromptChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}
-      onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as Parameters<NonNullable<typeof onAddReferenceFromNode>>[0]); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label }); }}
+      onPickMention={onPickMention}
       onTokenClick={onTokenFocus}
     />
   );

@@ -13,6 +13,23 @@ import Mention from "@tiptap/extension-mention";
 import type { MentionOptions } from "@tiptap/extension-mention";
 import type { Editor } from "@tiptap/react";
 
+/** W2b @四类引用：节点/资产/参数预设/节点生成产物，复用 #132 token/chip 语法。 */
+export type ComposerMentionClass = "node" | "asset" | "param" | "output";
+
+/** 参数预设 ref：key 定位 Composer 设置字段，value 是要写入的值。 */
+export type ComposerParamKey = "ratio" | "resolution" | "quality" | "count" | "duration" | "genType" | "audio" | "model";
+export interface ComposerParamRef {
+  key: ComposerParamKey;
+  value: string;
+}
+
+/** 生成物 ref：指向某节点 content 上的第 index 个生成产物。 */
+export interface ComposerOutputRef {
+  nodeId: string;
+  index: number;
+  assetId?: string;
+}
+
 export interface ComposerMentionItem {
   id: string;
   label: string;
@@ -21,6 +38,10 @@ export interface ComposerMentionItem {
   nodeId?: string;
   assetId?: string;
   previewUrl?: string;
+  /** @四类归属；空 = 兼容旧的 node/asset 双类形态。 */
+  refClass?: ComposerMentionClass;
+  param?: ComposerParamRef;
+  output?: ComposerOutputRef;
 }
 
 /** I 引用语法：一条入边对应一个行内 token。label = 类型内序号（图片1/文本1…）。 */

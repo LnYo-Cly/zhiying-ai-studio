@@ -10,7 +10,8 @@ import { referenceEdgeTokens } from "@/components/canvas/composer-reference-util
 import { ComposerRichInput } from "@/components/canvas/composer-rich-input";
 import { ComposerControls, ComposerIconButton, ComposerSendButton, ComposerSurface } from "@/components/canvas/composer-shell";
 import { ComposerPresetChips } from "@/components/canvas/composer-preset-chips";
-import { buildMentionOptions, getComposerPrompt } from "@/components/canvas/node-local-composer-types";
+import { getComposerPrompt } from "@/components/canvas/node-local-composer-types";
+import { useComposerMentions } from "@/components/canvas/use-composer-mentions";
 import { COMPOSER_SCREEN_WIDTH } from "@/components/canvas/composer-geometry";
 import { nodeKindMeta } from "./canvas-types";
 import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
@@ -62,7 +63,7 @@ export function NodeTaskComposer({
   const KindIcon = nodeKindMeta[node.kind]?.icon;
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
   const [answer, setAnswer] = useState("");
-  const mentionItems = useMemo(() => buildMentionOptions(pickableNodes, assetLibrary), [assetLibrary, pickableNodes]);
+  const { mentionItems, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, onAddReferenceFromNode, onAddReferenceFromAsset });
   // I 引用语法：每条入边 → 一个行内 @token（按类型编号，与引用卡一一对应）。
   const edgeTokens = useMemo(() => referenceEdgeTokens(references), [references]);
   const task = useNodeTask({ projectId, node, submit: onSubmitTask });
@@ -123,7 +124,7 @@ export function NodeTaskComposer({
           ariaLabel={`${node.title} 任务指令`}
           onPromptChange={changePrompt}
           onSubmit={submit}
-          onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as WorkflowNodeId); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label, previewUrl: item.previewUrl }); }}
+          onPickMention={onPickMention}
           onTokenClick={onTokenFocus}
         />
       </div>

@@ -74,6 +74,9 @@ export interface AgentOperation {
   targetNodeId?: WorkflowNodeId;
   /** connect-nodes：连线两端；select-nodes：复用 targetNodeId。 */
   sourceNodeId?: WorkflowNodeId;
+  /** W2b：显式名称提示——id 未命中时进名称级消解（模型常只给名字不给 id）。 */
+  targetNodeName?: string;
+  sourceNodeName?: string;
   nodeKind?: WorkflowNodeKind;
   payload?: Record<string, unknown>;
   confirmRequired: boolean;
@@ -163,19 +166,27 @@ const BACKEND_OP_PARSERS: ReadonlyArray<{
   },
   {
     match: (k) => /^(delete|remove|deletenode|removenode)$/.test(k),
-    build: ({ id, op, batchSummary }) => op.nodeId ? {
-      id,
-      kind: "delete-node",
-      title: "删除节点",
-      summary: String(op.detail || batchSummary || "后端 Agent 提议删除节点"),
-      targetNodeId: String(op.nodeId) as WorkflowNodeId,
-      confirmRequired: false,
-    } : null,
+    build: ({ id, op, batchSummary }) => {
+      const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
+      const nodeName = firstId(op, ["nodeName", "nodeLabel"]);
+      if (!nodeId && !nodeName) return null;
+      return {
+        id,
+        kind: "delete-node",
+        title: "删除节点",
+        summary: String(op.detail || batchSummary || "后端 Agent 提议删除节点"),
+        targetNodeId: nodeId as WorkflowNodeId | undefined,
+        targetNodeName: nodeName,
+        confirmRequired: false,
+      };
+    },
   },
   {
     match: (k) => /^(update|modify|updatenode|modifynode)$/.test(k),
     build: ({ id, op, batchSummary }) => {
-      if (!op.nodeId) return null;
+      const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
+      const nodeName = firstId(op, ["nodeName", "nodeLabel"]);
+      if (!nodeId && !nodeName) return null;
       const proposedTitle = trimmed(op.title);
       const proposedDetail = trimmed(op.detail);
       return {
@@ -183,7 +194,8 @@ const BACKEND_OP_PARSERS: ReadonlyArray<{
         kind: "update-node",
         title: proposedTitle ? `更新 ${proposedTitle}` : "更新节点",
         summary: String(proposedDetail || batchSummary || "后端 Agent 提议更新节点"),
-        targetNodeId: String(op.nodeId) as WorkflowNodeId,
+        targetNodeId: nodeId as WorkflowNodeId | undefined,
+        targetNodeName: nodeName,
         payload: {
           status: "active",
           ...(isRecord(op.config) ? op.config : {}),
@@ -199,14 +211,18 @@ const BACKEND_OP_PARSERS: ReadonlyArray<{
     build: ({ id, op, batchSummary }) => {
       const sourceNodeId = firstId(op, ["sourceNodeId", "source", "from"]);
       const targetNodeId = firstId(op, ["targetNodeId", "target", "to"]);
-      if (!sourceNodeId || !targetNodeId) return null;
+      const sourceNodeName = firstId(op, ["sourceName", "sourceLabel"]);
+      const targetNodeName = firstId(op, ["targetName", "targetLabel"]);
+      if ((!sourceNodeId && !sourceNodeName) || (!targetNodeId && !targetNodeName)) return null;
       return {
         id,
         kind: "connect-nodes",
         title: "连接节点",
         summary: String(op.detail || batchSummary || "后端 Agent 提议连接两个节点"),
-        sourceNodeId: sourceNodeId as WorkflowNodeId,
-        targetNodeId: targetNodeId as WorkflowNodeId,
+        sourceNodeId: sourceNodeId as WorkflowNodeId | undefined,
+        targetNodeId: targetNodeId as WorkflowNodeId | undefined,
+        sourceNodeName,
+        targetNodeName,
         confirmRequired: false,
       };
     },
@@ -259,13 +275,15 @@ const BACKEND_OP_PARSERS: ReadonlyArray<{
     match: (k) => isTimelineAgentOpKind(k),
     build: ({ id, op, batchSummary, kindKey }) => {
       const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
-      if (!nodeId) return null;
+      const nodeName = firstId(op, ["nodeName", "nodeLabel"]);
+      if (!nodeId && !nodeName) return null;
       return {
         id,
         kind: kindKey as TimelineAgentOpKind,
         title: TIMELINE_OP_TITLES[kindKey as TimelineAgentOpKind],
         summary: String(op.detail || batchSummary || "后端 Agent 提议时间线编辑"),
-        targetNodeId: nodeId as WorkflowNodeId,
+        targetNodeId: nodeId as WorkflowNodeId | undefined,
+        targetNodeName: nodeName,
         payload: op,
         confirmRequired: false,
       };
@@ -381,12 +399,12 @@ function firstId(op: Record<string, unknown>, keys: string[]): string | undefine
   return undefined;
 }
 
-/** select-nodes 接受 nodeIds[] 或单 nodeId/nodeIds 字符串。 */
+/** select-nodes 接受 nodeIds[] 或单 nodeId/nodeIds/nodeName 字符串——条目是 ref，消解层按 id→名称→上下文降级。 */
 function selectNodeIds(op: Record<string, unknown>): WorkflowNodeId[] {
   if (Array.isArray(op.nodeIds)) {
     return op.nodeIds.map((value) => trimmed(value)).filter((value): value is string => Boolean(value)) as WorkflowNodeId[];
   }
-  const single = firstId(op, ["nodeId", "nodeIds", "targetNodeId"]);
+  const single = firstId(op, ["nodeId", "nodeIds", "targetNodeId", "nodeName"]);
   return single ? [single as WorkflowNodeId] : [];
 }
 

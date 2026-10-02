@@ -166,8 +166,13 @@ export function getTextPreview(node: WorkflowNode) {
 
 export type ComposerModel = ModelCatalogItem;
 
-/** §11.23.2：@ 选择器 = 画布节点 + 个人素材（非已引用卡），选中由父级建引用（双通道）。 */
-export function buildMentionOptions(pickableNodes: import("@/lib/zhiying/workflow-model").WorkflowNode[], assetLibrary: { referenceImages?: { id: unknown; label: string; uri?: string }[] } | null | undefined) {
+/** §11.23.2：@ 选择器 = 画布节点 + 个人素材（非已引用卡），选中由父级建引用（双通道）。
+ *  W2b @四类：extraItems 传入参数预设/生成物候选（buildParamMentionItems/buildOutputMentionItems）。 */
+export function buildMentionOptions(
+  pickableNodes: import("@/lib/zhiying/workflow-model").WorkflowNode[],
+  assetLibrary: { referenceImages?: { id: unknown; label: string; uri?: string }[] } | null | undefined,
+  extraItems: import("./composer-mention-extension").ComposerMentionItem[] = [],
+) {
   // 节点预览：图片 content.url / 视频 thumbnailUrl（suggestion 列表缩略图用）。
   const previewOf = (node: import("@/lib/zhiying/workflow-model").WorkflowNode): string | undefined => {
     const c = node.content;
@@ -175,9 +180,9 @@ export function buildMentionOptions(pickableNodes: import("@/lib/zhiying/workflo
     if (c?.kind === "video") return c.thumbnailUrl ?? undefined;
     return node.preview.assets?.[0];
   };
-  const nodeItems = pickableNodes.slice(0, 40).map((item) => ({ id: item.id, label: item.title, kind: item.kind, nodeId: item.id as string | undefined, assetId: undefined as string | undefined, previewUrl: previewOf(item) }));
-  const assetItems = (assetLibrary?.referenceImages ?? []).slice(0, 20).map((asset) => ({ id: String(asset.id), label: asset.label, kind: "image", nodeId: undefined as string | undefined, assetId: String(asset.id), previewUrl: asset.uri }));
-  return [...nodeItems, ...assetItems];
+  const nodeItems = pickableNodes.slice(0, 40).map((item) => ({ id: item.id, label: item.title, kind: item.kind, refClass: "node" as const, nodeId: item.id as string | undefined, assetId: undefined as string | undefined, previewUrl: previewOf(item) }));
+  const assetItems = (assetLibrary?.referenceImages ?? []).slice(0, 20).map((asset) => ({ id: String(asset.id), label: asset.label, kind: "image", refClass: "asset" as const, nodeId: undefined as string | undefined, assetId: String(asset.id), previewUrl: asset.uri }));
+  return [...nodeItems, ...assetItems, ...extraItems];
 }
 
 /** 图生图/编辑源图：编辑意图（config.sourceAssetIds）优先，否则取引用的图片节点资产。 */

@@ -113,8 +113,15 @@ export function useAgentPreview({
           next.workflow, nextSelected === undefined ? selectedNodeId : nextSelected, next.worldbook);
       }
 
+      // 消解回执：失败与 pending→命中的记录落成可读文本——本端进消息警示，
+      // note 随决议投递让续跑的 Agent 读到真实消解结果（W2b 可追溯/不静默吞）。
+      const resolutionNotes = planned.resolutions
+        .filter((item) => item.outcome !== "applied")
+        .map((item) => item.note);
+      const skippedNotes = planned.resolutions.filter((item) => item.outcome === "skipped").map((item) => item.note);
       const result = await studioAgentApi.deliverApproval(studioSessionId, agentPreview.waitId, {
         decision: "approve",
+        ...(resolutionNotes.length ? { note: resolutionNotes.join("；") } : {}),
         workspaceSnapshot: postApplySnapshot,
         // 宿主应用回执：跳过数/被跳过的 op kind 随决议落库，admin trace/决议页可查。
         ...(isGeneration ? {} : {
@@ -124,7 +131,7 @@ export function useAgentPreview({
         }),
       });
       setAgentPreview(null);
-      const skippedNote = planned.skipped ? `${planned.skipped} 项操作被跳过（类型不支持）` : "";
+      const skippedNote = skippedNotes.length ? `${skippedNotes.length} 项操作被跳过：${skippedNotes.join("；")}` : "";
       setAgentMessages((current) => [...current, {
         id: `agent_message_${Date.now()}_approved`,
         role: "assistant",
