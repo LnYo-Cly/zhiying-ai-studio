@@ -5,6 +5,7 @@ import type { AgentPendingAsync, AskUserPending } from "@/lib/zhiying/studio-age
 import type { AgentApproval } from "@/lib/zhiying/studio-agent/types";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { previewFromApproval, type AgentMessage } from "@/lib/zhiying/agent-operation-model";
+import { loadAgentSnapshots, type AgentSnapshotRecord } from "@/lib/zhiying/agent-snapshot-store";
 import { textFromParts } from "@/components/agent/agent-panel-types";
 
 /** 问卷 optionId → 题面 label（兜底返回 optionId 本身）。 */
@@ -28,8 +29,24 @@ export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAg
   });
 }
 
+/**
+ * W2c：把本地持久化的快照按 tool part 的 callId 回挂到水合消息上——
+ * 「已批准并应用」回执消息是端上瞬态，服务端历史里锚点是 workspace_propose_ops
+ * 工具调用的 callId。
+ */
+export function attachSnapshotsToMessages(messages: AgentMessage[], records: AgentSnapshotRecord[]): AgentMessage[] {
+  if (!records.length) return messages;
+  const byCallId = new Map(records.map((record) => [record.callId, record]));
+  return messages.map((message) => {
+    const toolPart = message.parts?.find((part) => part.type === "tool" && byCallId.has(part.callId));
+    if (!toolPart || toolPart.type !== "tool") return message;
+    const record = byCallId.get(toolPart.callId);
+    return record ? { ...message, snapshot: { callId: toolPart.callId, before: record.before, after: record.after } } : message;
+  });
+}
+
 /** 会话水合：历史消息 + pending 问卷/审批/异步生成 + 未终态 run（供刷新/切会话复用）。 */
-export async function loadSessionSnapshot(sessionId: string) {
+export async function loadSessionSnapshot(sessionId: string, storage?: Storage | null) {
   const [remote, pending, approvals, pendingAsyncWait, openRun] = await Promise.all([
     studioAgentApi.listMessages(sessionId),
     studioAgentApi.listPendingAskUser(sessionId).catch(() => [] as AskUserPending[]),
@@ -37,7 +54,8 @@ export async function loadSessionSnapshot(sessionId: string) {
     studioAgentApi.listPendingAsync(sessionId).catch(() => null as AgentPendingAsync | null),
     studioAgentApi.getOpenRun(sessionId).catch(() => null),
   ]);
-  const messages = messagesFromHistory(remote);
+  // SSR 安全：storage 只在客户端水合路径传入，缺省不碰 localStorage。
+  const messages = attachSnapshotsToMessages(messagesFromHistory(remote), loadAgentSnapshots(storage, sessionId));
   const approval = approvals[0] ?? null;
   const preview = approval ? previewFromApproval(approval) : null;
   const ask = pending.find((item) => item.status === "pending") ?? pending[0] ?? null;

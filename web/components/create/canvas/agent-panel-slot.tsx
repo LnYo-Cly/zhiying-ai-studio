@@ -13,7 +13,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
     agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
     attachableNode, studioSessionId, agentSessions,
     setAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
-    handleNewSession, undoAgentOperation, handleSelectSession, handleArchiveSession, handleRestoreSession,
+    handleNewSession, undoAgentOperation, restoreAgentMessage, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId, workflow,
   } = props;
@@ -26,7 +26,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
       onClose: () => setAgentOpen(false),
       onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
-      newAgentSession: handleNewSession, undoAgentOperation, agentSessions,
+      newAgentSession: handleNewSession, undoAgentOperation, restoreAgentMessage, agentSessions,
       handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId,
     }} />
   );

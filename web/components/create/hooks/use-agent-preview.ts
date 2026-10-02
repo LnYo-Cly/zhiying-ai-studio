@@ -5,6 +5,8 @@ import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import { buildWorkspaceOpsFromAgent } from "../canvas/agent-workspace-ops";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
+import { appendAgentSnapshot } from "@/lib/zhiying/agent-snapshot-store";
+import { rehydrateWorkflowMedia } from "@/lib/zhiying/canvas-media-persist";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { workspaceSnapshotPayload } from "./agent-session-history";
@@ -85,6 +87,7 @@ export function useAgentPreview({
     try {
       const planned = buildWorkspaceOpsFromAgent(agentPreview.operations, before, selectedNodeId, readString);
       let postApplySnapshot: Record<string, unknown> | undefined;
+      let messageSnapshot: AgentMessage["snapshot"];
       if (planned.ops.length) {
         applied = true;
         setAgentSnapshots((current) => [...current, before].slice(-8));
@@ -111,6 +114,17 @@ export function useAgentPreview({
         // 续跑 turn 看到的画布应是应用后的状态。
         postApplySnapshot = workspaceSnapshotPayload(
           next.workflow, nextSelected === undefined ? selectedNodeId : nextSelected, next.worldbook);
+        // W2c 消息级快照：callId 是刷新后按 tool part 回挂的锚点，waitId 兜底。
+        const snapshotCallId = agentPreview.callId ?? agentPreview.waitId;
+        messageSnapshot = { callId: snapshotCallId, before, after: cloneWorkspaceSnapshot({ workflow: next.workflow, worldbook: next.worldbook }) };
+        if (snapshotCallId) {
+          appendAgentSnapshot(window.localStorage, studioSessionId, {
+            callId: snapshotCallId,
+            createdAt: new Date().toISOString(),
+            before,
+            after: cloneWorkspaceSnapshot({ workflow: next.workflow, worldbook: next.worldbook }),
+          });
+        }
       }
 
       // 消解回执：失败与 pending→命中的记录落成可读文本——本端进消息警示，
@@ -141,6 +155,7 @@ export function useAgentPreview({
             ? "已批准并应用到画布，生成了可撤销快照。"
             : "已批准。",
         ...(skippedNote ? { warning: skippedNote } : {}),
+        ...(messageSnapshot ? { snapshot: messageSnapshot } : {}),
       }]);
       setBanner(isGeneration ? "生成任务已创建，Agent 继续执行。" : skippedNote ? `Agent 操作已批准并应用；${skippedNote}。` : "Agent 操作已批准并应用。");
       startRunStream(result.run.id, result.streamUrl);
@@ -211,5 +226,34 @@ export function useAgentPreview({
     setBanner("已撤销 Agent 操作。");
   }
 
-  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, opsAutoApprove, approveOpsForSession, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
+  /**
+   * W2c 消息级 Restore：把画布恢复到该消息操作应用后的时刻。
+   * 显式用户动作（不自动回滚）；恢复本身推一笔撤销快照，可用面板「撤销」还原。
+   * 持久化快照已把媒体 URL 引用化为 assetId，回来后走既有 rehydrate 管道。
+   */
+  function restoreAgentMessage(message: AgentMessage) {
+    const snapshot = message.snapshot;
+    if (!snapshot) return;
+    setAgentSnapshots((current) => [...current, cloneWorkspaceSnapshot({ workflow, worldbook })].slice(-8));
+    const target = cloneWorkspaceSnapshot(snapshot.after);
+    const restored = applyWorkspaceOps(
+      { workflow, worldbook },
+      [{ kind: "replace-workspace", workflow: target.workflow, worldbook: target.worldbook }],
+    );
+    setWorkflow(restored.workflow);
+    setWorldbook(restored.worldbook);
+    setSelectedNodeId(null);
+    setHighlightedNodeIds(new Set());
+    setAgentMessages((current) => [...current, {
+      id: `agent_message_${Date.now()}_restore`,
+      role: "assistant",
+      text: "已恢复到该条消息时刻的画布状态（可撤销）。",
+    }]);
+    setBanner("已恢复到该消息时刻的画布状态。");
+    void rehydrateWorkflowMedia(restored.workflow).then((hydrated) => {
+      if (hydrated !== restored.workflow) setWorkflow(hydrated);
+    });
+  }
+
+  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, opsAutoApprove, approveOpsForSession, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
 }

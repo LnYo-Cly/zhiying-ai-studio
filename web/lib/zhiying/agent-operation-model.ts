@@ -1,5 +1,6 @@
 import type { WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { NODE_CAPABILITIES } from "./node-capability-registry";
+import type { WorkspaceSnapshot } from "./workspace-ops";
 import type { AgentApproval, AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
 
 /**
@@ -64,6 +65,11 @@ export interface AgentMessage {
   error?: { code: string; message: string } | null;
   /** 非错误的温和警示（UI 渲染为 amber Badge），如部分操作被跳过。 */
   warning?: string;
+  /**
+   * W2c 消息级回滚快照：该消息对应操作应用前后的工作区快照。
+   * callId 是持久锚点（服务端 tool part 的 callId），供刷新后回挂。
+   */
+  snapshot?: { callId?: string; before: WorkspaceSnapshot; after: WorkspaceSnapshot };
 }
 
 export interface AgentOperation {
@@ -90,6 +96,8 @@ export interface AgentOperationPreview {
   createdAt: string;
   /** Durable APPROVAL wait backing this card (H3): approve/reject delivers into it. */
   waitId?: string;
+  /** W2c：审批对应的 tool callId——应用后快照按它落盘，刷新后按消息 parts 回挂。 */
+  callId?: string;
   toolName?: string;
 }
 
@@ -338,6 +346,7 @@ export function previewFromApproval(approval: AgentApproval): AgentOperationPrev
   const base = {
     id: `approval_${approval.waitId}`,
     waitId: approval.waitId,
+    callId: approval.callId,
     toolName: approval.toolName,
     status: "pending" as const,
     createdAt: approval.createdAtEpochMs
