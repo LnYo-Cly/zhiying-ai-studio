@@ -63,6 +63,20 @@ public class AssetController {
         return assets.update(projectId, assetId, request);
     }
 
+    /** 五步握手②:客户端 sha256 判重,命中 ready 对象直回 fileId/deliveryUrl(秒传)。 */
+    @PostMapping("/{assetId}/files/initiate")
+    public InitiateUploadResponseDTO initiateUpload(
+            @PathVariable String projectId,
+            @PathVariable String assetId,
+            @Valid @RequestBody InitiateUploadRequestDTO request
+    ) {
+        return assets.initiateUpload(projectId, assetId, request);
+    }
+
+    /**
+     * 五步握手③:字节直传(服务端代理落存储)。
+     * 幂等:同 (asset,hash,kind) 重试复用既有引用行。
+     */
     @PostMapping(value = "/{assetId}/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AssetFileResponseDTO upload(
             @PathVariable String projectId,
@@ -71,6 +85,16 @@ public class AssetController {
             @RequestParam(defaultValue = "original") String kind
     ) {
         return assets.upload(projectId, assetId, kind, file);
+    }
+
+    /** 五步握手④⑤:幂等置 ready(按 hash/kind 复用引用行)+ 持久化客户端媒体元数据。 */
+    @PostMapping("/{assetId}/files/complete")
+    public AssetFileResponseDTO completeUpload(
+            @PathVariable String projectId,
+            @PathVariable String assetId,
+            @Valid @RequestBody CompleteUploadRequestDTO request
+    ) {
+        return assets.completeUpload(projectId, assetId, request);
     }
 
     /**

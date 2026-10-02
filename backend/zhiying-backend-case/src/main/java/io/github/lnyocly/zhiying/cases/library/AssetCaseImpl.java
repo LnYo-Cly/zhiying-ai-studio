@@ -6,7 +6,10 @@ import io.github.lnyocly.zhiying.api.library.dto.AssetFileResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetDeliveryResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetListResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.CompleteUploadRequestDTO;
 import io.github.lnyocly.zhiying.api.library.dto.CreateAssetRequestDTO;
+import io.github.lnyocly.zhiying.api.library.dto.InitiateUploadRequestDTO;
+import io.github.lnyocly.zhiying.api.library.dto.InitiateUploadResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.UpdateAssetRequestDTO;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
@@ -180,19 +183,8 @@ public class AssetCaseImpl implements IAssetCase {
                     stored.contentType(), LibraryObjectEntity.STATUS_READY, Instant.now()));
         }
         Instant now = Instant.now();
-        AssetFileEntity assetFile = new AssetFileEntity(
-                "asf_" + UUID.randomUUID(),
-                assetId,
-                fileKind,
-                object.getStorageUri(),
-                stored.checksumSha256(),
-                stored.sizeBytes(),
-                stored.originalFilename(),
-                stored.contentType(),
-                now
-        );
-        assetFile.setObjectHash(object.getContentHash());
-        files.insert(assetFile);
+        AssetFileEntity assetFile = ensureFileRow(
+                assetId, fileKind, object, stored.originalFilename(), stored.contentType(), now);
         if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
             asset.setStorageUri(object.getStorageUri());
         }
@@ -205,6 +197,110 @@ public class AssetCaseImpl implements IAssetCase {
         }
         audit.record(currentUser.userId(), "asset.upload", assetId, "success");
         return toResponse(asset, assetFile);
+    }
+
+    /**
+     * 引用行幂等键 (assetId, objectHash, kind):已存在即返回（上传/complete 重试安全）,
+     * 否则建行。是 upload/initiate 命中/complete 的唯一建行入口。
+     */
+    private AssetFileEntity ensureFileRow(
+            String assetId, String kind, LibraryObjectEntity object,
+            String originalFilename, String contentType, Instant now) {
+        AssetFileEntity existing = files.findByAssetAndHash(assetId, object.getContentHash(), kind);
+        if (existing != null) {
+            return existing;
+        }
+        AssetFileEntity assetFile = new AssetFileEntity(
+                "asf_" + UUID.randomUUID(),
+                assetId,
+                kind,
+                object.getStorageUri(),
+                object.getContentHash(),
+                object.getSizeBytes(),
+                originalFilename,
+                contentType,
+                now
+        );
+        assetFile.setObjectHash(object.getContentHash());
+        files.insert(assetFile);
+        return assetFile;
+    }
+
+    @Transactional
+    public InitiateUploadResponseDTO initiateUpload(
+            String projectId, String assetId, InitiateUploadRequestDTO request) {
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
+        requireAssetWrite(assetId);
+        AssetEntity asset = requireAsset(projectId, assetId);
+        String fileKind = supportedFileKind(request.kind());
+        LibraryObjectEntity object = objects.findByHash(request.contentHash());
+        if (object == null || !LibraryObjectEntity.STATUS_READY.equals(object.getStatus())) {
+            return InitiateUploadResponseDTO.uploadRequired();
+        }
+        // 判重命中（秒传）:只建幂等引用行,零物理写。
+        AssetFileEntity file = ensureFileRow(
+                assetId, fileKind, object, request.fileName(), request.contentType(), Instant.now());
+        audit.record(currentUser.userId(), "asset.upload.dedup", assetId, "success");
+        return InitiateUploadResponseDTO.ready(file.getId(), deliveryUrl(asset, file));
+    }
+
+    @Transactional
+    public AssetFileResponseDTO completeUpload(
+            String projectId, String assetId, CompleteUploadRequestDTO request) {
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
+        requireAssetWrite(assetId);
+        AssetEntity asset = requireAsset(projectId, assetId);
+        String fileKind = supportedFileKind(request.kind());
+        LibraryObjectEntity object = objects.findByHash(request.contentHash());
+        if (object == null || !LibraryObjectEntity.STATUS_READY.equals(object.getStatus())) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "asset_upload_required",
+                    "对象未就绪,请先上传字节再 complete", true);
+        }
+        Instant now = Instant.now();
+        AssetFileEntity file = ensureFileRow(
+                assetId, fileKind, object, request.fileName(), object.getContentType(), now);
+        mergeMediaMetadata(asset, request.metadata());
+        if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
+            asset.setStorageUri(object.getStorageUri());
+        }
+        if ("preview".equals(fileKind)) {
+            asset.setPreviewUri(object.getStorageUri());
+        }
+        asset.setUpdatedAt(now);
+        if (assets.updateOwned(asset) != 1) {
+            throw assetNotFound();
+        }
+        audit.record(currentUser.userId(), "asset.upload.complete", assetId, "success");
+        return toResponse(asset, file);
+    }
+
+    /** 客户端提取的媒体元数据并入 asset.metadata 的 media 键（整体替换该键）。 */
+    private void mergeMediaMetadata(AssetEntity asset, CompleteUploadRequestDTO.MediaMetadata media) {
+        if (media == null
+                || (media.durationSeconds() == null && media.widthPx() == null && media.heightPx() == null)) {
+            return;
+        }
+        try {
+            com.fasterxml.jackson.databind.node.ObjectNode root =
+                    asset.getMetadata() == null || asset.getMetadata().isBlank()
+                            ? objectMapper.createObjectNode()
+                            : (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(asset.getMetadata());
+            com.fasterxml.jackson.databind.node.ObjectNode mediaNode = objectMapper.createObjectNode();
+            if (media.durationSeconds() != null) {
+                mediaNode.put("durationSeconds", media.durationSeconds());
+            }
+            if (media.widthPx() != null) {
+                mediaNode.put("widthPx", media.widthPx());
+            }
+            if (media.heightPx() != null) {
+                mediaNode.put("heightPx", media.heightPx());
+            }
+            root.set("media", mediaNode);
+            asset.setMetadata(objectMapper.writeValueAsString(root));
+        } catch (Exception exception) {
+            throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "asset_metadata_invalid",
+                    "资产 metadata 必须是 JSON 对象", false);
+        }
     }
 
     @Transactional
