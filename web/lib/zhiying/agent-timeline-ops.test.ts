@@ -69,7 +69,7 @@ test("词表覆盖约定的 8 个 timeline.* kind", () => {
 
 test("timeline.split 在 at 处劈切 clip；缺 at 跳过", () => {
   const { snapshot, nodeId } = fixture();
-  const planned = buildWorkspaceOpsFromAgent([op("timeline.split", { at: 2 }, nodeId)], snapshot, null, () => "");
+  const planned = buildWorkspaceOpsFromAgent([op("timeline.split", { atSeconds: 2 }, nodeId)], snapshot, null, () => "");
   assert.equal(planned.ops.length, 1);
   assert.equal(planned.skipped, 0);
   const timeline = appliedTimeline(snapshot, planned.ops, nodeId);
@@ -90,22 +90,31 @@ test("timeline.split 在 at 处劈切 clip；缺 at 跳过", () => {
 
 test("timeline.split 的 clipIds 限定劈切范围；引用未知 clip 整条跳过", () => {
   const { snapshot, nodeId } = fixture();
-  const planned = planTimelineWorkspaceOp(op("timeline.split", { nodeId, at: 2, clipIds: ["clip_b"] }), snapshot.workflow, new Map());
+  const planned = planTimelineWorkspaceOp(op("timeline.split", { nodeId, atSeconds: 2, clipIds: ["clip_b"] }), snapshot.workflow, new Map());
   assert.equal(planned, null, "clip_b 不在 t=2 → 限定集不命中则不切");
-  const hit = planTimelineWorkspaceOp(op("timeline.split", { nodeId, at: 2, clipIds: ["clip_a"] }), snapshot.workflow, new Map());
+  const hit = planTimelineWorkspaceOp(op("timeline.split", { nodeId, atSeconds: 2, clipIds: ["clip_a"] }), snapshot.workflow, new Map());
   assert.ok(hit);
   assert.equal(findClip(hit!.project, "clip_a")!.clip.outPoint, 2);
-  assert.equal(planTimelineWorkspaceOp(op("timeline.split", { nodeId, at: 2, clipIds: ["ghost"] }), snapshot.workflow, new Map()), null);
+  assert.equal(planTimelineWorkspaceOp(op("timeline.split", { nodeId, atSeconds: 2, clipIds: ["ghost"] }), snapshot.workflow, new Map()), null);
 });
 
-test("timeline.trim 改 outPoint；未知 clipId 跳过", () => {
+test("timeline.trim 边裁到 toSeconds：edge=end 收右缘，edge=start 移左缘", () => {
   const { snapshot, nodeId } = fixture();
-  const planned = planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b", outPoint: 2 }), snapshot.workflow, new Map());
-  assert.ok(planned);
-  assert.equal(findClip(planned.project, "clip_b")!.clip.outPoint, 2);
-  assert.equal(planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "ghost", outPoint: 2 }), snapshot.workflow, new Map()), null);
-  assert.equal(planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b" }), snapshot.workflow, new Map()), null, "空补丁跳过");
-  assert.equal(planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b", outPoint: "x" }), snapshot.workflow, new Map()), null, "非有限数值跳过");
+  // clip_b 占 [4,7)（inPoint 0/outPoint 3）：右缘裁到时间线 6 → outPoint = 0 + (6-4) = 2
+  const end = planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b", edge: "end", toSeconds: 6 }), snapshot.workflow, new Map());
+  assert.ok(end);
+  assert.equal(findClip(end.project, "clip_b")!.clip.outPoint, 2);
+  // 左缘裁到时间线 5 → start=5、inPoint=0+(5-4)=1，右缘（末时刻 7）不动
+  const start = planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b", edge: "start", toSeconds: 5 }), snapshot.workflow, new Map());
+  assert.ok(start);
+  const trimmed = findClip(start.project, "clip_b")!.clip;
+  assert.equal(trimmed.start, 5);
+  assert.equal(trimmed.inPoint, 1);
+  assert.equal(clipEnd(trimmed), 7);
+  assert.equal(planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "ghost", edge: "end", toSeconds: 6 }), snapshot.workflow, new Map()), null);
+  assert.equal(planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b", edge: "end" }), snapshot.workflow, new Map()), null, "缺 toSeconds 跳过");
+  assert.equal(planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b", edge: "middle", toSeconds: 6 }), snapshot.workflow, new Map()), null, "非法 edge 跳过");
+  assert.equal(planTimelineWorkspaceOp(op("timeline.trim", { nodeId, clipId: "clip_b", edge: "end", toSeconds: "x" }), snapshot.workflow, new Map()), null, "非有限数值跳过");
 });
 
 test("timeline.removeClips 删 clip；引用不存在的 id 整条跳过", () => {
@@ -120,11 +129,11 @@ test("timeline.removeClips 删 clip；引用不存在的 id 整条跳过", () =>
 
 test("timeline.moveClip 绝对落位；start 缺失/非有限跳过", () => {
   const { snapshot, nodeId } = fixture();
-  const planned = planTimelineWorkspaceOp(op("timeline.moveClip", { nodeId, clipId: "clip_a", start: 8 }), snapshot.workflow, new Map());
+  const planned = planTimelineWorkspaceOp(op("timeline.moveClip", { nodeId, clipId: "clip_a", startSeconds: 8 }), snapshot.workflow, new Map());
   assert.ok(planned);
   assert.equal(findClip(planned.project, "clip_a")!.clip.start, 8);
   assert.equal(planTimelineWorkspaceOp(op("timeline.moveClip", { nodeId, clipId: "clip_a" }), snapshot.workflow, new Map()), null);
-  assert.equal(planTimelineWorkspaceOp(op("timeline.moveClip", { nodeId, clipId: "clip_a", start: Number.NaN }), snapshot.workflow, new Map()), null);
+  assert.equal(planTimelineWorkspaceOp(op("timeline.moveClip", { nodeId, clipId: "clip_a", startSeconds: Number.NaN }), snapshot.workflow, new Map()), null);
 });
 
 test("timeline.duplicateClips 克隆偏移落位；缺 dtSeconds 跳过", () => {
@@ -138,15 +147,22 @@ test("timeline.duplicateClips 克隆偏移落位；缺 dtSeconds 跳过", () => 
   assert.equal(planTimelineWorkspaceOp(op("timeline.duplicateClips", { nodeId, clipIds: ["clip_a"] }), snapshot.workflow, new Map()), null);
 });
 
-test("timeline.updateClip 改标题/文本；空补丁跳过", () => {
+test("timeline.updateClip canonical patch：字段直改 + start/duration 几何补丁", () => {
   const { snapshot, nodeId } = fixture();
-  const planned = planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a", title: "新标题", transitionOut: "dissolve" }), snapshot.workflow, new Map());
+  const planned = planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a", patch: { title: "新标题", transitionOut: "dissolve" } }), snapshot.workflow, new Map());
   assert.ok(planned);
   const hit = findClip(planned.project, "clip_a")!;
   assert.equal(hit.clip.title, "新标题");
   assert.equal(hit.clip.transitionOut, "dissolve");
-  assert.equal(planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a" }), snapshot.workflow, new Map()), null);
-  assert.equal(planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a", transitionOut: "fade" }), snapshot.workflow, new Map()), null, "非法转场枚举跳过");
+  // patch.start → moveClip 绝对落位；patch.duration → outPoint = inPoint + duration
+  const moved = planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a", patch: { start: 8, duration: 2 } }), snapshot.workflow, new Map());
+  assert.ok(moved);
+  const movedClip = findClip(moved.project, "clip_a")!.clip;
+  assert.equal(movedClip.start, 8);
+  assert.equal(movedClip.outPoint - movedClip.inPoint, 2);
+  assert.equal(planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a" }), snapshot.workflow, new Map()), null, "缺 patch 跳过");
+  assert.equal(planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a", patch: {} }), snapshot.workflow, new Map()), null, "空补丁跳过");
+  assert.equal(planTimelineWorkspaceOp(op("timeline.updateClip", { nodeId, clipId: "clip_a", patch: { transitionOut: "fade" } }), snapshot.workflow, new Map()), null, "非法转场枚举跳过");
 });
 
 test("timeline.addCaption 落字幕 clip；空文本跳过", () => {
@@ -158,8 +174,9 @@ test("timeline.addCaption 落字幕 clip；空文本跳过", () => {
   assert.equal(caption.clips[0].text, "你好");
   assert.equal(caption.clips[0].start, 1);
   assert.equal(clipEnd(caption.clips[0]), 3.5);
-  assert.equal(planTimelineWorkspaceOp(op("timeline.addCaption", { nodeId, start: 1, text: "  " }), snapshot.workflow, new Map()), null);
-  assert.equal(planTimelineWorkspaceOp(op("timeline.addCaption", { nodeId, text: "好", start: "x" }), snapshot.workflow, new Map()), null, "非有限时间跳过");
+  assert.equal(planTimelineWorkspaceOp(op("timeline.addCaption", { nodeId, start: 1, duration: 2, text: "  " }), snapshot.workflow, new Map()), null);
+  assert.equal(planTimelineWorkspaceOp(op("timeline.addCaption", { nodeId, start: "x", duration: 2, text: "好" }), snapshot.workflow, new Map()), null, "非有限时间跳过");
+  assert.equal(planTimelineWorkspaceOp(op("timeline.addCaption", { nodeId, start: 1, text: "好" }), snapshot.workflow, new Map()), null, "缺 duration 跳过（canonical 必填）");
 });
 
 test("timeline.setTrackFlag 改轨标志；未知轨/空补丁跳过", () => {
@@ -178,9 +195,9 @@ test("未知节点 / 非 smart-clip 节点 / 无时间线 → 干净跳过并计
   const { snapshot, nodeId } = fixture();
   const scene = snapshot.workflow.nodes.find((node) => node.kind === "scene")!;
   const planned = buildWorkspaceOpsFromAgent([
-    op("timeline.split", { at: 2 }, "node_ghost" as WorkflowNodeId),
-    op("timeline.split", { at: 2 }, scene.id),
-    op("timeline.split", { at: 2 }, nodeId),
+    op("timeline.split", { atSeconds: 2 }, "node_ghost" as WorkflowNodeId),
+    op("timeline.split", { atSeconds: 2 }, scene.id),
+    op("timeline.split", { atSeconds: 2 }, nodeId),
   ], snapshot, null, () => "");
   assert.equal(planned.ops.length, 1, "只有真 smart-clip 节点产出 op");
   assert.equal(planned.skipped, 2);
@@ -191,8 +208,8 @@ test("未知节点 / 非 smart-clip 节点 / 无时间线 → 干净跳过并计
 test("同节点多 op 按序接续：moveClip 后再 split 读的是移动后工程", () => {
   const { snapshot, nodeId } = fixture();
   const planned = buildWorkspaceOpsFromAgent([
-    op("timeline.moveClip", { clipId: "clip_b", start: 8 }, nodeId),
-    op("timeline.split", { at: 8.5 }, nodeId),
+    op("timeline.moveClip", { clipId: "clip_b", startSeconds: 8 }, nodeId),
+    op("timeline.split", { atSeconds: 8.5 }, nodeId),
   ], snapshot, null, () => "");
   assert.equal(planned.ops.length, 2);
   assert.equal(planned.skipped, 0);
@@ -210,13 +227,45 @@ test("locked 轨拒写 → 模型返回原工程 → 计 skipped 不产 op", () 
   const { snapshot, nodeId, videoTrackId } = fixture();
   const planned = buildWorkspaceOpsFromAgent([
     op("timeline.setTrackFlag", { trackId: videoTrackId, locked: true }, nodeId),
-    op("timeline.moveClip", { clipId: "clip_a", start: 9 }, nodeId),
+    op("timeline.moveClip", { clipId: "clip_a", startSeconds: 9 }, nodeId),
   ], snapshot, null, () => "");
   assert.equal(planned.ops.length, 1, "锁定后的 moveClip 被干净跳过");
   assert.equal(planned.skipped, 1);
   const timeline = appliedTimeline(snapshot, planned.ops, nodeId);
   assert.equal(trackOf(timeline, videoTrackId)!.locked, true);
   assert.equal(findClip(timeline, "clip_a")!.clip.start, 0);
+});
+
+test("canonical 词表端到端：后端校验通过的 payload 前端全部应用、零跳过", () => {
+  // 回归：此前前端读 at/start/outPoint 短词表，后端只放 atSeconds/edge+toSeconds/startSeconds
+  // ——后端通过的合法 op 在 apply 侧被静默计 skipped。这里用契约原文 shape 喂全链路。
+  const { snapshot, nodeId, videoTrackId } = fixture();
+  const planned = buildWorkspaceOpsFromAgent([
+    op("timeline.split", { nodeId, atSeconds: 2 }, nodeId),
+    op("timeline.trim", { nodeId, clipId: "clip_b", edge: "end", toSeconds: 6 }, nodeId),
+    op("timeline.moveClip", { nodeId, clipId: "clip_b", startSeconds: 8 }, nodeId),
+    op("timeline.setTrackFlag", { nodeId, trackId: videoTrackId, muted: true }, nodeId),
+  ], snapshot, null, () => "");
+  assert.equal(planned.skipped, 0, "canonical payload 一条都不许跳");
+  assert.equal(planned.ops.length, 4);
+});
+
+test("numberish/mm:ss 容错：字符串形态的时间字段照常解析", () => {
+  const { snapshot, nodeId } = fixture();
+  // "0:02" → 2s；"8.5" → 8.5s；"1:02" → 62s（越界则由 splitClipsAt 内部钳制/不命中）
+  const split = planTimelineWorkspaceOp(op("timeline.split", { nodeId, atSeconds: "0:02" }, nodeId), snapshot.workflow, new Map());
+  assert.ok(split, "mm:ss 字符串应解析为 2s 并完成劈切");
+  const dup = planTimelineWorkspaceOp(op("timeline.duplicateClips", { nodeId, clipIds: ["clip_a"], dtSeconds: "8.5" }, nodeId), snapshot.workflow, new Map());
+  assert.ok(dup, "数字字符串应解析为 8.5s 并完成克隆");
+  const planned = buildWorkspaceOpsFromAgent([
+    op("timeline.split", { nodeId, atSeconds: "0:02" }, nodeId),
+    op("timeline.duplicateClips", { nodeId, clipIds: ["clip_a"], dtSeconds: "8.5" }, nodeId),
+  ], snapshot, null, () => "");
+  assert.equal(planned.skipped, 0, `skippedKinds=${JSON.stringify(planned.skippedKinds)}`);
+  assert.equal(planned.ops.length, 2);
+  const timeline = appliedTimeline(snapshot, planned.ops, nodeId);
+  const video = trackOf(timeline, timeline.tracks[0].id)!;
+  assert.equal(video.clips.at(-1)!.start, 8.5, "克隆体落位 8.5s");
 });
 
 test("产出的 update-node 保留既有 content 字段（storyboardKey 不丢）", () => {

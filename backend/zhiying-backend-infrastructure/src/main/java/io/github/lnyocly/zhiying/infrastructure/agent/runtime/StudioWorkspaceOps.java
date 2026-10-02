@@ -35,7 +35,13 @@ public final class StudioWorkspaceOps {
      * Validate the proposed ops array. Returns the first violation as a
      * human-readable message, or null when every op is acceptable.
      */
+    /** 单批次 op 上限：超限往往是失控产物，也会把审批卡撑成不可读清单。 */
+    public static final int MAX_OPS_PER_BATCH = 20;
+
     public static String validate(List<?> ops) {
+        if (ops.size() > MAX_OPS_PER_BATCH) {
+            return "ops must contain at most " + MAX_OPS_PER_BATCH + " entries";
+        }
         for (int i = 0; i < ops.size(); i++) {
             String error = validateOp(ops.get(i), i);
             if (error != null) {
@@ -128,19 +134,28 @@ public final class StudioWorkspaceOps {
         if (!(op.get("patch") instanceof Map<?, ?> patch) || patch.isEmpty()) {
             return "ops[" + i + "].patch must be a non-empty object";
         }
+        // patch 白名单 = 前端 updateClip/moveClip/trimClip 可达字段全集：
+        // title/text/volume/transitionOut/transitionMs 直改；start 重落位；duration 收时长。
         for (Object key : patch.keySet()) {
-            if (!Set.of("title", "start", "duration").contains(key)) {
+            if (!Set.of("title", "text", "volume", "transitionOut", "transitionMs", "start", "duration")
+                    .contains(key)) {
                 return "ops[" + i + "].patch has unknown field: " + key;
             }
         }
         if (patch.get("title") != null && !isNonBlank(patch.get("title"))) {
             return "ops[" + i + "].patch.title must be a non-empty string";
         }
-        if (patch.get("start") != null && !isFiniteNumber(patch.get("start"))) {
-            return "ops[" + i + "].patch.start must be a finite number";
+        if (patch.get("text") != null && !(patch.get("text") instanceof String)) {
+            return "ops[" + i + "].patch.text must be a string";
         }
-        if (patch.get("duration") != null && !isFiniteNumber(patch.get("duration"))) {
-            return "ops[" + i + "].patch.duration must be a finite number";
+        for (String numeric : List.of("start", "duration", "volume", "transitionMs")) {
+            if (patch.get(numeric) != null && !isNumberish(patch.get(numeric))) {
+                return "ops[" + i + "].patch." + numeric + " must be a number or a seconds string";
+            }
+        }
+        Object transition = patch.get("transitionOut");
+        if (transition != null && !"cut".equals(transition) && !"dissolve".equals(transition)) {
+            return "ops[" + i + "].patch.transitionOut must be \"cut\" or \"dissolve\"";
         }
         return null;
     }
@@ -216,9 +231,15 @@ public final class StudioWorkspaceOps {
                 ? null : "ops[" + i + "]." + field + " must be a non-empty string";
     }
 
+    /**
+     * 秒字段：有限 number 或秒数字符串（"12.5" / "1:23" / "1:02:03.5"）。
+     * 注意：这里只校验，绝不在 op map 上回写归一值——审批重放靠
+     * grant.arguments().equals(parsedArgs) 精确匹配，改值会让批准的调用失配。
+     * 字符串形态由前端 numberish 解析器原样消费（两侧词表/格式必须一致）。
+     */
     private static String requireSeconds(Map<?, ?> op, int i, String field) {
-        return isFiniteNumber(op.get(field))
-                ? null : "ops[" + i + "]." + field + " must be a finite number";
+        return isNumberish(op.get(field))
+                ? null : "ops[" + i + "]." + field + " must be a number or a seconds string";
     }
 
     /** clipIds：非空数组，元素均为非空字符串。 */
@@ -238,7 +259,17 @@ public final class StudioWorkspaceOps {
         return value instanceof String s && !s.isBlank();
     }
 
-    private static boolean isFiniteNumber(Object value) {
-        return value instanceof Number n && Double.isFinite(n.doubleValue());
+    /**
+     * numberish：有限 number，或可解析为秒的字符串——"12.5"、"-3"、"1:23"、"1:02:03.5"。
+     * 与前端 agent-timeline-ops.ts 的 NUMBERISH_TEXT 保持同一词表。
+     */
+    private static boolean isNumberish(Object value) {
+        if (value instanceof Number n) {
+            return Double.isFinite(n.doubleValue());
+        }
+        return value instanceof String s && NUMBERISH_TEXT.matcher(s.trim()).matches();
     }
+
+    private static final java.util.regex.Pattern NUMBERISH_TEXT = java.util.regex.Pattern.compile(
+            "-?\\d+(?:\\.\\d+)?|(?:(\\d+):)?([0-5]?\\d):([0-5]?\\d(?:\\.\\d+)?)");
 }

@@ -15,18 +15,22 @@ import {
  * smartClipContentWith 整体写回 content，产出一条 update-node WorkspaceOp；
  * 应用/撤销/协作沿用既有 WorkspaceOp 链路，纯前端闭环。
  *
- * 契约（与后端 agent 约定的词表；kind 字符串在 AgentOperationKind 联合落地前先行）：
+ * 契约（后端 StudioWorkspaceOps 校验、模型面 tool schema 声明的 canonical 词表）：
  * - 节点定位：operation.targetNodeId 或 payload.nodeId，缺/非 smart-clip/无时间线 → 跳过；
- * - timeline.split          { at:number; clipIds?:string[] }   播放点劈切，clipIds 限定范围
- * - timeline.trim           { clipId:string; start?+inPoint?|inPoint?|outPoint?; maxSourceSeconds? }
- *                           start 仅与 inPoint 同给时生效（左缘拖动语义，见 trimClip）
- * - timeline.removeClips    { clipIds:string[] }（或单数 clipId）；引用 id 必须全部存在
- * - timeline.moveClip       { clipId:string; start:number; trackId?:string }（绝对落位秒）
- * - timeline.duplicateClips { clipIds:string[]; dtSeconds:number }（克隆平移，新 id）
- * - timeline.updateClip     { clipId:string; title?|text?|volume?|transitionOut?|transitionMs? }（至少一项）
- * - timeline.addCaption     { text:string; start?:number=0; duration?:number=2; title? }
+ * - timeline.split          { atSeconds:seconds; clipIds?:string[] }   播放点劈切，clipIds 限定范围
+ * - timeline.trim           { clipId:string; edge:"start"|"end"; toSeconds:seconds }
+ *                           边裁语义：edge=end → outPoint = inPoint + (to - start)；
+ *                           edge=start → start/inPoint 同步平移（左缘拖动，右缘不动）
+ * - timeline.removeClips    { clipIds:string[] }；引用 id 必须全部存在
+ * - timeline.moveClip       { clipId:string; startSeconds:seconds; trackId?:string }（绝对落位秒）
+ * - timeline.duplicateClips { clipIds:string[]; dtSeconds:seconds }（克隆平移，新 id）
+ * - timeline.updateClip     { clipId:string; patch:{title?|text?|volume?|transitionOut?|transitionMs?|start?|duration?} }
+ *                           start→时间线重落位(moveClip)；duration→源内 outPoint=inPoint+duration(trimClip)；
+ *                           其余字段直改(updateClip)，至少一项
+ * - timeline.addCaption     { text:string; start:seconds; duration:seconds; title? }
  * - timeline.setTrackFlag   { trackId:string; muted?|hidden?|locked?|name? }（至少一项）
  *
+ * seconds 容忍 number | "12.5" | "1:23" | "1:02:03.5"（后端校验同源放行，前端在此解析）。
  * 校验：clipId/trackId 存在性、时间数值有限性、字幕文本非空；
  * 未知节点/kind/非法参数/模型拒写（如 locked 轨）一律返回 null 干净跳过，由调用方计数 skipped。
  */
@@ -71,7 +75,7 @@ export function planTimelineWorkspaceOp(
 function applyTimelineAgentOp(project: TimelineProject, kind: TimelineAgentOpKind, p: Record<string, unknown>): TimelineProject | null {
   switch (kind) {
     case "timeline.split": {
-      const at = num(p.at);
+      const at = numberish(p.atSeconds);
       if (at === undefined) return null;
       const only = clipIdsOf(p);
       if (only.length && !only.every((id) => findClip(project, id))) return null;
@@ -79,19 +83,16 @@ function applyTimelineAgentOp(project: TimelineProject, kind: TimelineAgentOpKin
     }
     case "timeline.trim": {
       const clipId = str(p.clipId);
-      if (!clipId || !findClip(project, clipId)) return null;
-      const start = optNum(p, "start");
-      const inPoint = optNum(p, "inPoint");
-      const outPoint = optNum(p, "outPoint");
-      const maxSource = optNum(p, "maxSourceSeconds");
-      if (start === null || inPoint === null || outPoint === null || maxSource === null) return null;
-      const patch = {
-        ...(start !== undefined ? { start } : {}),
-        ...(inPoint !== undefined ? { inPoint } : {}),
-        ...(outPoint !== undefined ? { outPoint } : {}),
-      };
-      if (!Object.keys(patch).length) return null;
-      return trimClip(project, clipId, patch, maxSource);
+      const edge = str(p.edge);
+      const to = numberish(p.toSeconds);
+      const hit = clipId ? findClip(project, clipId) : null;
+      if (!clipId || !hit || to === undefined || (edge !== "start" && edge !== "end")) return null;
+      // edge=end：右缘裁到时间线时刻 to → outPoint = inPoint + (to - start)。
+      // edge=start：左缘裁到 to → start/inPoint 同向平移 dx（trimClip 的 start+inPoint 语义），右缘不动。
+      const patch = edge === "end"
+        ? { outPoint: hit.clip.inPoint + (to - hit.clip.start) }
+        : { start: to, inPoint: hit.clip.inPoint + (to - hit.clip.start) };
+      return trimClip(project, clipId, patch);
     }
     case "timeline.removeClips": {
       const ids = clipIdsOf(p);
@@ -100,30 +101,28 @@ function applyTimelineAgentOp(project: TimelineProject, kind: TimelineAgentOpKin
     }
     case "timeline.moveClip": {
       const clipId = str(p.clipId);
-      const start = num(p.start);
+      const start = numberish(p.startSeconds);
       if (!clipId || start === undefined || !findClip(project, clipId)) return null;
       // trackId 缺省 = 同轨平移；给了未知/异类轨由 moveClip 回落源轨收敛。
       return moveClip(project, clipId, { trackId: str(p.trackId), start });
     }
     case "timeline.duplicateClips": {
       const ids = clipIdsOf(p);
-      const dt = num(p.dtSeconds);
+      const dt = numberish(p.dtSeconds);
       if (!ids.length || dt === undefined || !ids.every((id) => findClip(project, id))) return null;
       return duplicateClips(project, ids, dt);
     }
     case "timeline.updateClip": {
       const clipId = str(p.clipId);
-      if (!clipId || !findClip(project, clipId)) return null;
-      const patch = clipPatch(p);
-      return patch ? updateClip(project, clipId, patch) : null;
+      if (!clipId || !isRecord(p.patch) || !findClip(project, clipId)) return null;
+      return applyClipPatch(project, clipId, p.patch);
     }
     case "timeline.addCaption": {
       const text = str(p.text);
-      if (!text) return null;
-      const start = optNum(p, "start");
-      const duration = optNum(p, "duration");
-      if (start === null || duration === null) return null;
-      return addCaptionItem(project, { start: start ?? 0, duration: duration ?? 2, text, title: str(p.title) });
+      const start = numberish(p.start);
+      const duration = numberish(p.duration);
+      if (!text || start === undefined || duration === undefined) return null;
+      return addCaptionItem(project, { start, duration, text, title: str(p.title) });
     }
     case "timeline.setTrackFlag": {
       const trackId = str(p.trackId);
@@ -145,42 +144,55 @@ function applyTimelineAgentOp(project: TimelineProject, kind: TimelineAgentOpKin
   }
 }
 
-/** updateClip 字段补丁：提供了字段但值非法 → 整条作废（null）；空补丁 → null。 */
-function clipPatch(p: Record<string, unknown>): Parameters<typeof updateClip>[2] | null {
-  const patch: Partial<Pick<TrackClip, "title" | "transitionOut" | "transitionMs" | "volume" | "text">> = {};
-  if (p.title !== undefined) {
-    const title = str(p.title);
+/**
+ * canonical patch{title?,text?,volume?,transitionOut?,transitionMs?,start?,duration?}：
+ * 字段类经 updateClip；start 经 moveClip（绝对落位+碰撞收敛）；
+ * duration 经 trimClip 写 outPoint = inPoint + duration。无有效字段 → null。
+ */
+function applyClipPatch(project: TimelineProject, clipId: string, patch: Record<string, unknown>): TimelineProject | null {
+  const fields: Partial<Pick<TrackClip, "title" | "transitionOut" | "transitionMs" | "volume" | "text">> = {};
+  if (patch.title !== undefined) {
+    const title = str(patch.title);
     if (!title) return null;
-    patch.title = title;
+    fields.title = title;
   }
-  if (p.text !== undefined) {
-    if (typeof p.text !== "string") return null;
-    patch.text = p.text;
+  if (patch.text !== undefined) {
+    if (typeof patch.text !== "string") return null;
+    fields.text = patch.text;
   }
-  if (p.volume !== undefined) {
-    const volume = num(p.volume);
+  if (patch.volume !== undefined) {
+    const volume = numberish(patch.volume);
     if (volume === undefined) return null;
-    patch.volume = Math.min(1, Math.max(0, volume));
+    fields.volume = Math.min(1, Math.max(0, volume));
   }
-  if (p.transitionOut !== undefined) {
-    if (p.transitionOut !== "cut" && p.transitionOut !== "dissolve") return null;
-    patch.transitionOut = p.transitionOut;
+  if (patch.transitionOut !== undefined) {
+    if (patch.transitionOut !== "cut" && patch.transitionOut !== "dissolve") return null;
+    fields.transitionOut = patch.transitionOut;
   }
-  if (p.transitionMs !== undefined) {
-    const transitionMs = num(p.transitionMs);
+  if (patch.transitionMs !== undefined) {
+    const transitionMs = numberish(patch.transitionMs);
     if (transitionMs === undefined) return null;
-    patch.transitionMs = transitionMs;
+    fields.transitionMs = transitionMs;
   }
-  return Object.keys(patch).length ? patch : null;
+  const start = patch.start === undefined ? undefined : numberish(patch.start);
+  const duration = patch.duration === undefined ? undefined : numberish(patch.duration);
+  if ((patch.start !== undefined && start === undefined) || (patch.duration !== undefined && duration === undefined)) return null;
+
+  let next = project;
+  if (Object.keys(fields).length) next = updateClip(next, clipId, fields);
+  if (start !== undefined) next = moveClip(next, clipId, { start });
+  if (duration !== undefined) {
+    const hit = findClip(next, clipId);
+    if (!hit) return null;
+    next = trimClip(next, clipId, { outPoint: hit.clip.inPoint + duration });
+  }
+  return next === project ? null : next;
 }
 
-/** clipIds 数组优先、clipId 单数兜底。 */
+/** canonical clipIds：非空数组的元素过滤。 */
 function clipIdsOf(p: Record<string, unknown>): string[] {
-  if (Array.isArray(p.clipIds)) {
-    return p.clipIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
-  }
-  const single = str(p.clipId);
-  return single ? [single] : [];
+  if (!Array.isArray(p.clipIds)) return [];
+  return p.clipIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0);
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -191,9 +203,18 @@ const str = (value: unknown): string | undefined => {
   return text || undefined;
 };
 
-const num = (value: unknown): number | undefined =>
-  typeof value === "number" && Number.isFinite(value) ? value : undefined;
-
-/** 可选数值字段：缺省 → undefined；提供了但非有限数 → null（调用方整 op 跳过）。 */
-const optNum = (p: Record<string, unknown>, key: string): number | undefined | null =>
-  p[key] === undefined ? undefined : num(p[key]) ?? null;
+/**
+ * 容错数值解析：number | "12.5" | "1:23" | "1:02:03.5" → number。
+ * 模型经后端透传的 payload 里数值字段可能是字符串形态；非法一律 undefined（整 op 跳过）。
+ * 词表与后端 StudioWorkspaceOps.NUMBERISH_TEXT 严格同形。
+ */
+const numberish = (value: unknown): number | undefined => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (/^-?\d+(?:\.\d+)?$/.test(text)) return Number(text);
+  // "mm:ss(.fff)" 或 "hh:mm:ss(.fff)"：h 可选，m/s 限 0-59。
+  const clock = /^(?:(\d+):)?([0-5]?\d):([0-5]?\d(?:\.\d+)?)$/.exec(text);
+  if (!clock) return undefined;
+  return (clock[1] === undefined ? 0 : Number(clock[1])) * 3600 + Number(clock[2]) * 60 + Number(clock[3]);
+};
