@@ -282,6 +282,10 @@ class TranscriptionCaseImplTest {
         public StoredContent read(String storageUri) {
             return new StoredContent("media-bytes".getBytes(), "video/mp4");
         }
+
+        @Override
+        public void delete(String storageUri) {
+        }
     }
 
     private static final class FakeAudioExtract implements AudioExtractPort {

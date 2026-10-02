@@ -28,8 +28,10 @@ class VideoPosterBackfillTest {
     private final FakeStorage storage = new FakeStorage();
     private final FakePoster poster = new FakePoster();
 
+    private final FakeLibraryObjects objects = new FakeLibraryObjects();
+
     private VideoPosterBackfill backfill() {
-        return new VideoPosterBackfill(assets, files, storage, poster);
+        return new VideoPosterBackfill(assets, files, objects, storage, poster);
     }
 
     private static AssetEntity videoAsset(String id, String previewUri) {
@@ -115,6 +117,9 @@ class VideoPosterBackfillTest {
                 throw new IllegalStateException("object gone");
             }
             return new StoredContent(new byte[]{1}, "video/mp4");
+        }
+
+        public void delete(String storageUri) {
         }
     }
 

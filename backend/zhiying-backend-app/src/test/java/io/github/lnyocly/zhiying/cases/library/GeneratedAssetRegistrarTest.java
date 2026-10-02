@@ -24,6 +24,7 @@ class GeneratedAssetRegistrarTest {
 
     private final FakeAssets assets = new FakeAssets();
     private final FakeAssetFiles files = new FakeAssetFiles();
+    private final FakeLibraryObjects objects = new FakeLibraryObjects();
     private final FakeStorage storage = new FakeStorage();
     private final FakePoster poster = new FakePoster();
 
@@ -31,7 +32,7 @@ class GeneratedAssetRegistrarTest {
             new StorageService.StoredFile("storage://p1/video/v.mp4", "sha-v", 4096, "v.mp4", "video/mp4");
 
     private GeneratedAssetRegistrar registrar() {
-        return new GeneratedAssetRegistrar(assets, files, storage, poster);
+        return new GeneratedAssetRegistrar(assets, files, objects, storage, poster);
     }
 
     @Test
@@ -74,7 +75,7 @@ class GeneratedAssetRegistrarTest {
 
     @Test
     void twoArgConstructorSkipsPosterPath() {
-        new GeneratedAssetRegistrar(assets, files).register("p1", "u1", "video", null, VIDEO);
+        new GeneratedAssetRegistrar(assets, files, objects).register("p1", "u1", "video", null, VIDEO);
         assertNull(assets.rows.get(0).getPreviewUri());
         assertEquals(1, files.rows.size());
     }
@@ -157,6 +158,9 @@ class GeneratedAssetRegistrarTest {
 
         public StoredContent read(String storageUri) {
             return new StoredContent(new byte[]{9, 9}, "video/mp4");
+        }
+
+        public void delete(String storageUri) {
         }
     }
 

@@ -30,6 +30,12 @@ public class AssetRepositoryAdapter implements AssetRepository {
     }
 
     @Override
+    public AssetEntity findOwnedForUpdate(String projectId, String assetId, String ownerUserId) {
+        AssetPO asset = dao.lockOwned(projectId, assetId, ownerUserId);
+        return asset == null ? null : toEntity(asset);
+    }
+
+    @Override
     public AssetEntity findByProject(String projectId, String assetId) {
         AssetPO asset = dao.findByProject(projectId, assetId);
         return asset == null ? null : toEntity(asset);

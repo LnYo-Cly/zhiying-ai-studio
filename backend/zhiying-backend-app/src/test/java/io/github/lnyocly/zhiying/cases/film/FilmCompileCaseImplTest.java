@@ -59,7 +59,7 @@ class FilmCompileCaseImplTest {
     private final FakeCompilePort compiler = new FakeCompilePort();
     private final FilmCompileCaseImpl filmCompile = new FilmCompileCaseImpl(
             tasks, compiler, storage, assets, (CurrentUserPort) () -> "u1",
-            new GeneratedAssetRegistrar(assets, files),
+            new GeneratedAssetRegistrar(assets, files, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
             new ProjectAccessGuard(new AlwaysOwnerProjects(), () -> "u1"));
 
     @Test
@@ -257,6 +257,11 @@ class FilmCompileCaseImplTest {
                 throw new IllegalArgumentException("not stored: " + storageUri);
             }
             return new StoredContent(content, "video/mp4");
+        }
+
+        @Override
+        public void delete(String storageUri) {
+            files.remove(storageUri);
         }
     }
 
