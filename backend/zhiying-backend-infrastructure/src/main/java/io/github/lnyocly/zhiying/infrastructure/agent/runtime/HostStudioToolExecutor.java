@@ -85,9 +85,10 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                                 + "timeline.removeClips {nodeId, clipIds[]}; "
                                 + "timeline.moveClip {nodeId, clipId, trackId?, startSeconds}; "
                                 + "timeline.duplicateClips {nodeId, clipIds[], dtSeconds}; "
-                                + "timeline.updateClip {nodeId, clipId, patch{title?,start?,duration?}}; "
+                                + "timeline.updateClip {nodeId, clipId, patch{title?,text?,volume?,transitionOut?:\"cut\"|\"dissolve\",transitionMs?,start?,duration?}}; "
                                 + "timeline.addCaption {nodeId, start, duration, text, title?}; "
-                                + "timeline.setTrackFlag {nodeId, trackId, muted?, hidden?, locked?, name?}")
+                                + "timeline.setTrackFlag {nodeId, trackId, muted?, hidden?, locked?, name?}. "
+                                + "Second-valued fields accept a number or a seconds string like \"12.5\" or \"1:23\".")
                 ),
                 List.of("summary", "ops")));
         tools.add(tool(LIST_MODELS,
