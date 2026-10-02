@@ -162,7 +162,7 @@ export function addWorkflowNode(
   }
 
   const resolvedPosition = resolveSpawnPosition(workflow, position, template.box);
-  const nodeId = createWorkflowId("node") as WorkflowNodeId;
+  const nodeId = options.nodeId ?? (createWorkflowId("node") as WorkflowNodeId);
   const textNodeHighWaterMark = kind === "text" ? getTextNodeHighWaterMark(workflow) : workflow.textNodeSequence;
   const title = options.title ?? (kind === "text" ? `文本节点${textNodeHighWaterMark! + 1}` : undefined);
   const node = createNodeFromTemplate(kind, resolvedPosition, {

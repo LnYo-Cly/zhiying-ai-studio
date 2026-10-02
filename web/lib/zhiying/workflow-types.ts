@@ -536,6 +536,8 @@ export interface WorkflowNodeTemplate {
 
 export interface AddWorkflowNodeOptions {
   connectFromNodeId?: WorkflowNodeId;
+  /** W2b：规划期先铸 id——同批次后续 op（连线等）引用的就是这个实体。缺省随机生成。 */
+  nodeId?: WorkflowNodeId;
   title?: string;
   subtitle?: string;
   summary?: string;
