@@ -37,7 +37,7 @@ export function usePendingAsyncPoll({
           startRunStream(open.id, `/api/v1/studio/agent/runs/${open.id}/events`);
         } else {
           // 续跑在两次轮询间已终态——直接重拉消息与快照态。
-          const snap = await loadSessionSnapshot(sessionId);
+          const snap = await loadSessionSnapshot(sessionId, window.localStorage);
           if (cancelled) return;
           setAgentMessages(snap.messages);
           setBanner("生成已结束。");

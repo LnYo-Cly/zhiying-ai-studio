@@ -172,7 +172,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   async function applySessionSnapshot(sessionId: string) {
-    const snap = await loadSessionSnapshot(sessionId);
+    const snap = await loadSessionSnapshot(sessionId, window.localStorage);
     setAgentMessages(snap.messages);
     setAgentPreview(snap.preview);
     setPendingAskUser(snap.pendingAskUser);

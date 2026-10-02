@@ -80,6 +80,8 @@ export type AgentPanelProps = {
   onSwitchModel?: (modelId: string) => void;
   /** 重试最后一次失败的用户消息。 */
   onRetryLast?: () => void;
+  /** W2c 消息级回滚：消息携带快照时出现「恢复到此刻画布」动作。 */
+  onRestoreMessage?: (message: AgentMessage) => void;
   /** 取消进行中的 run（SSE 收线 + 后端 soft-cancel）。 */
   onCancelRun?: () => void;
   /** 画布节点 Composer 提交后注入 Agent 的一次性草稿和结构化上下文。 */

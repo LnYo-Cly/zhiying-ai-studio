@@ -39,6 +39,8 @@ type CanvasAgentPanelProps = {
   disableOpsAutoApprove?: () => void;
   newAgentSession: () => void;
   undoAgentOperation: () => void;
+  /** W2c 消息级回滚：把画布恢复到该消息操作应用后的时刻。 */
+  restoreAgentMessage?: (message: AgentMessage) => void;
   agentSessions: AgentSessionItem[];
   handleSelectSession: (sessionId: string) => void;
   handleArchiveSession?: (sessionId: string) => void;
@@ -54,7 +56,7 @@ type CanvasAgentPanelProps = {
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
-  newAgentSession, undoAgentOperation, agentSessions,
+  newAgentSession, undoAgentOperation, restoreAgentMessage, agentSessions,
   handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove, projectId,
 }: CanvasAgentPanelProps) {
   return (
@@ -66,7 +68,7 @@ export function CanvasAgentPanel({
         mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
         onCancel={rejectAgentPreview}
         onApproveSession={approveOpsForSession} opsAutoApprove={opsAutoApprove} onDisableAutoApprove={disableOpsAutoApprove}
-        onNewSession={newAgentSession} onUndo={undoAgentOperation} sessions={agentSessions}
+        onNewSession={newAgentSession} onUndo={undoAgentOperation} onRestoreMessage={restoreAgentMessage} sessions={agentSessions}
         onSelectSession={handleSelectSession}
         onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}
         models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun} projectId={projectId}
