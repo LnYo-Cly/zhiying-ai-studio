@@ -7,10 +7,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.GenerationProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
-import io.github.lnyocly.zhiying.api.generation.dto.GenerationCandidateResponseDTO;
-import io.github.lnyocly.zhiying.api.generation.dto.GenerationErrorDTO;
-import io.github.lnyocly.zhiying.domain.generation.model.GenerationCandidate;
-import io.github.lnyocly.zhiying.domain.generation.model.GenerationError;
+import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus;
+import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
@@ -46,6 +44,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private final AuditLogCaseImpl audit;
     private final ModelCatalogRepository modelCatalog;
     private final CurrentUserPort currentUser;
+    private final GenerationJobQueue jobQueue;
+    private final GenerationEventBus eventBus;
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
@@ -53,7 +53,9 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             FeatureFlagCaseImpl featureFlags,
             AuditLogCaseImpl audit,
             ModelCatalogRepository modelCatalog,
-            CurrentUserPort currentUser
+            CurrentUserPort currentUser,
+            GenerationJobQueue jobQueue,
+            GenerationEventBus eventBus
     ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
@@ -61,6 +63,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         this.audit = audit;
         this.modelCatalog = modelCatalog;
         this.currentUser = currentUser;
+        this.jobQueue = jobQueue;
+        this.eventBus = eventBus;
     }
 
     // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
@@ -110,7 +114,10 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 now,
                 null
         );
-        GenerationTaskResponseDTO response = toResponse(repository.save(task));
+        GenerationTask saved = repository.save(task);
+        // 主 API 只编排：落库 + 入队，执行由独立 worker 消费。
+        jobQueue.enqueue(saved.taskId());
+        GenerationTaskResponseDTO response = toResponse(saved);
         audit.record(null, "generation.create", task.taskId(), "success");
         return response;
     }
@@ -203,7 +210,45 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     }
 
     public void cancel(String taskId) {
+        // 归属校验与 get() 相同：他人任务一律 404，不泄露存在性（HTTP /cancel 端点语义）。
+        GenerationTask current = repository.findById(taskId).orElse(null);
+        if (current == null || (current.ownerUserId() != null
+                && !current.ownerUserId().equals(currentUser.userId()))) {
+            throw problem(HttpStatus.NOT_FOUND, "generation_task_not_found", "生成任务不存在", false);
+        }
+        doCancel(taskId);
+    }
+
+    @Override
+    public void cancelAsAdmin(String taskId) {
+        doCancel(taskId);
+    }
+
+    private void doCancel(String taskId) {
         repository.cancel(taskId);
+        // 广播终态：SSE 订阅方立即收到 cancelled，worker 侧循环下一轮读到终态退出。
+        repository.findById(taskId).ifPresent(task -> {
+            try {
+                eventBus.publish(taskId, objectMapper.writeValueAsString(toResponse(task)));
+            } catch (Exception ignored) {
+                // 事件可丢：订阅方断开重连会先查终态
+            }
+        });
+    }
+
+    /**
+     * SSE 事件流：先出当前快照（终态则直接交付），非终态挂事件订阅。
+     * 复用 get() 的归属校验——他人任务一律 404 不泄露存在性。
+     */
+    @Override
+    public GenerationEventStream streamEvents(String taskId, java.util.function.Consumer<String> listener) {
+        GenerationTask task = repository.findById(taskId).orElse(null);
+        if (task == null || (task.ownerUserId() != null && !task.ownerUserId().equals(currentUser.userId()))) {
+            throw problem(HttpStatus.NOT_FOUND, "generation_task_not_found", "生成任务不存在", false);
+        }
+        boolean terminal = task.status().isTerminal();
+        AutoCloseable liveUpdates = terminal ? null : eventBus.subscribe(taskId, listener);
+        return new GenerationEventStream(toResponse(task), terminal, liveUpdates);
     }
 
     private void validateHeaderKey(GenerationRequestDTO request, String headerKey) {
@@ -356,42 +401,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     }
 
     private GenerationTaskResponseDTO toResponse(GenerationTask task) {
-        List<GenerationCandidateResponseDTO> candidates = task.candidates().stream()
-                .map(this::toResponse)
-                .toList();
-        GenerationErrorDTO error = task.error() == null ? null : toResponse(task.error());
-        return new GenerationTaskResponseDTO(
-                "generation-task.v1",
-                task.taskId(),
-                task.projectId(),
-                task.shotId(),
-                task.model(),
-                task.status().value(),
-                task.candidateCount(),
-                task.providerTaskId(),
-                candidates,
-                error,
-                task.createdAt(),
-                task.updatedAt(),
-                task.completedAt()
-        );
-    }
-
-    private GenerationCandidateResponseDTO toResponse(GenerationCandidate candidate) {
-        return new GenerationCandidateResponseDTO(
-                candidate.candidateId(),
-                candidate.status().value(),
-                candidate.videoUri(),
-                candidate.thumbnailUri(),
-                candidate.tailFrameUri(),
-                candidate.durationMs(),
-                candidate.model(),
-                candidate.providerMetadata()
-        );
-    }
-
-    private GenerationErrorDTO toResponse(GenerationError error) {
-        return new GenerationErrorDTO(error.code(), error.message(), error.retryable());
+        return GenerationTaskViews.toResponse(task);
     }
 
 }

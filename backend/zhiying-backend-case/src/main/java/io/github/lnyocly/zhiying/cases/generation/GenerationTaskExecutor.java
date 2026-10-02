@@ -5,10 +5,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
-import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
 import io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity;
 import io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort;
+import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.VideoGenerationAdapter;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationCandidate;
@@ -16,11 +16,8 @@ import io.github.lnyocly.zhiying.domain.generation.model.GenerationError;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
-import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -28,20 +25,17 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 
+/**
+ * 单任务生命周期推进：submit → poll → 终态收敛（转存/积分/composer/agent 唤醒）。
+ * 每次状态落库同步发布 generation-task.v1 快照事件——SSE 订阅方拿到的是与
+ * REST get 一致的响应体。由 {@code GenerationJobWorker} 驱动；主 API 不执行生成。
+ */
 @Component
-@ConditionalOnProperty(prefix = "zhiying.generation.poll", name = "enabled", havingValue = "true")
-public class GenerationTaskPoller {
-    private static final Logger log = LoggerFactory.getLogger(GenerationTaskPoller.class);
-
-    @Value("${zhiying.generation.poll.batch-size:10}")
-    private int batchSize = 10;
-
-    @Value("${zhiying.generation.poll.max-age-minutes:30}")
-    private int maxAgeMinutes = 30;
+public class GenerationTaskExecutor {
+    private static final Logger log = LoggerFactory.getLogger(GenerationTaskExecutor.class);
 
     private final GenerationTaskRepository repository;
     private final VideoGenerationAdapter adapter;
-    private final FeatureFlagCaseImpl featureFlags;
     private final CreditCaseImpl creditService;
     private final CreditLedgerRepository creditLedger;
     private final StorageService storageService;
@@ -49,22 +43,22 @@ public class GenerationTaskPoller {
     private final GeneratedAssetRegistrar generatedAssets;
     private final IStudioAgentCase agentCase;
     private final ObjectMapper objectMapper;
+    private final GenerationEventBus eventBus;
 
-    public GenerationTaskPoller(
+    public GenerationTaskExecutor(
             GenerationTaskRepository repository,
             VideoGenerationAdapter adapter,
-            FeatureFlagCaseImpl featureFlags,
             CreditCaseImpl creditService,
             CreditLedgerRepository creditLedger,
             StorageService storageService,
             ComposerSubmissionFinalizerPort composerFinalizer,
             GeneratedAssetRegistrar generatedAssets,
             IStudioAgentCase agentCase,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            GenerationEventBus eventBus
     ) {
         this.repository = repository;
         this.adapter = adapter;
-        this.featureFlags = featureFlags;
         this.creditService = creditService;
         this.creditLedger = creditLedger;
         this.storageService = storageService;
@@ -72,51 +66,43 @@ public class GenerationTaskPoller {
         this.generatedAssets = generatedAssets;
         this.agentCase = agentCase;
         this.objectMapper = objectMapper;
+        this.eventBus = eventBus;
     }
 
-    @Scheduled(fixedDelayString = "${zhiying.generation.poll.interval-ms:5000}")
-    public void tick() {
-        if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) return;
-        List<GenerationTask> pending;
-        try {
-            pending = repository.findPending(batchSize);
-        } catch (Exception exception) {
-            log.warn("generation poll: cannot read pending tasks: {}", exception.toString());
-            return;
-        }
-        for (GenerationTask task : pending) {
+    /** 批量复活入口：把仍处于非终态的任务逐一推进一步（队列丢消息/claim 过期的兜底）。 */
+    public int advancePending(int limit, int maxAgeMinutes) {
+        int advanced = 0;
+        for (GenerationTask task : repository.findPending(limit)) {
             try {
-                advance(task);
+                advance(task, maxAgeMinutes);
+                advanced++;
             } catch (Exception exception) {
-                log.warn("generation poll: task {} failed to advance: {}", task.taskId(), exception.toString());
+                log.warn("generation executor: task {} failed to advance: {}", task.taskId(), exception.toString());
                 fail(task, "generation_provider_error", exception.toString());
             }
         }
-        // Zombie sweep (H4): reconcile agent runs stranded between wait delivery and
-        // resume — delivered-but-never-resumed executions and expired-lease zombies.
-        try {
-            int swept = agentCase.sweepStaleRuns();
-            if (swept > 0) {
-                log.info("generation poll: agent sweep reconciled {} stale run(s)", swept);
-            }
-        } catch (Exception exception) {
-            log.warn("generation poll: agent sweep failed: {}", exception.toString());
-        }
+        return advanced;
     }
 
-    private void advance(GenerationTask task) throws Exception {
-        if (expired(task)) {
-            fail(task, "generation_timeout", "task exceeded " + maxAgeMinutes + " minutes");
-            return;
+    /** 推进一步：QUEUED 提交、SUBMITTED/RUNNING 轮询收敛、超时判死。返回最新状态。 */
+    public GenerationTask advance(GenerationTask task, int maxAgeMinutes) throws Exception {
+        // 终态短路：取消行在此幂等退款（gen_refund 按 ref 去重），其余终态原样返回。
+        if (task.status().isTerminal()) {
+            if (task.status() == GenerationTaskStatus.CANCELLED) refundCredits(task.taskId());
+            return task;
         }
-        if (!adapter.supports(task.model())) return;
+        if (expired(task, maxAgeMinutes)) {
+            fail(task, "generation_timeout", "task exceeded " + maxAgeMinutes + " minutes");
+            return repository.findById(task.taskId()).orElse(task);
+        }
+        if (!adapter.supports(task.model())) return task;
         if (task.status() == GenerationTaskStatus.QUEUED) {
-            save(task, GenerationTaskStatus.SUBMITTED, adapter.submit(task).providerTaskId(), task.candidates(), null, null);
-            return;
+            return save(task, GenerationTaskStatus.SUBMITTED, adapter.submit(task).providerTaskId(),
+                    task.candidates(), null, null);
         }
         if (task.providerTaskId() == null || task.providerTaskId().isBlank()) {
             fail(task, "generation_provider_error", "task is " + task.status().value() + " with no provider id");
-            return;
+            return repository.findById(task.taskId()).orElse(task);
         }
         VideoGenerationAdapter.ProviderTaskStatus response = adapter.poll(task);
         GenerationTaskStatus next = response.status();
@@ -138,28 +124,44 @@ public class GenerationTaskPoller {
             }).toList();
             if (candidates.isEmpty() || candidates.get(0).videoUri() == null || candidates.get(0).videoUri().isBlank()) {
                 fail(task, "generation_provider_error", "provider reported success without a video url");
-                return;
+                return repository.findById(task.taskId()).orElse(task);
             }
-            save(task, next, task.providerTaskId(), candidates, null, Instant.now());
+            GenerationTask saved = save(task, next, task.providerTaskId(), candidates, null, Instant.now());
+            if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
             settleCredits(task.taskId());
             finalizeComposerSuccess(task, firstStored[0]);
             registerAgentAsset(task, firstStored[0]);
             wakeAgent(task, taskResult(task.taskId(), next, candidates, null));
-            return;
+            return saved;
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
             String detail = response.error() == null ? "provider status: " + next.value() : response.error().message();
             GenerationError error = new GenerationError("generation_provider_error", detail, false);
-            save(task, next, task.providerTaskId(), task.candidates(), error, Instant.now());
+            GenerationTask saved = save(task, next, task.providerTaskId(), task.candidates(), error, Instant.now());
+            if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
             refundCredits(task.taskId());
             notifyComposerFailure(task, "generation_provider_error", detail);
             wakeAgent(task, taskResult(task.taskId(), next, task.candidates(), error));
-            return;
+            return saved;
         }
-        if (next != task.status()) save(task, next, task.providerTaskId(), task.candidates(), null, null);
+        if (next != task.status()) {
+            return save(task, next, task.providerTaskId(), task.candidates(), null, null);
+        }
+        return task;
     }
 
-    private boolean expired(GenerationTask task) {
+    /**
+     * 并发取消抢先落终态时 save 被吸收：行保持首个终态，按取消语义退款并通知，
+     * agent 唤醒携带真实落库快照。
+     */
+    private GenerationTask absorbedByConcurrentCancel(GenerationTask task, GenerationTask saved) {
+        refundCredits(task.taskId());
+        notifyComposerFailure(task, "generation_cancelled", "任务在完成前被取消");
+        wakeAgent(task, taskResult(task.taskId(), saved.status(), saved.candidates(), saved.error()));
+        return saved;
+    }
+
+    private boolean expired(GenerationTask task, int maxAgeMinutes) {
         return task.createdAt() != null
                 && Duration.between(task.createdAt(), Instant.now()).toMinutes() >= maxAgeMinutes;
     }
@@ -173,24 +175,19 @@ public class GenerationTaskPoller {
             notifyComposerFailure(task, code, message);
             wakeAgent(task, taskResult(task.taskId(), GenerationTaskStatus.FAILED, task.candidates(), error));
         } catch (Exception exception) {
-            log.warn("generation poll: cannot persist failure for {}: {}", task.taskId(), exception.toString());
+            log.warn("generation executor: cannot persist failure for {}: {}", task.taskId(), exception.toString());
         }
     }
 
-    /**
-     * Agent wake (H4): a terminal task may own a parked ASYNC_OPERATION wait —
-     * deliver the result so the same harness execution resumes. Contained: a
-     * delivery failure never blocks the poll loop; the sweeper owns recovery.
-     */
+    /** Agent wake: a terminal task may own a parked ASYNC_OPERATION wait. Contained — the sweeper owns recovery. */
     private void wakeAgent(GenerationTask task, Map<String, Object> result) {
         try {
             agentCase.deliverAsyncOperationResult(task.taskId(), result);
         } catch (Exception exception) {
-            log.warn("generation poll: agent wake failed for {}: {}", task.taskId(), exception.toString());
+            log.warn("generation executor: agent wake failed for {}: {}", task.taskId(), exception.toString());
         }
     }
 
-    /** Tool-output-shaped terminal payload the resumed model reads. */
     private Map<String, Object> taskResult(String taskId, GenerationTaskStatus status,
                                            List<GenerationCandidate> candidates, GenerationError error) {
         Map<String, Object> out = new java.util.LinkedHashMap<>();
@@ -215,7 +212,6 @@ public class GenerationTaskPoller {
         return out;
     }
 
-    /** Composer 桥接任务成功：结果已转存则注册资产推 succeeded，否则按失败退款。 */
     private void finalizeComposerSuccess(GenerationTask task, StorageService.StoredFile stored) {
         String submissionId = composerSubmissionId(task);
         if (submissionId == null) return;
@@ -227,7 +223,7 @@ public class GenerationTaskPoller {
                 composerFinalizer.onVideoTaskSucceeded(submissionId, stored);
             }
         } catch (Exception exception) {
-            log.warn("generation poll: composer finalize failed for {}: {}", task.taskId(), exception.toString());
+            log.warn("generation executor: composer finalize failed for {}: {}", task.taskId(), exception.toString());
         }
     }
 
@@ -237,15 +233,11 @@ public class GenerationTaskPoller {
         try {
             composerFinalizer.onVideoTaskFailed(submissionId, code, message);
         } catch (Exception exception) {
-            log.warn("generation poll: composer finalize failed for {}: {}", task.taskId(), exception.toString());
+            log.warn("generation executor: composer finalize failed for {}: {}", task.taskId(), exception.toString());
         }
     }
 
-    /**
-     * Agent 发起的任务没有 composerSubmissionId，但其产物同样要登记为项目资产并归
-     * Agent 域——否则生成视频只留在任务 candidates 里，资产面板永远看不到。
-     * 登记失败不阻断终态：任务本身已 succeeded，视频仍在 candidates 可达。
-     */
+    /** Agent 发起的任务产物登记为 Agent 域项目资产；登记失败不阻断终态。 */
     private void registerAgentAsset(GenerationTask task, StorageService.StoredFile stored) {
         if (stored == null || generatedAssets == null) {
             return;
@@ -264,11 +256,10 @@ public class GenerationTaskPoller {
             generatedAssets.register(task.projectId(), task.ownerUserId(), "video", name, stored,
                     GeneratedAssetRegistrar.Origin.AGENT);
         } catch (Exception exception) {
-            log.warn("generation poll: agent asset register failed for {}: {}", task.taskId(), exception.toString());
+            log.warn("generation executor: agent asset register failed for {}: {}", task.taskId(), exception.toString());
         }
     }
 
-    /** referencePackage.composerSubmissionId 存在即桥接任务；解析失败视为普通任务。 */
     private String composerSubmissionId(GenerationTask task) {
         try {
             JsonNode node = objectMapper.readTree(task.requestPayloadJson())
@@ -299,11 +290,23 @@ public class GenerationTaskPoller {
         }
     }
 
-    private void save(GenerationTask task, GenerationTaskStatus status, String providerTaskId,
-                      List<GenerationCandidate> candidates, GenerationError error, Instant completedAt) {
-        repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(), task.model(),
-                task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.requestPayloadJson(),
-                task.ownerUserId(), status, providerTaskId, candidates == null ? List.of() : candidates, error,
-                task.createdAt(), Instant.now(), completedAt));
+    /** 落库即广播：SSE 订阅方拿到的快照与 REST get 响应同型。 */
+    private GenerationTask save(GenerationTask task, GenerationTaskStatus status, String providerTaskId,
+                                List<GenerationCandidate> candidates, GenerationError error, Instant completedAt) {
+        GenerationTask saved = repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(),
+                task.model(), task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(),
+                task.requestPayloadJson(), task.ownerUserId(), status, providerTaskId,
+                candidates == null ? List.of() : candidates, error, task.createdAt(), Instant.now(), completedAt));
+        publishSnapshot(saved);
+        return saved;
+    }
+
+    /** 终态/中间态快照广播；载荷失败只记日志，不阻断生命周期。 */
+    void publishSnapshot(GenerationTask task) {
+        try {
+            eventBus.publish(task.taskId(), objectMapper.writeValueAsString(GenerationTaskViews.toResponse(task)));
+        } catch (Exception exception) {
+            log.warn("generation executor: event publish failed for {}: {}", task.taskId(), exception.toString());
+        }
     }
 }

@@ -23,9 +23,11 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
 
     @Override
     public GenerationTask save(GenerationTask task) {
-        tasks.put(task.taskId(), task);
+        // 终态吸收：已落 terminal 的行不被迟到的 worker 写覆——cancel/完成竞态下首个终态胜出。
+        tasks.compute(task.taskId(), (id, existing) ->
+                existing != null && existing.status().isTerminal() ? existing : task);
         idempotencyIndex.put(new IdempotencyKey(task.projectId(), task.idempotencyKey()), task.taskId());
-        return task;
+        return tasks.get(task.taskId());
     }
 
     @Override
@@ -62,7 +64,8 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
 
     @Override
     public void cancel(String taskId) {
-        tasks.computeIfPresent(taskId, (id, task) -> new GenerationTask(
+        // 与 JDBC 版同一守卫：终态行不可被取消覆写（首个终态胜出）。
+        tasks.computeIfPresent(taskId, (id, task) -> task.status().isTerminal() ? task : new GenerationTask(
                 task.taskId(), task.projectId(), task.shotId(), task.model(),
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(),
                 task.requestPayloadJson(), task.ownerUserId(),

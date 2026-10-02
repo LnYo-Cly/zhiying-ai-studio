@@ -33,7 +33,10 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
 
     @Override
     public GenerationTask save(GenerationTask task) {
-        mapper.upsert(toEntity(task));
+        // upsert 带终态守卫：返回 0 表示并发终态抢先落库，回读真实存储行给调用方。
+        if (mapper.upsert(toEntity(task)) == 0) {
+            return findById(task.taskId()).orElse(task);
+        }
         return task;
     }
 

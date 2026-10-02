@@ -19,5 +19,15 @@ public interface IGenerationTaskCase {
 
     java.util.List<GenerationTaskResponseDTO> listRecent(int limit);
 
+    /** 属主取消：他人任务一律 404（HTTP /cancel 与 agent 路径共用）。 */
     void cancel(String taskId);
+
+    /** 管理员取消：无属主限制（/admin/** 路由级鉴权已在更上层完成）。 */
+    void cancelAsAdmin(String taskId);
+
+    /**
+     * SSE 事件流：快照先行（终态即关流语义由调用方完成），listener 收
+     * generation-task.v1 JSON 字符串。归属校验与 get() 相同。
+     */
+    GenerationEventStream streamEvents(String taskId, java.util.function.Consumer<String> listener);
 }

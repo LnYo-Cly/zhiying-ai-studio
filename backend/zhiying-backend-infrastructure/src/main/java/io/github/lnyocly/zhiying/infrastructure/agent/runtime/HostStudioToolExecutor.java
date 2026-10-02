@@ -166,7 +166,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     /**
      * H4 async boundary: request_generation is a real asynchronous operation.
      * Once approved it returns a durable pending handle (operationId = taskId) and
-     * NO JVM-local completion — the generation poller delivers the terminal task
+     * NO JVM-local completion — the generation worker delivers the terminal task
      * result into the wait, so a restart never loses the continuation. Every other
      * tool stays synchronous and delegates to {@link #execute}.
      */
@@ -282,7 +282,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     /**
      * Approved generation intent → durable pending handle. The taskId (created at
-     * approval-delivery time) becomes the wait's operationId; the poller owns the
+     * approval-delivery time) becomes the wait's operationId; the worker owns the
      * terminal transition and delivers the result, resuming the same execution.
      */
     private AgentToolExecution startRequestGeneration(AgentToolCall call) throws Exception {

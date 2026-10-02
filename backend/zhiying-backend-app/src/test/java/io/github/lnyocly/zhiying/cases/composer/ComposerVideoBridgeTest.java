@@ -11,7 +11,7 @@ import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
-import io.github.lnyocly.zhiying.cases.generation.GenerationTaskPoller;
+import io.github.lnyocly.zhiying.cases.generation.GenerationTaskExecutor;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
@@ -67,7 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * 任务终态经 {@link ComposerSubmissionFinalizer} 回调推进提交并结算/退款。
  */
 class ComposerVideoBridgeTest {
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = new ObjectMapper().findAndRegisterModules();
     private final FakeProjects projects = new FakeProjects();
     private final FakeQuotes quotes = new FakeQuotes();
     private final FakeSubmissions submissions = new FakeSubmissions();
@@ -85,7 +85,7 @@ class ComposerVideoBridgeTest {
     void setUp() {
         tasks = new InMemoryGenerationTaskRepository();
         generationTasks = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
-                () -> "user-1");
+                () -> "user-1", new NoopJobQueue(), new NoopEventBus());
         service = composerCase(false);
     }
 
@@ -99,10 +99,11 @@ class ComposerVideoBridgeTest {
                 null, bridge, json, 300, async);
     }
 
-    private GenerationTaskPoller poller(ComposerSubmissionFinalizerPort finalizer) {
-        return new GenerationTaskPoller(tasks, videoAdapter, featureFlags(),
+    private GenerationTaskExecutor executor(ComposerSubmissionFinalizerPort finalizer) {
+        return new GenerationTaskExecutor(tasks, videoAdapter,
                 new CreditCaseImpl(accounts, ledger), ledger, storage, finalizer,
-                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), noAgentCase(), json);
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
+                noAgentCase(), json, new NoopEventBus());
     }
 
     /**
@@ -207,9 +208,9 @@ class ComposerVideoBridgeTest {
         assertEquals(0, ledger.countByRef("composer_refund", queued.submissionId()));
     }
 
-    /** 全链路成功：poller 提交+轮询 → 转存 → 注册资产 → 提交 succeeded + 结算。 */
+    /** 全链路成功：executor 提交+轮询 → 转存 → 注册资产 → 提交 succeeded + 结算。 */
     @Test
-    void pollerSuccessFinalizesSubmissionWithAssetIds() {
+    void executorSuccessFinalizesSubmissionWithAssetIds() {
         service = composerCase(true);
         ComposerSubmissionFinalizer finalizer = realFinalizer(service);
         ComposerDraftRequestDTO draft = videoDraft("video-ok", false);
@@ -218,9 +219,9 @@ class ComposerVideoBridgeTest {
                 service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
 
         new ComposerSubmissionWorker(submissions, service).tick();
-        GenerationTaskPoller poller = poller(finalizer);
-        poller.tick(); // QUEUED -> SUBMITTED
-        poller.tick(); // poll SUCCEEDED -> store -> finalizer
+        GenerationTaskExecutor executor = executor(finalizer);
+        executor.advancePending(10, 30); // QUEUED -> SUBMITTED
+        executor.advancePending(10, 30); // poll SUCCEEDED -> store -> finalizer
 
         ComposerSubmissionResponseDTO done = service.get(queued.submissionId());
         assertEquals("succeeded", done.status());
@@ -238,7 +239,7 @@ class ComposerVideoBridgeTest {
 
     /** 任务失败：finalizer 推 failed 并退款。 */
     @Test
-    void pollerFailureFinalizesSubmissionAndRefunds() {
+    void executorFailureFinalizesSubmissionAndRefunds() {
         service = composerCase(true);
         ComposerSubmissionFinalizer finalizer = realFinalizer(service);
         videoAdapter.pollStatus = GenerationTaskStatus.FAILED;
@@ -249,9 +250,9 @@ class ComposerVideoBridgeTest {
                 service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
 
         new ComposerSubmissionWorker(submissions, service).tick();
-        GenerationTaskPoller poller = poller(finalizer);
-        poller.tick();
-        poller.tick();
+        GenerationTaskExecutor executor = executor(finalizer);
+        executor.advancePending(10, 30);
+        executor.advancePending(10, 30);
 
         ComposerSubmissionResponseDTO failed = service.get(queued.submissionId());
         assertEquals("failed", failed.status());
@@ -273,9 +274,9 @@ class ComposerVideoBridgeTest {
                 service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
 
         new ComposerSubmissionWorker(submissions, service).tick();
-        GenerationTaskPoller poller = poller(finalizer);
-        poller.tick();
-        poller.tick();
+        GenerationTaskExecutor executor = executor(finalizer);
+        executor.advancePending(10, 30);
+        executor.advancePending(10, 30);
 
         ComposerSubmissionResponseDTO failed = service.get(queued.submissionId());
         assertEquals("failed", failed.status());
@@ -288,14 +289,14 @@ class ComposerVideoBridgeTest {
     @Test
     void nonComposerTaskTerminalDoesNotInvokeFinalizer() {
         RecordingFinalizer recorder = new RecordingFinalizer();
-        GenerationTaskPoller poller = poller(recorder);
+        GenerationTaskExecutor executor = executor(recorder);
         // agent 入口建一条非 composer 任务（payload 无 composerSubmissionId）
         generationTasks.createFromAgentIntent("project-1", null, "p", null, "plain-1");
         List<GenerationTask> pending = tasks.findPending(10);
         assertEquals(1, pending.size());
 
-        poller.tick();
-        poller.tick();
+        executor.advancePending(10, 30);
+        executor.advancePending(10, 30);
 
         assertEquals(0, recorder.succeededCalls + recorder.failedCalls);
         assertEquals(GenerationTaskStatus.SUCCEEDED, tasks.findById(pending.get(0).taskId()).orElseThrow().status());
@@ -305,11 +306,11 @@ class ComposerVideoBridgeTest {
     @Test
     void agentTaskRegistersAgentScopedAsset() {
         RecordingFinalizer recorder = new RecordingFinalizer();
-        GenerationTaskPoller poller = poller(recorder);
+        GenerationTaskExecutor executor = executor(recorder);
         generationTasks.createFromAgentIntent("project-1", null, "一只猫在窗台", null, "ses_1:w1");
 
-        poller.tick();
-        poller.tick();
+        executor.advancePending(10, 30);
+        executor.advancePending(10, 30);
 
         assertEquals(1, assets.rows.size());
         AssetEntity asset = assets.rows.get(0);
@@ -415,6 +416,18 @@ class ComposerVideoBridgeTest {
         public NormalizedCandidate normalizeCandidate(ProviderCandidate candidate) {
             return new NormalizedCandidate(candidate.candidateId(), candidate.videoUri(), null, null, null, Map.of());
         }
+    }
+
+    /** 编排面 fake：worker 队列不出现在本测试的断言面。 */
+    private static final class NoopJobQueue implements io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue {
+        public void enqueue(String taskId) { }
+        public String take(java.time.Duration timeout) { return null; }
+        public boolean claim(String taskId, java.time.Duration ttl) { return true; }
+    }
+
+    private static final class NoopEventBus implements io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus {
+        public void publish(String taskId, String snapshotJson) { }
+        public AutoCloseable subscribe(String taskId, java.util.function.Consumer<String> listener) { return () -> { }; }
     }
 
     private static final class FakeStorage implements StorageService {

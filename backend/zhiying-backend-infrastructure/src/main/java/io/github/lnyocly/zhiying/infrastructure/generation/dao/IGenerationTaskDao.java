@@ -38,6 +38,7 @@ public interface IGenerationTaskDao {
               #{createdAt}, #{updatedAt}, #{completedAt}
             )
             -- request_payload is immutable; only progress columns move.
+            -- Terminal rows are absorbing: a concurrent cancel/finish wins over a late worker write.
             on conflict (task_id) do update set
               status = excluded.status,
               provider_task_id = excluded.provider_task_id,
@@ -45,6 +46,7 @@ public interface IGenerationTaskDao {
               error_payload = excluded.error_payload,
               updated_at = excluded.updated_at,
               completed_at = excluded.completed_at
+            where generation_task.status not in ('succeeded', 'failed', 'cancelled')
             """)
     int upsert(GenerationTaskPO entity);
 
