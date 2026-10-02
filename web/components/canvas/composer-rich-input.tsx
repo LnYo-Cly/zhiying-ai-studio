@@ -25,7 +25,7 @@ export type { ComposerMentionItem };
 /**
  * 真 A+B Composer 输入（TipTap 富文本）：
  * - A：@token 内嵌 prompt（模型可见，作为整体选中/删除）
- * - B：上方 chip 卡片同步管理（X 一键移除/类型色，见 composer-rich-input-chrome）
+ * - B：上方 chip 卡片同步管理（X 一键移除/中性样式，见 composer-rich-input-chrome）
  * 单一事实源 = TipTap 文档的 Mention 节点；chip 栏是派生视图。
  * I 引用语法：入边 ↔ @token 由 edgeTokens + syncComposerEdgeTokens 维护。
  */
@@ -257,7 +257,7 @@ export function ComposerRichInput({
           height: 0;
           pointer-events: none;
         }
-        /* A：内嵌 @token 样式（整体块，不可折断）——胶囊 + 类型色淡底 + 呼吸边 */
+        /* A：内嵌 @token 样式（整体块，不可折断）——中性胶囊 */
         .composer-mention {
           display: inline-flex;
           align-items: center;
@@ -267,17 +267,12 @@ export function ComposerRichInput({
           font-weight: 600;
           font-size: 0.95em;
           white-space: nowrap;
-          border: 1px solid color-mix(in srgb, var(--ac-info) 35%, transparent);
-          background: var(--ac-info-tint);
-          color: var(--ac-info);
+          border: 1px solid var(--ln);
+          background: var(--sf-card);
+          color: var(--ik-muted);
           line-height: 1.4;
         }
-        .composer-mention::before {
-          content: "@";
-          font-weight: 800;
-          opacity: 0.75;
-        }
-        .composer-mention:hover { background: color-mix(in srgb, var(--ac-info) 20%, transparent); }
+        .composer-mention:hover { background: var(--sf-hover); }
         /* I 引用语法：入边已删的 token 只做失效标记（删除线），不自动删除 */
         .composer-mention[data-stale] {
           border-style: dashed;

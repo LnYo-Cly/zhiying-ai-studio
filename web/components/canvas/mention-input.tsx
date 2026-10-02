@@ -1,6 +1,6 @@
 "use client";
 
-import { MENTION_KIND_COLORS } from "./composer-mention-extension";
+import { mentionChipClass } from "./composer-mention-extension";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { X } from "lucide-react";
 import { DeliveryImage } from "@/components/canvas/asset-delivery-media";
@@ -27,15 +27,6 @@ export interface MentionInputProps {
   rows?: number;
   className?: string;
 }
-
-// 调色板与 Composer chip 同源（composer-mention-extension），补 panels 用到的
-// scene/script 两类；避免两份近似色值各自漂移。
-const KIND_COLORS: Record<string, string> = {
-  ...MENTION_KIND_COLORS,
-  scene: "border-teal-400/30 bg-teal-400/10 text-teal-300",
-  script: "border-line bg-surface-card text-ink-muted",
-};
-const FALLBACK_COLOR = "border-line-soft bg-surface-card text-ink-muted";
 
 export function MentionInput({ value, onChange, items, refs, placeholder, rows = 3, className = "" }: MentionInputProps) {
   const [showDropdown, setShowDropdown] = useState(false);
@@ -97,7 +88,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
           {refs.map((ref) => (
             <span
               key={ref.nodeId}
-              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${KIND_COLORS[ref.kind] ?? FALLBACK_COLOR}`}
+              className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${mentionChipClass()}`}
             >
               {ref.label}
               <button
@@ -140,7 +131,7 @@ export function MentionInput({ value, onChange, items, refs, placeholder, rows =
               {item.thumbnail ? (
                 <DeliveryImage src={item.thumbnail} alt="" className="size-7 shrink-0 rounded object-cover" />
               ) : (
-                <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${KIND_COLORS[item.kind] ?? FALLBACK_COLOR}`}>
+                <span className={`grid size-7 shrink-0 place-items-center rounded text-[10px] font-black ${mentionChipClass()}`}>
                   {item.kind.slice(0, 2)}
                 </span>
               )}
