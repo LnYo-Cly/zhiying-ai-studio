@@ -14,6 +14,12 @@ public interface StorageService {
     StoredContent read(String storageUri);
 
     /**
+     * 物理删除一个对象。仅在引用计数归零、事务提交之后调用;
+     * 实现必须幂等(对象不存在视为已删),失败由调用方容忍为孤儿对象。
+     */
+    void delete(String storageUri);
+
+    /**
      * 为对象生成临时可公网拉取的 GET URL（给外部生成网关做编辑源图）。
      * 公网 S3 实现返回 presigned URL；本地/不支持实现返回 null，调用方回落 data URI。
      */

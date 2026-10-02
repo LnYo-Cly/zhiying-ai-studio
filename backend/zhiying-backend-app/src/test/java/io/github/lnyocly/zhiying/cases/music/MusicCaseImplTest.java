@@ -40,7 +40,7 @@ class MusicCaseImplTest {
     @BeforeEach
     void setUp() {
         service = new MusicCaseImpl(tasks, music, storage,
-                new GeneratedAssetRegistrar(assets, assetFiles), () -> "user-1");
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), () -> "user-1");
         service.pollIntervalMs = 20;
     }
 
@@ -97,7 +97,7 @@ class MusicCaseImplTest {
         MusicTaskResponseDTO created = service.submit(new SunoMusicRequestDTO(
                 "p1", "x", null, null, null, null, null, null));
         MusicCaseImpl other = new MusicCaseImpl(tasks, music, storage,
-                new GeneratedAssetRegistrar(assets, assetFiles), () -> "user-2");
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), () -> "user-2");
         assertThrows(ApiProblem.class, () -> other.get(created.taskId()));
     }
 
@@ -165,6 +165,7 @@ class MusicCaseImplTest {
             throw new UnsupportedOperationException();
         }
         public StoredContent read(String storageUri) { throw new UnsupportedOperationException(); }
+        public void delete(String storageUri) { }
     }
 
     private static final class FakeAssets implements AssetRepository {

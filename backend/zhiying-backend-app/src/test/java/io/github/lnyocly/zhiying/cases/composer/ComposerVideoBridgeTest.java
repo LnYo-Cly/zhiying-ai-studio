@@ -102,7 +102,7 @@ class ComposerVideoBridgeTest {
     private GenerationTaskPoller poller(ComposerSubmissionFinalizerPort finalizer) {
         return new GenerationTaskPoller(tasks, videoAdapter, featureFlags(),
                 new CreditCaseImpl(accounts, ledger), ledger, storage, finalizer,
-                new GeneratedAssetRegistrar(assets, assetFiles), noAgentCase(), json);
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), noAgentCase(), json);
     }
 
     /**
@@ -123,7 +123,7 @@ class ComposerVideoBridgeTest {
 
     private ComposerSubmissionFinalizer realFinalizer(ComposerGenerationCaseImpl composer) {
         return new ComposerSubmissionFinalizer(submissions,
-                new GeneratedAssetRegistrar(assets, assetFiles), composer, json);
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), composer, json);
     }
 
     /** 同步 submit：创建 generation 任务、提交保持 running、租约内零 provider 调用。 */
@@ -430,6 +430,7 @@ class ComposerVideoBridgeTest {
             throw new UnsupportedOperationException();
         }
         public StoredContent read(String storageUri) { throw new UnsupportedOperationException(); }
+        public void delete(String storageUri) { }
     }
 
     private static final class FakeAssetContentReader implements AssetContentReader {

@@ -51,6 +51,24 @@ public interface IAssetDao {
                    storage_uri, preview_uri, deleted_at, created_at, updated_at
             from library_asset
             where id = #{assetId}
+              and project_id = #{projectId}
+              and exists (select 1 from v_project_access a
+                          where a.project_id = library_asset.project_id
+                            and a.user_id = #{ownerUserId})
+              and deleted_at is null
+            for update
+            """)
+    AssetPO lockOwned(
+            @Param("projectId") String projectId,
+            @Param("assetId") String assetId,
+            @Param("ownerUserId") String ownerUserId
+    );
+
+    @Select("""
+            select id, project_id, owner_user_id, type, name, status, tags, metadata,
+                   storage_uri, preview_uri, deleted_at, created_at, updated_at
+            from library_asset
+            where id = #{assetId}
               and exists (select 1 from v_project_access a
                           where a.project_id = library_asset.project_id
                             and a.user_id = #{userId})

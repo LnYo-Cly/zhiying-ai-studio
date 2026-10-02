@@ -34,15 +34,19 @@ public class AssetFileRepositoryAdapter implements AssetFileRepository {
     }
 
     private AssetFileEntity toEntity(AssetFilePO po) {
-        return new AssetFileEntity(
+        AssetFileEntity entity = new AssetFileEntity(
                 po.getId(), po.getAssetId(), po.getKind(), po.getStorageUri(), po.getChecksumSha256(),
                 po.getSizeBytes(), po.getOriginalFilename(), po.getContentType(), po.getCreatedAt());
+        entity.setObjectHash(po.getObjectHash());
+        return entity;
     }
 
     private AssetFilePO toPO(AssetFileEntity entity) {
-        return new AssetFilePO(
+        AssetFilePO po = new AssetFilePO(
                 entity.getId(), entity.getAssetId(), entity.getKind(), entity.getStorageUri(),
                 entity.getChecksumSha256(), entity.getSizeBytes(), entity.getOriginalFilename(),
                 entity.getContentType(), entity.getCreatedAt());
+        po.setObjectHash(entity.getObjectHash());
+        return po;
     }
 }

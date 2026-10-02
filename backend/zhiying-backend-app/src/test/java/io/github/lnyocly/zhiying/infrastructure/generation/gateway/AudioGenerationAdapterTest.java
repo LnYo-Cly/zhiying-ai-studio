@@ -130,5 +130,6 @@ class AudioGenerationAdapterTest {
             throw new UnsupportedOperationException();
         }
         public StoredContent read(String storageUri) { throw new UnsupportedOperationException(); }
+        public void delete(String storageUri) { }
     }
 }

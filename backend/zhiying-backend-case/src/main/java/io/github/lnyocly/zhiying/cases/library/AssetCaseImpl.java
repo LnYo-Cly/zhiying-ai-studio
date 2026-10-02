@@ -10,11 +10,13 @@ import io.github.lnyocly.zhiying.api.library.dto.CreateAssetRequestDTO;
 import io.github.lnyocly.zhiying.api.library.dto.UpdateAssetRequestDTO;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
+import io.github.lnyocly.zhiying.domain.library.model.entity.LibraryObjectEntity;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetDeliverySigner;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.LibraryObjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
@@ -22,10 +24,17 @@ import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -48,6 +57,7 @@ public class AssetCaseImpl implements IAssetCase {
     private final ProjectRepository projects;
     private final AssetRepository assets;
     private final AssetFileRepository files;
+    private final LibraryObjectRepository objects;
     private final CurrentUserPort currentUser;
     private final StorageService storage;
     private final AssetDeliverySigner deliverySigner;
@@ -60,6 +70,7 @@ public class AssetCaseImpl implements IAssetCase {
             ProjectRepository projects,
             AssetRepository assets,
             AssetFileRepository files,
+            LibraryObjectRepository objects,
             CurrentUserPort currentUser,
             StorageService storage,
             AssetDeliverySigner deliverySigner,
@@ -72,6 +83,7 @@ public class AssetCaseImpl implements IAssetCase {
         this.assets = assets;
         this.accessGuard = accessGuard;
         this.files = files;
+        this.objects = objects;
         this.currentUser = currentUser;
         this.storage = storage;
         this.deliverySigner = deliverySigner;
@@ -153,25 +165,39 @@ public class AssetCaseImpl implements IAssetCase {
         }
         StorageService.UploadFile upload = new StorageService.UploadFile(
                 bytes, file.getOriginalFilename(), file.getContentType());
-        StorageService.StoredFile stored = storage.store(projectId, assetId, fileKind, upload);
+        // 内容寻址判重:同一 sha256 全局一份物理对象,命中 ready 对象直接建引用行(零物理写)。
+        String contentHash = sha256Hex(bytes);
+        LibraryObjectEntity object = objects.findByHash(contentHash);
+        StorageService.StoredFile stored;
+        if (object != null && LibraryObjectEntity.STATUS_READY.equals(object.getStatus())) {
+            stored = new StorageService.StoredFile(
+                    object.getStorageUri(), contentHash, object.getSizeBytes(),
+                    file.getOriginalFilename(), file.getContentType());
+        } else {
+            stored = storage.store(projectId, assetId, fileKind, upload);
+            object = objects.upsertEnsureReady(new LibraryObjectEntity(
+                    stored.checksumSha256(), stored.storageUri(), stored.sizeBytes(),
+                    stored.contentType(), LibraryObjectEntity.STATUS_READY, Instant.now()));
+        }
         Instant now = Instant.now();
         AssetFileEntity assetFile = new AssetFileEntity(
                 "asf_" + UUID.randomUUID(),
                 assetId,
                 fileKind,
-                stored.storageUri(),
+                object.getStorageUri(),
                 stored.checksumSha256(),
                 stored.sizeBytes(),
                 stored.originalFilename(),
                 stored.contentType(),
                 now
         );
+        assetFile.setObjectHash(object.getContentHash());
         files.insert(assetFile);
         if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
-            asset.setStorageUri(stored.storageUri());
+            asset.setStorageUri(object.getStorageUri());
         }
         if ("preview".equals(fileKind)) {
-            asset.setPreviewUri(stored.storageUri());
+            asset.setPreviewUri(object.getStorageUri());
         }
         asset.setUpdatedAt(now);
         if (assets.updateOwned(asset) != 1) {
@@ -185,10 +211,76 @@ public class AssetCaseImpl implements IAssetCase {
     public void delete(String projectId, String assetId) {
         requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
+        if (assets.findOwnedForUpdate(projectId, assetId, currentUser.userId()) == null) {
+            throw assetNotFound();
+        }
+        List<AssetFileEntity> assetFiles = files.listByAsset(assetId);
         if (assets.softDeleteOwned(projectId, assetId, currentUser.userId(), Instant.now(), Instant.now()) != 1) {
             throw assetNotFound();
         }
+        releaseObjectReferences(assetFiles);
         audit.record(currentUser.userId(), "asset.delete", assetId, "success");
+    }
+
+    /**
+     * 引用计数删除:对每个被引用的内容对象,事务内锁行后数活引用
+     * (引用行所属资产未软删)。归零则标 deleting,提交后物理删并按 uri 条件删行;
+     * 无对象行的历史文件(独占 uri)同样提交后删,语义只此一条路径。
+     */
+    private void releaseObjectReferences(List<AssetFileEntity> assetFiles) {
+        Set<String> orphanUris = new LinkedHashSet<>();
+        Set<String> objectHashes = new LinkedHashSet<>();
+        for (AssetFileEntity file : assetFiles) {
+            if (file.getObjectHash() == null) {
+                if (file.getStorageUri() != null) {
+                    orphanUris.add(file.getStorageUri());
+                }
+            } else {
+                objectHashes.add(file.getObjectHash());
+            }
+        }
+        List<LibraryObjectEntity> reclaimable = new ArrayList<>();
+        for (String hash : objectHashes) {
+            LibraryObjectEntity object = objects.lockByHash(hash);
+            if (object == null) {
+                continue;
+            }
+            if (objects.countLiveReferences(hash) == 0
+                    && objects.markDeleting(hash) == 1) {
+                reclaimable.add(object);
+            }
+        }
+        runAfterCommit(() -> {
+            for (LibraryObjectEntity object : reclaimable) {
+                storage.delete(object.getStorageUri());
+                objects.deleteByHashAndUri(object.getContentHash(), object.getStorageUri());
+            }
+            for (String uri : orphanUris) {
+                storage.delete(uri);
+            }
+        });
+    }
+
+    /** 物理删除走网络/磁盘,不持有事务锁;无活跃事务(单测)时直接执行。 */
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
+    }
+
+    private static String sha256Hex(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 不可用", exception);
+        }
     }
 
     @Override

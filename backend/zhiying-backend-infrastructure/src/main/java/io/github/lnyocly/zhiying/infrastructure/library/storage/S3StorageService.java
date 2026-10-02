@@ -125,6 +125,22 @@ public class S3StorageService implements StorageService {
     }
 
     @Override
+    public void delete(String storageUri) {
+        String key;
+        try {
+            key = storageKey(storageUri);
+        } catch (ServiceProblem invalid) {
+            return;
+        }
+        try {
+            s3.deleteObject(software.amazon.awssdk.services.s3.model.DeleteObjectRequest.builder()
+                    .bucket(bucket).key(key).build());
+        } catch (Exception ignored) {
+            // 物理删除失败容忍孤儿对象;S3 删除本身幂等,可重试由运维兜底。
+        }
+    }
+
+    @Override
     public String presignGetUrl(String storageUri, Duration ttl) {
         try {
             GetObjectRequest get = GetObjectRequest.builder().bucket(bucket).key(storageKey(storageUri)).build();

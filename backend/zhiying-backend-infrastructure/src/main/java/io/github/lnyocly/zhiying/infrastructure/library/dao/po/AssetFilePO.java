@@ -9,6 +9,7 @@ public class AssetFilePO {
     private String kind;
     private String storageUri;
     private String checksumSha256;
+    private String objectHash;
     private long sizeBytes;
     private String originalFilename;
     private String contentType;
@@ -77,6 +78,14 @@ public class AssetFilePO {
 
     public void setChecksumSha256(String checksumSha256) {
         this.checksumSha256 = checksumSha256;
+    }
+
+    public String getObjectHash() {
+        return objectHash;
+    }
+
+    public void setObjectHash(String objectHash) {
+        this.objectHash = objectHash;
     }
 
     public long getSizeBytes() {
