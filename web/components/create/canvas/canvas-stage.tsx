@@ -264,6 +264,12 @@ function CanvasStageImpl({
           onCloseQuickConnect={onCloseQuickConnect}
           onPickQuickConnect={onPickQuickConnect}
         />
+        {/* W0 吸附参考线：世界层（随缩放平移）；手势帧 DOM 直写 left/top/宽高，
+            粗细经 --canvas-inv-zoom 反缩放恒定 1 屏幕像素；hidden 由直写维护。 */}
+        <div aria-hidden="true" data-canvas-snap-guides className="pointer-events-none absolute inset-0 z-40 overflow-visible">
+          <div data-snap-guide-x hidden className="absolute bg-canvas-emphasis" style={{ width: "calc(1px * var(--canvas-inv-zoom, 1))" }} />
+          <div data-snap-guide-y hidden className="absolute bg-canvas-emphasis" style={{ height: "calc(1px * var(--canvas-inv-zoom, 1))" }} />
+        </div>
       </div>
       {/* G2 ③ 堆叠画廊：堆叠卡 PILE_OPEN_EVENT 开网格浮层（屏幕坐标，不参与世界缩放）。 */}
       <PileGalleryMount groups={groups} nodeMap={nodeMap} onGroupAction={onGroupAction} />

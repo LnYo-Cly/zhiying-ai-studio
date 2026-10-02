@@ -793,7 +793,8 @@ test("multi-drag of every group member translates the group without changing mem
   expect(getGroupDropTargetId()).toBeNull();
 
   act(() => window.dispatchEvent(new MouseEvent("pointerup", { clientX: 880, clientY: 880 })));
-  expect(container.querySelector("output")?.textContent).toBe(`880,880|${first.nodeId},${second.nodeId}`);
+  // W0 吸附：组包围盒中心 y=1245 距 n3 中心线 1250 差 5 ≤ 阈值 → 组中心对齐目标中心,落点 y+5。
+  expect(container.querySelector("output")?.textContent).toBe(`880,885|${first.nodeId},${second.nodeId}`);
 });
 
 test("dragging a node carries its composer anchor transform and clears it on drop", () => {
