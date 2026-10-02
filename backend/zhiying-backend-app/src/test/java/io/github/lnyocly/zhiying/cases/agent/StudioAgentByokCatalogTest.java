@@ -26,7 +26,7 @@ class StudioAgentByokCatalogTest {
     private StudioAgentCaseImpl service(ModelCatalogRepository catalog,
                                         UserProviderCredentialRepository credentials) {
         return new StudioAgentCaseImpl(() -> "user-1", null, null, null, null, catalog, credentials,
-                null, null, null, null, null, null, null, null, new ObjectMapper());
+                null, null, null, null, null, null, null, null, new ObjectMapper(), null);
     }
 
     @Test
