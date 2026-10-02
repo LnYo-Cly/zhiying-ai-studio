@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { applyComposerParamRef, buildOutputMentionItems, buildParamMentionItems } from "./composer-mention-sources";
-import { buildMentionOptions } from "./node-local-composer-types";
+import { buildMentionOptions, type ImageSettings, type VideoSettings } from "./node-local-composer-types";
 import type { VideoGenerationType, WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
@@ -34,8 +34,8 @@ test("@参数:image 模态出画幅/清晰度/张数，无视频专属项", () =
 });
 
 test("参数落设置:@画幅·9:16 写入 imageSettings，@时长·10s 写入 videoSettings", () => {
-  const imageSettings = { ratio: "Auto", resolution: "1k" as const, count: 1 as const };
-  const videoSettings = { ratio: "16:9", quality: "720p" as const, durationSeconds: 5, generateAudio: true, count: 1 as const };
+  const imageSettings: ImageSettings = { ratio: "Auto", resolution: "1k", count: 1 };
+  const videoSettings: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
   let nextImage = imageSettings; let nextVideo = videoSettings; let modelId = ""; let genType = "";
   const sinks = {
     imageSettings, videoSettings,
