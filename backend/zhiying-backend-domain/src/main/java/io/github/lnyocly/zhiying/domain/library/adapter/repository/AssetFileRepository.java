@@ -11,5 +11,12 @@ public interface AssetFileRepository {
                 .findFirst()
                 .orElse(null);
     }
+    /** 幂等键:(assetId, objectHash, kind)——重试 complete/重复 PUT 不建行。 */
+    default AssetFileEntity findByAssetAndHash(String assetId, String objectHash, String kind) {
+        return listByAsset(assetId).stream()
+                .filter(file -> objectHash.equals(file.getObjectHash()) && kind.equals(file.getKind()))
+                .findFirst()
+                .orElse(null);
+    }
     int insert(AssetFileEntity file);
 }
