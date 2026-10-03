@@ -77,9 +77,16 @@ api_ready() { curl -fsS -o /dev/null "http://127.0.0.1:${API_PORT}/actuator/info
 worker_started() { "${COMPOSE[@]}" logs --no-color worker 2>/dev/null | grep -q "Started ZhiyingBackendApplication"; }
 
 wait_for() {
-  local label="$1" timeout="$2"; shift 2
+  local service="$1" label="$2" timeout="$3"; shift 3
   local waited=0
   while ! "$@" >/dev/null 2>&1; do
+    local id state
+    id="$("${COMPOSE[@]}" ps -aq "$service")"
+    state="$(docker inspect -f '{{.State.Status}}' "$id")"
+    if [[ "$state" == exited || "$state" == dead ]]; then
+      echo "$service exited while waiting for $label"
+      return 1
+    fi
     if [ "$waited" -ge "$timeout" ]; then
       echo "TIMEOUT: 等待 $label 超过 ${timeout}s"
       return 1
@@ -93,7 +100,7 @@ wait_for() {
 
 inspect_line() {
   local svc="$1" id
-  id="$("${COMPOSE[@]}" ps -q "$svc" | head -n1)"
+  id="$("${COMPOSE[@]}" ps -aq "$svc" | head -n1)"
   if [ -z "$id" ]; then echo "$svc: (no container)"; return 0; fi
   docker inspect -f '{{.Name}} State={{.State.Status}} Running={{.State.Running}} ExitCode={{.State.ExitCode}} RestartCount={{.RestartCount}} Memory={{.HostConfig.Memory}} ShmSize={{.HostConfig.ShmSize}}' "$id"
 }
@@ -184,7 +191,7 @@ ok "镜像构建成功：$ZY_BACKEND_IMAGE"
 step "3/5 只起 api（generation + composer 关闭）"
 "${COMPOSE[@]}" up -d postgres redis
 "${COMPOSE[@]}" up -d api
-if ! wait_for "api /actuator/info" 240 api_ready; then fail "api 240s 内没有响应 /actuator/info"; fi
+if ! wait_for api "api /actuator/info" 240 api_ready; then fail "api 启动失败，见容器日志"; fi
 ok "api servlet 响应 GET /actuator/info (HTTP 200)"
 
 api_id="$("${COMPOSE[@]}" ps -q api | head -n1)"
@@ -258,8 +265,8 @@ echo "  记录（不断言）：GET /api/v1/portal/summary -> HTTP $portal_code"
 
 step "4/5 起 worker（非 Web + generation/composer 开启）"
 "${COMPOSE[@]}" up -d worker
-if ! wait_for "worker 启动完成" 240 worker_started; then fail "worker 240s 内没有启动完成"; fi
-if ! wait_for "worker generation-job-consumer 线程" 60 has_thread worker "generation-job-"; then
+if ! wait_for worker "worker 启动完成" 240 worker_started; then fail "worker 启动失败，见容器日志"; fi
+if ! wait_for worker "worker generation-job-consumer 线程" 60 has_thread worker "generation-job-"; then
   fail "worker 没有 generation-job-* 消费线程：本 revision 可能未包含 W4a（ZY_GEN_WORKER_ENABLED 未生效）；本冒烟面向 W4a+W5 合并分支"
 fi
 ok "worker 已启动且 generation worker 消费线程在跑"
@@ -268,15 +275,18 @@ sleep 6   # 覆盖至少 3 个 composer tick 窗口（zhiying.composer.worker.in
 "${COMPOSE[@]}" logs --no-color api > "$OUT_DIR/api.log" 2>&1
 "${COMPOSE[@]}" logs --no-color worker > "$OUT_DIR/worker.log" 2>&1
 
-if grep -q "IComposerSubmissionDao" "$OUT_DIR/worker.log"; then
-  ok "worker 日志出现 composer DAO SQL（composer 作业开启）"
+# DEBUG SQL goes to the file appender; the console filters it out.
+"${COMPOSE[@]}" exec -T worker cat /data/log/log_info.log > "$OUT_DIR/worker-filelog.txt"
+"${COMPOSE[@]}" exec -T api cat /data/log/log_info.log > "$OUT_DIR/api-filelog.txt"
+if grep -q "Preparing: update composer_submission" "$OUT_DIR/worker-filelog.txt"; then
+  ok "worker 文件日志出现 composer SQL（composer 作业开启）"
 else
-  fail "worker 日志没有 composer DAO SQL（composer 作业可能未开启）"
+  fail "worker 文件日志没有 composer SQL（composer 作业可能未开启）"
 fi
-if grep -q "IComposerSubmissionDao" "$OUT_DIR/api.log"; then
-  fail "api 日志出现 composer DAO SQL（composer 作业没有被关闭）"
+if grep -q "Preparing: update composer_submission" "$OUT_DIR/api-filelog.txt"; then
+  fail "api 文件日志出现 composer SQL（composer 作业没有被关闭）"
 fi
-ok "api 日志没有 composer DAO SQL（composer 作业关闭）"
+ok "api 文件日志没有 composer SQL（composer 作业关闭）"
 
 if grep -q "queue take failed" "$OUT_DIR/worker.log"; then
   fail "worker 取队列失败（一次性 Redis 绑定不正确）"
@@ -307,12 +317,14 @@ thread_names worker 2>/dev/null | sort -u > "$OUT_DIR/worker-threads.txt" || tru
 if grep -q "http-nio-8080" "$OUT_DIR/worker-threads.txt"; then fail "worker 出现 Tomcat 线程 http-nio-8080（应为非 Web）"; fi
 ok "worker 无线程 http-nio-8080（非 Web）"
 
-listen_raw worker > "$OUT_DIR/worker-net-tcp.txt" 2>/dev/null || true
-worker_listen="$(awk '$4 == "0A" { print $2 }' "$OUT_DIR/worker-net-tcp.txt" | sort -u)"
+listen_raw worker > "$OUT_DIR/worker-net-tcp.txt"
+if [ ! -s "$OUT_DIR/worker-net-tcp.txt" ]; then fail "无法读取 worker 的监听端口"; fi
+# Docker's embedded DNS owns 127.0.0.11; its internal TCP port can vary.
+worker_listen="$(awk '$4 == "0A" && $2 !~ /^0B00007F:/ { print $2 }' "$OUT_DIR/worker-net-tcp.txt" | sort -u)"
 if [ -n "$worker_listen" ]; then
-  fail "worker 容器内出现 LISTEN 套接字（非 Web 应为 0 个，且不靠「未发布端口」）：$(printf '%s ' $worker_listen)"
+  fail "worker 容器内出现非 Docker DNS 的 LISTEN 套接字：$(printf '%s ' $worker_listen)"
 fi
-ok "worker 容器内 0 个 LISTEN 套接字"
+ok "worker 容器内无应用 LISTEN 套接字（排除 Docker DNS）"
 
 worker_id="$("${COMPOSE[@]}" ps -q worker | head -n1)"
 if [ -z "$worker_id" ]; then fail "找不到 worker 容器"; fi

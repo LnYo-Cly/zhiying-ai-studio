@@ -8,7 +8,7 @@ MAINTAINER xiaofuge
 ENV PARAMS=""
 
 # 时区
-ENV TZ=PRC
+ENV TZ=Asia/Shanghai
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
 # 添加应用
