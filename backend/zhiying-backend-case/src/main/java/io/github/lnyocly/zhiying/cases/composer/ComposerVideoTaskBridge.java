@@ -14,7 +14,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Composer 视频模态桥：submit 时不进 media.generate，而是创建一条 generation 任务
- * （GenerationTaskPoller 异步驱动），提交保持 running，终态由
+ * （独立 worker 异步驱动），提交保持 running，终态由
  * {@link io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort} 回调推进。
  *
  * <p>桥接发生在 Composer worker 的 120s 租约内，只做一次任务创建（纯 DB 写），

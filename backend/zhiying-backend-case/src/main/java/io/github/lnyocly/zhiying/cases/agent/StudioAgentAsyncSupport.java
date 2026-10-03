@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * H4 durable ASYNC_OPERATION wait handling: the generation poller delivers a
+ * H4 durable ASYNC_OPERATION wait handling: the generation worker delivers a
  * terminal task result into the parked wait (CAS-fenced, idempotent), and the
  * sweeper reconciles runs whose harness execution was stranded mid-flight
  * (delivered-but-never-resumed READY executions, expired-lease UNKNOWN zombies).
@@ -64,7 +64,7 @@ final class StudioAgentAsyncSupport {
     }
 
     /**
-     * Poller wake: the generation task reached a terminal state. The parked run's
+     * Worker wake: the generation task reached a terminal state. The parked run's
      * CAS close is the FIRST write — a concurrent duplicate delivery observes 0 rows
      * and replays nothing. The resume turn itself runs on the turn executor so the
      * resumed slice keeps SSE fan-out and message bookkeeping.
@@ -145,7 +145,7 @@ final class StudioAgentAsyncSupport {
         String waitStatus = waitId == null ? null
                 : reactGateway.waitStatus(run.getSessionId(), waitId);
         if ("OPEN".equals(waitStatus)) {
-            return 0; // still parked — the generation poller owns the wake
+            return 0; // still parked — the generation worker owns the wake
         }
         if ("DELIVERED".equals(waitStatus)) {
             // Delivered but never resumed (crash between delivery and inline run):
@@ -216,7 +216,7 @@ final class StudioAgentAsyncSupport {
         }
         if ("WAITING".equals(status)) {
             // The resumed slice re-parked (e.g. a second generation request): restore
-            // the run's parked state so the poller/approvals path can wake it again.
+            // the run's parked state so the worker/approvals path can wake it again.
             Map<String, Object> asyncWait = reactGateway.findOpenAsyncWait(run.getSessionId());
             if (asyncWait == null) {
                 return 0; // parked on a non-async wait — ask_user path owns it

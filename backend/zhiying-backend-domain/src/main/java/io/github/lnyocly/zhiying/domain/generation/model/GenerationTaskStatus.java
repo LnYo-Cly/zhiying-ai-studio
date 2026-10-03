@@ -17,4 +17,8 @@ public enum GenerationTaskStatus {
     public String value() {
         return value;
     }
+
+    public boolean isTerminal() {
+        return this == SUCCEEDED || this == FAILED || this == CANCELLED;
+    }
 }

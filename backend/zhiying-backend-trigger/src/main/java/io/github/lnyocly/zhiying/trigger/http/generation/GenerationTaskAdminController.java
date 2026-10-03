@@ -32,7 +32,7 @@ public class GenerationTaskAdminController {
 
     @PostMapping("/{taskId}/cancel")
     public Map<String, Object> cancel(@PathVariable String taskId) {
-        service.cancel(taskId);
+        service.cancelAsAdmin(taskId);
         auditLogCase.record(identityCase.currentUserId(), "admin.generation_task.cancel", taskId, "ok");
         return Map.of("ok", true);
     }

@@ -39,7 +39,7 @@ public interface AgentRuntimePort {
     Map<String, Object> findOpenAsyncWait(String sessionId);
 
     /**
-     * Cross-scope async-wait lookup for the generation poller wake: the wait whose
+     * Cross-scope async-wait lookup for the generation worker wake: the wait whose
      * operationId equals the generation task id, as {waitId, sessionId, executionId},
      * or null when absent/already resolved.
      */
