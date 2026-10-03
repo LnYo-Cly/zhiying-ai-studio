@@ -52,6 +52,7 @@ class CanvasCollabCaseTest {
         CanvasCollabCase collab = newCollabCase(workspaces);
         RecordingSession member = new RecordingSession("s1", "usr_a", new ArrayList<>());
         collab.join(PROJECT, member);
+        collab.handleOps(PROJECT, member, 1, List.of(titleOp())); // 脏房间才会 flush（干净房间不写）
 
         collab.leave(PROJECT, "s1"); // 空房立即 flush（同步路径）
 
@@ -96,7 +97,9 @@ class CanvasCollabCaseTest {
         FakeWorkspaces workspaces = new FakeWorkspaces();
         workspaces.snapshot = new ProjectWorkspaceRepository.WorkspaceSnapshot(1L, 7L, bare.toString());
         CanvasCollabCase collab = newCollabCase(workspaces);
-        collab.join(PROJECT, new RecordingSession("s1", "usr_a", new ArrayList<>()));
+        RecordingSession member = new RecordingSession("s1", "usr_a", new ArrayList<>());
+        collab.join(PROJECT, member);
+        collab.handleOps(PROJECT, member, 1, List.of(titleOp())); // 脏房间才会 flush
 
         collab.leave(PROJECT, "s1");
 
@@ -113,7 +116,24 @@ class CanvasCollabCaseTest {
     private CanvasCollabCase newCollabCase(FakeWorkspaces workspaces) {
         ObjectMapper mapper = new ObjectMapper();
         return new CanvasCollabCase(
-                workspaces, new NoopOpLog(), new FakeProjects(), () -> "usr_a", mapper, 200);
+                workspaces, new NoopOpLog(), new FakeProjects(), () -> "usr_a", mapper, 200, 60_000);
+    }
+
+    private JsonNode titleOp() throws Exception {
+        return new ObjectMapper().readTree("{\"op\":\"doc-patch\",\"field\":\"title\",\"value\":\"w5\"}");
+    }
+
+    /** 干净房间（join 后无 op）不写库：空 flush 抬 revision 会让并发 REST PUT 误判冲突。 */
+    @Test
+    void cleanRoomDoesNotFlush() {
+        FakeWorkspaces workspaces = new FakeWorkspaces();
+        CanvasCollabCase collab = newCollabCase(workspaces);
+        collab.join(PROJECT, new RecordingSession("s1", "usr_a", new ArrayList<>()));
+
+        collab.leave(PROJECT, "s1");
+
+        assertEquals(0, workspaces.flushCalls, "a room with no ops must not rewrite the row");
+        assertTrue(workspaces.flushed == null, "clean room must not flush a document");
     }
 
     // ---- P9 MCP 受控写：服务端 op 通道 ----
@@ -145,7 +165,7 @@ class CanvasCollabCaseTest {
         FakeProjects projects = new FakeProjects();
         projects.role = null;
         CanvasCollabCase collab = new CanvasCollabCase(
-                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_x", new ObjectMapper(), 200);
+                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_x", new ObjectMapper(), 200, 60_000);
         JsonNode op = new ObjectMapper().createObjectNode().put("op", "node-create");
 
         var exception = org.junit.jupiter.api.Assertions.assertThrows(
@@ -160,7 +180,7 @@ class CanvasCollabCaseTest {
         FakeProjects projects = new FakeProjects();
         projects.role = io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository.ROLE_VIEWER;
         CanvasCollabCase collab = new CanvasCollabCase(
-                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_v", new ObjectMapper(), 200);
+                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_v", new ObjectMapper(), 200, 60_000);
         JsonNode op = new ObjectMapper().createObjectNode().put("op", "node-create");
 
         var exception = org.junit.jupiter.api.Assertions.assertThrows(
@@ -207,13 +227,18 @@ class CanvasCollabCaseTest {
     private static final class FakeWorkspaces implements ProjectWorkspaceRepository {
         WorkspaceSnapshot snapshot;
         String flushed;
+        int flushCalls;
         public io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectWorkspaceEntity find(String projectId) { return null; }
         public int insert(io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectWorkspaceEntity workspace) { return 1; }
         public int updateIfRevision(String projectId, long expectedRevision, String documentJson, Instant updatedAt, String updatedBy) { return 1; }
         public Long findRevision(String projectId) { return 0L; }
         public LastEditor findLastEditor(String projectId) { return null; }
         public WorkspaceSnapshot findSnapshot(String projectId) { return snapshot; }
-        public int flushDocument(String projectId, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) { flushed = documentJson; return 1; }
+        public int flushDocument(String projectId, long expectedRevision, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) {
+            flushCalls++;
+            flushed = documentJson;
+            return 1;
+        }
     }
 
     private static final class NoopOpLog implements CollabOpLogRepository {

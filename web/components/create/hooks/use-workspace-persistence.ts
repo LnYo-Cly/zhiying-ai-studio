@@ -48,9 +48,17 @@ export function useWorkspacePersistence({
   const workspaceConflictRef = useRef(false);
   const remoteSaveQueueRef = useRef<Promise<void>>(Promise.resolve());
   const remoteSaveTimerRef = useRef<number | null>(null);
+  // 加载窗口基线：挂载 effect 装配本地文档后，首个提交的文档指纹。异步远端 GET /
+  // 本地媒体重签返回时，指纹不再相等即说明加载期间已有编辑，不能静默覆盖。
+  const loadBaselineFingerprintRef = useRef<string | null>(null);
+  const loadBaselinePendingRef = useRef(false);
 
   workflowRef.current = workflow;
   worldbookRef.current = worldbook;
+  if (loadBaselinePendingRef.current) {
+    loadBaselinePendingRef.current = false;
+    loadBaselineFingerprintRef.current = workspaceFingerprintOf(workflow, worldbook);
+  }
 
   function updateConflict(value: boolean) {
     workspaceConflictRef.current = value;
@@ -100,10 +108,13 @@ export function useWorkspacePersistence({
     const localSanitized = prepareWorkflowMediaForDisplay(nextWorkflow);
     onLocalWorkspaceLoaded(localSanitized, nextWorldbook, snapshots);
     workflowLoadedRef.current = true;
+    loadBaselineFingerprintRef.current = workspaceFingerprintOf(localSanitized, nextWorldbook);
+    loadBaselinePendingRef.current = true;
     // MED-01: local first paint may still have stale signed URLs; rehydrate in background.
     void rehydrateWorkflowMedia(localSanitized).then((hydrated) => {
       if (cancelled || hydrated === localSanitized) return;
       if (workflowRef.current.projectId !== hydrated.projectId) return;
+      if (workspaceFingerprintOf(workflowRef.current, worldbookRef.current) !== loadBaselineFingerprintRef.current) return;
       setWorkflow(hydrated);
     });
 
@@ -116,7 +127,14 @@ export function useWorkspacePersistence({
         if (cancelled) return;
         remoteWorkspaceRef.current = { projectId: remote.projectId, revision: remote.revision };
         remoteSavedFingerprintRef.current = workspaceFingerprintOf(hydratedRemote, remote.worldbook);
-        setRemoteWorkspaceRevision(remote.revision); updateConflict(false); setWorkflow(hydratedRemote); setWorldbook(remote.worldbook); setPersistenceState("saved");
+        setRemoteWorkspaceRevision(remote.revision);
+        if (workspaceFingerprintOf(workflowRef.current, worldbookRef.current) !== loadBaselineFingerprintRef.current) {
+          // 加载窗口内的编辑不能被远端文档静默覆盖；走既有冲突选择（加载远端 / 保留并覆盖）。
+          updateConflict(true); setPersistenceState("conflict");
+          setBanner("远端工作区版本已返回，但加载期间已有本地编辑；请选择加载远端版本或保留当前编辑覆盖远端。");
+          return;
+        }
+        updateConflict(false); setWorkflow(hydratedRemote); setWorldbook(remote.worldbook); setPersistenceState("saved");
         try { saveWorkflow(window.localStorage, sanitizeWorkflowMediaForPersist(hydratedRemote)); saveWorldbook(window.localStorage, remote.worldbook); } catch { setBanner("远端工作区已加载，但本地恢复副本保存失败。"); }
       } catch (error) {
         if (cancelled) return;

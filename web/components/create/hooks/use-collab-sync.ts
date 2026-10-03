@@ -66,6 +66,7 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
     if (!ops.length) return;
     const current = stateRef.current;
     const next = applyCollabOps(current, ops);
+    stateRef.current = next;
     setWorkflow(() => next.workflow);
     setWorldbook(() => next.worldbook);
     clientRef.current?.sendOps(ops);
@@ -79,6 +80,7 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
   const setWorkflowSynced = useCallback((valueOrUpdater: import("react").SetStateAction<WorkflowDocument>) => {
     const before = stateRef.current.workflow;
     const after = typeof valueOrUpdater === "function" ? valueOrUpdater(before) : valueOrUpdater;
+    stateRef.current = { ...stateRef.current, workflow: after };
     setWorkflow(() => after);
     const ops = diffWorkflowToOps(before, after);
     if (ops.length) clientRef.current?.sendOps(ops);
@@ -87,6 +89,7 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
   const setWorldbookSynced = useCallback((valueOrUpdater: import("react").SetStateAction<WorldbookDocument>) => {
     const before = stateRef.current.worldbook;
     const after = typeof valueOrUpdater === "function" ? valueOrUpdater(before) : valueOrUpdater;
+    stateRef.current = { ...stateRef.current, worldbook: after };
     setWorldbook(() => after);
     const ops = diffWorldbookToOps(before, after);
     if (ops.length) clientRef.current?.sendOps(ops);

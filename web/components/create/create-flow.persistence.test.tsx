@@ -197,6 +197,105 @@ test("lets an explicit conflict overwrite resume remote persistence", async () =
   expect(container?.querySelector('[aria-label="已保存"]')).not.toBeNull();
 });
 
+// W5 加载竞态回归：初次加载 pass 内，协作 diff 桥(setWorkflowSynced)用过期 stateRef 作为函数式
+// 更新的基线，把刚装配好的本地恢复副本覆盖回种子文档（远端 GET 尚未返回）。断言在未修复基线上
+// 失败。挂起 GET 期间的用户编辑是另一场景，见下一条用例。
+test("keeps the loaded recovery copy through the initial load pass", async () => {
+  const projectId = "prj_canvas_smoke";
+  const localWorkflow = { ...createEmptyWorkflow(), projectId, title: "本地恢复副本" };
+  const remoteWorkflow = { ...localWorkflow, title: "远端工作区" };
+  const localWorldbook = createDefaultWorldbook(projectId);
+  const remoteWorldbook = { ...localWorldbook, tone: "远端语气" };
+  let resolveRemoteLoad: (() => void) | undefined;
+  saveWorkflow(window.localStorage, localWorkflow);
+  saveWorldbook(window.localStorage, localWorldbook);
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
+    const method = request?.method ?? init?.method ?? "GET";
+    if (path === "/api/backend/api/v1/portal/summary") return portalSummary();
+    if (path === "/api/backend/api/v1/projects" && method === "POST") return canvasProject();
+    if (path.endsWith("/workspace") && method === "GET") {
+      return new Promise<Response>((resolve) => {
+        resolveRemoteLoad = () => resolve(json({ schemaVersion: "workspace-document.v1", projectId, revision: 4, workflow: remoteWorkflow, worldbook: remoteWorldbook, updatedAt: "2026-07-30T00:00:00.000Z" }));
+      });
+    }
+    return notFound();
+  }));
+
+  await renderCreateFlow();
+  await wait(150);
+  expect(resolveRemoteLoad).toBeTypeOf("function");
+  expect(container?.querySelector<HTMLInputElement>('[aria-label="项目名称"]')?.value).toBe("本地恢复副本");
+
+  // 本用例不含加载窗口内的编辑：解开挂起的 GET，远端文档应正常接管（编辑窗口见下一条）。
+  await act(async () => {
+    resolveRemoteLoad?.();
+    await flush();
+  });
+});
+
+// G2 回归：远端 GET 挂起期间用户已编辑，返回后不得静默覆盖本地编辑，也不得静默覆盖远端；
+// 走既有冲突选择（加载远端 / 保留当前并覆盖远端）。修复前这里标题会被远端文档替换。
+test("keeps an edit made while the initial remote load is pending", async () => {
+  const projectId = "prj_canvas_smoke";
+  const localWorkflow = { ...createEmptyWorkflow(), projectId, title: "本地恢复副本" };
+  const remoteWorkflow = { ...localWorkflow, title: "远端工作区" };
+  const localWorldbook = createDefaultWorldbook(projectId);
+  const remoteWorldbook = { ...localWorldbook, tone: "远端语气" };
+  const requests: Array<{ path: string; method: string; body?: unknown }> = [];
+  let resolveRemoteLoad: (() => void) | undefined;
+  let remoteLoaded = false;
+  saveWorkflow(window.localStorage, localWorkflow);
+  saveWorldbook(window.localStorage, localWorldbook);
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    const request = input instanceof Request ? input : null;
+    const path = new URL(request?.url ?? input.toString(), window.location.origin).pathname;
+    const method = request?.method ?? init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    requests.push({ path, method, body });
+    if (path === "/api/backend/api/v1/portal/summary") return portalSummary();
+    if (path === "/api/backend/api/v1/projects" && method === "POST") return canvasProject();
+    if (path.endsWith("/workspace") && method === "GET") {
+      const remoteDocument = () => json({ schemaVersion: "workspace-document.v1", projectId, revision: 4, workflow: remoteWorkflow, worldbook: remoteWorldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+      if (remoteLoaded) return remoteDocument();
+      return new Promise<Response>((resolve) => { resolveRemoteLoad = () => { remoteLoaded = true; resolve(remoteDocument()); }; });
+    }
+    if (path.endsWith("/workspace") && method === "PUT") {
+      const workspace = body as { workflow: unknown; worldbook: unknown };
+      return json({ schemaVersion: "workspace-document.v1", projectId, revision: 5, workflow: workspace.workflow, worldbook: workspace.worldbook, updatedAt: "2026-07-30T00:00:00.000Z" });
+    }
+    return notFound();
+  }));
+
+  await renderCreateFlow();
+  await wait(150);
+  expect(resolveRemoteLoad).toBeTypeOf("function");
+  await changeProjectTitle("加载期间编辑");
+
+  await act(async () => {
+    resolveRemoteLoad?.();
+    await flush();
+  });
+  await wait(50);
+
+  expect(container?.querySelector<HTMLInputElement>('[aria-label="项目名称"]')?.value).toBe("加载期间编辑");
+  expect(findButton("加载远端版本")).toBeDefined();
+  expect(requests.some((request) => request.method === "PUT")).toBe(false);
+
+  const overwrite = findButton("保留当前并覆盖远端");
+  await act(async () => {
+    overwrite.click();
+    await flush();
+  });
+  await wait(50);
+
+  const saves = requests.filter((request) => request.method === "PUT" && request.path.endsWith("/workspace"));
+  expect(saves).toHaveLength(1);
+  expect(saves[0]?.body).toMatchObject({ expectedRevision: 4, workflow: { title: "加载期间编辑" } });
+  expect(container?.querySelector('[aria-label="已保存"]')).not.toBeNull();
+});
+
 function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.CollabOpLogRepository;
+import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,17 +33,16 @@ final class CollabRoom {
     private long seq;
     private ObjectNode document;
     private long lastFlushedSeq;
+    /** 内存文档基线对应的行 revision；flush 的 CAS 守卫依据。 */
+    private long revision;
     private String lastActorId;
     private volatile boolean dirty;
 
-    CollabRoom(String projectId, ObjectMapper mapper, CollabOpLogRepository opLog,
-               long baseSeq, ObjectNode document, long lastFlushedSeq) {
+    private CollabRoom(String projectId, ObjectMapper mapper, CollabOpLogRepository opLog) {
         this.projectId = projectId;
         this.mapper = mapper;
         this.opLog = opLog;
-        this.seq = baseSeq;
-        this.document = document;
-        this.lastFlushedSeq = lastFlushedSeq;
+        this.document = mapper.createObjectNode();
     }
 
     String projectId() {
@@ -57,16 +57,8 @@ final class CollabRoom {
         return dirty;
     }
 
-    ObjectNode document() {
-        return document;
-    }
-
-    long seq() {
-        return seq;
-    }
-
-    String lastActorId() {
-        return lastActorId;
+    long revision() {
+        return revision;
     }
 
     synchronized void join(CollabSession session) {
@@ -173,37 +165,71 @@ final class CollabRoom {
     }
 
     /** 房间重建：document 基线 + log 尾部重放（崩溃/驱逐后拉起）。 */
-    synchronized static CollabRoom load(String projectId, ObjectMapper mapper,
-                                        io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository workspaces,
-                                        CollabOpLogRepository opLog) {
-        var snapshot = workspaces.findSnapshot(projectId);
-        ObjectNode document;
+    static CollabRoom load(String projectId, ObjectMapper mapper,
+                           ProjectWorkspaceRepository workspaces, CollabOpLogRepository opLog) {
+        CollabRoom room = new CollabRoom(projectId, mapper, opLog);
+        room.rebuild(workspaces.findSnapshot(projectId));
+        return room;
+    }
+
+    /**
+     * 以最新行快照为基线重建内存态，并重放未落库的 op-log 尾部（与 {@link #load} 同一重放语义）。
+     * 并发冲突后由 flush 路径调用：内存里已 apply 的 op 都已落 op_log（append 先于 apply），
+     * 重放即可无损恢复；重放出的尾部仍是脏的，需要再次 flush。
+     */
+    synchronized void rebuild(ProjectWorkspaceRepository.WorkspaceSnapshot snapshot) {
+        ObjectNode rebuilt;
         long baseSeq;
         long flushedSeq;
+        long rowRevision;
         if (snapshot == null) {
-            document = mapper.createObjectNode();
+            rebuilt = mapper.createObjectNode();
             baseSeq = 0;
             flushedSeq = 0;
+            rowRevision = 0;
         } else {
             try {
-                document = (ObjectNode) mapper.readTree(snapshot.documentJson());
+                rebuilt = (ObjectNode) mapper.readTree(snapshot.documentJson());
             } catch (IOException exception) {
                 throw new IllegalStateException("workspace document corrupt: " + projectId, exception);
             }
             baseSeq = snapshot.lastAppliedSeq();
             flushedSeq = snapshot.lastAppliedSeq();
+            rowRevision = snapshot.revision();
         }
-        ensureEnvelope(document, projectId);
+        ensureEnvelope(rebuilt, projectId);
         List<CollabOpLogRepository.OpLogEntry> tail = opLog.listSince(projectId, flushedSeq, Integer.MAX_VALUE);
         for (CollabOpLogRepository.OpLogEntry entry : tail) {
             try {
-                CollabOpApplier.apply(document, mapper.readTree(entry.opJson()), 0);
+                CollabOpApplier.apply(rebuilt, mapper.readTree(entry.opJson()), 0);
             } catch (Exception exception) {
                 log.warn("collab room {} skip unapplicable log entry seq={}", projectId, entry.seq());
             }
             baseSeq = Math.max(baseSeq, entry.seq());
         }
-        return new CollabRoom(projectId, mapper, opLog, baseSeq, document, flushedSeq);
+        this.document = rebuilt;
+        this.seq = baseSeq;
+        this.lastFlushedSeq = flushedSeq;
+        this.revision = rowRevision;
+        this.dirty = baseSeq > flushedSeq;
+    }
+
+    /**
+     * 受 revision 守卫的 flush（CAS）：仅当行仍停在本房间加载/上次 flush 后的 revision 才落文档
+     * 并推进 last_applied_seq。返回 false 表示行已被并发写者（REST PUT / 其他实例 flush）推进，
+     * 调用方须 {@link #rebuild} 后重试；抛异常时脏标记与内存文档保持不变（op 已落 op_log）。
+     */
+    synchronized boolean flushGuarded(ProjectWorkspaceRepository workspaces) throws Exception {
+        long flushSeq = this.seq;
+        int rows = workspaces.flushDocument(projectId, revision, mapper.writeValueAsString(document),
+                flushSeq, Instant.now(), lastActorId);
+        if (rows != 1) {
+            return false;
+        }
+        this.lastFlushedSeq = Math.max(this.lastFlushedSeq, flushSeq);
+        this.revision = revision + 1;
+        this.dirty = false;
+        return true;
     }
 
     /**
@@ -251,12 +277,6 @@ final class CollabRoom {
         if (!node.path(field).isTextual()) {
             node.put(field, "");
         }
-    }
-
-    /** flush 成功后由调用方回填基线。 */
-    synchronized void markFlushed(long flushedSeq) {
-        this.lastFlushedSeq = Math.max(this.lastFlushedSeq, flushedSeq);
-        this.dirty = false;
     }
 
     /** 一次性事件广播（P1-5 Finalizer 回写）：不落 op_log、不参与重放——收不到就回落轮询。 */

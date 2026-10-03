@@ -7,6 +7,7 @@ public class ProjectWorkspaceEntity {
     private String projectId;
     private String documentJson;
     private long revision;
+    private long lastAppliedSeq;
     private String updatedBy;
     private Instant updatedAt;
 
@@ -46,6 +47,14 @@ public class ProjectWorkspaceEntity {
 
     public void setRevision(long revision) {
         this.revision = revision;
+    }
+
+    public long getLastAppliedSeq() {
+        return lastAppliedSeq;
+    }
+
+    public void setLastAppliedSeq(long lastAppliedSeq) {
+        this.lastAppliedSeq = lastAppliedSeq;
     }
 
     public Instant getUpdatedAt() {
