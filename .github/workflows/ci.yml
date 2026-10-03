@@ -130,6 +130,22 @@ jobs:
         run: mvn -B -ntp -DskipTests -Droot.publish.skip=false -Dspotbugs.skip=true -Djacoco.skip=true -Danimal.sniffer.skip=true -Dcheckstyle.skip=true -pl ai4j,ai4j-agent,ai4j-harness -am install
       - name: Maven tests
         run: mvn -B -ntp test -f backend/pom.xml
+      # 容器启动冒烟：只在 PR / 手动触发时跑。master push 上已有出包步骤，
+      # 这里不重复出包；且该冒烟面向 W4a+W5 合并后的拓扑（generation worker 拆分）。
+      - name: Package app jar for container smoke
+        if: ${{ github.event_name != 'push' }}
+        run: mvn -B -ntp package -DskipTests -f backend/pom.xml -pl zhiying-backend-app -am
+      - name: Container topology smoke (API + non-web worker)
+        if: ${{ github.event_name != 'push' }}
+        run: bash deploy/api-worker/ci-smoke.sh
+      - name: Upload container smoke evidence
+        if: ${{ always() && github.event_name != 'push' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: w5-container-smoke-${{ github.run_number }}
+          path: tmp/w5-container-smoke
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Build master backend artifact
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
         run: mvn -B -ntp package -DskipTests -f backend/pom.xml

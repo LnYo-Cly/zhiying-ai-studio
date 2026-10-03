@@ -24,19 +24,24 @@ public class ProjectWorkspaceRepositoryAdapter implements ProjectWorkspaceReposi
     public Long findRevision(String projectId) { return dao.findRevision(projectId); }
 
     @Override
-    public int flushDocument(String projectId, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) {
-        // 冷启动首写：行可能尚不存在（首笔编辑走 collab 而非 REST PUT），
-        // UPDATE 0 行时补 INSERT；与 REST 并发建行撞键则回退 UPDATE。
-        int updated = dao.flushDocument(projectId, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+    public int flushDocument(String projectId, long expectedRevision, String documentJson, long lastAppliedSeq,
+                             Instant updatedAt, String updatedBy) {
+        int updated = dao.flushDocument(projectId, expectedRevision, documentJson, lastAppliedSeq, updatedAt, updatedBy);
         if (updated != 0) {
             return updated;
         }
+        if (expectedRevision != 0) {
+            // 行存在但 revision 已被并发写者推进：不覆盖，交给房间按 findSnapshot 重载后重试
+            return 0;
+        }
+        // 冷启动首写：行尚不存在（房间加载时 revision=0）→ INSERT；REST 并发建行撞键则让房间重载
         try {
             ProjectWorkspaceEntity created = new ProjectWorkspaceEntity(projectId, documentJson, 1, updatedAt);
             created.setUpdatedBy(updatedBy);
+            created.setLastAppliedSeq(lastAppliedSeq); // 行基线必须与已写入 document 的 seq 一致，否则重载会重放整段 op_log
             return dao.insert(created);
         } catch (org.springframework.dao.DuplicateKeyException exception) {
-            return dao.flushDocument(projectId, documentJson, lastAppliedSeq, updatedAt, updatedBy);
+            return 0;
         }
     }
 
