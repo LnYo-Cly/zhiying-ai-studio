@@ -485,6 +485,48 @@ class GenerationQuotaTest {
                 "replay must not complete the already-terminal composer submission");
     }
 
+    /**
+     * 混合形态（canonical references + 非空 looseReferences）重放：持久化的有序 references
+     * （严格条目在前、loose 派生条目在后）必须原样保留一次。旧实现见 loose 非空即丢弃整段
+     * references，重放只剩 loose 派生条目，严格条目丢失。
+     */
+    @Test
+    void replayPreservesCanonicalOrderedReferencesWithLooseEntries() throws Exception {
+        ObjectNode pkg = (ObjectNode) request("shot_mixed").referencePackage();
+        pkg.putArray("references").addObject()
+                .put("url", "https://cdn.example/strict-first.png")
+                .put("assetId", "ast_strict")
+                .put("refType", "first_frame");
+        pkg.withArray("looseReferences").addObject()
+                .put("id", "node-loose").put("assetId", "ast_loose")
+                .put("type", "reference").put("uri", "https://cdn.example/loose-second.png");
+
+        GenerationTaskResponseDTO dead = exhaust(service.create(new GenerationRequestDTO(
+                "generation-request.v1", "project_quota", "idem-shot_mixed", MODEL, 1, pkg), null));
+        GenerationTask original = tasks.findById(dead.taskId()).orElseThrow();
+        assertEquals(2, json.readTree(original.requestPayloadJson())
+                        .path("referencePackage").path("references").size(),
+                "normalization keeps the strict entry and appends the loose-derived one");
+
+        GenerationTask created = tasks.findById(service.replayAsAdmin(dead.taskId()).task().taskId())
+                .orElseThrow();
+        JsonNode references = json.readTree(created.requestPayloadJson())
+                .path("referencePackage").path("references");
+        assertEquals(2, references.size(), "one entry per reference form, no duplication, none dropped");
+        assertEquals("https://cdn.example/strict-first.png", references.get(0).path("url").asText());
+        assertEquals("ast_strict", references.get(0).path("assetId").asText());
+        assertEquals("first_frame", references.get(0).path("refType").asText());
+        assertEquals("https://cdn.example/loose-second.png", references.get(1).path("url").asText());
+        assertEquals("ast_loose", references.get(1).path("assetId").asText());
+        assertEquals("reference", references.get(1).path("refType").asText());
+
+        GenerationTask untouched = tasks.findById(dead.taskId()).orElseThrow();
+        assertEquals(GenerationTaskStatus.FAILED, untouched.status());
+        assertEquals("generation_retry_exhausted", untouched.error().code());
+        assertEquals(original.requestPayloadJson(), untouched.requestPayloadJson(),
+                "the dead row stays byte-identical");
+    }
+
     @Test
     void replayRejectsNonDeadLetteredAndUnknown() {
         ApiProblem missing = assertThrows(ApiProblem.class, () -> service.replayAsAdmin("gen_missing"));
