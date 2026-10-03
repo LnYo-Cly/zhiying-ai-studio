@@ -246,7 +246,7 @@ function renderPanel(
     case "video": {
       // LibTV1.5 素材职责：入边参考卡（含已标注 note）供面板逐张标注。
       const nodeMap = new Map(workflow.nodes.map((item) => [item.id, item]));
-      return <VideoPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} references={getIncomingComposerReferences(node, workflow.edges, nodeMap)} />;
+      return <VideoPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} mentionItems={mentionItems} upstreamDirectorVideo={upstreamDirector?.directorReferenceVideo} references={getIncomingComposerReferences(node, workflow.edges, nodeMap)} assetIdOfNode={workflowAssetIdOfNode(workflow)} />;
     }
     case "audio":
       return <AudioPanel node={node} onContentChange={handleChange} />;

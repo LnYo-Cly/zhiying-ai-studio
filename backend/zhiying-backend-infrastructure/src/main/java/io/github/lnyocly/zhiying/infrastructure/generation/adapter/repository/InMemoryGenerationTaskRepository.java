@@ -42,6 +42,19 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
     }
 
     @Override
+    public Optional<GenerationTask> findReusable(String projectId, String ownerUserId, String reuseFingerprint) {
+        if (ownerUserId == null || reuseFingerprint == null) {
+            return Optional.empty();
+        }
+        return tasks.values().stream()
+                .filter(task -> task.status() == GenerationTaskStatus.SUCCEEDED
+                        && projectId.equals(task.projectId())
+                        && ownerUserId.equals(task.ownerUserId())
+                        && reuseFingerprint.equals(task.reuseFingerprint()))
+                .max(java.util.Comparator.comparing(GenerationTask::createdAt).thenComparing(GenerationTask::taskId));
+    }
+
+    @Override
     public List<GenerationTask> findPending(int limit) {
         return tasks.values().stream()
                 .filter(task -> task.status() == GenerationTaskStatus.QUEUED
@@ -67,7 +80,7 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
         // 与 JDBC 版同一守卫：终态行不可被取消覆写（首个终态胜出）。
         tasks.computeIfPresent(taskId, (id, task) -> task.status().isTerminal() ? task : new GenerationTask(
                 task.taskId(), task.projectId(), task.shotId(), task.model(),
-                task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(),
+                task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.reuseFingerprint(),
                 task.requestPayloadJson(), task.ownerUserId(),
                 GenerationTaskStatus.CANCELLED, task.providerTaskId(), task.candidates(),
                 task.error(), task.createdAt(), Instant.now(), Instant.now()

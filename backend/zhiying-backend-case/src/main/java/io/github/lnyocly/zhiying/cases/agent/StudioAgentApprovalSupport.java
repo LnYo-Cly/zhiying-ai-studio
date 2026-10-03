@@ -2,10 +2,11 @@ package io.github.lnyocly.zhiying.cases.agent;
 
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
-import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.ByokCatalogScope;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
+import io.github.lnyocly.zhiying.cases.generation.GenerationTaskViews;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
@@ -189,25 +190,32 @@ final class StudioAgentApprovalSupport {
 
         String taskId = null;
         if (approved && TOOL_REQUEST_GENERATION.equals(toolName)) {
-            GenerationTaskResponseDTO task = generationTaskService.createFromAgentIntent(
+            GenerationCreation creation = generationTaskService.createFromAgentIntentWithReuse(
                     session.getWorkspaceId(), modelId, prompt, textOrNull(arguments.get("aspectRatio")),
                     session.getId() + ":" + waitId);
-            // Freeze credits against the task — generation spends real money. The ref is the
-            // taskId so the poller can settle (on success) or refund (on failure).
-            // BYOK 常驻条目凭据未就绪 → 不允许以平台计费执行生成（先判后冻）。
-            StudioAgentByokGuard.requireReady(session.getUserId(), modelId, modelCatalog, userCredentials);
-            int creditCost = modelCreditCost(session.getUserId(), modelId);
-            if (creditCost > 0) {
-                try {
-                    creditService.freeze(session.getUserId(), creditCost, "gen_freeze", task.taskId());
-                } catch (ApiProblem freezeFailed) {
-                    // The task exists but the user cannot afford it — cancel it so the poller skips it.
-                    generationTaskService.cancel(task.taskId());
-                    throw freezeFailed;
+            taskId = creation.task().taskId();
+            delivery.put("taskId", taskId);
+            if (creation.reused()) {
+                // 复用命中：任务在批准时已终态，没有后续 worker 会来唤醒，挂 ASYNC_OPERATION
+                // 只会让本回合永远等待。终态快照随交付下发，工具侧据此同步 completed；
+                // 复用没有 provider 花费，不重复冻结积分。
+                delivery.put("taskResult", GenerationTaskViews.agentResult(creation.task()));
+            } else {
+                // Freeze credits against the task — generation spends real money. The ref is the
+                // taskId so the poller can settle (on success) or refund (on failure).
+                // BYOK 常驻条目凭据未就绪 → 不允许以平台计费执行生成（先判后冻）。
+                StudioAgentByokGuard.requireReady(session.getUserId(), modelId, modelCatalog, userCredentials);
+                int creditCost = modelCreditCost(session.getUserId(), modelId);
+                if (creditCost > 0) {
+                    try {
+                        creditService.freeze(session.getUserId(), creditCost, "gen_freeze", taskId);
+                    } catch (ApiProblem freezeFailed) {
+                        // The task exists but the user cannot afford it — cancel it so the poller skips it.
+                        generationTaskService.cancel(taskId);
+                        throw freezeFailed;
+                    }
                 }
             }
-            taskId = task.taskId();
-            delivery.put("taskId", taskId);
         }
 
         Map<String, Object> userContent = new HashMap<>();

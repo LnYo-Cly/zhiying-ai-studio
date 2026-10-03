@@ -14,6 +14,8 @@ import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFla
 import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +44,17 @@ class GenerationTaskServiceTest {
         subscriptions.clear();
         repository = new InMemoryGenerationTaskRepository();
         service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
-                () -> "user-1", fakeQueue(), fakeBus());
+                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent());
+    }
+
+    /** 无缓存替身：解析不出内容身份 → 这些用例只走非复用路径。 */
+    private static AssetContentReader noAssetContent() {
+        return new AssetContentReader() {
+            @Override
+            public StorageService.StoredContent read(String projectId, String assetId) {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 
     private io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue fakeQueue() {
@@ -161,12 +173,12 @@ class GenerationTaskServiceTest {
         assertEquals("generation_invalid_reference", problem.code());
     }
 
-    /** 画布只送 looseReferences；case 层归一成网关消费的 references[{url,refType}]。 */
+    /** 画布只送 looseReferences；case 层把归属 assetId 归一成网关消费的 references[{url,assetId,refType}]，节点 ID 不作资产身份。 */
     @Test
     void mapsLooseReferencesOntoStrictReferencesForTheGateway() throws Exception {
         GenerationRequestDTO request = request("shot_01", "回头");
         ArrayNode loose = (ArrayNode) request.referencePackage().get("looseReferences");
-        loose.addObject().put("id", "node-1").put("type", "first_frame").put("uri", "https://cdn.example/a.png");
+        loose.addObject().put("id", "node-1").put("assetId", "ast_owned_a").put("type", "first_frame").put("uri", "https://cdn.example/a.png");
         loose.addObject().put("id", "node-2").put("type", "").put("uri", "https://cdn.example/b.png");
         loose.addObject().put("id", "node-3").put("type", "first_frame").put("uri", "");
 
@@ -177,6 +189,8 @@ class GenerationTaskServiceTest {
                 .path("referencePackage").path("references");
         assertEquals(2, references.size());
         assertEquals("https://cdn.example/a.png", references.get(0).path("url").asText());
+        assertEquals("ast_owned_a", references.get(0).path("assetId").asText());
+        assertNotEquals("node-1", references.get(0).path("assetId").asText());
         assertEquals("first_frame", references.get(0).path("refType").asText());
         assertEquals("reference", references.get(1).path("refType").asText());
     }
@@ -282,7 +296,7 @@ class GenerationTaskServiceTest {
     private io.github.lnyocly.zhiying.domain.generation.model.GenerationTask taskOwnedBy(String taskId, String ownerUserId) {
         Instant now = Instant.now();
         return new io.github.lnyocly.zhiying.domain.generation.model.GenerationTask(
-                taskId, "project_demo", "shot_x", "seedance", 1, "idem-x", "fp", "{}",
+                taskId, "project_demo", "shot_x", "seedance", 1, "idem-x", "fp", null, "{}",
                 ownerUserId, io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus.QUEUED,
                 null, List.of(), null, now, now, null);
     }

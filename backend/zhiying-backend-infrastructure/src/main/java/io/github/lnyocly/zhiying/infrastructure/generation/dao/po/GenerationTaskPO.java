@@ -10,6 +10,7 @@ public class GenerationTaskPO {
     private String shotId;
     private String idempotencyKey;
     private String requestFingerprint;
+    private String reuseFingerprint;
     private String requestPayloadJson;
     private String ownerUserId;
     private String model;
@@ -32,6 +33,9 @@ public class GenerationTaskPO {
     public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public String getRequestFingerprint() { return requestFingerprint; }
     public void setRequestFingerprint(String requestFingerprint) { this.requestFingerprint = requestFingerprint; }
+
+    public String getReuseFingerprint() { return reuseFingerprint; }
+    public void setReuseFingerprint(String reuseFingerprint) { this.reuseFingerprint = reuseFingerprint; }
     public String getRequestPayloadJson() { return requestPayloadJson; }
     public void setRequestPayloadJson(String requestPayloadJson) { this.requestPayloadJson = requestPayloadJson; }
     public String getOwnerUserId() { return ownerUserId; }

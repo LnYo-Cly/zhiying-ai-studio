@@ -20,6 +20,7 @@ import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQue
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.VideoGenerationAdapter;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationError;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository;
@@ -65,7 +66,7 @@ class GenerationJobWorkerTest {
     @BeforeEach
     void setUp() {
         service = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
-                () -> "user-1", queue, bus);
+                () -> "user-1", queue, bus, noAssetContent());
         executor = new GenerationTaskExecutor(tasks, videoAdapter,
                 new CreditCaseImpl(new FakeAccounts(), new FakeLedger()), new FakeLedger(),
                 storage, finalizer, null, noAgentCase(), json, bus);
@@ -78,6 +79,16 @@ class GenerationJobWorkerTest {
     @AfterEach
     void tearDown() {
         worker.stop();
+    }
+
+    /** 无缓存替身：解析不出内容身份 → 这些用例只走非复用路径。 */
+    private static AssetContentReader noAssetContent() {
+        return new AssetContentReader() {
+            @Override
+            public StorageService.StoredContent read(String projectId, String assetId) {
+                throw new UnsupportedOperationException();
+            }
+        };
     }
 
     /** 端到端：create 仅入队 → worker claim+提交+轮询到 succeeded + 终态事件广播。 */

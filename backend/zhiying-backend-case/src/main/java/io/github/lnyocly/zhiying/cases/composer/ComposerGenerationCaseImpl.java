@@ -448,6 +448,11 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
         if (deferral.failed()) {
             return completeFailure(running, deferral.failureCode(), deferral.failureMessage());
         }
+        if (deferral.reused()) {
+            // 复用命中：产物已登记并链接到本提交，没有 provider 花费 → 本次预留退还而非结算，
+            // 提交直接终态（不会再有任何任务终态回调）。
+            return terminals.succeedReused(running, Map.of("assetIds", List.of(deferral.reusedAssetId())));
+        }
         ComposerSubmission bridged = withTaskId(
                 ComposerSubmissionTerminalWriter.state(running, "running", running.reservedCredits(), 20, null, null, null), deferral.taskId());
         persist(bridged);

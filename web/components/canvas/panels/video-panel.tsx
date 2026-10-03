@@ -10,7 +10,7 @@ import { Alert } from "@/components/ui/alert";
 
 export type { VideoPanelProps } from "./video-panel-types";
 
-export function VideoPanel({ node, projectId, onContentChange, mentionItems, upstreamDirectorVideo, references }: VideoPanelProps) {
+export function VideoPanel({ node, projectId, onContentChange, mentionItems, upstreamDirectorVideo, references, assetIdOfNode }: VideoPanelProps) {
   const videoContent = node.content?.kind === "video" ? node.content : undefined;
   const [prompt, setPrompt] = useState(videoContent?.prompt ?? "");
   const [refs, setRefs] = useState<NodeRef[]>([]);
@@ -38,7 +38,7 @@ export function VideoPanel({ node, projectId, onContentChange, mentionItems, ups
     setDirectGenerating(true); setDirectGenError(null);
     try {
       const activeRefs = Object.entries(refAssignments).filter(([, type]) => type !== "none").map(([nodeId, type]) => ({ nodeId, refType: type }));
-      const result = await api<{ taskId: string; status: string; model?: string }>("/api/v1/generation-tasks", { method: "POST", body: { schemaVersion: "generation-request.v1", projectId, idempotencyKey: `video_node_${node.id}:${Date.now()}`, model, candidateCount: 1, referencePackage: { shot: { id: node.id, index: 0, title: node.title, prompt: prompt.trim(), targetSeconds: duration, modelPreference: model }, characters: [], scene: {}, looseReferences: activeRefs.map((ref) => ({ id: ref.nodeId, type: ref.refType, uri: refs.find((item) => item.nodeId === ref.nodeId)?.kind === "image" ? mentionItems?.find((item) => item.id === ref.nodeId)?.thumbnail || "" : "" })), continuity: {}, missingReferenceIds: [] } } });
+      const result = await api<{ taskId: string; status: string; model?: string }>("/api/v1/generation-tasks", { method: "POST", body: { schemaVersion: "generation-request.v1", projectId, idempotencyKey: `video_node_${node.id}:${Date.now()}`, model, candidateCount: 1, referencePackage: { shot: { id: node.id, index: 0, title: node.title, prompt: prompt.trim(), targetSeconds: duration, modelPreference: model }, characters: [], scene: {}, looseReferences: activeRefs.map((ref) => ({ id: ref.nodeId, assetId: assetIdOfNode?.(ref.nodeId), type: ref.refType, uri: refs.find((item) => item.nodeId === ref.nodeId)?.kind === "image" ? mentionItems?.find((item) => item.id === ref.nodeId)?.thumbnail || "" : "" })), continuity: {}, missingReferenceIds: [] } } });
       onContentChange({ kind: "video", taskId: result.taskId, status: result.status, videoUrl: videoContent?.videoUrl, thumbnailUrl: videoContent?.thumbnailUrl, prompt });
     } catch (error) { setDirectGenError(error instanceof Error ? error.message : "生成任务创建失败，请稍后重试。"); } finally { setDirectGenerating(false); }
   };

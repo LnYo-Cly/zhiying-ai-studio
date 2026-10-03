@@ -13,7 +13,7 @@ public interface IGenerationTaskDao {
 
     String COLUMNS = """
             task_id as taskId, project_id as projectId, shot_id as shotId,
-            idempotency_key as idempotencyKey, request_fingerprint as requestFingerprint,
+            idempotency_key as idempotencyKey, request_fingerprint as requestFingerprint, reuse_fingerprint as reuseFingerprint,
             request_payload as requestPayloadJson, owner_user_id as ownerUserId,
             model, status, candidate_count as candidateCount, provider_task_id as providerTaskId,
             candidates as candidatesJson, error_payload as errorJson,
@@ -26,12 +26,12 @@ public interface IGenerationTaskDao {
      */
     @org.apache.ibatis.annotations.Insert("""
             insert into generation_task(
-              task_id, project_id, shot_id, idempotency_key, request_fingerprint, request_payload,
+              task_id, project_id, shot_id, idempotency_key, request_fingerprint, reuse_fingerprint, request_payload,
               owner_user_id,
               model, status, candidate_count, provider_task_id, candidates, error_payload,
               created_at, updated_at, completed_at
             ) values (
-              #{taskId}, #{projectId}, #{shotId}, #{idempotencyKey}, #{requestFingerprint},
+              #{taskId}, #{projectId}, #{shotId}, #{idempotencyKey}, #{requestFingerprint}, #{reuseFingerprint},
               cast(#{requestPayloadJson} as jsonb), #{ownerUserId},
               #{model}, #{status}, #{candidateCount}, #{providerTaskId},
               cast(#{candidatesJson} as jsonb), cast(#{errorJson} as jsonb),
@@ -62,6 +62,24 @@ public interface IGenerationTaskDao {
     GenerationTaskPO findByIdempotency(
             @Param("projectId") String projectId,
             @Param("idempotencyKey") String idempotencyKey
+    );
+
+    /** W4b 复用查询:同 project+user 内最近的、指纹命中的成功行。 */
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            where project_id = #{projectId}
+              and owner_user_id = #{ownerUserId}
+              and status = 'succeeded'
+              and reuse_fingerprint = #{reuseFingerprint}
+            order by created_at desc, task_id desc
+            limit 1
+            """)
+    GenerationTaskPO findReusable(
+            @Param("projectId") String projectId,
+            @Param("ownerUserId") String ownerUserId,
+            @Param("reuseFingerprint") String reuseFingerprint
     );
 
     /** Oldest-first so a backlog drains in submission order. */
