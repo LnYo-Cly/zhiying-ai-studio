@@ -62,11 +62,12 @@ final class GenerationDeadLetters {
         // 终态外部链路不随重放复活：composer 提交已收尾、agent 资产归属不回链。
         replayedPackage.remove("composerSubmissionId");
         replayedPackage.remove("origin");
-        // 原 payload 已过 loose→strict 归一：loose 仍非空时丢弃派生的 references，
-        // 归一化路径会重新生成，避免引用条目翻倍。
+        // 原 payload 已过 loose→strict 归一：loose 条目已消费为 references 条目并持久化。
+        // 重放时移除已消费的 loose 输入，防止归一化再次追加造成引用翻倍；canonical
+        // references（严格条目 + loose 派生条目）按原顺序原样保留。
         JsonNode loose = replayedPackage.path("looseReferences");
         if (loose.isArray() && !loose.isEmpty()) {
-            replayedPackage.remove("references");
+            replayedPackage.remove("looseReferences");
         }
         GenerationRequestDTO replayed = new GenerationRequestDTO(
                 originalRequest.schemaVersion(), original.projectId(), "replay_" + taskId,
