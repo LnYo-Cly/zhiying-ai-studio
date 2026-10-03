@@ -10,6 +10,8 @@ export interface VideoPanelProps {
   upstreamDirectorVideo?: WorkflowNode["directorReferenceVideo"];
   /** LibTV1.5 素材职责：本节点入边参考卡（含已持久化 note 回显）。 */
   references?: ComposerReferenceCard[];
+  /** 画布节点身份 → 归属资产身份（复用按它解析内容哈希）；无归属资产返回 undefined。 */
+  assetIdOfNode?: (nodeId: string) => string | undefined;
 }
 
 export const VIDEO_MODELS = [

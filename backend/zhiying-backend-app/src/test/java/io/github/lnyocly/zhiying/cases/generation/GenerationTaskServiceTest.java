@@ -173,12 +173,12 @@ class GenerationTaskServiceTest {
         assertEquals("generation_invalid_reference", problem.code());
     }
 
-    /** 画布只送 looseReferences；case 层归一成网关消费的 references[{url,refType}]。 */
+    /** 画布只送 looseReferences；case 层把归属 assetId 归一成网关消费的 references[{url,assetId,refType}]，节点 ID 不作资产身份。 */
     @Test
     void mapsLooseReferencesOntoStrictReferencesForTheGateway() throws Exception {
         GenerationRequestDTO request = request("shot_01", "回头");
         ArrayNode loose = (ArrayNode) request.referencePackage().get("looseReferences");
-        loose.addObject().put("id", "node-1").put("type", "first_frame").put("uri", "https://cdn.example/a.png");
+        loose.addObject().put("id", "node-1").put("assetId", "ast_owned_a").put("type", "first_frame").put("uri", "https://cdn.example/a.png");
         loose.addObject().put("id", "node-2").put("type", "").put("uri", "https://cdn.example/b.png");
         loose.addObject().put("id", "node-3").put("type", "first_frame").put("uri", "");
 
@@ -189,6 +189,8 @@ class GenerationTaskServiceTest {
                 .path("referencePackage").path("references");
         assertEquals(2, references.size());
         assertEquals("https://cdn.example/a.png", references.get(0).path("url").asText());
+        assertEquals("ast_owned_a", references.get(0).path("assetId").asText());
+        assertNotEquals("node-1", references.get(0).path("assetId").asText());
         assertEquals("first_frame", references.get(0).path("refType").asText());
         assertEquals("reference", references.get(1).path("refType").asText());
     }

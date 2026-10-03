@@ -285,6 +285,49 @@ class GenerationReuseCacheTest {
         assertEquals(1, enqueued.size());
     }
 
+    /**
+     * 反事实回归：loose.id 是画布节点身份，绝不能当作归属资产身份。首单按旧画布风格
+     * 把归属资产 ID 放进 id（两种实现下都可复用），随后只把资产 ID 放进 id、不给 assetId——
+     * 旧实现读 id 会假命中，本实现必须保守 miss。
+     */
+    @Test
+    void nodeIdIsNotUsedAsAssetIdentity() {
+        assetContent.owned.put("ast_a", "sha-a");
+        assetContent.available.add("sha-a");
+        GenerationRequestDTO seeded = request("同一个镜头", 5, List.of(ref("ast_a", "https://storage.example/a.png")));
+        ((ObjectNode) ((ArrayNode) seeded.referencePackage().path("looseReferences")).get(0)).put("id", "ast_a");
+        GenerationTaskResponseDTO first = create(seeded);
+        succeed(first.taskId(), "sha-a");
+
+        GenerationRequestDTO forged = request("同一个镜头", 5, List.of(ref(null, "https://storage.example/a.png")));
+        ((ObjectNode) ((ArrayNode) forged.referencePackage().path("looseReferences")).get(0)).put("id", "ast_a");
+
+        GenerationTaskResponseDTO result = create(forged);
+
+        assertNotEquals(first.taskId(), result.taskId());
+        assertEquals("queued", result.status());
+        assertEquals(2, enqueued.size());
+    }
+
+    /** 归属身份只看 assetId：同一资产、不同画布节点 ID 仍命中，不再次入队。 */
+    @Test
+    void distinctNodeIdsWithSameAssetReuse() {
+        assetContent.owned.put("ast_a", "sha-a");
+        assetContent.available.add("sha-a");
+        GenerationRequestDTO firstRequest = request("同一个镜头", 5, List.of(ref("ast_a", "https://storage.example/a.png")));
+        ((ObjectNode) ((ArrayNode) firstRequest.referencePackage().path("looseReferences")).get(0)).put("id", "node_canvas_1");
+        GenerationTaskResponseDTO first = create(firstRequest);
+        succeed(first.taskId(), "sha-a");
+
+        GenerationRequestDTO secondRequest = request("同一个镜头", 5, List.of(ref("ast_a", "https://storage.example/a.png")));
+        ((ObjectNode) ((ArrayNode) secondRequest.referencePackage().path("looseReferences")).get(0)).put("id", "node_canvas_2");
+        GenerationTaskResponseDTO replay = create(secondRequest);
+
+        assertEquals(first.taskId(), replay.taskId());
+        assertEquals("succeeded", replay.status());
+        assertEquals(1, enqueued.size());
+    }
+
     private record Ref(String assetId, String uri) {
     }
 
@@ -351,7 +394,8 @@ class GenerationReuseCacheTest {
         for (int i = 0; i < references.size(); i++) {
             Ref reference = references.get(i);
             ObjectNode node = loose.addObject();
-            if (reference.assetId() != null) node.put("id", reference.assetId());
+            node.put("id", "node_" + (i + 1));
+            if (reference.assetId() != null) node.put("assetId", reference.assetId());
             node.put("type", i == 0 ? "first_frame" : "reference");
             node.put("uri", reference.uri());
         }
