@@ -210,7 +210,7 @@ class ProjectWorkspaceServiceTest {
             return null;
         }
 
-        public int flushDocument(String projectId, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) {
+        public int flushDocument(String projectId, long expectedRevision, String documentJson, long lastAppliedSeq, Instant updatedAt, String updatedBy) {
             return 1;
         }
 

@@ -1,5 +1,5 @@
-# 基础镜像，可以先执行 docker pull openjdk:17-jdk-slim
-FROM registry.cn-hangzhou.aliyuncs.com/xfg-studio/openjdk:17-jdk-slim
+# Java 17 的维护版本包含现代容器 cgroup 支持修复。
+FROM eclipse-temurin:17-jdk-jammy
 
 # 作者
 MAINTAINER xiaofuge
@@ -8,7 +8,7 @@ MAINTAINER xiaofuge
 ENV PARAMS=""
 
 # 时区
-ENV TZ=PRC
+ENV TZ=Asia/Shanghai
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
 
 # 添加应用

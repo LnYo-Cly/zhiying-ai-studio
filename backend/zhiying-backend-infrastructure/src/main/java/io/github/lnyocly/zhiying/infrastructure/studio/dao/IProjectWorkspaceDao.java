@@ -23,6 +23,7 @@ public interface IProjectWorkspaceDao {
     @Select("select revision from studio_project_workspace where project_id = #{projectId}")
     Long findRevision(@Param("projectId") String projectId);
 
+    /** 房间 flush 的 revision CAS：仅当行仍停在该房间加载时的 revision 才落库（0 行 = 并发写者已推进）。 */
     @Update("""
             update studio_project_workspace
             set document_json = cast(#{documentJson} as jsonb),
@@ -31,8 +32,10 @@ public interface IProjectWorkspaceDao {
                 updated_at = #{updatedAt},
                 updated_by = #{updatedBy}
             where project_id = #{projectId}
+              and revision = #{expectedRevision}
             """)
     int flushDocument(@Param("projectId") String projectId,
+                      @Param("expectedRevision") long expectedRevision,
                       @Param("documentJson") String documentJson,
                       @Param("lastAppliedSeq") long lastAppliedSeq,
                       @Param("updatedAt") Instant updatedAt,
@@ -46,8 +49,10 @@ public interface IProjectWorkspaceDao {
     io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectWorkspaceRepository.WorkspaceSnapshot findSnapshot(@Param("projectId") String projectId);
 
     @Insert("""
-            insert into studio_project_workspace (project_id, document_json, revision, updated_at, updated_by)
-            values (#{projectId}, cast(#{documentJson} as jsonb), #{revision}, #{updatedAt}, #{updatedBy})
+            insert into studio_project_workspace
+                (project_id, document_json, revision, last_applied_seq, updated_at, updated_by)
+            values (#{projectId}, cast(#{documentJson} as jsonb), #{revision}, #{lastAppliedSeq},
+                    #{updatedAt}, #{updatedBy})
             """)
     int insert(ProjectWorkspaceEntity workspace);
 

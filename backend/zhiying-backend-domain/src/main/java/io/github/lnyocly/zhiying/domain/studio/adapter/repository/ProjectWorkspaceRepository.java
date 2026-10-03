@@ -12,10 +12,13 @@ public interface ProjectWorkspaceRepository {
     LastEditor findLastEditor(String projectId);
 
     /**
-     * P1 实时画布：协作房间的权威 flush——revision+1 并推进 last_applied_seq（同事务行更新）。
-     * 房间是协作开启后的唯一写者；老 PUT 通道并存期的冲突由 revision CAS 暴露。
+     * P1 实时画布：协作房间的权威 flush——受 expectedRevision 守卫（CAS），命中则 revision+1
+     * 并推进 last_applied_seq（同事务行更新）；0 行表示行已被并发写者（老 PUT 通道 / 其他实例
+     * flush）推进，调用方须按 findSnapshot + op-log 尾部重放重建房间后重试。房间加载时无行
+     * （expectedRevision=0）走 INSERT 建行，并同写 last_applied_seq，使行基线与文档一致
+     * （否则房间重载会重放已物化的 op）。
      */
-    int flushDocument(String projectId, String documentJson, long lastAppliedSeq,
+    int flushDocument(String projectId, long expectedRevision, String documentJson, long lastAppliedSeq,
                       Instant updatedAt, String updatedBy);
 
     /** 房间重建基线：文档 + 已应用到的 seq。 */
