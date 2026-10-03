@@ -156,6 +156,31 @@ class HostStudioToolExecutorTest {
         assertTrue(execution.getInitialResult().getOutput().contains("submitted"));
     }
 
+    /**
+     * W4b 复用命中：审批交付里带已终态快照时，工具同步返回 completed，绝不挂
+     * ASYNC_OPERATION wait（没有 worker 会来唤醒一个已终态任务）。
+     */
+    @Test
+    void approvedGenerationCacheHitCompletesWithTerminalResult() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> args = Map.of("modality", "video", "modelId", "seedance-2.0",
+                "prompt", "转身镜头", "aspectRatio", "9:16");
+        Map<String, Object> cached = Map.of(
+                "ok", true, "status", "succeeded", "taskId", "gen_42",
+                "candidates", List.of(Map.of("candidateId", "c0", "videoUrl", "storage://object/sha-a")));
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", args, true,
+                        Map.of("taskId", "gen_42", "taskResult", cached))));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_9").arguments(GEN_ARGS).build());
+
+        assertTrue(!execution.isPending(), "a cache hit must not park an ASYNC_OPERATION wait");
+        String out = execution.getInitialResult().getOutput();
+        assertTrue(out.contains("\"status\":\"succeeded\""), out);
+        assertTrue(out.contains("gen_42"), out);
+        assertTrue(out.contains("sha-a"), out);
+    }
+
     /** Approved grant without a recorded taskId fails the call instead of parking. */
     @Test
     void approvedGenerationWithoutTaskIdFailsClosed() throws Exception {

@@ -110,9 +110,11 @@ public class GenerationTaskExecutor {
             final StorageService.StoredFile[] firstStored = new StorageService.StoredFile[1];
             List<GenerationCandidate> candidates = response.candidates().stream().map(candidate -> {
                 String videoUrl = candidate.videoUri();
+                String contentHash = null;
                 try {
                     StorageService.StoredFile stored = storageService.storeFromUrl(task.projectId(), "video", videoUrl);
                     videoUrl = stored.storageUri();
+                    contentHash = stored.checksumSha256();
                     if (firstStored[0] == null) firstStored[0] = stored;
                 } catch (Exception exception) {
                     log.warn("video storage failed for {}: {}", task.taskId(), exception.toString());
@@ -120,7 +122,8 @@ public class GenerationTaskExecutor {
                 return new GenerationCandidate(
                         candidate.candidateId(), GenerationTaskStatus.SUCCEEDED, videoUrl,
                         candidate.thumbnailUri(), candidate.tailFrameUri(), candidate.durationMs(), task.model(),
-                        candidate.providerMetadata() == null ? Map.of() : candidate.providerMetadata());
+                        candidate.providerMetadata() == null ? Map.of() : candidate.providerMetadata(),
+                        contentHash);
             }).toList();
             if (candidates.isEmpty() || candidates.get(0).videoUri() == null || candidates.get(0).videoUri().isBlank()) {
                 fail(task, "generation_provider_error", "provider reported success without a video url");
@@ -131,7 +134,7 @@ public class GenerationTaskExecutor {
             settleCredits(task.taskId());
             finalizeComposerSuccess(task, firstStored[0]);
             registerAgentAsset(task, firstStored[0]);
-            wakeAgent(task, taskResult(task.taskId(), next, candidates, null));
+            wakeAgent(task, taskResult(task, next, candidates, null));
             return saved;
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
@@ -141,7 +144,7 @@ public class GenerationTaskExecutor {
             if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
             refundCredits(task.taskId());
             notifyComposerFailure(task, "generation_provider_error", detail);
-            wakeAgent(task, taskResult(task.taskId(), next, task.candidates(), error));
+            wakeAgent(task, taskResult(task, next, task.candidates(), error));
             return saved;
         }
         if (next != task.status()) {
@@ -157,7 +160,7 @@ public class GenerationTaskExecutor {
     private GenerationTask absorbedByConcurrentCancel(GenerationTask task, GenerationTask saved) {
         refundCredits(task.taskId());
         notifyComposerFailure(task, "generation_cancelled", "任务在完成前被取消");
-        wakeAgent(task, taskResult(task.taskId(), saved.status(), saved.candidates(), saved.error()));
+        wakeAgent(task, taskResult(task, saved.status(), saved.candidates(), saved.error()));
         return saved;
     }
 
@@ -173,7 +176,7 @@ public class GenerationTaskExecutor {
                     error, Instant.now());
             refundCredits(task.taskId());
             notifyComposerFailure(task, code, message);
-            wakeAgent(task, taskResult(task.taskId(), GenerationTaskStatus.FAILED, task.candidates(), error));
+            wakeAgent(task, taskResult(task, GenerationTaskStatus.FAILED, task.candidates(), error));
         } catch (Exception exception) {
             log.warn("generation executor: cannot persist failure for {}: {}", task.taskId(), exception.toString());
         }
@@ -188,28 +191,10 @@ public class GenerationTaskExecutor {
         }
     }
 
-    private Map<String, Object> taskResult(String taskId, GenerationTaskStatus status,
+    /** Agent 终态交付载荷：与 REST/SSE 快照同源，复用命中时工具也用同一形状同步收尾。 */
+    private Map<String, Object> taskResult(GenerationTask task, GenerationTaskStatus status,
                                            List<GenerationCandidate> candidates, GenerationError error) {
-        Map<String, Object> out = new java.util.LinkedHashMap<>();
-        out.put("ok", status == GenerationTaskStatus.SUCCEEDED);
-        out.put("status", status.value());
-        out.put("taskId", taskId);
-        List<Map<String, Object>> items = new java.util.ArrayList<>();
-        if (candidates != null) {
-            for (GenerationCandidate candidate : candidates) {
-                Map<String, Object> item = new java.util.LinkedHashMap<>();
-                item.put("candidateId", candidate.candidateId());
-                item.put("videoUrl", candidate.videoUri());
-                item.put("thumbnailUri", candidate.thumbnailUri());
-                item.put("durationMs", candidate.durationMs());
-                items.add(item);
-            }
-        }
-        out.put("candidates", items);
-        if (error != null) {
-            out.put("error", Map.of("code", error.code(), "message", error.message()));
-        }
-        return out;
+        return GenerationTaskViews.agentResult(GenerationTaskViews.toResponse(task, status, candidates, error));
     }
 
     private void finalizeComposerSuccess(GenerationTask task, StorageService.StoredFile stored) {
@@ -295,7 +280,7 @@ public class GenerationTaskExecutor {
                                 List<GenerationCandidate> candidates, GenerationError error, Instant completedAt) {
         GenerationTask saved = repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(),
                 task.model(), task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(),
-                task.requestPayloadJson(), task.ownerUserId(), status, providerTaskId,
+                task.reuseFingerprint(), task.requestPayloadJson(), task.ownerUserId(), status, providerTaskId,
                 candidates == null ? List.of() : candidates, error, task.createdAt(), Instant.now(), completedAt));
         publishSnapshot(saved);
         return saved;

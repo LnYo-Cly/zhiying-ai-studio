@@ -59,6 +59,26 @@ final class ComposerSubmissionTerminalWriter {
         return succeed(running, result);
     }
 
+    /**
+     * 复用命中的成功收尾：产物来自既有任务，本次没有 provider 花费，预留全额退还而非结算。
+     * 终态 CAS 与 {@link #succeed} 同一路径，保证与 worker/回调路径不重复结算。
+     */
+    ComposerSubmissionResponseDTO succeedReused(ComposerSubmission running, Map<String, Object> result) {
+        return inTransaction(() -> {
+            ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);
+            if (isTerminal(current.status())) return payloads.submission(current);
+            ComposerSubmission succeeded = state(current, "succeeded", current.reservedCredits(), 100,
+                    drafts.writeJson(result), null, null);
+            if (submissions.updateClaimedTerminal(succeeded, running.attemptCount()) != 1) {
+                return payloads.submission(submissions.findById(current.submissionId(), current.userId()).orElse(current));
+            }
+            if (current.reservedCredits() > 0) {
+                credits.refund(current.userId(), current.reservedCredits(), "composer_refund", current.submissionId());
+            }
+            return payloads.submission(succeeded);
+        });
+    }
+
     ComposerSubmissionResponseDTO fail(ComposerSubmission running, String code, String message) {
         return inTransaction(() -> {
             ComposerSubmission current = submissions.findById(running.submissionId(), running.userId()).orElse(running);

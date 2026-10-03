@@ -50,6 +50,15 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         return Optional.ofNullable(mapper.findByIdempotency(projectId, idempotencyKey)).map(this::toDomain);
     }
 
+    /** W4b 产物复用入口:同 project+user 内指纹命中的最近成功行。 */
+    @Override
+    public Optional<GenerationTask> findReusable(String projectId, String ownerUserId, String reuseFingerprint) {
+        if (ownerUserId == null || reuseFingerprint == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(mapper.findReusable(projectId, ownerUserId, reuseFingerprint)).map(this::toDomain);
+    }
+
     /** Tasks the poller should advance. */
     public List<GenerationTask> findPending(int limit) {
         return mapper.findPending(limit).stream().map(this::toDomain).toList();
@@ -72,6 +81,7 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         entity.setShotId(task.shotId());
         entity.setIdempotencyKey(task.idempotencyKey());
         entity.setRequestFingerprint(task.requestFingerprint());
+        entity.setReuseFingerprint(task.reuseFingerprint());
         entity.setRequestPayloadJson(task.requestPayloadJson() == null ? "{}" : task.requestPayloadJson());
         entity.setOwnerUserId(task.ownerUserId());
         entity.setModel(task.model());
@@ -96,6 +106,7 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
                 entity.getCandidateCount(),
                 entity.getIdempotencyKey(),
                 entity.getRequestFingerprint(),
+                entity.getReuseFingerprint(),
                 entity.getRequestPayloadJson(),
                 entity.getOwnerUserId(),
                 parseStatus(entity.getStatus()),

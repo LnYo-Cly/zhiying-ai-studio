@@ -54,9 +54,11 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -77,6 +79,7 @@ class ComposerVideoBridgeTest {
     private final FakeAssetFiles assetFiles = new FakeAssetFiles();
     private final FakeVideoAdapter videoAdapter = new FakeVideoAdapter();
     private final FakeStorage storage = new FakeStorage();
+    private final FakeAssetContentReader assetContent = new FakeAssetContentReader();
     private InMemoryGenerationTaskRepository tasks;
     private GenerationTaskCaseImpl generationTasks;
     private ComposerGenerationCaseImpl service;
@@ -85,14 +88,17 @@ class ComposerVideoBridgeTest {
     void setUp() {
         tasks = new InMemoryGenerationTaskRepository();
         generationTasks = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
-                () -> "user-1", new NoopJobQueue(), new NoopEventBus());
+                () -> "user-1", new NoopJobQueue(), new NoopEventBus(), assetContent);
+        assetContent.owned.put("ast-ff", "sha-ff");
+        assetContent.available.add("sha-video");
         service = composerCase(false);
     }
 
     private ComposerGenerationCaseImpl composerCase(boolean async) {
         CreditCaseImpl creditCase = new CreditCaseImpl(accounts, ledger);
-        ComposerVideoTaskBridge bridge = new ComposerVideoTaskBridge(generationTasks,
-                new FakeAssetContentReader(), json);
+        ComposerVideoTaskBridge bridge = new ComposerVideoTaskBridge(generationTasks, assetContent,
+                new GeneratedAssetRegistrar(assets, assetFiles,
+                        new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), json);
         return new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, creditCase,
                 new SubscriptionCaseImpl(new FakeSubscriptions()), catalog(), null, new FakeTextProvider(),
@@ -151,11 +157,51 @@ class ComposerVideoBridgeTest {
         assertEquals(1, pkg.path("references").size());
         assertEquals("https://pub.example/ast-ff?sig=1", pkg.path("references").get(0).path("url").asText());
         assertEquals("first_frame", pkg.path("references").get(0).path("refType").asText());
+        assertEquals("ast-ff", pkg.path("references").get(0).path("assetId").asText());
 
         assertEquals(0, videoAdapter.submitCalls);
         assertEquals(0, videoAdapter.pollCalls);
         assertEquals(50, accounts.balance);
         assertEquals(1, accounts.freezeCalls);
+    }
+
+    /**
+     * W4b 复用命中：第二次提交同草稿（同 project+user 同内容）直接复用既有产物——
+     * 不建新任务、不进队列、不调 provider；本次提交同步 succeeded，产物登记并链接到本提交，
+     * 预留退还而非结算（无 provider 花费，不重复扣费）。
+     */
+    @Test
+    void reuseHitCompletesSubmissionWithoutProviderAndRefundsReservation() {
+        // 同步 submit 路径才会在同一次调用里走 processVideoSubmission（复用分支所在处）。
+        service = composerCase(false);
+        ComposerSubmissionFinalizer finalizer = realFinalizer(service);
+
+        ComposerDraftRequestDTO firstDraft = videoDraft("video-cache-1", true);
+        ComposerQuoteResponseDTO firstQuote = service.quote(firstDraft);
+        ComposerSubmissionResponseDTO first =
+                service.submit(new ComposerSubmissionRequestDTO(firstQuote.quoteId(), firstDraft));
+        assertEquals("running", first.status());
+        GenerationTaskExecutor executor = executor(finalizer);
+        executor.advancePending(10, 30);
+        executor.advancePending(10, 30);
+        assertEquals("succeeded", service.get(first.submissionId()).status());
+        int submitsAfterFirst = videoAdapter.submitCalls;
+
+        ComposerDraftRequestDTO secondDraft = videoDraft("video-cache-2", true);
+        ComposerQuoteResponseDTO secondQuote = service.quote(secondDraft);
+        ComposerSubmissionResponseDTO second =
+                service.submit(new ComposerSubmissionRequestDTO(secondQuote.quoteId(), secondDraft));
+
+        assertEquals("succeeded", second.status());
+        assertEquals(100, second.progress());
+        assertEquals(1, second.result().assetIds().size());
+        assertEquals(submitsAfterFirst, videoAdapter.submitCalls, "a reuse hit must not call the provider");
+        assertEquals(1, tasks.listRecent(10).size(), "a reuse hit must not create a second generation task");
+        assertEquals(2, assets.rows.size(), "the reused output is registered as this submission's asset");
+        assertEquals(50, accounts.balance, "only the first generation is charged; the hit releases its reservation");
+        assertEquals(0, accounts.frozen);
+        assertEquals(1, ledger.countByRef("composer_refund", second.submissionId()));
+        assertEquals(0, ledger.countByRef("composer_settle", second.submissionId()));
     }
 
     /** 用户显式画质（parameters.video.quality）→ shot.resolution；缺省不带该键。 */
@@ -446,13 +492,26 @@ class ComposerVideoBridgeTest {
         public void delete(String storageUri) { }
     }
 
+    /** 服务端内容身份替身：owned = assetId → 内容哈希；available = 仍可用的对象行哈希。 */
     private static final class FakeAssetContentReader implements AssetContentReader {
+        private final Map<String, String> owned = new HashMap<>();
+        private final Set<String> available = new HashSet<>();
+
         public StorageService.StoredContent read(String projectId, String assetId) {
             return new StorageService.StoredContent(new byte[]{1}, "image/png");
         }
         @Override
         public String presignGetUrl(String projectId, String assetId, java.time.Duration ttl) {
             return "https://pub.example/" + assetId + "?sig=1";
+        }
+        @Override
+        public String ownedContentHash(String projectId, String ownerUserId, String assetId, String assetFileId) {
+            return assetId == null ? null : owned.get(assetId);
+        }
+        @Override
+        public StorageService.StoredFile availableStoredFile(String contentHash) {
+            if (contentHash == null || !available.contains(contentHash)) return null;
+            return new StorageService.StoredFile("storage://object/" + contentHash, contentHash, 2048, "v.mp4", "video/mp4");
         }
     }
 
