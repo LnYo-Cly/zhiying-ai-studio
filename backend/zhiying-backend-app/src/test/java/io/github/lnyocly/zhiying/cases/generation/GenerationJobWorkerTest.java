@@ -69,7 +69,7 @@ class GenerationJobWorkerTest {
                 () -> "user-1", queue, bus, noAssetContent());
         executor = new GenerationTaskExecutor(tasks, videoAdapter,
                 new CreditCaseImpl(new FakeAccounts(), new FakeLedger()), new FakeLedger(),
-                storage, finalizer, null, noAgentCase(), json, bus);
+                storage, finalizer, null, noAgentCase(), json, bus, 5, 2, 10);
         // pollInterval=10ms/takeTimeout=1s 让测试毫秒级推进
         worker = new GenerationJobWorker(tasks, queue, executor, featureFlags(), noAgentCase(),
                 2, 10, 1, 10, 30);

@@ -296,7 +296,7 @@ class GenerationTaskServiceTest {
         return new io.github.lnyocly.zhiying.domain.generation.model.GenerationTask(
                 taskId, "project_demo", "shot_x", "seedance", 1, "idem-x", "fp", null, "{}",
                 ownerUserId, io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus.QUEUED,
-                null, List.of(), null, now, now, null);
+                null, List.of(), null, now, now, null, 0, null);
     }
 
     @Test

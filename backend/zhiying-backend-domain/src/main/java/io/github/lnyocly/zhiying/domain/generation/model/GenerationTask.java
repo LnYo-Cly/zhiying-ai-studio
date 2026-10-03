@@ -23,6 +23,10 @@ public record GenerationTask(
         GenerationError error,
         Instant createdAt,
         Instant updatedAt,
-        Instant completedAt
+        Instant completedAt,
+        /** W4c 已消费的可重试失败次数(有界重试的持久上界,rescan/重启不丢)。 */
+        int attemptCount,
+        /** W4c 下一次允许推进的时刻;null 表示立即可推进。 */
+        Instant nextAttemptAt
 ) {
 }

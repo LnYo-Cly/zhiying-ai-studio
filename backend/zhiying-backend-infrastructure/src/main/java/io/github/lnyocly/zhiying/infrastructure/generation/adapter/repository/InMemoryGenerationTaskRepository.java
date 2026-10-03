@@ -83,7 +83,8 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.reuseFingerprint(),
                 task.requestPayloadJson(), task.ownerUserId(),
                 GenerationTaskStatus.CANCELLED, task.providerTaskId(), task.candidates(),
-                task.error(), task.createdAt(), Instant.now(), Instant.now()
+                task.error(), task.createdAt(), Instant.now(), Instant.now(),
+                task.attemptCount(), task.nextAttemptAt()
         ));
     }
 }

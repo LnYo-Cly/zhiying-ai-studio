@@ -13,11 +13,14 @@ import io.github.lnyocly.zhiying.domain.generation.adapter.port.VideoGenerationA
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationCandidate;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationError;
+import io.github.lnyocly.zhiying.domain.generation.model.GenerationFailureCategory;
+import io.github.lnyocly.zhiying.domain.generation.model.GenerationProviderException;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -44,6 +47,10 @@ public class GenerationTaskExecutor {
     private final IStudioAgentCase agentCase;
     private final ObjectMapper objectMapper;
     private final GenerationEventBus eventBus;
+    /** W4c 有界重试上限与退避参数:尝试次数与期限落库,配置只影响后续新的失败判定。 */
+    private final int maxAttempts;
+    private final long baseBackoffMs;
+    private final long maxBackoffMs;
 
     public GenerationTaskExecutor(
             GenerationTaskRepository repository,
@@ -55,7 +62,10 @@ public class GenerationTaskExecutor {
             GeneratedAssetRegistrar generatedAssets,
             IStudioAgentCase agentCase,
             ObjectMapper objectMapper,
-            GenerationEventBus eventBus
+            GenerationEventBus eventBus,
+            @Value("${zhiying.generation.retry.max-attempts:5}") int maxAttempts,
+            @Value("${zhiying.generation.retry.base-backoff-ms:2000}") long baseBackoffMs,
+            @Value("${zhiying.generation.retry.max-backoff-ms:60000}") long maxBackoffMs
     ) {
         this.repository = repository;
         this.adapter = adapter;
@@ -67,6 +77,9 @@ public class GenerationTaskExecutor {
         this.agentCase = agentCase;
         this.objectMapper = objectMapper;
         this.eventBus = eventBus;
+        this.maxAttempts = Math.max(1, maxAttempts);
+        this.baseBackoffMs = Math.max(1, baseBackoffMs);
+        this.maxBackoffMs = Math.max(this.baseBackoffMs, maxBackoffMs);
     }
 
     /** 批量复活入口：把仍处于非终态的任务逐一推进一步（队列丢消息/claim 过期的兜底）。 */
@@ -96,15 +109,28 @@ public class GenerationTaskExecutor {
             return repository.findById(task.taskId()).orElse(task);
         }
         if (!adapter.supports(task.model())) return task;
+        // W4c 退避闸门:期限在行上,rescan/重启/多实例读到同一上界,到点前不消耗 provider 调用。
+        if (task.nextAttemptAt() != null && task.nextAttemptAt().isAfter(Instant.now())) {
+            return task;
+        }
         if (task.status() == GenerationTaskStatus.QUEUED) {
-            return save(task, GenerationTaskStatus.SUBMITTED, adapter.submit(task).providerTaskId(),
-                    task.candidates(), null, null);
+            try {
+                return save(task, GenerationTaskStatus.SUBMITTED, adapter.submit(task).providerTaskId(),
+                        task.candidates(), null, null, 0, null);
+            } catch (GenerationProviderException failure) {
+                return handleProviderFailure(task, failure);
+            }
         }
         if (task.providerTaskId() == null || task.providerTaskId().isBlank()) {
             fail(task, "generation_provider_error", "task is " + task.status().value() + " with no provider id");
             return repository.findById(task.taskId()).orElse(task);
         }
-        VideoGenerationAdapter.ProviderTaskStatus response = adapter.poll(task);
+        VideoGenerationAdapter.ProviderTaskStatus response;
+        try {
+            response = adapter.poll(task);
+        } catch (GenerationProviderException failure) {
+            return handleProviderFailure(task, failure);
+        }
         GenerationTaskStatus next = response.status();
         if (next == GenerationTaskStatus.SUCCEEDED) {
             final StorageService.StoredFile[] firstStored = new StorageService.StoredFile[1];
@@ -129,7 +155,7 @@ public class GenerationTaskExecutor {
                 fail(task, "generation_provider_error", "provider reported success without a video url");
                 return repository.findById(task.taskId()).orElse(task);
             }
-            GenerationTask saved = save(task, next, task.providerTaskId(), candidates, null, Instant.now());
+            GenerationTask saved = save(task, next, task.providerTaskId(), candidates, null, Instant.now(), 0, null);
             if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
             settleCredits(task.taskId());
             finalizeComposerSuccess(task, firstStored[0]);
@@ -139,8 +165,12 @@ public class GenerationTaskExecutor {
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
             String detail = response.error() == null ? "provider status: " + next.value() : response.error().message();
-            GenerationError error = new GenerationError("generation_provider_error", detail, false);
-            GenerationTask saved = save(task, next, task.providerTaskId(), task.candidates(), error, Instant.now());
+            GenerationError providerError = response.error();
+            GenerationError error = new GenerationError("generation_provider_error", detail, false,
+                    providerError == null ? null : providerError.category(),
+                    providerError == null ? null : providerError.providerContext());
+            GenerationTask saved = save(task, next, task.providerTaskId(), task.candidates(), error, Instant.now(),
+                    task.attemptCount(), null);
             if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
             refundCredits(task.taskId());
             notifyComposerFailure(task, "generation_provider_error", detail);
@@ -148,9 +178,44 @@ public class GenerationTaskExecutor {
             return saved;
         }
         if (next != task.status()) {
-            return save(task, next, task.providerTaskId(), task.candidates(), null, null);
+            // 健康推进重置重试预算:失败是连续性的,一次成功读取即回到干净状态。
+            return save(task, next, task.providerTaskId(), task.candidates(), null, null, 0, null);
         }
         return task;
+    }
+
+    /**
+     * W4c 适配器失败消费:可重试失败累计次数并在持久期限后重来,到上限后以
+     * {@code generation_retry_exhausted} 终态落库(保留原始类别/上下文/原因);不可重试
+     * (含 submit 结果未知 {@code provider_outcome_unknown})立即终态,绝不盲重放。
+     */
+    private GenerationTask handleProviderFailure(GenerationTask task, GenerationProviderException failure) {
+        if (!failure.retryable()) {
+            fail(task, failure.code(), failure.getMessage(), failure.category(), failure.providerContext());
+            return repository.findById(task.taskId()).orElse(task);
+        }
+        int attempts = task.attemptCount() + 1;
+        if (attempts >= maxAttempts) {
+            String message = "已尝试 " + attempts + " 次仍失败：" + failure.code() + "；" + failure.getMessage();
+            fail(task, "generation_retry_exhausted", message, failure.category(), failure.providerContext(), attempts);
+            return repository.findById(task.taskId()).orElse(task);
+        }
+        Instant nextAttemptAt = Instant.now().plusMillis(backoffMillis(attempts));
+        GenerationTask saved = save(task, task.status(), task.providerTaskId(), task.candidates(), null, null,
+                attempts, nextAttemptAt);
+        log.warn("generation executor: task {} transient failure (attempt {}/{}), next attempt {}: {}",
+                task.taskId(), attempts, maxAttempts, nextAttemptAt, failure.code());
+        return saved;
+    }
+
+    /** 有上限的指数退避:第 1 次用 base,之后逐次翻倍,封顶 max。 */
+    private long backoffMillis(int attempts) {
+        long delay = baseBackoffMs;
+        for (int i = 1; i < attempts; i++) {
+            if (delay >= maxBackoffMs) break;
+            delay = Math.min(delay * 2, maxBackoffMs);
+        }
+        return Math.min(delay, maxBackoffMs);
     }
 
     /**
@@ -170,10 +235,20 @@ public class GenerationTaskExecutor {
     }
 
     private void fail(GenerationTask task, String code, String message) {
+        fail(task, code, message, null, null);
+    }
+
+    private void fail(GenerationTask task, String code, String message, GenerationFailureCategory category,
+                      Map<String, Object> providerContext) {
+        fail(task, code, message, category, providerContext, task.attemptCount());
+    }
+
+    private void fail(GenerationTask task, String code, String message, GenerationFailureCategory category,
+                      Map<String, Object> providerContext, int attempts) {
         try {
-            GenerationError error = new GenerationError(code, message, false);
+            GenerationError error = new GenerationError(code, message, false, category, providerContext);
             save(task, GenerationTaskStatus.FAILED, task.providerTaskId(), task.candidates(),
-                    error, Instant.now());
+                    error, Instant.now(), attempts, null);
             refundCredits(task.taskId());
             notifyComposerFailure(task, code, message);
             wakeAgent(task, taskResult(task, GenerationTaskStatus.FAILED, task.candidates(), error));
@@ -277,11 +352,13 @@ public class GenerationTaskExecutor {
 
     /** 落库即广播：SSE 订阅方拿到的快照与 REST get 响应同型。 */
     private GenerationTask save(GenerationTask task, GenerationTaskStatus status, String providerTaskId,
-                                List<GenerationCandidate> candidates, GenerationError error, Instant completedAt) {
+                                List<GenerationCandidate> candidates, GenerationError error, Instant completedAt,
+                                int attemptCount, Instant nextAttemptAt) {
         GenerationTask saved = repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(),
                 task.model(), task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(),
                 task.reuseFingerprint(), task.requestPayloadJson(), task.ownerUserId(), status, providerTaskId,
-                candidates == null ? List.of() : candidates, error, task.createdAt(), Instant.now(), completedAt));
+                candidates == null ? List.of() : candidates, error, task.createdAt(), Instant.now(), completedAt,
+                attemptCount, nextAttemptAt));
         publishSnapshot(saved);
         return saved;
     }

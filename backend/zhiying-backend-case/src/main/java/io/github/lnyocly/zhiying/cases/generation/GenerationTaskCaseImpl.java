@@ -146,6 +146,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 null,
                 now,
                 now,
+                null,
+                0,
                 null
         );
         GenerationTask saved = repository.save(task);

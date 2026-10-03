@@ -315,7 +315,7 @@ class GenerationReuseCacheTest {
         repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(), task.model(),
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.reuseFingerprint(),
                 task.requestPayloadJson(), task.ownerUserId(), GenerationTaskStatus.SUCCEEDED, "provider-task-1",
-                candidates, null, task.createdAt(), now, now));
+                candidates, null, task.createdAt(), now, now, task.attemptCount(), null));
     }
 
     private void fail(String taskId) {
@@ -324,7 +324,7 @@ class GenerationReuseCacheTest {
         repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(), task.model(),
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.reuseFingerprint(),
                 task.requestPayloadJson(), task.ownerUserId(), GenerationTaskStatus.FAILED, "provider-task-1",
-                task.candidates(), null, task.createdAt(), now, now));
+                task.candidates(), null, task.createdAt(), now, now, task.attemptCount(), null));
     }
 
     private GenerationRequestDTO request(String prompt, int seconds, List<Ref> references) {

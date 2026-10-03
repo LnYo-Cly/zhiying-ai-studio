@@ -94,6 +94,8 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         entity.setCreatedAt(task.createdAt());
         entity.setUpdatedAt(task.updatedAt());
         entity.setCompletedAt(task.completedAt());
+        entity.setAttemptCount(task.attemptCount());
+        entity.setNextAttemptAt(task.nextAttemptAt());
         return entity;
     }
 
@@ -115,7 +117,9 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
                 readError(entity.getErrorJson()),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),
-                entity.getCompletedAt()
+                entity.getCompletedAt(),
+                entity.getAttemptCount(),
+                entity.getNextAttemptAt()
         );
     }
 

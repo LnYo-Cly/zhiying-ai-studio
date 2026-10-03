@@ -109,7 +109,7 @@ class ComposerVideoBridgeTest {
         return new GenerationTaskExecutor(tasks, videoAdapter,
                 new CreditCaseImpl(accounts, ledger), ledger, storage, finalizer,
                 new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
-                noAgentCase(), json, new NoopEventBus());
+                noAgentCase(), json, new NoopEventBus(), 5, 2, 10);
     }
 
     /**

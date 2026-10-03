@@ -88,6 +88,7 @@ public final class GenerationTaskViews {
     }
 
     private static GenerationErrorDTO toResponse(GenerationError error) {
-        return new GenerationErrorDTO(error.code(), error.message(), error.retryable());
+        return new GenerationErrorDTO(error.code(), error.message(), error.retryable(),
+                error.category() == null ? null : error.category().name(), error.providerContext());
     }
 }

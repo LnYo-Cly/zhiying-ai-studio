@@ -144,8 +144,8 @@ class VideoGenerationPortAdapterTest {
 
     private static GenerationTask task() {
         return new GenerationTask("task-1", "project-1", "shot-1", "minimax-hailuo-2.3", 1,
-                "idem-1", null, "{\"referencePackage\":{\"shot\":{\"prompt\":\"p\"}}}",
+                "idem-1", null, null, "{\"referencePackage\":{\"shot\":{\"prompt\":\"p\"}}}",
                 "user-1", GenerationTaskStatus.SUBMITTED, "provider-task-42",
-                null, null, null, null, null);
+                null, null, null, null, null, 0, null);
     }
 }
