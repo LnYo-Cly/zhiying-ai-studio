@@ -59,7 +59,8 @@ class GenerationReuseCacheTest {
         assetContent.available.clear();
         repository = new InMemoryGenerationTaskRepository();
         service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
-                () -> "user-1", fakeQueue(), fakeBus(), assetContent);
+                () -> "user-1", fakeQueue(), fakeBus(), assetContent, permissiveBilling(),
+                new GenerationTerminalEffects(null, null, objectMapper));
     }
 
     /** 命中：同 project+user 同语义二次请求直返既有成功产物，队列不再新增条目。 */
@@ -358,7 +359,7 @@ class GenerationReuseCacheTest {
         repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(), task.model(),
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.reuseFingerprint(),
                 task.requestPayloadJson(), task.ownerUserId(), GenerationTaskStatus.SUCCEEDED, "provider-task-1",
-                candidates, null, task.createdAt(), now, now));
+                candidates, null, task.createdAt(), now, now, task.attemptCount(), null));
     }
 
     private void fail(String taskId) {
@@ -367,7 +368,7 @@ class GenerationReuseCacheTest {
         repository.save(new GenerationTask(task.taskId(), task.projectId(), task.shotId(), task.model(),
                 task.candidateCount(), task.idempotencyKey(), task.requestFingerprint(), task.reuseFingerprint(),
                 task.requestPayloadJson(), task.ownerUserId(), GenerationTaskStatus.FAILED, "provider-task-1",
-                task.candidates(), null, task.createdAt(), now, now));
+                task.candidates(), null, task.createdAt(), now, now, task.attemptCount(), null));
     }
 
     private GenerationRequestDTO request(String prompt, int seconds, List<Ref> references) {
@@ -422,6 +423,30 @@ class GenerationReuseCacheTest {
                 return true;
             }
         };
+    }
+
+    /** 本组测复用而非计费：冻结永远成功、账本空转的真实 GenerationBilling。 */
+    private GenerationBilling permissiveBilling() {
+        io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository accounts =
+                new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository() {
+                    public io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity findById(String userId) { return null; }
+                    public int upsert(String userId, int value, int held, Instant now) { return 1; }
+                    public int freeze(String userId, int amount, Instant now) { return 1; }
+                    public int settle(String userId, int amount, Instant now) { return 1; }
+                    public int refund(String userId, int amount, Instant now) { return 1; }
+                    public int deduct(String userId, int amount, Instant now) { return 1; }
+                    public int grant(String userId, int amount, Instant now) { return 1; }
+                    public List<io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity> listAll() { return List.of(); }
+                };
+        io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository ledger =
+                new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository() {
+                    public int insert(io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity entry) { return 1; }
+                    public List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> listByUser(String userId, int limit) { return List.of(); }
+                    public int countByRef(String refType, String refId) { return 0; }
+                    public io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity findByRef(String type, String refType, String refId) { return null; }
+                };
+        return new GenerationBilling(new io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl(accounts, ledger),
+                ledger, catalog(), null);
     }
 
     private io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus fakeBus() {

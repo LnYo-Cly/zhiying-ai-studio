@@ -17,7 +17,8 @@ public interface IGenerationTaskDao {
             request_payload as requestPayloadJson, owner_user_id as ownerUserId,
             model, status, candidate_count as candidateCount, provider_task_id as providerTaskId,
             candidates as candidatesJson, error_payload as errorJson,
-            created_at as createdAt, updated_at as updatedAt, completed_at as completedAt
+            created_at as createdAt, updated_at as updatedAt, completed_at as completedAt,
+            attempt_count as attemptCount, next_attempt_at as nextAttemptAt
             """;
 
     /**
@@ -29,13 +30,13 @@ public interface IGenerationTaskDao {
               task_id, project_id, shot_id, idempotency_key, request_fingerprint, reuse_fingerprint, request_payload,
               owner_user_id,
               model, status, candidate_count, provider_task_id, candidates, error_payload,
-              created_at, updated_at, completed_at
+              created_at, updated_at, completed_at, attempt_count, next_attempt_at
             ) values (
               #{taskId}, #{projectId}, #{shotId}, #{idempotencyKey}, #{requestFingerprint}, #{reuseFingerprint},
               cast(#{requestPayloadJson} as jsonb), #{ownerUserId},
               #{model}, #{status}, #{candidateCount}, #{providerTaskId},
               cast(#{candidatesJson} as jsonb), cast(#{errorJson} as jsonb),
-              #{createdAt}, #{updatedAt}, #{completedAt}
+              #{createdAt}, #{updatedAt}, #{completedAt}, #{attemptCount}, #{nextAttemptAt}
             )
             -- request_payload is immutable; only progress columns move.
             -- Terminal rows are absorbing: a concurrent cancel/finish wins over a late worker write.
@@ -45,7 +46,9 @@ public interface IGenerationTaskDao {
               candidates = excluded.candidates,
               error_payload = excluded.error_payload,
               updated_at = excluded.updated_at,
-              completed_at = excluded.completed_at
+              completed_at = excluded.completed_at,
+              attempt_count = excluded.attempt_count,
+              next_attempt_at = excluded.next_attempt_at
             where generation_task.status not in ('succeeded', 'failed', 'cancelled')
             """)
     int upsert(GenerationTaskPO entity);
@@ -92,6 +95,18 @@ public interface IGenerationTaskDao {
             limit #{limit}
             """)
     List<GenerationTaskPO> findPending(@Param("limit") int limit);
+
+    /** 死信：持久化 error_payload.code 判定重试耗尽，不依赖当期重试上限配置。 */
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            where status = 'failed'
+              and error_payload ->> 'code' = 'generation_retry_exhausted'
+            order by updated_at desc, task_id desc
+            limit #{limit}
+            """)
+    List<GenerationTaskPO> listRetryExhausted(@Param("limit") int limit);
 
     @Select("""
             select

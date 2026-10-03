@@ -100,6 +100,12 @@ zhiying:
       batch-size: ${ZY_GEN_WORKER_BATCH_SIZE:10}
       max-age-minutes: ${ZY_GEN_WORKER_MAX_AGE_MINUTES:30}
       rescan-interval-ms: ${ZY_GEN_WORKER_RESCAN_INTERVAL_MS:30000}
+    # W4c 有界重试:仅对可安全重来的失败(poll 的传输/429/5xx、被拒的 submit 429)生效;
+    # submit 结果未知不重放。次数与下次可执行时间落库,重启/rescan 不丢上界。
+    retry:
+      max-attempts: ${ZY_GEN_RETRY_MAX_ATTEMPTS:5}
+      base-backoff-ms: ${ZY_GEN_RETRY_BASE_BACKOFF_MS:2000}
+      max-backoff-ms: ${ZY_GEN_RETRY_MAX_BACKOFF_MS:60000}
     # YAML is a local/bootstrap fallback. Runtime resolves encrypted ai_provider rows first,
     # so provider changes do not require a release. A provider with any blank field is unconfigured.
     providers:
@@ -180,4 +186,3 @@ logging:
 
 server:
   shutdown: graceful
-

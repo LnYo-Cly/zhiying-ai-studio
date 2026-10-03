@@ -10,8 +10,10 @@ import io.github.lnyocly.zhiying.api.composer.dto.ComposerSubmissionResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
+import io.github.lnyocly.zhiying.cases.generation.GenerationBilling;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskExecutor;
+import io.github.lnyocly.zhiying.cases.generation.GenerationTerminalEffects;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
@@ -88,7 +90,9 @@ class ComposerVideoBridgeTest {
     void setUp() {
         tasks = new InMemoryGenerationTaskRepository();
         generationTasks = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
-                () -> "user-1", new NoopJobQueue(), new NoopEventBus(), assetContent);
+                () -> "user-1", new NoopJobQueue(), new NoopEventBus(), assetContent,
+                new GenerationBilling(new CreditCaseImpl(accounts, ledger), ledger, catalog(), null),
+                new GenerationTerminalEffects(null, noAgentCase(), json));
         assetContent.owned.put("ast-ff", "sha-ff");
         assetContent.available.add("sha-video");
         service = composerCase(false);
@@ -107,9 +111,10 @@ class ComposerVideoBridgeTest {
 
     private GenerationTaskExecutor executor(ComposerSubmissionFinalizerPort finalizer) {
         return new GenerationTaskExecutor(tasks, videoAdapter,
-                new CreditCaseImpl(accounts, ledger), ledger, storage, finalizer,
+                new GenerationBilling(new CreditCaseImpl(accounts, ledger), ledger, catalog(), null),
+                new GenerationTerminalEffects(finalizer, noAgentCase(), json), storage,
                 new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
-                noAgentCase(), json, new NoopEventBus());
+                json, new NoopEventBus(), 5, 2, 10);
     }
 
     /**
@@ -328,6 +333,47 @@ class ComposerVideoBridgeTest {
         assertEquals("failed", failed.status());
         assertEquals("video_storage_failed", failed.error().code());
         assertEquals(100, accounts.balance);
+        assertEquals(1, ledger.countByRef("composer_refund", queued.submissionId()));
+    }
+
+    /**
+     * 队列中取消（worker 从未消费）：取消入口当场走真实 composer 收尾端口——
+     * 提交 failed + composer_freeze 幂等退款恰一次，任务行无 gen_* 资金行；
+     * 事后 worker 扫到终态行只幂等短路，不重复退款。
+     */
+    @Test
+    void queuedComposerTaskCancelFinalizesSubmissionWithoutWorker() {
+        service = composerCase(true);
+        ComposerSubmissionFinalizer finalizer = realFinalizer(service);
+        // 取消入口的终态副作用要接真实 composer 收尾：同仓库重建 generation case。
+        generationTasks = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
+                () -> "user-1", new NoopJobQueue(), new NoopEventBus(), assetContent,
+                new GenerationBilling(new CreditCaseImpl(accounts, ledger), ledger, catalog(), null),
+                new GenerationTerminalEffects(finalizer, noAgentCase(), json));
+        ComposerDraftRequestDTO draft = videoDraft("video-cancel", false);
+        ComposerQuoteResponseDTO quote = service.quote(draft);
+        ComposerSubmissionResponseDTO queued =
+                service.submit(new ComposerSubmissionRequestDTO(quote.quoteId(), draft));
+        assertEquals("queued", queued.status());
+
+        new ComposerSubmissionWorker(submissions, service).tick(); // 桥建 generation 任务
+        String taskId = submissions.values.get(queued.submissionId()).taskId();
+        assertEquals(GenerationTaskStatus.QUEUED, tasks.findById(taskId).orElseThrow().status());
+        assertEquals(0, videoAdapter.submitCalls + videoAdapter.pollCalls, "worker never consumed it");
+
+        generationTasks.cancelAsAdmin(taskId);
+
+        assertEquals(GenerationTaskStatus.CANCELLED, tasks.findById(taskId).orElseThrow().status());
+        ComposerSubmissionResponseDTO failed = service.get(queued.submissionId());
+        assertEquals("failed", failed.status());
+        assertEquals("generation_cancelled", failed.error().code());
+        assertEquals(100, accounts.balance);
+        assertEquals(0, accounts.frozen);
+        assertEquals(1, ledger.countByRef("composer_refund", queued.submissionId()));
+        assertEquals(0, ledger.countByRef("gen_freeze", taskId), "composer tasks never gain gen_* rows");
+        assertEquals(0, ledger.countByRef("gen_refund", taskId));
+
+        executor(finalizer).advancePending(10, 30);
         assertEquals(1, ledger.countByRef("composer_refund", queued.submissionId()));
     }
 

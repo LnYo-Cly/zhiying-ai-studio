@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.trigger.http.generation;
 
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
+import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
 import io.github.lnyocly.zhiying.cases.generation.IGenerationTaskCase;
 import io.github.lnyocly.zhiying.cases.identity.IIdentityCase;
 import io.github.lnyocly.zhiying.cases.operations.IAuditLogCase;
@@ -28,6 +29,22 @@ public class GenerationTaskAdminController {
     @GetMapping
     public List<GenerationTaskResponseDTO> list(@RequestParam(defaultValue = "50") int limit) {
         return service.listRecent(limit);
+    }
+
+    /** 死信集合：重试耗尽的 FAILED 行，attempts/category/reason 随快照暴露。 */
+    @GetMapping("/dead-letters")
+    public List<GenerationTaskResponseDTO> deadLetters(@RequestParam(defaultValue = "50") int limit) {
+        return service.listDeadLetters(limit);
+    }
+
+    /** 显式管理员重放：原行不可变，新任务走完整创建+计费路径；新旧 id 一并落审计。 */
+    @PostMapping("/{taskId}/replay")
+    public GenerationTaskResponseDTO replay(@PathVariable String taskId) {
+        GenerationCreation creation = service.replayAsAdmin(taskId);
+        auditLogCase.record(identityCase.currentUserId(), "admin.generation_task.replay",
+                creation.task().taskId(), "ok",
+                Map.of("originalTaskId", taskId, "reused", creation.reused()));
+        return creation.task();
     }
 
     @PostMapping("/{taskId}/cancel")

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
+import io.github.lnyocly.zhiying.cases.generation.GenerationChargeOwner;
 import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
 import io.github.lnyocly.zhiying.cases.generation.IGenerationTaskCase;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
@@ -66,8 +67,9 @@ public class ComposerVideoTaskBridge {
                     "generation-request.v1", draft.projectId(),
                     "composer_" + running.submissionId(), modelId, 1,
                     buildPackage(running, draft, prompt));
+            // 预留已由 composer_freeze+submissionId 持有：任务自身不再产生 gen_* 资金行。
             GenerationCreation creation = generationTasks.createWithReuse(
-                    request, request.idempotencyKey(), running.userId());
+                    request, request.idempotencyKey(), running.userId(), GenerationChargeOwner.COMPOSER);
             if (!creation.reused()) {
                 return new Deferral(creation.task().taskId(), null, null, null);
             }

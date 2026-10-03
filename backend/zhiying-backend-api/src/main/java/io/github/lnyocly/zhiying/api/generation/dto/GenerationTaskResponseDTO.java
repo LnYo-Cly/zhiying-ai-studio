@@ -16,6 +16,7 @@ public record GenerationTaskResponseDTO(
         GenerationErrorDTO error,
         Instant createdAt,
         Instant updatedAt,
-        Instant completedAt
+        Instant completedAt,
+        int attemptCount
 ) {
 }
