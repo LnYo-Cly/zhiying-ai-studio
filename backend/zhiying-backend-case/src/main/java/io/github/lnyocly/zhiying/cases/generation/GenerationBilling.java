@@ -59,6 +59,18 @@ public class GenerationBilling {
         }
     }
 
+    /**
+     * 按实际落库终态收尾资金：SUCCEEDED→结算，FAILED/CANCELLED→退款，非终态→空转。
+     * 取消与 worker 竞态时以此为准——已存成功不得退款（首个终态胜出，其资金动作是结算）。
+     */
+    public void settleForTerminal(GenerationTask task) {
+        switch (task.status()) {
+            case SUCCEEDED -> settle(task.taskId());
+            case FAILED, CANCELLED -> refund(task.taskId());
+            default -> { }
+        }
+    }
+
     /** 任务到达成功终态后结算本次冻结；无 gen_freeze 行则空转。 */
     public void settle(String taskId) {
         LedgerEntryEntity freeze = ledger.findByRef("freeze", "gen_freeze", taskId);

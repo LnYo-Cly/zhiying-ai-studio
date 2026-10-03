@@ -44,7 +44,8 @@ class GenerationTaskServiceTest {
         subscriptions.clear();
         repository = new InMemoryGenerationTaskRepository();
         service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
-                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent(), permissiveBilling());
+                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent(), permissiveBilling(),
+                new GenerationTerminalEffects(null, null, objectMapper));
     }
 
     /** 无缓存替身：解析不出内容身份 → 这些用例只走非复用路径。 */

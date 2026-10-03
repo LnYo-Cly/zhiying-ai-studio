@@ -2,9 +2,7 @@ package io.github.lnyocly.zhiying.cases.generation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
-import io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.VideoGenerationAdapter;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
@@ -29,6 +27,8 @@ import java.util.Map;
  * 单任务生命周期推进：submit → poll → 终态收敛（转存/积分/composer/agent 唤醒）。
  * 每次状态落库同步发布 generation-task.v1 快照事件——SSE 订阅方拿到的是与
  * REST get 一致的响应体。由 {@code GenerationJobWorker} 驱动；主 API 不执行生成。
+ * 所有终态副作用只作用于实际落库的状态：并发终态（取消先行）被吸收时，
+ * 资金收尾与下游通知都以存储行为准。
  */
 @Component
 public class GenerationTaskExecutor {
@@ -37,10 +37,9 @@ public class GenerationTaskExecutor {
     private final GenerationTaskRepository repository;
     private final VideoGenerationAdapter adapter;
     private final GenerationBilling billing;
+    private final GenerationTerminalEffects effects;
     private final StorageService storageService;
-    private final ComposerSubmissionFinalizerPort composerFinalizer;
     private final GeneratedAssetRegistrar generatedAssets;
-    private final IStudioAgentCase agentCase;
     private final ObjectMapper objectMapper;
     private final GenerationEventBus eventBus;
     /** W4c 有界重试上限与退避参数:尝试次数与期限落库,配置只影响后续新的失败判定。 */
@@ -52,10 +51,9 @@ public class GenerationTaskExecutor {
             GenerationTaskRepository repository,
             VideoGenerationAdapter adapter,
             GenerationBilling billing,
+            GenerationTerminalEffects effects,
             StorageService storageService,
-            ComposerSubmissionFinalizerPort composerFinalizer,
             GeneratedAssetRegistrar generatedAssets,
-            IStudioAgentCase agentCase,
             ObjectMapper objectMapper,
             GenerationEventBus eventBus,
             @Value("${zhiying.generation.retry.max-attempts:5}") int maxAttempts,
@@ -65,10 +63,9 @@ public class GenerationTaskExecutor {
         this.repository = repository;
         this.adapter = adapter;
         this.billing = billing;
+        this.effects = effects;
         this.storageService = storageService;
-        this.composerFinalizer = composerFinalizer;
         this.generatedAssets = generatedAssets;
-        this.agentCase = agentCase;
         this.objectMapper = objectMapper;
         this.eventBus = eventBus;
         this.maxAttempts = Math.max(1, maxAttempts);
@@ -93,9 +90,9 @@ public class GenerationTaskExecutor {
 
     /** 推进一步：QUEUED 提交、SUBMITTED/RUNNING 轮询收敛、超时判死。返回最新状态。 */
     public GenerationTask advance(GenerationTask task, int maxAgeMinutes) throws Exception {
-        // 终态短路：取消行在此幂等退款（gen_refund 按 ref 去重），其余终态原样返回。
+        // 终态短路：资金动作按实际落库终态幂等收尾（settle/refund 按 ref 去重），行原样返回。
         if (task.status().isTerminal()) {
-            if (task.status() == GenerationTaskStatus.CANCELLED) billing.refund(task.taskId());
+            billing.settleForTerminal(task);
             return task;
         }
         if (expired(task, maxAgeMinutes)) {
@@ -150,11 +147,11 @@ public class GenerationTaskExecutor {
                 return repository.findById(task.taskId()).orElse(task);
             }
             GenerationTask saved = save(task, next, task.providerTaskId(), candidates, null, Instant.now(), 0, null);
-            if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
+            if (saved.status() != next) return absorbedByConcurrentTerminal(task, saved);
             billing.settle(task.taskId());
-            finalizeComposerSuccess(task, firstStored[0]);
-            registerAgentAsset(task, firstStored[0]);
-            wakeAgent(task, taskResult(task, next, candidates, null));
+            effects.notifyComposerSuccess(saved, firstStored[0]);
+            registerAgentAsset(saved, firstStored[0]);
+            effects.wakeAgent(saved, effects.taskResult(saved, next, candidates, null));
             return saved;
         }
         if (next == GenerationTaskStatus.FAILED || next == GenerationTaskStatus.CANCELLED) {
@@ -165,10 +162,10 @@ public class GenerationTaskExecutor {
                     providerError == null ? null : providerError.providerContext());
             GenerationTask saved = save(task, next, task.providerTaskId(), task.candidates(), error, Instant.now(),
                     task.attemptCount(), null);
-            if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
+            if (saved.status() != next) return absorbedByConcurrentTerminal(task, saved);
             billing.refund(task.taskId());
-            notifyComposerFailure(task, "generation_provider_error", detail);
-            wakeAgent(task, taskResult(task, next, task.candidates(), error));
+            effects.notifyComposerFailure(saved, "generation_provider_error", detail);
+            effects.wakeAgent(saved, effects.taskResult(saved, next, saved.candidates(), error));
             return saved;
         }
         if (next != task.status()) {
@@ -197,6 +194,10 @@ public class GenerationTaskExecutor {
         Instant nextAttemptAt = Instant.now().plusMillis(backoffMillis(attempts));
         GenerationTask saved = save(task, task.status(), task.providerTaskId(), task.candidates(), null, null,
                 attempts, nextAttemptAt);
+        if (saved.status() != task.status()) {
+            // 重排期写入被并发终态吸收：副作用只跟随实际落库状态。
+            return absorbedByConcurrentTerminal(task, saved);
+        }
         log.warn("generation executor: task {} transient failure (attempt {}/{}), next attempt {}: {}",
                 task.taskId(), attempts, maxAttempts, nextAttemptAt, failure.code());
         return saved;
@@ -213,13 +214,17 @@ public class GenerationTaskExecutor {
     }
 
     /**
-     * 并发取消抢先落终态时 save 被吸收：行保持首个终态，按取消语义退款并通知，
-     * agent 唤醒携带真实落库快照。
+     * 并发终态抢先落库时 save 被吸收：行保持首个终态，资金收尾与下游通知只按
+     * 实际落库状态执行——取消行退款+取消通知，成功行幂等结算（不产生第二次动作）。
      */
-    private GenerationTask absorbedByConcurrentCancel(GenerationTask task, GenerationTask saved) {
-        billing.refund(task.taskId());
-        notifyComposerFailure(task, "generation_cancelled", "任务在完成前被取消");
-        wakeAgent(task, taskResult(task, saved.status(), saved.candidates(), saved.error()));
+    private GenerationTask absorbedByConcurrentTerminal(GenerationTask task, GenerationTask saved) {
+        billing.settleForTerminal(saved);
+        if (saved.status() == GenerationTaskStatus.CANCELLED) {
+            effects.notifyCancelled(saved);
+        } else {
+            effects.wakeAgent(saved,
+                    effects.taskResult(saved, saved.status(), saved.candidates(), saved.error()));
+        }
         return saved;
     }
 
@@ -241,53 +246,18 @@ public class GenerationTaskExecutor {
                       Map<String, Object> providerContext, int attempts) {
         try {
             GenerationError error = new GenerationError(code, message, false, category, providerContext);
-            save(task, GenerationTaskStatus.FAILED, task.providerTaskId(), task.candidates(),
-                    error, Instant.now(), attempts, null);
+            GenerationTask saved = save(task, GenerationTaskStatus.FAILED, task.providerTaskId(),
+                    task.candidates(), error, Instant.now(), attempts, null);
+            if (saved.status() != GenerationTaskStatus.FAILED) {
+                // 并发终态先行（如取消吸收本写入）：副作用只跟随实际落库状态。
+                absorbedByConcurrentTerminal(task, saved);
+                return;
+            }
             billing.refund(task.taskId());
-            notifyComposerFailure(task, code, message);
-            wakeAgent(task, taskResult(task, GenerationTaskStatus.FAILED, task.candidates(), error));
+            effects.notifyComposerFailure(saved, code, message);
+            effects.wakeAgent(saved, effects.taskResult(saved, saved.status(), saved.candidates(), saved.error()));
         } catch (Exception exception) {
             log.warn("generation executor: cannot persist failure for {}: {}", task.taskId(), exception.toString());
-        }
-    }
-
-    /** Agent wake: a terminal task may own a parked ASYNC_OPERATION wait. Contained — the sweeper owns recovery. */
-    private void wakeAgent(GenerationTask task, Map<String, Object> result) {
-        try {
-            agentCase.deliverAsyncOperationResult(task.taskId(), result);
-        } catch (Exception exception) {
-            log.warn("generation executor: agent wake failed for {}: {}", task.taskId(), exception.toString());
-        }
-    }
-
-    /** Agent 终态交付载荷：与 REST/SSE 快照同源，复用命中时工具也用同一形状同步收尾。 */
-    private Map<String, Object> taskResult(GenerationTask task, GenerationTaskStatus status,
-                                           List<GenerationCandidate> candidates, GenerationError error) {
-        return GenerationTaskViews.agentResult(GenerationTaskViews.toResponse(task, status, candidates, error));
-    }
-
-    private void finalizeComposerSuccess(GenerationTask task, StorageService.StoredFile stored) {
-        String submissionId = composerSubmissionId(task);
-        if (submissionId == null) return;
-        try {
-            if (stored == null) {
-                composerFinalizer.onVideoTaskFailed(submissionId, "video_storage_failed",
-                        "生成视频转存失败，已退还积分。");
-            } else {
-                composerFinalizer.onVideoTaskSucceeded(submissionId, stored);
-            }
-        } catch (Exception exception) {
-            log.warn("generation executor: composer finalize failed for {}: {}", task.taskId(), exception.toString());
-        }
-    }
-
-    private void notifyComposerFailure(GenerationTask task, String code, String message) {
-        String submissionId = composerSubmissionId(task);
-        if (submissionId == null) return;
-        try {
-            composerFinalizer.onVideoTaskFailed(submissionId, code, message);
-        } catch (Exception exception) {
-            log.warn("generation executor: composer finalize failed for {}: {}", task.taskId(), exception.toString());
         }
     }
 
@@ -311,16 +281,6 @@ public class GenerationTaskExecutor {
                     GeneratedAssetRegistrar.Origin.AGENT);
         } catch (Exception exception) {
             log.warn("generation executor: agent asset register failed for {}: {}", task.taskId(), exception.toString());
-        }
-    }
-
-    private String composerSubmissionId(GenerationTask task) {
-        try {
-            JsonNode node = objectMapper.readTree(task.requestPayloadJson())
-                    .path("referencePackage").path("composerSubmissionId");
-            return node.isTextual() && !node.asText().isBlank() ? node.asText() : null;
-        } catch (Exception exception) {
-            return null;
         }
     }
 

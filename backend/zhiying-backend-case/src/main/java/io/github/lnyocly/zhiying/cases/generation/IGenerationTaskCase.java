@@ -44,6 +44,19 @@ public interface IGenerationTaskCase {
     void cancelAsAdmin(String taskId);
 
     /**
+     * 死信集合：FAILED 且持久化 error.code=generation_retry_exhausted 的任务视图
+     * （attempts/category/reason 随 generation-task.v1 快照下发）。
+     */
+    java.util.List<GenerationTaskResponseDTO> listDeadLetters(int limit);
+
+    /**
+     * 管理员显式重放死信：原行只读不可变，按原 owner/project 建一条新任务
+     * （幂等键 replay_<原 taskId>——同一死信重复重放幂等）；TASK 计费规则，
+     * 有效复用命中仍免新费。
+     */
+    GenerationCreation replayAsAdmin(String taskId);
+
+    /**
      * SSE 事件流：快照先行（终态即关流语义由调用方完成），listener 收
      * generation-task.v1 JSON 字符串。归属校验与 get() 相同。
      */

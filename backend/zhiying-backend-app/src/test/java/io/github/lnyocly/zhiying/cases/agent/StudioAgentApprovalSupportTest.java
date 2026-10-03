@@ -8,6 +8,7 @@ import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.generation.GenerationBilling;
 import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
+import io.github.lnyocly.zhiying.cases.generation.GenerationTerminalEffects;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
@@ -255,7 +256,7 @@ class StudioAgentApprovalSupportTest {
                 "succeeded", 1, "prov-1",
                 List.of(new GenerationCandidateResponseDTO("c0", "succeeded", "storage://object/sha-a",
                         null, null, 5000L, "video-model", Map.of())),
-                null, now, now, now);
+                null, now, now, now, 0);
     }
 
     /**
@@ -352,9 +353,11 @@ class StudioAgentApprovalSupportTest {
                     }
                 };
         GenerationBilling billing = new GenerationBilling(credits, ledger, approvalCatalog(), null);
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
         return new GenerationTaskCaseImpl(new InMemoryGenerationTaskRepository(),
-                new ObjectMapper().findAndRegisterModules(), allOnFlags(), quietAudit(), approvalCatalog(),
-                () -> "u_1", queue, bus, noAssetContent(), billing);
+                mapper, allOnFlags(), quietAudit(), approvalCatalog(),
+                () -> "u_1", queue, bus, noAssetContent(), billing,
+                new GenerationTerminalEffects(null, null, mapper));
     }
 
     private static io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl allOnFlags() {

@@ -65,6 +65,17 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
     }
 
     @Override
+    public List<GenerationTask> listRetryExhausted(int limit) {
+        return tasks.values().stream()
+                .filter(task -> task.status() == GenerationTaskStatus.FAILED
+                        && task.error() != null
+                        && "generation_retry_exhausted".equals(task.error().code()))
+                .sorted((a, b) -> b.updatedAt().compareTo(a.updatedAt()))
+                .limit(limit)
+                .toList();
+    }
+
+    @Override
     public List<GenerationTask> listRecent(int limit) {
         return tasks.values().stream()
                 .sorted((a, b) -> b.createdAt().compareTo(a.createdAt()))

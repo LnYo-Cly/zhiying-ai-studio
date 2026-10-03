@@ -58,6 +58,44 @@ class GenerationRetryJdbcDbTest {
                 "w4c retry owner", "active", now, now));
     }
 
+    /**
+     * Dead-letter membership is the production DAO JSON query: only FAILED rows whose
+     * persisted error.code is generation_retry_exhausted are selected; other FAILED codes
+     * and non-terminal rows are excluded however the retry limit is configured.
+     */
+    @Test
+    void listRetryExhaustedSelectsOnlyDurableExhaustionCode() {
+        seedOwner();
+        Instant now = Instant.now();
+        String exhaustedId = TASK_ID + "_dlx";
+        String otherFailedId = TASK_ID + "_other";
+        String queuedId = TASK_ID + "_q";
+        repository.save(failedRow(exhaustedId, "generation_retry_exhausted", GenerationFailureCategory.PLATFORM, 3, now));
+        repository.save(failedRow(otherFailedId, "generation_provider_request_rejected",
+                GenerationFailureCategory.USER_INPUT, 1, now));
+        repository.save(new GenerationTask(queuedId, "project_w4c", "shot_w4c",
+                "agnes-video-2.5-flash", 1, "idem-w4c-" + now.toEpochMilli() + "-q", "fp-w4c", null, "{}",
+                OWNER, GenerationTaskStatus.QUEUED, null, List.of(), null, now, now, null, 0, null));
+        try {
+            List<GenerationTask> dead = repository.listRetryExhausted(10);
+            assertEquals(1, dead.size());
+            assertEquals(exhaustedId, dead.get(0).taskId());
+            assertEquals("generation_retry_exhausted", dead.get(0).error().code());
+        } finally {
+            jdbc.update("delete from generation_task where task_id in (?,?,?)",
+                    exhaustedId, otherFailedId, queuedId);
+        }
+    }
+
+    private GenerationTask failedRow(String taskId, String code, GenerationFailureCategory category,
+                                     int attempts, Instant now) {
+        return new GenerationTask(taskId, "project_w4c", "shot_w4c",
+                "agnes-video-2.5-flash", 1, "idem-w4c-" + taskId, "fp-w4c", null, "{}",
+                OWNER, GenerationTaskStatus.FAILED, "prov-w4c", List.of(),
+                new GenerationError(code, "failure", false, category, Map.of("status", 503)),
+                now.minusSeconds(120), now, now, attempts, null);
+    }
+
     @Test
     void retryStateAndAttributionRoundTrip() {
         seedOwner();

@@ -59,7 +59,8 @@ class GenerationReuseCacheTest {
         assetContent.available.clear();
         repository = new InMemoryGenerationTaskRepository();
         service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
-                () -> "user-1", fakeQueue(), fakeBus(), assetContent, permissiveBilling());
+                () -> "user-1", fakeQueue(), fakeBus(), assetContent, permissiveBilling(),
+                new GenerationTerminalEffects(null, null, objectMapper));
     }
 
     /** 命中：同 project+user 同语义二次请求直返既有成功产物，队列不再新增条目。 */

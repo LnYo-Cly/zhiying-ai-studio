@@ -96,6 +96,18 @@ public interface IGenerationTaskDao {
             """)
     List<GenerationTaskPO> findPending(@Param("limit") int limit);
 
+    /** 死信：持久化 error_payload.code 判定重试耗尽，不依赖当期重试上限配置。 */
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            where status = 'failed'
+              and error_payload ->> 'code' = 'generation_retry_exhausted'
+            order by updated_at desc, task_id desc
+            limit #{limit}
+            """)
+    List<GenerationTaskPO> listRetryExhausted(@Param("limit") int limit);
+
     @Select("""
             select
             """ + COLUMNS + """

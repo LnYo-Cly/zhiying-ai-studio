@@ -67,10 +67,11 @@ class GenerationJobWorkerTest {
     void setUp() {
         GenerationBilling billing = new GenerationBilling(
                 new CreditCaseImpl(new FakeAccounts(), new FakeLedger()), new FakeLedger(), catalog(), null);
+        GenerationTerminalEffects effects = new GenerationTerminalEffects(finalizer, noAgentCase(), json);
         service = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
-                () -> "user-1", queue, bus, noAssetContent(), billing);
-        executor = new GenerationTaskExecutor(tasks, videoAdapter, billing,
-                storage, finalizer, null, noAgentCase(), json, bus, 5, 2, 10);
+                () -> "user-1", queue, bus, noAssetContent(), billing, effects);
+        executor = new GenerationTaskExecutor(tasks, videoAdapter, billing, effects,
+                storage, null, json, bus, 5, 2, 10);
         // pollInterval=10ms/takeTimeout=1s 让测试毫秒级推进
         worker = new GenerationJobWorker(tasks, queue, executor, featureFlags(), noAgentCase(),
                 2, 10, 1, 10, 30);

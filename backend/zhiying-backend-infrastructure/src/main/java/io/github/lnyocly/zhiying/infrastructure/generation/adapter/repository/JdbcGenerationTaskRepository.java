@@ -64,6 +64,12 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         return mapper.findPending(limit).stream().map(this::toDomain).toList();
     }
 
+    /** 死信判定看持久化 error.code，不看当期 attempt_count 配置。 */
+    @Override
+    public List<GenerationTask> listRetryExhausted(int limit) {
+        return mapper.listRetryExhausted(limit).stream().map(this::toDomain).toList();
+    }
+
     @Override
     public List<GenerationTask> listRecent(int limit) {
         return mapper.listRecent(limit).stream().map(this::toDomain).toList();

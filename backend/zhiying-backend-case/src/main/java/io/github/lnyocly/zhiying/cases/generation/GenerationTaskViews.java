@@ -43,7 +43,8 @@ public final class GenerationTaskViews {
                 error == null ? null : toResponse(error),
                 task.createdAt(),
                 task.updatedAt(),
-                task.completedAt()
+                task.completedAt(),
+                task.attemptCount()
         );
     }
 

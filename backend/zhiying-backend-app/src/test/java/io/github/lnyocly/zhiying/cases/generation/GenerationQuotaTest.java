@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.cases.generation;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
@@ -26,6 +27,7 @@ import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository;
 import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
@@ -47,6 +49,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -69,6 +73,9 @@ class GenerationQuotaTest {
     private final FakeAssetContent assetContent = new FakeAssetContent();
     private final FakeCredentials credentials = new FakeCredentials();
     private Map<String, Set<String>> routePlatforms = Map.of();
+    private final RecordingFinalizer finalizer = new RecordingFinalizer();
+    private final RecordingAgent agent = new RecordingAgent();
+    private GenerationTerminalEffects effects;
     private GenerationTaskCaseImpl service;
     private GenerationBilling billing;
 
@@ -84,13 +91,18 @@ class GenerationQuotaTest {
     private void rebuildService() {
         CreditCaseImpl credits = new CreditCaseImpl(accounts, ledger);
         billing = new GenerationBilling(credits, ledger, catalog(), credentials);
+        effects = new GenerationTerminalEffects(finalizer, agent.proxy(), json);
         service = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
-                () -> "user-1", queue, noopBus(), assetContent, billing);
+                () -> "user-1", queue, noopBus(), assetContent, billing, effects);
     }
 
     private GenerationTaskExecutor executor(int maxAttempts) {
-        return new GenerationTaskExecutor(tasks, adapter, billing, new FakeStorage(), null, null,
-                noAgentCase(), json, noopBus(), maxAttempts, 1, 1);
+        return executor(maxAttempts, noopBus());
+    }
+
+    private GenerationTaskExecutor executor(int maxAttempts, GenerationEventBus bus) {
+        return new GenerationTaskExecutor(tasks, adapter, billing, effects, new FakeStorage(), null,
+                json, bus, maxAttempts, 1, 1);
     }
 
     /** 余额不足：402 拒绝、无任务行、不入队（队列是 provider 的唯一入口）——任务从未存在。 */
@@ -293,7 +305,264 @@ class GenerationQuotaTest {
         assertEquals(100, accounts.balance);
     }
 
+    /**
+     * 取消/成功竞态——确定性插桩：save() 内 publish 先于 billing.settle，在成功快照
+     * 发布的瞬间插入取消（即「worker 已存成功、结算未跑」的窗口）。首个终态是
+     * SUCCEEDED：取消必须 no-op，不得退款，结算仍恰一次。
+     */
+    @Test
+    void cancelAfterSuccessSaveDoesNotRefund() throws Exception {
+        GenerationTaskResponseDTO created = service.create(request("shot_race_ok"), null);
+        AtomicBoolean raced = new AtomicBoolean();
+        GenerationEventBus raceBus = new GenerationEventBus() {
+            public void publish(String taskId, String snapshotJson) {
+                if (snapshotJson.contains("\"succeeded\"") && raced.compareAndSet(false, true)) {
+                    service.cancelAsAdmin(taskId);
+                }
+            }
+            public AutoCloseable subscribe(String taskId, Consumer<String> listener) {
+                return () -> { };
+            }
+        };
+        GenerationTaskExecutor executor = executor(5, raceBus);
+
+        executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+        GenerationTask terminal = executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+
+        assertTrue(raced.get(), "the cancel must land inside the save-before-settle window");
+        assertEquals(GenerationTaskStatus.SUCCEEDED, terminal.status());
+        assertEquals(1, ledger.countByRef("gen_settle", created.taskId()));
+        assertEquals(0, ledger.countByRef("gen_refund", created.taskId()));
+        assertEquals(0, accounts.refundCalls);
+        assertEquals(95, accounts.balance);
+    }
+
+    /**
+     * 取消先行（worker 轮询中途插入）：provider 回报失败写入被并发取消吸收——
+     * 不制造 FAILED 通知，资金按实际 CANCELLED 退款恰一次，agent 收到真实
+     * cancelled 快照而非伪造的失败结果。
+     */
+    @Test
+    void failureSaveAbsorbedByCancellationNotifiesStoredCancelled() throws Exception {
+        GenerationTaskResponseDTO created = service.create(request("shot_absorb_fail"), null);
+        adapter.onPoll = task -> service.cancelAsAdmin(task.taskId());
+        adapter.pollStatus = GenerationTaskStatus.FAILED;
+        GenerationTaskExecutor executor = executor(5);
+
+        executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+        GenerationTask terminal = executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+
+        assertEquals(GenerationTaskStatus.CANCELLED, terminal.status());
+        assertEquals(1, ledger.countByRef("gen_refund", created.taskId()));
+        assertEquals(0, ledger.countByRef("gen_settle", created.taskId()));
+        assertEquals(1, accounts.refundCalls);
+        assertEquals(100, accounts.balance);
+        assertFalse(agent.deliveries.isEmpty(), "agent wait must be woken with the stored row");
+        assertEquals("cancelled", agent.deliveries.get(agent.deliveries.size() - 1).get("status"));
+    }
+
+    /** 同上但 provider 回报成功：成功写入同样被先行的取消吸收，退款恰一次。 */
+    @Test
+    void successSaveAbsorbedByCancellationNotifiesStoredCancelled() throws Exception {
+        GenerationTaskResponseDTO created = service.create(request("shot_absorb_ok"), null);
+        adapter.onPoll = task -> service.cancelAsAdmin(task.taskId());
+        GenerationTaskExecutor executor = executor(5);
+
+        executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+        GenerationTask terminal = executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+
+        assertEquals(GenerationTaskStatus.CANCELLED, terminal.status());
+        assertEquals(1, ledger.countByRef("gen_refund", created.taskId()));
+        assertEquals(0, ledger.countByRef("gen_settle", created.taskId()));
+        assertEquals(1, accounts.refundCalls);
+        assertEquals("cancelled", agent.deliveries.get(agent.deliveries.size() - 1).get("status"));
+    }
+
+    /**
+     * Composer 归属任务在 worker 消费前被取消：cancel 当场走 composer 收尾端口
+     * （其内部幂等推进 + 退 composer_freeze），agent 同步唤醒——不等队列消息、
+     * 不产生 gen_* 资金行（单一计费属主）。
+     */
+    @Test
+    void queuedComposerCancelCompletesComposerPathImmediately() {
+        GenerationTaskResponseDTO created = service.createWithReuse(
+                requestWithComposerSubmission("shot_cmp_cancel", "sub_1"), null,
+                "user-1", GenerationChargeOwner.COMPOSER).task();
+
+        service.cancelAsAdmin(created.taskId());
+
+        assertEquals(GenerationTaskStatus.CANCELLED,
+                tasks.findById(created.taskId()).orElseThrow().status());
+        assertEquals(1, finalizer.failures.size(), "composer finalizer must run inline at cancel");
+        assertEquals("sub_1", finalizer.failures.get(0).submissionId());
+        assertEquals("generation_cancelled", finalizer.failures.get(0).code());
+        assertNull(ledger.findByRefPrefix("gen_"), "composer-owned tasks never gain gen_* rows");
+        assertFalse(agent.deliveries.isEmpty());
+        assertEquals("cancelled", agent.deliveries.get(0).get("status"));
+    }
+
+    /** 死信集合只认持久化 error.code=generation_retry_exhausted——与当次重试配置无关。 */
+    @Test
+    void deadLetterSetUsesPersistedExhaustionCodeOnly() throws Exception {
+        GenerationTaskResponseDTO exhausted = deadLettered("shot_dl");
+
+        adapter.submitFailure = new GenerationProviderException(GenerationFailureCategory.USER_INPUT,
+                "generation_provider_request_rejected", false, "rejected", Map.of(), null);
+        GenerationTaskResponseDTO rejected = service.create(request("shot_rej"), null);
+        executor(5).advance(tasks.findById(rejected.taskId()).orElseThrow(), 30);
+        assertEquals(GenerationTaskStatus.FAILED, tasks.findById(rejected.taskId()).orElseThrow().status());
+        adapter.submitFailure = null;
+
+        List<GenerationTaskResponseDTO> dead = service.listDeadLetters(10);
+        assertEquals(1, dead.size());
+        assertEquals(exhausted.taskId(), dead.get(0).taskId());
+        assertEquals("generation_retry_exhausted", dead.get(0).error().code());
+        assertEquals(2, dead.get(0).attemptCount());
+        assertEquals("ADAPTER", dead.get(0).error().category());
+
+        // 换一套重试上限的执行器后集合成员不变——成员来自持久化 error.code。
+        executor(99);
+        assertEquals(1, service.listDeadLetters(10).size());
+        assertEquals(exhausted.taskId(), service.listDeadLetters(10).get(0).taskId());
+    }
+
+    /**
+     * 显式重放：原死信行不可变（仍 FAILED+耗尽码+自身退款），新任务拿到新
+     * taskId/幂等键并走完整 TASK 计费（真实 miss 冻结+入队）；同一死信重复重放
+     * 命中 replay_<id> 幂等键——同一新任务、不二次冻结/入队；死信不因重放复活。
+     */
+    @Test
+    void replayCreatesChargedFreshTaskAndLeavesDeadRowImmutable() throws Exception {
+        GenerationTaskResponseDTO dead = deadLettered("shot_replay");
+
+        GenerationCreation replay = service.replayAsAdmin(dead.taskId());
+        GenerationTaskResponseDTO created = replay.task();
+
+        assertNotEquals(dead.taskId(), created.taskId());
+        assertFalse(replay.reused());
+        assertEquals("queued", created.status());
+        assertEquals(2, queue.enqueued.size(), "original + replayed job");
+        assertEquals(1, ledger.countByRef("gen_freeze", created.taskId()));
+        assertEquals(5, accounts.frozen, "a fresh TASK reservation on the same owner");
+
+        GenerationTask original = tasks.findById(dead.taskId()).orElseThrow();
+        assertEquals(GenerationTaskStatus.FAILED, original.status());
+        assertEquals("generation_retry_exhausted", original.error().code());
+        assertEquals(1, ledger.countByRef("gen_refund", dead.taskId()));
+        assertEquals(1, service.listDeadLetters(10).size(), "replay never resurrects the dead row");
+
+        GenerationCreation again = service.replayAsAdmin(dead.taskId());
+        assertEquals(created.taskId(), again.task().taskId());
+        assertEquals(2, queue.enqueued.size());
+        assertEquals(1, ledger.countByRef("gen_freeze", created.taskId()));
+    }
+
+    /** 非死信（含未知 id）拒绝重放：404/409，不落新行不入队。 */
+    /**
+     * Replay drops stale composer linkage: the new TASK row carries neither
+     * composerSubmissionId nor origin, the already-terminal composer submission
+     * is never re-notified, and the new task takes a fresh TASK reservation.
+     */
+    @Test
+    void replayStripsStaleComposerLinkageAndOrigin() throws Exception {
+        GenerationTaskResponseDTO dead = deadLetteredComposer("shot_cmp_replay", "sub_terminal");
+        int failuresBefore = finalizer.failures.size();
+
+        GenerationCreation replay = service.replayAsAdmin(dead.taskId());
+
+        assertFalse(replay.reused());
+        GenerationTask created = tasks.findById(replay.task().taskId()).orElseThrow();
+        JsonNode replayedPackage = json.readTree(created.requestPayloadJson()).path("referencePackage");
+        assertTrue(replayedPackage.path("composerSubmissionId").isMissingNode(),
+                "replayed TASK row must not carry the terminal composer submission id");
+        assertTrue(replayedPackage.path("origin").isMissingNode(),
+                "replayed TASK row must not carry the stale composer origin");
+        assertEquals(1, ledger.countByRef("gen_freeze", created.taskId()),
+                "replay is TASK-owned and takes a fresh reservation");
+        assertEquals(failuresBefore, finalizer.failures.size(),
+                "replay must not re-notify the already-terminal composer submission");
+        assertTrue(finalizer.successes.isEmpty(),
+                "replay must not complete the already-terminal composer submission");
+    }
+
+    @Test
+    void replayRejectsNonDeadLetteredAndUnknown() {
+        ApiProblem missing = assertThrows(ApiProblem.class, () -> service.replayAsAdmin("gen_missing"));
+        assertEquals(404, missing.status().value());
+
+        GenerationTaskResponseDTO queued = service.create(request("shot_alive"), null);
+        ApiProblem conflict = assertThrows(ApiProblem.class, () -> service.replayAsAdmin(queued.taskId()));
+        assertEquals(409, conflict.status().value());
+        assertEquals(1, queue.enqueued.size());
+        assertEquals(1, accounts.freezeCalls);
+    }
+
+    /** 重放同 owner 有效复用命中：直返既有成功产物，零新冻结/入队，原行仍不可变。 */
+    @Test
+    void replayWithValidReuseHitStaysFree() throws Exception {
+        assetContent.owned.put("ast_a", "sha-a");
+        assetContent.available.add("sha-a");
+        GenerationTaskResponseDTO dead = deadLetteredRef("shot_shared");
+
+        GenerationTaskResponseDTO winner = service.create(
+                requestWithRef("shot_shared", "idem_winner"), null);
+        succeed(winner.taskId(), "sha-a");
+
+        GenerationCreation replay = service.replayAsAdmin(dead.taskId());
+
+        assertTrue(replay.reused(), "same-owner reusable output must serve the replay");
+        assertEquals(winner.taskId(), replay.task().taskId());
+        assertEquals(2, queue.enqueued.size(), "dead + winner; replay itself never enqueues");
+        assertEquals(2, accounts.freezeCalls);
+        assertEquals(GenerationTaskStatus.FAILED, tasks.findById(dead.taskId()).orElseThrow().status());
+    }
+
+    /** 额度不足的重放在入队/落行前失败：402，不留下 replay 行、不消耗队列。 */
+    @Test
+    void replayWithInsufficientCreditRefusesBeforeEnqueue() throws Exception {
+        GenerationTaskResponseDTO dead = deadLettered("shot_rp_poor");
+        accounts.reset(0);
+        int enqueuedBefore = queue.enqueued.size();
+
+        ApiProblem problem = assertThrows(ApiProblem.class, () -> service.replayAsAdmin(dead.taskId()));
+
+        assertEquals("INSUFFICIENT_CREDITS", problem.code());
+        assertEquals(enqueuedBefore, queue.enqueued.size());
+        assertTrue(tasks.findByIdempotency("project_quota", "replay_" + dead.taskId()).isEmpty());
+    }
+
     // ---- helpers ----
+
+    /** 造一条真实耗尽死信：可重试失败推满 maxAttempts=2，行终态 FAILED+耗尽码。 */
+    private GenerationTaskResponseDTO deadLettered(String shotId) throws Exception {
+        return exhaust(service.create(request(shotId), null));
+    }
+
+    /** 同 {@link #deadLettered}，请求带资产引用（产出可复用指纹）。 */
+    private GenerationTaskResponseDTO deadLetteredRef(String shotId) throws Exception {
+        return exhaust(service.create(requestWithRef(shotId), null));
+    }
+
+    private GenerationTaskResponseDTO deadLetteredComposer(String shotId, String submissionId) throws Exception {
+        ObjectNode pkg = (ObjectNode) request(shotId).referencePackage();
+        pkg.put("composerSubmissionId", submissionId);
+        pkg.put("origin", "composer");
+        return exhaust(service.create(new GenerationRequestDTO("generation-request.v1", "project_quota",
+                "idem-" + shotId, MODEL, 1, pkg), null));
+    }
+
+    private GenerationTaskResponseDTO exhaust(GenerationTaskResponseDTO created) throws Exception {
+        adapter.submitFailure = new GenerationProviderException(GenerationFailureCategory.ADAPTER,
+                "generation_provider_rate_limited", true, "rate limited", Map.of(), null);
+        GenerationTaskExecutor executor = executor(2);
+        GenerationTask deferred = executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+        tasks.save(copyWith(deferred, deferred.attemptCount(), Instant.now().minusSeconds(1)));
+        GenerationTask terminal = executor.advance(tasks.findById(created.taskId()).orElseThrow(), 30);
+        adapter.submitFailure = null;
+        assertEquals(GenerationTaskStatus.FAILED, terminal.status());
+        assertEquals("generation_retry_exhausted", terminal.error().code());
+        return created;
+    }
 
     private GenerationRequestDTO request(String shotId) {
         return request(shotId, "idem-" + shotId, false);
@@ -309,6 +578,14 @@ class GenerationQuotaTest {
 
     private GenerationRequestDTO requestWithRef(String shotId, String idem) {
         return request(shotId, idem, true);
+    }
+
+    /** composer 归属任务的请求包：referencePackage 携带提交身份（桥按此回执）。 */
+    private GenerationRequestDTO requestWithComposerSubmission(String shotId, String submissionId) {
+        ObjectNode pkg = (ObjectNode) request(shotId).referencePackage();
+        pkg.put("composerSubmissionId", submissionId);
+        return new GenerationRequestDTO("generation-request.v1", "project_quota",
+                "idem-" + shotId, MODEL, 1, pkg);
     }
 
     private GenerationRequestDTO request(String shotId, String idem, boolean withRef) {
@@ -409,6 +686,41 @@ class GenerationQuotaTest {
                 });
     }
 
+    /** 记录 agent 终态交付载荷（taskId + 结果体——断言的是「实际落库行」对应的通知）。 */
+    private static final class RecordingAgent {
+        final List<String> taskIds = new ArrayList<>();
+        final List<Map<String, Object>> deliveries = new ArrayList<>();
+        @SuppressWarnings("unchecked")
+        IStudioAgentCase proxy() {
+            return (IStudioAgentCase) java.lang.reflect.Proxy.newProxyInstance(
+                    RecordingAgent.class.getClassLoader(),
+                    new Class<?>[] { IStudioAgentCase.class },
+                    (p, method, args) -> switch (method.getName()) {
+                        case "deliverAsyncOperationResult" -> {
+                            taskIds.add((String) args[0]);
+                            deliveries.add((Map<String, Object>) args[1]);
+                            yield true;
+                        }
+                        case "sweepStaleRuns" -> 0;
+                        case "listPendingAsync" -> null;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    });
+        }
+    }
+
+    /** 记录 composer 提交收尾入参；端口内部幂等推进+退 composer_freeze。 */
+    private static final class RecordingFinalizer implements ComposerSubmissionFinalizerPort {
+        record Failure(String submissionId, String code, String message) { }
+        final List<Failure> failures = new ArrayList<>();
+        final List<String> successes = new ArrayList<>();
+        public void onVideoTaskSucceeded(String submissionId, StorageService.StoredFile video) {
+            successes.add(submissionId);
+        }
+        public void onVideoTaskFailed(String submissionId, String errorCode, String errorMessage) {
+            failures.add(new Failure(submissionId, errorCode, errorMessage));
+        }
+    }
+
     /** 记账队列：enqueue 时可回调验证「冻结已可观察」。 */
     private static final class RecordingQueue implements GenerationJobQueue {
         final List<String> enqueued = new ArrayList<>();
@@ -497,6 +809,9 @@ class GenerationQuotaTest {
         int pollCalls;
         GenerationProviderException submitFailure;
         GenerationProviderException pollFailure;
+        /** 轮询回调插桩：在 provider 读取前同步注入竞态动作（如并发取消）。 */
+        Consumer<GenerationTask> onPoll;
+        GenerationTaskStatus pollStatus = GenerationTaskStatus.SUCCEEDED;
         public String model() { return MODEL; }
         public boolean supports(String model) { return true; }
         public AdapterCapabilities capabilities() {
@@ -509,11 +824,13 @@ class GenerationQuotaTest {
         }
         public ProviderTaskStatus poll(GenerationTask task) {
             pollCalls++;
+            if (onPoll != null) onPoll.accept(task);
             if (pollFailure != null) throw pollFailure;
-            return new ProviderTaskStatus(GenerationTaskStatus.SUCCEEDED, task.providerTaskId(),
-                    List.of(new ProviderCandidate("c1", "https://cdn.example/v.mp4", null, null,
-                            5000L, Map.of(), null)),
-                    null);
+            List<ProviderCandidate> candidates = pollStatus == GenerationTaskStatus.SUCCEEDED
+                    ? List.of(new ProviderCandidate("c1", "https://cdn.example/v.mp4", null, null,
+                            5000L, Map.of(), null))
+                    : List.of();
+            return new ProviderTaskStatus(pollStatus, task.providerTaskId(), candidates, null);
         }
         public NormalizedCandidate normalizeCandidate(ProviderCandidate candidate) {
             return new NormalizedCandidate(candidate.candidateId(), candidate.videoUri(), null, null, null, Map.of());

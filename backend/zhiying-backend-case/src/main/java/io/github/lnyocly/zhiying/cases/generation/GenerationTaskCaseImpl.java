@@ -2,7 +2,6 @@ package io.github.lnyocly.zhiying.cases.generation;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.GenerationProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
@@ -25,16 +24,13 @@ import org.springframework.stereotype.Service;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
-import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 @Service
 public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
-    private static final String REQUEST_SCHEMA = "generation-request.v1";
     /**
      * Fallback when an agent intent carries no model id: the single enabled video model
      * post-V60. No legacy alias vocabulary — unknown ids are rejected by validation.
@@ -52,6 +48,12 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     /** 输入/产物的服务端内容身份解析(归属校验后的内容哈希 + 仍可用对象元数据)。 */
     private final AssetContentReader assetContent;
     private final GenerationBilling billing;
+    /** 终态下游通知(composer/agent)——取消入口与 worker 共用同一套副作用。 */
+    private final GenerationTerminalEffects effects;
+    /** 死信集合查询/重放：委托给同包协作类,只走本类的创建与视图入口。 */
+    private final GenerationDeadLetters deadLetters;
+    /** generation-request.v1 校验与 loose→strict 归一——指纹/持久化前置步骤。 */
+    private final GenerationRequestNormalizer normalizer;
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
@@ -63,7 +65,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             GenerationJobQueue jobQueue,
             GenerationEventBus eventBus,
             AssetContentReader assetContent,
-            GenerationBilling billing
+            GenerationBilling billing,
+            GenerationTerminalEffects effects
     ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
@@ -75,6 +78,9 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         this.eventBus = eventBus;
         this.assetContent = assetContent;
         this.billing = billing;
+        this.effects = effects;
+        this.deadLetters = new GenerationDeadLetters(repository, objectMapper, this);
+        this.normalizer = new GenerationRequestNormalizer(objectMapper, modelCatalog);
     }
 
     // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
@@ -112,9 +118,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
         }
         validateHeaderKey(request, headerKey);
-        validateCanonicalPackage(request);
-        mapLooseReferencesToStrict(request.referencePackage());
-        applyDefaultResolution(request);
+        normalizer.normalizeAndValidate(request);
 
         String fingerprint = fingerprint(request);
         GenerationTask existing = repository.findByIdempotency(request.projectId(), request.idempotencyKey())
@@ -224,7 +228,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         reference.set("continuity", objectMapper.createObjectNode());
 
         GenerationRequestDTO request = new GenerationRequestDTO(
-                REQUEST_SCHEMA,
+                GenerationRequestNormalizer.REQUEST_SCHEMA,
                 projectId == null || projectId.isBlank() ? "project_agent" : projectId,
                 idem,
                 mapAgentModel(modelId),
@@ -242,13 +246,6 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private String mapAgentModel(String modelId) {
         if (modelId == null || modelId.isBlank()) return DEFAULT_AGENT_VIDEO_MODEL;
         return modelId;
-    }
-
-    /** Enabled {@code video} model in the catalog. */
-    private boolean isSupportedVideoModel(String model) {
-        if (model == null || model.isBlank() || modelCatalog == null) return false;
-        return modelCatalog.listEnabled("video").stream()
-                .anyMatch(row -> model.equals(String.valueOf(row.get("id"))));
     }
 
     public GenerationTaskResponseDTO get(String taskId) {
@@ -281,14 +278,30 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         doCancel(taskId);
     }
 
+    @Override
+    public List<GenerationTaskResponseDTO> listDeadLetters(int limit) {
+        return deadLetters.list(limit);
+    }
+
+    /** 管理员显式重放死信：语义集中在 {@link GenerationDeadLetters}；原行不可变。 */
+    @Override
+    public synchronized GenerationCreation replayAsAdmin(String taskId) {
+        return deadLetters.replay(taskId);
+    }
+
     private void doCancel(String taskId) {
         repository.cancel(taskId);
-        // 消费前取消的退款不依赖 worker 触达队列事件：行转终态即按 gen_refund 幂等退款。
-        billing.refund(taskId);
-        // 广播终态：SSE 订阅方立即收到 cancelled，worker 侧循环下一轮读到终态退出。
-        repository.findById(taskId).ifPresent(task -> {
+        repository.findById(taskId).ifPresent(stored -> {
+            // 资金动作只认实际落库终态：取消未生效（worker 已先存 SUCCEEDED）时
+            // 按成功结算,绝不退成功单；CANCELLED 行才退款，且立即触发下游收尾,
+            // 不依赖 worker 收到队列消息（composer 提交与 agent 等待同样需要闭环）。
+            billing.settleForTerminal(stored);
+            if (stored.status() == GenerationTaskStatus.CANCELLED) {
+                effects.notifyCancelled(stored);
+            }
+            // 广播实际落库终态：SSE 订阅方立即收到首个终态快照。
             try {
-                eventBus.publish(taskId, objectMapper.writeValueAsString(toResponse(task)));
+                eventBus.publish(taskId, objectMapper.writeValueAsString(toResponse(stored)));
             } catch (Exception ignored) {
                 // 事件可丢：订阅方断开重连会先查终态
             }
@@ -314,118 +327,6 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         if (headerKey != null && !headerKey.equals(request.idempotencyKey())) {
             throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "Idempotency-Key 必须与请求体一致", false);
         }
-    }
-
-    /**
-     * 画布端只产出 {@code looseReferences[{id,assetId,type,uri}]}，而视频网关消费的是
-     * {@code references[{url,assetId,refType}]}。在校验后、指纹前做一次 loose→strict 归一，
-     * 使持久化 payload 与复用指纹都包含映射结果。{@code id} 是画布节点身份（仅用于参考去重），
-     * {@code assetId} 才是归属资产身份：复用按它服务端解析内容哈希，URL 只是本次投递形态。
-     * 缺 {@code assetId} 的引用（无归属资产的节点）保守 miss，绝不用节点 ID 回落为资产身份。
-     */
-    private void mapLooseReferencesToStrict(JsonNode referencePackage) {
-        JsonNode loose = referencePackage.path("looseReferences");
-        if (!loose.isArray() || loose.isEmpty()) {
-            return;
-        }
-        ArrayNode references = referencePackage.get("references") instanceof ArrayNode existing
-                ? existing
-                : (ArrayNode) ((ObjectNode) referencePackage).putArray("references");
-        for (JsonNode node : loose) {
-            String uri = node.path("uri").asText("");
-            if (uri.isBlank()) {
-                continue;
-            }
-            String type = node.path("type").asText("");
-            references.addObject()
-                    .put("url", uri)
-                    .put("assetId", node.path("assetId").asText(""))
-                    .put("refType", type.isBlank() ? "reference" : type);
-        }
-    }
-
-    /**
-     * 上游方言的分辨率默认值由模型目录 metadata_json.defaultResolution 承载；
-     * shot 显式给出的值优先，缺省时按模型默认注入（上游方言只收固定档位时由 catalog 声明）。
-     */
-    private void applyDefaultResolution(GenerationRequestDTO request) {
-        JsonNode shot = request.referencePackage().get("shot");
-        if (!(shot instanceof ObjectNode shotNode) || shotNode.hasNonNull("resolution") || modelCatalog == null) {
-            return;
-        }
-        String metadata = modelCatalog.findMetadataJson(request.model());
-        if (metadata == null || metadata.isBlank()) {
-            return;
-        }
-        try {
-            String resolution = objectMapper.readTree(metadata).path("defaultResolution").asText("");
-            if (!resolution.isBlank()) shotNode.put("resolution", resolution);
-        } catch (Exception ignored) {
-            // metadata_json 非对象形态按无默认处理——显式校验已在 validateCanonicalPackage 完成
-        }
-    }
-
-    private void validateCanonicalPackage(GenerationRequestDTO request) {
-        if (!REQUEST_SCHEMA.equals(request.schemaVersion())) {
-            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "不支持的 generation request schema", false);
-        }
-        if (!isSupportedVideoModel(request.model())) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference",
-                    "未知视频模型：" + request.model() + "（需在模型目录中启用 video 模型）", false);
-        }
-        JsonNode referencePackage = request.referencePackage();
-        if (!referencePackage.isObject()) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference", "referencePackage 必须是对象", false);
-        }
-        JsonNode shot = referencePackage.get("shot");
-        if (shot == null || !shot.isObject() || textMissing(shot, "id") || textMissing(shot, "prompt")) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference", "分镜必须包含 id 和 prompt", false);
-        }
-        JsonNode seconds = shot.get("targetSeconds");
-        if (seconds == null || !seconds.canConvertToInt() || seconds.asInt() < 1 || seconds.asInt() > 15) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference", "targetSeconds 必须在 1 到 15 秒之间", false);
-        }
-        JsonNode missingReferences = referencePackage.get("missingReferenceIds");
-        if (missingReferences == null || !missingReferences.isArray() || missingReferences.size() != 0) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference", "参考资产未完整解析", false);
-        }
-        validateUniqueReferenceIds(referencePackage);
-    }
-
-    private void validateUniqueReferenceIds(JsonNode referencePackage) {
-        Set<String> ids = new HashSet<>();
-        addReferenceArray(referencePackage.path("characters"), ids);
-        JsonNode scene = referencePackage.path("scene");
-        addObjectId(scene.path("background"), ids);
-        addReferenceArray(scene.path("references"), ids);
-        addReferenceArray(referencePackage.path("looseReferences"), ids);
-        JsonNode continuity = referencePackage.path("continuity");
-        addObjectId(continuity.path("incomingFrame"), ids);
-        addObjectId(continuity.path("outgoingFrame"), ids);
-    }
-
-    private void addReferenceArray(JsonNode nodes, Set<String> ids) {
-        if (!nodes.isArray()) {
-            return;
-        }
-        for (JsonNode node : nodes) {
-            if (node.has("references")) {
-                addReferenceArray(node.path("references"), ids);
-            } else {
-                addObjectId(node, ids);
-            }
-        }
-    }
-
-    private void addObjectId(JsonNode node, Set<String> ids) {
-        if (node != null && node.isObject() && node.has("id") && node.get("id").isTextual()
-                && !ids.add(node.get("id").asText())) {
-            throw problem(HttpStatus.UNPROCESSABLE_ENTITY, "generation_invalid_reference", "参考资产 ID 重复", false);
-        }
-    }
-
-    private boolean textMissing(JsonNode node, String field) {
-        return !node.has(field) || !node.get(field).isTextual() || node.get(field).asText().isBlank();
     }
 
     private String fingerprint(GenerationRequestDTO request) {
