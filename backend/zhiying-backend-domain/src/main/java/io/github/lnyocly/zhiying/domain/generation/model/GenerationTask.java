@@ -11,6 +11,8 @@ public record GenerationTask(
         int candidateCount,
         String idempotencyKey,
         String requestFingerprint,
+        /** W4b 复用指纹:同 project+user 下判定「同语义生成输入」,命中即复用既有产物。 */
+        String reuseFingerprint,
         /** Serialized GenerationRequestDTO. The poller submits asynchronously and needs the prompt. */
         String requestPayloadJson,
         /** Submitting user; the async poller resolves BYOK credentials against this owner. */

@@ -9,9 +9,12 @@ import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue;
+import io.github.lnyocly.zhiying.domain.generation.model.GenerationCandidate;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
@@ -46,6 +49,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private final CurrentUserPort currentUser;
     private final GenerationJobQueue jobQueue;
     private final GenerationEventBus eventBus;
+    /** 输入/产物的服务端内容身份解析(归属校验后的内容哈希 + 仍可用对象元数据)。 */
+    private final AssetContentReader assetContent;
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
@@ -55,7 +60,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             ModelCatalogRepository modelCatalog,
             CurrentUserPort currentUser,
             GenerationJobQueue jobQueue,
-            GenerationEventBus eventBus
+            GenerationEventBus eventBus,
+            AssetContentReader assetContent
     ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
@@ -65,16 +71,26 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         this.currentUser = currentUser;
         this.jobQueue = jobQueue;
         this.eventBus = eventBus;
+        this.assetContent = assetContent;
     }
 
     // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
     public synchronized GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey) {
-        return create(request, headerKey, currentUser.userId());
+        return createWithReuse(request, headerKey, currentUser.userId()).task();
     }
 
     @Override
     public synchronized GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey,
                                                          String ownerUserId) {
+        return createWithReuse(request, headerKey, ownerUserId).task();
+    }
+
+    /**
+     * W4b 复用感知创建:命中既有产物时同时返回其持久化文件,供 composer 桥等带逐提交终态
+     * 契约的调用方在无队列、无 provider 的前提下同步收尾。
+     */
+    public synchronized GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
+                                                           String ownerUserId) {
         if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) {
             audit.record(null, "generation.create", request.projectId(), "denied");
             throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
@@ -91,7 +107,24 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             if (!existing.requestFingerprint().equals(fingerprint)) {
                 throw problem(HttpStatus.CONFLICT, "generation_idempotency_conflict", "幂等键已用于另一份请求", false);
             }
-            return toResponse(existing);
+            return new GenerationCreation(toResponse(existing), null);
+        }
+
+        // W4b 产物复用:同 project+user 下指纹命中的成功产物直接返回,不入队、不调 provider。
+        // 指纹只收归属资产的内容哈希(服务端解析);解析不了的输入保守 miss,绝不退回 URL 比较。
+        String reuseFingerprint = GenerationReuseFingerprint
+                .compute(objectMapper, request,
+                        (assetId, assetFileId) -> assetContent.ownedContentHash(
+                                request.projectId(), ownerUserId, assetId, assetFileId))
+                .orElse(null);
+        if (reuseFingerprint != null) {
+            GenerationTask reusable = repository
+                    .findReusable(request.projectId(), ownerUserId, reuseFingerprint)
+                    .filter(this::hasReusableOutput)
+                    .orElse(null);
+            if (reusable != null) {
+                return new GenerationCreation(toResponse(reusable), reusableOutput(reusable));
+            }
         }
 
         Instant now = Instant.now();
@@ -104,6 +137,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 request.candidateCount(),
                 request.idempotencyKey(),
                 fingerprint,
+                reuseFingerprint,
                 writeRequestPayload(request),
                 ownerUserId,
                 GenerationTaskStatus.QUEUED,
@@ -117,9 +151,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         GenerationTask saved = repository.save(task);
         // 主 API 只编排：落库 + 入队，执行由独立 worker 消费。
         jobQueue.enqueue(saved.taskId());
-        GenerationTaskResponseDTO response = toResponse(saved);
         audit.record(null, "generation.create", task.taskId(), "success");
-        return response;
+        return new GenerationCreation(toResponse(saved), null);
     }
 
 
@@ -131,6 +164,20 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * agent turn reuses the existing task instead of queueing a duplicate.
      */
     public synchronized GenerationTaskResponseDTO createFromAgentIntent(
+            String projectId,
+            String modelId,
+            String prompt,
+            String aspectRatio,
+            String intentKey
+    ) {
+        return createFromAgentIntentWithReuse(projectId, modelId, prompt, aspectRatio, intentKey).task();
+    }
+
+    /**
+     * Agent 入口的复用感知变体:命中时任务已终态,没有后续 worker 投递——调用方
+     * (审批交付 + 工具执行)必须用返回的终态快照同步收尾,而不是挂 ASYNC_OPERATION wait。
+     */
+    public synchronized GenerationCreation createFromAgentIntentWithReuse(
             String projectId,
             String modelId,
             String prompt,
@@ -174,7 +221,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 1,
                 reference
         );
-        return create(request, idem);
+        return createWithReuse(request, idem, currentUser.userId());
     }
 
     /**
@@ -259,8 +306,9 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
     /**
      * 画布端只产出 {@code looseReferences[{id,type,uri}]}，而视频网关消费的是
-     * {@code references[{url,refType}]}。在校验后、指纹前做一次 loose→strict 归一，
-     * 使持久化 payload 与指纹都包含映射结果（后端一处修复，前端不动）。
+     * {@code references[{url,assetId,refType}]}。在校验后、指纹前做一次 loose→strict 归一，
+     * 使持久化 payload 与复用指纹都包含映射结果（后端一处修复，前端不动）。{@code assetId}
+     * 是归属资产的稳定身份：复用按它服务端解析内容哈希，URL 只是本次投递形态。
      */
     private void mapLooseReferencesToStrict(JsonNode referencePackage) {
         JsonNode loose = referencePackage.path("looseReferences");
@@ -278,6 +326,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             String type = node.path("type").asText("");
             references.addObject()
                     .put("url", uri)
+                    .put("assetId", node.path("id").asText(""))
                     .put("refType", type.isBlank() ? "reference" : type);
         }
     }
@@ -386,6 +435,31 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         } catch (Exception exception) {
             throw new IllegalStateException("无法序列化生成请求", exception);
         }
+    }
+
+    /**
+     * 复用只认「成功、已持久化、且仍可用」的产物:候选必须是 storage:// 形态、带转存时
+     * 记录的内容哈希,且该哈希对应的对象行仍然 ready——引用计数删除后对象行消失,自然 miss。
+     * 转存失败保留的 provider URL 会过期,一律不复用。
+     */
+    private boolean hasReusableOutput(GenerationTask task) {
+        if (task.status() != GenerationTaskStatus.SUCCEEDED || task.candidates().isEmpty()) {
+            return false;
+        }
+        for (GenerationCandidate candidate : task.candidates()) {
+            if (candidate.videoUri() == null || !candidate.videoUri().startsWith("storage://")) {
+                return false;
+            }
+            if (assetContent.availableStoredFile(candidate.contentHash()) == null) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** 命中行的持久化产物文件(对象元数据),供调用方登记/链接到自己的逐提交结果。 */
+    private StorageService.StoredFile reusableOutput(GenerationTask task) {
+        return assetContent.availableStoredFile(task.candidates().get(0).contentHash());
     }
 
     private static byte[] sha256(String value) {

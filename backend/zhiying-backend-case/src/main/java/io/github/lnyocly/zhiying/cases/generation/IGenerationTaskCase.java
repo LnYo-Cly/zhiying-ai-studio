@@ -12,6 +12,14 @@ public interface IGenerationTaskCase {
      */
     GenerationTaskResponseDTO create(GenerationRequestDTO request, String headerKey, String ownerUserId);
 
+    /**
+     * 复用感知变体：命中既有产物时同时返回其持久化文件，供 composer 桥等带逐提交终态契约的
+     * 调用方在无队列、无 provider 的前提下同步收尾。默认实现不复用（测试替身与无缓存实现）。
+     */
+    default GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey, String ownerUserId) {
+        return new GenerationCreation(create(request, headerKey, ownerUserId), null);
+    }
+
     GenerationTaskResponseDTO createFromAgentIntent(String projectId, String modelId, String prompt,
                                                     String aspectRatio, String intentKey);
 

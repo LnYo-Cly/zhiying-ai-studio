@@ -13,6 +13,9 @@ public interface GenerationTaskRepository {
 
     Optional<GenerationTask> findByIdempotency(String projectId, String idempotencyKey);
 
+    /** W4b 产物复用:同 project+user 内复用指纹命中的最近成功任务。 */
+    Optional<GenerationTask> findReusable(String projectId, String ownerUserId, String reuseFingerprint);
+
     List<GenerationTask> findPending(int limit);
 
     List<GenerationTask> listRecent(int limit);

@@ -315,6 +315,17 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                     .status(AgentToolExecutionStatus.FAILED)
                     .build());
         }
+        Object cachedResult = grant.delivery() == null ? null : grant.delivery().get("taskResult");
+        if (cachedResult != null) {
+            // 复用命中：任务在批准时已终态，没有 worker 会来唤醒。终态快照直接作为工具结果
+            // 返回，回合按同步结果继续，不挂 ASYNC_OPERATION wait。
+            return AgentToolExecution.completed(AgentToolResult.builder()
+                    .name(call.getName())
+                    .callId(call.getCallId())
+                    .output(objectMapper.writeValueAsString(cachedResult))
+                    .status(AgentToolExecutionStatus.COMPLETED)
+                    .build());
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("status", "submitted");
