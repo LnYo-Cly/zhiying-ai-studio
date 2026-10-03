@@ -3,10 +3,7 @@ package io.github.lnyocly.zhiying.cases.generation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
-import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.library.GeneratedAssetRegistrar;
-import io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository;
-import io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity;
 import io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.VideoGenerationAdapter;
@@ -39,8 +36,7 @@ public class GenerationTaskExecutor {
 
     private final GenerationTaskRepository repository;
     private final VideoGenerationAdapter adapter;
-    private final CreditCaseImpl creditService;
-    private final CreditLedgerRepository creditLedger;
+    private final GenerationBilling billing;
     private final StorageService storageService;
     private final ComposerSubmissionFinalizerPort composerFinalizer;
     private final GeneratedAssetRegistrar generatedAssets;
@@ -55,8 +51,7 @@ public class GenerationTaskExecutor {
     public GenerationTaskExecutor(
             GenerationTaskRepository repository,
             VideoGenerationAdapter adapter,
-            CreditCaseImpl creditService,
-            CreditLedgerRepository creditLedger,
+            GenerationBilling billing,
             StorageService storageService,
             ComposerSubmissionFinalizerPort composerFinalizer,
             GeneratedAssetRegistrar generatedAssets,
@@ -69,8 +64,7 @@ public class GenerationTaskExecutor {
     ) {
         this.repository = repository;
         this.adapter = adapter;
-        this.creditService = creditService;
-        this.creditLedger = creditLedger;
+        this.billing = billing;
         this.storageService = storageService;
         this.composerFinalizer = composerFinalizer;
         this.generatedAssets = generatedAssets;
@@ -101,7 +95,7 @@ public class GenerationTaskExecutor {
     public GenerationTask advance(GenerationTask task, int maxAgeMinutes) throws Exception {
         // 终态短路：取消行在此幂等退款（gen_refund 按 ref 去重），其余终态原样返回。
         if (task.status().isTerminal()) {
-            if (task.status() == GenerationTaskStatus.CANCELLED) refundCredits(task.taskId());
+            if (task.status() == GenerationTaskStatus.CANCELLED) billing.refund(task.taskId());
             return task;
         }
         if (expired(task, maxAgeMinutes)) {
@@ -157,7 +151,7 @@ public class GenerationTaskExecutor {
             }
             GenerationTask saved = save(task, next, task.providerTaskId(), candidates, null, Instant.now(), 0, null);
             if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
-            settleCredits(task.taskId());
+            billing.settle(task.taskId());
             finalizeComposerSuccess(task, firstStored[0]);
             registerAgentAsset(task, firstStored[0]);
             wakeAgent(task, taskResult(task, next, candidates, null));
@@ -172,7 +166,7 @@ public class GenerationTaskExecutor {
             GenerationTask saved = save(task, next, task.providerTaskId(), task.candidates(), error, Instant.now(),
                     task.attemptCount(), null);
             if (saved.status() != next) return absorbedByConcurrentCancel(task, saved);
-            refundCredits(task.taskId());
+            billing.refund(task.taskId());
             notifyComposerFailure(task, "generation_provider_error", detail);
             wakeAgent(task, taskResult(task, next, task.candidates(), error));
             return saved;
@@ -223,7 +217,7 @@ public class GenerationTaskExecutor {
      * agent 唤醒携带真实落库快照。
      */
     private GenerationTask absorbedByConcurrentCancel(GenerationTask task, GenerationTask saved) {
-        refundCredits(task.taskId());
+        billing.refund(task.taskId());
         notifyComposerFailure(task, "generation_cancelled", "任务在完成前被取消");
         wakeAgent(task, taskResult(task, saved.status(), saved.candidates(), saved.error()));
         return saved;
@@ -249,7 +243,7 @@ public class GenerationTaskExecutor {
             GenerationError error = new GenerationError(code, message, false, category, providerContext);
             save(task, GenerationTaskStatus.FAILED, task.providerTaskId(), task.candidates(),
                     error, Instant.now(), attempts, null);
-            refundCredits(task.taskId());
+            billing.refund(task.taskId());
             notifyComposerFailure(task, code, message);
             wakeAgent(task, taskResult(task, GenerationTaskStatus.FAILED, task.candidates(), error));
         } catch (Exception exception) {
@@ -327,26 +321,6 @@ public class GenerationTaskExecutor {
             return node.isTextual() && !node.asText().isBlank() ? node.asText() : null;
         } catch (Exception exception) {
             return null;
-        }
-    }
-
-    private void settleCredits(String taskId) {
-        LedgerEntryEntity freeze = creditLedger.findByRef("freeze", "gen_freeze", taskId);
-        if (freeze == null) return;
-        try {
-            creditService.settle(freeze.getUserId(), Math.abs(freeze.getAmount()), "gen_settle", taskId);
-        } catch (Exception exception) {
-            log.warn("credit settle failed for {}: {}", taskId, exception.toString());
-        }
-    }
-
-    private void refundCredits(String taskId) {
-        LedgerEntryEntity freeze = creditLedger.findByRef("freeze", "gen_freeze", taskId);
-        if (freeze == null) return;
-        try {
-            creditService.refund(freeze.getUserId(), Math.abs(freeze.getAmount()), "gen_refund", taskId);
-        } catch (Exception exception) {
-            log.warn("credit refund failed for {}: {}", taskId, exception.toString());
         }
     }
 

@@ -5,6 +5,7 @@ import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationCandidateResponseDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.generation.GenerationBilling;
 import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
 import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
@@ -18,6 +19,7 @@ import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.infrastructure.generation.adapter.repository.InMemoryGenerationTaskRepository;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -288,6 +290,158 @@ class StudioAgentApprovalSupportTest {
         assertEquals("succeeded", taskResult.get("status"));
         assertEquals("gen_old", taskResult.get("taskId"));
         assertEquals(1, resolutions.rows.size());
+    }
+
+    /**
+     * W4c 配额归属：批准生成走集中创建路径——真实 GenerationTaskCaseImpl 在落行/入队前
+     * 写恰一条 gen_freeze+taskId；审批层自身不再冻结，账本里该冻结恰出现一次。
+     */
+    @Test
+    void generationApprovalFreezesExactlyOnceViaCreationPath() {
+        parkedGenerationRun();
+        RecordingAccounts accounts = new RecordingAccounts(100);
+        RecordingLedger ledger = new RecordingLedger();
+        CreditCaseImpl credits = new CreditCaseImpl(accounts, ledger);
+        List<String> enqueued = new ArrayList<>();
+        GenerationTaskCaseImpl generationTasks = realGenerationTasks(credits, ledger, enqueued);
+        RecordingTurnRunner turnRunner = new RecordingTurnRunner();
+        StudioAgentApprovalSupport support = new StudioAgentApprovalSupport(fakeMessages(), runs, resolutions,
+                gateway, generationTasks, credits, approvalCatalog(), null, null,
+                new StudioAgentPayloadMapper(new ObjectMapper()), turnRunner, Runnable::run);
+
+        Map<String, Object> result = support.deliverApproval(session(), "w_gen",
+                new ApprovalDecisionRequestDTO("approve", null, null, null, null, null));
+
+        String taskId = String.valueOf(result.get("taskId"));
+        assertEquals(1, enqueued.size());
+        assertEquals(taskId, enqueued.get(0));
+        assertEquals(1, ledger.countByRef("gen_freeze", taskId),
+                "exactly one gen_freeze for the approved task");
+        assertEquals(1, accounts.freezeCalls, "the creation path is the only freeze site");
+        assertEquals(5, accounts.frozen);
+    }
+
+    /** 审批路径专用目录：session 模型免计费（chatCost=0），video-model 列于 enabled 且价 5。 */
+    private static ModelCatalogRepository approvalCatalog() {
+        Map<String, Object> videoRow = Map.of("id", "video-model", "modality", "video", "creditCost", 5);
+        return (ModelCatalogRepository) Proxy.newProxyInstance(
+                StudioAgentApprovalSupportTest.class.getClassLoader(),
+                new Class<?>[] { ModelCatalogRepository.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "listEnabled" -> "video".equals(args[0]) ? List.of(videoRow) : List.of();
+                    case "findById" -> "video-model".equals(args[0]) ? videoRow : Map.of("creditCost", 0);
+                    case "enabledRoutePlatformCodes" -> Map.of();
+                    default -> null;
+                });
+    }
+
+    private static GenerationTaskCaseImpl realGenerationTasks(CreditCaseImpl credits,
+                                                              RecordingLedger ledger,
+                                                              List<String> enqueued) {
+        io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue queue =
+                new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue() {
+                    public void enqueue(String taskId) { enqueued.add(taskId); }
+                    public String take(java.time.Duration timeout) { return null; }
+                    public boolean claim(String taskId, java.time.Duration ttl) { return true; }
+                };
+        io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus bus =
+                new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus() {
+                    public void publish(String taskId, String snapshotJson) { }
+                    public AutoCloseable subscribe(String taskId, java.util.function.Consumer<String> listener) {
+                        return () -> { };
+                    }
+                };
+        GenerationBilling billing = new GenerationBilling(credits, ledger, approvalCatalog(), null);
+        return new GenerationTaskCaseImpl(new InMemoryGenerationTaskRepository(),
+                new ObjectMapper().findAndRegisterModules(), allOnFlags(), quietAudit(), approvalCatalog(),
+                () -> "u_1", queue, bus, noAssetContent(), billing);
+    }
+
+    private static io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl allOnFlags() {
+        io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository repo =
+                new io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository() {
+                    public Boolean findOverride(String key) { return true; }
+                    public io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity findByKey(String key) { return null; }
+                    public List<io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity> listAll() { return List.of(); }
+                    public void upsert(String key, boolean enabled, String updatedBy, Instant now) { }
+                };
+        return new io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl(repo, true, true, true, true);
+    }
+
+    private static io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl quietAudit() {
+        io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository repo =
+                new io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository() {
+                    public void insert(io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity log) { }
+                    public List<io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity> list(
+                            String q, String actionPrefix, Instant from, Instant to, int limit, int offset) {
+                        return List.of();
+                    }
+                    public long count(String q, String actionPrefix, Instant from, Instant to) { return 0; }
+                };
+        return new io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl(repo, new ObjectMapper(),
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), () -> null);
+    }
+
+    private static io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader noAssetContent() {
+        return new io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader() {
+            public io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService.StoredContent read(
+                    String projectId, String assetId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    private static final class RecordingAccounts
+            implements io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository {
+        int balance;
+        int frozen;
+        int freezeCalls;
+        RecordingAccounts(int balance) { this.balance = balance; }
+        public io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity findById(String userId) {
+            io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity account =
+                    new io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity();
+            account.setUserId(userId);
+            account.setBalance(balance);
+            account.setFrozen(frozen);
+            return account;
+        }
+        public int upsert(String userId, int value, int held, Instant now) { balance = value; frozen = held; return 1; }
+        public int freeze(String userId, int amount, Instant now) {
+            freezeCalls++;
+            if (balance < amount) return 0;
+            balance -= amount;
+            frozen += amount;
+            return 1;
+        }
+        public int settle(String userId, int amount, Instant now) { frozen -= amount; return 1; }
+        public int refund(String userId, int amount, Instant now) { frozen -= amount; balance += amount; return 1; }
+        public int deduct(String userId, int amount, Instant now) { if (balance < amount) return 0; balance -= amount; return 1; }
+        public int grant(String userId, int amount, Instant now) { balance += amount; return 1; }
+        public List<io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity> listAll() {
+            return List.of(findById("u_1"));
+        }
+    }
+
+    private static final class RecordingLedger
+            implements io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository {
+        final List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> entries = new ArrayList<>();
+        public int insert(io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity entry) {
+            entries.add(entry);
+            return 1;
+        }
+        public List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> listByUser(
+                String userId, int limit) { return List.of(); }
+        public int countByRef(String refType, String refId) {
+            return (int) entries.stream()
+                    .filter(e -> refType.equals(e.getRefType()) && refId.equals(e.getRefId())).count();
+        }
+        public io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity findByRef(
+                String type, String refType, String refId) {
+            return entries.stream()
+                    .filter(e -> type.equals(e.getType()) && refType.equals(e.getRefType())
+                            && refId.equals(e.getRefId()))
+                    .findFirst().orElse(null);
+        }
     }
 
     /** 捕获恢复回合的授权交付：本用例只验证交付内容，不真跑回合。 */

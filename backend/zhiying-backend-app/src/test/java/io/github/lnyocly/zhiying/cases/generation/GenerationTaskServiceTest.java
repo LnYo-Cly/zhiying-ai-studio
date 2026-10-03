@@ -44,7 +44,7 @@ class GenerationTaskServiceTest {
         subscriptions.clear();
         repository = new InMemoryGenerationTaskRepository();
         service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
-                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent());
+                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent(), permissiveBilling());
     }
 
     /** 无缓存替身：解析不出内容身份 → 这些用例只走非复用路径。 */
@@ -55,6 +55,30 @@ class GenerationTaskServiceTest {
                 throw new UnsupportedOperationException();
             }
         };
+    }
+
+    /** 本组不测计费：冻结永远成功、账本空转的真实 GenerationBilling。 */
+    private GenerationBilling permissiveBilling() {
+        io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository accounts =
+                new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository() {
+                    public io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity findById(String userId) { return null; }
+                    public int upsert(String userId, int value, int held, Instant now) { return 1; }
+                    public int freeze(String userId, int amount, Instant now) { return 1; }
+                    public int settle(String userId, int amount, Instant now) { return 1; }
+                    public int refund(String userId, int amount, Instant now) { return 1; }
+                    public int deduct(String userId, int amount, Instant now) { return 1; }
+                    public int grant(String userId, int amount, Instant now) { return 1; }
+                    public List<io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity> listAll() { return List.of(); }
+                };
+        io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository ledger =
+                new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository() {
+                    public int insert(io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity entry) { return 1; }
+                    public List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> listByUser(String userId, int limit) { return List.of(); }
+                    public int countByRef(String refType, String refId) { return 0; }
+                    public io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity findByRef(String type, String refType, String refId) { return null; }
+                };
+        return new GenerationBilling(new io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl(accounts, ledger),
+                ledger, catalog(), null);
     }
 
     private io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue fakeQueue() {

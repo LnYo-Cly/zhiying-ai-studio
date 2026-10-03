@@ -198,24 +198,11 @@ final class StudioAgentApprovalSupport {
             if (creation.reused()) {
                 // 复用命中：任务在批准时已终态，没有后续 worker 会来唤醒，挂 ASYNC_OPERATION
                 // 只会让本回合永远等待。终态快照随交付下发，工具侧据此同步 completed；
-                // 复用没有 provider 花费，不重复冻结积分。
+                // 复用没有 provider 花费，不产生冻结。
                 delivery.put("taskResult", GenerationTaskViews.agentResult(creation.task()));
-            } else {
-                // Freeze credits against the task — generation spends real money. The ref is the
-                // taskId so the poller can settle (on success) or refund (on failure).
-                // BYOK 常驻条目凭据未就绪 → 不允许以平台计费执行生成（先判后冻）。
-                StudioAgentByokGuard.requireReady(session.getUserId(), modelId, modelCatalog, userCredentials);
-                int creditCost = modelCreditCost(session.getUserId(), modelId);
-                if (creditCost > 0) {
-                    try {
-                        creditService.freeze(session.getUserId(), creditCost, "gen_freeze", taskId);
-                    } catch (ApiProblem freezeFailed) {
-                        // The task exists but the user cannot afford it — cancel it so the poller skips it.
-                        generationTaskService.cancel(taskId);
-                        throw freezeFailed;
-                    }
-                }
             }
+            // 真实 miss 的配额冻结由创建路径在落行/入队前完成（gen_freeze+taskId，
+            // BYOK 未就绪/额度不足在任务存在前即拒绝），本层不再做入队后冻结。
         }
 
         Map<String, Object> userContent = new HashMap<>();

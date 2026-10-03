@@ -51,6 +51,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     private final GenerationEventBus eventBus;
     /** 输入/产物的服务端内容身份解析(归属校验后的内容哈希 + 仍可用对象元数据)。 */
     private final AssetContentReader assetContent;
+    private final GenerationBilling billing;
 
     public GenerationTaskCaseImpl(
             GenerationTaskRepository repository,
@@ -61,7 +62,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             CurrentUserPort currentUser,
             GenerationJobQueue jobQueue,
             GenerationEventBus eventBus,
-            AssetContentReader assetContent
+            AssetContentReader assetContent,
+            GenerationBilling billing
     ) {
         this.repository = repository;
         this.objectMapper = objectMapper;
@@ -72,6 +74,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
         this.jobQueue = jobQueue;
         this.eventBus = eventBus;
         this.assetContent = assetContent;
+        this.billing = billing;
     }
 
     // ponytail: JVM lock keeps the in-memory scaffold idempotent; the PostgreSQL unique key covers multi-instance deployments.
@@ -89,8 +92,21 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
      * W4b 复用感知创建:命中既有产物时同时返回其持久化文件,供 composer 桥等带逐提交终态
      * 契约的调用方在无队列、无 provider 的前提下同步收尾。
      */
+    @Override
     public synchronized GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
                                                            String ownerUserId) {
+        return createWithReuse(request, headerKey, ownerUserId, GenerationChargeOwner.TASK);
+    }
+
+    /**
+     * {@inheritDoc}
+     * 计费顺序是契约:幂等/复用判定先于冻结,冻结先于落行与入队——缓存命中与幂等重放
+     * 永不产生资金行;冻结失败(402/凭据未就绪)时不存在任务行、不消耗额度、不会入队。
+     */
+    @Override
+    public synchronized GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
+                                                           String ownerUserId,
+                                                           GenerationChargeOwner chargeOwner) {
         if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) {
             audit.record(null, "generation.create", request.projectId(), "denied");
             throw problem(HttpStatus.LOCKED, "generation_api_disabled", "生成 API 已临时关闭", false);
@@ -129,28 +145,20 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
         Instant now = Instant.now();
         JsonNode shot = request.referencePackage().get("shot");
-        GenerationTask task = new GenerationTask(
-                "gen_" + UUID.randomUUID(),
-                request.projectId(),
-                shot.get("id").asText(),
-                request.model(),
-                request.candidateCount(),
-                request.idempotencyKey(),
-                fingerprint,
-                reuseFingerprint,
-                writeRequestPayload(request),
-                ownerUserId,
-                GenerationTaskStatus.QUEUED,
-                null,
-                List.of(),
-                null,
-                now,
-                now,
-                null,
-                0,
-                null
-        );
-        GenerationTask saved = repository.save(task);
+        GenerationTask task = new GenerationTask("gen_" + UUID.randomUUID(), request.projectId(),
+                shot.get("id").asText(), request.model(), request.candidateCount(),
+                request.idempotencyKey(), fingerprint, reuseFingerprint, writeRequestPayload(request),
+                ownerUserId, GenerationTaskStatus.QUEUED, null, List.of(), null, now, now, null, 0, null);
+        if (chargeOwner == GenerationChargeOwner.TASK) {
+            billing.freezeForNewTask(task);
+        }
+        GenerationTask saved;
+        try {
+            saved = repository.save(task);
+        } catch (RuntimeException failure) {
+            billing.refund(task.taskId());
+            throw failure;
+        }
         // 主 API 只编排：落库 + 入队，执行由独立 worker 消费。
         jobQueue.enqueue(saved.taskId());
         audit.record(null, "generation.create", task.taskId(), "success");
@@ -275,6 +283,8 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
 
     private void doCancel(String taskId) {
         repository.cancel(taskId);
+        // 消费前取消的退款不依赖 worker 触达队列事件：行转终态即按 gen_refund 幂等退款。
+        billing.refund(taskId);
         // 广播终态：SSE 订阅方立即收到 cancelled，worker 侧循环下一轮读到终态退出。
         repository.findById(taskId).ifPresent(task -> {
             try {

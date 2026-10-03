@@ -65,10 +65,11 @@ class GenerationJobWorkerTest {
 
     @BeforeEach
     void setUp() {
+        GenerationBilling billing = new GenerationBilling(
+                new CreditCaseImpl(new FakeAccounts(), new FakeLedger()), new FakeLedger(), catalog(), null);
         service = new GenerationTaskCaseImpl(tasks, json, featureFlags(), audit(), catalog(),
-                () -> "user-1", queue, bus, noAssetContent());
-        executor = new GenerationTaskExecutor(tasks, videoAdapter,
-                new CreditCaseImpl(new FakeAccounts(), new FakeLedger()), new FakeLedger(),
+                () -> "user-1", queue, bus, noAssetContent(), billing);
+        executor = new GenerationTaskExecutor(tasks, videoAdapter, billing,
                 storage, finalizer, null, noAgentCase(), json, bus, 5, 2, 10);
         // pollInterval=10ms/takeTimeout=1s 让测试毫秒级推进
         worker = new GenerationJobWorker(tasks, queue, executor, featureFlags(), noAgentCase(),
@@ -99,10 +100,11 @@ class GenerationJobWorkerTest {
         // case 层不持有适配器，结构上不可能执行——断言点是"作业已投递队列"
         assertTrue(queue.enqueued.contains(created.taskId()));
 
-        awaitTrue(() -> tasks.findById(created.taskId())
-                        .orElseThrow().status() == GenerationTaskStatus.SUCCEEDED,
-                10_000);
+        // 终态快照在落库之后发布：等待可观察的事件本身——等行状态会在快照未达时提前放行。
+        awaitTrue(() -> statusOf(lastEvent(created.taskId())).equals("succeeded"), 10_000);
 
+        assertEquals(GenerationTaskStatus.SUCCEEDED,
+                tasks.findById(created.taskId()).orElseThrow().status());
         assertEquals(1, videoAdapter.submitCalls);
         assertTrue(videoAdapter.pollCalls >= 1);
         List<String> events = bus.eventsFor(created.taskId());

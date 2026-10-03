@@ -20,6 +20,16 @@ public interface IGenerationTaskCase {
         return new GenerationCreation(create(request, headerKey, ownerUserId), null);
     }
 
+    /**
+     * 同上，但显式声明计费归属：{@link GenerationChargeOwner#TASK} 在真实 miss 入队前
+     * 冻结任务自身的 {@code gen_freeze}；{@link GenerationChargeOwner#COMPOSER} 不产生
+     * gen_* 资金行（预留已由 composer_freeze 持有）。
+     */
+    default GenerationCreation createWithReuse(GenerationRequestDTO request, String headerKey,
+                                               String ownerUserId, GenerationChargeOwner chargeOwner) {
+        return createWithReuse(request, headerKey, ownerUserId);
+    }
+
     GenerationTaskResponseDTO createFromAgentIntent(String projectId, String modelId, String prompt,
                                                     String aspectRatio, String intentKey);
 

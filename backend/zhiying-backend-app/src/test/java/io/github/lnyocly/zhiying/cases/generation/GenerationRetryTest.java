@@ -238,7 +238,8 @@ class GenerationRetryTest {
     }
 
     private GenerationTaskExecutor executor(int maxAttempts, long baseBackoffMs, long maxBackoffMs) {
-        return new GenerationTaskExecutor(tasks, adapter, credits, ledger, storage, null, null,
+        return new GenerationTaskExecutor(tasks, adapter,
+                new GenerationBilling(credits, ledger, null, null), storage, null, null,
                 noAgentCase(), json, bus, maxAttempts, baseBackoffMs, maxBackoffMs);
     }
 
