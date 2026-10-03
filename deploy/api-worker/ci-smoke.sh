@@ -72,9 +72,10 @@ proc_vmrss() {
 listen_raw() { "${COMPOSE[@]}" exec -T "$1" cat /proc/net/tcp /proc/net/tcp6; }
 project_containers() { docker ps -aq --filter "label=com.docker.compose.project=$PROJECT"; }
 
-has_thread() { thread_names "$1" | grep -q -- "$2"; }
+# Drain streamed output: grep -q can SIGPIPE docker exec under pipefail.
+has_thread() { thread_names "$1" | grep -- "$2" > /dev/null; }
 api_ready() { curl -fsS -o /dev/null "http://127.0.0.1:${API_PORT}/actuator/info"; }
-worker_started() { "${COMPOSE[@]}" logs --no-color worker 2>/dev/null | grep -q "Started ZhiyingBackendApplication"; }
+worker_started() { "${COMPOSE[@]}" logs --no-color worker 2>/dev/null | grep "Started ZhiyingBackendApplication" > /dev/null; }
 
 wait_for() {
   local service="$1" label="$2" timeout="$3"; shift 3
