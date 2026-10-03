@@ -305,10 +305,11 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     }
 
     /**
-     * 画布端只产出 {@code looseReferences[{id,type,uri}]}，而视频网关消费的是
+     * 画布端只产出 {@code looseReferences[{id,assetId,type,uri}]}，而视频网关消费的是
      * {@code references[{url,assetId,refType}]}。在校验后、指纹前做一次 loose→strict 归一，
-     * 使持久化 payload 与复用指纹都包含映射结果（后端一处修复，前端不动）。{@code assetId}
-     * 是归属资产的稳定身份：复用按它服务端解析内容哈希，URL 只是本次投递形态。
+     * 使持久化 payload 与复用指纹都包含映射结果。{@code id} 是画布节点身份（仅用于参考去重），
+     * {@code assetId} 才是归属资产身份：复用按它服务端解析内容哈希，URL 只是本次投递形态。
+     * 缺 {@code assetId} 的引用（无归属资产的节点）保守 miss，绝不用节点 ID 回落为资产身份。
      */
     private void mapLooseReferencesToStrict(JsonNode referencePackage) {
         JsonNode loose = referencePackage.path("looseReferences");
@@ -326,7 +327,7 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
             String type = node.path("type").asText("");
             references.addObject()
                     .put("url", uri)
-                    .put("assetId", node.path("id").asText(""))
+                    .put("assetId", node.path("assetId").asText(""))
                     .put("refType", type.isBlank() ? "reference" : type);
         }
     }
