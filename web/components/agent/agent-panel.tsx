@@ -16,6 +16,7 @@ export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
   messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
+  onSelectSkill, onOpsAutoApproveChange,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [tab, setTab] = useState<"chat" | "history">("chat");
@@ -143,6 +144,8 @@ export function AgentPanel({
   const streaming = Boolean(liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming"));
   const composerStatus = streaming ? "streaming" : busy || pendingAskUser || preview || pendingAsync ? "submitted" : undefined;
   const lockedHint = pendingAskUser ? "请先完成问卷" : preview ? "请先处理待审批提议" : pendingAsync ? "生成任务进行中…" : composerStatus ? "思考中…" : null;
+  // 可取消目标：进行中的 liveRun 或挂起的 ASYNC wait（其 runId 即取消目标，契约 §10.3）。
+  const canStopRun = Boolean(liveRun?.runId ?? pendingAsync?.runId);
 
   // F1 头部连接状态：重连 > 流式 > 等待回答/审批 > 忙 > 就绪。
   const panelStatus: AgentPanelStatus = liveRun?.reconnectingAttempt
@@ -184,10 +187,14 @@ export function AgentPanel({
     )}
     <AgentPanelComposer
       draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
-      contextTitle={contextTitle || lockedHint} status={composerStatus} inputRef={inputRef}
+      contextTitle={contextTitle} lockedHint={lockedHint} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
-      attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment}
+      sessionSkills={sessionSkills} onSelectSkill={onSelectSkill} onRemoveSkill={onRemoveSkill} onQuickUseSkill={onUseSkill}
+      models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      onStop={canStopRun ? onCancelRun : undefined}
+      opsAutoApprove={opsAutoApprove} onOpsAutoApproveChange={onOpsAutoApproveChange}
       onPasteImages={projectId && projectId !== "local-canvas" ? handlePasteImages : undefined}
       attachmentsUploading={pendingImageUploads > 0}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}

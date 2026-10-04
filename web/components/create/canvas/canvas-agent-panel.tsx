@@ -27,6 +27,8 @@ type CanvasAgentPanelProps = {
   onExitFollow?: () => void;
   handleAgentSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
   handleUseSkill?: (skillId: string, name: string) => void;
+  /** 技能库/斜杠选择：只绑定会话 chips（先选后发）。 */
+  handleSelectSkill?: (skillId: string, name: string) => void;
   handleRemoveSkill?: (skillId: string) => void;
   sessionSkills?: Array<{ id: string; name: string }>;
   handleRetryLast?: () => void;
@@ -36,6 +38,8 @@ type CanvasAgentPanelProps = {
   rejectAgentPreview: () => void;
   approveOpsForSession?: () => void;
   opsAutoApprove?: boolean;
+  /** 盾菜单切换会话级画布操作批准偏好。 */
+  setOpsAutoApprove?: (enabled: boolean) => void;
   disableOpsAutoApprove?: () => void;
   newAgentSession: () => void;
   undoAgentOperation: () => void;
@@ -55,9 +59,9 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
+  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
   newAgentSession, undoAgentOperation, restoreAgentMessage, agentSessions,
-  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove, projectId,
+  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, setOpsAutoApprove, disableOpsAutoApprove, projectId,
 }: CanvasAgentPanelProps) {
   return (
     <div className="flex size-full min-h-0 flex-col">
@@ -65,9 +69,9 @@ export function CanvasAgentPanel({
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} prefill={agentPrefill}
-        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
+        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} onSelectSkill={handleSelectSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
         onCancel={rejectAgentPreview}
-        onApproveSession={approveOpsForSession} opsAutoApprove={opsAutoApprove} onDisableAutoApprove={disableOpsAutoApprove}
+        onApproveSession={approveOpsForSession} opsAutoApprove={opsAutoApprove} onOpsAutoApproveChange={setOpsAutoApprove} onDisableAutoApprove={disableOpsAutoApprove}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} onRestoreMessage={restoreAgentMessage} sessions={agentSessions}
         onSelectSession={handleSelectSession}
         onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}

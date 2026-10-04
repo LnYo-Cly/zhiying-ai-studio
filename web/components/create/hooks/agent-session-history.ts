@@ -72,6 +72,8 @@ export type SessionListItem = {
   updatedAt: string;
   lastMessageAt?: string | null;
   status?: string;
+  /** 会话持久化模型选择；切会话时回灌模型选择器。 */
+  modelId?: string;
   selectedSkillIds?: string[];
 };
 
@@ -82,6 +84,7 @@ export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAge
     updatedAt: session.updatedAt,
     lastMessageAt: session.lastMessageAt,
     status: session.status,
+    modelId: session.modelId,
     selectedSkillIds: session.selectedSkillIds ?? [],
   }));
 }
@@ -109,6 +112,12 @@ export function skillsFromSessionList(sessionId: string | null, sessions: Sessio
 
 export function skillIdsOf(skills: SessionSkill[]): string[] {
   return skills.map((skill) => skill.id);
+}
+
+/** 会话持久化 modelId 回灌模型选择器；会话未记录模型时不动当前选择。 */
+export function applySessionModel(sessionId: string | null, sessions: SessionListItem[], setCurrentModel: (modelId: string) => void) {
+  const modelId = sessions.find((item) => item.id === sessionId)?.modelId;
+  if (modelId) setCurrentModel(modelId);
 }
 
 /** 世界书条目快照上限与 details 截断长度（与后端注入段约定一致）。 */

@@ -11,7 +11,7 @@ import type { AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import {
-  askUserDisplayText, loadSessionSnapshot, mergeSessionSkill, pickActiveSessionId, skillIdsOf,
+  applySessionModel, askUserDisplayText, loadSessionSnapshot, mergeSessionSkill, pickActiveSessionId, skillIdsOf,
   skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, type SessionListItem, type SessionSkill,
 } from "./agent-session-history";
 import { createRunStreamController } from "./agent-run-stream";
@@ -109,6 +109,9 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setSessionSkills(next);
     void handleAgentSubmit(agentSkillPrompt(skillId, name), undefined, skillIdsOf(next));
   }
+
+  /** 技能库/斜杠选择：只绑定会话 chips，发送时 skillIdsOf(sessionSkills) 随请求上行。 */
+  function handleSelectSkill(skillId: string, name: string) { setSessionSkills((current) => mergeSessionSkill(current, skillId, name)); }
   function handleRemoveSkill(skillId: string) {
     setSessionSkills((current) => current.filter((skill) => skill.id !== skillId));
   }
@@ -231,6 +234,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setLiveRun(null);
     setAgentBusy(true);
     setSessionSkills(skillsFromSessionList(sessionId, agentSessions));
+    applySessionModel(sessionId, agentSessions, setCurrentModel);
     try { await applySessionSnapshot(sessionId); }
     catch (error) { setAgentBusy(false); setBanner("切换会话失败：" + (error instanceof Error ? error.message : "请重试")); }
   }
@@ -290,6 +294,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
         if (!target) return;
         setStudioSessionId(target);
         setSessionSkills(skillsFromSessionList(target, sessions));
+        applySessionModel(target, sessions, setCurrentModel);
         await applySessionSnapshot(target);
       } catch { /* offline */ }
     })();
@@ -300,7 +305,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
     pendingAsync,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
-    handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
+    handleUseSkill, handleSelectSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleRetryLast, handleCancelRun, startRunStream, ensureStudioSession,
   };
 }

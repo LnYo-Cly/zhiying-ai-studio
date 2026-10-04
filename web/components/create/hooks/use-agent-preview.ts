@@ -255,5 +255,5 @@ export function useAgentPreview({
     });
   }
 
-  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, opsAutoApprove, approveOpsForSession, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
+  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, opsAutoApprove, approveOpsForSession, setOpsAutoApprove, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
 }
