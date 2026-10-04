@@ -52,13 +52,14 @@ export function AgentPanel({
     });
   }, [presetMentions]);
   const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
+  const [mentionDismissed, setMentionDismissed] = useState(false);
   const mentionSuggestions = useMemo(() => {
     const query = mentionQuery?.toLowerCase() ?? "";
-    return mentionQuery === null ? [] : mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
-  }, [mentionItems, mentionQuery]);
+    return mentionQuery === null || mentionDismissed ? [] : mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
+  }, [mentionItems, mentionQuery, mentionDismissed]);
   // combobox 高亮索引：建议列表变化时复位到第一项。
   const [mentionIndex, setMentionIndex] = useState(0);
-  useEffect(() => { setMentionIndex(0); }, [mentionQuery, mentionItems]);
+  useEffect(() => { setMentionIndex(0); setMentionDismissed(false); }, [mentionQuery, mentionItems]);
   const lastUserMessage = useMemo<AgentMessage | null>(() => [...messages].reverse().find((message) => message.role === "user") ?? null, [messages]);
   const lastAssistantTokens = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant")?.tokenInput ?? null, [messages]);
 
@@ -186,7 +187,7 @@ export function AgentPanel({
       <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} />
     )}
     <AgentPanelComposer
-      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
+      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} onDismissMentions={() => setMentionDismissed(true)} lastUserMessage={lastUserMessage}
       contextTitle={contextTitle} lockedHint={lockedHint} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}

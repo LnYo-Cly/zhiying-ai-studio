@@ -51,7 +51,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   });
 
   useEffect(() => () => streamRef.current?.close(), []);
-  useEffect(() => { let cancelled = false; studioAgentApi.listModels().then((models) => { if (!cancelled) setModelCatalog(models); }).catch(() => {}); return () => { cancelled = true; }; }, []);
+  useEffect(() => { let cancelled = false; studioAgentApi.listModels("chat").then((models) => { if (!cancelled) setModelCatalog(models); }).catch(() => {}); return () => { cancelled = true; }; }, []);
 
   async function refreshSessions(workspaceId: string) {
     try { setAgentSessions(toSessionListItems(await studioAgentApi.listSessions(workspaceId))); } catch { /* offline */ }
@@ -207,11 +207,17 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   function handleSwitchModel(modelId: string) {
+    if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
+      setBanner("请先完成或停止当前运行，再切换模型。"); return;
+    }
     setCurrentModel(modelId);
     if (studioSessionId) { setStudioSessionId(null); resetPanel(); setSessionSkills([]); }
   }
 
   async function handleNewSession() {
+    if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
+      setBanner("请先完成或停止当前运行，再新建对话。"); return;
+    }
     const previousSessionId = studioSessionId;
     setStudioSessionId(null);
     resetPanel();

@@ -35,6 +35,7 @@ export type AgentComposerProps = {
   /** combobox 高亮索引（↑↓/Enter 由 onTextareaKeyDown 处理）。 */
   mentionIndex?: number;
   onMentionIndexChange?: (index: number) => void;
+  onDismissMentions?: () => void;
   lastUserMessage: AgentMessage | null;
   contextTitle?: string | null;
   status?: ChatStatus;
@@ -80,7 +81,7 @@ export type AgentComposerProps = {
 };
 
 export function AgentPanelComposer({
-  draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, lastUserMessage, contextTitle, status, lockedHint, inputRef,
+  draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, onDismissMentions, lastUserMessage, contextTitle, status, lockedHint, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onRetry, onDrop, onInputEscape,
   attachments, mentionItems = [], attachableNode, onAddNodeAttachment, onRemoveAttachment, onPasteImages, attachmentsUploading,
   sessionSkills, onSelectSkill, onRemoveSkill, onQuickUseSkill, models, currentModel, onSwitchModel, usedTokens, onStop, opsAutoApprove, onOpsAutoApproveChange, directorBar,
@@ -92,6 +93,7 @@ export function AgentPanelComposer({
   const [inputHeight, setInputHeight] = useState(HEIGHT_DEFAULT);
   const skills = usePortalSkills();
   const [slashIndex, setSlashIndex] = useState(0);
+  const [slashDismissed, setSlashDismissed] = useState(false);
 
   // `/词`、`、词` 尾部触发技能快捷建议；与 mention 互斥（触发符不同）。
   const slashQuery = locked || mentionSuggestions.length ? null : draft.match(SLASH_PATTERN)?.[1] ?? null;
@@ -101,9 +103,9 @@ export function AgentPanelComposer({
     return skills.skills.filter((skill) => skill.available !== false
       && (skill.name.toLowerCase().includes(query) || (skill.description ?? "").toLowerCase().includes(query))).slice(0, 6);
   }, [slashQuery, skills.skills]);
-  const slashOpen = slashQuery !== null;
+  const slashOpen = slashQuery !== null && !slashDismissed;
   useEffect(() => { if (slashOpen) skills.ensureLoaded(); }, [slashOpen, skills]);
-  useEffect(() => { setSlashIndex(0); }, [slashQuery]);
+  useEffect(() => { setSlashIndex(0); setSlashDismissed(false); }, [slashQuery]);
 
   function pickSlashSkill(skill: PortalSkill) {
     onSelectSkill?.(skill.id, skill.name);
@@ -134,7 +136,7 @@ export function AgentPanelComposer({
   }
 
   function onTextareaKeyDownLocal(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (locked) return;
+    if (locked || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
     // 斜杠技能建议打开期间接管 ↑↓/Enter/Esc（与 mention combobox 同一手势集）。
     if (slashOpen && slashSuggestions.length) {
       if (event.key === "ArrowDown") { event.preventDefault(); setSlashIndex((i) => (i + 1) % slashSuggestions.length); return; }
@@ -214,13 +216,13 @@ export function AgentPanelComposer({
             />
           </div>
           {/* Popover：portal+outside-click+Escape 自带（此前手搓 listbox 无 outside-click/方向键翻转） */}
-          <MentionSuggestionPopover suggestions={mentionSuggestions} activeIndex={mentionIndex} onIndexChange={onMentionIndexChange} onPick={onMention} anchor={inputRef.current} />
-          <SlashSkillPopover open={slashOpen} status={skills.status} suggestions={slashSuggestions} activeIndex={slashIndex} onIndexChange={setSlashIndex} onPick={pickSlashSkill} anchor={inputRef.current} />
+          <MentionSuggestionPopover suggestions={mentionSuggestions} activeIndex={mentionIndex} onIndexChange={onMentionIndexChange} onPick={onMention} onDismiss={onDismissMentions} anchor={inputRef.current} />
+          <SlashSkillPopover open={slashOpen} status={skills.status} suggestions={slashSuggestions} activeIndex={slashIndex} onIndexChange={setSlashIndex} onPick={pickSlashSkill} onDismiss={() => setSlashDismissed(true)} anchor={inputRef.current} />
         </PromptInputBody>
         <PromptInputFooter className="flex-wrap px-2 pb-1.5 pt-1">
           <div className="flex min-w-0 items-center gap-0.5">
             {models && models.length > 0 && onSwitchModel ? (
-              <AgentModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} />
+              <AgentModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} disabled={locked} />
             ) : null}
             {onOpsAutoApproveChange ? <AgentPermissionMenu enabled={Boolean(opsAutoApprove)} onChange={onOpsAutoApproveChange} /> : null}
             <ComposerSelectorButton

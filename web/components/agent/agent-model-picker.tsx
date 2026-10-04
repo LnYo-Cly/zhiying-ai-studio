@@ -6,7 +6,7 @@
 // 不推断品牌名、渠道名或每百万 Token 价（目录字段无此口径）。
 // BYOK credentialReady=false 条目可见不可选，行内引导去设置页配置密钥。
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
+import { useMemo, useState, type KeyboardEvent } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
@@ -16,7 +16,7 @@ import { ComposerSelectorButton } from "@/components/canvas/composer-shell";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-type ProviderGroup = { providerId: string; models: ModelCatalogItem[] };
+type ProviderGroup = { key: string; providerId: string; models: ModelCatalogItem[] };
 type ProviderSection = { label: string; groups: ProviderGroup[] };
 
 export type AgentModelPickerProps = {
@@ -49,7 +49,7 @@ function groupByScope(models: ModelCatalogItem[]): ProviderSection[] {
       list.push(model);
       byProvider.set(model.providerId, list);
     }
-    const groups = [...byProvider.entries()].map(([providerId, items]) => ({ providerId, models: items }));
+    const groups = [...byProvider.entries()].map(([providerId, items]) => ({ key: `${scope}:${providerId}`, providerId, models: items }));
     if (groups.length) sections.push({ label, groups });
   }
   return sections;
@@ -82,14 +82,14 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
   const [open, setOpen] = useState(false);
   const sections = useMemo(() => groupByScope(models), [models]);
   const current = models.find((model) => model.id === currentModel);
-  const [activeProvider, setActiveProvider] = useState<string | null>(null);
-  // 打开时把右栏对到当前模型所在 provider；无当前模型时回退首个分组。
-  useEffect(() => {
-    if (!open) return;
-    setActiveProvider(current?.providerId ?? sections[0]?.groups[0]?.providerId ?? null);
-  }, [open]);
+  const [activeGroup, setActiveGroup] = useState<string | null>(null);
+  const groups = sections.flatMap((section) => section.groups);
+  function handleOpenChange(next: boolean) {
+    setOpen(next);
+    if (next) setActiveGroup(groups.find((group) => group.models.some((model) => model.id === currentModel))?.key ?? groups[0]?.key ?? null);
+  }
 
-  const activeModels = sections.flatMap((section) => section.groups).find((group) => group.providerId === activeProvider)?.models ?? [];
+  const activeModels = groups.find((group) => group.key === activeGroup)?.models ?? [];
 
   const trigger = (
     <ComposerSelectorButton
@@ -106,7 +106,7 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
   );
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger render={trigger} />
       <PopoverContent side="top" align="start" sideOffset={8} className="w-[min(26rem,calc(100vw-1.5rem))] gap-0 overflow-hidden p-0" data-model-picker>
         <div className="flex h-[min(19rem,calc(100dvh-6rem))]">
@@ -117,16 +117,16 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
                 <p className="px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-floor">{section.label}</p>
                 {section.groups.map((group) => (
                   <button
-                    key={group.providerId}
+                    key={group.key}
                     type="button"
                     role="option"
-                    aria-selected={group.providerId === activeProvider}
+                    aria-selected={group.key === activeGroup}
                     data-provider={group.providerId}
                     className={cn(
                       "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs transition-colors hover:bg-surface-hover",
-                      group.providerId === activeProvider && "bg-surface-card",
+                      group.key === activeGroup && "bg-surface-card",
                     )}
-                    onClick={() => setActiveProvider(group.providerId)}
+                    onClick={() => setActiveGroup(group.key)}
                   >
                     <ProviderTile providerId={group.providerId} />
                     <span className="min-w-0 flex-1">

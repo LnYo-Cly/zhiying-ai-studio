@@ -43,6 +43,7 @@ import { api } from "@/lib/auth/auth-client";
 import { AgentPanelComposer } from "./agent-panel-composer";
 import { AgentContextMeter } from "./agent-context-meter";
 import { AgentModelPicker } from "./agent-model-picker";
+import { MentionSuggestionPopover } from "./agent-composer-suggestions";
 import { usePortalSkills } from "./agent-portal-skills";
 import { useAgentSession } from "../create/hooks/use-agent-session";
 
@@ -116,6 +117,48 @@ test("① `/` 快捷选技能：只调用 onSelectSkill，不提交消息", asyn
   expect(agentApi.sendMessage).not.toHaveBeenCalled();
 });
 
+test("技能建议打开后保留输入焦点，中文组词确认不选择技能", async () => {
+  apiMock.mockResolvedValueOnce({ items: [{ id: "sk1", name: "拉片分镜", description: "分析影片" }], hasMore: false });
+  const onSelectSkill = vi.fn();
+  const onSubmit = vi.fn();
+  const view = mount(<ComposerHarness onSelectSkill={onSelectSkill} onSubmit={onSubmit} />);
+  const input = view.querySelector<HTMLTextAreaElement>("textarea")!;
+  act(() => input.focus());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+  expect(document.activeElement).toBe(input);
+  act(() => {
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true, cancelable: true }));
+  });
+  expect(onSelectSkill).not.toHaveBeenCalled();
+  expect(onSubmit).not.toHaveBeenCalled();
+  expect(input.value).toBe("/");
+  act(() => {
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await settle();
+  expect(input.getAttribute("aria-expanded")).toBe("false");
+  expect(input.value).toBe("/");
+});
+
+test("引用建议保留输入焦点，点击外部通知宿主关闭", async () => {
+  const onDismiss = vi.fn();
+  const view = mount(<>
+    <input aria-label="引用输入" autoFocus />
+    <MentionSuggestionPopover suggestions={[{ id: "node1", label: "分镜一", kind: "节点" }]} activeIndex={0} onPick={() => {}} onDismiss={onDismiss} anchor={null} />
+  </>);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
+  expect(document.activeElement).toBe(view.querySelector("input"));
+  act(() => {
+    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await settle();
+  expect(onDismiss).toHaveBeenCalled();
+});
+
 test("② 已选技能 id 随后续消息随 sendMessage 上行", async () => {
   const capture: { current: ReturnType<typeof useAgentSession> | null } = { current: null };
   mount(<SessionHarness capture={capture} />);
@@ -136,6 +179,20 @@ test("③ 停止 = cancelRun（已发送请求的真实运行目标）", async (
   await act(async () => { await capture.current!.handleCancelRun(); });
   expect(agentApi.cancelRun).toHaveBeenCalledWith("run_1");
   expect(capture.current!.liveRun).toBeNull();
+});
+
+test("运行过程中切模型或新建会话不会断开当前运行", async () => {
+  const capture: { current: ReturnType<typeof useAgentSession> | null } = { current: null };
+  mount(<SessionHarness capture={capture} />);
+  await settle();
+  await act(async () => { await capture.current!.handleAgentSubmit("开始创作"); });
+  act(() => capture.current!.handleSwitchModel("another-model"));
+  expect(capture.current!.studioSessionId).toBe("sess_1");
+  expect(capture.current!.liveRun?.runId).toBe("run_1");
+  await act(async () => { await capture.current!.handleNewSession(); });
+  expect(capture.current!.studioSessionId).toBe("sess_1");
+  expect(capture.current!.liveRun?.runId).toBe("run_1");
+  expect(agentApi.cancelRun).not.toHaveBeenCalled();
 });
 
 test("发送清空草稿后，停止按钮仍可点击且不会再次提交", async () => {
@@ -191,6 +248,27 @@ const catalog: ModelCatalogItem[] = [
   { id: "m2", modality: "chat", providerId: "agnes", protocol: "openai_chat_completions", displayName: "GPT 5 mini", contextWindowTokens: 64000, supportsVision: false, supportsTools: true, enabled: true },
   { id: "m3", modality: "chat", providerId: "byok-openai", protocol: "openai_chat_completions", displayName: "Kimi K2", supportsVision: false, supportsTools: true, enabled: true, credentialReady: false, metadata: { catalogScope: "user" } },
 ];
+
+test("官方与我的模型使用相同 providerId 时分别可达", async () => {
+  const models: ModelCatalogItem[] = [
+    catalog[0],
+    { ...catalog[0], id: "user-model", displayName: "My GPT", credentialReady: true, metadata: { catalogScope: "user" } },
+  ];
+  const onSelect = vi.fn();
+  mount(<AgentModelPicker models={models} currentModel="user-model" onSelect={onSelect} />);
+  act(() => document.querySelector<HTMLElement>("[data-model-picker-trigger]")!.click());
+  await settle();
+  expect(document.querySelector('[data-model-item="user-model"]')).toBeTruthy();
+  expect(document.querySelector('[data-model-item="m1"]')).toBeNull();
+  const providers = [...document.querySelectorAll<HTMLElement>('[data-provider="agnes"]')];
+  act(() => providers[0].click());
+  await settle();
+  expect(document.querySelector('[data-model-item="m1"]')).toBeTruthy();
+  act(() => providers[1].click());
+  await settle();
+  act(() => document.querySelector<HTMLElement>('[data-model-item="user-model"]')!.click());
+  expect(onSelect).toHaveBeenCalledWith("user-model");
+});
 
 test("⑤ 模型选择器：官方/我的模型分组、BYOK 未就绪不可选、方向键导航、Escape 关层", async () => {
   const onSelect = vi.fn();

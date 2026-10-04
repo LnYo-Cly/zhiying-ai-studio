@@ -7,17 +7,18 @@ import { Popover, PopoverContent } from "@/components/ui/popover";
 import type { PortalSkill } from "./agent-skill-cards";
 import type { AgentMentionItem } from "./agent-panel-types";
 
-export function MentionSuggestionPopover({ suggestions, activeIndex, onIndexChange, onPick, anchor }: {
+export function MentionSuggestionPopover({ suggestions, activeIndex, onIndexChange, onPick, onDismiss, anchor }: {
   suggestions: AgentMentionItem[];
   activeIndex: number;
   onIndexChange?: (index: number) => void;
   onPick: (item: AgentMentionItem) => void;
+  onDismiss?: () => void;
   /** 无 Trigger 的受控弹层：锚到输入框元素，贴输入区上沿。 */
   anchor: Element | null;
 }) {
   return (
-    <Popover open={suggestions.length > 0}>
-      <PopoverContent side="top" align="start" anchor={anchor} className="w-56 p-1">
+    <Popover open={suggestions.length > 0} onOpenChange={(open) => { if (!open) onDismiss?.(); }}>
+      <PopoverContent side="top" align="start" anchor={anchor} initialFocus={false} finalFocus={false} className="w-56 p-1">
         <div id="mention-listbox" role="listbox" aria-label="引用建议">
           {suggestions.map((item, index) => (
             <button
@@ -40,18 +41,19 @@ export function MentionSuggestionPopover({ suggestions, activeIndex, onIndexChan
   );
 }
 
-export function SlashSkillPopover({ open, status, suggestions, activeIndex, onIndexChange, onPick, anchor }: {
+export function SlashSkillPopover({ open, status, suggestions, activeIndex, onIndexChange, onPick, onDismiss, anchor }: {
   open: boolean;
   status: string;
   suggestions: PortalSkill[];
   activeIndex: number;
   onIndexChange: (index: number) => void;
   onPick: (skill: PortalSkill) => void;
+  onDismiss: () => void;
   anchor: Element | null;
 }) {
   return (
-    <Popover open={open}>
-      <PopoverContent side="top" align="start" anchor={anchor} className="w-64 p-1">
+    <Popover open={open} onOpenChange={(next) => { if (!next) onDismiss(); }}>
+      <PopoverContent side="top" align="start" anchor={anchor} initialFocus={false} finalFocus={false} className="w-64 p-1">
         <div id="skill-listbox" role="listbox" aria-label="技能建议" data-skill-listbox>
           {status === "loading" && !suggestions.length ? <p className="px-3 py-2 text-xs text-ink-muted">技能目录加载中…</p> : null}
           {status === "error" ? <p className="px-3 py-2 text-xs text-ink-muted">技能目录不可用</p> : null}
