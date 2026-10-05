@@ -223,7 +223,7 @@ export function AgentPanelComposer({
             {models && models.length > 0 && onSwitchModel ? (
               <AgentModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} disabled={locked} />
             ) : null}
-            {onPermissionModeChange ? <AgentPermissionMenu mode={permissionMode ?? "request_approval"} onChange={onPermissionModeChange} /> : null}
+            {onPermissionModeChange ? <AgentPermissionMenu mode={permissionMode ?? "request_approval"} onChange={onPermissionModeChange} disabled={locked} /> : null}
             <ComposerSelectorButton
               className="gap-1 px-1.5"
               aria-label={`Skills(${skillCount})`}
