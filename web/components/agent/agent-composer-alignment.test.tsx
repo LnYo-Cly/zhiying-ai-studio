@@ -43,6 +43,7 @@ import { api } from "@/lib/auth/auth-client";
 import { AgentPanelComposer } from "./agent-panel-composer";
 import { AgentContextMeter } from "./agent-context-meter";
 import { AgentModelPicker } from "./agent-model-picker";
+import { AgentSkillLibrary } from "./agent-skill-library";
 import { MentionSuggestionPopover } from "./agent-composer-suggestions";
 import { usePortalSkills } from "./agent-portal-skills";
 import { useAgentSession } from "../create/hooks/use-agent-session";
@@ -85,9 +86,9 @@ function ComposerHarness({ onSelectSkill, onSubmit, onStop }: { onSelectSkill: (
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   return (
     <AgentPanelComposer
-      draft={draft} mentions={[]} mentionSuggestions={[]} lastUserMessage={null}
+      draft={draft} mentions={[]} mentionSuggestions={[]}
       inputRef={inputRef} onDraftChange={setDraft} onTextareaKeyDown={() => {}} onMention={() => {}}
-      onRemoveMention={() => {}} onSubmit={onSubmit} onRetry={() => {}} onDrop={() => {}}
+      onRemoveMention={() => {}} onSubmit={onSubmit} onDrop={() => {}}
       status={onStop ? "streaming" : undefined} onStop={onStop}
       onSelectSkill={onSelectSkill}
     />
@@ -312,4 +313,51 @@ test("⑤ 模型选择器：官方/我的模型分组、BYOK 未就绪不可选�
   await settle();
   expect(document.querySelector("[data-model-picker-trigger]")?.getAttribute("aria-expanded")).toBe("false");
   expect(document.querySelector("[data-model-picker][data-open]")).toBeNull();
+});
+
+test("调整输入区高度手柄的方向键不回传画布（stopPropagation）", async () => {
+  mount(<ComposerHarness onSelectSkill={() => {}} onSubmit={() => {}} />);
+  await settle();
+  const handle = document.querySelector<HTMLElement>("[data-composer-resize]")!;
+  expect(handle).toBeTruthy();
+  expect(handle.getAttribute("aria-valuenow")).toBe("124");
+  const bubble = vi.fn();
+  window.addEventListener("keydown", bubble);
+  act(() => {
+    handle.focus();
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+  });
+  window.removeEventListener("keydown", bubble);
+  // 高度按自身语义增长，但事件不再冒泡到 window（画布 nudge 监听处）。
+  expect(handle.getAttribute("aria-valuenow")).toBe("136");
+  expect(bubble).not.toHaveBeenCalled();
+});
+
+test("导演分身条移出主输入卡，常驻工具栏不再放「重新发送上一条」", async () => {
+  const inputRef = { current: null as HTMLTextAreaElement | null };
+  mount(
+    <AgentPanelComposer
+      draft="" mentions={[]} mentionSuggestions={[]}
+      inputRef={inputRef} onDraftChange={() => {}} onTextareaKeyDown={() => {}}
+      onMention={() => {}} onRemoveMention={() => {}} onSubmit={() => {}} onDrop={() => {}}
+      directorBar={<div data-test-director>导演</div>}
+    />,
+  );
+  await settle();
+  expect(document.querySelector("[data-test-director]")).toBeTruthy();
+  expect(document.querySelector('[data-slot="input-group"] [data-test-director]')).toBeNull();
+  expect(document.querySelector('[title="重新发送上一条"]')).toBeNull();
+});
+
+test("技能库：卡片选择只绑定不提交，且无每卡直接执行入口", async () => {
+  apiMock.mockResolvedValueOnce({ items: [{ id: "sk1", name: "拉片分镜", description: "分析影片", category: "分析" }], nextCursor: null, hasMore: false });
+  const onToggleSkill = vi.fn();
+  mount(<AgentSkillLibrary open onOpenChange={() => {}} selectedSkills={[]} onToggleSkill={onToggleSkill} />);
+  await settle();
+  expect(document.querySelector('[data-skill-card="sk1"]')).toBeTruthy();
+  expect(document.querySelector("[data-skill-quick]")).toBeNull();
+  expect(document.querySelector("[data-skill-close]")?.textContent).toContain("ESC");
+  act(() => { document.querySelector<HTMLElement>('[data-skill-toggle="sk1"]')!.click(); });
+  expect(onToggleSkill).toHaveBeenCalledWith(expect.objectContaining({ id: "sk1" }), true);
+  expect(agentApi.sendMessage).not.toHaveBeenCalled();
 });

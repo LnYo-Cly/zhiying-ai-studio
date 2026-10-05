@@ -1,7 +1,6 @@
 "use client";
 
 import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import { DIRECTOR_AUTO_ID, withDirectorPersona, type DirectorQuickAction } from "@/lib/zhiying/director-persona";
 import { AgentChatBody } from "./agent-chat-body";
 import { AgentDirectorBar } from "./agent-director-bar";
@@ -60,7 +59,6 @@ export function AgentPanel({
   // combobox 高亮索引：建议列表变化时复位到第一项。
   const [mentionIndex, setMentionIndex] = useState(0);
   useEffect(() => { setMentionIndex(0); setMentionDismissed(false); }, [mentionQuery, mentionItems]);
-  const lastUserMessage = useMemo<AgentMessage | null>(() => [...messages].reverse().find((message) => message.role === "user") ?? null, [messages]);
   const lastAssistantTokens = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant")?.tokenInput ?? null, [messages]);
 
   useEffect(() => { if (focusToken) inputRef.current?.focus(); }, [focusToken]);
@@ -187,12 +185,12 @@ export function AgentPanel({
       <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} />
     )}
     <AgentPanelComposer
-      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} onDismissMentions={() => setMentionDismissed(true)} lastUserMessage={lastUserMessage}
+      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} onDismissMentions={() => setMentionDismissed(true)}
       contextTitle={contextTitle} lockedHint={lockedHint} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
       attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment}
-      sessionSkills={sessionSkills} onSelectSkill={onSelectSkill} onRemoveSkill={onRemoveSkill} onQuickUseSkill={onUseSkill}
+      sessionSkills={sessionSkills} onSelectSkill={onSelectSkill} onRemoveSkill={onRemoveSkill}
       models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
       onStop={canStopRun ? onCancelRun : undefined}
       opsAutoApprove={opsAutoApprove} onOpsAutoApproveChange={onOpsAutoApproveChange}
@@ -200,7 +198,6 @@ export function AgentPanel({
       attachmentsUploading={pendingImageUploads > 0}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}
       onSubmit={submitPrompt}
-      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && !preview && !pendingAsync && lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}
       directorBar={<AgentDirectorBar personaId={personaId} onPersonaChange={changePersona} onQuickAction={runQuickAction} actionsDisabled={Boolean(composerStatus)} />}
     />

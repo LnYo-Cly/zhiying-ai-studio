@@ -138,7 +138,7 @@ export function AssetboardCanvasTab({
               <span className="truncate">筛选类型：{kindFilter === "all" ? "全部" : nodeKindMeta[kindFilter].label}</span>
               <ChevronDown className="size-3 shrink-0 text-ink-floor" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="min-w-36">
+            <DropdownMenuContent align="start" data-left-panel-overlay className="min-w-36">
               <DropdownMenuRadioGroup value={kindFilter} onValueChange={(value) => setKindFilter(value as CanvasNodeKindFilter)}>
                 <DropdownMenuRadioItem value="all">全部</DropdownMenuRadioItem>
                 {GROUP_ORDER.map((kind) => <DropdownMenuRadioItem key={kind} value={kind}>{nodeKindMeta[kind].label}</DropdownMenuRadioItem>)}
@@ -249,7 +249,7 @@ function CanvasNodeRow({
             <DropdownMenuTrigger render={<button type="button" className="grid size-7 shrink-0 place-items-center rounded-md text-ink-floor opacity-0 outline-none transition hover:bg-surface-card hover:text-ink focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-line-strong group-hover:opacity-100" aria-label={`更多操作：${node.title}`} title="更多操作" />}>
               <MoreHorizontal className="size-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-32">
+            <DropdownMenuContent align="end" data-left-panel-overlay className="min-w-32">
               <DropdownMenuItem onClick={onMenuRename}><Pencil className="size-3.5" />重命名</DropdownMenuItem>
               <DropdownMenuItem onClick={onDuplicate}><Copy className="size-3.5" />复制</DropdownMenuItem>
               {onSendToAgent ? <><DropdownMenuSeparator /><DropdownMenuItem onClick={onSendToAgent}><UserRound className="size-3.5" />发送给 Agent</DropdownMenuItem></> : null}

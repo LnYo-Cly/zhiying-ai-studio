@@ -59,28 +59,28 @@ export function AgentContextMeter({ usedTokens, maxTokens, disabled }: AgentCont
   return (
     <Popover>
       <PopoverTrigger render={trigger} />
-      <PopoverContent side="top" align="end" sideOffset={8} className="w-64 gap-3 p-3" data-context-popover>
+      <PopoverContent side="top" align="end" sideOffset={8} className="w-80 gap-4 rounded-2xl p-4" data-context-popover>
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-ink">上下文用量</p>
-          <span className="rounded-full bg-surface-hover px-2 py-0.5 text-[10px] font-semibold text-ink-soft">{status}</span>
+          <p className="text-lg font-semibold text-ink">上下文用量</p>
+          <span className="rounded-full bg-surface-hover px-2 py-0.5 text-[11px] font-semibold text-ink-soft">{status}</span>
         </div>
         <div>
-          <p className="text-[11px] text-ink-muted">上次请求 · 输入 Token</p>
-          <p className="mt-0.5 text-lg font-semibold leading-6 text-ink">{measured ? `${full.format(usedTokens!)} Token` : "— Token"}</p>
+          <p className="text-xs text-ink-muted">上次请求 · 输入 Token</p>
+          <p className="mt-1 text-2xl font-semibold leading-7 text-ink">{measured ? `${full.format(usedTokens!)} Token` : "— Token"}</p>
         </div>
         <div>
-          <div className="flex items-center justify-between text-[11px]">
+          <div className="flex items-center justify-between text-xs">
             <span className="text-ink-muted">上下文窗口占用</span>
             <span className="text-ink-soft">{percent != null ? `${Math.round(percent * 100)}%` : "未测量"}</span>
           </div>
-          <Progress value={percent == null ? 0 : percent * 100} className="mt-1.5 h-1.5" />
+          <Progress value={percent == null ? 0 : percent * 100} className="mt-2 h-1.5" />
         </div>
-        <p className="text-[11px] leading-4 text-ink-muted">
+        <p className="text-xs leading-5 text-ink-muted">
           {measured
             ? "该值为上一轮请求模型报告的输入 Token（估算口径），不是下一次请求的预测。"
             : "发出一条消息后，这里显示上次请求的上下文输入。"}
         </p>
-        <div className="border-t border-line-soft pt-2 text-[11px] leading-4 text-ink-floor">
+        <div className="border-t border-line-soft pt-3 text-xs leading-5 text-ink-floor">
           上下文窗口：{windowKnown ? `${compact.format(maxTokens!)} Token` : "未知"}<br />
           服务端报告值 · 不是计费 Token
         </div>

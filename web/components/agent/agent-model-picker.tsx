@@ -93,7 +93,7 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
 
   const trigger = (
     <ComposerSelectorButton
-      className="min-w-0 max-w-40 px-1.5"
+      className="min-w-0 max-w-44 shrink px-1.5"
       aria-label="选择模型"
       title={current ? `${current.providerId} · ${current.displayName}` : "选择模型"}
       disabled={disabled}
@@ -108,13 +108,13 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger render={trigger} />
-      <PopoverContent side="top" align="start" sideOffset={8} className="w-[min(26rem,calc(100vw-1.5rem))] gap-0 overflow-hidden p-0" data-model-picker>
-        <div className="flex h-[min(19rem,calc(100dvh-6rem))]">
+      <PopoverContent side="top" align="start" sideOffset={8} className="w-[min(30rem,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-2xl p-0" data-model-picker>
+        <div className="flex h-[min(22rem,calc(100dvh-6rem))]">
           {/* 左栏：provider 分组（官方渠道在上，我的模型区段附设置入口）。 */}
-          <div className="w-[9.5rem] shrink-0 overflow-y-auto border-r border-line-soft py-1.5" role="listbox" aria-label="模型提供方" onKeyDown={handleOptionKeys}>
+          <div className="w-[11rem] shrink-0 overflow-y-auto border-r border-line-soft py-2" role="listbox" aria-label="模型提供方" onKeyDown={handleOptionKeys}>
             {sections.map((section) => (
               <div key={section.label}>
-                <p className="px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wide text-ink-floor">{section.label}</p>
+                <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-floor">{section.label}</p>
                 {section.groups.map((group) => (
                   <button
                     key={group.key}
@@ -123,7 +123,7 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
                     aria-selected={group.key === activeGroup}
                     data-provider={group.providerId}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-xs transition-colors hover:bg-surface-hover",
+                      "flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-[13px] transition-colors hover:bg-surface-hover",
                       group.key === activeGroup && "bg-surface-card",
                     )}
                     onClick={() => setActiveGroup(group.key)}
@@ -131,13 +131,13 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
                     <ProviderTile providerId={group.providerId} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold text-ink">{group.providerId}</span>
-                      <span className="block text-[10px] text-ink-muted">{group.models.length} 个模型</span>
+                      <span className="block text-[11px] text-ink-muted">{group.models.length} 个模型</span>
                     </span>
                     <ChevronRight className="size-3 shrink-0 text-ink-floor" />
                   </button>
                 ))}
                 {section.label === "我的模型" ? (
-                  <Link href="/settings" className="mx-2 mt-1 block rounded-md px-1 py-1 text-[11px] text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">
+                  <Link href="/settings" className="mx-2 mt-1 block rounded-md px-1 py-1 text-xs text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">
                     管理平台密钥 →
                   </Link>
                 ) : null}
@@ -146,7 +146,7 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
             {!sections.length ? <p className="px-3 py-4 text-center text-xs text-ink-muted">暂无可用模型</p> : null}
           </div>
           {/* 右栏：当前 provider 的模型条目（选中态/凭据态原样映射目录字段）。 */}
-          <div className="min-w-0 flex-1 overflow-y-auto p-1.5" role="listbox" aria-label="模型列表" onKeyDown={handleOptionKeys}>
+          <div className="min-w-0 flex-1 overflow-y-auto p-2" role="listbox" aria-label="模型列表" onKeyDown={handleOptionKeys}>
             {activeModels.map((model) => <ModelRow key={model.id} model={model} current={model.id === currentModel} onSelect={(id) => { onSelect(id); setOpen(false); }} />)}
             {!activeModels.length ? <p className="px-3 py-4 text-center text-xs text-ink-muted">该分组暂无模型</p> : null}
           </div>
@@ -161,12 +161,12 @@ function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; curre
   const line = capabilityLine(model);
   if (!ready) {
     return (
-      <div role="option" aria-selected="false" aria-disabled="true" data-model-item={model.id} className="rounded-xl px-2.5 py-2 opacity-60">
+      <div role="option" aria-selected="false" aria-disabled="true" data-model-item={model.id} className="rounded-xl px-3 py-2.5 opacity-60">
         <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[13px] font-semibold text-ink">{model.displayName}</span>
+          <span className="truncate text-[15px] font-semibold text-ink">{model.displayName}</span>
           <ModelCostBadge model={model} />
         </div>
-        <p className="mt-0.5 text-[11px] text-ink-muted">
+        <p className="mt-1 text-xs text-ink-muted">
           {line ? `${line} · ` : ""}凭据未就绪 ·{" "}
           <Link href="/settings" className="text-ink underline underline-offset-2 transition hover:opacity-80">去设置页配置密钥</Link>
         </p>
@@ -180,19 +180,19 @@ function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; curre
       aria-selected={current}
       data-model-item={model.id}
       className={cn(
-        "flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-surface-hover",
+        "flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-surface-hover",
         current && "bg-surface-card",
       )}
       onClick={() => onSelect(model.id)}
     >
       <span className="flex items-center justify-between gap-2">
-        <span className="truncate text-[13px] font-semibold text-ink">{model.displayName}</span>
+        <span className="truncate text-[15px] font-semibold text-ink">{model.displayName}</span>
         <span className="flex shrink-0 items-center gap-1">
           <ModelCostBadge model={model} />
           {current ? <Check className="size-3.5 text-ink" /> : null}
         </span>
       </span>
-      {line ? <span className="text-[11px] text-ink-muted">{line}</span> : null}
+      {line ? <span className="text-xs text-ink-muted">{line}</span> : null}
       <span className="flex items-center gap-1"><ModelVersionBadge model={model} /></span>
     </button>
   );

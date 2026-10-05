@@ -112,3 +112,35 @@ test("更多操作菜单提供重命名和复制", async () => {
   });
   expect(onDuplicate).toHaveBeenCalledWith("node_text");
 });
+
+test("更多操作菜单可发送给 Agent，菜单挂载归属标记", async () => {
+  const onSendToAgent = vi.fn();
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  act(() => root?.render(
+    <AssetboardCanvasTab
+      workflow={workflow([node("node_text", "text", "分镜提示词")])}
+      selectedNodeId={null}
+      query=""
+      onQueryChange={() => {}}
+      onLocateNode={() => {}}
+      onRenameNode={() => {}}
+      onDuplicateNode={() => {}}
+      onSendToAgent={onSendToAgent}
+    />,
+  ));
+  const more = host.querySelector<HTMLButtonElement>('[aria-label="更多操作：分镜提示词"]');
+  await act(async () => {
+    more?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+    more?.click();
+  });
+  const menu = document.body.querySelector<HTMLElement>('[data-left-panel-overlay]');
+  expect(menu).toBeTruthy();
+  await act(async () => {
+    const item = Array.from(document.body.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')).find((candidate) => candidate.textContent?.includes("发送给 Agent"));
+    item?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true }));
+    item?.click();
+  });
+  expect(onSendToAgent).toHaveBeenCalledWith("node_text");
+});
