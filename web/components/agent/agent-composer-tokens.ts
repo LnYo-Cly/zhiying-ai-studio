@@ -11,9 +11,9 @@
 import { mergeAttributes } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
-import { ComposerMention, escapeHtml } from "@/components/canvas/composer-mention-extension";
+import { ComposerMention, escapeHtml, type ComposerMentionClass } from "@/components/canvas/composer-mention-extension";
 import { createSuggestionList } from "@/components/canvas/composer-rich-input-chrome";
-import type { SuggestionItem, SuggestionListRef } from "@/components/canvas/composer-suggestion-list";
+import type { SuggestionItem } from "@/components/canvas/composer-suggestion-list";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentMentionItem } from "./agent-panel-types";
 
@@ -213,6 +213,8 @@ export function createAgentMentionExtension(
         return items()
           .filter((item) => !present.has(item.id)
             && (item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q)))
+          // source（画布节点/资产/参数/生成物）即共享面板的分组与取色键，接到 refClass 上。
+          .map((item) => ({ ...item, refClass: item.source as ComposerMentionClass | undefined }))
           .slice(0, 8) as unknown as SuggestionItem[];
       },
       command: ({ editor, range, props }: { editor: Editor; range: { from: number; to: number }; props: any }) => {
@@ -223,16 +225,27 @@ export function createAgentMentionExtension(
         chain.run();
       },
       render: () => {
-        let component: { ref: { current: SuggestionListRef | null }; destroy: () => void } | null = null;
-        type RenderProps = { items: SuggestionItem[]; command: (item: SuggestionItem) => void; clientRect?: () => DOMRect | null };
+        let component: ReturnType<typeof createSuggestionList> | null = null;
+        type RenderProps = {
+          items: SuggestionItem[];
+          command: (item: SuggestionItem) => void;
+          clientRect?: () => DOMRect | null;
+          query: string;
+        };
+        const hostProps = (props: RenderProps) => ({
+          items: props.items,
+          command: props.command,
+          clientRect: props.clientRect ?? null,
+          query: props.query,
+        });
         return {
           onStart: (props: RenderProps) => {
-            component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
+            component = createSuggestionList(hostProps(props));
             onOpenChange(true);
           },
           onUpdate: (props: RenderProps) => {
-            component?.destroy();
-            component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
+            // 面板常驻：原位 update（整树重建会丢面板搜索框焦点），与画布宿主同一口径。
+            component?.update(hostProps(props));
           },
           onKeyDown: (props: { view: EditorView; event: KeyboardEvent; range: { from: number; to: number } }) => {
             if (props.event.key === "Escape") {

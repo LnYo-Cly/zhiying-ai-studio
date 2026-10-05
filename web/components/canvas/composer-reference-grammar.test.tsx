@@ -140,6 +140,9 @@ describe("I 引用语法：行内 @token", () => {
     expect(token.dataset.edgeId).toBe("edge_a");
     expect(token.dataset.stale).toBeUndefined();
     expect(token.textContent).toContain("图片1");
+    // 边 token 引用画布节点 → 携带 node 来源色（与 @ 面板行同色系）
+    expect(token.dataset.mentionColor).toMatch(/^#[0-9a-f]{6}$/);
+    expect(token.style.getPropertyValue("--mention-color")).toBe(token.dataset.mentionColor);
   });
 
   test("对不上在档边的 @类型N 重建为失效 token（不静默删除用户文字）", () => {

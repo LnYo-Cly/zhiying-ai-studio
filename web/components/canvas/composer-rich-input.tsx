@@ -15,7 +15,7 @@ import {
   type ComposerMentionItem,
 } from "./composer-mention-extension";
 import { ComposerAutolinkBar, ComposerMentionChips, createSuggestionList, type ComposerChip } from "./composer-rich-input-chrome";
-import type { SuggestionItem, SuggestionListRef } from "./composer-suggestion-list";
+import type { SuggestionItem } from "./composer-suggestion-list";
 import { applyAutolinkAll, applyAutolinkAtCursor, autolinkHintAtCursor, collectAutolinkTargets, type ComposerAutolinkHint } from "./composer-autolink";
 import type { AutolinkReference } from "@/lib/zhiying/autolink";
 import { ComposerInputArea } from "./composer-shell";
@@ -100,30 +100,45 @@ export function ComposerRichInput({
           char: "@",
           // 中文提示词后直接跟 @ 也要触发（默认仅空格/行首，对中文输入不友好）。
           allowedPrefixes: null,
-          items: ({ query }: { query: string }) => {
-            const q = query.toLowerCase();
-            return mentionItems
-              .filter((item) => item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q))
-              .slice(0, 8) as unknown as SuggestionItem[];
-          },
+          // 过滤交给面板（搜索/分组是全量候选上的能力），这里只给全量。
+          items: () => mentionItems as SuggestionItem[],
           command: ({ editor: ed, range, props }: { editor: any; range: any; props: any }) => {
             ed.chain().focus().deleteRange(range as never).insertContent({ type: "mention", attrs: props }).run();
             onPickMention?.(props as ComposerMentionItem);
           },
           render: () => {
-            let component: { ref: { current: SuggestionListRef | null }; destroy: () => void } | null = null;
-            type RenderProps = { items: SuggestionItem[]; command: (item: SuggestionItem) => void; clientRect?: () => DOMRect | null };
+            let component: ReturnType<typeof createSuggestionList> | null = null;
+            type RenderProps = {
+              items: SuggestionItem[];
+              command: (item: SuggestionItem) => void;
+              clientRect?: () => DOMRect | null;
+              query: string;
+              range: { from: number; to: number };
+              editor: Editor;
+            };
             return {
               onStart: (props: RenderProps) => {
-                component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
+                component = createSuggestionList({
+                  items: props.items,
+                  command: props.command,
+                  clientRect: props.clientRect ?? null,
+                  query: props.query,
+                });
                 setSuggestOpen(true);
               },
               onUpdate: (props: RenderProps) => {
-                if (component) component.destroy();
-                component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
+                // command 闭包持有当次 plugin state.range，每次 onUpdate 都要换新，
+                // 否则选中时 deleteRange 只删到 onStart 时刻的 @（query 字符残留）。
+                component?.update({
+                  items: props.items,
+                  command: props.command,
+                  clientRect: props.clientRect ?? null,
+                  query: props.query,
+                });
               },
               onKeyDown: (props: { event: KeyboardEvent }) => {
-                if (props.event.key === "Escape") { setSuggestOpen(false); return true; }
+                // IME 组词期间的方向键/回车归输入法；Esc 由 suggestion 插件自持退出。
+                if (props.event.isComposing || props.event.keyCode === 229) return false;
                 return component?.ref.current?.onKeyDown(props) ?? false;
               },
               onExit: () => {
@@ -131,7 +146,7 @@ export function ComposerRichInput({
                 component = null;
                 setSuggestOpen(false);
               },
-              // tiptap SuggestionProps 与上面的窄签名兼容（items/command/clientRect 同构），
+              // tiptap SuggestionProps 与上面的窄签名兼容（items/command/clientRect/query/range 同构），
               // 用 any 桥接避免引 @tiptap/suggestion 类型包。
             } as never;
           },

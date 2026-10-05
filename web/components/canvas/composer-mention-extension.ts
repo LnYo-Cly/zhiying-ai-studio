@@ -13,6 +13,8 @@ import Mention from "@tiptap/extension-mention";
 import type { MentionOptions } from "@tiptap/extension-mention";
 import type { Editor } from "@tiptap/react";
 
+import { commandSourceColor } from "./composer-command-menu";
+
 /** W2b @四类引用：节点/资产/参数预设/节点生成产物，复用 #132 token/chip 语法。 */
 export type ComposerMentionClass = "node" | "asset" | "param" | "output";
 
@@ -38,6 +40,8 @@ export interface ComposerMentionItem {
   nodeId?: string;
   assetId?: string;
   previewUrl?: string;
+  /** @ 面板行内描述（文本节点预览/资产备注）；不进 mention 节点 attrs。 */
+  description?: string;
   /** @四类归属；空 = 兼容旧的 node/asset 双类形态。 */
   refClass?: ComposerMentionClass;
   param?: ComposerParamRef;
@@ -99,9 +103,19 @@ export const ComposerMention = Mention.extend({
         renderHTML: (attrs) => (attrs.tokenRole ? { "data-token-role": attrs.tokenRole } : {}),
         parseHTML: (el) => el.getAttribute("data-token-role"),
       },
+      // 来源色：选中时随 item 写入，行内 chip 用 --mention-color 着色（与 @ 面板行同色系）。
+      color: {
+        default: null,
+        renderHTML: (attrs) =>
+          attrs.color ? { "data-mention-color": attrs.color, style: `--mention-color: ${attrs.color}` } : {},
+        parseHTML: (el) => el.getAttribute("data-mention-color") ?? el.style.getPropertyValue("--mention-color") ?? null,
+      },
     };
   },
 });
+
+/** 边 token 引用的都是画布节点 → 固定 node 来源色。 */
+export const NODE_MENTION_COLOR = commandSourceColor("node");
 
 export const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -130,7 +144,7 @@ export function buildComposerInitialHtml(prompt: string, edgeTokens: ComposerEdg
     const label = match[1]!;
     const token = live.get(label);
     if (token) {
-      html += `<span data-type="mention" class="composer-mention" data-id="edge:${escapeHtml(token.edgeId)}" data-label="${escapeHtml(label)}" data-kind="${escapeHtml(token.kind)}" data-edge-id="${escapeHtml(token.edgeId)}" data-node-id="${escapeHtml(token.nodeId)}"></span>`;
+      html += `<span data-type="mention" class="composer-mention" data-id="edge:${escapeHtml(token.edgeId)}" data-label="${escapeHtml(label)}" data-kind="${escapeHtml(token.kind)}" data-edge-id="${escapeHtml(token.edgeId)}" data-node-id="${escapeHtml(token.nodeId)}" data-mention-color="${NODE_MENTION_COLOR}"></span>`;
     } else {
       html += `<span data-type="mention" class="composer-mention" data-stale="true" data-id="stale:${escapeHtml(label)}" data-label="${escapeHtml(label)}"></span>`;
     }
@@ -164,6 +178,7 @@ export function syncComposerEdgeTokens(editor: Editor, edgeTokens: ComposerEdgeT
       if (node.attrs.stale) attrs.stale = false;
       if (node.attrs.label !== token.label) attrs.label = token.label;
       if (node.attrs.kind !== token.kind) attrs.kind = token.kind;
+      if (node.attrs.color !== NODE_MENTION_COLOR) attrs.color = NODE_MENTION_COLOR;
       if (Object.keys(attrs).length) updates.push({ pos, attrs });
       return;
     }
@@ -171,7 +186,7 @@ export function syncComposerEdgeTokens(editor: Editor, edgeTokens: ComposerEdgeT
     const token = nodeId ? edgeTokens.find((candidate) => candidate.nodeId === nodeId && !bound.has(candidate.edgeId)) : undefined;
     if (token) {
       bound.add(token.edgeId);
-      updates.push({ pos, attrs: { edgeId: token.edgeId, label: token.label, kind: token.kind, stale: false } });
+      updates.push({ pos, attrs: { edgeId: token.edgeId, label: token.label, kind: token.kind, stale: false, color: NODE_MENTION_COLOR } });
     }
   });
   const missing = edgeTokens.filter((token) => !bound.has(token.edgeId));
@@ -193,7 +208,7 @@ export function syncComposerEdgeTokens(editor: Editor, edgeTokens: ComposerEdgeT
       if ((index === 0 && lastChar && !/\s/.test(lastChar)) || index > 0) content.push({ type: "text", text: " " });
       content.push({
         type: "mention",
-        attrs: { id: `edge:${token.edgeId}`, label: token.label, kind: token.kind, edgeId: token.edgeId, nodeId: token.nodeId },
+        attrs: { id: `edge:${token.edgeId}`, label: token.label, kind: token.kind, edgeId: token.edgeId, nodeId: token.nodeId, color: NODE_MENTION_COLOR },
       });
     });
     content.push({ type: "text", text: " " });
