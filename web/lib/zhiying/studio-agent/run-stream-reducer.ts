@@ -19,6 +19,8 @@ export type RunStreamState = {
   pendingAsync: AgentPendingAsync | null;
   pendingAskUser: AskUserPending | null;
   error: { code: string; message: string } | null;
+  /** assistant.message 事件携带的本回合输入 Token（上下文用量环数据源）。 */
+  tokenInput?: number | null;
 };
 
 export const initialRunStreamState: RunStreamState = {
@@ -87,9 +89,10 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
       return { ...state, phase: "waiting_user", runStatus: "waiting_user" };
     case "assistant.message": {
       const text = str(payload.text);
+      const tokenInput = typeof payload.tokenInput === "number" && Number.isFinite(payload.tokenInput) ? payload.tokenInput : null;
       let parts = state.parts.map(finalizePart);
       if (text && !parts.some((part) => part.type === "text")) parts = [...parts, { type: "text", text, state: "done" as const }];
-      return { ...state, parts };
+      return { ...state, parts, tokenInput };
     }
     case "run.succeeded":
       return { ...state, phase: "done", runStatus: "succeeded", parts: state.parts.map(finalizePart) };

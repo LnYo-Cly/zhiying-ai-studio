@@ -69,7 +69,7 @@ export function AgentSkillLibrary({ open, onOpenChange, selectedSkills, onToggle
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false} className="w-[min(60rem,calc(100vw-2rem))] max-w-none gap-0 overflow-visible border-0 bg-transparent p-0 ring-0" data-skill-library>
+      <DialogContent showCloseButton={false} className="w-[min(60rem,calc(100vw-2rem))] max-w-none gap-0 overflow-visible border-0 bg-transparent p-0 ring-0 sm:max-w-none" data-skill-library>
         <DialogTitle className="sr-only">技能库</DialogTitle>
         {/* 左上 ESC 关闭视觉（ESC/焦点仍由 Base UI Dialog 保证）。 */}
         <DialogClose
