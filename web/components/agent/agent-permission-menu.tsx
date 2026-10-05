@@ -58,7 +58,7 @@ export function AgentPermissionMenu({ mode, onChange, disabled }: AgentPermissio
           <PromptInputButton
             type="button"
             className={cn("size-11 sm:size-8", active.tone)}
-            tooltip={active.hint}
+            title={active.hint}
             aria-label={`权限：${active.label}`}
             disabled={disabled}
             data-permission-menu
