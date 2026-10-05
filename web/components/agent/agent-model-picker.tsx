@@ -4,16 +4,17 @@
 // 组件优先：ui/Popover 负责锚定/碰撞/Escape/焦点归还，ui/Command(cmdk) 负责键盘与
 // role=option/aria-selected 语义，ai-elements ModelSelector 内层 List/Group/Item/Empty/
 // Name/Logo 复用官方封装；不再手搓 role=option + 方向键监听。
-// 只展示目录真实字段：displayName、能力位、上下文窗口、creditCost/BYOK 徽标；
-// 不推断品牌名、渠道名或每百万 Token 价（目录字段无此口径）。
+// 只展示目录真实字段：displayName、能力位、上下文窗口、creditCost/BYOK 徽标，
+// 以及后端下发的 providerBrandId 徽标、channelCount/providerDisplayName 渠道信息、
+// opsTags 运营标签与 pricingPerMillionTokens 定价 pill——字段缺席即不渲染，前端不推断。
 // BYOK credentialReady=false 条目可见不可选，行内引导去设置页配置密钥。
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
-import { modelCatalogScope, modelCredentialReady, type ModelCatalogScope } from "@/lib/zhiying/studio-agent/model-catalog";
-import { ModelCostBadge, ModelVersionBadge } from "@/components/canvas/model-cost-badge";
+import { modelCatalogScope, modelChannelLabel, modelCredentialReady, type ModelCatalogScope } from "@/lib/zhiying/studio-agent/model-catalog";
+import { ModelCostBadge, ModelOpsTagBadges, ModelPricingBadge, ModelVersionBadge, modelVersionLabel } from "@/components/canvas/model-cost-badge";
 import { ComposerSelectorButton } from "@/components/canvas/composer-shell";
 import { Button } from "@/components/ui/button";
 import { Command } from "@/components/ui/command";
@@ -53,9 +54,12 @@ function ProviderTile({ providerId, className }: { providerId: string; className
   );
 }
 
-function ProviderIcon({ providerId, className }: { providerId: string; className?: string }) {
-  if (LOGO_PROVIDERS.has(providerId)) {
-    return <ModelSelectorLogo provider={providerId} className={cn("size-4", className)} />;
+function ProviderIcon({ providerId, brandId, className }: { providerId: string; brandId?: string | null; className?: string }) {
+  // providerBrandId 是后端下发的 models.dev 标识（catalog metadata.providerBrandId），可信才用；
+  // 缺省再看 providerId 是否命中已知 logo 集，否则首字母块，不伪造品牌。
+  const logoId = brandId ?? (LOGO_PROVIDERS.has(providerId) ? providerId : null);
+  if (logoId) {
+    return <ModelSelectorLogo provider={logoId} className={cn("size-4", className)} />;
   }
   return <ProviderTile providerId={providerId} className={className} />;
 }
@@ -122,7 +126,7 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
       disabled={disabled}
       data-model-picker-trigger
     >
-      <ProviderIcon providerId={current?.providerId ?? "?"} className="size-4" />
+      <ProviderIcon providerId={current?.providerId ?? "?"} brandId={current?.providerBrandId} className="size-4" />
       <span className="truncate">{current ? `${current.providerId} · ${current.displayName}` : "选择模型"}</span>
       <ChevronDown className="size-3.5 shrink-0" />
     </ComposerSelectorButton>
@@ -159,7 +163,7 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
                     )}
                     onClick={() => { setActiveKey(group.key); setCompactView("models"); }}
                   >
-                    <ProviderIcon providerId={group.providerId} />
+                    <ProviderIcon providerId={group.providerId} brandId={group.models[0]?.providerBrandId} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-semibold text-ink">{group.providerId}</span>
                       <span className="block text-[11px] text-ink-muted">{group.models.length} 个模型 · {scopeLabel(group.scope)}</span>
@@ -215,6 +219,8 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
 function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; current: boolean; onSelect: (modelId: string) => void }) {
   const ready = modelCredentialReady(model);
   const line = capabilityLine(model);
+  const channel = modelChannelLabel(model);
+  const badges = modelVersionLabel(model) != null || (model.opsTags?.length ?? 0) > 0;
   return (
     <ModelSelectorItem
       value={model.id}
@@ -227,14 +233,23 @@ function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; curre
         !ready && "opacity-60 data-[disabled=true]:pointer-events-auto",
       )}
     >
-      <ProviderIcon providerId={model.providerId} />
+      <ProviderIcon providerId={model.providerId} brandId={model.providerBrandId} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-center justify-between gap-2">
           <ModelSelectorName className="text-[13px] font-semibold text-ink">{model.displayName}</ModelSelectorName>
-          <ModelCostBadge model={model} />
+          <span className="flex shrink-0 items-center gap-1">
+            <ModelPricingBadge model={model} />
+            <ModelCostBadge model={model} />
+          </span>
         </span>
         {line ? <span className="text-[11px] leading-4 text-ink-muted">{line}</span> : null}
-        <span className="flex flex-wrap items-center gap-1"><ModelVersionBadge model={model} /></span>
+        {channel ? <span className="text-[11px] leading-4 text-ink-muted">{channel}</span> : null}
+        {badges ? (
+          <span className="flex flex-wrap items-center gap-1">
+            <ModelVersionBadge model={model} />
+            <ModelOpsTagBadges model={model} />
+          </span>
+        ) : null}
         {!ready ? (
           <span className="text-[11px] leading-4 text-ink-muted">
             凭据未就绪 ·{" "}

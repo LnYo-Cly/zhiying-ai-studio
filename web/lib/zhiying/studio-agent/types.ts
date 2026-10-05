@@ -198,6 +198,16 @@ export type ModelCatalogItem = {
   /** 使用此模型所需的最低订阅档位标识 */
   minModelTier?: string;
   metadata?: Record<string, unknown>;
+  /** 该模型 enabled 路由覆盖的启用渠道数（渠道=provider_instance 行）；0/缺省 → 行内不渲染。 */
+  channelCount?: number | null;
+  /** 主 provider_instance 的人类可读名；缺省 → 行内不渲染。 */
+  providerDisplayName?: string | null;
+  /** models.dev logo 标识（后端按 catalog metadata.providerBrandId 下发）；缺省回退首字母块。 */
+  providerBrandId?: string | null;
+  /** 每百万 token 定价（catalog metadata.pricing 透传）；BYOK 常驻条目不下发。 */
+  pricingPerMillionTokens?: { input?: number | null; output?: number | null; unit?: string | null } | null;
+  /** 运营标签（catalog metadata.opsTags 透传）；缺失/空 → 不渲染 chips。 */
+  opsTags?: Array<{ kind?: string | null; label: string; value?: string | null }> | null;
 };
 
 export type SendMessageResponse = {

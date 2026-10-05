@@ -15,6 +15,21 @@ export function modelCostLabel(model: ModelCatalogItem): string | null {
   return typeof model.creditCost === "number" ? `≈${model.creditCost} 积分/次` : null;
 }
 
+/**
+ * 每百万 Token 定价徽标文案：目录 pricingPerMillionTokens 原样展示，不做换算。
+ * unit=credit → 「积分」；其他币种原样带出；unit 缺失时只显数值，不猜币种。
+ */
+export function modelPricingLabel(model: ModelCatalogItem): string | null {
+  const pricing = model.pricingPerMillionTokens;
+  if (!pricing) return null;
+  const parts: string[] = [];
+  if (typeof pricing.input === "number") parts.push(`输入 ${pricing.input}`);
+  if (typeof pricing.output === "number") parts.push(`输出 ${pricing.output}`);
+  if (!parts.length) return null;
+  const unit = pricing.unit === "credit" ? "积分" : (pricing.unit ?? "");
+  return `${parts.join(" · ")}${unit ? ` ${unit}` : ""}/百万 Token`;
+}
+
 const VERSION_TOKEN = /\d+(?:\.\d+)*/g;
 
 /**
@@ -50,6 +65,30 @@ export function ModelByokBadge({ className }: { className?: string }) {
 /** BYOK 未就绪徽标：凭据缺失/停用时不能显示「你的密钥」——那是可消费承诺，显真相。 */
 export function ModelCredentialMissingBadge({ className }: { className?: string }) {
   return <BadgePill label="需配置密钥" title="该模型需要你在「设置 → 平台密钥」配置并启用凭据后才能使用" className={className} />;
+}
+
+/** 每百万 Token 定价徽标：BYOK 条目不消费平台积分价，目录无价时返回 null 不显假 pill。 */
+export function ModelPricingBadge({ model, className }: { model: ModelCatalogItem; className?: string }) {
+  if (modelCatalogScope(model) === "user") return null;
+  const label = modelPricingLabel(model);
+  return label ? <BadgePill label={label} title="每百万 Token 定价（输入/输出）" className={className} /> : null;
+}
+
+/** 运营标签 chips：目录 opsTags 原样渲染（label + 可选 value），无标签返回 null。 */
+export function ModelOpsTagBadges({ model, className }: { model: ModelCatalogItem; className?: string }) {
+  if (!model.opsTags?.length) return null;
+  return (
+    <>
+      {model.opsTags.map((tag, index) => (
+        <BadgePill
+          key={`${tag.kind ?? "tag"}-${index}`}
+          label={tag.value ? `${tag.label} ${tag.value}` : tag.label}
+          title={tag.kind ?? "运营标签"}
+          className={className}
+        />
+      ))}
+    </>
+  );
 }
 
 /** 成本徽标（Neowow §3.2）：目录有 creditCost 才渲染；用户域模型展示密钥徽标。 */

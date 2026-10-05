@@ -375,6 +375,41 @@ test("⑤ 模型选择器：官方/我的模型分组、BYOK 未就绪不可选�
   expect(document.querySelector("[data-model-picker][data-open]")).toBeNull();
 });
 
+test("⑤b 模型行运营字段：目录下发才渲染，缺失不出现占位/假 pill", async () => {
+  const rich: ModelCatalogItem = {
+    id: "rich", modality: "chat", providerId: "agnes", protocol: "openai_chat_completions",
+    displayName: "Rich Model", supportsVision: true, supportsTools: true, enabled: true,
+    creditCost: 8, channelCount: 3, providerDisplayName: "Agnes 聚合",
+    providerBrandId: "openai",
+    pricingPerMillionTokens: { input: 8, output: 16, unit: "credit" },
+    opsTags: [
+      { kind: "official", label: "官方" },
+      { kind: "special-price", label: "特价", value: "5折" },
+    ],
+  };
+  const bare: ModelCatalogItem = {
+    id: "bare", modality: "chat", providerId: "agnes", protocol: "openai_chat_completions",
+    displayName: "Bare Model", supportsVision: false, supportsTools: false, enabled: true,
+  };
+  mount(<AgentModelPicker models={[rich, bare]} currentModel="rich" onSelect={() => {}} />);
+  act(() => { document.querySelector<HTMLElement>("[data-model-picker-trigger]")!.click(); });
+  await settle();
+
+  const richRow = document.querySelector<HTMLElement>('[data-model-item="rich"]')!;
+  expect(richRow.textContent).toContain("3 个渠道 · Agnes 聚合");
+  expect(richRow.textContent).toContain("官方");
+  expect(richRow.textContent).toContain("特价 5折");
+  expect(richRow.textContent).toContain("输入 8 · 输出 16 积分/百万 Token");
+  expect(richRow.querySelector('img[src*="models.dev/logos/openai"]')).toBeTruthy();
+
+  // 阴性对照：无 opsTags/无 pricing/无渠道字段的行不出现假 pill、占位文本或伪造 logo。
+  const bareRow = document.querySelector<HTMLElement>('[data-model-item="bare"]')!;
+  expect(bareRow.textContent).not.toContain("渠道");
+  expect(bareRow.textContent).not.toContain("百万 Token");
+  expect(bareRow.querySelectorAll("img")).toHaveLength(0);
+  expect(bareRow.querySelectorAll(".rounded-full")).toHaveLength(0);
+});
+
 test("⑥ 权限菜单：三档单选（只读/请求审批/自动执行），选择回传模式", async () => {
   const onChange = vi.fn();
   mount(<AgentPermissionMenu mode="request_approval" onChange={onChange} />);
