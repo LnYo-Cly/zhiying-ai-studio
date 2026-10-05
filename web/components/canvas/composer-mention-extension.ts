@@ -86,11 +86,18 @@ export const ComposerMention = Mention.extend({
         renderHTML: (attrs) => (attrs.stale ? { "data-stale": "true" } : {}),
         parseHTML: (el) => el.getAttribute("data-stale") === "true",
       },
+      // Agent 面板用：token 语义角色（mention/attachment/skill/pending），
+      // 让提交序列化能区分「文本载荷的 @引用」与「结构化上行的附件/技能」。
+      tokenRole: {
+        default: "",
+        renderHTML: (attrs) => (attrs.tokenRole ? { "data-token-role": attrs.tokenRole } : {}),
+        parseHTML: (el) => el.getAttribute("data-token-role"),
+      },
     };
   },
 });
 
-const escapeHtml = (value: string) =>
+export const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 

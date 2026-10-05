@@ -1,45 +1,11 @@
 "use client";
 
-// 输入区建议弹层（mention @ 引用 + `/`、`、` 技能快捷选择）：
-// Popover 自带 portal/outside-click/Escape；键盘高亮由宿主 combobox 手势驱动。
+// 输入区建议弹层（`/`、`、` 技能快捷选择）：Popover 自带 portal/outside-click/Escape，
+// 键盘高亮由宿主 combobox 手势驱动。@ 引用建议由 TipTap suggestion 插件渲染
+// （web/components/canvas/composer-rich-input-chrome 的 createSuggestionList），不再走本文件。
 
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import type { PortalSkill } from "./agent-skill-cards";
-import type { AgentMentionItem } from "./agent-panel-types";
-
-export function MentionSuggestionPopover({ suggestions, activeIndex, onIndexChange, onPick, onDismiss, anchor }: {
-  suggestions: AgentMentionItem[];
-  activeIndex: number;
-  onIndexChange?: (index: number) => void;
-  onPick: (item: AgentMentionItem) => void;
-  onDismiss?: () => void;
-  /** 无 Trigger 的受控弹层：锚到输入框元素，贴输入区上沿。 */
-  anchor: Element | null;
-}) {
-  return (
-    <Popover open={suggestions.length > 0} onOpenChange={(open) => { if (!open) onDismiss?.(); }}>
-      <PopoverContent side="top" align="start" anchor={anchor} initialFocus={false} finalFocus={false} className="w-56 p-1">
-        <div id="mention-listbox" role="listbox" aria-label="引用建议">
-          {suggestions.map((item, index) => (
-            <button
-              key={item.id}
-              type="button"
-              role="option"
-              aria-selected={index === activeIndex}
-              id={`mention-option-${index}`}
-              className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs transition-[background-color,transform] duration-150 active:scale-[0.96] ${index === activeIndex ? "bg-surface-card text-ink" : "text-ink-soft hover:bg-surface-card"}`}
-              onMouseEnter={() => onIndexChange?.(index)}
-              onClick={() => onPick(item)}
-            >
-              <span className="truncate">@{item.label}</span>
-              <span className="shrink-0 text-[10px] text-ink-floor">{item.kind}</span>
-            </button>
-          ))}
-        </div>
-      </PopoverContent>
-    </Popover>
-  );
-}
 
 export function SlashSkillPopover({ open, status, suggestions, activeIndex, onIndexChange, onPick, onDismiss, anchor }: {
   open: boolean;

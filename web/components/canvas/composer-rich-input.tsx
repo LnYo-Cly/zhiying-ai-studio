@@ -238,7 +238,7 @@ export function ComposerRichInput({
       {/* AutoLink 提示条：光标处别名 → 单条转换；存在命中 → 一键全文引用 */}
       <ComposerAutolinkBar hint={autolinkHint} count={autolinkCount} onApplyHint={applyHint} onApplyAll={applyAll} />
 
-      {/* A：TipTap 编辑器（@token 内嵌，整体选中/删除） */}
+      {/* A：TipTap 编辑器（@token 内嵌，整体选中/删除）；样式与 Agent 输入区共用 globals.css 的 .composer-rich-editor/.composer-mention 规则 */}
       <div
         className="min-h-0 flex-1 overflow-y-auto text-[14px] leading-[25.2px] text-ink"
         data-composer-rich-editor data-suggest-open={suggestOpen}
@@ -246,41 +246,6 @@ export function ComposerRichInput({
       >
         <EditorContent editor={editor} />
       </div>
-
-      <style>{`
-        .composer-rich-editor .tiptap { outline: none; min-height: 60px; }
-        .composer-rich-editor .tiptap p { margin: 0; }
-        .composer-rich-editor .tiptap p.is-editor-empty:first-child::before {
-          content: attr(data-placeholder);
-          color: var(--ik-muted);
-          float: left;
-          height: 0;
-          pointer-events: none;
-        }
-        /* A：内嵌 @token 样式（整体块，不可折断）——中性胶囊 */
-        .composer-mention {
-          display: inline-flex;
-          align-items: center;
-          gap: 2px;
-          border-radius: 999px;
-          padding: 1px 8px 1px 6px;
-          font-weight: 600;
-          font-size: 0.95em;
-          white-space: nowrap;
-          border: 1px solid var(--ln);
-          background: var(--sf-card);
-          color: var(--ik-muted);
-          line-height: 1.4;
-        }
-        .composer-mention:hover { background: var(--sf-hover); }
-        /* I 引用语法：入边已删的 token 只做失效标记（删除线），不自动删除 */
-        .composer-mention[data-stale] {
-          border-style: dashed;
-          opacity: 0.55;
-          text-decoration: line-through;
-          cursor: help;
-        }
-      `}</style>
     </ComposerInputArea>
     </div>
   );
