@@ -2,7 +2,7 @@ import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-op
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 export type AgentMentionItem = { id: string; label: string; kind: string };
 export type AgentPanelPrefill = {
@@ -38,8 +38,10 @@ export type AgentPanelProps = {
   busy?: boolean;
   canUndo: boolean;
   onSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
-  /** 空态 Skill 卡：带 selectedSkillIds 提交。 */
+  /** 空态 Skill 卡 / 技能库「直接使用」：带 selectedSkillIds 立即提交。 */
   onUseSkill?: (skillId: string, name: string) => void;
+  /** 技能库/斜杠快捷选择：只绑定会话 chips（先选后发），不触发提交。 */
+  onSelectSkill?: (skillId: string, name: string) => void;
   /** 当前会话绑定的 Skill 芯片。 */
   sessionSkills?: Array<{ id: string; name: string }>;
   onRemoveSkill?: (skillId: string) => void;
@@ -57,9 +59,11 @@ export type AgentPanelProps = {
   onCancel: () => void;
   /** 审批卡第三动作：批准当前预览并对本会话后续预览自动应用。 */
   onApproveSession?: () => void;
-  /** 会话级自动批准开启中（头部状态条 + 关闭入口）。 */
-  opsAutoApprove?: boolean;
+  /** 会话级权限模式（头部自动执行状态条 + 关闭入口 + 盾菜单回显）。 */
+  permissionMode?: AgentPermissionMode;
   onDisableAutoApprove?: () => void;
+  /** 盾菜单切换三档权限（只读 / 请求审批 / 自动执行）。 */
+  onPermissionModeChange?: (mode: AgentPermissionMode) => void;
   /** 新建对话：归档当前会话并开新会话。 */
   onNewSession?: () => void;
   onUndo: () => void;

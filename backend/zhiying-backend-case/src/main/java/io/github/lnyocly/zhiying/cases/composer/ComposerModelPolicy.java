@@ -146,7 +146,9 @@ final class ComposerModelPolicy {
                 asBool(row.get("supportsVision")), asBool(row.get("supportsTools")), enabled, metadata,
                 resident ? null : intValue(row.get("creditCost"), defaultCredit(modality)),
                 stringOrNull(row.get("minModelTier")), capabilities(row, modality),
-                resident ? credentialReady : null);
+                resident ? credentialReady : null,
+                // 运营/定价字段只服务 agent 选择器行渲染，composer 路径不下发。
+                null, null, null, null, null);
     }
 
     private Map<String, Object> capabilities(Map<String, Object> row, String modality) {

@@ -1,7 +1,6 @@
 "use client";
 
 import { type DragEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import { DIRECTOR_AUTO_ID, withDirectorPersona, type DirectorQuickAction } from "@/lib/zhiying/director-persona";
 import { AgentChatBody } from "./agent-chat-body";
 import { AgentDirectorBar } from "./agent-director-bar";
@@ -15,7 +14,8 @@ import { uploadPasteImageAttachment } from "@/lib/zhiying/paste-attachment";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
+  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, permissionMode, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
+  onSelectSkill, onPermissionModeChange,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [tab, setTab] = useState<"chat" | "history">("chat");
@@ -51,14 +51,14 @@ export function AgentPanel({
     });
   }, [presetMentions]);
   const mentionQuery = draft.match(/@([^\s@]*)$/u)?.[1] ?? null;
+  const [mentionDismissed, setMentionDismissed] = useState(false);
   const mentionSuggestions = useMemo(() => {
     const query = mentionQuery?.toLowerCase() ?? "";
-    return mentionQuery === null ? [] : mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
-  }, [mentionItems, mentionQuery]);
+    return mentionQuery === null || mentionDismissed ? [] : mentionItems.filter((item) => item.label.toLowerCase().includes(query) || item.kind.toLowerCase().includes(query)).slice(0, 6);
+  }, [mentionItems, mentionQuery, mentionDismissed]);
   // combobox 高亮索引：建议列表变化时复位到第一项。
   const [mentionIndex, setMentionIndex] = useState(0);
-  useEffect(() => { setMentionIndex(0); }, [mentionQuery, mentionItems]);
-  const lastUserMessage = useMemo<AgentMessage | null>(() => [...messages].reverse().find((message) => message.role === "user") ?? null, [messages]);
+  useEffect(() => { setMentionIndex(0); setMentionDismissed(false); }, [mentionQuery, mentionItems]);
   const lastAssistantTokens = useMemo(() => [...messages].reverse().find((message) => message.role === "assistant")?.tokenInput ?? null, [messages]);
 
   useEffect(() => { if (focusToken) inputRef.current?.focus(); }, [focusToken]);
@@ -143,6 +143,8 @@ export function AgentPanel({
   const streaming = Boolean(liveRun && (liveRun.state.phase === "idle" || liveRun.state.phase === "streaming"));
   const composerStatus = streaming ? "streaming" : busy || pendingAskUser || preview || pendingAsync ? "submitted" : undefined;
   const lockedHint = pendingAskUser ? "请先完成问卷" : preview ? "请先处理待审批提议" : pendingAsync ? "生成任务进行中…" : composerStatus ? "思考中…" : null;
+  // 可取消目标：进行中的 liveRun 或挂起的 ASYNC wait（其 runId 即取消目标，契约 §10.3）。
+  const canStopRun = Boolean(liveRun?.runId ?? pendingAsync?.runId);
 
   // F1 头部连接状态：重连 > 流式 > 等待回答/审批 > 忙 > 就绪。
   const panelStatus: AgentPanelStatus = liveRun?.reconnectingAttempt
@@ -171,7 +173,7 @@ export function AgentPanel({
         >{label}</button>
       ))}
     </div>
-    {opsAutoApprove ? (
+    {permissionMode === "auto" ? (
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft bg-surface-input px-4 py-1.5" role="status">
         <span className="text-[11px] text-ink-muted">本会话内 Agent 画布操作将自动应用</span>
         <button type="button" className="text-[11px] font-bold text-ink-soft underline-offset-2 hover:underline" onClick={onDisableAutoApprove}>关闭</button>
@@ -183,16 +185,19 @@ export function AgentPanel({
       <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} />
     )}
     <AgentPanelComposer
-      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} lastUserMessage={lastUserMessage}
-      contextTitle={contextTitle || lockedHint} status={composerStatus} inputRef={inputRef}
+      draft={draft} mentions={mentions} mentionSuggestions={mentionSuggestions} mentionIndex={mentionIndex} onMentionIndexChange={setMentionIndex} onDismissMentions={() => setMentionDismissed(true)}
+      contextTitle={contextTitle} lockedHint={lockedHint} status={composerStatus} inputRef={inputRef}
       onDraftChange={setDraft} onTextareaKeyDown={handleTextareaKeyDown} onMention={addMention}
       onRemoveMention={(id) => setMentions((current) => current.filter((item) => item.id !== id))}
-      attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment} sessionSkills={sessionSkills} onRemoveSkill={onRemoveSkill} models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      attachments={attachments} mentionItems={mentionItems} attachableNode={attachableNode ?? null} onAddNodeAttachment={addNodeAttachment}
+      sessionSkills={sessionSkills} onSelectSkill={onSelectSkill} onRemoveSkill={onRemoveSkill}
+      models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
+      onStop={canStopRun ? onCancelRun : undefined}
+      permissionMode={permissionMode} onPermissionModeChange={onPermissionModeChange}
       onPasteImages={projectId && projectId !== "local-canvas" ? handlePasteImages : undefined}
       attachmentsUploading={pendingImageUploads > 0}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}
       onSubmit={submitPrompt}
-      onRetry={() => { if (!busy && !pendingAskUser && !liveRun && !preview && !pendingAsync && lastUserMessage) onSubmit(lastUserMessage.text); }}
       onDrop={handleDrop} onInputEscape={onInputEscape}
       directorBar={<AgentDirectorBar personaId={personaId} onPersonaChange={changePersona} onQuickAction={runQuickAction} actionsDisabled={Boolean(composerStatus)} />}
     />

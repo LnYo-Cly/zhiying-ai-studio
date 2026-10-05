@@ -50,7 +50,7 @@ final class StudioAgentPayloadMapper {
         return new AgentSessionResponseDTO(entity.getId(), entity.getWorkspaceId(), entity.getProjectId(),
                 entity.getTitle(), entity.getStatus(), entity.getProviderId(), entity.getModelId(),
                 entity.getProtocol(), entity.getCreatedAt(), entity.getUpdatedAt(), entity.getLastMessageAt(),
-                skillIds);
+                skillIds, StudioAgentPermission.read(this, entity).wireValue());
     }
 
     AgentMessageResponseDTO toMessage(AgentMessageEntity entity) {
@@ -129,14 +129,60 @@ final class StudioAgentPayloadMapper {
                 ? number.intValue() : null;
         // credentialReady：markByok 对常驻条目写入的瞬时行字段，只透传到 DTO。
         Boolean credentialReady = row.get("credentialReady") instanceof Boolean ready ? ready : null;
+        Map<String, Object> metadata = row.get("metadataJson") instanceof String text
+                ? readJson(text) : Map.of();
+        // BYOK 常驻条目不消耗平台积分：creditCost/每百万定价不下发，避免把平台价标成用户的费用。
+        boolean byokResident = credentialReady != null;
         return new ModelCatalogItemResponseDTO(
                 String.valueOf(row.get("id")), String.valueOf(row.get("modality")),
                 String.valueOf(row.get("providerId")), String.valueOf(row.get("protocol")),
                 String.valueOf(row.get("displayName")), contextWindow,
                 asBool(row.get("supportsVision")), asBool(row.get("supportsTools")),
-                asBool(row.get("enabled")), row.get("metadataJson") instanceof String metadata
-                        ? readJson(metadata) : Map.of(),
-                null, null, null, credentialReady);
+                asBool(row.get("enabled")), metadata,
+                byokResident ? null : intOrNull(row.get("creditCost")),
+                stringOrNull(row.get("minModelTier")),
+                null, credentialReady,
+                intOrNull(row.get("channelCount")),
+                stringOrNull(row.get("providerDisplayName")),
+                stringOrNull(metadata.get("providerBrandId")),
+                byokResident ? null : tokenPricing(metadata),
+                opsTags(metadata));
+    }
+
+    /** metadata.pricing.{inputPerMillion,outputPerMillion,currency} → {input,output,unit}；两价皆缺时不下发。 */
+    private ModelCatalogItemResponseDTO.TokenPricing tokenPricing(Map<String, Object> metadata) {
+        if (!(metadata.get("pricing") instanceof Map<?, ?> pricing)) return null;
+        Double input = doubleOrNull(pricing.get("inputPerMillion"));
+        Double output = doubleOrNull(pricing.get("outputPerMillion"));
+        if (input == null && output == null) return null;
+        return new ModelCatalogItemResponseDTO.TokenPricing(
+                input, output, stringOrNull(pricing.get("currency")));
+    }
+
+    /** metadata.opsTags [{kind?,label,value?}]：无 label 的项丢弃（没有可展示文案），整体空则不下发。 */
+    private List<ModelCatalogItemResponseDTO.OpsTag> opsTags(Map<String, Object> metadata) {
+        if (!(metadata.get("opsTags") instanceof List<?> tags)) return null;
+        List<ModelCatalogItemResponseDTO.OpsTag> out = new ArrayList<>(tags.size());
+        for (Object tag : tags) {
+            if (!(tag instanceof Map<?, ?> item)) continue;
+            String label = stringOrNull(item.get("label"));
+            if (label == null) continue;
+            out.add(new ModelCatalogItemResponseDTO.OpsTag(
+                    stringOrNull(item.get("kind")), label, stringOrNull(item.get("value"))));
+        }
+        return out.isEmpty() ? null : out;
+    }
+
+    private static Integer intOrNull(Object value) {
+        return value instanceof Number number ? number.intValue() : null;
+    }
+
+    private static Double doubleOrNull(Object value) {
+        return value instanceof Number number ? number.doubleValue() : null;
+    }
+
+    private static String stringOrNull(Object value) {
+        return value instanceof String text && !text.isBlank() ? text : null;
     }
 
     String writeJson(Object value) {

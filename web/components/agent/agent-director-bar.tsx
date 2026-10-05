@@ -24,7 +24,7 @@ export function AgentDirectorBar({ personaId, onPersonaChange, onQuickAction, ac
 }) {
   const persona = directorPersonaById(personaId);
   return (
-    <div className="flex items-center gap-1 px-2 pt-2" data-agent-director>
+    <div className="flex items-center gap-1 px-1 pb-1.5" data-agent-director>
       <Popover>
         <PopoverTrigger
           render={<button type="button" className="flex h-6 items-center gap-1 rounded-full border border-line bg-surface-hover/40 py-0 pl-0.5 pr-1.5 text-[11px] font-bold text-ink-soft transition hover:bg-surface-hover" aria-label="导演角色" data-director-persona={persona.id} />}

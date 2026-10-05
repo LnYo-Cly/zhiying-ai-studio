@@ -56,6 +56,7 @@ export function openSession(body: {
   title?: string;
   modelId?: string;
   selectedSkillIds?: string[];
+  permissionMode?: import("./types").AgentPermissionMode;
 }) {
   return api<AgentSession>("/api/v1/studio/agent/sessions", { method: "POST", body });
 }
@@ -114,6 +115,7 @@ export function sendMessage(
     clientRequestId?: string;
     selectedSkillIds?: string[];
     workspaceSnapshot?: Record<string, unknown>;
+    permissionMode?: import("./types").AgentPermissionMode;
   },
 ) {
   return api<SendMessageResponse>(`/api/v1/studio/agent/sessions/${sessionId}/messages`, {

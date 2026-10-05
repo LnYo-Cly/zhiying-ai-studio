@@ -16,6 +16,8 @@ public record AgentSessionResponseDTO(
         Instant updatedAt,
         Instant lastMessageAt,
         /** Skill public ids bound on this session (from metadata). */
-        List<String> selectedSkillIds
+        List<String> selectedSkillIds,
+        /** Session permission mode (read_only | request_approval | auto). */
+        String permissionMode
 ) {
 }

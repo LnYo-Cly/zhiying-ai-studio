@@ -2,7 +2,7 @@
 
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AgentPendingAsync, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import type { AgentApproval } from "@/lib/zhiying/studio-agent/types";
+import type { AgentApproval, AgentPermissionMode } from "@/lib/zhiying/studio-agent/types";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { previewFromApproval, type AgentMessage } from "@/lib/zhiying/agent-operation-model";
 import { loadAgentSnapshots, type AgentSnapshotRecord } from "@/lib/zhiying/agent-snapshot-store";
@@ -72,7 +72,11 @@ export type SessionListItem = {
   updatedAt: string;
   lastMessageAt?: string | null;
   status?: string;
+  /** 会话持久化模型选择；切会话时回灌模型选择器。 */
+  modelId?: string;
   selectedSkillIds?: string[];
+  /** 会话持久化权限模式；切会话时回灌权限菜单（不跨会话继承授权）。 */
+  permissionMode?: AgentPermissionMode;
 };
 
 export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAgentApi.listSessions>>): SessionListItem[] {
@@ -82,8 +86,18 @@ export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAge
     updatedAt: session.updatedAt,
     lastMessageAt: session.lastMessageAt,
     status: session.status,
+    modelId: session.modelId,
     selectedSkillIds: session.selectedSkillIds ?? [],
+    permissionMode: session.permissionMode ?? DEFAULT_AGENT_PERMISSION_MODE,
   }));
+}
+
+/** 新建/未知会话的默认权限：请求审批（写操作逐项确认）。 */
+export const DEFAULT_AGENT_PERMISSION_MODE: AgentPermissionMode = "request_approval";
+
+/** 会话持久化权限模式回灌；缺省按默认请求审批。 */
+export function permissionModeFromSessionList(sessionId: string | null, sessions: SessionListItem[]): AgentPermissionMode {
+  return sessions.find((item) => item.id === sessionId)?.permissionMode ?? DEFAULT_AGENT_PERMISSION_MODE;
 }
 
 export function pickActiveSessionId(
@@ -109,6 +123,12 @@ export function skillsFromSessionList(sessionId: string | null, sessions: Sessio
 
 export function skillIdsOf(skills: SessionSkill[]): string[] {
   return skills.map((skill) => skill.id);
+}
+
+/** 会话持久化 modelId 回灌模型选择器；会话未记录模型时不动当前选择。 */
+export function applySessionModel(sessionId: string | null, sessions: SessionListItem[], setCurrentModel: (modelId: string) => void) {
+  const modelId = sessions.find((item) => item.id === sessionId)?.modelId;
+  if (modelId) setCurrentModel(modelId);
 }
 
 /** 世界书条目快照上限与 details 截断长度（与后端注入段约定一致）。 */

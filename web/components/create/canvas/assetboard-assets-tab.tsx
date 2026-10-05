@@ -174,7 +174,7 @@ export function AssetboardAssetsTab({ library, query, onQueryChange, onCreateAss
             <DropdownMenuTrigger render={<button type="button" className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-floor transition hover:bg-surface-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-line-strong" aria-label="筛选资产类型" title="筛选资产类型" />}>
               <SlidersHorizontal className="size-3.5" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-32">
+            <DropdownMenuContent align="end" data-left-panel-overlay className="min-w-32">
               <DropdownMenuRadioGroup value={folderFilter} onValueChange={(value) => setFolderFilter(value as AssetFolderId | "all")}>
                 <DropdownMenuRadioItem value="all">全部类型</DropdownMenuRadioItem>
                 {FOLDER_META.map((folder) => <DropdownMenuRadioItem key={folder.id} value={folder.id}>{folder.label}</DropdownMenuRadioItem>)}

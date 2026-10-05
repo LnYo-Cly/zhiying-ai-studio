@@ -12,9 +12,9 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
     pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
     agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions,
     attachableNode, studioSessionId, agentSessions,
-    setAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
+    setAgentOpen, setMobileAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
     handleNewSession, undoAgentOperation, restoreAgentMessage, handleSelectSession, handleArchiveSession, handleRestoreSession,
-    handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
+    handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
     handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId, workflow,
   } = props;
   return (
@@ -24,10 +24,11 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       attachableNode: attachableNode ?? (selectedNodeId && agentTargetTitle ? { id: selectedNodeId, label: agentTargetTitle } : null),
       selectedSessionId: studioSessionId,
       sessionTitle: agentSessions.find((s: { id: string; title: string }) => s.id === studioSessionId)?.title ?? null,
-      onClose: () => setAgentOpen(false),
-      onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove,
+      // 桌面收起右缘坞，窄屏同时收起移动 Sheet（两套开态都要关，否则面板看起来没收起）。
+      onClose: () => { setAgentOpen(false); setMobileAgentOpen?.(false); },
+      onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
       newAgentSession: handleNewSession, undoAgentOperation, restoreAgentMessage, agentSessions,
-      handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId,
+      handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId,
     }} />
   );
 }

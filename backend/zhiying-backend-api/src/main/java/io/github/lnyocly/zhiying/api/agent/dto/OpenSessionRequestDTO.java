@@ -8,9 +8,11 @@ public record OpenSessionRequestDTO(
         String projectId,
         String title,
         String modelId,
-        List<String> selectedSkillIds
+        List<String> selectedSkillIds,
+        /** Session permission mode (read_only | request_approval | auto); default request_approval. */
+        String permissionMode
 ) {
     public OpenSessionRequestDTO(String workspaceId, String projectId, String title, String modelId) {
-        this(workspaceId, projectId, title, modelId, null);
+        this(workspaceId, projectId, title, modelId, null, null);
     }
 }

@@ -12,7 +12,7 @@ let root: Root | null = null;
 
 const noop = () => {};
 
-function renderShell(leftOpen: boolean, onToggleLeft = vi.fn()) {
+function renderShell(leftOpen: boolean, onToggleLeft = vi.fn(), onToggleAgent = vi.fn()) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -28,7 +28,7 @@ function renderShell(leftOpen: boolean, onToggleLeft = vi.fn()) {
     leftOpen,
     agentOpen: false,
     onToggleLeft,
-    onToggleAgent: noop,
+    onToggleAgent,
     mobileLeftOpen: false,
     mobileAgentOpen: false,
     onCloseMobileLeft: noop,
@@ -80,4 +80,26 @@ test("D3：面板关闭时不挂监听——外部 pointerdown 不触发回调",
   const { onToggleLeft } = renderShell(false);
   pointerdown(document.body);
   expect(onToggleLeft).not.toHaveBeenCalled();
+});
+
+test("顶栏常驻 Agent 开关：空画布可见且点击触发 onToggleAgent", () => {
+  const { onToggleAgent } = renderShell(false);
+  const toggle = host!.querySelector<HTMLButtonElement>("[data-agent-toggle]");
+  expect(toggle).not.toBeNull();
+  expect(toggle!.getAttribute("aria-label")).toBe("打开 Agent 面板");
+  act(() => toggle!.click());
+  expect(onToggleAgent).toHaveBeenCalledTimes(1);
+});
+
+test("D3：面板拥有的 Portal 浮层内 pointerdown → 不关闭（侧栏菜单可点）", () => {
+  const { onToggleLeft } = renderShell(true);
+  // 真实场景：DropdownMenu 挂到 body，DOM 上不在面板内，只带归属标记。
+  const portal = document.createElement("div");
+  portal.setAttribute("data-left-panel-overlay", "");
+  const item = document.createElement("button");
+  portal.appendChild(item);
+  document.body.appendChild(portal);
+  pointerdown(item);
+  expect(onToggleLeft).not.toHaveBeenCalled();
+  portal.remove();
 });

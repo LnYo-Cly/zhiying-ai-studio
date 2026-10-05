@@ -4,7 +4,7 @@ import { AgentPanel, type AgentMentionItem } from "@/components/agent/agent-pane
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentLiveRun, AgentPanelPrefill, AgentSessionItem } from "@/components/agent/agent-panel-types";
-import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 type CanvasAgentPanelProps = {
   pendingAskUser: AskUserPending | null;
@@ -27,6 +27,8 @@ type CanvasAgentPanelProps = {
   onExitFollow?: () => void;
   handleAgentSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
   handleUseSkill?: (skillId: string, name: string) => void;
+  /** 技能库/斜杠选择：只绑定会话 chips（先选后发）。 */
+  handleSelectSkill?: (skillId: string, name: string) => void;
   handleRemoveSkill?: (skillId: string) => void;
   sessionSkills?: Array<{ id: string; name: string }>;
   handleRetryLast?: () => void;
@@ -35,8 +37,11 @@ type CanvasAgentPanelProps = {
   /** 拒绝审批：把 reject 决策投递进 durable wait（不是本地丢卡）。 */
   rejectAgentPreview: () => void;
   approveOpsForSession?: () => void;
-  opsAutoApprove?: boolean;
-  disableOpsAutoApprove?: () => void;
+  /** 会话级权限模式（只读 / 请求审批 / 自动执行）。 */
+  permissionMode?: AgentPermissionMode;
+  /** 盾菜单切换会话级权限模式。 */
+  setPermissionMode?: (mode: AgentPermissionMode) => void;
+  disableAutoApprove?: () => void;
   newAgentSession: () => void;
   undoAgentOperation: () => void;
   /** W2c 消息级回滚：把画布恢复到该消息操作应用后的时刻。 */
@@ -55,9 +60,9 @@ type CanvasAgentPanelProps = {
 
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
-  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
+  agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
   newAgentSession, undoAgentOperation, restoreAgentMessage, agentSessions,
-  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, opsAutoApprove, disableOpsAutoApprove, projectId,
+  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId,
 }: CanvasAgentPanelProps) {
   return (
     <div className="flex size-full min-h-0 flex-col">
@@ -65,9 +70,9 @@ export function CanvasAgentPanel({
         messages={agentMessages} liveRun={liveRun} preview={agentPreview} canUndo={agentSnapshots.length > 0}
         pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={handleAskUserAnswer} busy={agentBusy}
         contextTitle={agentTargetTitle || (agentBusy ? "思考中…" : null)} focusToken={agentFocusToken} prefill={agentPrefill}
-        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
+        mentionItems={agentMentionItems} presetMentions={agentPresetMentions} attachableNode={attachableNode ?? null} selectedSessionId={selectedSessionId ?? null} sessionTitle={sessionTitle} onRenameSession={handleRenameSession} onClose={onClose} onInputEscape={onExitFollow} onSubmit={handleAgentSubmit} onUseSkill={handleUseSkill} onSelectSkill={handleSelectSkill} sessionSkills={sessionSkills} onRemoveSkill={handleRemoveSkill} onApply={applyAgentPreview}
         onCancel={rejectAgentPreview}
-        onApproveSession={approveOpsForSession} opsAutoApprove={opsAutoApprove} onDisableAutoApprove={disableOpsAutoApprove}
+        onApproveSession={approveOpsForSession} permissionMode={permissionMode} onPermissionModeChange={setPermissionMode} onDisableAutoApprove={disableAutoApprove}
         onNewSession={newAgentSession} onUndo={undoAgentOperation} onRestoreMessage={restoreAgentMessage} sessions={agentSessions}
         onSelectSession={handleSelectSession}
         onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}

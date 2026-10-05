@@ -144,7 +144,8 @@ class StudioAgentTurnRunner {
         try {
             AgentTurnContext.set(new AgentTurnContext(
                     session.getUserId(), session.getWorkspaceId(), session.getId(), turnSnapshot,
-                    resume == null ? null : resume.grant()));
+                    resume == null ? null : resume.grant(),
+                    StudioAgentPermission.read(payloads, session)));
             // 快照段状态（lambda 持有，数组作可变容器）。
             StringBuilder[] textSegment = { new StringBuilder() };
             int[] segmentIndex = { 0 };

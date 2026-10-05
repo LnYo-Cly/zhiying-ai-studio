@@ -16,6 +16,7 @@ import io.github.lnyocly.ai4j.harness.HarnessToolNames;
 import io.github.lnyocly.ai4j.harness.HarnessToolRegistry;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -209,6 +210,13 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     private String workspaceProposeOps(AgentToolCall call) throws Exception {
         AgentTurnContext ctx = requireCtx();
+        if (ctx.getPermissionMode() == AgentPermissionMode.READ_ONLY) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "status", "blocked",
+                    "error", "Session permission is read_only: canvas/worldbook/timeline changes are disabled. "
+                            + "Answer with analysis, or ask the user to switch permission to request_approval."));
+        }
         Map<String, Object> args = readArgs(call.getArguments());
         String summary = stringVal(args.get("summary"));
         Object ops = args.get("ops");
@@ -286,6 +294,18 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
      * terminal transition and delivers the result, resuming the same execution.
      */
     private AgentToolExecution startRequestGeneration(AgentToolCall call) throws Exception {
+        if (requireCtx().getPermissionMode() == AgentPermissionMode.READ_ONLY) {
+            return AgentToolExecution.completed(AgentToolResult.builder()
+                    .name(call.getName())
+                    .callId(call.getCallId())
+                    .output(objectMapper.writeValueAsString(Map.of(
+                            "ok", false,
+                            "status", "blocked",
+                            "error", "Session permission is read_only: generation requests are disabled. "
+                                    + "Ask the user to switch permission to request_approval.")))
+                    .status(AgentToolExecutionStatus.FAILED)
+                    .build());
+        }
         Map<String, Object> args = readArgs(call.getArguments());
         AgentTurnContext.ApprovalGrant grant = grantFor(requireCtx(), call, args);
         if (grant == null) {

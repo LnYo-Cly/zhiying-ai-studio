@@ -3,6 +3,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { History as HistoryIcon, MessageSquare } from "lucide-react";
 import {
+  Bot,
   ChevronDown,
   Coins,
   Download,
@@ -17,6 +18,8 @@ import { useOptionalAuthUser } from "@/components/auth/require-auth";
 import { logout } from "@/lib/auth/auth-client";
 import { getBalance } from "@/lib/zhiying/billing/client";
 import { StudioBrand } from "@/components/studio/studio-brand";
+import { Button } from "@/components/ui/button";
+import { TitleTip } from "@/components/ui/title-tip";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CanvasMemberMenu } from "./canvas-member-menu";
@@ -30,6 +33,8 @@ export function CanvasHeader({
   onProjectTitleChange,
   persistenceLabel,
   projectId,
+  agentOpen,
+  onToggleAgent,
   presenceAvatars,
   onExportWorkflow,
   onClearCanvas,
@@ -44,6 +49,9 @@ export function CanvasHeader({
   persistenceLabel: string;
   /** 协作 P0：成员菜单数据源。 */
   projectId: string;
+  /** 常驻 Agent 开关：桌面切右缘坞，窄屏切移动 Sheet（由调用方按视口分流）。 */
+  agentOpen: boolean;
+  onToggleAgent: () => void;
   /** 协作 P2：presence 头像（follow 入口）。 */
   presenceAvatars?: ReactNode;
   onExportWorkflow: () => void;
@@ -119,6 +127,20 @@ export function CanvasHeader({
 
       <div className="pointer-events-auto flex shrink-0 items-center gap-0.5 text-ink-bright sm:gap-1">
         {presenceAvatars}
+        <TitleTip label={agentOpen ? "收起 Agent 面板" : "打开 Agent 面板"}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-lg"
+            aria-label={agentOpen ? "收起 Agent 面板" : "打开 Agent 面板"}
+            aria-pressed={agentOpen}
+            data-agent-toggle
+            onClick={onToggleAgent}
+            className={agentOpen ? "bg-surface-hover text-ink" : "text-ink-muted hover:bg-surface-hover hover:text-ink"}
+          >
+            <Bot className="size-4" />
+          </Button>
+        </TitleTip>
         <span className="hidden xl:block"><NotificationBell /></span>
         <button
           type="button"

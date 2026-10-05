@@ -21,9 +21,10 @@ const AGENT_KEY = "zhiying.canvas.agentPanelWidth";
 const LEFT_MIN = 248;
 const LEFT_MAX = 380;
 const LEFT_DEFAULT = 280;
-const AGENT_MIN = 300;
-const AGENT_MAX = 460;
-const AGENT_DEFAULT = 352;
+// 桌面 Agent 坞默认宽对齐参考输入面（约 480px）。
+const AGENT_MIN = 340;
+const AGENT_MAX = 560;
+const AGENT_DEFAULT = 480;
 
 export function WorkspaceShell({
   view,
@@ -97,6 +98,9 @@ export function WorkspaceShell({
       if (!(target instanceof Node)) return;
       if (panel.contains(target)) return;
       if (leftRailRef.current?.contains(target)) return;
+      // 面板拥有的 Portal 菜单（如「更多操作」）挂到 body，DOM 上不在面板内；
+      // 带标记的浮层视为面板自身交互，不触发外点收起，否则点击项会先卸载菜单。
+      if (target instanceof Element && target.closest("[data-left-panel-overlay]")) return;
       onToggleLeft();
     }
     window.addEventListener("pointerdown", handlePointerDown);
@@ -194,6 +198,8 @@ export function WorkspaceShell({
         onProjectTitleChange={onProjectTitleChange}
         persistenceLabel={persistenceLabel}
         projectId={projectId}
+        agentOpen={agentOpen}
+        onToggleAgent={onToggleAgent}
         presenceAvatars={presenceAvatars}
         onExportWorkflow={onExportWorkflow}
         onClearCanvas={onClearCanvas}

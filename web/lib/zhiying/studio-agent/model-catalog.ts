@@ -24,3 +24,16 @@ export function groupModelCatalog(models: ModelCatalogItem[]) {
 export function modelCredentialReady(model: ModelCatalogItem): boolean {
   return model.credentialReady !== false;
 }
+
+/**
+ * 渠道信息行文案：channelCount/providerDisplayName 是后端按路由与实例下发的真实值，
+ * 缺一不显；两者都没有时返回 null（不渲染该行）。
+ */
+export function modelChannelLabel(model: ModelCatalogItem): string | null {
+  const parts: string[] = [];
+  if (typeof model.channelCount === "number" && model.channelCount > 0) {
+    parts.push(`${model.channelCount} 个渠道`);
+  }
+  if (model.providerDisplayName) parts.push(model.providerDisplayName);
+  return parts.length ? parts.join(" · ") : null;
+}
