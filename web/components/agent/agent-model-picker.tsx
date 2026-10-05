@@ -14,7 +14,7 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { modelCatalogScope, modelChannelLabel, modelCredentialReady, type ModelCatalogScope } from "@/lib/zhiying/studio-agent/model-catalog";
-import { ModelCostBadge, ModelOpsTagBadges, ModelPricingBadge, ModelVersionBadge, modelVersionLabel } from "@/components/canvas/model-cost-badge";
+import { ModelCapabilityBadges, ModelCostBadge, ModelOpsTagBadges, ModelPricingBadge, ModelVersionBadge, modelVersionLabel } from "@/components/canvas/model-cost-badge";
 import { ComposerSelectorButton } from "@/components/canvas/composer-shell";
 import { Button } from "@/components/ui/button";
 import { Command } from "@/components/ui/command";
@@ -32,7 +32,7 @@ import { cn } from "@/lib/utils";
 type ProviderGroup = { key: string; providerId: string; scope: ModelCatalogScope; models: ModelCatalogItem[] };
 
 /** models.dev 有官方 logo 的真实 provider（当前目录仅 openai 命中）；其余用首字母块，不伪造品牌。 */
-const LOGO_PROVIDERS = new Set(["openai"]);
+const LOGO_PROVIDERS = new Set(["openai", "agnes"]);
 
 export type AgentModelPickerProps = {
   models: ModelCatalogItem[];
@@ -74,16 +74,6 @@ function groupByProvider(models: ModelCatalogItem[]): ProviderGroup[] {
     else groups.set(key, { key, providerId: model.providerId, scope, models: [model] });
   }
   return [...groups.values()];
-}
-
-function capabilityLine(model: ModelCatalogItem): string {
-  const parts: string[] = [];
-  if (model.supportsVision) parts.push("视觉");
-  if (model.supportsTools) parts.push("工具");
-  if (typeof model.contextWindowTokens === "number" && model.contextWindowTokens > 0) {
-    parts.push(`上下文 ${Intl.NumberFormat("en", { notation: "compact" }).format(model.contextWindowTokens)}`);
-  }
-  return parts.join(" · ");
 }
 
 /** ≤720px 改用「品牌 → 模型」单列 drill-in，而不是压扁双栏。 */
@@ -218,9 +208,9 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
 
 function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; current: boolean; onSelect: (modelId: string) => void }) {
   const ready = modelCredentialReady(model);
-  const line = capabilityLine(model);
   const channel = modelChannelLabel(model);
-  const badges = modelVersionLabel(model) != null || (model.opsTags?.length ?? 0) > 0;
+  const hasCaps = Boolean(model.supportsVision || model.supportsTools || (typeof model.contextWindowTokens === "number" && model.contextWindowTokens > 0));
+  const badges = hasCaps || modelVersionLabel(model) != null || (model.opsTags?.length ?? 0) > 0;
   return (
     <ModelSelectorItem
       value={model.id}
@@ -233,7 +223,7 @@ function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; curre
         !ready && "opacity-60 data-[disabled=true]:pointer-events-auto",
       )}
     >
-      <ProviderIcon providerId={model.providerId} brandId={model.providerBrandId} />
+      <ProviderIcon providerId={model.providerId} brandId={model.providerBrandId} className="size-8" />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-center justify-between gap-2">
           <ModelSelectorName className="text-[13px] font-semibold text-ink">{model.displayName}</ModelSelectorName>
@@ -242,10 +232,10 @@ function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; curre
             <ModelCostBadge model={model} />
           </span>
         </span>
-        {line ? <span className="text-[11px] leading-4 text-ink-muted">{line}</span> : null}
         {channel ? <span className="text-[11px] leading-4 text-ink-muted">{channel}</span> : null}
         {badges ? (
           <span className="flex flex-wrap items-center gap-1">
+            <ModelCapabilityBadges model={model} />
             <ModelVersionBadge model={model} />
             <ModelOpsTagBadges model={model} />
           </span>

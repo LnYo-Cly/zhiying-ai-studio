@@ -75,7 +75,7 @@ export function AgentPermissionMenu({ mode, onChange, disabled }: AgentPermissio
               value={value}
               data-permission-option={value}
               title={hint}
-              className="gap-2 py-2 pr-8 text-[13px]"
+              className="gap-2 py-2 pr-8 text-[13px] focus:text-inherit focus:**:text-inherit"
             >
               <Icon className={cn("size-4", tone)} />
               <span>{label}</span>

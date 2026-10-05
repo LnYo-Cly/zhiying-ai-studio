@@ -402,11 +402,13 @@ test("⑤b 模型行运营字段：目录下发才渲染，缺失不出现占位
   expect(richRow.textContent).toContain("输入 8 · 输出 16 积分/百万 Token");
   expect(richRow.querySelector('img[src*="models.dev/logos/openai"]')).toBeTruthy();
 
-  // 阴性对照：无 opsTags/无 pricing/无渠道字段的行不出现假 pill、占位文本或伪造 logo。
+  // 阴性对照：无 opsTags/无 pricing/无渠道字段的行不出现假 pill 或占位文本。
   const bareRow = document.querySelector<HTMLElement>('[data-model-item="bare"]')!;
   expect(bareRow.textContent).not.toContain("渠道");
   expect(bareRow.textContent).not.toContain("百万 Token");
-  expect(bareRow.querySelectorAll("img")).toHaveLength(0);
+  // agnes 是 models.dev 上的真实 provider（图标真实存在）：命中图标集就渲染官方图标，
+  // 缺 providerBrandId 时用 providerId 兜底；不在图标集的 provider 才回退首字母块，不算伪造。
+  expect(bareRow.querySelector('img[src*="models.dev/logos/agnes"]')).toBeTruthy();
   expect(bareRow.querySelectorAll(".rounded-full")).toHaveLength(0);
 });
 
