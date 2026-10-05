@@ -1,23 +1,37 @@
 "use client";
 
-// Agent 模型选择浮层（对齐影策截图）：锚定输入栏模型钮的双栏 Popover——
-// 左栏按真实 providerId 分组（官方渠道 / 我的模型），右栏该 provider 下的模型条目。
+// Agent 模型选择浮层（对齐影策参考截图）：锚定输入栏模型钮的双栏 Popover。
+// 组件优先：ui/Popover 负责锚定/碰撞/Escape/焦点归还，ui/Command(cmdk) 负责键盘与
+// role=option/aria-selected 语义，ai-elements ModelSelector 内层 List/Group/Item/Empty/
+// Name/Logo 复用官方封装；不再手搓 role=option + 方向键监听。
 // 只展示目录真实字段：displayName、能力位、上下文窗口、creditCost/BYOK 徽标；
 // 不推断品牌名、渠道名或每百万 Token 价（目录字段无此口径）。
 // BYOK credentialReady=false 条目可见不可选，行内引导去设置页配置密钥。
 
-import { useMemo, useState, type KeyboardEvent } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
-import { modelCatalogScope, modelCredentialReady } from "@/lib/zhiying/studio-agent/model-catalog";
+import { modelCatalogScope, modelCredentialReady, type ModelCatalogScope } from "@/lib/zhiying/studio-agent/model-catalog";
 import { ModelCostBadge, ModelVersionBadge } from "@/components/canvas/model-cost-badge";
 import { ComposerSelectorButton } from "@/components/canvas/composer-shell";
+import { Button } from "@/components/ui/button";
+import { Command } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  ModelSelectorEmpty,
+  ModelSelectorGroup,
+  ModelSelectorItem,
+  ModelSelectorList,
+  ModelSelectorLogo,
+  ModelSelectorName,
+} from "@/components/ai-elements/model-selector";
 import { cn } from "@/lib/utils";
 
-type ProviderGroup = { key: string; providerId: string; models: ModelCatalogItem[] };
-type ProviderSection = { label: string; groups: ProviderGroup[] };
+type ProviderGroup = { key: string; providerId: string; scope: ModelCatalogScope; models: ModelCatalogItem[] };
+
+/** models.dev 有官方 logo 的真实 provider（当前目录仅 openai 命中）；其余用首字母块，不伪造品牌。 */
+const LOGO_PROVIDERS = new Set(["openai"]);
 
 export type AgentModelPickerProps = {
   models: ModelCatalogItem[];
@@ -26,33 +40,36 @@ export type AgentModelPickerProps = {
   disabled?: boolean;
 };
 
+function scopeLabel(scope: ModelCatalogScope): string {
+  return scope === "user" ? "我的模型" : "官方渠道";
+}
+
 /** 品牌不可推断时的人字形标块：providerId 首字符，不假装有官方 logo。 */
 function ProviderTile({ providerId, className }: { providerId: string; className?: string }) {
   return (
-    <span aria-hidden="true" className={cn("grid size-5 shrink-0 place-items-center rounded-md bg-surface-hover text-[10px] font-bold uppercase text-ink-soft", className)}>
+    <span aria-hidden="true" className={cn("grid size-8 shrink-0 place-items-center rounded-lg bg-surface-hover text-[12px] font-bold uppercase text-ink-soft", className)}>
       {providerId.charAt(0) || "?"}
     </span>
   );
 }
 
-function groupByScope(models: ModelCatalogItem[]): ProviderSection[] {
-  const scopes: Array<{ scope: "official" | "user"; label: string }> = [
-    { scope: "official", label: "官方渠道" },
-    { scope: "user", label: "我的模型" },
-  ];
-  const sections: ProviderSection[] = [];
-  for (const { scope, label } of scopes) {
-    const byProvider = new Map<string, ModelCatalogItem[]>();
-    for (const model of models) {
-      if (modelCatalogScope(model) !== scope) continue;
-      const list = byProvider.get(model.providerId) ?? [];
-      list.push(model);
-      byProvider.set(model.providerId, list);
-    }
-    const groups = [...byProvider.entries()].map(([providerId, items]) => ({ key: `${scope}:${providerId}`, providerId, models: items }));
-    if (groups.length) sections.push({ label, groups });
+function ProviderIcon({ providerId, className }: { providerId: string; className?: string }) {
+  if (LOGO_PROVIDERS.has(providerId)) {
+    return <ModelSelectorLogo provider={providerId} className={cn("size-4", className)} />;
   }
-  return sections;
+  return <ProviderTile providerId={providerId} className={className} />;
+}
+
+function groupByProvider(models: ModelCatalogItem[]): ProviderGroup[] {
+  const groups = new Map<string, ProviderGroup>();
+  for (const model of models) {
+    const scope = modelCatalogScope(model);
+    const key = `${scope}:${model.providerId}`;
+    const group = groups.get(key);
+    if (group) group.models.push(model);
+    else groups.set(key, { key, providerId: model.providerId, scope, models: [model] });
+  }
+  return [...groups.values()];
 }
 
 function capabilityLine(model: ModelCatalogItem): string {
@@ -65,31 +82,37 @@ function capabilityLine(model: ModelCatalogItem): string {
   return parts.join(" · ");
 }
 
-/** 栏内 ↑↓/Home/End 在 option 按钮间移焦；Esc 关弹层由 Base UI Popover 自带。 */
-function handleOptionKeys(event: KeyboardEvent<HTMLDivElement>) {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp" && event.key !== "Home" && event.key !== "End") return;
-  const options = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="option"]:not([aria-disabled="true"])')];
-  const index = options.indexOf(document.activeElement as HTMLElement);
-  if (index < 0) return;
-  event.preventDefault();
-  const next = event.key === "ArrowDown" ? Math.min(options.length - 1, index + 1)
-    : event.key === "ArrowUp" ? Math.max(0, index - 1)
-      : event.key === "Home" ? 0 : options.length - 1;
-  options[next]?.focus();
+/** ≤720px 改用「品牌 → 模型」单列 drill-in，而不是压扁双栏。 */
+function useNarrowPane(): boolean {
+  const [narrow, setNarrow] = useState(false);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const query = window.matchMedia("(max-width: 720px)");
+    const update = () => setNarrow(query.matches);
+    update();
+    query.addEventListener?.("change", update);
+    return () => query.removeEventListener?.("change", update);
+  }, []);
+  return narrow;
 }
 
 export function AgentModelPicker({ models, currentModel, onSelect, disabled }: AgentModelPickerProps) {
   const [open, setOpen] = useState(false);
-  const sections = useMemo(() => groupByScope(models), [models]);
+  const [activeKey, setActiveKey] = useState<string | null>(null);
+  const [compactView, setCompactView] = useState<"rail" | "models">("rail");
+  const commandRef = useRef<HTMLDivElement>(null);
+  const narrow = useNarrowPane();
+  const groups = useMemo(() => groupByProvider(models), [models]);
   const current = models.find((model) => model.id === currentModel);
-  const [activeGroup, setActiveGroup] = useState<string | null>(null);
-  const groups = sections.flatMap((section) => section.groups);
+  const activeGroup = groups.find((group) => group.key === activeKey) ?? groups[0] ?? null;
+  const activeModels = activeGroup?.models ?? [];
+
   function handleOpenChange(next: boolean) {
     setOpen(next);
-    if (next) setActiveGroup(groups.find((group) => group.models.some((model) => model.id === currentModel))?.key ?? groups[0]?.key ?? null);
+    if (!next) return;
+    setActiveKey(groups.find((group) => group.models.some((model) => model.id === currentModel))?.key ?? groups[0]?.key ?? null);
+    setCompactView("rail");
   }
-
-  const activeModels = groups.find((group) => group.key === activeGroup)?.models ?? [];
 
   const trigger = (
     <ComposerSelectorButton
@@ -99,58 +122,91 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
       disabled={disabled}
       data-model-picker-trigger
     >
-      <ProviderTile providerId={current?.providerId ?? "?"} className="size-4" />
+      <ProviderIcon providerId={current?.providerId ?? "?"} className="size-4" />
       <span className="truncate">{current ? `${current.providerId} · ${current.displayName}` : "选择模型"}</span>
       <ChevronDown className="size-3.5 shrink-0" />
     </ComposerSelectorButton>
   );
 
+  const showRail = !narrow || compactView === "rail";
+  const showList = !narrow || compactView === "models";
+
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger render={trigger} />
-      <PopoverContent side="top" align="start" sideOffset={8} className="w-[min(30rem,calc(100vw-1.5rem))] gap-0 overflow-hidden rounded-2xl p-0" data-model-picker>
-        <div className="flex h-[min(22rem,calc(100dvh-6rem))]">
-          {/* 左栏：provider 分组（官方渠道在上，我的模型区段附设置入口）。 */}
-          <div className="w-[11rem] shrink-0 overflow-y-auto border-r border-line-soft py-2" role="listbox" aria-label="模型提供方" onKeyDown={handleOptionKeys}>
-            {sections.map((section) => (
-              <div key={section.label}>
-                <p className="px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-ink-floor">{section.label}</p>
-                {section.groups.map((group) => (
-                  <button
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={8}
+        initialFocus={commandRef}
+        className="w-[min(50rem,calc(100vw-1rem))] gap-0 overflow-hidden rounded-2xl p-2"
+        data-model-picker
+      >
+        <Command ref={commandRef} shouldFilter={false} aria-label="选择模型" className="gap-0 rounded-xl p-0 outline-none">
+          <div className="flex min-h-0 gap-3.5">
+            {showRail ? (
+              <div className={cn("flex shrink-0 flex-col gap-0.5 overflow-y-auto", narrow ? "w-full" : "w-[250px]")} data-model-rail>
+                {groups.map((group) => (
+                  <Button
                     key={group.key}
                     type="button"
-                    role="option"
-                    aria-selected={group.key === activeGroup}
+                    variant="ghost"
+                    aria-pressed={group.key === activeGroup?.key}
                     data-provider={group.providerId}
                     className={cn(
-                      "flex w-full items-center gap-2 rounded-lg px-2.5 py-2.5 text-left text-[13px] transition-colors hover:bg-surface-hover",
-                      group.key === activeGroup && "bg-surface-card",
+                      "h-auto w-full justify-start gap-2.5 whitespace-normal rounded-[13px] px-2.5 py-2 text-left",
+                      group.key === activeGroup?.key ? "bg-surface-card ring-1 ring-line-strong hover:bg-surface-card" : "text-ink-muted",
                     )}
-                    onClick={() => setActiveGroup(group.key)}
+                    onClick={() => { setActiveKey(group.key); setCompactView("models"); }}
                   >
-                    <ProviderTile providerId={group.providerId} />
+                    <ProviderIcon providerId={group.providerId} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold text-ink">{group.providerId}</span>
-                      <span className="block text-[11px] text-ink-muted">{group.models.length} 个模型</span>
+                      <span className="block truncate text-[13px] font-semibold text-ink">{group.providerId}</span>
+                      <span className="block text-[11px] text-ink-muted">{group.models.length} 个模型 · {scopeLabel(group.scope)}</span>
                     </span>
                     <ChevronRight className="size-3 shrink-0 text-ink-floor" />
-                  </button>
+                  </Button>
                 ))}
-                {section.label === "我的模型" ? (
-                  <Link href="/settings" className="mx-2 mt-1 block rounded-md px-1 py-1 text-xs text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">
+                {groups.some((group) => group.scope === "user") ? (
+                  <Link href="/settings" className="mx-2 mt-1 rounded-md px-1 py-1 text-[11px] text-ink-muted underline-offset-2 transition hover:text-ink hover:underline">
                     管理平台密钥 →
                   </Link>
                 ) : null}
+                {!groups.length ? <p className="px-3 py-4 text-center text-xs text-ink-muted">暂无可用模型</p> : null}
               </div>
-            ))}
-            {!sections.length ? <p className="px-3 py-4 text-center text-xs text-ink-muted">暂无可用模型</p> : null}
+            ) : null}
+            {showList ? (
+              <div className="flex min-w-0 flex-1 flex-col">
+                {narrow ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    data-model-back
+                    className="mb-1 justify-start gap-1 px-2 text-[13px] text-ink-muted"
+                    onClick={() => setCompactView("rail")}
+                  >
+                    <ChevronLeft className="size-4" />
+                    <span className="truncate">{activeGroup ? `${activeGroup.providerId} · ${activeGroup.models.length} 个模型` : "返回"}</span>
+                  </Button>
+                ) : null}
+                <ModelSelectorList className="max-h-[min(26rem,calc(100dvh-8rem))] flex-1 p-0 pr-0.5" aria-label="模型列表">
+                  <ModelSelectorGroup className="p-0">
+                    {activeModels.map((model) => (
+                      <ModelRow
+                        key={model.id}
+                        model={model}
+                        current={model.id === currentModel}
+                        onSelect={(modelId) => { onSelect(modelId); setOpen(false); }}
+                      />
+                    ))}
+                  </ModelSelectorGroup>
+                  <ModelSelectorEmpty className="py-10 text-[13px] text-ink-muted">该分组暂无模型</ModelSelectorEmpty>
+                </ModelSelectorList>
+              </div>
+            ) : null}
           </div>
-          {/* 右栏：当前 provider 的模型条目（选中态/凭据态原样映射目录字段）。 */}
-          <div className="min-w-0 flex-1 overflow-y-auto p-2" role="listbox" aria-label="模型列表" onKeyDown={handleOptionKeys}>
-            {activeModels.map((model) => <ModelRow key={model.id} model={model} current={model.id === currentModel} onSelect={(id) => { onSelect(id); setOpen(false); }} />)}
-            {!activeModels.length ? <p className="px-3 py-4 text-center text-xs text-ink-muted">该分组暂无模型</p> : null}
-          </div>
-        </div>
+        </Command>
       </PopoverContent>
     </Popover>
   );
@@ -159,41 +215,33 @@ export function AgentModelPicker({ models, currentModel, onSelect, disabled }: A
 function ModelRow({ model, current, onSelect }: { model: ModelCatalogItem; current: boolean; onSelect: (modelId: string) => void }) {
   const ready = modelCredentialReady(model);
   const line = capabilityLine(model);
-  if (!ready) {
-    return (
-      <div role="option" aria-selected="false" aria-disabled="true" data-model-item={model.id} className="rounded-xl px-3 py-2.5 opacity-60">
-        <div className="flex items-center justify-between gap-2">
-          <span className="truncate text-[15px] font-semibold text-ink">{model.displayName}</span>
-          <ModelCostBadge model={model} />
-        </div>
-        <p className="mt-1 text-xs text-ink-muted">
-          {line ? `${line} · ` : ""}凭据未就绪 ·{" "}
-          <Link href="/settings" className="text-ink underline underline-offset-2 transition hover:opacity-80">去设置页配置密钥</Link>
-        </p>
-      </div>
-    );
-  }
   return (
-    <button
-      type="button"
-      role="option"
-      aria-selected={current}
+    <ModelSelectorItem
+      value={model.id}
       data-model-item={model.id}
+      data-checked={current ? "true" : undefined}
+      disabled={!ready}
+      onSelect={() => { if (ready) onSelect(model.id); }}
       className={cn(
-        "flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left transition-colors hover:bg-surface-hover",
-        current && "bg-surface-card",
+        "items-center gap-2.5 rounded-xl px-2.5 py-2 text-[13px] data-selected:bg-surface-hover data-selected:text-ink",
+        !ready && "opacity-60 data-[disabled=true]:pointer-events-auto",
       )}
-      onClick={() => onSelect(model.id)}
     >
-      <span className="flex items-center justify-between gap-2">
-        <span className="truncate text-[15px] font-semibold text-ink">{model.displayName}</span>
-        <span className="flex shrink-0 items-center gap-1">
+      <ProviderIcon providerId={model.providerId} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="flex items-center justify-between gap-2">
+          <ModelSelectorName className="text-[13px] font-semibold text-ink">{model.displayName}</ModelSelectorName>
           <ModelCostBadge model={model} />
-          {current ? <Check className="size-3.5 text-ink" /> : null}
         </span>
+        {line ? <span className="text-[11px] leading-4 text-ink-muted">{line}</span> : null}
+        <span className="flex flex-wrap items-center gap-1"><ModelVersionBadge model={model} /></span>
+        {!ready ? (
+          <span className="text-[11px] leading-4 text-ink-muted">
+            凭据未就绪 ·{" "}
+            <Link href="/settings" className="text-ink underline underline-offset-2 transition hover:opacity-80">去设置页配置密钥</Link>
+          </span>
+        ) : null}
       </span>
-      {line ? <span className="text-xs text-ink-muted">{line}</span> : null}
-      <span className="flex items-center gap-1"><ModelVersionBadge model={model} /></span>
-    </button>
+    </ModelSelectorItem>
   );
 }

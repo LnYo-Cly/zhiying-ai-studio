@@ -89,7 +89,17 @@ export type AgentSession = {
   lastMessageAt?: string | null;
   /** Bound skill public ids (from session metadata). */
   selectedSkillIds?: string[] | null;
+  /** Session-scoped tool permission mode (from session metadata); default request_approval. */
+  permissionMode?: AgentPermissionMode | null;
 };
+
+/**
+ * Session-scoped tool permission mode (contract §2.5):
+ * - read_only: analyze/answer only; canvas/worldbook/timeline writes and generation are refused.
+ * - request_approval: every write tool suspends for an explicit user decision (default).
+ * - auto: authorized canvas operations apply automatically; generation/deletion keep their own confirmation.
+ */
+export type AgentPermissionMode = "read_only" | "request_approval" | "auto";
 
 export type AgentMessage = {
   id: string;

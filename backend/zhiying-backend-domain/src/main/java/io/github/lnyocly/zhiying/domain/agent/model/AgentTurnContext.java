@@ -9,18 +9,26 @@ public final class AgentTurnContext {
     private final String sessionId;
     private final Map<String, Object> workspaceSnapshot;
     private final ApprovalGrant approvalGrant;
+    private final AgentPermissionMode permissionMode;
 
     public AgentTurnContext(String userId, String workspaceId, String sessionId, Map<String, Object> workspaceSnapshot) {
-        this(userId, workspaceId, sessionId, workspaceSnapshot, null);
+        this(userId, workspaceId, sessionId, workspaceSnapshot, null, null);
     }
 
     public AgentTurnContext(String userId, String workspaceId, String sessionId,
                             Map<String, Object> workspaceSnapshot, ApprovalGrant approvalGrant) {
+        this(userId, workspaceId, sessionId, workspaceSnapshot, approvalGrant, null);
+    }
+
+    public AgentTurnContext(String userId, String workspaceId, String sessionId,
+                            Map<String, Object> workspaceSnapshot, ApprovalGrant approvalGrant,
+                            AgentPermissionMode permissionMode) {
         this.userId = userId;
         this.workspaceId = workspaceId;
         this.sessionId = sessionId;
         this.workspaceSnapshot = workspaceSnapshot == null ? Map.of() : workspaceSnapshot;
         this.approvalGrant = approvalGrant;
+        this.permissionMode = permissionMode == null ? AgentPermissionMode.DEFAULT : permissionMode;
     }
 
     public static void set(AgentTurnContext context) { CURRENT.set(context); }
@@ -30,6 +38,9 @@ public final class AgentTurnContext {
     public String getWorkspaceId() { return workspaceId; }
     public String getSessionId() { return sessionId; }
     public Map<String, Object> getWorkspaceSnapshot() { return workspaceSnapshot; }
+
+    /** Session-scoped tool permission mode; the executor enforces read-only on write tools. */
+    public AgentPermissionMode getPermissionMode() { return permissionMode; }
 
     /**
      * Present only on the turn that resumes an APPROVAL wait: which tool was decided,

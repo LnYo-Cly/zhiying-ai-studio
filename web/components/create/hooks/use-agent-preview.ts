@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import { buildWorkspaceOpsFromAgent } from "../canvas/agent-workspace-ops";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { AgentPermissionMode } from "@/lib/zhiying/studio-agent/types";
 import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import { appendAgentSnapshot } from "@/lib/zhiying/agent-snapshot-store";
 import { rehydrateWorkflowMedia } from "@/lib/zhiying/canvas-media-persist";
@@ -20,6 +21,9 @@ type Args = {
   selectedNodeId: WorkflowNodeId | null;
   setSelectedNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   studioSessionId: string | null;
+  /** 会话级权限模式（唯一真源在 useAgentSession；此处只读它决定自动应用）。 */
+  permissionMode: AgentPermissionMode;
+  setPermissionMode: Dispatch<SetStateAction<AgentPermissionMode>>;
   agentSnapshots: WorkspaceSnapshot[];
   setAgentSnapshots: Dispatch<SetStateAction<WorkspaceSnapshot[]>>;
   setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
@@ -41,6 +45,8 @@ export function useAgentPreview({
   selectedNodeId,
   setSelectedNodeId,
   studioSessionId,
+  permissionMode,
+  setPermissionMode,
   agentSnapshots,
   setAgentSnapshots,
   setWorkflow,
@@ -53,11 +59,8 @@ export function useAgentPreview({
   startRunStream,
 }: Args) {
   const [previewBusy, setPreviewBusy] = useState(false);
-  // 「本会话批准」：会话级自动应用开关，绑定 studioSessionId，切会话即失效（防越权批准）。
-  // 只对画布操作生效——生成请求花积分，默认走人工确认卡；用户在确认卡上勾
-  // 「不再询问」（zhiying.generation.autoAllow）后 request_generation 才自动放行。
-  const [opsAutoApprove, setOpsAutoApprove] = useState(false);
-  useEffect(() => { setOpsAutoApprove(false); }, [studioSessionId]);
+  // 权限模式是会话级状态（useAgentSession 持有并随会话持久化），这里只消费它：
+  // 仅 auto 时画布操作自动应用；生成请求另看持久化「不再询问」（zhiying.generation.autoAllow）。
 
   /** 已应用画布的回滚：投递失败时把画布还原到审批前快照，卡片保留供重试。 */
   function restoreBefore(before: WorkspaceSnapshot) {
@@ -189,22 +192,27 @@ export function useAgentPreview({
     }
   }
 
-  // 自动应用：画布操作卡看会话开关；生成卡看持久化「不再询问」偏好（G8 Auto-Allow）。
-  // 失败则退回手动卡（画布开关关闭防重试风暴；生成偏好保留，由用户手动确认兜底）。
+  // 自动应用只作用于「进入 auto 后新到达」的画布提议：切到 auto 本身不得静默应用
+  // 已在等待的提议（显式「批准并对本会话自动应用」由 approveOpsForSession 直接应用）。
+  // 生成卡仍看持久化「不再询问」偏好（G8 Auto-Allow）。失败退回手动卡，不重试。
+  const autoHandledWaitRef = useRef<string | null>(null);
   useEffect(() => {
     if (!agentPreview || previewBusy) return;
-    const autoAllowed = agentPreview.toolName === "workspace_propose_ops" ? opsAutoApprove
+    const waitId = agentPreview.waitId ?? null;
+    if (autoHandledWaitRef.current === waitId) return;
+    autoHandledWaitRef.current = waitId;
+    const autoAllowed = agentPreview.toolName === "workspace_propose_ops" ? permissionMode === "auto"
       : agentPreview.toolName === "request_generation" ? readGenerationAutoAllow()
         : false;
     if (!autoAllowed) return;
     applyAgentPreview().catch((error: unknown) => {
-      if (agentPreview.toolName === "workspace_propose_ops") setOpsAutoApprove(false);
+      if (agentPreview.toolName === "workspace_propose_ops") setPermissionMode("request_approval");
       setBanner(`自动应用失败（${error instanceof Error ? error.message : "未知错误"}），请手动确认。`);
     });
-  }, [agentPreview, opsAutoApprove, previewBusy]);
+  }, [agentPreview, permissionMode, previewBusy]);
 
   function approveOpsForSession() {
-    setOpsAutoApprove(true);
+    setPermissionMode("auto");
     void applyAgentPreview();
   }
 
@@ -255,5 +263,5 @@ export function useAgentPreview({
     });
   }
 
-  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, opsAutoApprove, approveOpsForSession, setOpsAutoApprove, disableOpsAutoApprove: () => setOpsAutoApprove(false) };
+  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, approveOpsForSession, disableAutoApprove: () => setPermissionMode("request_approval") };
 }

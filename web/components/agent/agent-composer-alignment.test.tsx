@@ -22,6 +22,13 @@ const agentApi = vi.hoisted(() => ({
   })),
   openSession: vi.fn(async () => ({ id: "sess_1" })),
   cancelRun: vi.fn(async () => undefined),
+  deliverApproval: vi.fn(async () => ({
+    ok: true,
+    waitId: "wait_2",
+    decision: "approve",
+    run: { id: "run_2", sessionId: "sess_1", status: "running", triggerKind: "resume_approval", startedAt: "" },
+    streamUrl: "/api/v1/studio/agent/runs/run_2/events",
+  })),
 }));
 
 vi.mock("@/lib/zhiying/studio-agent/client", () => ({
@@ -35,6 +42,7 @@ vi.mock("@/lib/zhiying/studio-agent/client", () => ({
   openSession: agentApi.openSession,
   sendMessage: agentApi.sendMessage,
   cancelRun: agentApi.cancelRun,
+  deliverApproval: agentApi.deliverApproval,
 }));
 vi.mock("@/lib/zhiying/studio-agent/sse-client", () => ({ subscribeRunEvents: vi.fn(() => ({ close: vi.fn() })) }));
 vi.mock("@/lib/auth/auth-client", () => ({ api: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })), getAccessToken: vi.fn(() => null), ensureSession: vi.fn(async () => undefined) }));
@@ -43,12 +51,18 @@ import { api } from "@/lib/auth/auth-client";
 import { AgentPanelComposer } from "./agent-panel-composer";
 import { AgentContextMeter } from "./agent-context-meter";
 import { AgentModelPicker } from "./agent-model-picker";
+import { AgentPermissionMenu } from "./agent-permission-menu";
 import { AgentSkillLibrary } from "./agent-skill-library";
 import { MentionSuggestionPopover } from "./agent-composer-suggestions";
 import { usePortalSkills } from "./agent-portal-skills";
 import { useAgentSession } from "../create/hooks/use-agent-session";
+import { useAgentPreview } from "../create/hooks/use-agent-preview";
+import type { AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
+import type { AgentPermissionMode } from "@/lib/zhiying/studio-agent/types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+// jsdom 未实现 scrollIntoView；cmdk 选中项变化时会调用以滚入视野。
+Element.prototype.scrollIntoView = () => {};
 const apiMock = vi.mocked(api);
 
 let container: HTMLDivElement | null = null;
@@ -64,6 +78,7 @@ afterEach(() => {
   agentApi.sendMessage.mockClear();
   agentApi.openSession.mockClear();
   agentApi.cancelRun.mockClear();
+  agentApi.deliverApproval.mockClear();
 });
 
 function mount(node: ReactNode) {
@@ -101,6 +116,22 @@ function SessionHarness({ capture }: { capture: { current: ReturnType<typeof use
     worldbook, selectedNodeId: null, currentModel: "model_a", setCurrentModel: () => {},
     setAgentPreview: () => {}, setBanner: () => {},
   });
+  return null;
+}
+
+type PreviewCapture = { setMode: (mode: AgentPermissionMode) => void; setPreview: (preview: AgentOperationPreview | null) => void };
+
+function PreviewHarness({ capture }: { capture: { current: PreviewCapture | null } }) {
+  const [agentPreview, setAgentPreview] = useState<AgentOperationPreview | null>(null);
+  const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>("request_approval");
+  useAgentPreview({
+    workflow, worldbook, agentPreview, setAgentPreview, selectedNodeId: null, setSelectedNodeId: () => {},
+    studioSessionId: "sess_1", permissionMode, setPermissionMode,
+    agentSnapshots: [], setAgentSnapshots: () => {}, setWorkflow: () => {}, setWorldbook: () => {},
+    setAgentMessages: () => {}, setBanner: () => {}, setHighlightedNodeIds: () => {},
+    scrollNodesIntoView: () => {}, readString: () => "", startRunStream: () => {},
+  });
+  capture.current = { setMode: setPermissionMode, setPreview: setAgentPreview };
   return null;
 }
 
@@ -169,6 +200,34 @@ test("② 已选技能 id 随后续消息随 sendMessage 上行", async () => {
   expect(agentApi.sendMessage).not.toHaveBeenCalled();
   await act(async () => { await capture.current!.handleAgentSubmit("帮我拉片"); });
   expect(agentApi.sendMessage).toHaveBeenCalledWith("sess_1", expect.objectContaining({ text: "帮我拉片", selectedSkillIds: ["sk1"] }));
+});
+
+test("⑦ 权限模式随后续消息随 sendMessage 上行（会话级真源）", async () => {
+  const capture: { current: ReturnType<typeof useAgentSession> | null } = { current: null };
+  mount(<SessionHarness capture={capture} />);
+  await settle();
+  expect(capture.current!.permissionMode).toBe("request_approval");
+  act(() => { capture.current!.setPermissionMode("read_only"); });
+  await act(async () => { await capture.current!.handleAgentSubmit("只看不动"); });
+  expect(agentApi.openSession).toHaveBeenCalledWith(expect.objectContaining({ permissionMode: "read_only" }));
+  expect(agentApi.sendMessage).toHaveBeenCalledWith("sess_1", expect.objectContaining({ permissionMode: "read_only" }));
+});
+
+test("⑧ 切到 auto 不会静默应用已在等待的提议；新提议才自动应用", async () => {
+  const capture: { current: PreviewCapture | null } = { current: null };
+  mount(<PreviewHarness capture={capture} />);
+  await settle();
+  const pending: AgentOperationPreview = { id: "prev_1", text: "改画布", operations: [], status: "pending", createdAt: "", waitId: "wait_1", toolName: "workspace_propose_ops" };
+  act(() => { capture.current!.setPreview(pending); });
+  await settle();
+  expect(agentApi.deliverApproval).not.toHaveBeenCalled();
+  act(() => { capture.current!.setMode("auto"); });
+  await settle();
+  expect(agentApi.deliverApproval).not.toHaveBeenCalled();
+  act(() => { capture.current!.setPreview({ ...pending, id: "prev_2", waitId: "wait_2" }); });
+  await settle();
+  await settle();
+  expect(agentApi.deliverApproval).toHaveBeenCalledWith("sess_1", "wait_2", expect.objectContaining({ decision: "approve" }));
 });
 
 test("③ 停止 = cancelRun（已发送请求的真实运行目标）", async () => {
@@ -287,17 +346,18 @@ test("⑤ 模型选择器：官方/我的模型分组、BYOK 未就绪不可选�
   expect(disabledRow.getAttribute("aria-disabled")).toBe("true");
   expect(disabledRow.textContent).toContain("凭据未就绪");
 
-  // 回官方分组，方向键导航 + 点击选中后关层。
+  // 回官方分组：cmdk 接管键盘（root 收焦点 → ↑↓ 移动选中 → Enter 选择并关层）。
   act(() => { popover.querySelector<HTMLElement>('[data-provider="agnes"]')!.click(); });
   await settle();
   const items = [...popover.querySelectorAll<HTMLElement>('[data-model-item]')];
   expect(items.map((item) => item.getAttribute("data-model-item"))).toEqual(["m1", "m2"]);
-  act(() => {
-    items[0].focus();
-    items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-  });
-  expect(document.activeElement).toBe(items[1]);
-  act(() => { items[1].click(); });
+  const command = popover.querySelector<HTMLElement>("[cmdk-root]")!;
+  expect(popover.contains(document.activeElement)).toBe(true);
+  expect(items[0].getAttribute("data-checked")).toBe("true");
+  expect(items[0].getAttribute("data-selected")).toBe("true");
+  act(() => { command.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); });
+  expect(items[1].getAttribute("data-selected")).toBe("true");
+  act(() => { command.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
   expect(onSelect).toHaveBeenCalledWith("m2");
   await settle();
   expect(document.querySelector("[data-model-picker-trigger]")?.getAttribute("aria-expanded")).toBe("false");
@@ -313,6 +373,21 @@ test("⑤ 模型选择器：官方/我的模型分组、BYOK 未就绪不可选�
   await settle();
   expect(document.querySelector("[data-model-picker-trigger]")?.getAttribute("aria-expanded")).toBe("false");
   expect(document.querySelector("[data-model-picker][data-open]")).toBeNull();
+});
+
+test("⑥ 权限菜单：三档单选（只读/请求审批/自动执行），选择回传模式", async () => {
+  const onChange = vi.fn();
+  mount(<AgentPermissionMenu mode="request_approval" onChange={onChange} />);
+  act(() => { document.querySelector<HTMLElement>("[data-permission-menu]")!.click(); });
+  await settle();
+  const content = document.querySelector("[data-permission-menu-content]")!;
+  const options = [...content.querySelectorAll<HTMLElement>("[data-permission-option]")];
+  expect(options.map((option) => option.getAttribute("data-permission-option"))).toEqual(["read_only", "request_approval", "auto"]);
+  expect(content.textContent).toContain("只读");
+  expect(content.textContent).toContain("请求审批");
+  expect(content.textContent).toContain("自动执行");
+  act(() => { content.querySelector<HTMLElement>('[data-permission-option="read_only"]')!.click(); });
+  expect(onChange).toHaveBeenCalledWith("read_only");
 });
 
 test("调整输入区高度手柄的方向键不回传画布（stopPropagation）", async () => {

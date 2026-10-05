@@ -2,7 +2,7 @@ import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-op
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
 export type AgentMentionItem = { id: string; label: string; kind: string };
 export type AgentPanelPrefill = {
@@ -59,11 +59,11 @@ export type AgentPanelProps = {
   onCancel: () => void;
   /** 审批卡第三动作：批准当前预览并对本会话后续预览自动应用。 */
   onApproveSession?: () => void;
-  /** 会话级自动批准开启中（头部状态条 + 关闭入口 + 盾菜单回显）。 */
-  opsAutoApprove?: boolean;
+  /** 会话级权限模式（头部自动执行状态条 + 关闭入口 + 盾菜单回显）。 */
+  permissionMode?: AgentPermissionMode;
   onDisableAutoApprove?: () => void;
-  /** 盾菜单切换画布操作批准偏好（不含生成/删除授权）。 */
-  onOpsAutoApproveChange?: (enabled: boolean) => void;
+  /** 盾菜单切换三档权限（只读 / 请求审批 / 自动执行）。 */
+  onPermissionModeChange?: (mode: AgentPermissionMode) => void;
   /** 新建对话：归档当前会话并开新会话。 */
   onNewSession?: () => void;
   onUndo: () => void;

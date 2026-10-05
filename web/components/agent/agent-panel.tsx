@@ -14,8 +14,8 @@ import { uploadPasteImageAttachment } from "@/lib/zhiying/paste-attachment";
 export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
-  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, opsAutoApprove, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
-  onSelectSkill, onOpsAutoApproveChange,
+  messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, permissionMode, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
+  onSelectSkill, onPermissionModeChange,
 }: AgentPanelProps) {
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const [tab, setTab] = useState<"chat" | "history">("chat");
@@ -173,7 +173,7 @@ export function AgentPanel({
         >{label}</button>
       ))}
     </div>
-    {opsAutoApprove ? (
+    {permissionMode === "auto" ? (
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line-soft bg-surface-input px-4 py-1.5" role="status">
         <span className="text-[11px] text-ink-muted">本会话内 Agent 画布操作将自动应用</span>
         <button type="button" className="text-[11px] font-bold text-ink-soft underline-offset-2 hover:underline" onClick={onDisableAutoApprove}>关闭</button>
@@ -193,7 +193,7 @@ export function AgentPanel({
       sessionSkills={sessionSkills} onSelectSkill={onSelectSkill} onRemoveSkill={onRemoveSkill}
       models={models} currentModel={currentModel} onSwitchModel={onSwitchModel} usedTokens={lastAssistantTokens}
       onStop={canStopRun ? onCancelRun : undefined}
-      opsAutoApprove={opsAutoApprove} onOpsAutoApproveChange={onOpsAutoApproveChange}
+      permissionMode={permissionMode} onPermissionModeChange={onPermissionModeChange}
       onPasteImages={projectId && projectId !== "local-canvas" ? handlePasteImages : undefined}
       attachmentsUploading={pendingImageUploads > 0}
       onRemoveAttachment={(attachment) => setAttachments((current) => current.filter((item) => item.kind !== attachment.kind || (item.kind === "asset" ? item.assetId !== attachment.assetId : item.nodeId !== attachment.nodeId)))}

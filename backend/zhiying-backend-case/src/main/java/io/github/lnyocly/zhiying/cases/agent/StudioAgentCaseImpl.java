@@ -24,6 +24,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunReposit
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentSessionRepository;
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentAskUserEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
@@ -192,10 +193,14 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     public AgentSessionResponseDTO openSession(OpenSessionRequestDTO request) {
         String userId = currentUser.userId();
         List<String> requestedSkillIds = skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds());
+        AgentPermissionMode permissionMode = AgentPermissionMode.fromWire(request.permissionMode());
         AgentSessionEntity existing = sessions.findActive(userId, request.workspaceId());
         if (existing != null) {
             if (request.selectedSkillIds() != null) {
                 saveSelectedSkillIds(existing, requestedSkillIds);
+            }
+            if (request.permissionMode() != null) {
+                savePermissionMode(existing, permissionMode);
             }
             return payloads.toSession(existing);
         }
@@ -234,7 +239,10 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         entity.setModelId(String.valueOf(model.get("id")));
         entity.setProtocol(String.valueOf(model.get("protocol")));
         entity.setAi4jSessionId("ai4j_" + entity.getId());
-        entity.setMetadataJson(payloads.writeJson(Map.of("selectedSkillIds", requestedSkillIds)));
+        Map<String, Object> sessionMetadata = new HashMap<>();
+        sessionMetadata.put("selectedSkillIds", requestedSkillIds);
+        sessionMetadata.put("permissionMode", permissionMode.wireValue());
+        entity.setMetadataJson(payloads.writeJson(sessionMetadata));
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         sessions.insert(entity);
@@ -303,6 +311,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         List<String> selectedSkillIds = request.selectedSkillIds() == null
                 ? readSelectedSkillIds(session) : (skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds()));
         if (request.selectedSkillIds() != null) saveSelectedSkillIds(session, selectedSkillIds);
+        if (request.permissionMode() != null) savePermissionMode(session, AgentPermissionMode.fromWire(request.permissionMode()));
         Instant now = Instant.now();
 
         Map<String, Object> userContent = new HashMap<>();
@@ -538,6 +547,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private void saveSelectedSkillIds(AgentSessionEntity session, List<String> skillIds) {
         if (skillSelection == null) return;
         String metadataJson = skillSelection.writeMetadata(session, skillIds);
+        session.setMetadataJson(metadataJson);
+        sessions.updateMetadataJson(session.getId(), session.getUserId(), metadataJson, Instant.now());
+    }
+
+    private void savePermissionMode(AgentSessionEntity session, AgentPermissionMode mode) {
+        String metadataJson = StudioAgentPermission.write(payloads, session, mode);
         session.setMetadataJson(metadataJson);
         sessions.updateMetadataJson(session.getId(), session.getUserId(), metadataJson, Instant.now());
     }

@@ -50,7 +50,7 @@ final class StudioAgentPayloadMapper {
         return new AgentSessionResponseDTO(entity.getId(), entity.getWorkspaceId(), entity.getProjectId(),
                 entity.getTitle(), entity.getStatus(), entity.getProviderId(), entity.getModelId(),
                 entity.getProtocol(), entity.getCreatedAt(), entity.getUpdatedAt(), entity.getLastMessageAt(),
-                skillIds);
+                skillIds, StudioAgentPermission.read(this, entity).wireValue());
     }
 
     AgentMessageResponseDTO toMessage(AgentMessageEntity entity) {

@@ -12,7 +12,7 @@ import type { ChatStatus } from "ai";
 import { PromptInput, PromptInputBody, PromptInputButton, PromptInputFooter, PromptInputHeader, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { ComposerChip, ComposerSelectorButton } from "@/components/canvas/composer-shell";
 import type { AgentMentionItem } from "./agent-panel-types";
-import type { AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { AgentContextMeter } from "./agent-context-meter";
 import { AgentModelPicker } from "./agent-model-picker";
 import { AgentPermissionMenu } from "./agent-permission-menu";
@@ -69,9 +69,9 @@ export type AgentComposerProps = {
   usedTokens?: number | null;
   /** 有可取消目标（liveRun.runId 或 pendingAsync.runId）时传入；点击停止=取消该 run。 */
   onStop?: () => void;
-  /** 会话级画布操作自动应用开关（仅画布 ops，不含生成/删除）。 */
-  opsAutoApprove?: boolean;
-  onOpsAutoApproveChange?: (enabled: boolean) => void;
+  /** 会话级权限模式（只读 / 请求审批 / 自动执行）。 */
+  permissionMode?: AgentPermissionMode;
+  onPermissionModeChange?: (mode: AgentPermissionMode) => void;
   /** LibTV1.5 导演分身条插槽（AgentPanel 注入；composer 不认识人格语义）。 */
   directorBar?: ReactNode;
 };
@@ -80,7 +80,7 @@ export function AgentPanelComposer({
   draft, mentions, mentionSuggestions, mentionIndex = 0, onMentionIndexChange, onDismissMentions, contextTitle, status, lockedHint, inputRef,
   onDraftChange, onTextareaKeyDown, onMention, onRemoveMention, onSubmit, onDrop, onInputEscape,
   attachments, mentionItems = [], attachableNode, onAddNodeAttachment, onRemoveAttachment, onPasteImages, attachmentsUploading,
-  sessionSkills, onSelectSkill, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens, onStop, opsAutoApprove, onOpsAutoApproveChange, directorBar,
+  sessionSkills, onSelectSkill, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens, onStop, permissionMode, onPermissionModeChange, directorBar,
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
   const maxTokens = currentModelItem?.contextWindowTokens ?? null;
@@ -223,7 +223,7 @@ export function AgentPanelComposer({
             {models && models.length > 0 && onSwitchModel ? (
               <AgentModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} disabled={locked} />
             ) : null}
-            {onOpsAutoApproveChange ? <AgentPermissionMenu enabled={Boolean(opsAutoApprove)} onChange={onOpsAutoApproveChange} /> : null}
+            {onPermissionModeChange ? <AgentPermissionMenu mode={permissionMode ?? "request_approval"} onChange={onPermissionModeChange} /> : null}
             <ComposerSelectorButton
               className="gap-1 px-1.5"
               aria-label={`Skills(${skillCount})`}
