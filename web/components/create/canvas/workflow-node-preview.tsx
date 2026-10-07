@@ -13,6 +13,7 @@ import {
   type WorkflowNodeKind,
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
+import { workflowNodeLeafRenderers } from "./nodes/leaf-registry";
 import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
 import { nodeTimeline } from "@/components/canvas/script/smart-clip/film-timeline-store";
 import { timelineDuration } from "@/components/canvas/script/smart-clip/timeline-model";
@@ -154,7 +155,7 @@ export interface WorkflowNodeLeafProps {
   onMediaDimensions?: (width: number, height: number) => void; projectId?: string;
 }
 
-export const workflowNodeLeafRenderers: Partial<Record<WorkflowNodeKind, ComponentType<WorkflowNodeLeafProps>>> = {};
+export { workflowNodeLeafRenderers };
 
 /** 有内建预览分支的 kind（renderMiniPreview 上方各 if 分支）。 */
 const BUILTIN_PREVIEW_KINDS: ReadonlySet<WorkflowNodeKind> = new Set(["character", "scene", "director", "image", "video", "script", "text", "audio", "smart-clip"]);

@@ -89,6 +89,8 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
             if (!r.ok) throw new TypeError(`读取输入媒体失败（${r.status}）`);
             return r.blob();
           });
+      // 联合类型里 blob 可选（URL 形态没有 blob 字段），取不到就是真的没有可转的媒体。
+      if (!blob) throw new TypeError("读取输入媒体失败：没有可用的媒体数据");
       if (input.kind === "image") {
         const out = await convertImageBlob(blob, activeFormat as ImageOutputFormatId);
         finish(out, out.type || "image/png", conversionOutputName(input.name, formats.find((f) => f.id === activeFormat)!.extension));
