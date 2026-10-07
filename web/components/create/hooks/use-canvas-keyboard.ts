@@ -1,5 +1,5 @@
 import { useEffect, type MutableRefObject } from "react";
-import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorkspaceView } from "../workspace-shell";
 
 type Args = {
@@ -29,7 +29,8 @@ type Args = {
   redoCanvasOp: () => void;
   organizeCanvas: () => void;
   resetCanvasZoom: () => void;
-  fitCanvas: () => void;
+  /** 影策契约也允许传选中节点 id 数组（+3 适配选中）；省略 = 适配全部。 */
+  fitCanvas: (target?: WorkflowDocument | readonly WorkflowNodeId[]) => void;
   selectAll: () => void;
   nudge: (dx: number, dy: number) => void;
   copySelection: () => void;
@@ -87,9 +88,20 @@ export function useCanvasKeyboard({
         const dy = event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0;
         if (dx || dy) { event.preventDefault(); nudge(dx, dy); return; }
       }
-      if (event.altKey && event.shiftKey && event.key.toLowerCase() === "f" || event.key === "0") { event.preventDefault(); organizeCanvas(); return; }
-      if (event.key === "1" && event.shiftKey) { event.preventDefault(); fitCanvas(); return; }
-      if (event.key === "1") { event.preventDefault(); resetCanvasZoom(); return; }
+      // 影策视口契约：Ctrl/Cmd+0、Ctrl/Cmd+1 = 恢复 100%；Ctrl/Cmd+2 = 适配全部；Ctrl/Cmd+3 = 适配选中
+      // （无选中时回落适配全部）。弹层/编辑器内不穿透：沿用滚轮同款忽略选择器（仅收视口键，不改 Escape/编辑键行为）。
+      if (mod && !event.altKey && !event.shiftKey && !element?.closest("[data-menu], [role=\"menu\"], [data-node-local-composer], [data-quick-connect-panel]")) {
+        if (event.key === "0" || event.key === "1") { event.preventDefault(); resetCanvasZoom(); return; }
+        if (event.key === "2") { event.preventDefault(); fitCanvas(); return; }
+        if (event.key === "3") {
+          event.preventDefault();
+          // 选区真源在节点卡 DOM（data-selected）；id 过滤/取景在 fitCanvas 侧完成。
+          const ids = Array.from(document.querySelectorAll<HTMLElement>("[data-canvas-viewport] [data-node-card][data-selected=\"true\"]")).map((el) => el.dataset.nodeId as WorkflowNodeId);
+          fitCanvas(ids.length ? ids : undefined);
+          return;
+        }
+      }
+      if (event.altKey && event.shiftKey && event.key.toLowerCase() === "f") { event.preventDefault(); organizeCanvas(); return; }
       const toolKey = event.key.toLowerCase();
       if (toolKey === "v") { setMoveToolActive(false); return; }
       if (toolKey === "h") { setMoveToolActive(true); return; }
