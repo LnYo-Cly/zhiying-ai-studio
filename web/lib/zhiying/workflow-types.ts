@@ -16,6 +16,11 @@ export type WorkflowEdgeId = `edge_${string}`;
 export const WORKFLOW_NODE_KINDS = [
   "character", "scene", "director", "image", "video",
   "script", "text", "audio", "smart-clip",
+  // 影策对齐新增（canvas-shared-foundation）：展示/容器/处理/配置型节点。
+  // 能力行、模板、nodeKindMeta、渲染分发、Agent 词汇表必须同步——缺一处即为不可渲染死类型。
+  "art-critique", "batch-table", "chart", "colorgrade", "compare",
+  "config", "drawing", "frame", "html", "markdown",
+  "media-conversion", "panorama", "skill", "svg",
 ] as const;
 
 export type WorkflowNodeKind = (typeof WORKFLOW_NODE_KINDS)[number];
@@ -454,7 +459,14 @@ export type NodeContent =
     storyboardKey?: string;
   }
   | { kind: "character"; profile: CharacterProfile }
-  | { kind: "scene"; profile: SceneProfile };
+  | { kind: "scene"; profile: SceneProfile }
+  | {
+      /** 影策对齐新增 kind 的最小内容分支：批次私有 JSON payload 原样往返；
+          具体字段由该 kind 批次落地时在共享收口处收窄为具名字段。 */
+      kind: "art-critique" | "batch-table" | "chart" | "colorgrade" | "compare" | "config"
+        | "drawing" | "frame" | "html" | "markdown" | "media-conversion" | "panorama" | "skill" | "svg";
+      data?: Record<string, unknown>;
+    };
 
 // ---- Node group (multi-select打组) ----
 

@@ -6,9 +6,11 @@ import { FileText, Film, ImageIcon, Music, Upload, Volume2 } from "lucide-react"
 import {
   getTextContentPlainText,
   getWorkflowNodeTemplate,
+  isWorkflowNodeKind,
   type RichTextDocument,
   type TryActionKind,
   type WorkflowNode,
+  type WorkflowNodeKind,
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
 import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
@@ -137,6 +139,34 @@ function NodeEmptyState({
           })}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * 节点内容渲染扩展点（shared-foundation 契约 §4）：本文件内建的 9 个 kind 由
+ * renderMiniPreview 既有分支渲染；其余白名单 kind 的叶子组件由节点批次在
+ * 自有 nodes/ 目录实现、由整合任务登记进本表。未登记的白名单 kind 一律落
+ * UnimplementedNodePreview 兜底（类型名 + 未实现提示），不抛错、不空白。
+ */
+export interface WorkflowNodeLeafProps {
+  node: WorkflowNode; onTryAction: (action: TryActionKind) => void;
+  onMediaDimensions?: (width: number, height: number) => void; projectId?: string;
+}
+
+export const workflowNodeLeafRenderers: Partial<Record<WorkflowNodeKind, ComponentType<WorkflowNodeLeafProps>>> = {};
+
+/** 有内建预览分支的 kind（renderMiniPreview 上方各 if 分支）。 */
+const BUILTIN_PREVIEW_KINDS: ReadonlySet<WorkflowNodeKind> = new Set(["character", "scene", "director", "image", "video", "script", "text", "audio", "smart-clip"]);
+
+/** 未实现 kind 的统一兜底：类型名 + 未实现提示。 */
+function UnimplementedNodePreview({ node }: { node: WorkflowNode }) {
+  const meta = isWorkflowNodeKind(node.kind) ? nodeKindMeta[node.kind] : undefined;
+  const Icon = meta?.icon ?? FileText;
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-node-unimplemented>
+      <Icon className="size-8 shrink-0 text-ink/15" aria-hidden="true" />
+      <p className="text-center text-[12px] leading-5 text-ink-muted">{meta?.label ?? node.kind} · 内容预览未实现</p>
     </div>
   );
 }
@@ -290,6 +320,12 @@ export function renderMiniPreview(
       </div>
     );
   }
+
+  // 扩展点分发：白名单内但无内建分支的 kind（影策对齐新增 14 种）查叶子注册表，
+  // 未登记落 UnimplementedNodePreview；退役 kind 不进此路径，维持原有通用兜底。
+  const Leaf = isWorkflowNodeKind(node.kind) && !BUILTIN_PREVIEW_KINDS.has(node.kind)
+    ? workflowNodeLeafRenderers[node.kind] ?? UnimplementedNodePreview : null;
+  if (Leaf) return <Leaf node={node} onTryAction={onTryAction} onMediaDimensions={onMediaDimensions} projectId={projectId} />;
 
   if (!hasContent) {
     return <NodeEmptyState node={node} actions={template?.tryActions ?? []} onTryAction={onTryAction} />;

@@ -121,6 +121,20 @@ const agentNodeLabels: Record<WorkflowNodeKind, string> = {
   text: "文本",
   audio: "音频",
   "smart-clip": "智能剪辑",
+  drawing: "绘图",
+  frame: "背板",
+  markdown: "Markdown",
+  svg: "SVG",
+  html: "HTML",
+  panorama: "全景",
+  compare: "对比",
+  chart: "图表",
+  colorgrade: "调色",
+  "media-conversion": "转换",
+  "batch-table": "批量创作表",
+  skill: "技能",
+  config: "生成配置",
+  "art-critique": "审美批改",
 };
 
 export function inferAgentNodeKind(text: string): WorkflowNodeKind {
