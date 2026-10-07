@@ -281,6 +281,30 @@ test("行内 token 作为整体删除，前后文字保留（原子节点）", a
   expect(snap.text).not.toContain("分镜一");
 });
 
+test("Backspace 删行内 token 不留触发符 @（TipTap 默认会把 @ 写回正文）", async () => {
+  const composerRef = { current: null as AgentComposerHandle | null };
+  mount(
+    <AgentPanelComposer
+      composerRef={composerRef}
+      onSubmit={() => {}}
+      onDrop={() => {}}
+    />,
+  );
+  await settle();
+  act(() => { composerRef.current!.resetDraft("", [mentionToken({ id: "n1", label: "分镜一", kind: "节点" })]); });
+  await settle();
+  const ed = document.querySelector<HTMLElement>('[data-composer-scroll] [contenteditable="true"]')!;
+  expect(ed.querySelector(".composer-mention")).toBeTruthy();
+  act(() => { composerRef.current!.focus(); });
+  act(() => {
+    ed.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
+  });
+  await settle();
+  expect(ed.querySelector(".composer-mention")).toBeNull();
+  // 触发符若被写回正文，会随 text 载荷一起提交出去（实测曾提交 "@ 正文"）。
+  expect(composerRef.current!.snapshot().text).toBe("");
+});
+
 test("② 已选技能 id 随后续消息随 sendMessage 上行", async () => {
   const capture: { current: ReturnType<typeof useAgentSession> | null } = { current: null };
   mount(<SessionHarness capture={capture} />);

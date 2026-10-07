@@ -58,6 +58,12 @@ export interface ComposerEdgeToken {
  * 对应入边已删除——只做删除线标记，不自动改写/删除用户文本（删除权归用户）。
  */
 export const ComposerMention = Mention.extend({
+  addOptions(): MentionOptions {
+    // TipTap 默认 false：Backspace 删 token 时把触发符 "@" 当文本写回文档（本意是便于立刻重选）。
+    // 本仓两个宿主的 token 都是结构化引用，留下 "@" 会混进提交文本（Agent 侧实测载荷变成
+    // "@ 正文"）并重新弹开建议层，因此统一整块删除、不留触发符。
+    return { ...(this.parent?.() as MentionOptions), deleteTriggerWithBackspace: true };
+  },
   addAttributes() {
     return {
       ...this.parent?.(),
