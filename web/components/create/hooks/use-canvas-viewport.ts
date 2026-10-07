@@ -252,7 +252,11 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, onPushSnaps
     const rect = viewportRect();
     const viewportWidth = rect?.width ?? viewport.clientWidth; const viewportHeight = rect?.height ?? viewport.clientHeight;
     // 影策 +3：target 兼容选中节点 id 数组——按键侧从节点卡 DOM 取 id，文档过滤在本层完成。
-    const nodes = getWorkflowVisibleNodes(Array.isArray(target) ? { ...workflow, nodes: workflow.nodes.filter((node) => target.includes(node.id)) } : target);
+    // 用 `"nodes" in target` 而不是 Array.isArray：readonly 数组不会从联合里被排除。
+    const source: WorkflowDocument = "nodes" in target
+      ? target
+      : { ...workflow, nodes: workflow.nodes.filter((node) => (target as readonly WorkflowNodeId[]).includes(node.id)) };
+    const nodes = getWorkflowVisibleNodes(source);
     if (!nodes.length) { animateCanvasView({ panX: viewportWidth / 2, panY: viewportHeight / 2, zoom: 1 }, 300); return; }
     const left = Math.min(...nodes.map((node) => node.box.x)); const top = Math.min(...nodes.map((node) => node.box.y)); const right = Math.max(...nodes.map((node) => node.box.x + node.box.width)); const bottom = Math.max(...nodes.map((node) => node.box.y + node.box.height));
     const width = Math.max(1, right - left); const height = Math.max(1, bottom - top); const padding = 96; const nextZoom = clamp(Math.min((viewportWidth - padding * 2) / width, (viewportHeight - padding * 2) / height), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM); const centerX = (left + right) / 2; const centerY = (top + bottom) / 2;
