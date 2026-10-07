@@ -217,13 +217,15 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
     composer: null,
     creatable: true,
   },
+  // 审美批改需要视觉分析服务链路，本轮未接入：保持不可建，避免菜单里出现
+  // 「可建但渲染不到」的死类型（独立评审 B1）。能力接入后连同叶子一起放开。
   "art-critique": {
     produces: null,
     accepts: ["image"],
     maxInputs: 2,
     generationMode: null,
     composer: null,
-    creatable: true,
+    creatable: false,
   },
 };
 

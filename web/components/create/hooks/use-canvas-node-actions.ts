@@ -17,6 +17,7 @@ import {
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
 import { countNodeInputs, getConnectionBlockReason, nodeCapability } from "@/lib/zhiying/node-capability-registry";
+import { downloadTextFile } from "@/lib/zhiying/display-nodes";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
 import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
@@ -253,12 +254,8 @@ export function useCanvasNodeActions({
     if (node.kind !== "text") return;
     const markdown = serializeRichTextMarkdown(getRichTextDocument(node.content?.kind === "text" ? node.content : undefined));
     if (!markdown.trim()) return;
-    const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `${node.title || "文本节点"}.md`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    // 下载实现统一在 display-nodes.downloadTextFile（同一能力只留一个实现）。
+    downloadTextFile(`${node.title || "文本节点"}.md`, markdown, "text/markdown");
     setBanner(`已下载 ${node.title} Markdown。`);
   }, [setBanner]);
   // 媒体定尺避让（D）：ref 保证回调身份稳定（它是 memo 卡片的 props），

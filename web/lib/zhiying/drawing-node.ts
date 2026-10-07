@@ -3,7 +3,7 @@
  * 不依赖 tldraw：编辑器快照以 JSON 字符串承载，序列化/反序列化在这里收口；
  * produces:"image" 的真实 PNG 经 DRAWING_SAVE_EVENT 交由整合层落下游引用。
  */
-import type { NodeContent, WorkflowNodeId } from "./workflow-types";
+import type { NodeContent, WorkflowDocument, WorkflowNodeId } from "./workflow-types";
 
 /** 绘图文档：content.kind === "drawing" 时 data 载荷的具名形态。 */
 export interface DrawingDocument {
@@ -92,4 +92,46 @@ export function toDrawingNodeContent(doc: DrawingDocument): NodeContent {
       pageCount: doc.pageCount,
     },
   };
+}
+
+// ---- 写回通道：整合层监听 DRAWING_SAVE_EVENT，落快照与真实 PNG ----
+
+export interface DrawingSaveListenerArgs {
+  setWorkflow: (updater: (current: WorkflowDocument) => WorkflowDocument) => void;
+  pushCanvasSnapshot?: (label?: string) => void;
+  setBanner?: (message: string) => void;
+  /** 有项目时把 PNG 持久化为资产；无项目则退化为会话内 object URL。 */
+  projectId?: string;
+  persistImage?: (blob: Blob) => Promise<string>;
+}
+
+/** 保存回传写回节点内容：快照必存；有 PNG 时落 previewUrl，保证下游引用拿得到图。 */
+export function attachDrawingSaveListener(args: DrawingSaveListenerArgs) {
+  const onSave = (event: Event) => {
+    const detail = (event as CustomEvent<DrawingSaveDetail>).detail;
+    if (!detail?.nodeId || !detail.document) return;
+    args.pushCanvasSnapshot?.();
+    void (async () => {
+      let previewUrl = detail.document.previewUrl;
+      if (detail.blob && args.persistImage) {
+        try {
+          previewUrl = await args.persistImage(detail.blob);
+        } catch {
+          args.setBanner?.("绘图已保存，但 PNG 上传失败：下游暂时引用不到图");
+        }
+      } else if (detail.blob && !previewUrl) {
+        previewUrl = URL.createObjectURL(detail.blob);
+      }
+      const content = toDrawingNodeContent({ ...detail.document, previewUrl });
+      args.setWorkflow((current) => ({
+        ...current,
+        updatedAt: new Date().toISOString(),
+        nodes: current.nodes.map((node) => (node.id === detail.nodeId
+          ? { ...node, status: node.status === "error" ? "success" as const : node.status, content }
+          : node)),
+      }));
+    })();
+  };
+  window.addEventListener(DRAWING_SAVE_EVENT, onSave);
+  return () => window.removeEventListener(DRAWING_SAVE_EVENT, onSave);
 }

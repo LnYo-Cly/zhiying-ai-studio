@@ -17,6 +17,9 @@ import { attachCapturePromoteListener } from "./canvas-capture-promote";
 import { attachVideoFinalCutListener } from "./canvas-video-final-cut";
 import { attachClipRegenerateListener } from "@/components/canvas/script/smart-clip/clip-regenerate";
 import { attachNodeRefineListener } from "./canvas-node-refine";
+import { attachDisplayNodeContentListener } from "@/lib/zhiying/display-nodes";
+import { attachDrawingSaveListener } from "@/lib/zhiying/drawing-node";
+import { persistCanvasMediaFile } from "@/lib/zhiying/canvas-media-persist";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-types";
 
 /** 画布窗口事件监听挂载（从 use-canvas-node-actions 迁出控规模；纯迁出零行为变化）。 */
@@ -53,4 +56,16 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   useEffect(() => attachClipRegenerateListener({ workflow, setWorkflow, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setBanner, applyComposerSubmission]);
   useEffect(() => attachVideoFinalCutListener({ workflow, setBanner, applyComposerSubmission }), [workflow, setBanner, applyComposerSubmission]);
   useEffect(() => attachNodeRefineListener({ workflow, setWorkflow, setSelectedNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
+  // 展示类（markdown/svg/html/chart）与绘图（drawing）的写回通道：批次只负责派发，
+  // 监听必须挂在这里，否则卡内「保存」有出无回、刷新即丢。
+  useEffect(() => attachDisplayNodeContentListener({ setWorkflow, pushCanvasSnapshot, setBanner }), [pushCanvasSnapshot, setBanner, setWorkflow]);
+  useEffect(() => attachDrawingSaveListener({
+    setWorkflow,
+    pushCanvasSnapshot,
+    setBanner,
+    projectId: workflow.projectId,
+    persistImage: workflow.projectId
+      ? async (blob) => (await persistCanvasMediaFile(workflow.projectId!, new File([blob], "drawing.png", { type: "image/png" }), "image")).url
+      : undefined,
+  }), [pushCanvasSnapshot, setBanner, setWorkflow, workflow.projectId]);
 }
