@@ -11,9 +11,9 @@
 import { mergeAttributes } from "@tiptap/core";
 import type { Editor } from "@tiptap/react";
 import type { EditorView } from "@tiptap/pm/view";
-import { ComposerMention, escapeHtml } from "@/components/canvas/composer-mention-extension";
+import { ComposerMention, escapeHtml, type ComposerMentionClass } from "@/components/canvas/composer-mention-extension";
 import { createSuggestionList } from "@/components/canvas/composer-rich-input-chrome";
-import type { SuggestionItem, SuggestionListRef } from "@/components/canvas/composer-suggestion-list";
+import type { SuggestionItem } from "@/components/canvas/composer-suggestion-list";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentMentionItem } from "./agent-panel-types";
 
@@ -26,10 +26,12 @@ export interface AgentComposerToken {
   role: AgentTokenRole;
   nodeId?: string;
   assetId?: string;
+  /** 来源色（@ 面板行同色系）；缺省中性，由 --mention-color 着色。 */
+  color?: string | null;
 }
 
 export function mentionToken(item: AgentMentionItem): AgentComposerToken {
-  return { id: item.id, label: item.label, kind: item.kind, role: "mention" };
+  return { id: item.id, label: item.label, kind: item.kind, role: "mention", color: item.color };
 }
 
 export function skillToken(skill: { id: string; name: string }): AgentComposerToken {
@@ -113,6 +115,7 @@ function toMentionAttrs(token: AgentComposerToken): Record<string, unknown> {
     tokenRole: token.role,
     nodeId: token.nodeId,
     assetId: token.assetId,
+    color: token.color,
   };
 }
 
@@ -120,7 +123,10 @@ function tokenSpan(token: AgentComposerToken): string {
   const extra = token.role === "mention" ? "" : ` data-token-role="${token.role}"`;
   const nodeId = token.nodeId ? ` data-node-id="${escapeHtml(token.nodeId)}"` : "";
   const assetId = token.assetId ? ` data-asset-id="${escapeHtml(token.assetId)}"` : "";
-  return `<span data-type="mention" class="composer-mention" data-id="${escapeHtml(token.id)}" data-label="${escapeHtml(token.label)}" data-kind="${escapeHtml(token.kind)}"${extra}${nodeId}${assetId}></span>`;
+  const color = token.color
+    ? ` data-mention-color="${escapeHtml(token.color)}" style="--mention-color: ${escapeHtml(token.color)}"`
+    : "";
+  return `<span data-type="mention" class="composer-mention" data-id="${escapeHtml(token.id)}" data-label="${escapeHtml(token.label)}" data-kind="${escapeHtml(token.kind)}"${extra}${nodeId}${assetId}${color}></span>`;
 }
 
 /** 草稿重建：纯文本 + 行内 token（跟在文本之后）。 */
@@ -207,13 +213,14 @@ export function createAgentMentionExtension(
       char: "@",
       // 中文提示词后直接跟 @ 也要触发（默认仅空格/行首，对中文输入不友好）。
       allowedPrefixes: null,
-      items: ({ query, editor }: { query: string; editor: Editor }) => {
+      items: ({ editor }: { editor: Editor }) => {
+        // 宿主只排除已在 doc 里的 token；查询过滤与分组计数归共享面板（与画布宿主同口径，
+        // 否则面板搜索框只会在被截断的候选集里过滤、计数也显示截断值）。
         const present = new Set(collectDocTokens(editor).map((token) => token.id));
-        const q = query.toLowerCase();
         return items()
-          .filter((item) => !present.has(item.id)
-            && (item.label.toLowerCase().includes(q) || item.kind.toLowerCase().includes(q)))
-          .slice(0, 8) as unknown as SuggestionItem[];
+          .filter((item) => !present.has(item.id))
+          // source（画布节点/资产/参数/生成物）即共享面板的分组与取色键，接到 refClass 上。
+          .map((item) => ({ ...item, refClass: item.source as ComposerMentionClass | undefined })) as unknown as SuggestionItem[];
       },
       command: ({ editor, range, props }: { editor: Editor; range: { from: number; to: number }; props: any }) => {
         // doc 已有同 id token → 仅吞掉 @query，不再重复插节点。
@@ -223,18 +230,31 @@ export function createAgentMentionExtension(
         chain.run();
       },
       render: () => {
-        let component: { ref: { current: SuggestionListRef | null }; destroy: () => void } | null = null;
-        type RenderProps = { items: SuggestionItem[]; command: (item: SuggestionItem) => void; clientRect?: () => DOMRect | null };
+        let component: ReturnType<typeof createSuggestionList> | null = null;
+        type RenderProps = {
+          items: SuggestionItem[];
+          command: (item: SuggestionItem) => void;
+          clientRect?: () => DOMRect | null;
+          query: string;
+        };
+        const hostProps = (props: RenderProps) => ({
+          items: props.items,
+          command: props.command,
+          clientRect: props.clientRect ?? null,
+          query: props.query,
+        });
         return {
           onStart: (props: RenderProps) => {
-            component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
+            component = createSuggestionList(hostProps(props));
             onOpenChange(true);
           },
           onUpdate: (props: RenderProps) => {
-            component?.destroy();
-            component = createSuggestionList(props.items, props.command, props.clientRect ?? null);
+            // 面板常驻：原位 update（整树重建会丢面板搜索框焦点），与画布宿主同一口径。
+            component?.update(hostProps(props));
           },
           onKeyDown: (props: { view: EditorView; event: KeyboardEvent; range: { from: number; to: number } }) => {
+            // IME 组词中的按键不属于导航/取消（与画布宿主同款守卫）：组词中按 Esc 不得删草稿尾。
+            if (props.event.isComposing || props.event.keyCode === 229) return false;
             if (props.event.key === "Escape") {
               props.view.dispatch(props.view.state.tr.delete(props.range.from, props.range.to));
               return true;

@@ -1486,11 +1486,16 @@ body[data-canvas-interacting="1"] .edge-flow {
     font-weight: 600;
     font-size: 0.95em;
     white-space: nowrap;
-    border: 1px solid var(--ln);
+    border: 1px solid var(--mention-color, var(--ln));
     background: var(--sf-card);
     color: var(--ik-muted);
     line-height: 1.4;
     cursor: default;
+}
+
+/* 来源色：token 带 --mention-color 时底色按来源色淡染（与 @ 面板行同色系）。 */
+.composer-mention[data-mention-color] {
+    background: color-mix(in srgb, var(--mention-color) 12%, var(--sf-card));
 }
 
 .composer-mention:hover {

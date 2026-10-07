@@ -65,7 +65,10 @@ export function ComposerPill({ icon, label, active = false, className, ...rest }
 // 引用/mention chip：节点 Composer 引用卡与 Agent mention 共用的删除交互。
 export function ComposerChip({ label, kind, onRemove }: { label: string; kind?: string; onRemove?: () => void }) {
   return (
-    <span className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-ink/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-ink" data-composer-chip>
+    <span
+      className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-ink/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-ink"
+      data-composer-chip
+    >
       @{label}{kind ? <span className="text-ink-floor">· {kind}</span> : null}
       {onRemove ? (
         <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:size-7" onClick={onRemove} aria-label={`移除 ${label}`}>×</button>

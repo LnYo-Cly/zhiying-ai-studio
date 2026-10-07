@@ -4,7 +4,18 @@ import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/li
 import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
-export type AgentMentionItem = { id: string; label: string; kind: string };
+/** @ 面板候选：source 为分组键（node/asset/param/output…），description/previewUrl 缺席即不渲染。 */
+export type AgentMentionItem = {
+  id: string;
+  label: string;
+  kind: string;
+  /** 来源色（@ 面板行与 chip 同色）；缺省中性。 */
+  color?: string;
+  /** 粗粒度来源：画布节点/资产/世界书/生成物/参数。 */
+  source?: string;
+  description?: string;
+  previewUrl?: string;
+};
 export type AgentPanelPrefill = {
   token: number;
   text: string;

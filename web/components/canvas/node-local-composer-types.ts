@@ -170,7 +170,7 @@ export type ComposerModel = ModelCatalogItem;
  *  W2b @四类：extraItems 传入参数预设/生成物候选（buildParamMentionItems/buildOutputMentionItems）。 */
 export function buildMentionOptions(
   pickableNodes: import("@/lib/zhiying/workflow-model").WorkflowNode[],
-  assetLibrary: { referenceImages?: { id: unknown; label: string; uri?: string }[] } | null | undefined,
+  assetLibrary: { referenceImages?: { id: unknown; label: string; uri?: string; notes?: string }[] } | null | undefined,
   extraItems: import("./composer-mention-extension").ComposerMentionItem[] = [],
 ) {
   // 节点预览：图片 content.url / 视频 thumbnailUrl（suggestion 列表缩略图用）。
@@ -180,8 +180,11 @@ export function buildMentionOptions(
     if (c?.kind === "video") return c.thumbnailUrl ?? undefined;
     return node.preview.assets?.[0];
   };
-  const nodeItems = pickableNodes.slice(0, 40).map((item) => ({ id: item.id, label: item.title, kind: item.kind, refClass: "node" as const, nodeId: item.id as string | undefined, assetId: undefined as string | undefined, previewUrl: previewOf(item) }));
-  const assetItems = (assetLibrary?.referenceImages ?? []).slice(0, 20).map((asset) => ({ id: String(asset.id), label: asset.label, kind: "image", refClass: "asset" as const, nodeId: undefined as string | undefined, assetId: String(asset.id), previewUrl: asset.uri }));
+  // 厚行描述：文本节点给正文预览、素材给备注；无数据不伪造。
+  const describeOf = (node: import("@/lib/zhiying/workflow-model").WorkflowNode): string | undefined =>
+    node.kind === "text" ? getTextPreview(node) || undefined : undefined;
+  const nodeItems = pickableNodes.slice(0, 40).map((item) => ({ id: item.id, label: item.title, kind: item.kind, refClass: "node" as const, nodeId: item.id as string | undefined, assetId: undefined as string | undefined, previewUrl: previewOf(item), description: describeOf(item) }));
+  const assetItems = (assetLibrary?.referenceImages ?? []).slice(0, 20).map((asset) => ({ id: String(asset.id), label: asset.label, kind: "image", refClass: "asset" as const, nodeId: undefined as string | undefined, assetId: String(asset.id), previewUrl: asset.uri, description: asset.notes || undefined }));
   return [...nodeItems, ...assetItems, ...extraItems];
 }
 

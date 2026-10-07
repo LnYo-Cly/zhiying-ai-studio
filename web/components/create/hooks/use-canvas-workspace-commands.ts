@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { getWorkflowEdge, getWorkflowNode, getWorkflowVisibleEdges, getWorkflowVisibleNodes, pruneGroupMemberships, removeWorkflowEdge, type WorkflowEdgeId, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { AgentMentionItem } from "@/components/agent/agent-panel";
 import { buildOutputMentionItems } from "@/components/canvas/composer-mention-sources";
+import { getTextPreview } from "@/components/canvas/node-local-composer-types";
 import { canvasHelp, nodeKindMeta } from "../canvas/canvas-types";
 import { findFallbackSelectedNodeId, getNodeTitle } from "../canvas/director-desk-utils";
 import { isRenderableNode } from "../canvas/canvas-utils";
@@ -46,12 +47,13 @@ export function useCanvasWorkspaceCommands(setup: CanvasWorkspaceSetup, runtime:
   const showStatusLine = Boolean(statusLine) && statusLine !== canvasHelp;
   const { modelCatalog } = agent;
   // W2b @四类：节点/资产/参数（模型档）/生成物；世界书保留为既有附加类。
+  // @ 面板的 source/描述/缩略图取现有字段（节点 preview.assets + 文本正文预览、资产 uri/notes），不伪造版本或文件数。
   const agentMentionItems = useMemo<AgentMentionItem[]>(() => [
-    ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind].label })),
-    ...runtime.assetLibrary.referenceImages.map((asset) => ({ id: asset.id, label: asset.label, kind: asset.role === "scene-background" ? "场景" : asset.role === "style" ? "风格" : "资产" })),
-    ...worldbook.entries.map((entry) => ({ id: entry.id, label: entry.title, kind: "世界书" })),
-    ...buildOutputMentionItems(visibleNodes).map((item) => ({ id: item.id, label: item.label, kind: "生成物" })),
-    ...modelCatalog.filter((model) => model.enabled).map((model) => ({ id: model.id, label: model.displayName + (typeof model.creditCost === "number" ? `（${model.creditCost}积分/次）` : "") + (model.minModelTier && model.minModelTier !== "free" ? ` 🔒${model.minModelTier}` : ""), kind: "参数" })),
+    ...visibleNodes.map((node) => ({ id: node.id, label: node.title, kind: nodeKindMeta[node.kind].label, source: "node", description: getTextPreview(node) || undefined, previewUrl: node.preview.assets?.[0] })),
+    ...runtime.assetLibrary.referenceImages.map((asset) => ({ id: asset.id, label: asset.label, kind: asset.role === "scene-background" ? "场景" : asset.role === "style" ? "风格" : "资产", source: "asset", description: asset.notes || undefined, previewUrl: asset.uri })),
+    ...worldbook.entries.map((entry) => ({ id: entry.id, label: entry.title, kind: "世界书", source: "asset" })),
+    ...buildOutputMentionItems(visibleNodes).map((item) => ({ id: item.id, label: item.label, kind: "生成物", source: "output" })),
+    ...modelCatalog.filter((model) => model.enabled).map((model) => ({ id: model.id, label: model.displayName + (typeof model.creditCost === "number" ? `（${model.creditCost}积分/次）` : "") + (model.minModelTier && model.minModelTier !== "free" ? ` 🔒${model.minModelTier}` : ""), kind: "参数", source: "param" })),
   ], [runtime.assetLibrary.referenceImages, visibleNodes, worldbook.entries, modelCatalog]);
 
   const workspaceActions = useWorkspaceActions({ workflow, visibleNodes, worldbook, assetLibrary: runtime.assetLibrary, setWorkflow: setup.setWorkflowSynced, setWorldbook: setup.setWorldbookSynced, dispatchCollabOp: setup.dispatch, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setWorldbookSelectedId, setWorkspaceView, setAgentOpen, setMobileLeftOpen, setMobileAgentOpen, setAgentFocusToken: agent.setAgentFocusToken, setFollowNodeId: setup.setFollowNodeId, setAgentPresetMentionIds: setup.setAgentPresetMentionIds, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getCanvasCenterPoint: setup.getCanvasCenterPoint, toCanvasPoint: setup.toCanvasPoint, locateNode });

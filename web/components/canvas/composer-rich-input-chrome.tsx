@@ -8,27 +8,47 @@ import { mentionChipClass } from "./composer-mention-extension";
 import type { ComposerAutolinkHint } from "./composer-autolink";
 import { ComposerSuggestionList, type SuggestionListRef, type SuggestionItem } from "./composer-suggestion-list";
 
-/** TipTap suggestion React 渲染器（手动 root，不依赖 ReactRenderer 包）。 */
-export function createSuggestionList(
-  items: SuggestionItem[],
-  command: (item: SuggestionItem) => void,
-  clientRect: (() => { left: number; top: number; bottom: number } | null) | null,
-) {
+export type SuggestionListHostProps = {
+  items: SuggestionItem[];
+  command: (item: SuggestionItem) => void;
+  clientRect?: (() => DOMRect | null) | null;
+  /** 当前 @query（草稿尾词）；面板搜索框另有本地过滤，不回写文档。 */
+  query: string;
+};
+
+/**
+ * TipTap suggestion React 渲染器（手动 root，不依赖 ReactRenderer 包）。
+ * 组件常驻：onUpdate 走 update() 原位刷新而非整树重建（面板内部搜索框保持焦点）。
+ */
+export function createSuggestionList(init: SuggestionListHostProps) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
   const ref = { current: null as SuggestionListRef | null };
-  const rect = clientRect?.() ?? null;
-  const style = rect ? { left: `${Math.min(rect.left, window.innerWidth - 216)}px`, top: `${Math.min(rect.bottom + 6, window.innerHeight - 260)}px` } : undefined;
-  root.render(
-    <ComposerSuggestionList
-      ref={{ get current() { return ref.current; }, set current(v: SuggestionListRef | null) { ref.current = v; } } as never}
-      items={items}
-      command={command}
-      style={style}
-    />,
-  );
-  return { ref, destroy: () => { root.unmount(); container.remove(); } };
+  let current = init;
+  const render = () => {
+    root.render(
+      <ComposerSuggestionList
+        ref={{ get current() { return ref.current; }, set current(v: SuggestionListRef | null) { ref.current = v; } } as never}
+        items={current.items}
+        command={current.command}
+        rect={current.clientRect?.() ?? null}
+        query={current.query}
+      />,
+    );
+  };
+  render();
+  return {
+    ref,
+    update: (next: Partial<SuggestionListHostProps>) => {
+      current = { ...current, ...next };
+      render();
+    },
+    destroy: () => {
+      root.unmount();
+      container.remove();
+    },
+  };
 }
 
 export interface ComposerChip {
