@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Brush,
   ChevronDown,
@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { NodeRefineAction } from "./node-refine-actions";
+import { ImageModelEditMenu, ImageProcessMenu } from "./nodes/image/image-toolbar-menus";
 
 const itemClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink transition hover:bg-surface-hover";
 const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-ink transition hover:bg-surface-hover";
@@ -37,6 +38,14 @@ export function MediaNodeContentToolbar({
   refineActions?: NodeRefineAction[];
   onAction: (action: string) => void;
 }) {
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // 裁剪/标注编辑器要显示当前图：工具条没有 node 句柄，读卡牌预览里正在显示的 <img>
+  // （单图/多图轮播两种预览壳；像素处理走 nodePrimaryImageUrl 原图，这里只用于编辑器底图）。
+  const resolveImageSrc = () => {
+    const card = rootRef.current?.closest("[data-node-card]");
+    const img = card?.querySelector<HTMLImageElement>("[data-image-content-preview] img, [data-image-carousel-preview] img");
+    return img?.currentSrc || img?.src || null;
+  };
   const items = kind === "video"
     ? [
         { id: "tail-frame", label: "尾帧→下镜", icon: ImagePlay },
@@ -46,14 +55,15 @@ export function MediaNodeContentToolbar({
     : [
         { id: "reshoot", label: "重渲", icon: RefreshCw },
         { id: "inpaint", label: "局部重绘", icon: Brush },
-        { id: "hd", label: "高清", icon: Highlighter },
-        { id: "vary", label: "变体", icon: Sparkles },
+        // 高清/变体是 Composer 模型编辑（预填提示词），不是专用超分/变体算法——hint 如实说明。
+        { id: "hd", label: "高清", icon: Highlighter, hint: "模型编辑：经 Composer 提交图像编辑模型，非专用超分算法" },
+        { id: "vary", label: "变体", icon: Sparkles, hint: "模型编辑：经 Composer 提交图像编辑模型" },
         { id: "download", label: "下载", icon: Download, iconOnly: true },
         { id: "expand", label: "展开", icon: Expand, iconOnly: true },
       ];
 
   return (
-    <div className="pointer-events-none absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui data-media-content-toolbar>
+    <div ref={rootRef} className="pointer-events-none absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui data-media-content-toolbar>
       <div
         className="pointer-events-auto absolute left-1/2 top-[-58px] flex items-center gap-0.5 rounded-[12px] border border-line-strong bg-surface-toolbar px-1.5 py-1 shadow-card"
         style={{ transform: "translateX(-50%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
@@ -72,7 +82,7 @@ export function MediaNodeContentToolbar({
               type="button"
               className={`${itemClass} ${"iconOnly" in item && item.iconOnly ? "w-8 justify-center px-0" : ""}`}
               aria-label={item.label}
-              title={item.label}
+              title={("hint" in item && item.hint) || item.label}
               onClick={(event) => {
                 event.stopPropagation();
                 onAction(item.id);
@@ -103,6 +113,8 @@ export function MediaNodeContentToolbar({
           );
         })}
         {kind === "image" ? <OutpaintMenu onMode={(mode) => onAction(`outpaint|${mode}`)} /> : null}
+        {kind === "image" ? <ImageProcessMenu onAction={onAction} resolveImageSrc={resolveImageSrc} /> : null}
+        {kind === "image" ? <ImageModelEditMenu onAction={onAction} /> : null}
       </div>
     </div>
   );
