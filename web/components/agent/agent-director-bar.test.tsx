@@ -3,13 +3,27 @@
 import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, test, vi } from "vitest";
+import { afterEach, beforeAll, test, vi } from "vitest";
 
 import { AgentPanel } from "./agent-panel";
 import type { AgentMentionItem } from "./agent-panel-types";
 import { directorPersonaById } from "@/lib/zhiying/director-persona";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// jsdom 的 Range/Element 未实现 getClientRects/getBoundingClientRect；
+// ProseMirror 在事务后 scrollToSelection→coordsAtPos 会调用它们（与 canvas 测试同款桩）。
+beforeAll(() => {
+  const emptyRect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+  const emptyList = { item: () => null, length: 0 } as unknown as DOMRectList;
+  Element.prototype.getClientRects = function getClientRects() { return emptyList; };
+  Element.prototype.getBoundingClientRect = function getBoundingClientRect() { return emptyRect; };
+  const rangeCtor = globalThis.Range;
+  if (rangeCtor?.prototype) {
+    rangeCtor.prototype.getClientRects = function getClientRects() { return emptyList; };
+    rangeCtor.prototype.getBoundingClientRect = function getBoundingClientRect() { return emptyRect; };
+  }
+});
 
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
@@ -48,11 +62,15 @@ async function render(onSubmit = vi.fn()) {
   return onSubmit;
 }
 
+// 行内输入区是 TipTap contenteditable：走真实 paste 事件路径注入文本
+// （PM editHandlers.paste 读取 clipboardData.getData("text/plain")）。
 function typeDraft(text: string) {
-  const area = host!.querySelector<HTMLTextAreaElement>("textarea")!;
-  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
-  setter.call(area, text);
-  area.dispatchEvent(new Event("input", { bubbles: true }));
+  const area = host!.querySelector<HTMLElement>('[contenteditable="true"]')!;
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", {
+    value: { getData: (type: string) => (type === "text/plain" ? text : "") },
+  });
+  area.dispatchEvent(event);
 }
 
 test("composer 顶行：人格触发器 + 两个 LibTV 快捷动作 chip", async () => {
@@ -66,9 +84,10 @@ test("composer 顶行：人格触发器 + 两个 LibTV 快捷动作 chip", async
 test("空草稿点快捷动作：填入指令前缀 + 自动挂剧本 chip，不直接发送", async () => {
   const onSubmit = await render();
   await act(async () => { host!.querySelector<HTMLButtonElement>('[data-director-action="one-line-storyboard"]')!.click(); });
-  assert.equal(host!.querySelector<HTMLTextAreaElement>("textarea")!.value, "一句话生成分镜：");
+  // 草稿文本与剧本 token 都在内容输入区（行内），不再有 textarea / 上方 chip 行。
+  assert.ok(host!.querySelector('[contenteditable="true"]')!.textContent!.includes("一句话生成分镜："));
   assert.equal(onSubmit.mock.calls.length, 0);
-  const chip = host!.querySelector("[data-composer-chip]");
+  const chip = host!.querySelector(".composer-mention");
   assert.ok(chip?.textContent!.includes("@短剧剧本 v1"));
 });
 

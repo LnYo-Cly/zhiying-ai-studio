@@ -9,7 +9,7 @@
 
 import { act, useRef, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { WorkflowDocument } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
@@ -49,11 +49,12 @@ vi.mock("@/lib/auth/auth-client", () => ({ api: vi.fn(async () => ({ items: [], 
 
 import { api } from "@/lib/auth/auth-client";
 import { AgentPanelComposer } from "./agent-panel-composer";
+import type { AgentComposerHandle } from "./use-agent-composer-editor";
+import { attachmentToken, mentionToken } from "./agent-composer-tokens";
 import { AgentContextMeter } from "./agent-context-meter";
 import { AgentModelPicker } from "./agent-model-picker";
 import { AgentPermissionMenu } from "./agent-permission-menu";
 import { AgentSkillLibrary } from "./agent-skill-library";
-import { MentionSuggestionPopover } from "./agent-composer-suggestions";
 import { usePortalSkills } from "./agent-portal-skills";
 import { useAgentSession } from "../create/hooks/use-agent-session";
 import { useAgentPreview } from "../create/hooks/use-agent-preview";
@@ -63,6 +64,21 @@ import type { AgentPermissionMode } from "@/lib/zhiying/studio-agent/types";
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 // jsdom 未实现 scrollIntoView；cmdk 选中项变化时会调用以滚入视野。
 Element.prototype.scrollIntoView = () => {};
+
+// jsdom 的 Range/Element 未实现 getClientRects/getBoundingClientRect；
+// ProseMirror 在 focus()/选区变化后 scrollToSelection→coordsAtPos 会调用它们。
+// 与 components/canvas/rich-text-editor.test.tsx 同款桩：断言只在文档态上，不关心坐标。
+beforeAll(() => {
+  const emptyRect = { x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) } as DOMRect;
+  const emptyList = { item: () => null, length: 0 } as unknown as DOMRectList;
+  Element.prototype.getClientRects = function getClientRects() { return emptyList; };
+  Element.prototype.getBoundingClientRect = function getBoundingClientRect() { return emptyRect; };
+  const rangeCtor = globalThis.Range;
+  if (rangeCtor?.prototype) {
+    rangeCtor.prototype.getClientRects = function getClientRects() { return emptyList; };
+    rangeCtor.prototype.getBoundingClientRect = function getBoundingClientRect() { return emptyRect; };
+  }
+});
 const apiMock = vi.mocked(api);
 
 let container: HTMLDivElement | null = null;
@@ -97,13 +113,12 @@ const workflow: WorkflowDocument = { schemaVersion: 1, projectId: "p1", title: "
 const worldbook = { schemaVersion: 1, projectId: "p1", tone: "", style: "", hardRules: [], entries: [], updatedAt: "" } as WorldbookDocument;
 
 function ComposerHarness({ onSelectSkill, onSubmit, onStop }: { onSelectSkill: (id: string, name: string) => void; onSubmit: () => void; onStop?: () => void }) {
-  const [draft, setDraft] = useState(onStop ? "" : "/");
-  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const composerRef = useRef<AgentComposerHandle | null>(null);
   return (
     <AgentPanelComposer
-      draft={draft} mentions={[]} mentionSuggestions={[]}
-      inputRef={inputRef} onDraftChange={setDraft} onTextareaKeyDown={() => {}} onMention={() => {}}
-      onRemoveMention={() => {}} onSubmit={onSubmit} onDrop={() => {}}
+      composerRef={composerRef}
+      initialDraft={onStop ? "" : "/"}
+      onSubmit={onSubmit} onDrop={() => {}}
       status={onStop ? "streaming" : undefined} onStop={onStop}
       onSelectSkill={onSelectSkill}
     />
@@ -154,7 +169,7 @@ test("技能建议打开后保留输入焦点，中文组词确认不选择技�
   const onSelectSkill = vi.fn();
   const onSubmit = vi.fn();
   const view = mount(<ComposerHarness onSelectSkill={onSelectSkill} onSubmit={onSubmit} />);
-  const input = view.querySelector<HTMLTextAreaElement>("textarea")!;
+  const input = view.querySelector<HTMLElement>('[contenteditable="true"]')!;
   act(() => input.focus());
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
   expect(document.activeElement).toBe(input);
@@ -163,7 +178,7 @@ test("技能建议打开后保留输入焦点，中文组词确认不选择技�
   });
   expect(onSelectSkill).not.toHaveBeenCalled();
   expect(onSubmit).not.toHaveBeenCalled();
-  expect(input.value).toBe("/");
+  expect(input.textContent).toBe("/");
   act(() => {
     document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
     document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
@@ -171,24 +186,123 @@ test("技能建议打开后保留输入焦点，中文组词确认不选择技�
   });
   await settle();
   expect(input.getAttribute("aria-expanded")).toBe("false");
-  expect(input.value).toBe("/");
+  expect(input.textContent).toBe("/");
 });
 
-test("引用建议保留输入焦点，点击外部通知宿主关闭", async () => {
-  const onDismiss = vi.fn();
-  const view = mount(<>
-    <input aria-label="引用输入" autoFocus />
-    <MentionSuggestionPopover suggestions={[{ id: "node1", label: "分镜一", kind: "节点" }]} activeIndex={0} onPick={() => {}} onDismiss={onDismiss} anchor={null} />
-  </>);
-  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 60)); });
-  expect(document.activeElement).toBe(view.querySelector("input"));
+test("@ 引用 token 落在内容输入区内（与文字同一条编辑流），提交文本含 @label", async () => {
+  const composerRef = { current: null as AgentComposerHandle | null };
+  const onSubmit = vi.fn();
+  const view = mount(
+    <AgentPanelComposer
+      composerRef={composerRef}
+      initialDraft="改第三镜"
+      mentionItems={[{ id: "n1", label: "分镜一", kind: "节点" }]}
+      onSubmit={onSubmit}
+      onDrop={() => {}}
+    />,
+  );
+  await settle();
+  const scroll = view.querySelector("[data-composer-scroll]")!;
+  act(() => { composerRef.current!.addTokens([mentionToken({ id: "n1", label: "分镜一", kind: "节点" })]); });
+  const token = scroll.querySelector(".composer-mention");
+  expect(token?.textContent).toContain("@分镜一");
+  // token 在滚动输入区内（contenteditable 里），而不是旧 header chip 行。
+  expect(token?.closest('[contenteditable="true"]')).not.toBeNull();
+  expect(view.querySelector("[data-composer-chip]")).toBeNull();
+  // 快照：text 含行内 @label，mention 不产生结构化附件。
+  const snap = composerRef.current!.snapshot();
+  expect(snap.text).toContain("改第三镜");
+  expect(snap.text).toContain("@分镜一");
+  expect(snap.attachments).toEqual([]);
+});
+
+test("附件/Skill token 也内嵌在输入区，快照派生结构化附件且不进文本", async () => {
+  const composerRef = { current: null as AgentComposerHandle | null };
+  mount(
+    <AgentPanelComposer
+      composerRef={composerRef}
+      initialDraft="贴图在这里"
+      sessionSkills={[{ id: "sk1", name: "拉片分镜" }]}
+      onSubmit={() => {}}
+      onDrop={() => {}}
+    />,
+  );
+  await settle();
+  act(() => { composerRef.current!.addTokens([attachmentToken({ kind: "asset", assetId: "asset_1" }, "原图.png")]); });
+  const tokens = [...document.querySelectorAll(".composer-mention")].map((el) => el.textContent);
+  // attachment 与 skill 都以 @label·kind 形式内嵌在编辑器里。
+  expect(tokens.join()).toContain("@原图.png·资产引用");
+  expect(tokens.join()).toContain("@拉片分镜·Skill");
+  const snap = composerRef.current!.snapshot();
+  // 非 mention 角色不进入文本载荷（trim 后只剩正文）。
+  expect(snap.text.trim()).toBe("贴图在这里");
+  expect(snap.attachments).toEqual([{ kind: "asset", assetId: "asset_1" }]);
+});
+
+test("仅挂 Skill token 时发送键保持禁用，补正文后才可发送", async () => {
+  const composerRef = { current: null as AgentComposerHandle | null };
+  mount(
+    <AgentPanelComposer
+      composerRef={composerRef}
+      sessionSkills={[{ id: "sk1", name: "拉片分镜" }]}
+      onSubmit={() => {}}
+      onDrop={() => {}}
+    />,
+  );
+  await settle();
+  // skill token 已内联在输入区，但不进文本、不派生附件 → 与 submitPrompt 判据一致，不可发送。
+  expect(document.querySelector(".composer-mention")?.textContent).toContain("@拉片分镜");
+  expect(composerRef.current!.snapshot().text.trim()).toBe("");
+  expect(document.querySelector<HTMLButtonElement>("[data-submit-button]")!.disabled).toBe(true);
+  act(() => { composerRef.current!.resetDraft("拉片一下", []); });
+  await settle();
+  expect(document.querySelector<HTMLButtonElement>("[data-submit-button]")!.disabled).toBe(false);
+});
+
+test("行内 token 作为整体删除，前后文字保留（原子节点）", async () => {
+  const composerRef = { current: null as AgentComposerHandle | null };
+  mount(
+    <AgentPanelComposer
+      composerRef={composerRef}
+      initialDraft="前后文字"
+      mentionItems={[{ id: "n1", label: "分镜一", kind: "节点" }]}
+      onSubmit={() => {}}
+      onDrop={() => {}}
+    />,
+  );
+  await settle();
+  act(() => { composerRef.current!.addTokens([mentionToken({ id: "n1", label: "分镜一", kind: "节点" })]); });
+  expect(document.querySelector(".composer-mention")).toBeTruthy();
+  // removeTokens = 删除 doc 里的节点（用户侧 X 删除与 Backspace 整删走同一 doc 机制）。
+  act(() => { composerRef.current!.removeTokens(["n1"]); });
+  expect(document.querySelector(".composer-mention")).toBeNull();
+  const snap = composerRef.current!.snapshot();
+  expect(snap.text).toContain("前后文字");
+  expect(snap.text).not.toContain("分镜一");
+});
+
+test("Backspace 删行内 token 不留触发符 @（TipTap 默认会把 @ 写回正文）", async () => {
+  const composerRef = { current: null as AgentComposerHandle | null };
+  mount(
+    <AgentPanelComposer
+      composerRef={composerRef}
+      onSubmit={() => {}}
+      onDrop={() => {}}
+    />,
+  );
+  await settle();
+  act(() => { composerRef.current!.resetDraft("", [mentionToken({ id: "n1", label: "分镜一", kind: "节点" })]); });
+  await settle();
+  const ed = document.querySelector<HTMLElement>('[data-composer-scroll] [contenteditable="true"]')!;
+  expect(ed.querySelector(".composer-mention")).toBeTruthy();
+  act(() => { composerRef.current!.focus(); });
   act(() => {
-    document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
-    document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    ed.dispatchEvent(new KeyboardEvent("keydown", { key: "Backspace", bubbles: true, cancelable: true }));
   });
   await settle();
-  expect(onDismiss).toHaveBeenCalled();
+  expect(ed.querySelector(".composer-mention")).toBeNull();
+  // 触发符若被写回正文，会随 text 载荷一起提交出去（实测曾提交 "@ 正文"）。
+  expect(composerRef.current!.snapshot().text).toBe("");
 });
 
 test("② 已选技能 id 随后续消息随 sendMessage 上行", async () => {
@@ -446,12 +560,9 @@ test("调整输入区高度手柄的方向键不回传画布（stopPropagation�
 });
 
 test("导演分身条移出主输入卡，常驻工具栏不再放「重新发送上一条」", async () => {
-  const inputRef = { current: null as HTMLTextAreaElement | null };
   mount(
     <AgentPanelComposer
-      draft="" mentions={[]} mentionSuggestions={[]}
-      inputRef={inputRef} onDraftChange={() => {}} onTextareaKeyDown={() => {}}
-      onMention={() => {}} onRemoveMention={() => {}} onSubmit={() => {}} onDrop={() => {}}
+      onSubmit={() => {}} onDrop={() => {}}
       directorBar={<div data-test-director>导演</div>}
     />,
   );

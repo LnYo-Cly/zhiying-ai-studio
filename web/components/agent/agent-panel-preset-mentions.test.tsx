@@ -38,13 +38,15 @@ function render(props: { presetMentions?: AgentMentionItem[] }) {
   ));
 }
 
-test("preset mentions from follow mode appear as chips in the agent composer", () => {
+test("preset mentions from follow mode appear as inline tokens in the agent composer", () => {
   render({ presetMentions: [{ id: "n1", label: "视频节点 1", kind: "视频" }] });
-  const chip = document.querySelector("[data-composer-chip]");
-  expect(chip?.textContent).toContain("@视频节点 1");
+  // 行内 token：位于输入区（contenteditable）内，而非 textarea 上方的 chip 行。
+  const token = document.querySelector("[data-composer-scroll] .composer-mention");
+  expect(token?.textContent).toContain("@视频节点 1");
+  expect(document.querySelector("[data-composer-chip]")).toBeNull();
 });
 
-test("updated preset mentions merge without duplicating chips", () => {
+test("updated preset mentions merge without duplicating tokens", () => {
   render({ presetMentions: [{ id: "n1", label: "视频节点 1", kind: "视频" }] });
   act(() => root?.render(
     <AgentPanel
@@ -59,8 +61,8 @@ test("updated preset mentions merge without duplicating chips", () => {
       presetMentions={[{ id: "n1", label: "视频节点 1", kind: "视频" }, { id: "n2", label: "图片节点 2", kind: "图片" }]}
     />,
   ));
-  const chips = [...document.querySelectorAll("[data-composer-chip]")];
-  expect(chips.length).toBe(2);
+  const tokens = [...document.querySelectorAll("[data-composer-scroll] .composer-mention")];
+  expect(tokens.length).toBe(2);
 });
 
 test("prefilled asset attachment keeps its label and submits its structured id", async () => {
@@ -82,7 +84,7 @@ test("prefilled asset attachment keeps its label and submits its structured id",
     />,
   ));
 
-  expect(document.querySelector("[data-composer-chip]")?.textContent).toContain("@原图.png");
+  expect(document.querySelector("[data-composer-scroll] .composer-mention")?.textContent).toContain("@原图.png");
   const submit = document.querySelector<HTMLButtonElement>('button[aria-label="发送给 Agent"]');
   expect(submit?.disabled).toBe(false);
   await act(async () => {
