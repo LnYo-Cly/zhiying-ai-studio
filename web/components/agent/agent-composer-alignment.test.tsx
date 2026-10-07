@@ -239,6 +239,26 @@ test("附件/Skill token 也内嵌在输入区，快照派生结构化附件且�
   expect(snap.attachments).toEqual([{ kind: "asset", assetId: "asset_1" }]);
 });
 
+test("仅挂 Skill token 时发送键保持禁用，补正文后才可发送", async () => {
+  const composerRef = { current: null as AgentComposerHandle | null };
+  mount(
+    <AgentPanelComposer
+      composerRef={composerRef}
+      sessionSkills={[{ id: "sk1", name: "拉片分镜" }]}
+      onSubmit={() => {}}
+      onDrop={() => {}}
+    />,
+  );
+  await settle();
+  // skill token 已内联在输入区，但不进文本、不派生附件 → 与 submitPrompt 判据一致，不可发送。
+  expect(document.querySelector(".composer-mention")?.textContent).toContain("@拉片分镜");
+  expect(composerRef.current!.snapshot().text.trim()).toBe("");
+  expect(document.querySelector<HTMLButtonElement>("[data-submit-button]")!.disabled).toBe(true);
+  act(() => { composerRef.current!.resetDraft("拉片一下", []); });
+  await settle();
+  expect(document.querySelector<HTMLButtonElement>("[data-submit-button]")!.disabled).toBe(false);
+});
+
 test("行内 token 作为整体删除，前后文字保留（原子节点）", async () => {
   const composerRef = { current: null as AgentComposerHandle | null };
   mount(

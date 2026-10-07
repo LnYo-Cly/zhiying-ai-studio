@@ -114,10 +114,13 @@ export function useAgentComposerEditor({
   });
 
   const reportDoc = (ed: Editor) => {
+    // hasContent 必须与 submitPrompt 的可提交判据一致：skill/pending token 既不进文本
+    // 也不派生附件，计入会让发送键亮起而提交早退（基线该态为禁用）。
+    const { text, attachments } = composerSnapshot(ed);
     setDocState({
-      text: ed.getText(),
+      text,
       isEmpty: ed.isEmpty,
-      hasContent: collectDocTokens(ed).length > 0 || ed.getText().trim().length > 0,
+      hasContent: text.trim().length > 0 || attachments.length > 0,
     });
   };
 
