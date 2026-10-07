@@ -75,7 +75,7 @@ test("creatable ⇒ 模板存在；agent 可建集合 = creatable 集合", async
     }
   }
   assert.deepEqual([...agentNodeKinds()].sort(), [...CREATABLE_NODE_KINDS].sort());
-  assert.ok(isCreatableNodeKind("image") && !isCreatableNodeKind("scene") && !isCreatableNodeKind("shot"));
+  assert.ok(isCreatableNodeKind("image") && isCreatableNodeKind("script") && !isCreatableNodeKind("scene") && !isCreatableNodeKind("shot"));
 });
 
 test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () => {

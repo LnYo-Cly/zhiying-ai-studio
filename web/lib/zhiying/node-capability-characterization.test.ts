@@ -66,11 +66,12 @@ test("特征·composer 归属集合不变", () => {
 });
 
 test("特征·可建集合与 agent 可建集合", () => {
-  // canvas-shared-foundation：13 个新 kind creatable（skill 除外——技能库插入，不进菜单）。
+  // canvas-shared-foundation：13 个新 kind creatable（skill 除外——技能库插入，不进菜单）；
+  // script 按已批准设计恢复创建入口（影策新建菜单一等入口）。
   assert.deepEqual(
     [...CANVAS_CREATABLE_NODE_KINDS].sort(),
     [
-      "audio", "director", "image", "smart-clip", "text", "video",
+      "audio", "director", "image", "script", "smart-clip", "text", "video",
       "art-critique", "batch-table", "chart", "colorgrade", "compare", "config", "drawing",
       "frame", "html", "markdown", "media-conversion", "panorama", "svg",
     ].sort(),

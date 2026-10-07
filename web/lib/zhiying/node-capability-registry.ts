@@ -70,7 +70,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
     maxInputs: 8,
     generationMode: "text",
     composer: null,
-    creatable: false,
+    creatable: true,
   },
   character: {
     produces: "image",
