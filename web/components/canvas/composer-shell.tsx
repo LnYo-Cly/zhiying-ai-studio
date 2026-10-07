@@ -1,6 +1,6 @@
 "use client";
 
-import type { ButtonHTMLAttributes, HTMLAttributes, KeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { ButtonHTMLAttributes, HTMLAttributes, ReactNode } from "react";
 import { ArrowUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -62,54 +62,11 @@ export function ComposerPill({ icon, label, active = false, className, ...rest }
   );
 }
 
-/** 输入区高度手柄：顶部居中 pill，拖动或 ↑↓ 调整（shift 大步进）；画布快捷键监听挂在 window，手柄处理的 ↑↓ 必须止住冒泡。 */
-export function ComposerResizeHandle({ value, min, max, onChange }: { value: number; min: number; max: number; onChange: (px: number) => void }) {
-  const clamp = (next: number) => Math.min(max, Math.max(min, Math.round(next)));
-  const startResize = (down: ReactPointerEvent<HTMLDivElement>) => {
-    down.preventDefault();
-    const startY = down.clientY;
-    const startHeight = value;
-    const onMove = (move: PointerEvent) => onChange(clamp(startHeight + (startY - move.clientY)));
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-    };
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  };
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.shiftKey ? 60 : 12;
-    const next = event.key === "ArrowUp" ? value + step : event.key === "ArrowDown" ? value - step : null;
-    if (next === null) return;
-    event.preventDefault();
-    event.stopPropagation();
-    onChange(clamp(next));
-  };
-  return (
-    <div
-      role="separator"
-      aria-orientation="horizontal"
-      aria-label="调整输入区高度"
-      aria-valuenow={value}
-      aria-valuemin={min}
-      aria-valuemax={max}
-      tabIndex={0}
-      data-composer-resize
-      className="absolute left-1/2 top-1 z-10 h-4 w-14 -translate-x-1/2 cursor-row-resize touch-none rounded-full outline-none focus-visible:ring-2 focus-visible:ring-line-strong"
-      onPointerDown={startResize}
-      onKeyDown={onKeyDown}
-    >
-      <span aria-hidden="true" className="absolute left-1/2 top-1.5 h-1 w-8 -translate-x-1/2 rounded-full bg-ink/20" />
-    </div>
-  );
-}
-
 // 引用/mention chip：节点 Composer 引用卡与 Agent mention 共用的删除交互。
-export function ComposerChip({ label, kind, color, onRemove }: { label: string; kind?: string; color?: string | null; onRemove?: () => void }) {
+export function ComposerChip({ label, kind, onRemove }: { label: string; kind?: string; onRemove?: () => void }) {
   return (
     <span
       className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-ink/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-ink"
-      style={color ? { borderColor: color, backgroundColor: `${color}14` } : undefined}
       data-composer-chip
     >
       @{label}{kind ? <span className="text-ink-floor">· {kind}</span> : null}
