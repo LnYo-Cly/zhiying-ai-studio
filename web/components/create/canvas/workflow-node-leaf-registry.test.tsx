@@ -65,3 +65,18 @@ describe("整合接线：新 kind 走叶子渲染而非兜底", () => {
     expect(host.textContent).toContain("拖动节点进此区域即可收纳");
   });
 });
+
+describe("形态对齐：新 kind 默认尺寸与影策 NODE_DEFAULT_SIZE 一致", () => {
+  // 影策基准：.harness/tmp/yingce-canvas-0b1d5073 web/src/constant/canvas.ts
+  const REFERENCE_SIZE: Record<string, [number, number]> = {
+    drawing: [440, 300], frame: [760, 520], markdown: [420, 320], svg: [420, 320],
+    html: [520, 380], panorama: [520, 300], compare: [520, 320], chart: [480, 320],
+    colorgrade: [420, 360], "media-conversion": [480, 460], "batch-table": [1280, 560],
+    skill: [360, 220], config: [480, 390],
+  };
+
+  test.each(Object.entries(REFERENCE_SIZE))("%s 默认尺寸对齐影策", (kind, [width, height]) => {
+    const box = getWorkflowNodeTemplate(kind as WorkflowNodeKind).box;
+    expect([box.width, box.height]).toEqual([width, height]);
+  });
+});
