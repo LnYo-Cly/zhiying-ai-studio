@@ -1,6 +1,7 @@
 import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { dispatchNodeRefine } from "./node-refine-actions";
+import { IMAGE_MODEL_EDIT_PRESETS, isImageModelEditKey } from "./nodes/image/image-edit-presets";
 
 /**
  * 媒体节点浮动工具条动作分发（workflow-node-card 迁出控规模，零行为变化）。
@@ -65,19 +66,50 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     window.dispatchEvent(new CustomEvent("zhiying:canvas-outpaint", { detail: { nodeId: node.id, mode: action.slice(9) } }));
     return;
   }
-  if (action === "hd" || action === "vary") {
-    // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
+  // 图片模型编辑统一出口：hd/vary/edit-prompt 同走 composer-edit（预填提示词+源图资产）。
+  const emitComposerEdit = (preset: string) => {
     const content = node.content?.kind === "image" ? node.content : null;
     const sourceAssetId = content?.assetIds?.[0];
-    if (sourceAssetId) {
-      window.dispatchEvent(new CustomEvent("zhiying:composer-edit", {
-        detail: {
-          nodeId: node.id,
-          preset: action === "hd"
-            ? "提升这张图的分辨率与细节清晰度，保持构图、人物与风格完全不变"
-            : "基于这张图生成一个风格延续的变体，调整光影与细节，保持主体特征",
-          sourceAssetIds: [sourceAssetId],
-        },
+    if (!sourceAssetId) {
+      window.dispatchEvent(new CustomEvent("zhiying:canvas-banner", { detail: { message: "该图片尚未入库，无法发起模型编辑。" } }));
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("zhiying:composer-edit", {
+      detail: { nodeId: node.id, preset, sourceAssetIds: [sourceAssetId] },
+    }));
+  };
+  if (action === "hd" || action === "vary") {
+    // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
+    emitComposerEdit(action === "hd"
+      ? "提升这张图的分辨率与细节清晰度，保持构图、人物与风格完全不变"
+      : "基于这张图生成一个风格延续的变体，调整光影与细节，保持主体特征");
+    return;
+  }
+  if (action.startsWith("edit-prompt|")) {
+    // 模型编辑组（文字编辑/表情/质感/多角度/打光/设定图/AI全景）：编辑提示词预设 → composer-edit。
+    const key = action.slice("edit-prompt|".length);
+    if (isImageModelEditKey(key)) emitComposerEdit(IMAGE_MODEL_EDIT_PRESETS[key]);
+    return;
+  }
+  if (action.startsWith("transform|")) {
+    // 本地变换（裁剪/宫格/尺寸/标注）：transform|<op>|<params-json> → canvas 真实像素处理。
+    const second = action.indexOf("|", "transform|".length);
+    const op = second < 0 ? action.slice("transform|".length) : action.slice("transform|".length, second);
+    let params: Record<string, unknown> = {};
+    if (second >= 0) {
+      try { params = JSON.parse(action.slice(second + 1)) as Record<string, unknown>; } catch { params = {}; }
+    }
+    if (op) window.dispatchEvent(new CustomEvent("zhiying:image-transform", { detail: { nodeId: node.id, op, params } }));
+    return;
+  }
+  if (action.startsWith("view-create|")) {
+    // 查看节点派生：view-create|panorama|spherical|cylindrical、view-create|colorgrade、view-create|compare。
+    const parts = action.split("|");
+    const kind = parts[1];
+    const projection = parts[2];
+    if (kind) {
+      window.dispatchEvent(new CustomEvent("zhiying:view-node-create", {
+        detail: { nodeId: node.id, kind, projection },
       }));
     }
     return;

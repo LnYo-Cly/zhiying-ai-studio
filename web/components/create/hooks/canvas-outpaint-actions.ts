@@ -10,6 +10,7 @@ import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { composeOutpaint, loadImage, outpaintLayout, outpaintRatio, type OutpaintMode } from "@/lib/zhiying/outpaint-compose";
 import { submitInpaintGeneration } from "../canvas/run-selection-generation";
 import { getImageContentUrls, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { attachImageViewNodeListeners } from "../canvas/nodes/image/image-view-node-actions";
 
 export function attachOutpaintListener(args: {
   workflow: WorkflowDocument;
@@ -17,6 +18,9 @@ export function attachOutpaintListener(args: {
   setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
   applyComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string) => void;
 }) {
+  // 图片查看/本地变换节点动作（全景/调色/对比 + 裁剪/宫格/尺寸/标注）同挂载点：
+  // attachImageEditListeners → 本函数（含入边→content.data 物化 reconcile）。
+  const detachImageViewNodes = attachImageViewNodeListeners(args);
   const onOutpaint = async (event: Event) => {
     const detail = (event as CustomEvent<{ nodeId?: string; mode?: string }>).detail;
     if (!detail?.nodeId || !detail.mode) return;
@@ -75,5 +79,8 @@ export function attachOutpaintListener(args: {
     }
   };
   window.addEventListener("zhiying:canvas-outpaint", onOutpaint);
-  return () => window.removeEventListener("zhiying:canvas-outpaint", onOutpaint);
+  return () => {
+    detachImageViewNodes();
+    window.removeEventListener("zhiying:canvas-outpaint", onOutpaint);
+  };
 }
