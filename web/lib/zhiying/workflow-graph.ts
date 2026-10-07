@@ -19,7 +19,7 @@ import {
 /**
  * 渲染边界兜底：visible !== false，且 kind 在白名单或退役表内（退役节点渲染
  * 「已停用」兜底卡）。未过 parseWorkflow 的注入路径（协作 op / agent preview）
- * 若带入未知 kind（旧文档里的 start/end/config/comfyui 等），节点与其连线不进可见集。
+ * 若带入未知 kind（旧文档里的 start/end/comfyui 等），节点与其连线不进可见集。
  */
 export function isRenderableNode(node: WorkflowNode) {
   return node.visible !== false && (isWorkflowNodeKind(node.kind) || isRetiredNodeKind(node.kind));

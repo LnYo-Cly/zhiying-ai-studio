@@ -10,7 +10,7 @@ export type WorkflowEdgeId = `edge_${string}`;
 
 /**
  * 节点 kind 的唯一白名单（可新建/可连线/Agent 可提）。已退役的 start/end 锚点、
- * comfyui/config 节点不在其中；shot/frame-analysis 亦按 dec_06BF21DB6CA48D58A56DE7D3B0
+ * comfyui 等旧节点不在其中；shot/frame-analysis 亦按 dec_06BF21DB6CA48D58A56DE7D3B0
  * 摘出——见 RETIRED_NODE_KINDS。未知 kind 永不进入可见集。
  */
 export const WORKFLOW_NODE_KINDS = [
