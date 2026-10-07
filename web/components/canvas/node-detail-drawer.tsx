@@ -9,6 +9,8 @@ import type {
   NodeContent,
 } from "@/lib/zhiying/workflow-model";
 import { getWorkflowNode, isRenderableNode } from "@/lib/zhiying/workflow-model";
+import { isRetiredNodeKind } from "@/lib/zhiying/workflow-types";
+import { nodeKindMeta } from "@/components/create/canvas/canvas-types";
 import { dispatchScriptSpawn } from "@/components/create/hooks/canvas-script-spawn";
 import { workflowAssetIdOfNode, workflowShotMedia } from "@/components/canvas/script/film-tab-rows";
 import type { ShotQueueControls } from "@/components/create/hooks/use-shot-queue";
@@ -259,13 +261,24 @@ function renderPanel(
     case "smart-clip":
       return <NodePlaceholderPanel title="智能剪辑" description="成片时间线锚定在本节点：多轨剪辑（拖动/修剪/切分/转场）、资产投递与导出都在剪辑页签完成。" actionLabel="打开剪辑页签" hint="故事板镜序是默认初始化源；视频/音频节点连线进来可作补充素材。" onAction={onOpenEditor} />;
     default:
-      // 走到 default 的只有退役 kind（shot/frame-analysis；白名单未知 kind 在
-      // 反序列化期已被过滤）——统一只读「已停用」说明，无编辑/生成入口。
+      // 只有退役 kind（shot/frame-analysis）才落「已停用」；白名单新增 kind
+      // （markdown/svg/html/chart/panorama/compare/colorgrade/media-conversion/
+      // batch-table/skill/config/drawing/frame）尚未提供专属参数面板，但它们
+      // 是可用节点，不能显示成已下线。
+      if (isRetiredNodeKind(node.kind)) {
+        return (
+          <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center" data-node-retired-panel>
+            <div className="text-sm font-bold text-ink-muted">已停用节点</div>
+            <p className="max-w-[300px] text-[12px] leading-5 text-ink-floor">该节点类型已下线，内容不再可编辑；可在画布中选中后删除。</p>
+          </div>
+        );
+      }
       return (
-        <div className="flex h-full flex-col items-center justify-center gap-2 p-8 text-center" data-node-retired-panel>
-          <div className="text-sm font-bold text-ink-muted">已停用节点</div>
-          <p className="max-w-[300px] text-[12px] leading-5 text-ink-floor">该节点类型已下线，内容不再可编辑；可在画布中选中后删除。</p>
-        </div>
+        <NodePlaceholderPanel
+          title={nodeKindMeta[node.kind]?.label ?? node.title}
+          description="该节点在画布上直接编辑与查看；此处暂未提供专属参数面板。"
+          hint="连线与引用遵循节点能力注册表；生成与结果落点见画布内节点工具条。"
+        />
       );
   }
 }
