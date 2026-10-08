@@ -10,11 +10,45 @@
  */
 
 import assert from "node:assert/strict";
-import { test } from "vitest";
+import { createElement } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, test, vi } from "vitest";
 
 import { isRetiredNodeKind, workflowNodeTemplates, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { CANVAS_CREATABLE_NODE_KINDS } from "./canvas-types";
 import { isCanvasFloatingOverlayTarget } from "../hooks/use-canvas-interactions";
+import { WorkflowNodeMenu } from "./workflow-node-menu";
+
+// Radix Popover / floating-ui 依赖 ResizeObserver，cmdk 依赖 scrollIntoView；jsdom 均未实现。
+if (typeof globalThis.ResizeObserver !== "function") {
+  Object.assign(globalThis, {
+    ResizeObserver: class { observe() {} unobserve() {} disconnect() {} },
+  });
+}
+if (typeof Element.prototype.scrollIntoView !== "function") {
+  Object.assign(Element.prototype, { scrollIntoView: () => {} });
+}
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const hosts: Array<{ host: HTMLDivElement; root: Root }> = [];
+
+function render(node: React.ReactNode): HTMLDivElement {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  act(() => root.render(node));
+  hosts.push({ host, root });
+  return host;
+}
+
+afterEach(() => {
+  while (hosts.length) {
+    const { host, root } = hosts.pop()!;
+    act(() => root.unmount());
+    host.remove();
+  }
+});
 
 /** 本轮对齐新增、且应当出现在创建菜单里的 12 个 kind（skill 是 creatable:false，不该出现）。 */
 const EXPECTED_MENU_KINDS: WorkflowNodeKind[] = [
@@ -77,4 +111,83 @@ test("菜单项文案可搜索：每个可创建 kind 都有非空 label 与 men
     assert.ok(template.label.trim().length > 0, `${kind} 缺 label`);
     assert.ok((template.menuHint ?? "").trim().length > 0, `${kind} 缺 menuHint，搜索会失效`);
   }
+});
+
+// ---------- 菜单组件本体 ----------
+
+function mountMenu() {
+  const spies = { onClose: vi.fn(), onPick: vi.fn(), onPickResource: vi.fn() };
+  const host = render(createElement(WorkflowNodeMenu, {
+    anchorLabel: null,
+    position: { x: 120, y: 80 },
+    ...spies,
+  }));
+  return { host, spies };
+}
+
+// Radix Popover 走 Portal 挂到 body，查询必须落到 document
+const menuItems = () => [...document.querySelectorAll('[role="option"]')];
+const itemByText = (text: string) => menuItems().find((item) => (item.textContent ?? "").includes(text));
+
+test("菜单挂载后渲染标题、搜索框与关闭按钮", () => {
+  mountMenu();
+  assert.ok(document.querySelector("[data-menu]"), "应渲染菜单容器");
+  assert.match(document.body.textContent ?? "", /添加节点/);
+  assert.ok(document.querySelector('input[placeholder="搜索节点"]'), "应有搜索框");
+  assert.ok(document.querySelector('[aria-label="关闭节点菜单"]'));
+});
+
+test("菜单渲染全部 12 个新 kind 条目", () => {
+  mountMenu();
+  for (const kind of EXPECTED_MENU_KINDS) {
+    const label = workflowNodeTemplates.find((template) => template.kind === kind)!.label;
+    assert.ok(itemByText(label), `菜单缺条目：${label}（${kind}）`);
+  }
+  assert.equal(itemByText("技能"), undefined, "技能节点不应出现在菜单");
+});
+
+test("点菜单项回调对应 kind", () => {
+  const { spies } = mountMenu();
+  const label = workflowNodeTemplates.find((template) => template.kind === "batch-table")!.label;
+  const item = itemByText(label)!;
+  act(() => { (item as HTMLElement).click(); });
+  assert.equal(spies.onPick.mock.calls.length, 1);
+  assert.equal(spies.onPick.mock.calls[0]![0], "batch-table");
+});
+
+test("搜索只过滤模板项；资源项（上传/历史）始终保留", () => {
+  mountMenu();
+  const input = document.querySelector('input[placeholder="搜索节点"]') as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  // 资源项不受搜索影响，是常驻动作，因此模板项与资源项要分开断言。
+  const isResource = (item: Element) => /上传|从生成历史选择/.test(item.textContent ?? "");
+  const templateItems = () => menuItems().filter((item) => !isResource(item));
+  const resourceItems = () => menuItems().filter(isResource);
+
+  act(() => {
+    setter.call(input, "markdown");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const matched = templateItems();
+  assert.equal(matched.length, 1, `模板项应只剩 1 个，实际 ${matched.map((item) => item.textContent).join("|")}`);
+  assert.match(matched[0]!.textContent ?? "", /Markdown/);
+  assert.equal(resourceItems().length, 2, "资源项应常驻");
+
+  act(() => {
+    setter.call(input, "绝无此节点zzz");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(templateItems().length, 0);
+  assert.equal(resourceItems().length, 2, "无匹配时资源项仍在");
+});
+
+test("关闭按钮与资源项分别回调", () => {
+  const { spies } = mountMenu();
+  act(() => { (document.querySelector('[aria-label="关闭节点菜单"]') as HTMLElement).click(); });
+  assert.equal(spies.onClose.mock.calls.length, 1);
+
+  const upload = menuItems().find((item) => (item.textContent ?? "").includes("上传"));
+  assert.ok(upload, "应有上传资源项");
+  act(() => { (upload as HTMLElement).click(); });
+  assert.equal(spies.onPickResource.mock.calls[0]![0], "upload");
 });

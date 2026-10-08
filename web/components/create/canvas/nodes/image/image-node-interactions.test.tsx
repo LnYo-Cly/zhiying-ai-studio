@@ -123,6 +123,54 @@ test("compare 默认滑动对比，点「切换对比模式」切到并排且可
   assert.ok(host.querySelector("[data-compare-swipe]"), "应切回滑动对比");
 });
 
+test("compare 分割线键盘左右键微调，并在 2%–98% 处夹紧", () => {
+  const host = render(<CompareNodeLeaf node={makeNode("compare", { sourceUrls: [IMG, IMG] })} onTryAction={noop} />);
+  const track = host.querySelector('[aria-label="对比分割线"]') as HTMLElement;
+  assert.equal(track.getAttribute("aria-valuenow"), "50");
+  const press = (key: string) => act(() => { track.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+  press("ArrowRight");
+  assert.equal(track.getAttribute("aria-valuenow"), "55");
+  press("ArrowLeft");
+  press("ArrowLeft");
+  assert.equal(track.getAttribute("aria-valuenow"), "45");
+  for (let i = 0; i < 20; i++) press("ArrowRight");
+  assert.equal(track.getAttribute("aria-valuenow"), "98", "上限应夹在 98%");
+  for (let i = 0; i < 30; i++) press("ArrowLeft");
+  assert.equal(track.getAttribute("aria-valuenow"), "2", "下限应夹在 2%");
+});
+
+test("compare 拖动分割线按轨道宽度换算位置", () => {
+  const host = render(<CompareNodeLeaf node={makeNode("compare", { sourceUrls: [IMG, IMG] })} onTryAction={noop} />);
+  const track = host.querySelector('[aria-label="对比分割线"]') as HTMLElement;
+  track.getBoundingClientRect = () => ({ left: 100, width: 200, top: 0, height: 100, right: 300, bottom: 100, x: 100, y: 0, toJSON: () => ({}) }) as DOMRect;
+  (track as HTMLElement & { setPointerCapture: () => void }).setPointerCapture = () => {};
+
+  const fire = (type: string, clientX: number, button = 0) => {
+    const event = new Event(type, { bubbles: true });
+    Object.assign(event, { clientX, button, pointerId: 1 });
+    act(() => { track.dispatchEvent(event); });
+  };
+
+  fire("pointerdown", 200); // (200-100)/200 = 0.5
+  assert.equal(track.getAttribute("aria-valuenow"), "50");
+  fire("pointermove", 300); // 1.0 → 夹到 0.98
+  assert.equal(track.getAttribute("aria-valuenow"), "98");
+  fire("pointerup", 300);
+  fire("pointermove", 150); // 已松手：不应再动
+  assert.equal(track.getAttribute("aria-valuenow"), "98", "松手后移动不应改变分割");
+});
+
+test("compare 非左键按下不进入拖拽", () => {
+  const host = render(<CompareNodeLeaf node={makeNode("compare", { sourceUrls: [IMG, IMG] })} onTryAction={noop} />);
+  const track = host.querySelector('[aria-label="对比分割线"]') as HTMLElement;
+  track.getBoundingClientRect = () => ({ left: 0, width: 200, top: 0, height: 100, right: 200, bottom: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+  (track as HTMLElement & { setPointerCapture: () => void }).setPointerCapture = () => {};
+  const down = new Event("pointerdown", { bubbles: true });
+  Object.assign(down, { clientX: 100, button: 2, pointerId: 1 });
+  act(() => { track.dispatchEvent(down); });
+  assert.equal(track.getAttribute("aria-valuenow"), "50", "右键不应拖动分割线");
+});
+
 // ---------- panorama ----------
 
 test("panorama 无图时空态，有图时出查看器", () => {
