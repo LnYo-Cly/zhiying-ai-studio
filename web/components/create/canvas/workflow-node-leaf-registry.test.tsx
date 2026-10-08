@@ -76,7 +76,9 @@ describe("形态对齐：新 kind 默认尺寸与影策 NODE_DEFAULT_SIZE 一致
   };
 
   test.each(Object.entries(REFERENCE_SIZE))("%s 默认尺寸对齐影策", (kind, [width, height]) => {
-    const box = getWorkflowNodeTemplate(kind as WorkflowNodeKind).box;
-    expect([box.width, box.height]).toEqual([width, height]);
+    const template = getWorkflowNodeTemplate(kind as WorkflowNodeKind);
+    expect(template, `${kind} 模板存在`).toBeDefined();
+    const box = template?.box;
+    expect([box?.width, box?.height]).toEqual([width, height]);
   });
 });
