@@ -123,3 +123,12 @@ export function useCanvasInteractions({
 
   return { startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
 }
+
+/** 双击判空的浮层豁免：Portal/浮层内容的事件沿 React 树冒泡到视口，
+ *  isBlankCanvasEvent 的排除表不含它们——落在快连面板/堆叠画廊/参考拾取条
+ *  上的双击不得唤出创建菜单。 */
+export function isCanvasFloatingOverlayTarget(target: EventTarget | null) {
+  return target instanceof Element && Boolean(
+    target.closest("[data-quick-connect-panel],[data-pile-gallery],[data-reference-pick-banner]"),
+  );
+}

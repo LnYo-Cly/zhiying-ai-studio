@@ -10,9 +10,9 @@ test("空白画布菜单项 hint 平台化且无游离字符（D5/D6）", () => 
 
   assert.equal(byId.get("undo")?.hint, "Ctrl+Z");
   assert.equal(byId.get("redo")?.hint, "Ctrl+Shift+Z");
-  // 整理画布显示真实快捷键而非裸 "0"；缩放适配保留 Shift+1。
+  // 整理画布显示真实快捷键而非裸 "0"；缩放适配随影策契约改为 Ctrl/Cmd+2（适配全部）。
   assert.equal(byId.get("fit")?.hint, "Alt+Shift+F");
-  assert.equal(byId.get("zoomfit")?.hint, "Shift+1");
+  assert.equal(byId.get("zoomfit")?.hint, "Ctrl+2");
   for (const item of items) assert.notEqual(item.hint, "0");
 });
 
