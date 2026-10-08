@@ -123,3 +123,90 @@ test("灯箱视频 kind 渲染 video 元素而非 img", () => {
   assert.ok(document.querySelector("video"), "视频灯箱应渲染 video");
   assert.equal(document.querySelector('img[alt="媒体放大预览"]'), null);
 });
+
+// ---------- 子菜单展开交互 ----------
+
+async function openSub(label: string) {
+  await act(async () => { byLabel(label)!.click(); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+
+const buttonByText = (text: string) =>
+  [...document.querySelectorAll("button")].find((button) => (button.textContent ?? "").includes(text)) as HTMLButtonElement | undefined;
+
+const setInputValue = (el: HTMLInputElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+const setTextarea = (el: HTMLTextAreaElement, value: string) => {
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+
+test("扩图菜单（图片）选项派发 outpaint 动作串", async () => {
+  const onAction = vi.fn();
+  render(<MediaNodeContentToolbar kind="image" onAction={onAction} />);
+  await openSub("扩图");
+  act(() => { buttonByText("四向扩展")!.click(); });
+  assert.equal(onAction.mock.calls[0]![0], "outpaint|expand-4");
+
+  await openSub("扩图");
+  act(() => { buttonByText("横屏 16:9")!.click(); });
+  assert.equal(onAction.mock.calls[1]![0], "outpaint|16:9");
+});
+
+test("重拍菜单（视频）点「重拍本段」派发 reshoot", async () => {
+  const onAction = vi.fn();
+  render(<MediaNodeContentToolbar kind="video" onAction={onAction} />);
+  await openSub("重拍");
+  act(() => { buttonByText("重拍本段")!.click(); });
+  assert.equal(onAction.mock.calls[0]![0], "reshoot");
+});
+
+test("重拍菜单续写：默认预填提示词可直接提交，清空后禁用", async () => {
+  const onAction = vi.fn();
+  render(<MediaNodeContentToolbar kind="video" onAction={onAction} />);
+  await openSub("重拍");
+  const area = byLabel("续写提示词") as HTMLTextAreaElement;
+  assert.ok(area, "应有续写提示词输入");
+  const submit = () => buttonByText("提交续写生成")!;
+  // 续写提示词有产品预填默认值，因此初始即可提交。
+  assert.equal(area.value.trim().length > 0, true, "应预填默认续写提示词");
+  assert.equal(submit().disabled, false);
+
+  setTextarea(area, "");
+  assert.equal(submit().disabled, true, "清空提示词后不得提交");
+
+  setTextarea(area, "主角转身走进雨里");
+  assert.equal(submit().disabled, false);
+  act(() => { submit().click(); });
+  assert.equal(onAction.mock.calls[0]![0], "continue:主角转身走进雨里");
+});
+
+test("逐帧拉片菜单选项派发 frames 动作串", async () => {
+  const onAction = vi.fn();
+  render(<MediaNodeContentToolbar kind="video" onAction={onAction} />);
+  await openSub("逐帧拉片");
+  act(() => { buttonByText("每 2 秒一帧")!.click(); });
+  assert.equal(onAction.mock.calls[0]![0], "frames:2");
+});
+
+test("创意片头：片名为空不提交，回车派发 title-card:<片名>", async () => {
+  const onAction = vi.fn();
+  render(<MediaNodeContentToolbar kind="video" onAction={onAction} />);
+  await openSub("创意片头");
+  const title = byLabel("片名") as HTMLInputElement;
+  assert.ok(title, "应有片名输入");
+  act(() => { title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  assert.equal(onAction.mock.calls.length, 0, "空片名不得提交");
+  setInputValue(title, "  雨夜  ");
+  act(() => { title.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })); });
+  assert.equal(onAction.mock.calls[0]![0], "title-card:雨夜", "片名应 trim");
+});
