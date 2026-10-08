@@ -19,6 +19,9 @@ import { attachClipRegenerateListener } from "@/components/canvas/script/smart-c
 import { attachNodeRefineListener } from "./canvas-node-refine";
 import { attachDisplayNodeContentListener } from "@/lib/zhiying/display-nodes";
 import { attachDrawingSaveListener } from "@/lib/zhiying/drawing-node";
+import { attachConfigSubmissionListener } from "@/lib/zhiying/skill-config-nodes";
+import { attachBatchTableIntentListener } from "./canvas-batch-table-actions";
+import { attachMediaConversionListener } from "./canvas-media-conversion-actions";
 import { persistCanvasMediaFile } from "@/lib/zhiying/canvas-media-persist";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-types";
 
@@ -68,4 +71,11 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
       ? async (blob) => (await persistCanvasMediaFile(workflow.projectId!, new File([blob], "drawing.png", { type: "image/png" }), "image")).url
       : undefined,
   }), [pushCanvasSnapshot, setBanner, setWorkflow, workflow.projectId]);
+  // 节点写回缺口收口：batch-table 提交通道、config 提交回写、media-conversion
+  // 输入物化与产物持久化。批次叶子只负责派发，监听统一挂在这一个挂载点。
+  useEffect(() => attachBatchTableIntentListener({
+    workflow, setWorkflow, setBanner, applyComposerSubmission, pushCanvasSnapshot,
+  }), [workflow, setWorkflow, setBanner, applyComposerSubmission, pushCanvasSnapshot]);
+  useEffect(() => attachConfigSubmissionListener({ workflow, setWorkflow }), [workflow, setWorkflow]);
+  useEffect(() => attachMediaConversionListener({ workflow, setWorkflow, setBanner }), [workflow, setWorkflow, setBanner]);
 }

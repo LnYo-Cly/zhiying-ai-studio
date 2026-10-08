@@ -7,7 +7,8 @@ import type { WorkflowNode, WorkflowNodeId } from "./workflow-types";
  * 持久化落在 node.content = { kind: "batch-table", data: <BatchTableData JSON> } ——
  * workflow-types.ts 影策对齐新增 kind 的最小内容分支原样往返批次私有 payload。
  * 真实生成提交不走 generationMode（node-capability-registry 对 batch-table 置 null），
- * 由批次自己的提交通道消费 BATCH_TABLE_INTENT_EVENT 完成；该通道本轮未建，是登记缺口。
+ * 由批次自己的提交通道消费 BATCH_TABLE_INTENT_EVENT 完成：宿主监听把 running 行
+ * 各物化一个 image 载体节点，经 quote→submit→工作区轮询回写真实结果。
  */
 
 export const BATCH_TABLE_INTENT_EVENT = "zhiying:batch-table-intent";
@@ -49,6 +50,8 @@ export interface BatchTableRow {
   error?: string;
   /** 真实提交通道回填的 submission id，用于对账。 */
   submissionId?: string;
+  /** 行输出载体节点 id：提交通道为每行创建/复用 image 节点承接生成结果。 */
+  outputNodeId?: string;
 }
 
 export interface BatchTableData {
@@ -111,6 +114,7 @@ function normalizeRow(raw: unknown): BatchTableRow | null {
   }
   if (typeof raw.error === "string") row.error = raw.error;
   if (typeof raw.submissionId === "string") row.submissionId = raw.submissionId;
+  if (typeof raw.outputNodeId === "string") row.outputNodeId = raw.outputNodeId;
   return row;
 }
 
@@ -285,7 +289,7 @@ export function summarizeBatch(data: BatchTableData): BatchTableSummary {
  * 叶子卡与画布宿主的唯一通道（与 zhiying:shot-node-batch 同约定）：
  * update=结构性编辑（宿主把 data 写回 content.data）；run=批次提交
  * （缺省 rowIds=运行全部启用行，给 id=仅重试那些行）；cancel=取消批次。
- * 宿主监听与真实提交通道由整合轮接线——当前无消费者，属登记缺口。
+ * 宿主监听在 use-canvas-event-listeners 挂载（canvas-batch-table-actions）。
  */
 export type BatchTableIntent =
   | { type: "update"; data: BatchTableData }
@@ -299,4 +303,13 @@ export interface BatchTableIntentDetail {
 
 export function dispatchBatchTableIntent(nodeId: WorkflowNodeId, intent: BatchTableIntent): void {
   window.dispatchEvent(new CustomEvent<BatchTableIntentDetail>(BATCH_TABLE_INTENT_EVENT, { detail: { nodeId, intent } }));
+}
+
+/** intent → 表数据归约：宿主事件消费者与测试共用同一映射点。 */
+export function applyBatchIntent(data: BatchTableData, intent: BatchTableIntent): BatchTableData {
+  if (intent.type === "update") return normalizeBatchTableData(intent.data);
+  if (intent.type === "run") {
+    return intent.rowIds?.length ? retryBatchRows(data, intent.rowIds) : startBatchRun(data);
+  }
+  return cancelBatchRun(data);
 }

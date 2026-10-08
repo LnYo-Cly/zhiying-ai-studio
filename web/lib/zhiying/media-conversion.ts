@@ -14,7 +14,7 @@ import {
   type DiscardedTrack,
   type OutputFormat,
 } from "mediabunny";
-import type { WorkflowNode } from "./workflow-model";
+import { getImageContentAssets, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId } from "./workflow-model";
 
 /**
  * media-conversion 节点的本地转换核心（影策对齐批次）：浏览器内完成，零服务器。
@@ -202,6 +202,106 @@ export function readConversionInput(node: WorkflowNode): { kind: ConversionInput
   const { kind, url, name } = input as Record<string, unknown>;
   if ((kind !== "image" && kind !== "video") || typeof url !== "string" || !url) return null;
   return { kind, url, name: typeof name === "string" ? name : undefined };
+}
+
+// ---- 持久化输出与写回通道：转换结果落 content.data.output，下游引用即产物 ----
+
+/** 转换产物在 content.data.output 的持久化形态（produces 的兑现点）。 */
+export interface ConversionOutput {
+  kind: ConversionInputKind;
+  url: string;
+  assetId?: string;
+  name?: string;
+  mimeType?: string;
+  /** 转换时的输入 url（来源可溯）。 */
+  sourceUrl?: string;
+  at?: string;
+}
+
+export const MEDIA_CONVERSION_DONE_EVENT = "zhiying:media-conversion-done";
+
+/** 叶子 → 宿主：转换一次结束（产物 blob、真实失败、取消）都走这一个事件。 */
+export interface MediaConversionDoneDetail {
+  nodeId: WorkflowNodeId;
+  status: "succeeded" | "failed" | "cancelled";
+  kind?: ConversionInputKind;
+  blob?: Blob;
+  name?: string;
+  error?: string;
+}
+
+export function dispatchMediaConversionDone(detail: MediaConversionDoneDetail): void {
+  window.dispatchEvent(new CustomEvent<MediaConversionDoneDetail>(MEDIA_CONVERSION_DONE_EVENT, { detail }));
+}
+
+export function readConversionOutput(node: WorkflowNode): ConversionOutput | null {
+  const data = node.content?.kind === "media-conversion" ? node.content.data : undefined;
+  const output = data?.output;
+  if (!output || typeof output !== "object") return null;
+  const { kind, url, assetId, name, mimeType, sourceUrl, at } = output as Record<string, unknown>;
+  if ((kind !== "image" && kind !== "video") || typeof url !== "string" || !url) return null;
+  return {
+    kind,
+    url,
+    assetId: typeof assetId === "string" ? assetId : undefined,
+    name: typeof name === "string" ? name : undefined,
+    mimeType: typeof mimeType === "string" ? mimeType : undefined,
+    sourceUrl: typeof sourceUrl === "string" ? sourceUrl : undefined,
+    at: typeof at === "string" ? at : undefined,
+  };
+}
+
+/**
+ * 上游节点产出媒体 → 转换输入。覆盖 produces image/video 的既有落点：
+ * image/video 内容主 URL、media-conversion 自身 output、view/drawing 等
+ * data.outputUrl|previewUrl、character 形象图。
+ */
+export function nodeConversionMediaSource(node: WorkflowNode): { kind: ConversionInputKind; url: string; name?: string } | null {
+  const content = node.content;
+  const name = node.title || undefined;
+  if (content?.kind === "image") {
+    const url = getImageContentAssets(content.urls)[content.selectedIndex ?? 0]?.url || content.url || content.base64;
+    return url ? { kind: "image", url, name } : null;
+  }
+  if (content?.kind === "video") return content.videoUrl ? { kind: "video", url: content.videoUrl, name } : null;
+  if (content?.kind === "media-conversion") {
+    const output = readConversionOutput(node);
+    return output ? { kind: output.kind, url: output.url, name: output.name ?? name } : null;
+  }
+  if (content?.kind === "character") {
+    const url = content.profile.previewUrl;
+    return url ? { kind: "image", url, name } : null;
+  }
+  const data = content && "data" in content ? (content as { data?: Record<string, unknown> }).data : undefined;
+  const url = typeof data?.outputUrl === "string" ? data.outputUrl : typeof data?.previewUrl === "string" ? data.previewUrl : "";
+  return url ? { kind: "image", url, name } : null;
+}
+
+/** 连线输入物化：media-conversion 最多 1 路入边（注册表 maxInputs:1）。 */
+export function resolveConversionInput(workflow: WorkflowDocument, nodeId: WorkflowNodeId): { kind: ConversionInputKind; url: string; name?: string } | null {
+  const incoming = workflow.edges.find((edge) => edge.target.nodeId === nodeId);
+  if (!incoming) return null;
+  const source = workflow.nodes.find((node) => node.id === incoming.source.nodeId);
+  return source ? nodeConversionMediaSource(source) : null;
+}
+
+/** 入边→content.data.input 物化 reconcile；值相同不写（防 effect 自循环）。 */
+export function syncMediaConversionInputs(workflow: WorkflowDocument): { workflow: WorkflowDocument; changed: boolean } {
+  let changed = false;
+  const nodes = workflow.nodes.map((node) => {
+    // 只按 kind 判断：新建节点尚无 content，若要求 content 已是本变体就永远不会首次写入。
+    if (node.kind !== "media-conversion") return node;
+    const resolved = resolveConversionInput(workflow, node.id);
+    const current = readConversionInput(node);
+    if (resolved?.url === current?.url && resolved?.kind === current?.kind && resolved?.name === current?.name) return node;
+    changed = true;
+    const data = node.content?.kind === "media-conversion" ? node.content.data ?? {} : {};
+    const nextData = resolved ? { ...data, input: resolved } : { ...data };
+    if (!resolved) delete nextData.input;
+    return { ...node, content: { kind: "media-conversion" as const, data: nextData } };
+  });
+  if (!changed) return { workflow, changed: false };
+  return { workflow: { ...workflow, updatedAt: new Date().toISOString(), nodes }, changed: true };
 }
 
 /** 本地直选文件的输入 kind 判定：按 MIME 前缀，媒体扩展名兜底（空 type 的常见兜底）。 */

@@ -12,6 +12,7 @@ import {
   configModalityLabel,
   configRunBlockReason,
   configSettingsLabel,
+  dispatchConfigNodeSubmission,
   readConfigParams,
 } from "@/lib/zhiying/skill-config-nodes";
 
@@ -33,9 +34,10 @@ const INERT_DRAFT: Omit<ComposerDraft, "clientRequestId"> = {
  * config 节点叶子（shared-contract §4）：模式/模型/引用/参数摘要 + 运行状态。
  * 运行走 Composer 既有链路（useComposerGeneration：报价 → 确认 → 提交 → 轮询），
  * 草稿由 buildComposerDraft 单点组装；不自造第二套提交。
+ * 提交状态经 onSubmissionChange → zhiying:config-submission 派发，宿主写回
+ * content.data.lastSubmission（刷新后仍可见）与节点 status。
  * 已知接线缺口（留给整合层）：连线派生引用需宿主把 edges 解析进 content.data
- * 的 references；submission 结果回写画布节点需要 applyComposerSubmission 通道，
- * 当前仅在本卡会话内展示提交状态。
+ * 的 references。
  */
 export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
   const params = useMemo(() => readConfigParams(node), [node]);
@@ -64,6 +66,7 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
     useComposerGeneration({
       draft: draft ?? INERT_DRAFT,
       enabled: draft !== null && blockReason === null,
+      onSubmissionChange: (next) => dispatchConfigNodeSubmission(node.id, next),
     });
 
   const isEmpty = !params.modality && !params.prompt.trim() && params.references.length === 0
@@ -100,6 +103,17 @@ export function ConfigNodeLeaf({ node, projectId }: WorkflowNodeLeafProps) {
       <div className="flex items-center gap-1.5 rounded-lg border border-accent-danger/40 bg-accent-danger/10 px-2 py-1 text-[10px] text-accent-danger" data-config-node-status="failed">
         <AlertCircle className="size-3 shrink-0" aria-hidden="true" />
         <span className="truncate">{params.lastSubmission.error ?? "上次运行失败"}</span>
+      </div>
+    );
+  } else if (params.lastSubmission?.status === "succeeded") {
+    // 刷新后恢复：会话内 submission 已丢，用持久化 lastSubmission 展示上次结果。
+    const assets = params.lastSubmission.assetIds?.length ?? 0;
+    statusRow = (
+      <div className="flex items-center gap-1.5 rounded-lg border border-accent-success/40 bg-accent-success/10 px-2 py-1 text-[10px] text-accent-success" data-config-node-status="succeeded">
+        <Check className="size-3 shrink-0" aria-hidden="true" />
+        <span className="truncate">
+          {params.lastSubmission.outputNodeId ? "已产出结果节点" : assets ? `已产出 ${assets} 个资产` : "生成完成"}
+        </span>
       </div>
     );
   }
