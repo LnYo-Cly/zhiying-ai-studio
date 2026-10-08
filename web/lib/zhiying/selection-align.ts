@@ -140,4 +140,3 @@ export function attachSelectionAlignListener(handler: (detail: SelectionAlignEve
   window.addEventListener(SELECTION_ALIGN_EVENT, listener);
   return () => window.removeEventListener(SELECTION_ALIGN_EVENT, listener);
 }
-
