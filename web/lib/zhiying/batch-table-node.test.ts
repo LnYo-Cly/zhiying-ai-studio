@@ -4,14 +4,17 @@ import { describe, test } from "vitest";
 import type { WorkflowNode } from "./workflow-types";
 import {
   addBatchTableRow,
+  applyBatchIntent,
   cancelBatchRun,
   createBatchTableData,
+  normalizeBatchTableData,
   normalizeConcurrency,
   promoteQueuedRows,
   readBatchTable,
   resolveBatchRow,
   retryBatchRows,
   retryFailedRows,
+  serializeBatchTable,
   startBatchRun,
   summarizeBatch,
   updateBatchTableRow,
@@ -130,6 +133,50 @@ describe("取消批次", () => {
   test("空跑批次取消是 no-op", () => {
     const data = table([row("a")]);
     assert.deepEqual(statuses(cancelBatchRun(data)), { a: "idle" });
+  });
+});
+
+describe("applyBatchIntent 事件归约", () => {
+  test("update → 规范化写回（脏数据走 normalize）", () => {
+    const next = applyBatchIntent(table([row("a")]), {
+      type: "update",
+      data: { rows: [{ id: "r1", status: "bogus", prompt: "p" }, 42], concurrency: -1 } as unknown as BatchTableData,
+    });
+    assert.equal(next.rows.length, 1);
+    assert.equal(next.rows[0].status, "idle");
+    assert.equal(next.concurrency, 1);
+  });
+
+  test("run 无 rowIds → 运行全部；有 rowIds → 仅 idle/failed 行入队（succeeded 不重跑）", () => {
+    const data = table([
+      row("ok", { status: "succeeded" }), row("f", { status: "failed", error: "e" }), row("hot", { status: "running" }),
+    ]);
+    const runAll = applyBatchIntent(data, { type: "run" });
+    // ok 重跑是「运行全部」语义（runnable 含已完成行）；hot 已在途不动；并发 3 全晋升
+    assert.deepEqual(statuses(runAll), { ok: "running", f: "running", hot: "running" });
+    const retry = applyBatchIntent(data, { type: "run", rowIds: ["ok", "f", "hot"] });
+    assert.deepEqual(statuses(retry), { ok: "succeeded", f: "running", hot: "running" });
+  });
+
+  test("cancel → queued/running 落回 idle，终态行保留", () => {
+    const data = table([
+      row("a", { status: "running", submissionId: "s1" }), row("b", { status: "queued" }),
+      row("c", { status: "succeeded" }), row("d", { status: "failed" }),
+    ]);
+    const next = applyBatchIntent(data, { type: "cancel" });
+    assert.deepEqual(statuses(next), { a: "idle", b: "idle", c: "succeeded", d: "failed" });
+  });
+});
+
+describe("outputNodeId 持久化", () => {
+  test("normalize/serialize 往返保留行回指载体", () => {
+    const data = table([row("a", { outputNodeId: "node_carrier1", submissionId: "sub_1" })]);
+    const roundTripped = normalizeBatchTableData(serializeBatchTable(data));
+    assert.equal(roundTripped.rows[0].outputNodeId, "node_carrier1");
+    assert.equal(roundTripped.rows[0].submissionId, "sub_1");
+    // 非字符串 outputNodeId 被丢弃
+    const dirty = normalizeBatchTableData({ rows: [{ id: "a", outputNodeId: 42 }] });
+    assert.equal(dirty.rows[0].outputNodeId, undefined);
   });
 });
 

@@ -7,12 +7,14 @@ import {
   type ImageSettings,
   type VideoSettings,
 } from "@/components/canvas/node-local-composer-types";
+import { getComposerSubmission } from "@/lib/zhiying/studio-agent/composer-client";
 import type {
   ComposerDraft,
   ComposerModality,
   ComposerReference,
+  ComposerSubmission,
 } from "@/lib/zhiying/studio-agent/types";
-import type { VideoGenerationType, WorkflowNode } from "./workflow-types";
+import type { VideoGenerationType, WorkflowDocument, WorkflowNode, WorkflowNodeId, WorkflowNodeStatus } from "./workflow-types";
 
 /**
  * skill / config 节点批次私有模型：节点 content.data（NodeContent 最小分支
@@ -153,7 +155,14 @@ export interface ConfigNodeParams {
   /** 草稿档模型 id；缺省由提交侧按 provider 最低成本解析。 */
   draftModelId?: string;
   /** 最近一次提交快照（宿主回写后可见；叶子组件自身无写通道）。 */
-  lastSubmission?: { submissionId?: string; status?: string; error?: string };
+  lastSubmission?: {
+    submissionId?: string;
+    status?: string;
+    error?: string;
+    /** 成功结果的资产引用：刷新后「已产出 N 个资产」仍有据可依。 */
+    assetIds?: string[];
+    outputNodeId?: string;
+  };
 }
 
 function parseReference(raw: unknown): ComposerReference | null {
@@ -203,8 +212,18 @@ function parseLastSubmission(raw: unknown): ConfigNodeParams["lastSubmission"] {
   const submissionId = asText(record.submissionId);
   const status = asText(record.status);
   const error = asText(record.error);
-  if (!submissionId && !status && !error) return undefined;
-  return { submissionId, status, error };
+  const assetIds = Array.isArray(record.assetIds)
+    ? record.assetIds.filter((id): id is string => typeof id === "string" && Boolean(id))
+    : undefined;
+  const outputNodeId = asText(record.outputNodeId);
+  if (!submissionId && !status && !error && !assetIds?.length && !outputNodeId) return undefined;
+  return {
+    submissionId,
+    status,
+    ...(error ? { error } : {}),
+    ...(assetIds?.length ? { assetIds } : {}),
+    ...(outputNodeId ? { outputNodeId } : {}),
+  };
 }
 
 /** content.data → ConfigNodeParams；未识/非法字段回落默认，不抛错（旧文档兼容）。 */
@@ -322,4 +341,103 @@ export function buildConfigNodeDraft(
     draftMode: params.draft,
     draftModelId: params.draftModelId,
   });
+}
+
+// ---- 提交结果回写通道：叶子经 useComposerGeneration.onSubmissionChange 派发，宿主写回 ----
+
+export const CONFIG_SUBMISSION_EVENT = "zhiying:config-submission";
+
+export interface ConfigSubmissionDetail {
+  nodeId: WorkflowNodeId;
+  submission: ComposerSubmission;
+}
+
+export function dispatchConfigNodeSubmission(nodeId: WorkflowNodeId, submission: ComposerSubmission): void {
+  window.dispatchEvent(new CustomEvent<ConfigSubmissionDetail>(CONFIG_SUBMISSION_EVENT, { detail: { nodeId, submission } }));
+}
+
+/**
+ * ComposerSubmission → 持久化快照 + 卡片状态：写回归约单点。
+ * lastSubmission 落在 content.data（刷新后仍可见）；node.status 跟随终态/在途。
+ */
+export function configSubmissionWriteback(submission: ComposerSubmission): {
+  lastSubmission: NonNullable<ConfigNodeParams["lastSubmission"]>;
+  status: WorkflowNodeStatus;
+} {
+  const lastSubmission: NonNullable<ConfigNodeParams["lastSubmission"]> = {
+    submissionId: submission.submissionId,
+    status: submission.status,
+  };
+  if (submission.error?.message) lastSubmission.error = submission.error.message;
+  const assetIds = submission.result?.assetIds?.filter(Boolean);
+  if (assetIds?.length) lastSubmission.assetIds = assetIds;
+  if (submission.result?.outputNodeId) lastSubmission.outputNodeId = submission.result.outputNodeId;
+  const status: WorkflowNodeStatus = submission.status === "queued" || submission.status === "running"
+    ? "generating"
+    : submission.status === "succeeded"
+      ? "success"
+      : submission.status === "failed"
+        ? "error"
+        : "default";
+  return { lastSubmission, status };
+}
+
+const RESUMED_SUBMISSIONS = new Set<string>();
+
+/**
+ * 刷新自愈：lastSubmission 停在 queued/running 的节点按 submissionId 拉一次真实
+ * 终态（拉不到落 failed + 原因，不留假 generating）。每个 submission 每会话只补
+ * 拉一次——叶子组件自身的轮询负责会话内推进，这里只修刷新断层。
+ */
+function resumeStaleSubmissions(workflow: WorkflowDocument, setWorkflow: (updater: (current: WorkflowDocument) => WorkflowDocument) => void) {
+  for (const node of workflow.nodes) {
+    if (node.kind !== "config") continue;
+    const last = readConfigParams(node).lastSubmission;
+    if (!last?.submissionId || (last.status !== "queued" && last.status !== "running")) continue;
+    if (RESUMED_SUBMISSIONS.has(last.submissionId)) continue;
+    RESUMED_SUBMISSIONS.add(last.submissionId);
+    const submissionId = last.submissionId;
+    const nodeId = node.id;
+    void getComposerSubmission(submissionId)
+      .then((submission) => writeSubmission(setWorkflow, nodeId, submission))
+      .catch(() => writeSubmission(setWorkflow, nodeId, {
+        submissionId,
+        status: "failed",
+        modality: "text",
+        reservedCredits: 0,
+        error: { code: "submission_poll_failed", message: "提交状态已失效（结果丢失），请重新运行" },
+      }));
+  }
+}
+
+function writeSubmission(
+  setWorkflow: (updater: (current: WorkflowDocument) => WorkflowDocument) => void,
+  nodeId: WorkflowNodeId,
+  submission: ComposerSubmission,
+) {
+  const writeback = configSubmissionWriteback(submission);
+  setWorkflow((current) => ({
+    ...current,
+    updatedAt: new Date().toISOString(),
+    nodes: current.nodes.map((node) => {
+      if (node.id !== nodeId || node.content?.kind !== "config") return node;
+      const data = node.content.data ?? {};
+      return { ...node, status: writeback.status, content: { ...node.content, data: { ...data, lastSubmission: writeback.lastSubmission } } };
+    }),
+  }));
+}
+
+/** 挂载 config 提交回写：叶子派发→写回 content.data.lastSubmission + 节点状态。 */
+export function attachConfigSubmissionListener(args: {
+  workflow: WorkflowDocument;
+  setWorkflow: (updater: (current: WorkflowDocument) => WorkflowDocument) => void;
+}) {
+  resumeStaleSubmissions(args.workflow, args.setWorkflow);
+  const onSubmission = (event: Event) => {
+    const detail = (event as CustomEvent<ConfigSubmissionDetail>).detail;
+    if (!detail?.nodeId || !detail.submission) return;
+    writeSubmission(args.setWorkflow, detail.nodeId, detail.submission);
+  };
+  window.addEventListener(CONFIG_SUBMISSION_EVENT, onSubmission);
+  return () => window.removeEventListener(CONFIG_SUBMISSION_EVENT, onSubmission);
 }

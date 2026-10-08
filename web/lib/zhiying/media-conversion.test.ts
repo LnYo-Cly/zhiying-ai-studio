@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { WorkflowEdgeId } from "@/lib/zhiying/workflow-model";
 import { describe, test } from "vitest";
 import {
   BufferTarget,
@@ -16,11 +17,15 @@ import {
   describeDiscardedTracks,
   executeMediaConversion,
   mapProgress,
+  nodeConversionMediaSource,
   outputFormatsForInput,
   readConversionInput,
+  readConversionOutput,
+  resolveConversionInput,
   sourceKindForFile,
+  syncMediaConversionInputs,
 } from "./media-conversion";
-import type { WorkflowNode } from "./workflow-model";
+import { addWorkflowNode, connectWorkflowNodes, createEmptyWorkflow, type WorkflowNode } from "./workflow-model";
 
 // 纯映射层测试：不触发 WebCodecs/真实转码（execute 属浏览器路径）。
 
@@ -166,5 +171,98 @@ describe("discardedTracks / 输入读取 / 文件名", () => {
     assert.equal(sourceKindForFile({ type: "", name: "b.MKV" } as File), "video");
     assert.equal(sourceKindForFile({ type: "", name: "c.png" } as File), "image");
     assert.equal(sourceKindForFile({ type: "application/pdf", name: "d.pdf" } as File), null);
+  });
+});
+
+describe("持久化输出契约：readConversionOutput", () => {
+  const base = { id: "node_1", kind: "media-conversion" } as const;
+
+  test("合法 output 全字段读出；缺/脏数据回落 null", () => {
+    const node = {
+      ...base,
+      content: {
+        kind: "media-conversion",
+        data: { output: { kind: "video", url: "u://out", assetId: "a1", name: "o.mp4", mimeType: "video/mp4", sourceUrl: "u://in", at: "t" } },
+      },
+    } as unknown as WorkflowNode;
+    assert.deepEqual(readConversionOutput(node), {
+      kind: "video", url: "u://out", assetId: "a1", name: "o.mp4", mimeType: "video/mp4", sourceUrl: "u://in", at: "t",
+    });
+    assert.equal(readConversionOutput({ ...base } as unknown as WorkflowNode), null);
+    const dirty = { ...base, content: { kind: "media-conversion", data: { output: { kind: "audio", url: "u" } } } } as unknown as WorkflowNode;
+    assert.equal(readConversionOutput(dirty), null);
+  });
+});
+
+describe("上游产出 → 转换输入", () => {
+  function sourceNode(kind: "image" | "video" | "media-conversion" | "character", content: unknown): WorkflowNode {
+    return {
+      id: `node_src_${kind}`, kind, title: `上游${kind}`,
+      subtitle: "", summary: "", detail: "", tags: [], metrics: [], actions: [],
+      preview: { kind: "text", text: "" }, box: { x: 0, y: 0, width: 1, height: 1 },
+      status: "default", config: {}, content: content as WorkflowNode["content"],
+    };
+  }
+
+  test("image/video/链式 conversion/character/data 落点都解析出 {kind,url}", () => {
+    assert.deepEqual(nodeConversionMediaSource(sourceNode("image", { kind: "image", url: "u://img" })), { kind: "image", url: "u://img", name: "上游image" });
+    assert.deepEqual(nodeConversionMediaSource(sourceNode("video", { kind: "video", videoUrl: "u://vid" })), { kind: "video", url: "u://vid", name: "上游video" });
+    const chained = sourceNode("media-conversion", { kind: "media-conversion", data: { output: { kind: "image", url: "u://conv", name: "o.png" } } });
+    assert.deepEqual(nodeConversionMediaSource(chained), { kind: "image", url: "u://conv", name: "o.png" });
+    const character = sourceNode("character", { kind: "character", profile: { previewUrl: "u://char" } });
+    assert.equal(nodeConversionMediaSource(character)?.url, "u://char");
+    // 无产出内容 → null（不伪造输入）
+    assert.equal(nodeConversionMediaSource(sourceNode("image", { kind: "image" })), null);
+    assert.equal(nodeConversionMediaSource(sourceNode("video", { kind: "video" })), null);
+  });
+});
+
+describe("入边 → content.data.input 物化", () => {
+  function workflowWithConversion() {
+    const image = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 }, {
+      content: { kind: "image", url: "u://src" },
+      title: "素材图",
+    });
+    const conv = addWorkflowNode(image.workflow, "media-conversion", { x: 400, y: 0 });
+    return { workflow: conv.workflow, sourceId: image.nodeId!, convId: conv.nodeId! };
+  }
+
+  test("连线后 input 写入 data.input；值相同不再写（幂等）", () => {
+    const { workflow, sourceId, convId } = workflowWithConversion();
+    const linked = connectWorkflowNodes(workflow, sourceId, convId);
+    const synced = syncMediaConversionInputs(linked.workflow);
+    assert.equal(synced.changed, true);
+    const node = synced.workflow.nodes.find((n) => n.id === convId)!;
+    assert.deepEqual(readConversionInput(node), { kind: "image", url: "u://src", name: "素材图" });
+    assert.equal(syncMediaConversionInputs(synced.workflow).changed, false);
+  });
+
+  test("入边移除 → input 清空（不留陈旧输入）", () => {
+    const { workflow, sourceId, convId } = workflowWithConversion();
+    const linked = connectWorkflowNodes(workflow, sourceId, convId);
+    const synced = syncMediaConversionInputs(linked.workflow);
+    const unlinked = { ...synced.workflow, edges: [] };
+    const cleared = syncMediaConversionInputs(unlinked);
+    assert.equal(cleared.changed, true);
+    const node = cleared.workflow.nodes.find((n) => n.id === convId)!;
+    assert.equal(readConversionInput(node), null);
+  });
+
+  test("resolveConversionInput 取文档序第一条入边（maxInputs:1，多余边属脏数据）", () => {
+    const { workflow, sourceId, convId } = workflowWithConversion();
+    const second = addWorkflowNode(workflow, "video", { x: 0, y: 400 }, { content: { kind: "video", videoUrl: "u://v" } });
+    const linked = connectWorkflowNodes(second.workflow, sourceId, convId);
+    // 第二条入边绕过能力门禁直接构造（脏数据场景）：解析仍取文档序第一条
+    const dirty = {
+      ...linked.workflow,
+      edges: [...linked.workflow.edges, {
+        id: "edge_extra" as WorkflowEdgeId, kind: "reference" as const,
+        source: { nodeId: second.nodeId!, side: "output" as const },
+        target: { nodeId: convId, side: "input" as const },
+        label: "", note: "",
+      }],
+    };
+    const resolved = resolveConversionInput(dirty, convId);
+    assert.equal(resolved?.url, "u://src");
   });
 });

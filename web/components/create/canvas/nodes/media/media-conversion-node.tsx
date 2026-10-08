@@ -10,10 +10,12 @@ import {
   conversionOutputName,
   convertImageBlob,
   describeDiscardedTracks,
+  dispatchMediaConversionDone,
   executeMediaConversion,
   mapProgress,
   outputFormatsForInput,
   readConversionInput,
+  readConversionOutput,
   sourceKindForFile,
   type ContainerOutputFormatId,
   type ConversionInputKind,
@@ -25,9 +27,10 @@ import {
  * media-conversion 叶子节点（影策对齐批次）：单图/单视频本地转换。
  * 状态机：empty → ready → running → success/error；取消经 AbortController →
  * mediabunny ConversionCanceledError → 回 ready。
- * 输入解析：连线输入由整合任务写入 content.data.input（{kind,url,name}）；
- * 本组件内的本地文件直选是无需共享改动的可用通道。结果本轮只在会话内预览/下载，
- * 产出回写 content/preview（下游引用）与资产沉淀属整合收口。
+ * 输入解析：连线输入由宿主写入 content.data.input（{kind,url,name}）；
+ * 本组件内的本地文件直选是无需共享改动的可用通道。转换结束经
+ * zhiying:media-conversion-done 派发产物/失败/取消，宿主写回 content.data.output
+ * （下游引用即产物）并做资产沉淀；刷新后 persisted output 直接恢复展示。
  */
 
 type Phase = "empty" | "ready" | "running" | "success" | "error";
@@ -41,6 +44,7 @@ interface ConversionResult {
 
 export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLeafProps) {
   const linked = readConversionInput(node);
+  const persisted = readConversionOutput(node);
   const [picked, setPicked] = useState<{ kind: ConversionInputKind; file: File } | null>(null);
   const input = linked
     ? { kind: linked.kind, name: linked.name ?? node.title, url: linked.url }
@@ -53,9 +57,12 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
   const [format, setFormat] = useState<MediaOutputFormatId>("mp4");
   const activeFormat = (formats.some((f) => f.id === format) ? format : formats[0].id) as MediaOutputFormatId;
 
-  const [phase, setPhase] = useState<Phase>(input ? "ready" : "empty");
+  // 刷新恢复：持久化 output 直接作展示结果（非 blob 的 url revoke 是 no-op）。
+  const [phase, setPhase] = useState<Phase>(persisted ? "success" : input ? "ready" : "empty");
   const [percent, setPercent] = useState(0);
-  const [result, setResult] = useState<ConversionResult | null>(null);
+  const [result, setResult] = useState<ConversionResult | null>(() => persisted
+    ? { url: persisted.url, mime: persisted.mimeType ?? "", name: persisted.name ?? "converted", kind: persisted.kind }
+    : null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -118,15 +125,19 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
     } catch (cause) {
       const classified = classifyConversionError(cause);
       if (classified.kind === "canceled") {
+        dispatchMediaConversionDone({ nodeId: node.id, status: "cancelled" });
         setPhase(inputKey ? "ready" : "empty");
       } else {
+        dispatchMediaConversionDone({ nodeId: node.id, status: "failed", error: classified.message });
         setError(classified.message);
         setPhase("error");
       }
     }
 
     function finish(blob: Blob, mime: string, name: string) {
-      setResult({ url: URL.createObjectURL(blob), mime, name, kind: input!.kind === "image" ? "image" : "video" });
+      const kind = input!.kind === "image" ? "image" : "video";
+      dispatchMediaConversionDone({ nodeId: node.id, status: "succeeded", kind, blob, name });
+      setResult({ url: URL.createObjectURL(blob), mime, name, kind });
       setPhase("success");
     }
   }
