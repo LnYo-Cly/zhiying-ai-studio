@@ -179,3 +179,79 @@ test("整理结果无变化时不弹确认条", () => {
   expect(env.workflow()).toBe(before);
   expect(env.viewport().organizeConfirm).toBeNull();
 });
+
+// ---- fitCanvas(选中 id 数组)（影策 Ctrl/Cmd+3 的落点语义；按键侧在 use-canvas-keyboard） ----
+
+const VIEWPORT_RECT = { x: 0, y: 0, left: 0, top: 0, width: 1000, height: 800, right: 1000, bottom: 800, toJSON: () => ({}) } as DOMRect;
+
+function makeSpreadWorkflow() {
+  let workflow = createEmptyWorkflow();
+  const a = addWorkflowNode(workflow, "text", { x: 0, y: 0 });
+  workflow = a.workflow;
+  const b = addWorkflowNode(workflow, "image", { x: 4000, y: 0 });
+  return { workflow: b.workflow, aId: a.nodeId!, bId: b.nodeId! };
+}
+
+/** 挂一个真实视口元素并 stub 几何：fitCanvas 走 viewportRect() → getBoundingClientRect 回退。 */
+function attachViewportDom(env: ReturnType<typeof mountViewport>) {
+  const viewportEl = document.createElement("div");
+  viewportEl.setAttribute("data-canvas-viewport", "");
+  document.body.append(viewportEl);
+  vi.spyOn(viewportEl, "getBoundingClientRect").mockReturnValue(VIEWPORT_RECT);
+  env.viewport().canvasViewportRef.current = viewportEl;
+  return viewportEl;
+}
+
+function flushViewFrame(frame: FrameRequestCallback | null) {
+  act(() => { frame?.(performance.now() + 400); });
+}
+
+function expectedFit(env: ReturnType<typeof mountViewport>, nodeIds: WorkflowNodeId[]) {
+  const boxes = env.workflow().nodes.filter((node) => nodeIds.includes(node.id)).map((node) => node.box);
+  const left = Math.min(...boxes.map((box) => box.x));
+  const top = Math.min(...boxes.map((box) => box.y));
+  const right = Math.max(...boxes.map((box) => box.x + box.width));
+  const bottom = Math.max(...boxes.map((box) => box.y + box.height));
+  const zoom = Math.min(Math.max(Math.min((1000 - 192) / Math.max(1, right - left), (800 - 192) / Math.max(1, bottom - top)), 0.1), 8);
+  return { zoom, panX: 500 - ((left + right) / 2) * zoom, panY: 400 - ((top + bottom) / 2) * zoom };
+}
+
+test("fitCanvas(id 数组)：只按这些节点的包围盒取景", () => {
+  const fixture = makeSpreadWorkflow();
+  const env = mountViewport(fixture.workflow);
+  let frameCb: FrameRequestCallback | null = null;
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frameCb = cb; return 1; });
+  const viewportEl = attachViewportDom(env);
+  try {
+    act(() => env.viewport().fitCanvas([fixture.aId]));
+    flushViewFrame(frameCb);
+    const want = expectedFit(env, [fixture.aId]);
+    expect(env.viewport().canvasZoom).toBeCloseTo(want.zoom, 4);
+    expect(env.viewport().canvasPan.x).toBeCloseTo(want.panX, 4);
+    expect(env.viewport().canvasPan.y).toBeCloseTo(want.panY, 4);
+    // 与「适配全部」显式区分：后者中心会落在两节点中点（x≈2000+）。
+    const all = expectedFit(env, [fixture.aId, fixture.bId]);
+    expect(env.viewport().canvasPan.x).not.toBeCloseTo(all.panX, 4);
+  } finally {
+    viewportEl.remove();
+    rafSpy.mockRestore();
+  }
+});
+
+test("fitCanvas(省略参数) 仍适配全部可见节点", () => {
+  const fixture = makeSpreadWorkflow();
+  const env = mountViewport(fixture.workflow);
+  let frameCb: FrameRequestCallback | null = null;
+  const rafSpy = vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => { frameCb = cb; return 1; });
+  const viewportEl = attachViewportDom(env);
+  try {
+    act(() => env.viewport().fitCanvas());
+    flushViewFrame(frameCb);
+    const want = expectedFit(env, [fixture.aId, fixture.bId]);
+    expect(env.viewport().canvasZoom).toBeCloseTo(want.zoom, 4);
+    expect(env.viewport().canvasPan.x).toBeCloseTo(want.panX, 4);
+  } finally {
+    viewportEl.remove();
+    rafSpy.mockRestore();
+  }
+});

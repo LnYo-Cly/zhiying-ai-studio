@@ -99,12 +99,11 @@ export function useCanvasNodeMutations({
     const unique = [...new Set(nodeIds)];
     if (!unique.length) return;
     pushCanvasSnapshot();
-    let lastId: WorkflowNodeId | null = null;
-    setWorkflow((current) => {
-      const duplicated = duplicateWorkflowNodes(current, unique, (node) => ({ x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) }));
-      lastId = duplicated.createdIds.at(-1) ?? null;
-      return duplicated.workflow;
-    });
+    // 不能把 createdIds 算在 setWorkflow 的 updater 里再在外面读：updater 不保证同步执行
+    // （React 只在队列为空时做 eager 求值），第二次复制起横幅与选中都会静默丢失。
+    const duplicated = duplicateWorkflowNodes(workflow, unique, (node) => ({ x: Math.min(node.box.x + 120, 1230), y: Math.min(node.box.y + 48, 820) }));
+    setWorkflow(duplicated.workflow);
+    const lastId = duplicated.createdIds.at(-1) ?? null;
     if (lastId) {
       setSelectedNodeId(lastId);
       setSelectedEdgeId(null);

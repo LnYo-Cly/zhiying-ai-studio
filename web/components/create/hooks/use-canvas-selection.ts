@@ -1,10 +1,11 @@
-import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 import {
   type WorkflowDocument,
   type WorkflowEdgeId,
   type WorkflowNodeId,
   type WorkflowPoint,
 } from "@/lib/zhiying/workflow-model";
+import { emitContainerOp, isContainerNode, reconcileContainerState } from "@/lib/zhiying/container-ops";
 import { clamp, isBlankCanvasEvent } from "../canvas/canvas-utils";
 import { NODE_MENU_VISUAL_HEIGHT } from "../canvas/canvas-types";
 import { getTextPreview, isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
@@ -87,6 +88,21 @@ export function useCanvasSelection({
   onRedo,
   readOnly,
 }: Args) {
+  // 容器对账（frame 背板/文件夹）：任意工作流提交后按 prev/next 两帧对比，
+  // 把「拖入归属 / 容器位移随动 / 失效引用清理 / 展开容器自适应外扩」一次收齐。
+  // 各手势路径（单拖/多拖/对齐/微移）不必各自接容器逻辑；对账不推快照——
+  // 它折叠进触发它的那条用户操作的撤销记录里（快照在拖拽起始/命令入口已推）。
+  const prevWorkflowRef = useRef<WorkflowDocument | null>(null);
+  useEffect(() => {
+    const prev = prevWorkflowRef.current;
+    prevWorkflowRef.current = workflow;
+    if (!prev || prev === workflow || !setWorkflowSynced) return;
+    const reconciled = reconcileContainerState(prev, workflow);
+    // 函数式 + 同帧守卫：本帧与更晚提交之间若插入了新状态，对账结果只在自己那帧上落，
+    // 不覆写别人（丢失更新防的是丢节点，不是丢容器标记）。
+    if (reconciled !== workflow) setWorkflowSynced((current) => (current === workflow ? reconciled : current));
+  }, [workflow, setWorkflowSynced]);
+
   // 千节点性能 L0：进入 CanvasStage/WorkflowNodeCard memo 比较路径的回调一律
   // useCallback——裸函数每渲染换身份，等于给所有 memo 判死刑。deps 只含
   // workflow/选中态（真实数据变化）与稳定 setter，banner 消退不再牵连全树。
@@ -190,7 +206,9 @@ export function useCanvasSelection({
 
   const handleCanvasContextMenu = useCallback((event: React.MouseEvent<HTMLElement>) => {
     event.preventDefault();
-    const nodeEl = (event.target as HTMLElement).closest("[data-node-card]");
+    // data-container-card：折叠容器覆盖层（不带 data-node-card，避让拖拽 DOM 直写），
+    // 右键同样落到容器节点的上下文菜单。
+    const nodeEl = (event.target as HTMLElement).closest("[data-node-card],[data-container-card]");
     const nodeId = nodeEl?.getAttribute("data-node-id") as WorkflowNodeId | null;
     setContextMenu({ x: event.clientX, y: event.clientY, nodeId });
   }, [setContextMenu]);
@@ -214,7 +232,12 @@ export function useCanvasSelection({
     if (action === "zoomfit") return onFitCanvas?.();
     if (action === "locate" && nodeId) { setSelectedNodeId(nodeId); onLocateNode?.(nodeId); return; }
     if (action === "clear") return onClearCanvas();
-    if (action === "duplicate" && nodeId) return onDuplicateNode(nodeId);
+    if (action === "duplicate" && nodeId) {
+      // 容器复制走容器通道（连子节点与内部边）；普通节点维持既有副本链路。
+      const target = workflow.nodes.find((node) => node.id === nodeId);
+      if (target && isContainerNode(target)) return emitContainerOp({ action: "duplicate", nodeIds: [nodeId] });
+      return onDuplicateNode(nodeId);
+    }
     if (action === "lock" && nodeId && setWorkflowSynced) {
       const locked = workflow.nodes.find((node) => node.id === nodeId)?.locked ?? false;
       setWorkflowSynced((current) => ({ ...current, updatedAt: new Date().toISOString(),

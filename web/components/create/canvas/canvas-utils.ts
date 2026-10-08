@@ -72,7 +72,8 @@ export function getSpawnPosition(
   origin?: WorkflowPoint | null
 ): WorkflowPoint {
   const template = getWorkflowNodeTemplate(kind);
-  const fallback: Record<WorkflowNodeKind, WorkflowPoint> = {
+  // 新 kind 未逐一钉死默认落点：缺省回退到文本位（与缺 template 的兜底一致）。
+  const fallback: Partial<Record<WorkflowNodeKind, WorkflowPoint>> = {
     character: { x: 168, y: 184 },
     scene: { x: 448, y: 128 },
     image: { x: 448, y: 440 },
@@ -94,11 +95,11 @@ export function getSpawnPosition(
   }
 
   if (!anchorNode) {
-    return fallback[kind];
+    return fallback[kind] ?? { x: 80, y: 320 };
   }
 
   if (!template) {
-    return fallback[kind];
+    return fallback[kind] ?? { x: 80, y: 320 };
   }
 
   const offsetX = anchorNode.box.x + anchorNode.box.width + 120;

@@ -3,6 +3,7 @@ import { nodeCapability, type NodeResourceKind } from "@/lib/zhiying/node-capabi
 import { getImageContentAssets, getTextContentPlainText, type WorkflowEdge, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import type { ComposerEdgeToken } from "./composer-mention-extension";
+import { displayNodeText } from "@/lib/zhiying/display-nodes";
 import type { ComposerReferenceCard } from "./composer-reference-cards";
 
 const KIND_LABELS: Record<ComposerModality, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
@@ -43,8 +44,10 @@ function getDurationLabel(node: WorkflowNode | undefined): string | undefined {
 
 /** 文本类引用卡的 1–2 行内容摘要。 */
 function getTextPreview(node: WorkflowNode | undefined): string | undefined {
-  const plain = getTextContentPlainText(node?.content).replace(/\s+/g, " ").trim();
-  return plain || undefined;
+  // markdown/svg/html 的 produces 是 text，但内容落在 content.data.source 而非 text 分支。
+  const plain = (node ? displayNodeText(node) : "") || getTextContentPlainText(node?.content);
+  const trimmed = plain.replace(/\s+/g, " ").trim();
+  return trimmed || undefined;
 }
 
 export function getPreviewUrl(node: WorkflowNode | undefined) {

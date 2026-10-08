@@ -40,8 +40,31 @@ test("每个注册项字段完整：maxInputs 有具体上限，composer/generat
     assert.ok(Number.isFinite(cap.maxInputs) && cap.maxInputs >= 0, `${kind} maxInputs`);
     assert.equal(cap.accepts.length > 0, cap.maxInputs > 0, `${kind} accepts/maxInputs 一致`);
     if (cap.maxInputs === 0) assert.equal(cap.accepts.length, 0, `${kind} 零输入时 accepts 为空`);
-    assert.ok(cap.produces !== null || cap.maxInputs === 0 || cap.composer !== null, `${kind} 形状自洽`);
+    // 形状自洽：产出 / 消费 / 挂 composer / 纯容器（frame）四者至少居一。
+    assert.ok(
+      cap.produces !== null || cap.accepts.length > 0 || cap.maxInputs === 0 || cap.composer !== null,
+      `${kind} 形状自洽`,
+    );
   }
+});
+
+// canvas-shared-foundation：14 个新 kind 必须三处同步，缺一即为不可渲染死类型。
+test("新增 14 kind 同步：白名单 + 能力行 + nodeKindMeta + 模板齐全", async () => {
+  const { nodeKindMeta } = await import("@/components/create/canvas/canvas-types");
+  const NEW_KINDS = [
+    "art-critique", "batch-table", "chart", "colorgrade", "compare", "config", "drawing",
+    "frame", "html", "markdown", "media-conversion", "panorama", "skill", "svg",
+  ] as const;
+  for (const kind of NEW_KINDS) {
+    assert.ok(WORKFLOW_NODE_KINDS.includes(kind), `${kind} 缺白名单`);
+    assert.ok(NODE_CAPABILITIES[kind], `${kind} 缺能力行`);
+    assert.ok(nodeKindMeta[kind]?.label && nodeKindMeta[kind]?.icon, `${kind} 缺 nodeKindMeta`);
+    assert.ok(getWorkflowNodeTemplate(kind), `${kind} 缺模板`);
+  }
+  // 规格表钉死：skill 是唯一 creatable:false 的新 kind（技能库插入，不进菜单/词汇表）。
+  assert.equal(NODE_CAPABILITIES.skill.creatable, false);
+  assert.equal(NODE_CAPABILITIES.frame.produces, null, "frame 是容器不产出素材");
+  assert.equal(NODE_CAPABILITIES.colorgrade.produces, "image", "colorgrade 必须产出真实图片");
 });
 
 test("creatable ⇒ 模板存在；agent 可建集合 = creatable 集合", async () => {
@@ -52,7 +75,7 @@ test("creatable ⇒ 模板存在；agent 可建集合 = creatable 集合", async
     }
   }
   assert.deepEqual([...agentNodeKinds()].sort(), [...CREATABLE_NODE_KINDS].sort());
-  assert.ok(isCreatableNodeKind("image") && !isCreatableNodeKind("scene") && !isCreatableNodeKind("shot"));
+  assert.ok(isCreatableNodeKind("image") && isCreatableNodeKind("script") && !isCreatableNodeKind("scene") && !isCreatableNodeKind("shot"));
 });
 
 test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () => {
@@ -67,6 +90,14 @@ test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () =>
     ["scene", "text"], ["scene", "image"], ["scene", "video"], ["scene", "audio"], ["scene", "script"], ["scene", "character"], ["scene", "scene"], ["scene", "director"], ["scene", "smart-clip"],
     ["director", "text"], ["director", "image"], ["director", "video"], ["director", "audio"], ["director", "script"], ["director", "character"], ["director", "scene"], ["director", "director"], ["director", "smart-clip"],
     ["smart-clip", "video"],
+    // 新 kind 代表性合法对（规格表 produces→accepts）。
+    ["image", "colorgrade"], ["colorgrade", "image"], ["colorgrade", "video"],
+    ["image", "compare"], ["image", "panorama"], ["image", "art-critique"],
+    ["image", "media-conversion"], ["video", "media-conversion"], ["media-conversion", "image"],
+    ["text", "chart"], ["text", "markdown"], ["markdown", "image"], ["svg", "text"], ["html", "text"],
+    ["drawing", "image"], ["drawing", "video"], ["text", "drawing"], ["image", "drawing"],
+    ["text", "config"], ["image", "config"], ["video", "config"], ["audio", "config"],
+    ["text", "batch-table"], ["image", "batch-table"], ["skill", "text"], ["text", "skill"],
   ];
   for (const [sourceKind, targetKind] of legalPairs) {
     let workflow = createEmptyWorkflow();
@@ -85,6 +116,14 @@ test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () =>
     ["audio", "character"], ["audio", "scene"], ["audio", "script"], ["audio", "director"], ["audio", "image"],
     ["smart-clip", "text"], ["smart-clip", "image"], ["smart-clip", "audio"], ["smart-clip", "script"],
     ["smart-clip", "character"], ["smart-clip", "scene"], ["smart-clip", "director"], ["smart-clip", "smart-clip"],
+    // 新 kind 拒连：frame 容器不接受任何输入；produces:null 的查看/分析/配置型不能当源。
+    ["text", "frame"], ["image", "frame"], ["frame", "text"],
+    ["panorama", "image"], ["compare", "image"], ["chart", "text"], ["config", "text"],
+    ["batch-table", "text"], ["art-critique", "image"],
+    // 类型不合：video/audio 不喂查看型与调色，text 不进 colorgrade/compare/panorama。
+    ["video", "colorgrade"], ["audio", "colorgrade"], ["text", "colorgrade"],
+    ["text", "compare"], ["text", "panorama"], ["text", "art-critique"],
+    ["video", "chart"], ["audio", "markdown"], ["video", "svg"], ["audio", "html"],
   ];
   for (const [sourceKind, targetKind] of illegalPairs) {
     let workflow = createEmptyWorkflow();
@@ -100,12 +139,26 @@ test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () =>
   }
 });
 
-test("端口显示由能力派生：白名单 kind 双端口，退役 kind 无端口", () => {
-  // 现役 9 个 kind 都消费/产出资源（锚点收设定图回连），无端口场景只落在退役节点上。
-  for (const kind of WORKFLOW_NODE_KINDS) {
+test("端口显示由能力派生：双端口/仅输入/无端口按能力表，退役 kind 无端口", () => {
+  // 现有 9 kind 维持双端口；新增 kind 按规格表：产出+接受面 → 双端口；
+  // 查看/分析/配置型只进不出（produces:null）；frame 容器无端口。
+  const dualPortKinds: WorkflowNodeKind[] = [
+    "character", "scene", "director", "image", "video", "script", "text", "audio", "smart-clip",
+    "drawing", "markdown", "svg", "html", "colorgrade", "media-conversion", "skill",
+  ];
+  const inputOnlyKinds: WorkflowNodeKind[] = [
+    "panorama", "compare", "chart", "batch-table", "config", "art-critique",
+  ];
+  for (const kind of dualPortKinds) {
     assert.equal(nodeAcceptsInput(kind), true, `${kind} 应有输入口`);
     assert.equal(nodeProducesOutput(kind), true, `${kind} 应有输出口`);
   }
+  for (const kind of inputOnlyKinds) {
+    assert.equal(nodeAcceptsInput(kind), true, `${kind} 应有输入口`);
+    assert.equal(nodeProducesOutput(kind), false, `${kind} 不产出素材，无输出口`);
+  }
+  assert.equal(nodeAcceptsInput("frame"), false, "frame 容器无输入口");
+  assert.equal(nodeProducesOutput("frame"), false, "frame 容器无输出口");
   for (const kind of RETIRED_NODE_KINDS) {
     assert.equal(nodeAcceptsInput(kind), false, `${kind} 无输入口`);
     assert.equal(nodeProducesOutput(kind), false, `${kind} 无输出口`);
