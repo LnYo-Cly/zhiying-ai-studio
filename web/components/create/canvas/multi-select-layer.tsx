@@ -1,11 +1,14 @@
 "use client";
 
 import { useState, useSyncExternalStore } from "react";
-import { Copy, Download, FolderPlus, Link2, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Rows3, Ungroup } from "lucide-react";
+import { Copy, Download, FolderPlus, LayoutGrid, Link2, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Rows3, Ungroup } from "lucide-react";
 import { isPileGroup, PILEABLE_KINDS, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { emitSelectionAlign, type SelectionAlignMode } from "@/lib/zhiying/selection-align";
+import { emitContainerOp, isContainerNode } from "@/lib/zhiying/container-ops";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { emitPileSelection } from "../hooks/canvas-pile-actions";
 import { PileStackCard } from "./pile-stack-card";
+import { ContainerChromeLayer } from "./container-chrome";
 import { getGroupDropTargetId, subscribeGroupDropTarget } from "./group-drop-target";
 
 // 多选态三件套（LibTV §11.22.5）：选区包络虚线框 + 选区上方居中操作栏 + 分组底板。
@@ -40,6 +43,11 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
   if (nodes.length < 2) return null;
   const bounds = selectionBounds(nodes, 12);
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+  // 选区含容器时复制走容器通道（连子节点与内部边）；普通选区维持既有副本链路。
+  const handleDuplicate = () => {
+    if (nodes.some(isContainerNode)) emitContainerOp({ action: "duplicate", nodeIds: nodes.map((node) => node.id) });
+    else onDuplicate();
+  };
   return (
     <>
       {/* 选区矩形必须可命中：pointer-events-none 时点框内空白会落到画布，
@@ -54,7 +62,7 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
       />
       <div className="absolute" style={{ left: bounds.centerX, top: `calc(${bounds.top}px - 12px * var(--canvas-inv-zoom, 1))`, width: 0, height: 0 }} data-multi-select-anchor>
         <div
-          className="absolute left-0 top-0 flex h-[50px] w-[535px] max-w-none flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-line bg-surface-toolbar px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
+          className="absolute left-0 top-0 flex h-[50px] w-[600px] max-w-none flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-line bg-surface-toolbar px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
           style={{ transform: "translate(-50%, -100%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
           role="toolbar"
           aria-label="多选操作"
@@ -64,7 +72,24 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
           onDoubleClick={stop}
         >
           <ToolbarIconButton label="排列选中节点" onClick={onArrange}><Rows3 className="size-3.5" /></ToolbarIconButton>
-          <ToolbarTextButton onClick={onDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
+          {/* 对齐/等距/行列网格（影策同款）：emit → 命令层一次快照落账。 */}
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<ToolbarTextButton />}>
+              <LayoutGrid className="size-3.5" />对齐
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="center" className="min-w-[148px]">
+              {ALIGN_ITEMS.map((item) => (
+                <DropdownMenuItem
+                  key={item.mode}
+                  disabled={Boolean(item.min && nodes.length < item.min)}
+                  onClick={() => emitSelectionAlign(nodes.map((node) => node.id), item.mode)}
+                >
+                  {item.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <ToolbarTextButton onClick={handleDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
           {onRunSelection ? (
             <ToolbarTextButton disabled={busy || runnableCount === 0} onClick={onRunSelection} title={runnableCount ? `运行 ${runnableCount} 个可生成节点` : "选中节点无可运行的生成内容"}>
               {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
@@ -100,9 +125,26 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
 // + 内衬 canvas-emphasis/6 亮起；组永远 solid，不与选区虚线撞车。
 export type GroupAction = "collapse" | "expand" | "dissolve" | "rename";
 
+// 多选对齐/等距/排布项（min：等距至少 3 个节点才有意义）。
+const ALIGN_ITEMS: Array<{ mode: SelectionAlignMode; label: string; min?: number }> = [
+  { mode: "left", label: "左对齐" },
+  { mode: "centerX", label: "水平居中" },
+  { mode: "right", label: "右对齐" },
+  { mode: "top", label: "顶对齐" },
+  { mode: "centerY", label: "垂直居中" },
+  { mode: "bottom", label: "底对齐" },
+  { mode: "distributeX", label: "水平等距", min: 3 },
+  { mode: "distributeY", label: "垂直等距", min: 3 },
+  { mode: "row", label: "排成一行" },
+  { mode: "column", label: "排成一列" },
+  { mode: "grid", label: "网格排列" },
+];
+
 export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAction }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
   const dropTargetId = useSyncExternalStore(subscribeGroupDropTarget, getGroupDropTargetId, () => null);
-  if (!groups.length) return null;
+  // 容器铬件与组无关——无组时也要渲染（折叠卡/把手交互）。
+  const chrome = <ContainerChromeLayer nodesById={nodesById} onContainerDragStart={onGroupFrameDragStart} />;
+  if (!groups.length) return chrome;
   return (
     <>
       {groups.map((group) => {
@@ -147,6 +189,7 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAc
           </span>
         </div>;
       })}
+      {chrome}
     </>
   );
 }

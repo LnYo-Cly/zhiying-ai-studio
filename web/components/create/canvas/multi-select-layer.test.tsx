@@ -5,7 +5,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { addWorkflowNode, createEmptyWorkflow, type NodeGroup, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, createEmptyWorkflow, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { SELECTION_ALIGN_EVENT, type SelectionAlignEventDetail } from "@/lib/zhiying/selection-align";
+import { CONTAINER_OP_EVENT, type ContainerOpDetail } from "@/lib/zhiying/container-ops";
 import { PILE_OPEN_EVENT, PILE_SELECTION_EVENT } from "../hooks/canvas-pile-actions";
 import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 
@@ -126,4 +128,84 @@ test("非 pile 折叠组仍渲普通折叠卡（不出现堆叠卡）", () => {
   const host = render(<GroupLayer groups={groups} nodesById={new Map(nodes.map((node) => [node.id, node]))} />);
   expect(host.querySelector("[data-pile-stack]")).toBeNull();
   expect(host.querySelector("[data-node-group=grp_2]")).not.toBeNull();
+});
+
+// ── 多选对齐（本轮新增）：「对齐」下拉发 zhiying:canvas-selection-align，命令层落账。 ──
+test("对齐菜单项发 SELECTION_ALIGN_EVENT（选中 id + mode）；等距项在 2 节点时禁用", async () => {
+  const nodes = makeNodes();
+  const received: SelectionAlignEventDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<SelectionAlignEventDetail>).detail);
+  window.addEventListener(SELECTION_ALIGN_EVENT, listener);
+  render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
+  const trigger = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("对齐"));
+  assert(trigger, "对齐 trigger missing");
+  act(() => trigger.click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const item = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === "左对齐");
+  assert(item, "左对齐 menu item missing");
+  const distributeItem = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === "水平等距");
+  assert(distributeItem, "水平等距 menu item missing");
+  expect(distributeItem.getAttribute("aria-disabled") === "true" || distributeItem.hasAttribute("data-disabled")).toBe(true);
+  act(() => (item as HTMLElement).click());
+  window.removeEventListener(SELECTION_ALIGN_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { nodeIds: nodes.map((node) => node.id), mode: "left" });
+});
+
+test("选区含容器：创建副本发 CONTAINER_OP_EVENT，不走普通 onDuplicate", () => {
+  CALLBACKS.onDuplicate.mockClear();
+  const frame = { ...makeNodes()[0], id: "node_frame" as WorkflowNodeId, kind: "frame" as const };
+  const nodes = [frame, ...makeNodes()];
+  const received: ContainerOpDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<ContainerOpDetail>).detail);
+  window.addEventListener(CONTAINER_OP_EVENT, listener);
+  render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
+  const button = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("创建副本"));
+  act(() => button!.click());
+  window.removeEventListener(CONTAINER_OP_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { action: "duplicate", nodeIds: nodes.map((node) => node.id) });
+  expect(CALLBACKS.onDuplicate).not.toHaveBeenCalled();
+});
+
+// ── 容器铬件（本轮新增）：GroupLayer 顺带渲容器折叠卡/把手，走 container-op 事件桥。 ──
+test("折叠容器渲整卡覆盖（data-container-collapsed + N 项），展开钮发 expand op", () => {
+  const frame = { ...makeNodes()[0], id: "node_frame" as WorkflowNodeId, kind: "frame" as const, config: { collapsed: true } };
+  const child = { ...makeNodes()[1], config: { containerId: "node_frame" } };
+  const received: ContainerOpDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<ContainerOpDetail>).detail);
+  window.addEventListener(CONTAINER_OP_EVENT, listener);
+  const host = render(<GroupLayer groups={[]} nodesById={new Map([frame, child].map((node) => [node.id, node]))} />);
+  const card = host.querySelector<HTMLElement>("[data-container-collapsed=node_frame]");
+  expect(card).not.toBeNull();
+  expect(card!.textContent).toContain("1 项");
+  const expand = [...card!.querySelectorAll("button")].find((item) => item.textContent.includes("展开"));
+  assert(expand, "展开 button missing");
+  act(() => expand.click());
+  window.removeEventListener(CONTAINER_OP_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { action: "expand", nodeIds: ["node_frame"] });
+});
+
+test("展开容器渲顶角铬件：折叠钮发 collapse op，把手 pointerdown 带容器+后代整组拖", () => {
+  const frame = { ...makeNodes()[0], id: "node_frame" as WorkflowNodeId, kind: "frame" as const };
+  const child = { ...makeNodes()[1], config: { containerId: "node_frame" } };
+  const drags: string[][] = [];
+  const received: ContainerOpDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<ContainerOpDetail>).detail);
+  window.addEventListener(CONTAINER_OP_EVENT, listener);
+  const host = render(<GroupLayer groups={[]} nodesById={new Map([frame, child].map((node) => [node.id, node]))} onGroupFrameDragStart={(ids) => drags.push(ids)} />);
+  const chip = host.querySelector<HTMLElement>("[data-container-chrome=node_frame]");
+  expect(chip).not.toBeNull();
+  expect(chip!.textContent).toContain("1 项");
+  const collapse = chip!.querySelector<HTMLElement>('[aria-label*="折叠容器"]');
+  assert(collapse, "折叠容器 button missing");
+  act(() => collapse.click());
+  const handle = chip!.querySelector<HTMLElement>('[aria-label*="拖动容器"]');
+  assert(handle, "拖动容器 handle missing");
+  act(() => handle.dispatchEvent(new window.Event("pointerdown", { bubbles: true })));
+  window.removeEventListener(CONTAINER_OP_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { action: "collapse", nodeIds: ["node_frame"] });
+  assert.deepEqual(drags, [[frame.id, child.id]]);
 });
