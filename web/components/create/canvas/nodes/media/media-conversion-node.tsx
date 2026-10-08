@@ -69,7 +69,12 @@ export function MediaConversionNode({ node, onMediaDimensions }: WorkflowNodeLea
   const abortRef = useRef<AbortController | null>(null);
 
   // 输入变化（连线写入/换文件）→ 回收结果回 ready；running 期间不打断。
+  // 挂载时初始 state 已按 persisted/input 定过相位，这里不能重跑，否则会把
+  // 「刷新后恢复的产物成功态」覆盖成空态（无上游连线的已转换节点会显示成未转换）。
+  const inputKeyRef = useRef(inputKey);
   useEffect(() => {
+    if (inputKeyRef.current === inputKey) return;
+    inputKeyRef.current = inputKey;
     setPhase((current) => (current === "running" ? current : inputKey ? "ready" : "empty"));
     if (!inputKey) { setError(null); setNote(null); }
   }, [inputKey]);
