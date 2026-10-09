@@ -20,6 +20,7 @@ import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.model.entity.ProjectEntity;
+import io.github.lnyocly.zhiying.types.error.ServiceProblem;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +40,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -248,6 +250,55 @@ class AssetObjectModelTest {
         assertEquals("storage://new-uri-0", fileRows.values().iterator().next().getStorageUri());
     }
 
+    @Test
+    void readyObjectMissingOnStorageIsRestoredInsteadOfFalselyReused() throws Exception {
+        byte[] bytes = "missing-on-storage".getBytes();
+        String hash = sha256(bytes);
+        objects.upsertEnsureReady(new LibraryObjectEntity(
+                hash, "storage://gone", 10, "image/png", "ready", Instant.now()));
+        storage.missing.add("storage://gone");
+
+        AssetResponseDTO a = newAsset();
+        service.upload("prj_1", a.assetId(), "original",
+                new MockMultipartFile("f", "n.png", "image/png", bytes));
+
+        assertEquals(1, storage.storeCalls, "对象行 ready 但物理对象缺失时必须重新落盘");
+        // 陷阱:upsertEnsureReady 在 ready 时保留旧 uri,必须先 markDeleting 才会采用新 uri。
+        assertEquals("storage://new-uri-0", objects.findByHash(hash).getStorageUri(),
+                "对象行必须换成新写入的 uri,否则仍指着死地址");
+        assertEquals("storage://new-uri-0", fileRows.values().iterator().next().getStorageUri());
+    }
+
+    @Test
+    void reachableObjectIsReusedWithoutPhysicalWrite() throws Exception {
+        byte[] bytes = "reachable-dedup".getBytes();
+        String hash = sha256(bytes);
+        objects.upsertEnsureReady(new LibraryObjectEntity(
+                hash, "storage://here", 10, "image/png", "ready", Instant.now()));
+
+        AssetResponseDTO a = newAsset();
+        service.upload("prj_1", a.assetId(), "original",
+                new MockMultipartFile("f", "n.png", "image/png", bytes));
+
+        assertEquals(0, storage.storeCalls, "对象可达时不得产生额外物理写");
+        assertEquals("storage://here", fileRows.values().iterator().next().getStorageUri());
+    }
+
+    @Test
+    void unreachableStorageFailsUploadInsteadOfReportingFalseSuccess() throws Exception {
+        byte[] bytes = "unreachable-storage".getBytes();
+        String hash = sha256(bytes);
+        objects.upsertEnsureReady(new LibraryObjectEntity(
+                hash, "storage://x", 10, "image/png", "ready", Instant.now()));
+        storage.unreachable = true;
+
+        AssetResponseDTO a = newAsset();
+        assertThrows(ServiceProblem.class, () -> service.upload("prj_1", a.assetId(), "original",
+                        new MockMultipartFile("f", "n.png", "image/png", bytes)),
+                "问不到可达性时不得报成功,必须如实失败");
+        assertEquals(0, storage.storeCalls);
+    }
+
     private FeatureFlagCaseImpl featureFlags() {
         FeatureFlagRepository repo = new FeatureFlagRepository() {
             public Boolean findOverride(String key) { return null; }
@@ -268,6 +319,20 @@ class AssetObjectModelTest {
     }
 
     private static final class FakeStorage implements StorageService {
+
+        /** 模拟「对象行 ready 但物理对象已不在」的 uri 集合。 */
+        final List<String> missing = new ArrayList<>();
+        /** 模拟存储不可达:exists 抛异常而不是返回 false(问不到 ≠ 不存在)。 */
+        boolean unreachable;
+
+        @Override
+        public boolean exists(String storageUri) {
+            if (unreachable) {
+                throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
+            }
+            return !missing.contains(storageUri);
+        }
+
         int storeCalls;
         final List<String> deleted = new ArrayList<>();
         private int seq;

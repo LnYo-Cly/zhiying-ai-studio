@@ -125,6 +125,27 @@ public class S3StorageService implements StorageService {
     }
 
     @Override
+    public boolean exists(String storageUri) {
+        String key = storageKey(storageUri);
+        try {
+            s3.headObject(software.amazon.awssdk.services.s3.model.HeadObjectRequest.builder()
+                    .bucket(bucket).key(key).build());
+            return true;
+        } catch (software.amazon.awssdk.services.s3.model.NoSuchKeyException exception) {
+            return false;
+        } catch (software.amazon.awssdk.services.s3.model.S3Exception exception) {
+            // HEAD 没有响应体，SDK 不一定映射成 NoSuchKeyException，404 一律按「不存在」。
+            if (exception.statusCode() == 404) {
+                return false;
+            }
+            throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
+        } catch (Exception exception) {
+            // 问不到 ≠ 不存在：不可达必须抛出去让调用方如实 503，而不是触发无谓重传。
+            throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
+        }
+    }
+
+    @Override
     public void delete(String storageUri) {
         String key;
         try {

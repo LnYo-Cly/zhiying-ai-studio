@@ -33,6 +33,7 @@ import org.springframework.mock.web.MockMultipartFile;
 
 import java.security.MessageDigest;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -154,6 +155,38 @@ class AssetUploadHandshakeTest {
     }
 
     @Test
+    void initiateDoesNotShortCircuitWhenReadyObjectIsMissingOnStorage() throws Exception {
+        byte[] bytes = "row-ready-object-gone".getBytes();
+        String hash = sha256(bytes);
+        objects.upsertEnsureReady(new LibraryObjectEntity(
+                hash, "storage://gone", 21, "image/png", "ready", Instant.now()));
+        storage.missing.add("storage://gone");
+
+        AssetResponseDTO asset = newAsset();
+        InitiateUploadResponseDTO resp = service.initiateUpload("prj_1", asset.assetId(),
+                new InitiateUploadRequestDTO(hash, "n.png", "image/png", (long) bytes.length, "original"));
+
+        // 行说 ready 但物理对象已不在:不得秒传,必须让客户端真的上传字节。
+        assertEquals("upload_required", resp.status());
+        assertEquals(0, fileRows.size());
+    }
+
+    @Test
+    void completeRejectsWhenReadyObjectIsMissingOnStorage() throws Exception {
+        byte[] bytes = "row-ready-object-gone-complete".getBytes();
+        String hash = sha256(bytes);
+        objects.upsertEnsureReady(new LibraryObjectEntity(
+                hash, "storage://gone", 29, "image/png", "ready", Instant.now()));
+        storage.missing.add("storage://gone");
+
+        AssetResponseDTO asset = newAsset();
+        ApiProblem conflict = assertThrows(ApiProblem.class, () -> service.completeUpload(
+                "prj_1", asset.assetId(), new CompleteUploadRequestDTO(hash, "original", "n.png", null)));
+
+        assertEquals(HttpStatus.CONFLICT, conflict.status());
+    }
+
+    @Test
     void fullHandshakePersistsClientMetadataAndIsIdempotent() throws Exception {
         AssetResponseDTO asset = newAsset();
         byte[] bytes = "video-bytes".getBytes();
@@ -237,6 +270,15 @@ class AssetUploadHandshakeTest {
     }
 
     private static final class FakeStorage implements StorageService {
+
+        /** 模拟「对象行 ready 但物理对象已不在」的 uri 集合。 */
+        final List<String> missing = new ArrayList<>();
+
+        @Override
+        public boolean exists(String storageUri) {
+            return !missing.contains(storageUri);
+        }
+
         int storeCalls;
         private int seq;
 

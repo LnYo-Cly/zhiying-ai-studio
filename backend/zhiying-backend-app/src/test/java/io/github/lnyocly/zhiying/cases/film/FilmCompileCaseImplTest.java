@@ -230,6 +230,13 @@ class FilmCompileCaseImplTest {
     }
 
     private static class FakeStorage implements StorageService {
+
+        /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
+        @Override
+        public boolean exists(String storageUri) {
+            return true;
+        }
+
         final Map<String, byte[]> files = new ConcurrentHashMap<>();
 
         @Override
