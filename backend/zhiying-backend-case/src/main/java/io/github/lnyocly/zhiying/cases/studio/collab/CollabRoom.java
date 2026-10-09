@@ -104,7 +104,9 @@ final class CollabRoom {
         seq += ops.size();
         lastActorId = from.actorId();
         dirty = true;
-        broadcast(opsEnvelope(from.actorId(), ops));
+        // 按连接排除发送者（与 presence 同规则）：发送者已本地乐观应用，靠下方 ack 拿 seq。
+        // 不能用 actorId 排除——同一用户的另一个标签页/设备必须收到，否则多标签页不同步。
+        broadcastExcept(opsEnvelope(from.actorId(), ops), from.sessionId());
         ObjectNode ack = mapper.createObjectNode();
         ack.put("type", "ack");
         ack.put("clientSeq", clientSeq);
