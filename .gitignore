@@ -73,4 +73,7 @@ docs/research/competitor-evidence/
 web/public/portal-fixtures/
 backend/zhiying-backend-app/data/
 backend/data/
+# 以仓库根为 cwd 运行后端/agent 工具时的运行产物（logback ./data/log、agent 抓取），
+# 与上面两个 backend 路径同性质，只是 cwd 不同。
+/data/
 .claude/worktrees/
