@@ -32,6 +32,9 @@ pwsh ./scripts/quality-gate.ps1
 ha check --json
 ```
 
+`npm run dev` 与 `npm run build` 共用 `web/.next`：dev server 在跑时执行 build 会把它打断
+（表现为页面请求超时/白屏），build 后重启 dev 即可恢复。要并行请先停 dev。
+
 Pull Requests into `master` run the frontend, backend, and governance CI gates. A
 tag such as `v0.1.0` publishes the versioned JAR, Next.js standalone bundle, and
 release manifest as a GitHub Release; server deployment is intentionally out of
