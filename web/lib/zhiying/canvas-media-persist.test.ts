@@ -1,16 +1,25 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow, serializeWorkflow } from "@/lib/zhiying/workflow-model";
-import { deliveryRefFromUrl, isAssetDeliveryUrlExpiring, rehydrateWorkflowMedia, resolveAssetDeliveryUrls, sanitizeWorkflowMediaForPersist, toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
+import { deliveryRefFromUrl, isAssetDeliveryUrlExpiring, persistCanvasMediaFile, rehydrateWorkflowMedia, resolveAssetDeliveryUrls, sanitizeWorkflowMediaForPersist, toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { patchNodeMedia } from "@/components/create/hooks/canvas-node-media-actions";
 
-const { apiMock } = vi.hoisted(() => ({ apiMock: vi.fn() }));
+const { apiMock, createAssetMock, uploadAssetMock } = vi.hoisted(() => ({
+  apiMock: vi.fn(), createAssetMock: vi.fn(), uploadAssetMock: vi.fn(),
+}));
 vi.mock("@/lib/auth/auth-client", () => ({
   api: apiMock,
   getStoredUser: () => null,
 }));
+vi.mock("@/lib/zhiying/library-asset-api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/zhiying/library-asset-api")>()),
+  createProjectAsset: createAssetMock,
+  uploadProjectAssetFile: uploadAssetMock,
+}));
 
 beforeEach(() => {
   apiMock.mockReset();
+  createAssetMock.mockReset();
+  uploadAssetMock.mockReset();
   apiMock.mockImplementation(async (path: string) => {
     if (path.includes("/assets/ast_1")) return { deliveryUrl: "https://cdn.example/fresh.png" };
     if (path.includes("/assets/ast_2")) return { deliveryUrl: "https://cdn.example/fresh-two.png" };
@@ -29,6 +38,30 @@ describe("toBrowserAssetUrl", () => {
 
   test("returns empty for storage:// uris that browsers cannot load", () => {
     expect(toBrowserAssetUrl("storage://projects/p/assets/a/preview/f.png")).toBe("");
+  });
+});
+
+describe("persistCanvasMediaFile", () => {
+  const rawDelivery = "/api/v1/projects/prj_1/assets/ast_new/files/asf_1/content?expires=9999999999&signature=abc";
+
+  test("returns a browser-reachable (proxied) url, not the raw backend path", async () => {
+    createAssetMock.mockResolvedValue({ assetId: "ast_new", deliveryUrl: rawDelivery });
+    uploadAssetMock.mockResolvedValue({ fileId: "asf_1", deliveryUrl: rawDelivery });
+
+    const saved = await persistCanvasMediaFile("prj_1", new File(["x"], "a.png", { type: "image/png" }), "image");
+
+    expect(saved.assetId).toBe("ast_new");
+    expect(saved.url).toBe(`/api/backend${rawDelivery}`);
+  });
+
+  test("passes absolute storage urls through unchanged", async () => {
+    const absolute = "https://cdn.example/a.png?expires=9999999999&signature=abc";
+    createAssetMock.mockResolvedValue({ assetId: "ast_abs", deliveryUrl: absolute });
+    uploadAssetMock.mockResolvedValue({ fileId: "asf_abs", deliveryUrl: absolute });
+
+    const saved = await persistCanvasMediaFile("prj_1", new File(["x"], "a.png", { type: "image/png" }), "image");
+
+    expect(saved.url).toBe(absolute);
   });
 });
 
