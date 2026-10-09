@@ -96,6 +96,13 @@ class VideoPosterBackfillTest {
     }
 
     private static final class FakeStorage implements StorageService {
+
+        /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
+        @Override
+        public boolean exists(String storageUri) {
+            return true;
+        }
+
         String failReadOn;
 
         public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {

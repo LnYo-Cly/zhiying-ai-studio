@@ -130,6 +130,16 @@ public class LocalStorageService implements StorageService {
     }
 
     @Override
+    public boolean exists(String storageUri) {
+        Path target = storagePath(storageUri);
+        try {
+            return Files.isRegularFile(target);
+        } catch (Exception exception) {
+            throw storageUnavailable();
+        }
+    }
+
+    @Override
     public void delete(String storageUri) {
         Path target;
         try {
