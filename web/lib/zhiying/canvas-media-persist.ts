@@ -73,7 +73,10 @@ export async function persistCanvasMediaFile(
     metadata: { source: "canvas_upload", mimeType: file.type || undefined },
   });
   const uploaded = await uploadProjectAssetFile(projectId, created.assetId, file, file.name || `${kind}.bin`);
-  const url = (uploaded.deliveryUrl || created.deliveryUrl || "").trim();
+  // 后端签发的是站内相对路径（/api/v1/...）；浏览器必须经 Next 的 /api/backend 代理访问，
+  // 直连 3000 会 404。与 resolveAssetDeliveryUrl 用同一转换：调用方把这个 URL 直接写进
+  // content.url / preview.assets 渲染，未转换时 img 坏图、loadImage 失败，本地变换全部走 catch。
+  const url = toBrowserAssetUrl((uploaded.deliveryUrl || created.deliveryUrl || "").trim());
   if (!url) throw new Error("存储未返回可访问地址");
   rememberDeliveryUrl(projectId, created.assetId, url);
   return { url, assetId: created.assetId };
