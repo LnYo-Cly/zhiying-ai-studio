@@ -116,7 +116,9 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
           return;
         }
         if (message.type === "ops") {
-          if (message.actorId === user.userId) return; // 自己的回声（广播含发送者）
+          // 服务端已按连接排除发送者（CollabRoom#handleOps 用 broadcastExcept，与 presence 同规则），
+          // 所以这里收到的 ops 必然来自别的连接——可能是同一用户的另一个标签页/设备，必须应用。
+          // 曾按 actorId 过滤「自己的回声」，那会连同账号的其它标签页一起丢掉（多标签页不同步）。
           // 千节点性能（P1-5）：远端 op 合帧——50ms 窗口内多条消息一次 apply，
           // 避免高频 op 每条触发整条 hooks 链重算
           pendingOpsRef.current.push(...message.ops);
@@ -138,7 +140,9 @@ export function useCollabSync({ projectId, workflow, worldbook, setWorkflow, set
           window.dispatchEvent(new CustomEvent("zhiying:collab-gen-done", { detail: { submissionId: message.submissionId, status: message.status } }));
           return;
         }
-        if (message.type === "presence" && message.actorId !== user.userId) {
+        // presence 同样已由服务端按连接排除发送者，因此不再按 actorId 过滤——
+        // 否则同账号的其它标签页在线状态不会互显。
+        if (message.type === "presence") {
           const state = message.state as { tabId?: string; name?: string; cursor?: { x: number; y: number } | null; camera?: { x: number; y: number; zoom: number } | null; bring?: number; selectedNodeIds?: string[] };
           const tabId = state?.tabId;
           if (!tabId) return;
