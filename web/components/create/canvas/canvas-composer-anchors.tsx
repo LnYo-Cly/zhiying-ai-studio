@@ -1,11 +1,9 @@
 "use client";
 
-import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { WorkflowNode, WorkflowNodeId, WorkflowPoint } from "@/lib/zhiying/workflow-model";
-import { NodeLocalComposer } from "@/components/canvas/node-local-composer";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
-import { COMPOSER_SCREEN_HEIGHT, TASK_COMPOSER_SCREEN_HEIGHT, composerAnchorPoint } from "@/components/canvas/composer-geometry";
+import { TASK_COMPOSER_SCREEN_HEIGHT, composerAnchorPoint } from "@/components/canvas/composer-geometry";
 import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import { NodeTaskComposer } from "./node-task-composer";
 
@@ -55,73 +53,6 @@ function ComposerAnchorFrame({ node, canvasPan, canvasZoom, viewportSize, screen
     >
       {children}
     </div>
-  );
-}
-
-export function ComposerAnchor({
-  node,
-  projectId,
-  references,
-  pickableNodes,
-  assetLibrary,
-  screenWidth,
-  canvasZoom,
-  canvasPan,
-  viewportSize,
-  models,
-  currentModel,
-  onClose,
-  onOpenTextEditor,
-  onExpandTextEditor,
-  onPromptCommit,
-  onSwitchModel,
-  onRemoveReference,
-  onAddReferenceFromNode,
-  onAddReferenceFromAsset,
-  onTokenFocus,
-  onReferencePickModeChange,
-  onSubmissionChange,
-}: ComposerAnchorBase & {
-  projectId?: string;
-  models: ModelCatalogItem[];
-  currentModel: string;
-  onOpenTextEditor: () => void;
-  onExpandTextEditor: () => void;
-  onSwitchModel: (modelId: string) => void | Promise<void>;
-  onReferencePickModeChange: (active: boolean) => void;
-  onSubmissionChange: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
-}) {
-  return (
-    <ComposerAnchorFrame
-      node={node} references={references} pickableNodes={pickableNodes} assetLibrary={assetLibrary}
-      screenWidth={screenWidth} canvasZoom={canvasZoom} canvasPan={canvasPan} viewportSize={viewportSize}
-      panelScreenHeight={COMPOSER_SCREEN_HEIGHT}
-      onClose={onClose} onPromptCommit={onPromptCommit} onRemoveReference={onRemoveReference}
-      onAddReferenceFromNode={onAddReferenceFromNode} onAddReferenceFromAsset={onAddReferenceFromAsset}
-    >
-      <NodeLocalComposer
-        node={node}
-        projectId={projectId}
-        references={references}
-        pickableNodes={pickableNodes}
-        assetLibrary={assetLibrary}
-        onRemoveReference={onRemoveReference}
-        onAddReferenceFromNode={onAddReferenceFromNode}
-        onAddReferenceFromAsset={onAddReferenceFromAsset}
-        onReferencePickModeChange={onReferencePickModeChange}
-        models={models}
-        currentModel={currentModel}
-        screenWidth={screenWidth}
-        style={composerPanelStyle()}
-        onClose={onClose}
-        onOpenTextEditor={onOpenTextEditor}
-        onExpandTextEditor={onExpandTextEditor}
-        onPromptCommit={onPromptCommit}
-        onSwitchModel={onSwitchModel}
-        onSubmissionChange={onSubmissionChange}
-        onTokenFocus={onTokenFocus}
-      />
-    </ComposerAnchorFrame>
   );
 }
 
