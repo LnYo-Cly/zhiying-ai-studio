@@ -30,20 +30,23 @@ const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 tex
  *  每项都接真实链路（node-media-toolbar-actions 分发 window 事件），无假按钮。 */
 export function MediaNodeContentToolbar({
   kind,
+  nodeId,
   refineActions,
   onAction,
 }: {
   kind: "image" | "video";
+  /** 页面级头条挂载时传：裁剪/标注编辑器底图改按 nodeId 从 document 查。 */
+  nodeId?: string;
   /** G11 节点级 refine 动作（refine:* id，注册表 node-refine-actions.ts） */
   refineActions?: NodeRefineAction[];
   onAction: (action: string) => void;
 }) {
   const rootRef = useRef<HTMLDivElement | null>(null);
-  // 裁剪/标注编辑器要显示当前图：工具条没有 node 句柄，读卡牌预览里正在显示的 <img>
+  // 裁剪/标注编辑器要显示当前图：卡内挂载时读祖先卡牌预览，页面级挂载时按 nodeId 查。
   // （单图/多图轮播两种预览壳；像素处理走 nodePrimaryImageUrl 原图，这里只用于编辑器底图）。
   const resolveImageSrc = () => {
-    const card = rootRef.current?.closest("[data-node-card]");
-    const img = card?.querySelector<HTMLImageElement>("[data-image-content-preview] img, [data-image-carousel-preview] img");
+    const scope = nodeId ? document.querySelector(`[data-node-id="${nodeId}"]`) : rootRef.current?.closest("[data-node-card]");
+    const img = scope?.querySelector<HTMLImageElement>("[data-image-content-preview] img, [data-image-carousel-preview] img");
     return img?.currentSrc || img?.src || null;
   };
   const items = kind === "video"
@@ -65,7 +68,7 @@ export function MediaNodeContentToolbar({
   return (
     <div ref={rootRef} className="pointer-events-none absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui data-media-content-toolbar>
       <div
-        className="pointer-events-auto absolute left-1/2 top-[-58px] flex items-center gap-0.5 rounded-[12px] border border-line-strong bg-surface-toolbar px-1.5 py-1 shadow-card"
+        className="pointer-events-auto absolute left-1/2 top-[-70px] flex items-center gap-0.5 rounded-[12px] border border-line-strong bg-surface-toolbar px-1.5 py-1 shadow-card"
         style={{ transform: "translateX(-50%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label={kind === "video" ? "视频内容工具条" : "图片内容工具条"}

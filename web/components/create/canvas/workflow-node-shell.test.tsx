@@ -123,6 +123,22 @@ describe("D 节点外壳与状态语法", () => {
     expect(host.querySelector('[data-node-status="error"]')?.textContent).toContain("失败");
     expect(host.querySelector('[data-node-title] [aria-label="生成失败"]')).toBeNull();
   });
+
+  test("头条事件交回卡片：text-download 调 onDownloadText，他节点事件忽略", () => {
+    const node = makeNode("text", { content: { kind: "text", body: "hello" } });
+    let downloaded: WorkflowNode | null = null;
+    act(() => root.render(
+      <WorkflowNodeCard node={node} {...CARD_PROPS} onDownloadText={(n) => { downloaded = n; }} />,
+    ));
+    act(() => {
+      window.dispatchEvent(new CustomEvent("zhiying:node-headbar-action", { detail: { nodeId: "other", action: "text-download" } }));
+    });
+    expect(downloaded).toBeNull();
+    act(() => {
+      window.dispatchEvent(new CustomEvent("zhiying:node-headbar-action", { detail: { nodeId: node.id, action: "text-download" } }));
+    });
+    expect(downloaded).toEqual(node);
+  });
 });
 
 /** 构造退役 kind 节点：addWorkflowNode 只认白名单，这里直接覆写 kind（旧文档形态）。 */

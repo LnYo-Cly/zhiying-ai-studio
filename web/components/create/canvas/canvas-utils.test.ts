@@ -30,6 +30,8 @@ import {
   writeComposerAnchorOffset,
   writeGroupFrameOffsets,
   collectRelatedNodeIds,
+  nodeHasMediaContent,
+  nodeHasTextContent,
   resolveNodeVisualState,
 } from "./canvas-utils";
 
@@ -261,6 +263,26 @@ test("collectRelatedNodeIds 取选中节点的上下游邻居并排除选中自�
   assert.deepEqual([...collectRelatedNodeIds(edges, new Set([aid("b")]))].sort(), ["a", "c"]);
   assert.deepEqual([...collectRelatedNodeIds(edges, new Set([aid("a"), aid("b")]))].sort(), ["c"]);
   assert.deepEqual([...collectRelatedNodeIds(edges, new Set<WorkflowNodeId>())], []);
+});
+
+test("nodeHasMediaContent 按 kind 查内容或预览首帧", () => {
+  const { nodes } = seed(["image", "video", "text"]);
+  const [image, video, text] = nodes as [WorkflowNode, WorkflowNode, WorkflowNode];
+  assert.equal(nodeHasMediaContent(image), false, "空图片节点无内容");
+  assert.equal(nodeHasMediaContent(video), false);
+  assert.equal(nodeHasTextContent(text), false, "空文本节点无内容");
+  assert.equal(
+    nodeHasMediaContent({ ...image, content: { kind: "image", url: "https://x/y.png" } } as WorkflowNode),
+    true,
+  );
+  assert.equal(
+    nodeHasMediaContent({ ...video, preview: { kind: "video", assets: ["https://x/z.mp4"] } } as WorkflowNode),
+    true,
+  );
+  assert.equal(
+    nodeHasTextContent({ ...text, content: { kind: "text", body: "hello" } } as WorkflowNode),
+    true,
+  );
 });
 
 void vi;

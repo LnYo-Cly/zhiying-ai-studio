@@ -577,11 +577,10 @@ body:has([data-canvas-viewport]) {
   display: none;
 }
 
-/* 内容工具条贴顶翻转：节点上缘逼近视口顶时卡片在 pointerenter 挂
-   data-media-toolbar-below，工具条翻到节点下方（--node-box-h=卡片世界高度）。
-   只翻条本体，锚点/反缩放逻辑不变。 */
-[data-node-card][data-media-toolbar-below] [data-media-content-toolbar] > div,
-[data-node-card][data-media-toolbar-below] [data-text-content-toolbar] > div {
+/* 页面级头条贴顶翻转：节点上缘逼近视口顶时头条挂 data-headbar-below，
+   条体翻到节点下方（--node-box-h=卡片世界高度）。 */
+[data-node-headbar][data-headbar-below] [data-media-content-toolbar] > div,
+[data-node-headbar][data-headbar-below] [data-text-content-toolbar] > div {
   top: calc(var(--node-box-h, 0px) + 10px);
   transform-origin: center top;
 }

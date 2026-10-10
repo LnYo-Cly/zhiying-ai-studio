@@ -21,7 +21,9 @@ import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
 import { NodeQuickConnectPanel, type QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
 import { useNodeVisualState } from "@/components/create/hooks/use-node-visual-state";
+import { useNodeHeadbar } from "@/components/create/hooks/use-node-headbar";
 import { ComposerAnchor, TaskComposerAnchor } from "./canvas-composer-anchors";
+import { CanvasNodeHeadBar } from "./canvas-node-head-bar";
 import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
@@ -158,6 +160,10 @@ export function CanvasStageNodeLayer({
     referencePickActive,
     connectionDraftActive: connectionDraft !== null,
   });
+  const { toolbarNode, onHoverNode, keepHeadBar, hideHeadBar } = useNodeHeadbar({
+    nodeMap,
+    dragging: Boolean(dragDraft?.nodeId) || Boolean(multiDragDraft?.ids?.length),
+  });
 
   // I3：referencePickActive 是 stage 内部权威态（含 banner「返回节点」的退出路径），
   // 这里拿 prop 镜像成事件，供 workspace 层在 viewportClassName 拼 mode-reference-pick。
@@ -203,6 +209,7 @@ export function CanvasStageNodeLayer({
           selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))}
           visualState={visualStateFor(node.id)}
           onDraftHoverNode={onDraftHoverNode}
+          onHoverNode={onHoverNode}
           refPickable={refPickableFor?.(node.id)}
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}
@@ -227,6 +234,7 @@ export function CanvasStageNodeLayer({
           onExpandInlineEdit={onExpandInlineEdit}
         />
       ))}
+      {toolbarNode ? <CanvasNodeHeadBar node={toolbarNode} flipped={toolbarNode.box.y * canvasZoom + canvasPan.y < 112} editing={editingTextNodeId === toolbarNode.id} onKeep={keepHeadBar} onLeave={hideHeadBar} /> : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? (
         <ComposerAnchor
           node={selectedNode}

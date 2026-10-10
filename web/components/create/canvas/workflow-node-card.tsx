@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 import { Lock } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
@@ -11,14 +11,13 @@ import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, 
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
 import { RetiredNodeCard } from "./workflow-node-retired-card";
 import { PortButton } from "./workflow-port-button";
-import { NodeStatusBadge, NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "./workflow-node-card-header";
-import { MediaNodeContentToolbar } from "./media-node-toolbar";
+import { NodeStatusBadge, NodeTitleDisplay, TextNodeResizeHandle } from "./workflow-node-card-header";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
-import { isInteractiveElement, nodeHasPort, type NodeVisualState } from "./canvas-utils";
+import { isInteractiveElement, nodeHasMediaContent, nodeHasPort, type NodeVisualState } from "./canvas-utils";
+import { NODE_HEADBAR_ACTION_EVENT } from "./canvas-node-head-bar";
 import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
-import { refineActionsFor } from "./node-refine-actions";
 import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
@@ -41,6 +40,7 @@ function WorkflowNodeCardImpl({
   editing = false,
   onSelect,
   onDraftHoverNode,
+  onHoverNode,
   onFocusAgent,
   onOpenDirector,
   readNodeContent,
@@ -76,6 +76,8 @@ function WorkflowNodeCardImpl({
   onSelect: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   /** 连线起草期间指针进出卡片时上报（target 态来源）。 */
   onDraftHoverNode?: (nodeId: WorkflowNodeId | null) => void;
+  /** 指针进出卡片时上报（页面级头条显隐来源）。 */
+  onHoverNode?: (nodeId: WorkflowNodeId | null) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   onOpenDirector?: (nodeId: WorkflowNodeId) => void;
   /** director 卡面缩略图的内容读取器（previewNodeId → 图片 URL）；缺省走空态。 */
@@ -99,6 +101,32 @@ function WorkflowNodeCardImpl({
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const [inpaintOpen, setInpaintOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
+  // 双击/工具条「展开」共用的查看器入口：取卡内真实媒体元素的 src；
+  // 无媒体元素（如加载中/损坏）返回 false，调用方自行回退。
+  const openMediaLightbox = useCallback((): boolean => {
+    const media = document.querySelector(`[data-node-id="${node.id}"] video, [data-node-id="${node.id}"] img`) as HTMLVideoElement | HTMLImageElement | null;
+    const src = media instanceof HTMLVideoElement ? (media.currentSrc || media.src) : media?.getAttribute("src") || "";
+    if (!src) return false;
+    setLightbox({ src, kind: media instanceof HTMLVideoElement ? "video" : "image" });
+    return true;
+  }, [node.id]);
+  // 页面级头条经事件交回卡片分发（inpaint/lightbox 状态在卡内）。
+  useEffect(() => {
+    const onHeadbarAction = (event: Event) => {
+      const detail = (event as CustomEvent<{ nodeId: string; action: string }>).detail;
+      if (!detail || detail.nodeId !== node.id) return;
+      if (detail.action === "text-download") {
+        onDownloadText?.(node);
+        return;
+      }
+      dispatchMediaToolbarAction(node, detail.action, {
+        onInpaint: () => setInpaintOpen(true),
+        onExpand: openMediaLightbox,
+      });
+    };
+    window.addEventListener(NODE_HEADBAR_ACTION_EVENT, onHeadbarAction);
+    return () => window.removeEventListener(NODE_HEADBAR_ACTION_EVENT, onHeadbarAction);
+  }, [node, onDownloadText, openMediaLightbox]);
   const template = getWorkflowNodeTemplate(node.kind);
   // 无模板 = 退役 kind（白名单外的未知 kind 已被 isRenderableNode 挡在渲染集外）。
   if (!template) {
@@ -110,12 +138,7 @@ function WorkflowNodeCardImpl({
   const isError = node.status === "error";
   const isTextNode = node.kind === "text";
   const hasTextContent = isTextNode && Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim());
-  const hasMediaContent = (() => {
-    const c = node.content;
-    if (node.kind === "image") return Boolean((c?.kind === "image" && (c.url || c.base64 || c.urls?.length)) || node.preview.assets?.length);
-    if (node.kind === "video") return Boolean((c?.kind === "video" && c.videoUrl) || node.preview.assets?.length);
-    return false;
-  })();
+  const hasMediaContent = nodeHasMediaContent(node);
   const rawGenerationProgress = node.content && "progress" in node.content ? node.content.progress : null;
   const generationStage = node.content && "status" in node.content && typeof node.content.status === "string" ? node.content.status : null;
   const generationProgress = typeof rawGenerationProgress === "number" ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress))) : null;
@@ -150,20 +173,8 @@ function WorkflowNodeCardImpl({
           ? "success"
           : null;
 
-  // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
-  // plus only appears for a selected node, an active connection, or while the
-  // pointer is inside that individual port's hit area.
-  const showPorts = selected || Boolean(connectionDraft);
-
-  // 双击/工具条「展开」共用的查看器入口：取卡内真实媒体元素的 src；
-  // 无媒体元素（如加载中/损坏）返回 false，调用方自行回退。
-  function openMediaLightbox(): boolean {
-    const media = document.querySelector(`[data-node-id="${node.id}"] video, [data-node-id="${node.id}"] img`) as HTMLVideoElement | HTMLImageElement | null;
-    const src = media instanceof HTMLVideoElement ? (media.currentSrc || media.src) : media?.getAttribute("src") || "";
-    if (!src) return false;
-    setLightbox({ src, kind: media instanceof HTMLVideoElement ? "video" : "image" });
-    return true;
-  }
+  // 端口 handle 只在悬停/连线起草时显形（对齐影策；选中不再单独点亮）。
+  const showPorts = hovered || Boolean(connectionDraft);
 
   return (
     <div
@@ -173,17 +184,14 @@ function WorkflowNodeCardImpl({
       data-node-id={node.id} data-selected={selected} data-node-state={visualState} data-ref-pickable={refPickable}
       {...(mediaBare ? { "data-media-bare": "" } : {})}
       onPointerDown={(event) => onDragStart(node.id, event)}
-      onPointerEnter={(event) => {
+      onPointerEnter={() => {
         setHovered(true);
+        onHoverNode?.(node.id);
         if (connectionDraft) onDraftHoverNode?.(node.id);
-        // 内容工具条贴顶翻转（D）：节点上缘距视口顶不足（头栏 ~56 + 条高 ~58）时
-        // 挂 data-media-toolbar-below，globals.css 把文本/媒体工具条翻到节点下方。
-        const viewport = event.currentTarget.closest("[data-canvas-viewport]");
-        const top = event.currentTarget.getBoundingClientRect().top - (viewport?.getBoundingClientRect().top ?? 0);
-        event.currentTarget.toggleAttribute("data-media-toolbar-below", top < 112);
       }}
       onPointerLeave={() => {
         setHovered(false);
+        onHoverNode?.(null);
         if (connectionDraft) onDraftHoverNode?.(null);
       }}
       onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
@@ -274,29 +282,6 @@ function WorkflowNodeCardImpl({
             button — same channels LibTV exposes. */}
       </article>
 
-      {/* B10：类型化内容工具条 hover 即显（选中态常显）——与标题按钮同族
-          opacity-0 + group-hover/node + group-data-[selected=true]/node，零 React state。 */}
-      {hasTextContent && !editing ? (
-        <div className="pointer-events-none opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100">
-          <TextNodeContentToolbar
-            onDownload={() => onDownloadText?.(node)}
-          />
-        </div>
-      ) : null}
-
-      {hasMediaContent && (node.kind === "image" || node.kind === "video") && !isGenerating ? (
-        <div className="pointer-events-none opacity-0 transition-opacity duration-150 group-hover/node:pointer-events-auto group-hover/node:opacity-100 group-data-[selected=true]/node:pointer-events-auto group-data-[selected=true]/node:opacity-100">
-        <MediaNodeContentToolbar
-          kind={node.kind}
-          refineActions={refineActionsFor(node)}
-          onAction={(action) => dispatchMediaToolbarAction(node, action, {
-            onInpaint: () => setInpaintOpen(true),
-            onExpand: openMediaLightbox,
-          })}
-        />
-        </div>
-      ) : null}
-
       {lightbox ? <MediaLightbox src={lightbox.src} kind={lightbox.kind} onClose={() => setLightbox(null)} /> : null}
       {inpaintOpen ? <InpaintOverlay node={node} onClose={() => setInpaintOpen(false)} /> : null}
 
@@ -352,10 +337,10 @@ function WorkflowNodeCardImpl({
  *     visual is hidden, so "approach the port" is enough to reveal it.
  *   - visual SVG ~20x20 with --canvas-handle-bg / --canvas-handle-icon colors;
  *   - the visual handle's center follows the pointer inside the hit circle,
- *     clamped so it never leaves the hit area. The follow transition is ~80ms
- *     while the pointer is inside, and ~400ms when it snaps back after leave.
- *   - shown on selection, while a connection draft is active, or while the
- *     pointer is inside that individual hit area;
+ *     clamped so it never leaves the hit area (80ms both ways; rest position
+ *     hugs the card edge);
+ *   - shown while hovering the node, while a connection draft is active, or
+ *     while the pointer is inside that individual hit area;
  *   - legal targets use the canvas emphasis token; the drag source stays neutral
  *     and illegal targets dim.
  * Sizes are expressed in canvas world units and counter-scaled by 1/zoom so
