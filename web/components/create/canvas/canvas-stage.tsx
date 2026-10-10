@@ -66,7 +66,7 @@ function CanvasStageImpl({
   onPointerDown,
   marqueeRect,
   onDrop,
-  onSelectEdge, onDeleteEdge, onReconnectEdge,
+  onSelectEdge,
   onSelectNode,
   onFocusAgent,
   onOpenDirector,
@@ -222,8 +222,6 @@ function CanvasStageImpl({
           assetLibrary={assetLibrary}
           onReferencePickModeChange={setReferencePickActive}
           onSelectEdge={onSelectEdge}
-          onDeleteEdge={onDeleteEdge}
-          onReconnectEdge={onReconnectEdge}
           onSelectNode={handleCardSelect}
           onFocusAgent={handleCardFocusAgent}
           onOpenDirector={onOpenDirector}

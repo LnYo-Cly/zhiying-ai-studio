@@ -20,13 +20,13 @@ import { isTaskComposerNode } from "@/components/canvas/node-task-composer-types
 import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import { getIncomingComposerReferences } from "@/components/canvas/composer-reference-utils";
 import { NodeQuickConnectPanel, type QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
+import { useNodeVisualState } from "@/components/create/hooks/use-node-visual-state";
 import { ComposerAnchor, TaskComposerAnchor } from "./canvas-composer-anchors";
 import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
 import { WorkflowNodeMenu } from "./workflow-node-menu";
 import { buildPreviewCurve, getPortPoint } from "./canvas-utils";
-import { useNodeVisualState } from "@/components/create/hooks/use-node-visual-state";
 import { emitReferencePickMode, refPickableState } from "./use-canvas-modes";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
@@ -70,8 +70,6 @@ export type CanvasStageNodeLayerProps = {
   assetLibrary?: import("@/lib/zhiying/asset-model").AssetLibrary | null;
   onReferencePickModeChange: (active: boolean) => void;
   onSelectEdge: (edgeId: WorkflowEdgeId) => void;
-  onDeleteEdge: (edgeId: WorkflowEdgeId) => void;
-  onReconnectEdge?: (edgeId: WorkflowEdgeId) => void;
   onSelectNode: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   onOpenDirector: (nodeId: WorkflowNodeId) => void;
@@ -120,7 +118,7 @@ export function CanvasStageNodeLayer({
   selectedNode, composerNodeId, editingTextNodeId, composerScreenWidth, canvasZoom, canvasPan, composerViewportSize, projectId, modelCatalog,
   currentModel, referencePickActive, menuOpen, menuAnchorLabel, menuPosition, quickConnect, quickConnectOptions,
   legalInputIds, legalOutputIds, multiSelectNodes, runnableSelectionCount, multiSelectBusy, assetLibrary,
-  onReferencePickModeChange, onSelectEdge, onDeleteEdge, onReconnectEdge, onSelectNode, onFocusAgent,
+  onReferencePickModeChange, onSelectEdge, onSelectNode, onFocusAgent,
   onOpenDirector, onDownloadText, onPortClick, onPortPointerDown, onDragStart, onResizeStart, onTryAction,
   onMediaDimensions, onGroupFrameDragStart, onGroupAction, onTitleRename, onOpenTextEditor, onInlineContentChange,
   onCloseInlineEdit, onExpandInlineEdit, onComposerClose, onExpandTextEditor, onPromptCommit,
@@ -191,7 +189,7 @@ export function CanvasStageNodeLayer({
   return (
     <>
       <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden="true">
-        <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} focusedEdgeId={tokenFocus?.edgeId ?? null} onSelectEdge={(edgeId) => { setTokenFocus(null); onSelectEdge(edgeId); }} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} selectedControlsInOverlay />
+        <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} focusedEdgeId={tokenFocus?.edgeId ?? null} onSelectEdge={(edgeId) => { setTokenFocus(null); onSelectEdge(edgeId); }} />
       </svg>
       <GroupLayer groups={groups} nodesById={nodeMap} onGroupFrameDragStart={onGroupFrameDragStart} onGroupAction={onGroupAction} />
       {connectionPreview ? <PreviewLine workflowNodes={nodeMap} preview={connectionPreview} /> : null}
@@ -291,9 +289,6 @@ export function CanvasStageNodeLayer({
       />
       {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}
       {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
-      <svg className="pointer-events-none absolute inset-0 z-30 size-full overflow-visible" aria-hidden="false">
-        <WorkflowEdgeLayer edges={stageEdges} nodesById={nodeMap} selectedEdgeId={selectedEdgeId} selectedNodeId={selectedNodeId} onSelectEdge={onSelectEdge} onDeleteEdge={onDeleteEdge} onReconnectEdge={onReconnectEdge} controlsOnly />
-      </svg>
     </>
   );
 }

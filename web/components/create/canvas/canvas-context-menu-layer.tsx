@@ -6,15 +6,15 @@ import { CanvasContextMenu } from "@/components/canvas/canvas-context-menu";
 import { canvasContextMenuItems } from "./canvas-context-menu-items";
 
 /** 连线态识别：contextMenu 状态机只携带 nodeId（事件侧归 use-canvas-selection），
- *  此处对菜单锚点做一次 DOM 命中——命中连线路径或连线控件（删除/重连钮）即返回 edgeId。 */
+ *  此处对菜单锚点做一次 DOM 命中——命中连线路径即返回 edgeId。 */
 export function resolveEdgeContextTarget(x: number, y: number): string | null {
-  const hit = document.elementFromPoint?.(x, y)?.closest("[data-edge-id],[data-edge-delete],[data-edge-reconnect]");
+  const hit = document.elementFromPoint?.(x, y)?.closest("[data-edge-id]");
   if (!hit) return null;
-  return hit.getAttribute("data-edge-id") ?? hit.getAttribute("data-edge-delete") ?? hit.getAttribute("data-edge-reconnect");
+  return hit.getAttribute("data-edge-id");
 }
 
 /** 画布右键菜单浮层（从 canvas-workspace-view 拆出：视图贴 300 行门禁）。 */
-export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, onRedo, onAdd, onUpload, onOpenAssets, onDeleteEdge, onContextAction, onClose, nodeLocked, nodeKind }: {
+export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, onRedo, onAdd, onUpload, onOpenAssets, onDeleteEdge, onReconnectEdge, onContextAction, onClose, nodeLocked, nodeKind }: {
   contextMenu: { x: number; y: number; nodeId: string | null } | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -26,6 +26,8 @@ export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, 
   onOpenAssets: () => void;
   /** 连线删除：复用 deleteEdgeById（内含撤销快照与选中态清理）。 */
   onDeleteEdge: (edgeId: string) => void;
+  /** 连线重连：中点按钮已随对齐撤掉，能力收进右键菜单；只读时不传。 */
+  onReconnectEdge?: (edgeId: string) => void;
   onContextAction: (action: string, nodeId: string | null) => void;
   onClose: () => void;
   /** 协作 P2：目标节点是否锁定（锁定/解锁菜单项文案）。 */
@@ -43,9 +45,10 @@ export function CanvasContextMenuLayer({ contextMenu, canUndo, canRedo, onUndo, 
     <CanvasContextMenu
       x={contextMenu.x}
       y={contextMenu.y}
-      items={canvasContextMenuItems({ nodeId: contextMenu.nodeId, edgeId, canUndo, canRedo, nodeLocked: contextMenu.nodeId ? nodeLocked(contextMenu.nodeId) : false, nodeKind: contextMenu.nodeId ? nodeKind?.(contextMenu.nodeId) : undefined })}
+      items={canvasContextMenuItems({ nodeId: contextMenu.nodeId, edgeId, edgeReconnectable: Boolean(onReconnectEdge), canUndo, canRedo, nodeLocked: contextMenu.nodeId ? nodeLocked(contextMenu.nodeId) : false, nodeKind: contextMenu.nodeId ? nodeKind?.(contextMenu.nodeId) : undefined })}
       onSelect={(action) => {
         if (action === "edge-delete" && edgeId) onDeleteEdge(edgeId);
+        else if (action === "edge-reconnect" && edgeId) onReconnectEdge?.(edgeId);
         else if (action === "assets") onOpenAssets();
         else if (action === "undo") onUndo();
         else if (action === "redo") onRedo();
