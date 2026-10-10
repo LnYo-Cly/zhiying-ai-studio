@@ -16,7 +16,6 @@ import {
   buildCurve,
   buildPreviewCurve,
   clamp,
-  clearComposerAnchorOffsets,
   clearGroupFrameOffsets,
   findNodeCard,
   getPortPoint,
@@ -27,7 +26,6 @@ import {
   moveWorkflowNode,
   nodeHasPort,
   resizeWorkflowNode,
-  writeComposerAnchorOffset,
   writeGroupFrameOffsets,
   collectRelatedNodeIds,
   nodeHasMediaContent,
@@ -164,32 +162,6 @@ test("marqueeHitNodes 与选框相交即命中，含被包含与反向拖拽", (
 });
 
 // ---------- 拖拽期 DOM 直写 ----------
-
-function anchorEl(nodeId: string) {
-  const el = document.createElement("div");
-  el.setAttribute("data-composer-anchor", "");
-  el.dataset.anchorNodeId = nodeId;
-  document.body.append(el);
-  return el;
-}
-
-test("writeComposerAnchorOffset 只给被拖节点写 transform，其它清空", () => {
-  const moved = anchorEl("node_a");
-  const idle = anchorEl("node_b");
-  writeComposerAnchorOffset(document.body, new Set(["node_a" as WorkflowNodeId]), { x: 12, y: 34 });
-  assert.equal(moved.style.transform, "translate3d(12px, 34px, 0)");
-  assert.equal(idle.style.transform, "");
-  moved.remove();
-  idle.remove();
-});
-
-test("clearComposerAnchorOffsets 清掉全部锚点 transform", () => {
-  const el = anchorEl("node_a");
-  el.style.transform = "translate3d(1px, 2px, 0)";
-  clearComposerAnchorOffsets(document.body);
-  assert.equal(el.style.transform, "");
-  el.remove();
-});
 
 function groupEl(groupId: string) {
   const el = document.createElement("div");

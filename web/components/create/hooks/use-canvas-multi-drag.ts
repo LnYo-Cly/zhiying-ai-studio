@@ -20,7 +20,7 @@ import {
   setContainerCollapsed,
 } from "@/lib/zhiying/container-ops";
 import { CANVAS_GRID_SIZE, type MultiDragDraft } from "../canvas/canvas-types";
-import { clearComposerAnchorOffsets, clearGroupFrameOffsets, findNodeCard, writeComposerAnchorOffset, writeGroupFrameOffsets } from "../canvas/canvas-utils";
+import { clearGroupFrameOffsets, findNodeCard, writeGroupFrameOffsets } from "../canvas/canvas-utils";
 import { EMPTY_SNAP_LINES, buildSnapLines, clearSnapGuides, resolveBoxSnap, snapThreshold, writeSnapGuides, type SnapGuides } from "@/lib/zhiying/canvas-snap";
 import { markCanvasInteracting, worldViewportRect } from "../canvas/canvas-viewport-utils";
 import { setGroupDropTargetId } from "../canvas/group-drop-target";
@@ -132,7 +132,6 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
       }
       writeSnapGuides(scope, pendingGuides, worldViewportRect(canvasPanRef.current, canvasZoomRef.current || 1, viewSize));
       writeAdjacentEdgePaths(movedIds, positions, nodeIndex, edgeIndex, pathsByEdge);
-      writeComposerAnchorOffset(scope, movedIds, latestDelta);
       if (groups.length) {
         // 整组平移时组框跟着走；drop-target 命中只在外置 store 变化时通知 GroupLayer。
         writeGroupFrameOffsets(scope, groups, movedIds, latestDelta);
@@ -191,7 +190,6 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
         suppressPostDragClicks();
       }
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
-      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
       clearSnapGuides(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
       setMultiDragDraft(null);
@@ -205,7 +203,6 @@ export function useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setM
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", keydown);
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
-      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
       clearSnapGuides(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
     };

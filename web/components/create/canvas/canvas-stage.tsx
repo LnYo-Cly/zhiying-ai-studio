@@ -11,7 +11,6 @@ import {
 import type { CanvasStageProps } from "./canvas-stage-types";
 import { CanvasStageNodeLayer } from "./canvas-stage-node-layer";
 import { PileGalleryMount } from "./pile-gallery-overlay";
-import { getComposerScreenWidth } from "@/components/canvas/composer-geometry";
 
 import { applyCanvasGridBackground, cullEdges, cullNodes, worldViewportRect } from "./canvas-viewport-utils";
 import { writeCanvasZoomTier } from "@/lib/zhiying/canvas-zoom-tier";
@@ -121,7 +120,6 @@ function CanvasStageImpl({
   const worldViewport = useMemo(() => worldViewportRect(canvasPan, canvasZoom, viewportSize), [canvasPan, canvasZoom, viewportSize]);
   const stageNodes = useMemo(() => cullNodes(visibleNodes, worldViewport, dragExemptNodeIds), [visibleNodes, worldViewport, dragExemptNodeIds]);
   const stageEdges = useMemo(() => cullEdges(displayedEdges, nodeMap, worldViewport, dragExemptNodeIds), [displayedEdges, nodeMap, worldViewport, dragExemptNodeIds]);
-  const composerScreenWidth = getComposerScreenWidth(viewportSize.width);
 
   // 连线合法性集合：拖拽期间每节点 O(1) 查表（此前每节点每渲染两次扫全边）。
   const legalInputIds = useMemo(() => {
@@ -201,10 +199,8 @@ function CanvasStageImpl({
           selectedNode={selectedNode}
           composerNodeId={composerNodeId}
           editingTextNodeId={editingTextNodeId}
-          composerScreenWidth={composerScreenWidth}
           canvasZoom={canvasZoom}
           canvasPan={canvasPan}
-          composerViewportSize={viewportSize}
           projectId={projectId}
           modelCatalog={modelCatalog}
           currentModel={currentModel}
