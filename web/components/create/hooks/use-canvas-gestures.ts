@@ -3,7 +3,7 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { applyGroupDrop, buildEdgeIndex, buildNodeIndex, findDropTargetGroupId, type WorkflowDocument, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
-import { clearComposerAnchorOffsets, clearGroupFrameOffsets, findNodeCard, marqueeHitNodes, writeComposerAnchorOffset, writeGroupFrameOffsets } from "../canvas/canvas-utils";
+import { clearGroupFrameOffsets, findNodeCard, marqueeHitNodes, writeGroupFrameOffsets } from "../canvas/canvas-utils";
 import { buildCurve, getPortPoint, resizeWorkflowNode } from "../canvas/canvas-utils";
 import { EMPTY_SNAP_LINES, buildSnapLines, clearSnapGuides, resolveBoxSnap, snapThreshold, writeSnapGuides, type SnapGuides } from "@/lib/zhiying/canvas-snap";
 import { marqueeRectFor, markCanvasInteracting, worldViewportRect } from "../canvas/canvas-viewport-utils";
@@ -102,7 +102,6 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       updateDragDom(scope, draft.nodeId, position, nodeIndex, edgeIndex, pathsByEdge);
       writeSnapGuides(scope, pendingGuides, worldViewportRect(canvasPanRef.current, canvasZoomRef.current || 1, viewSize));
       const delta = { x: position.x - draft.startX, y: position.y - draft.startY };
-      writeComposerAnchorOffset(scope, movedIds, delta);
       if (groups.length) {
         writeGroupFrameOffsets(scope, groups, movedIds, delta);
         setGroupDropTargetId(findDropTargetGroupId(groups, nodeIndex, [{ id: draft.nodeId, from: { x: draft.startX, y: draft.startY }, to: position }]));
@@ -158,7 +157,6 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
         suppressPostDragClicks();
       }
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
-      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
       clearSnapGuides(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
       setDragDraft(null);
@@ -172,7 +170,6 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", keydown);
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
-      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
       clearSnapGuides(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
     };
