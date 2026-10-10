@@ -1,6 +1,6 @@
 "use client";
 
-// Agent 模型选择浮层（对齐影策参考截图）：锚定输入栏模型钮的双栏 Popover。
+// 共用模型选择浮层（节点 composer 与 Agent 输入栏共用，对齐影策 ModelPicker）：锚定输入栏模型钮的双栏 Popover。
 // 组件优先：ui/Popover 负责锚定/碰撞/Escape/焦点归还，ui/Command(cmdk) 负责键盘与
 // role=option/aria-selected 语义，ai-elements ModelSelector 内层 List/Group/Item/Empty/
 // Name/Logo 复用官方封装；不再手搓 role=option + 方向键监听。
@@ -34,7 +34,7 @@ type ProviderGroup = { key: string; providerId: string; scope: ModelCatalogScope
 /** models.dev 有官方 logo 的真实 provider（当前目录仅 openai 命中）；其余用首字母块，不伪造品牌。 */
 const LOGO_PROVIDERS = new Set(["openai", "agnes"]);
 
-export type AgentModelPickerProps = {
+export type ModelPickerProps = {
   models: ModelCatalogItem[];
   currentModel?: string;
   onSelect: (modelId: string) => void;
@@ -90,7 +90,7 @@ function useNarrowPane(): boolean {
   return narrow;
 }
 
-export function AgentModelPicker({ models, currentModel, onSelect, disabled }: AgentModelPickerProps) {
+export function ModelPicker({ models, currentModel, onSelect, disabled }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const [compactView, setCompactView] = useState<"rail" | "models">("rail");

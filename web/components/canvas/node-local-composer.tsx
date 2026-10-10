@@ -70,7 +70,6 @@ export function NodeLocalComposer({
   style?: CSSProperties;
 }) {
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
-  const [showModel, setShowModel] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [imageSettings, setImageSettings] = useState<ImageSettings>(() => seedImageSettings(node));
   const [videoSettings, setVideoSettings] = useState<VideoSettings>(DEFAULT_VIDEO_SETTINGS);
@@ -157,7 +156,7 @@ export function NodeLocalComposer({
 
   useEffect(() => {
     setPrompt(getComposerPrompt(node));
-    setExpanded(false); setShowModel(false); setShowSettings(false); setShowGenType(false);
+    setExpanded(false); setShowSettings(false); setShowGenType(false);
     setReferenceOn(false); setMarkOn(false); setCatalogOpen(null); setDraftMode(false);
     setSelectedEffect(null); setSelectedCamera(null); setSelectedStyle(null); setMarks([]); setAssetPickerOpen(false);
     resetGenType();
@@ -252,7 +251,7 @@ export function NodeLocalComposer({
     assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
     pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
   />;
-  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} modelLocked={lockedModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   // G8 确认卡：报价就绪挂起 → 放行才提交。取消时同时清掉「生成到新节点」派生旗标。
   const confirmLayer = <GenerationConfirmLayer fixed={expanded} pending={pendingConfirm} modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`} onConfirm={() => void confirmPendingGeneration()} onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }} />;
   const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={billingModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;

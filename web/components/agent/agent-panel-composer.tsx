@@ -16,7 +16,7 @@ import { ComposerSelectorButton } from "@/components/canvas/composer-shell";
 import type { AgentMentionItem, AgentPanelPrefill } from "./agent-panel-types";
 import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { AgentContextMeter } from "./agent-context-meter";
-import { AgentModelPicker } from "./agent-model-picker";
+import { ModelPicker } from "../model-picker/model-picker";
 import { AgentPermissionMenu } from "./agent-permission-menu";
 import { AgentSkillLibrary } from "./agent-skill-library";
 import { usePortalSkills } from "./agent-portal-skills";
@@ -263,7 +263,7 @@ export function AgentPanelComposer({
         <PromptInputFooter className="flex-nowrap px-2 pb-1.5 pt-1">
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
             {models && models.length > 0 && onSwitchModel ? (
-              <AgentModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} disabled={locked} />
+              <ModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} disabled={locked} />
             ) : null}
             {onPermissionModeChange ? <AgentPermissionMenu mode={permissionMode ?? "request_approval"} onChange={onPermissionModeChange} disabled={locked} /> : null}
             <ComposerSelectorButton

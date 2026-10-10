@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ModelCatalogItem } from "./types";
-import { groupModelCatalog, modelCatalogScope, modelChannelLabel, modelCredentialReady } from "./model-catalog";
+import { modelCatalogScope, modelChannelLabel, modelCredentialReady } from "./model-catalog";
 
 function model(id: string, metadata?: Record<string, unknown>): ModelCatalogItem {
   return {
@@ -25,10 +25,6 @@ describe("model catalog ownership", () => {
     expect(modelCatalogScope(official)).toBe("official");
     expect(modelCatalogScope(explicitUser)).toBe("user");
     expect(modelCatalogScope(unknownScope)).toBe("official");
-    expect(groupModelCatalog([official, explicitUser, unknownScope])).toEqual({
-      official: [official, unknownScope],
-      user: [explicitUser],
-    });
   });
 
   test("credentialReady=false marks a resident BYOK entry as not selectable", () => {

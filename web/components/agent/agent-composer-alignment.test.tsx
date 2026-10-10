@@ -52,7 +52,7 @@ import { AgentPanelComposer } from "./agent-panel-composer";
 import type { AgentComposerHandle } from "./use-agent-composer-editor";
 import { attachmentToken, mentionToken } from "./agent-composer-tokens";
 import { AgentContextMeter } from "./agent-context-meter";
-import { AgentModelPicker } from "./agent-model-picker";
+import { ModelPicker } from "../model-picker/model-picker";
 import { AgentPermissionMenu } from "./agent-permission-menu";
 import { AgentSkillLibrary } from "./agent-skill-library";
 import { usePortalSkills } from "./agent-portal-skills";
@@ -429,7 +429,7 @@ test("官方与我的模型使用相同 providerId 时分别可达", async () =>
     { ...catalog[0], id: "user-model", displayName: "My GPT", credentialReady: true, metadata: { catalogScope: "user" } },
   ];
   const onSelect = vi.fn();
-  mount(<AgentModelPicker models={models} currentModel="user-model" onSelect={onSelect} />);
+  mount(<ModelPicker models={models} currentModel="user-model" onSelect={onSelect} />);
   act(() => document.querySelector<HTMLElement>("[data-model-picker-trigger]")!.click());
   await settle();
   expect(document.querySelector('[data-model-item="user-model"]')).toBeTruthy();
@@ -446,7 +446,7 @@ test("官方与我的模型使用相同 providerId 时分别可达", async () =>
 
 test("⑤ 模型选择器：官方/我的模型分组、BYOK 未就绪不可选、方向键导航、Escape 关层", async () => {
   const onSelect = vi.fn();
-  mount(<AgentModelPicker models={catalog} currentModel="m1" onSelect={onSelect} />);
+  mount(<ModelPicker models={catalog} currentModel="m1" onSelect={onSelect} />);
   act(() => { document.querySelector<HTMLElement>("[data-model-picker-trigger]")!.click(); });
   await settle();
   const popover = document.querySelector("[data-model-picker]")!;
@@ -505,7 +505,7 @@ test("⑤b 模型行运营字段：目录下发才渲染，缺失不出现占位
     id: "bare", modality: "chat", providerId: "agnes", protocol: "openai_chat_completions",
     displayName: "Bare Model", supportsVision: false, supportsTools: false, enabled: true,
   };
-  mount(<AgentModelPicker models={[rich, bare]} currentModel="rich" onSelect={() => {}} />);
+  mount(<ModelPicker models={[rich, bare]} currentModel="rich" onSelect={() => {}} />);
   act(() => { document.querySelector<HTMLElement>("[data-model-picker-trigger]")!.click(); });
   await settle();
 

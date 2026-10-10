@@ -14,10 +14,14 @@ import {
   modelVersionLabel,
 } from "./model-cost-badge";
 import { ComposerBottomBar } from "./node-local-composer-bottom-bar";
-import { ModelSelectorPopup } from "./node-local-composer-popups";
 import { DEFAULT_IMAGE_SETTINGS, DEFAULT_VIDEO_SETTINGS, GEN_TYPES } from "./node-local-composer-types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// jsdom 未实现 scrollIntoView；共享 picker 内 cmdk 打开时会调用以滚入视野。
+if (!Element.prototype.scrollIntoView) {
+  Element.prototype.scrollIntoView = () => {};
+}
 
 function model(overrides: Partial<ModelCatalogItem>): ModelCatalogItem {
   return {
@@ -49,6 +53,38 @@ function render(node: ReactNode) {
   root = createRoot(container);
   act(() => root?.render(node));
   return container;
+}
+
+function bottomBar(models: ModelCatalogItem[], extra: Record<string, unknown> = {}) {
+  return (
+    <ComposerBottomBar
+      isImage={false}
+      isVideo={false}
+      isAudio={false}
+      prompt=""
+      models={models}
+      currentModel="m1"
+      onSwitchModel={vi.fn()}
+      showSettings={false}
+      setShowSettings={vi.fn()}
+      showGenType={false}
+      setShowGenType={vi.fn()}
+      imageSettings={DEFAULT_IMAGE_SETTINGS}
+      setImageSettings={vi.fn()}
+      videoSettings={DEFAULT_VIDEO_SETTINGS}
+      setVideoSettings={vi.fn()}
+      genType="text-to-video"
+      setGenType={vi.fn()}
+      settingsLabel={null}
+      onSend={vi.fn()}
+      quote={{ status: "idle" }}
+      submission={{ status: "idle", data: null }}
+      estimatedCredits={null}
+      canSubmit
+      generationTypes={GEN_TYPES}
+      {...extra}
+    />
+  );
 }
 
 test("cost label shows catalog creditCost verbatim, version label comes from displayName", () => {
@@ -89,57 +125,16 @@ test("params-row badge prefers cost, falls back to version, hides when neither e
   expect(empty.textContent).toBe("");
 });
 
-test("model selector rows show version badge and cost together", () => {
-  const models = [
-    model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 }),
-    model({ id: "m2", displayName: "Suno BGM", creditCost: 20 }),
-  ];
-  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={vi.fn()} />);
-  expect(view.textContent).toContain("官方模型");
-  expect(view.textContent).toContain("3.1");
-  expect(view.textContent).toContain("≈6 积分/次");
-  // 无版本号的行照样显成本，不补假版本。
-  expect(view.textContent).toContain("≈20 积分/次");
-});
-
 test("composer bottom bar prints the current model cost badge in the params row", () => {
   const models = [model({ id: "m1", modality: "chat", displayName: "GVLM 3.1", creditCost: 6 })];
-  const view = render(
-    <ComposerBottomBar
-      isImage={false} isVideo={false} isAudio={false} prompt=""
-      models={models} currentModel="m1" onSwitchModel={vi.fn()}
-      showModel={false} setShowModel={vi.fn()}
-      showSettings={false} setShowSettings={vi.fn()}
-      showGenType={false} setShowGenType={vi.fn()}
-      imageSettings={DEFAULT_IMAGE_SETTINGS} setImageSettings={vi.fn()}
-      videoSettings={DEFAULT_VIDEO_SETTINGS} setVideoSettings={vi.fn()}
-      genType="text-to-video" setGenType={vi.fn()}
-      settingsLabel={null} onSend={vi.fn()}
-      quote={{ status: "idle" }} submission={{ status: "idle", data: null }}
-      estimatedCredits={6} canSubmit generationTypes={GEN_TYPES}
-    />,
-  );
+  const view = render(bottomBar(models, { estimatedCredits: 6 }));
   const bar = view.querySelector("[data-composer-bottom-bar]");
   expect(bar?.textContent).toContain("≈6 积分/次");
 });
 
 test("composer bottom bar falls back to the version badge when the catalog has no price", () => {
   const models = [model({ id: "m1", modality: "chat", displayName: "GVLM 3.1" })];
-  const view = render(
-    <ComposerBottomBar
-      isImage={false} isVideo={false} isAudio={false} prompt=""
-      models={models} currentModel="m1" onSwitchModel={vi.fn()}
-      showModel={false} setShowModel={vi.fn()}
-      showSettings={false} setShowSettings={vi.fn()}
-      showGenType={false} setShowGenType={vi.fn()}
-      imageSettings={DEFAULT_IMAGE_SETTINGS} setImageSettings={vi.fn()}
-      videoSettings={DEFAULT_VIDEO_SETTINGS} setVideoSettings={vi.fn()}
-      genType="text-to-video" setGenType={vi.fn()}
-      settingsLabel={null} onSend={vi.fn()}
-      quote={{ status: "idle" }} submission={{ status: "idle", data: null }}
-      estimatedCredits={null} canSubmit generationTypes={GEN_TYPES}
-    />,
-  );
+  const view = render(bottomBar(models));
   const bar = view.querySelector("[data-composer-bottom-bar]");
   expect(bar?.textContent).toContain("3.1");
   expect(bar?.textContent).not.toContain("积分/次");
@@ -154,81 +149,26 @@ test("user-scoped model renders 你的密钥 instead of a credit cost", () => {
   expect(view.textContent).not.toContain("积分");
 });
 
-test("model selector puts user-scope rows in 我的模型 with the key badge", () => {
-  const models = [
-    model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 }),
-    model({ id: "m2", displayName: "自有模型", metadata: { catalogScope: "user" } }),
-  ];
-  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={vi.fn()} />);
-  expect(view.textContent).toContain("官方模型");
-  expect(view.textContent).toContain("我的模型");
-  expect(view.textContent).toContain("你的密钥");
-  // user 域行不显积分价。
-  expect(view.textContent).not.toContain("≈0 积分/次");
-});
-
-test("not-ready BYOK row stays visible but disabled with a settings CTA", () => {
-  // 常驻条目（credentialReady=false）：仍列在「我的模型」，不可选，行内给设置页 CTA。
-  const onSelect = vi.fn();
-  const models = [
-    model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 }),
-    model({ id: "m2", displayName: "自有模型", metadata: { catalogScope: "user" }, credentialReady: false }),
-  ];
-  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={onSelect} />);
-  expect(view.textContent).toContain("我的模型");
-  expect(view.textContent).toContain("自有模型");
-  expect(view.textContent).toContain("需配置密钥");
-  const link = view.querySelector('a[href="/settings"]');
-  expect(link).not.toBeNull();
-  expect(link?.textContent).toContain("去设置页配置密钥");
-  // 禁用态不是 button——点击不回传选择。
-  const row = view.querySelector('[aria-disabled="true"]');
-  expect(row).not.toBeNull();
-  row?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  expect(onSelect).not.toHaveBeenCalled();
-});
-
-test("ready BYOK row stays selectable and keeps the 你的密钥 badge", () => {
-  const onSelect = vi.fn();
-  const models = [
-    model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 }),
-    model({ id: "m2", displayName: "自有模型", metadata: { catalogScope: "user" }, credentialReady: true }),
-  ];
-  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={onSelect} />);
-  expect(view.textContent).toContain("你的密钥");
-  const button = [...view.querySelectorAll("button")].find((node) => node.textContent?.includes("自有模型"));
-  button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-  expect(onSelect).toHaveBeenCalledWith("m2");
-});
-
-test("model selector offers the settings entry when 我的模型 is empty", () => {
-  const models = [model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 })];
-  const view = render(<ModelSelectorPopup models={models} currentModel="m1" onSelect={vi.fn()} />);
-  const link = view.querySelector('a[href="/settings"]');
-  expect(link).not.toBeNull();
-  expect(link?.textContent).toContain("接入自己的密钥");
-});
-
 test("composer bottom bar shows 你的密钥 for a user-scoped current model", () => {
   const models = [
     model({ id: "m1", modality: "chat", displayName: "GVLM 3.1", metadata: { catalogScope: "user" } }),
   ];
-  const view = render(
-    <ComposerBottomBar
-      isImage={false} isVideo={false} isAudio={false} prompt=""
-      models={models} currentModel="m1" onSwitchModel={vi.fn()}
-      showModel={false} setShowModel={vi.fn()}
-      showSettings={false} setShowSettings={vi.fn()}
-      showGenType={false} setShowGenType={vi.fn()}
-      imageSettings={DEFAULT_IMAGE_SETTINGS} setImageSettings={vi.fn()}
-      videoSettings={DEFAULT_VIDEO_SETTINGS} setVideoSettings={vi.fn()}
-      genType="text-to-video" setGenType={vi.fn()}
-      settingsLabel={null} onSend={vi.fn()}
-      quote={{ status: "idle" }} submission={{ status: "idle", data: null }}
-      estimatedCredits={null} canSubmit generationTypes={GEN_TYPES}
-    />,
-  );
+  const view = render(bottomBar(models));
   const bar = view.querySelector("[data-composer-bottom-bar]");
   expect(bar?.textContent).toContain("你的密钥");
   expect(bar?.textContent).not.toContain("积分/次");
+});
+
+test("bottom bar embeds the shared model picker (unified with agent)", () => {
+  const models = [model({ id: "m1", displayName: "GVLM 3.1", creditCost: 6 })];
+  const view = render(bottomBar(models));
+  const trigger = view.querySelector("[data-model-picker-trigger]");
+  expect(trigger).not.toBeNull();
+  expect(trigger?.textContent).toContain("GVLM 3.1");
+  act(() => {
+    trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  // 共享 picker 挂 portal：分组 rail + 行内成本徽标与 Agent 面一致。
+  expect(document.querySelector("[data-model-picker]")).not.toBeNull();
+  expect(document.querySelector("[data-model-rail]")).not.toBeNull();
 });
