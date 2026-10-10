@@ -11,7 +11,9 @@ import { NodeTaskComposer } from "./node-task-composer";
 import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 
-/** 点击节点弹窗的共用壳（对齐影策点击弹窗）：居中面板 + 复用既有 composer 内容。
+/** 点击节点弹窗的共用壳（对齐影策点击弹窗）：只做居中定位，视觉容器由 composer
+ *  自带的卡片承担——壳若再带 padding/背景/描边，就会在卡片外多套一层，并多出一个
+ *  与 composer 头部重复的关闭键。
  *
  *  非 modal + 不响应外部点击关闭：画布是主操作面，点别的节点要能切换/继续操作，
  *  点空白由画布自身的清选择逻辑收起本面板；遮罩 pointer-events-none 放行指针。 */
@@ -20,7 +22,8 @@ function ComposerDialogShell({ node, onClose, children }: { node: WorkflowNode; 
     <Dialog open modal={false} disablePointerDismissal onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
         aria-label={`${node.title} 提示词`}
-        className="max-w-[700px] gap-0 p-4 sm:max-w-[700px]"
+        className="max-w-[700px] gap-0 rounded-none bg-transparent p-0 ring-0 sm:max-w-[700px]"
+        showCloseButton={false}
         overlayClassName="pointer-events-none"
         data-node-composer-dialog
         data-node-id={node.id}
