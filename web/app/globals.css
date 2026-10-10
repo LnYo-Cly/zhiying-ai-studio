@@ -145,6 +145,18 @@
   /* 画布网格标记（dot/line）：保持中性低对比度，不参与文字对比度层级。 */
   --canvas-grid-dot: color-mix(in srgb, var(--ik-floor) 28%, transparent);
   --canvas-grid-line: color-mix(in srgb, var(--ik-floor) 16%, transparent);
+  /* 画布节点视觉（对齐影策浅色；仅画布节点/连线引用，不影响全局阶梯） */
+  --canvas-node-fill: #ffffff;
+  --canvas-node-stroke: #e2e4e8;
+  --canvas-node-active-stroke: #111827;
+  --canvas-node-text: #111827;
+  --canvas-node-muted: #6b7280;
+  --canvas-node-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --canvas-node-hover-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  /* 画布节点状态徽标（主题无关；深色沿用） */
+  --canvas-status-loading: #2563eb;
+  --canvas-status-success: #16a34a;
+  --canvas-status-error: #dc2626;
   /* 语义色 · 浅色（文字色可读、tint 为同族 8-12% 底） */
   --ac-info: #0e9fd8;
   --ac-info-tint: oklch(0.72 0.11 220 / 0.12);
@@ -217,6 +229,14 @@
   /* 画布网格使用中性灰，不借用品牌或状态色。 */
   --canvas-grid-dot: #474747;
   --canvas-grid-line: #303030;
+  /* 画布节点视觉（对齐影策深色；仅画布节点/连线引用，不影响全局阶梯） */
+  --canvas-node-fill: #181818;
+  --canvas-node-stroke: rgba(255, 255, 255, 0.12);
+  --canvas-node-active-stroke: #f1f1f1;
+  --canvas-node-text: #ededed;
+  --canvas-node-muted: #a3a3a3;
+  --canvas-node-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --canvas-node-hover-shadow: 0 12px 30px rgba(0, 0, 0, 0.46);
   /* 状态语义色；主强调色由单色品牌阶梯承担。 */
   --ac-info: #22c8f0;
   --ac-info-tint: oklch(0.78 0.13 215 / 0.14);
@@ -451,8 +471,20 @@ body:has([data-canvas-viewport]) {
     stroke-dashoffset: -134;
   }
 }
+/* 节点成功徽标：挂载后保持 1.2s 再淡出（对齐影策 2s forwards）。 */
+@keyframes canvas-status-success-fade {
+  0%, 60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-canvas-viewport] .edge-flow {
+    animation: none;
+  }
+  [data-canvas-viewport] [data-node-status="success"] {
     animation: none;
   }
 }

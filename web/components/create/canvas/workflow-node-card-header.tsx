@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Download, Pencil } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, Pencil } from "lucide-react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export function NodeTitleDisplay({
@@ -9,12 +9,15 @@ export function NodeTitleDisplay({
   title,
   onRename,
   meta,
+  active,
 }: {
   nodeId: WorkflowNodeId;
   title: string;
   onRename: (id: WorkflowNodeId, title: string) => void;
   /** 可选副标（如 1620×1080） */
   meta?: string;
+  /** 选中/聚焦/连线目标时标题全不透明，否则 0.78。 */
+  active?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -41,35 +44,70 @@ export function NodeTitleDisplay({
           if (e.key === "Escape") { setDraft(title); setEditing(false); }
         }}
         onPointerDown={(e) => e.stopPropagation()}
-        className="min-w-0 flex-1 truncate rounded bg-surface-node px-1 text-[11px] text-ink outline-none ring-1 ring-line-strong"
+        className="h-6 min-w-20 max-w-[190px] flex-1 truncate rounded bg-transparent px-1.5 text-xs font-medium outline-none"
+        style={{ color: "var(--canvas-node-text)" }}
+        onFocus={(e) => e.currentTarget.select()}
         aria-label="节点名称"
       />
     );
   }
 
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+    <span className="flex min-w-0 flex-1 items-center gap-1">
       <span
-        className="min-w-0 cursor-default truncate text-[13px] leading-[20px] text-ink-muted opacity-[0.78]"
+        className="min-w-0 cursor-default truncate text-xs font-medium"
+        style={{ opacity: active ? 1 : 0.78 }}
         onDoubleClick={(e) => { e.stopPropagation(); setEditing(true); }}
         title={title}
       >
         {title}
       </span>
-      {meta ? <span className="shrink-0 text-[11px] tabular-nums text-ink-floor opacity-[0.78]">{meta}</span> : null}
-      {/* 可发现的单击重命名入口（D）：铅笔仅 hover/聚焦显现，双击文本仍可进编辑。 */}
+      {meta ? <span className="shrink-0 whitespace-nowrap text-[9px] font-medium tabular-nums" style={{ color: "var(--canvas-node-muted)" }}>{meta}</span> : null}
+      {/* 铅笔常显（hover 加亮），双击文本仍可进编辑。 */}
       <button
         type="button"
-        className="grid size-4 shrink-0 place-items-center rounded text-ink-floor opacity-0 transition-opacity hover:text-ink focus-visible:opacity-100 group-hover/node:opacity-100"
+        className="group grid size-4 shrink-0 place-items-center rounded text-ink-floor transition-colors hover:text-ink focus-visible:opacity-100"
         aria-label="重命名节点"
         title="重命名"
         onClick={(e) => { e.stopPropagation(); setEditing(true); }}
         onDoubleClick={(e) => e.stopPropagation()}
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <Pencil className="size-3" aria-hidden="true" />
+        <Pencil className="size-2.5 opacity-55 transition-opacity group-hover:opacity-100" aria-hidden="true" />
       </button>
     </span>
+  );
+}
+
+const STATUS_BADGE = {
+  loading: { label: "生成中", var: "--canvas-status-loading", aria: "生成中" },
+  success: { label: "完成", var: "--canvas-status-success", aria: "生成完成" },
+  error: { label: "失败", var: "--canvas-status-error", aria: "生成失败" },
+} as const;
+
+export type NodeStatusBadgeStatus = keyof typeof STATUS_BADGE;
+
+/** 卡内左上状态徽标（对齐影策；success 挂载后 2s 淡出）。 */
+export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
+  const meta = STATUS_BADGE[status];
+  return (
+    <div
+      className="pointer-events-none absolute left-2 top-2 z-20 flex items-center gap-1 rounded-full px-2 py-0.5 backdrop-blur-sm"
+      data-node-status={status}
+      style={{
+        background: `color-mix(in oklch, var(${meta.var}) 20%, transparent)`,
+        color: `var(${meta.var})`,
+        ...(status === "success" ? { animation: "canvas-status-success-fade 2s ease-out forwards" } : {}),
+      }}
+      aria-label={meta.aria}
+    >
+      {status === "loading"
+        ? <span className="size-1.5 animate-pulse rounded-full" style={{ background: `var(${meta.var})` }} />
+        : status === "error"
+          ? <AlertCircle className="size-3" strokeWidth={2} />
+          : <CheckCircle2 className="size-3" strokeWidth={2} />}
+      <span className="text-[9px] font-medium leading-none">{meta.label}</span>
+    </div>
   );
 }
 

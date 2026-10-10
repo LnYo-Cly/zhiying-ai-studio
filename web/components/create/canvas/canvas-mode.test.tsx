@@ -116,7 +116,7 @@ test("node card mounts data-ref-pickable only while pick mode supplies a state",
     <WorkflowNodeCard
       node={node}
       selected={false}
-      highlighted={false}
+      visualState="idle"
       refPickable="1"
       connectionDraft={null}
       inputConnectable
@@ -139,7 +139,7 @@ test("node card mounts data-ref-pickable only while pick mode supplies a state",
     <WorkflowNodeCard
       node={node}
       selected={false}
-      highlighted={false}
+      visualState="idle"
       connectionDraft={null}
       inputConnectable
       outputConnectable

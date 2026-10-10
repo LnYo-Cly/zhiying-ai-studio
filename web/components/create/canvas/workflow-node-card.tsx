@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
-import { Lock, TriangleAlert } from "lucide-react";
+import { Lock } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 import { InpaintOverlay } from "./inpaint-overlay";
@@ -11,12 +11,12 @@ import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, 
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
 import { RetiredNodeCard } from "./workflow-node-retired-card";
 import { PortButton } from "./workflow-port-button";
-import { NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "./workflow-node-card-header";
+import { NodeStatusBadge, NodeTitleDisplay, TextNodeContentToolbar, TextNodeResizeHandle } from "./workflow-node-card-header";
 import { MediaNodeContentToolbar } from "./media-node-toolbar";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
-import { isInteractiveElement, nodeHasPort } from "./canvas-utils";
+import { isInteractiveElement, nodeHasPort, type NodeVisualState } from "./canvas-utils";
 import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
 import { refineActionsFor } from "./node-refine-actions";
 import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
@@ -32,7 +32,7 @@ function titleMeta(node: WorkflowNode): string | undefined {
 function WorkflowNodeCardImpl({
   node, projectId, dragDraft, multiDragDraft,
   selected,
-  highlighted,
+  visualState,
   refPickable,
   connectionDraft,
   inputConnectable,
@@ -40,6 +40,7 @@ function WorkflowNodeCardImpl({
   canvasZoom,
   editing = false,
   onSelect,
+  onDraftHoverNode,
   onFocusAgent,
   onOpenDirector,
   readNodeContent,
@@ -60,7 +61,8 @@ function WorkflowNodeCardImpl({
   projectId?: string;
   dragDraft?: { nodeId: string | null } | null; multiDragDraft?: { ids?: string[] } | null;
   selected: boolean;
-  highlighted: boolean;
+  /** 五态视觉（对齐影策；由节点层 useNodeVisualState 供给）。 */
+  visualState: NodeVisualState;
   /** I3 引用拾取三态：仅 mode-reference-pick 激活期由节点层挂载；
    *  0=不可引用 / 1=可引用 / connected=已连——光标见 globals.css 模式段。 */
   refPickable?: "0" | "1" | "connected";
@@ -72,6 +74,8 @@ function WorkflowNodeCardImpl({
    * floating toolbar instead of its regular preview body. */
   editing?: boolean;
   onSelect: (nodeId: WorkflowNodeId, additive?: boolean) => void;
+  /** 连线起草期间指针进出卡片时上报（target 态来源）。 */
+  onDraftHoverNode?: (nodeId: WorkflowNodeId | null) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   onOpenDirector?: (nodeId: WorkflowNodeId) => void;
   /** director 卡面缩略图的内容读取器（previewNodeId → 图片 URL）；缺省走空态。 */
@@ -94,6 +98,7 @@ function WorkflowNodeCardImpl({
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const [inpaintOpen, setInpaintOpen] = useState(false);
+  const [hovered, setHovered] = useState(false);
   const template = getWorkflowNodeTemplate(node.kind);
   // 无模板 = 退役 kind（白名单外的未知 kind 已被 isRenderableNode 挡在渲染集外）。
   if (!template) {
@@ -116,16 +121,34 @@ function WorkflowNodeCardImpl({
   const generationProgress = typeof rawGenerationProgress === "number" ? Math.max(0, Math.min(100, Math.round(rawGenerationProgress))) : null;
 
   const dragging = dragDraft?.nodeId === node.id || (multiDragDraft?.ids?.includes(node.id) ?? false);
-  // 图即卡：有内容的媒体节点未选中/未高亮/非 error 时剥掉卡面 chrome，
-  // 媒体 object-cover 直接撑满圆角轮廓（对齐参照件的透明底媒体节点）。
-  const mediaBare = hasMediaContent && !selected && !highlighted && !isError;
-  // D 外壳语法：12px 圆角 + 1px 边框；idle 无投影无发光，hover 加深边框，
-  // selected/highlighted 用画布强调色。错误态不再整卡描红（角标+底条承担）。
+  // 图即卡：有内容的媒体节点在 idle 且非 error 时剥掉卡面 chrome（对齐影策透明底媒体节点）。
+  const mediaBare = hasMediaContent && visualState === "idle" && !isError;
+  const emphasized = visualState === "focus" || visualState === "target" || visualState === "selected";
+  const titleActive = emphasized;
+  // 外壳色全部走画布 token（--canvas-node-*），hover 阴影与影策一致（hover 即 hoverShadow）。
+  const shellStyle: React.CSSProperties = mediaBare
+    ? { width: node.box.width, height: node.box.height, background: "transparent", borderColor: "transparent", boxShadow: "none" }
+    : {
+        width: node.box.width,
+        height: node.box.height,
+        background: "var(--canvas-node-fill)",
+        borderColor: emphasized ? "var(--canvas-node-active-stroke)" : "var(--canvas-node-stroke)",
+        boxShadow: emphasized || hovered ? "var(--canvas-node-hover-shadow)" : "var(--canvas-node-shadow)",
+      };
   const shellClass = selected
-    ? `z-30 border-canvas-emphasis shadow-[0_0_0_1px_color-mix(in_oklab,var(--color-canvas-emphasis)_35%,transparent)]${dragging ? " cursor-grabbing" : ""}`
-    : highlighted
-      ? "z-20 border-canvas-emphasis ring-1 ring-inset ring-canvas-emphasis/40"
-      : `z-10 ${mediaBare ? "border-transparent bg-transparent" : "border-line bg-surface-node hover:border-line-strong"}`;
+    ? `z-30${dragging ? " cursor-grabbing" : ""}`
+    : visualState === "idle"
+      ? "z-10"
+      : "z-20";
+  const badgeStatus = node.kind === "frame"
+    ? null
+    : isGenerating
+      ? "loading"
+      : isError
+        ? "error"
+        : node.status === "success" && (hasMediaContent || hasTextContent)
+          ? "success"
+          : null;
 
   // LibTV §11.9: the 80px port hit areas remain interactive, but their visual
   // plus only appears for a selected node, an active connection, or while the
@@ -147,40 +170,41 @@ function WorkflowNodeCardImpl({
       className="group/node select-none"
       style={{ position: "absolute", left: 0, top: 0, width: node.box.width, height: node.box.height, transform: `translate3d(${node.box.x}px, ${node.box.y}px, 0)`, willChange: selected ? "transform" : undefined, contain: "layout style", "--node-box-h": `${node.box.height}px` } as React.CSSProperties}
       data-node-card
-      data-node-id={node.id} data-selected={selected} data-ref-pickable={refPickable}
+      data-node-id={node.id} data-selected={selected} data-node-state={visualState} data-ref-pickable={refPickable}
+      {...(mediaBare ? { "data-media-bare": "" } : {})}
       onPointerDown={(event) => onDragStart(node.id, event)}
       onPointerEnter={(event) => {
+        setHovered(true);
+        if (connectionDraft) onDraftHoverNode?.(node.id);
         // 内容工具条贴顶翻转（D）：节点上缘距视口顶不足（头栏 ~56 + 条高 ~58）时
         // 挂 data-media-toolbar-below，globals.css 把文本/媒体工具条翻到节点下方。
         const viewport = event.currentTarget.closest("[data-canvas-viewport]");
         const top = event.currentTarget.getBoundingClientRect().top - (viewport?.getBoundingClientRect().top ?? 0);
         event.currentTarget.toggleAttribute("data-media-toolbar-below", top < 112);
       }}
+      onPointerLeave={() => {
+        setHovered(false);
+        if (connectionDraft) onDraftHoverNode?.(null);
+      }}
       onClick={(event) => { if (!isInteractiveElement(event.target)) onSelect(node.id, event.shiftKey || event.ctrlKey || event.metaKey); }}
     >
-      {/* ── External title (floats 24px above card) ──
-          D：标题常显（far 档由 [data-canvas-zoom-tier] 隐藏），文字 13px/0.78
-          不透明度，重命名走标题旁铅笔或双击文本。两层结构保持缩放稳定：
-          外层世界坐标锚在节点顶边，内层 scale(1/zoom) 反向缩放。 */}
+      {/* ── External title（对齐影策 NodeExternalHeader：h-6 行，12px 名称 + 9px 量度）──
+          外层世界坐标锚在节点顶边，内层 scale(1/zoom) 反向缩放，far 档隐藏。 */}
       <div className="absolute left-0 overflow-visible" style={{ top: -24, width: node.box.width }} data-node-title aria-label={`节点标题 ${node.title}`}>
         <div
-          className="flex items-center gap-1 px-0.5"
-          style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `calc(${Math.round(node.box.width)}px * var(--canvas-zoom, 1))` }}
+          className="flex h-6 items-center gap-1 px-0.5"
+          style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "left center", whiteSpace: "nowrap", maxWidth: `min(240px, calc(${Math.round(node.box.width)}px * var(--canvas-zoom, 1)))`, color: titleActive ? "var(--canvas-node-text)" : "var(--canvas-node-muted)" }}
         >
-          <meta.icon className="size-[14px] shrink-0 text-ink-muted" />
-          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} meta={titleMeta(node)} />
+          <meta.icon className="size-3 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+          <NodeTitleDisplay nodeId={node.id} title={node.title} onRename={onTitleRename} meta={titleMeta(node)} active={titleActive} />
           {node.locked ? <span className="ml-0.5 shrink-0" title="已锁定（右键解锁）" aria-label="已锁定"><Lock className="size-3 text-ink-floor" aria-hidden="true" /></span> : null}
-          {isGenerating && (
-            <span className="size-2.5 shrink-0 animate-spin rounded-full border border-line border-t-ink-soft" />
-          )}
-          {isError && <TriangleAlert className="size-3.5 shrink-0 text-accent-danger" aria-label="生成失败" />}
         </div>
       </div>
 
       {/* ── Card body ── */}
       <article
-        className={`relative overflow-hidden rounded-[12px] border transition-colors duration-150 ${shellClass} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
-        style={{ width: node.box.width, height: node.box.height }}
+        className={`relative overflow-hidden rounded-[12px] border transition-[box-shadow,border-color] duration-150 ${shellClass} ${editing && isTextNode ? "!bg-surface-app" : ""}`}
+        style={shellStyle}
         role="group"
         tabIndex={0}
         aria-label={node.title}
@@ -224,6 +248,8 @@ function WorkflowNodeCardImpl({
             {renderMiniPreview(node, template, (action) => onTryAction(action, node.id), onMediaDimensions ? (w, h) => onMediaDimensions(node.id, w, h) : undefined, node.kind === "director" && onOpenDirector ? { onOpen: () => onOpenDirector(node.id), readNodeContent } : undefined, projectId)}
           </div>
         )}
+
+        {badgeStatus ? <NodeStatusBadge status={badgeStatus} /> : null}
 
         {/* Generating shimmer（图片/视频/音频/文本共用，见 node-generating-shimmer） */}
         {isGenerating && (
@@ -340,7 +366,7 @@ function WorkflowNodeCardImpl({
  * 节点级 memo 边界：回调签名全部带 nodeId（Stage 传稳定 handler），node 引用
  * 未变的节点在画布任何重渲时跳过——轮询/流式/banner 不再 O(N) 重渲全部卡片。
  *
- * 裁剪豁免约定（千节点性能 L1）：Stage 按视口 AABB 裁剪渲染列表，但拖拽/
+ * 裁剪豁免约定（千节点性能 L1）：Stage 按视口裁剪渲染列表，但拖拽/
  * 多选拖/resize 中的节点（dragExemptNodeIds）必须保持挂载——拖拽帧路径是
  * use-canvas-gestures 的 DOM 直写（卡片 transform + 邻接边 d 属性），卡片被
  * 裁剪卸载后直写目标消失，拖拽预览会断裂。新加入“写卡片 DOM”的帧路径时
