@@ -97,6 +97,8 @@ export type CanvasStageProps = {
   onSwitchModel: (modelId: string) => void | Promise<void>;
   onRemoveComposerReference: (edgeId: string) => void;
   onAddComposerReference?: (sourceNodeId: WorkflowNodeId, targetNodeId: WorkflowNodeId) => void;
+  /** 参考拾取的当前目标节点（拾取中非空）：拖拽起手不得抢走选中，否则 composer 会被卸载。 */
+  referencePickNodeIdRef: RefObject<WorkflowNodeId | null>;
   onAddComposerReferenceFromAsset?: (targetNodeId: WorkflowNodeId, item: { assetId: string; label: string; previewUrl?: string }) => void;
   assetLibrary?: AssetLibrary | null;
   onComposerSubmission: (nodeId: WorkflowNodeId, submission: ComposerSubmission, prompt: string, options?: { draft?: Omit<ComposerDraft, "clientRequestId">; imageIndex?: number; deriveToNewNode?: boolean }) => void;

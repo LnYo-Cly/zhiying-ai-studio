@@ -111,6 +111,7 @@ test("pointerdown creates a zero-size marquee and inherits the Shift selection",
       setDragDraft: () => {}, setMultiDragDraft: () => {}, setMarqueeDraft: setDraft, setResizeDraft: () => {}, setPanDraft: () => {},
       selectedNodeIds, setSelectedNodeIds: () => {}, canvasViewportRef: viewportRef, canvasPanRef: { current: { x: 0, y: 0 } },
       moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: null },
       spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
     });
     const rect = marqueeRectFor(viewportRef, draft);
@@ -609,6 +610,7 @@ test("startNodeDrag latches Alt into the draft; readOnly vetoes it", () => {
       selectedNodeIds: new Set(), setSelectedNodeIds: () => {},
       canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
       moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: null },
       spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
       readOnly,
     });
@@ -631,6 +633,43 @@ test("startNodeDrag latches Alt into the draft; readOnly vetoes it", () => {
   expect(captured.at(-1)?.duplicate).toBe(false);
 });
 
+test("参考拾取中按下别的节点不抢选中（否则 composer 被卸载、拾取态丢失）", () => {
+  const first = addWorkflowNode(createEmptyWorkflow(), "image", { x: 40, y: 50 });
+  const second = addWorkflowNode(first.workflow, "image", { x: 400, y: 50 });
+  const workflow = second.workflow;
+  const [target, other] = [first.nodeId!, second.nodeId!];
+  const selected: Array<string | null> = [];
+  const drafts: Array<DragDraft | null> = [];
+
+  function Harness({ pickTarget }: { pickTarget: string | null }) {
+    const { startNodeDrag } = useCanvasInteractions({
+      workflow,
+      setSelectedNodeId: (value) => { selected.push(typeof value === "function" ? value(null) : value); },
+      setSelectedEdgeId: () => {}, setMenuOpen: () => {}, setConnectionDraft: () => {},
+      setDragDraft: (value) => { drafts.push(typeof value === "function" ? value(null) : value); },
+      setMultiDragDraft: () => {}, setMarqueeDraft: () => {}, setResizeDraft: () => {}, setPanDraft: () => {},
+      selectedNodeIds: new Set(), setSelectedNodeIds: () => {},
+      canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
+      moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: pickTarget as never },
+      spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
+    });
+    return <div data-other onPointerDown={(event) => startNodeDrag(other, event)} />;
+  }
+
+  mount();
+  act(() => root!.render(<Harness pickTarget={null} />));
+  act(() => { container!.querySelector<HTMLElement>("[data-other]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })); });
+  expect(selected.at(-1)).toBe(other);
+  expect(drafts.at(-1)?.nodeId).toBe(other);
+
+  // 拾取进行中：按下非目标节点只应保持原状，交给 click 阶段的参考分支处理。
+  act(() => root!.render(<Harness pickTarget={target} />));
+  const before = selected.length;
+  act(() => { container!.querySelector<HTMLElement>("[data-other]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })); });
+  expect(selected.length).toBe(before);
+});
+
 test("startNodeDrag marks multi-selection alt-drags as duplicate too", () => {
   const base = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 });
   const second = addWorkflowNode(base.workflow, "text", { x: 200, y: 100 });
@@ -648,6 +687,7 @@ test("startNodeDrag marks multi-selection alt-drags as duplicate too", () => {
       selectedNodeIds: new Set([a, b]), setSelectedNodeIds: () => {},
       canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
       moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: null },
       spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
     });
     return <div data-drag-source onPointerDown={(event) => startNodeDrag(a, event)} />;
