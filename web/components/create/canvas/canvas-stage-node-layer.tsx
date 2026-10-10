@@ -24,6 +24,7 @@ import { useNodeVisualState } from "@/components/create/hooks/use-node-visual-st
 import { useNodeHeadbar } from "@/components/create/hooks/use-node-headbar";
 import { ComposerAnchor, TaskComposerAnchor } from "./canvas-composer-anchors";
 import { CanvasNodeHeadBar } from "./canvas-node-head-bar";
+import { NodeComposerDialog } from "./node-composer-dialog";
 import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
@@ -235,7 +236,7 @@ export function CanvasStageNodeLayer({
         />
       ))}
       {toolbarNode ? <CanvasNodeHeadBar node={toolbarNode} flipped={toolbarNode.box.y * canvasZoom + canvasPan.y < 112} editing={editingTextNodeId === toolbarNode.id} onKeep={keepHeadBar} onLeave={hideHeadBar} /> : null}
-      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? (
+      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && selectedNode.kind !== "text" && isLocalComposerNode(selectedNode) ? (
         <ComposerAnchor
           node={selectedNode}
           projectId={projectId}
@@ -261,6 +262,7 @@ export function CanvasStageNodeLayer({
           onTokenFocus={handleTokenFocus}
         />
       ) : null}
+      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && selectedNode.kind === "text" && isLocalComposerNode(selectedNode) ? <NodeComposerDialog node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onTokenFocus={handleTokenFocus} onReferencePickModeChange={onReferencePickModeChange} onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })} /> : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isTaskComposerNode(selectedNode) ? (
         <TaskComposerAnchor
           node={selectedNode}

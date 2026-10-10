@@ -24,7 +24,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-test("selecting a content text node only highlights it and never shows the composer", async () => {
+test("selecting a content text node selects it and shows the composer dialog", async () => {
   // LibTV §11.9: only an *empty* text node raises its Composer on click.
   // A text node that already has body content stays in its content-state
   // preview (no Composer) so the user can read the text without the prompt
@@ -68,9 +68,11 @@ test("selecting a content text node only highlights it and never shows the compo
     await flush();
   });
 
-  // Content text node click selects but never shows the Composer. Selection is
-  // observable via the article's data-selected attribute.
-  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${inserted.nodeId}"]`)).toBeNull();
+  // Content text node click selects and opens the composer DIALOG (dec_3FDF62EE5B9398C7615C2F1766).
+  // Selection is observable via the article's data-selected attribute; the dialog
+  // portals to body so composer queries use document, not container.
+  expect(document?.querySelector(`[data-node-composer-dialog][data-node-id="${inserted.nodeId}"]`)).not.toBeNull();
+  expect(document?.querySelector(`[data-node-local-composer][data-node-id="${inserted.nodeId}"]`)).not.toBeNull();
 
   // 头条是悬停触发（页面级）：选中 alone 不出条，hover 后才出现。
   expect(container?.querySelector(`[data-text-content-toolbar]`)).toBeNull();
@@ -154,7 +156,7 @@ test("selecting an empty text node shows the composer; selecting a content text 
 
   // §11.9: clicking an *empty* text node now shows its Composer (previously
   // this was a no-op). The Composer carries the node id on its root element.
-  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
+  expect(document?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
 
   // The empty text node exposes a 文生视频 try-action. Triggering it creates a
   // downstream video node + edge, and the new video node auto-shows its Composer.
@@ -166,7 +168,7 @@ test("selecting an empty text node shows the composer; selecting a content text 
     await flush();
   });
   expect(container?.querySelectorAll("[data-workflow-edge]")).toHaveLength(1);
-  expect(container?.querySelector("[data-node-local-composer]")).not.toBeNull();
+  expect(document?.querySelector("[data-node-local-composer]")).not.toBeNull();
 
   // Double-clicking the text node's body opens the inline TipTap editor — no
   // Dialog shell. The editor is marked with `data-rich-text-inline-editor` and
@@ -202,7 +204,7 @@ test("selecting an empty text node shows the composer; selecting a content text 
   });
   expect(document.querySelector('[role="dialog"]')).toBeNull();
   expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
-  expect(container?.querySelector("[data-node-local-composer]")).toBeNull();
+  expect(document?.querySelector("[data-node-local-composer]")).toBeNull();
 });
 
 test("selecting a generating text node keeps the composer hidden and shows node progress", async () => {
@@ -273,22 +275,23 @@ test("expanding the empty Composer opens its own overlay and returns to the Comp
     await flush();
   });
 
-  const composerExpandBtn = container?.querySelector<HTMLButtonElement>(`[data-node-local-composer][data-node-id="${added.nodeId}"] [aria-label="展开编辑"]`);
+  const composerExpandBtn = document?.querySelector<HTMLButtonElement>(`[data-node-local-composer][data-node-id="${added.nodeId}"] [aria-label="展开编辑"]`);
   expect(composerExpandBtn).toBeTruthy();
   await act(async () => {
     composerExpandBtn?.click();
     await flush();
   });
-  expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull();
+  // 展开层是第二层 dialog（用自己的 resize 柄定位，不与节点 dialog 混淆）。
+  expect(document.querySelector("[data-composer-resize-handle]")).not.toBeNull();
 
-  const closeDialog = document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]');
+  const closeDialog = document.querySelector<HTMLButtonElement>('[data-slot="dialog-content"]:not([data-node-composer-dialog]) [data-slot="dialog-close"]');
   await act(async () => {
     closeDialog?.click();
     await flush();
   });
   await wait(120);
-  expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
-  expect(container?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
+  expect(document.querySelector("[data-composer-resize-handle]")).toBeNull();
+  expect(document?.querySelector(`[data-node-local-composer][data-node-id="${added.nodeId}"]`)).not.toBeNull();
   expect(container?.querySelector("[data-rich-text-toolbar]")).toBeNull();
 });
 

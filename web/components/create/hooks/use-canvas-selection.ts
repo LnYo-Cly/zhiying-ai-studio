@@ -181,10 +181,10 @@ export function useCanvasSelection({
     setSelectedEdgeId(null);
     setMenuOpen(false);
     setEditingTextNodeId((current) => current && current !== nodeId ? null : current);
-    // 空文本节点需要 Composer；已有内容的文本节点保持预览态，避免
-    // Composer 遮住用户正在阅读的内容。其他可创作节点仍在节点下显示 Composer。
+    // 文本节点一律开 composer（dialog 形态，dec_3FDF62EE5B9398C7615C2F1766）；
+    // 其他可创作节点仍在节点下显示 Composer；已有内容的非文本节点保持预览。
     const hasTextContent = node?.kind === "text" ? Boolean(getTextPreview(node).trim()) : false;
-    const shouldShowComposer = isCanvasComposerNode(node) && !hasTextContent;
+    const shouldShowComposer = isCanvasComposerNode(node) && (node?.kind === "text" || !hasTextContent);
     setComposerNodeId(shouldShowComposer ? nodeId : null);
   }, [workflow, followNodeId, suppressNodeClickRef, setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setMenuOpen, setEditingTextNodeId, setComposerNodeId, setFollowNodeId]);
 
