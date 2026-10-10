@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Sparkles, Wand2, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { ComposerQuoteState, ComposerSubmissionState } from "./use-composer-generation";
@@ -76,16 +76,15 @@ export function ComposerBottomBar({
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-accent-danger" role="status">{quote.error}</span> : null}
       {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-3.5" /></ComposerIconButton> : null}
       {onOptimize ? <ComposerIconButton label="优化提示词" onClick={onOptimize}><Wand2 className="size-3.5" /></ComposerIconButton> : null}
-      <span className="flex shrink-0 items-center gap-1 rounded-full bg-surface-hover py-0.5 pl-2.5 pr-0.5">
-        <span className="flex items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
-          <Zap className="h-[14px] w-[10px]" />
-          <span className="min-w-5 text-center text-[10px] font-normal leading-[15px] tabular-nums">{quote.status === "loading" ? <LoaderCircle className="inline-block size-3 animate-spin" /> : creditLabel}</span>
+      <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--color-ink)_5%,transparent)] py-0.5 pl-2.5 pr-0.5">
+        <span className="flex items-center whitespace-nowrap text-[11px] font-semibold tabular-nums text-ink-muted" aria-label="预计消耗积分">
+          {quote.status === "loading" ? <LoaderCircle className="size-3 animate-spin" /> : <>{creditLabel}&nbsp;积分</>}
         </span>
-        <ComposerSendButton label={active ? "生成中" : "发送"} disabled={sendDisabled} onClick={onSend} aria-disabled={sendDisabled} className="rounded-full">
+        <ComposerSendButton label={active ? "生成中" : "发送"} disabled={sendDisabled} onClick={onSend} aria-disabled={sendDisabled} className="rounded-full sm:size-7">
           {active ? <LoaderCircle className="size-3 animate-spin" /> : undefined}
         </ComposerSendButton>
         {onSendToNewNode ? <Popover>
-          <PopoverTrigger render={<button type="button" aria-label="生成落点选项" title="生成落点选项" disabled={sendDisabled} className="grid size-8 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40" />}>
+          <PopoverTrigger render={<button type="button" aria-label="生成落点选项" title="生成落点选项" disabled={sendDisabled} className="grid size-7 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40" />}>
             <ChevronDown className="size-3" />
           </PopoverTrigger>
           <PopoverContent side="top" align="end" className="w-auto p-1">
