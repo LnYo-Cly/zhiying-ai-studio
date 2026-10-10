@@ -43,8 +43,8 @@ export function ComposerBottomBar({
   return (
     <ComposerControls className="relative" data-composer-bottom-bar>
       <Popover open={showModel} onOpenChange={setShowModel}>
-        <PopoverTrigger render={<ComposerSelectorButton className="min-w-[110.8px]" aria-label="选择模型" />}>
-          <Sparkles className="size-4 shrink-0" /><span className="max-w-[72px] truncate">{currentModelItem?.displayName ?? "选择模型"}</span>{showModel ? <ChevronUp className="size-3.5 shrink-0" /> : <ChevronDown className="size-3.5 shrink-0" />}
+        <PopoverTrigger render={<ComposerSelectorButton className="min-w-[110.8px] text-[12px]" aria-label="选择模型" />}>
+          <Sparkles className="size-3.5 shrink-0" /><span className="max-w-[112px] truncate">{currentModelItem?.displayName ?? "选择模型"}</span>{showModel ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="w-auto p-1">
           <ModelSelectorPopup models={models} currentModel={currentModel} onSelect={onSwitchModel} />
@@ -54,7 +54,7 @@ export function ComposerBottomBar({
       <ModelCostOrVersionBadge model={currentModelItem} />
       {(isVideo || settingsLabel) ? <span className="mx-1 h-4 w-px shrink-0 bg-surface-hover" aria-hidden="true" /> : null}
       {isVideo ? <Popover open={showGenType} onOpenChange={setShowGenType}>
-        <PopoverTrigger render={<ComposerSelectorButton aria-label="选择视频生成类型" />}>
+        <PopoverTrigger render={<ComposerSelectorButton className="text-[12px]" aria-label="选择视频生成类型" />}>
           <span className="max-w-[72px] truncate">{generationTypes.find((type) => type.value === genType)?.label ?? "文生视频"}</span>{showGenType ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="w-auto p-1">
@@ -62,7 +62,7 @@ export function ComposerBottomBar({
         </PopoverContent>
       </Popover> : null}
       {settingsLabel ? <Popover open={showSettings} onOpenChange={setShowSettings}>
-        <PopoverTrigger render={<ComposerSelectorButton aria-label="参数" />}>
+        <PopoverTrigger render={<ComposerSelectorButton className="text-[12px]" aria-label="参数" />}>
           <SlidersHorizontal className="size-3.5 shrink-0" /><span>参数</span><span className="max-w-[96px] truncate text-ink-floor">{settingsLabel}</span>{showSettings ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
         </PopoverTrigger>
         {/* Portal 出壳：设置面板不再被 Composer 固定高度/overflow-hidden 裁切 */}
@@ -74,8 +74,8 @@ export function ComposerBottomBar({
       {isAudio ? <span className="shrink-0 text-[10px] tabular-nums text-ink-floor">{prompt.length}/50000</span> : null}
       <div className="min-w-0 flex-1" />
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-accent-danger" role="status">{quote.error}</span> : null}
-      {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-4" /></ComposerIconButton> : null}
-      {onOptimize ? <ComposerIconButton label="优化提示词" onClick={onOptimize}><Wand2 className="size-4" /></ComposerIconButton> : null}
+      {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-3.5" /></ComposerIconButton> : null}
+      {onOptimize ? <ComposerIconButton label="优化提示词" onClick={onOptimize}><Wand2 className="size-3.5" /></ComposerIconButton> : null}
       <span className="flex shrink-0 items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
         <Zap className="h-[14px] w-[10px]" />
         <span className="min-w-5 text-center text-[12px] font-normal leading-[15px] tabular-nums">{quote.status === "loading" ? <LoaderCircle className="inline-block size-3 animate-spin" /> : creditLabel}</span>
