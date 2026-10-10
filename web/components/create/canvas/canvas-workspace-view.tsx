@@ -179,8 +179,6 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onPointerDown={handleStagePointerDown}
                  onDrop={handleCanvasDrop}
                  onSelectEdge={selectEdge}
-                 onDeleteEdge={deleteEdgeById}
-                 onReconnectEdge={props.launch?.readOnly ? undefined : beginEdgeReconnect}
                  onSelectNode={selectNode}
                  onFocusAgent={handleStageFocusAgent}
                  onOpenDirector={openDirectorDesk}
@@ -291,6 +289,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                 onUpload={() => window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { createIfMissing: true } }))}
                 onOpenAssets={handleOpenAssets}
                 onDeleteEdge={(edgeId: string) => { deleteEdgeById(edgeId as WorkflowEdgeId); }}
+                onReconnectEdge={props.launch?.readOnly ? undefined : (edgeId: string) => beginEdgeReconnect(edgeId as WorkflowEdgeId)}
                 onContextAction={(action: string, nodeId: string | null) => action === "open-director" && nodeId ? openDirectorDesk(nodeId as WorkflowNodeId) : handleContextAction(action, nodeId)}
                 onClose={() => setContextMenu(null)}
                 nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}

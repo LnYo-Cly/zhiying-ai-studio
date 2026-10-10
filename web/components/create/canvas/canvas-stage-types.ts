@@ -71,8 +71,6 @@ export type CanvasStageProps = {
   marqueeRect?: { left: number; top: number; width: number; height: number } | null;
   onDrop: DragEventHandler<HTMLDivElement>;
   onSelectEdge: (edgeId: WorkflowEdgeId) => void;
-  onDeleteEdge: (edgeId: WorkflowEdgeId) => void;
-  onReconnectEdge?: (edgeId: WorkflowEdgeId) => void;
   onSelectNode: (nodeId: WorkflowNodeId, additive?: boolean) => void;
   onFocusAgent: (nodeId: WorkflowNodeId) => void;
   onOpenDirector: (nodeId: WorkflowNodeId) => void;

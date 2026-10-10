@@ -8,6 +8,8 @@ export function canvasContextMenuItems(input: {
   nodeId: string | null;
   /** 连线右键命中（影策三态之一）；与 nodeId 互斥——事件目标只可能是其一。 */
   edgeId?: string | null;
+  /** 边 mid 控件已随对齐撤掉：重连能力收进右键菜单，非只读时可见。 */
+  edgeReconnectable?: boolean;
   canUndo: boolean;
   canRedo: boolean;
   nodeLocked?: boolean;
@@ -34,9 +36,12 @@ export function canvasContextMenuItems(input: {
       { id: "delete", label: "删除节点", icon: Trash2, destructive: true },
     ];
   }
-  // 连线态（影策基线 canvas-context-menu）：仅「删除连接」单项，无 header/separator。
+  // 连线态：删除 + 重连（中点按钮已随对齐撤掉，重连能力收进右键菜单；只读时隐藏）。
   if (input.edgeId) {
-    return [{ id: "edge-delete", label: "删除连接", icon: Trash2, destructive: true }];
+    return [
+      ...(input.edgeReconnectable ? [{ id: "edge-reconnect", label: "重连边", icon: Redo2 }] : []),
+      { id: "edge-delete", label: "删除连接", icon: Trash2, destructive: true },
+    ];
   }
   return [
     { id: "upload", label: "上传", icon: Upload },
