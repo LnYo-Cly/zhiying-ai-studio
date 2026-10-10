@@ -22,7 +22,7 @@ import { getIncomingComposerReferences } from "@/components/canvas/composer-refe
 import { NodeQuickConnectPanel, type QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
 import { useNodeVisualState } from "@/components/create/hooks/use-node-visual-state";
 import { useNodeHeadbar } from "@/components/create/hooks/use-node-headbar";
-import { ComposerAnchor, TaskComposerAnchor } from "./canvas-composer-anchors";
+import { TaskComposerAnchor } from "./canvas-composer-anchors";
 import { CanvasNodeHeadBar } from "./canvas-node-head-bar";
 import { NodeComposerDialog } from "./node-composer-dialog";
 import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
@@ -184,8 +184,7 @@ export function CanvasStageNodeLayer({
   }, [referencePickActive, selectedNode, composerTargetId, referenceEdges, nodeMap]);
 
   // 导演台卡面缩略图的内容读取：previewNodeId → 该节点的图片内容或 preview.assets 首帧。
-  const readDirectorNodeContent = useCallback((targetNodeId: string | undefined) => {
-    const target = targetNodeId ? nodeMap.get(targetNodeId as WorkflowNodeId) : undefined;
+  const readDirectorNodeContent = useCallback((targetNodeId: string | undefined) => {    const target = targetNodeId ? nodeMap.get(targetNodeId as WorkflowNodeId) : undefined;
     if (!target) return undefined;
     if (target.content?.kind === "image") {
       return target.content.url ?? target.content.base64 ?? getImageContentUrls(target.content.urls)[0];
@@ -236,33 +235,7 @@ export function CanvasStageNodeLayer({
         />
       ))}
       {toolbarNode ? <CanvasNodeHeadBar node={toolbarNode} flipped={toolbarNode.box.y * canvasZoom + canvasPan.y < 112} editing={editingTextNodeId === toolbarNode.id} onKeep={keepHeadBar} onLeave={hideHeadBar} /> : null}
-      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && selectedNode.kind !== "text" && isLocalComposerNode(selectedNode) ? (
-        <ComposerAnchor
-          node={selectedNode}
-          projectId={projectId}
-          references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)}
-          pickableNodes={visibleNodes}
-          assetLibrary={assetLibrary}
-          screenWidth={composerScreenWidth}
-          canvasZoom={canvasZoom}
-          canvasPan={canvasPan}
-          viewportSize={composerViewportSize}
-          models={modelCatalog}
-          currentModel={currentModel}
-          onClose={onComposerClose}
-          onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)}
-          onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)}
-          onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)}
-          onSwitchModel={onSwitchModel}
-          onRemoveReference={onRemoveComposerReference}
-          onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)}
-          onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)}
-          onReferencePickModeChange={onReferencePickModeChange}
-          onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })}
-          onTokenFocus={handleTokenFocus}
-        />
-      ) : null}
-      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && selectedNode.kind === "text" && isLocalComposerNode(selectedNode) ? <NodeComposerDialog node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onTokenFocus={handleTokenFocus} onReferencePickModeChange={onReferencePickModeChange} onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })} /> : null}
+      {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isLocalComposerNode(selectedNode) ? <NodeComposerDialog node={selectedNode} projectId={projectId} references={getIncomingComposerReferences(selectedNode, referenceEdges, nodeMap)} pickableNodes={visibleNodes} assetLibrary={assetLibrary} models={modelCatalog} currentModel={currentModel} onClose={onComposerClose} onOpenTextEditor={() => onOpenTextEditor(selectedNode.id)} onExpandTextEditor={() => onExpandTextEditor(selectedNode.id)} onPromptCommit={(prompt) => onPromptCommit(selectedNode.id, prompt)} onSwitchModel={onSwitchModel} onRemoveReference={onRemoveComposerReference} onAddReferenceFromNode={(sourceId) => onAddComposerReference?.(sourceId, selectedNode.id)} onAddReferenceFromAsset={(item) => onAddComposerReferenceFromAsset?.(selectedNode.id, item)} onTokenFocus={handleTokenFocus} onReferencePickModeChange={onReferencePickModeChange} onSubmissionChange={(submission, prompt, draft, options) => onComposerSubmission(selectedNode.id, submission, prompt, { draft, deriveToNewNode: options?.deriveToNewNode })} /> : null}
       {selectedNode && composerTargetId && editingTextNodeId !== selectedNode.id && isTaskComposerNode(selectedNode) ? (
         <TaskComposerAnchor
           node={selectedNode}

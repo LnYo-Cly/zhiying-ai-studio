@@ -7,8 +7,11 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { NodeLocalComposer } from "@/components/canvas/node-local-composer";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
 
-/** 节点 composer dialog（对齐影策点击弹窗）：壳是居中 modal，内容直接复用
- *  NodeLocalComposer（引用/模型/提交全套行为不变）。批 1 只接文本节点。 */
+/** 节点 composer dialog（对齐影策点击弹窗）：壳是居中面板，内容直接复用
+ *  NodeLocalComposer（引用/模型/提交全套行为不变）。批 1 接文本，批 2 接媒体。
+ *
+ *  非 modal + 不响应外部点击关闭：画布是主操作面，点别的节点要能切换/继续操作，
+ *  点空白由画布自身的清选择逻辑收起本面板。 */
 export function NodeComposerDialog({
   node,
   projectId,
@@ -49,10 +52,11 @@ export function NodeComposerDialog({
   onSubmissionChange: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
 }) {
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open modal={false} disablePointerDismissal onOpenChange={(open) => { if (!open) onClose(); }}>
       <DialogContent
         aria-label={`${node.title} 提示词`}
         className="max-w-[700px] gap-0 p-4 sm:max-w-[700px]"
+        overlayClassName="pointer-events-none"
         data-node-composer-dialog
         data-node-id={node.id}
         onPointerDown={(event) => event.stopPropagation()}
