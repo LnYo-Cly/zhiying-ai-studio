@@ -191,3 +191,41 @@ export function clearGroupFrameOffsets(scope: ParentNode) {
     if (element.style.transform) element.style.transform = "";
   }
 }
+
+/**
+ * 节点视觉态（对齐影策五态；优先级 focus > target > selected > related > idle）。
+ * focus=Agent/Composer 当前操作对象；target=连线起草悬停目标；
+ * selected=选中；related=选中节点的上下游邻居。
+ */
+export type NodeVisualState = "focus" | "target" | "selected" | "related" | "idle";
+
+export function resolveNodeVisualState(flags: {
+  focus: boolean;
+  target: boolean;
+  selected: boolean;
+  related: boolean;
+}): NodeVisualState {
+  if (flags.focus) return "focus";
+  if (flags.target) return "target";
+  if (flags.selected) return "selected";
+  if (flags.related) return "related";
+  return "idle";
+}
+
+/** 选中节点的上下游邻居 id（related 态来源；排除选中自身）。 */
+export function collectRelatedNodeIds(
+  edges: ReadonlyArray<{ source: { nodeId: WorkflowNodeId }; target: { nodeId: WorkflowNodeId } }>,
+  selectedIds: ReadonlySet<WorkflowNodeId>,
+): Set<WorkflowNodeId> {
+  const related = new Set<WorkflowNodeId>();
+  if (!selectedIds.size) return related;
+  for (const edge of edges) {
+    if (selectedIds.has(edge.source.nodeId) && !selectedIds.has(edge.target.nodeId)) {
+      related.add(edge.target.nodeId);
+    }
+    if (selectedIds.has(edge.target.nodeId) && !selectedIds.has(edge.source.nodeId)) {
+      related.add(edge.source.nodeId);
+    }
+  }
+  return related;
+}

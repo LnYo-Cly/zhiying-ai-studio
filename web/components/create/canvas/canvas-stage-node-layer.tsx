@@ -26,6 +26,7 @@ import { WorkflowEdgeLayer } from "./workflow-edge-layer";
 import { WorkflowNodeCard } from "./workflow-node-card";
 import { WorkflowNodeMenu } from "./workflow-node-menu";
 import { buildPreviewCurve, getPortPoint } from "./canvas-utils";
+import { useNodeVisualState } from "@/components/create/hooks/use-node-visual-state";
 import { emitReferencePickMode, refPickableState } from "./use-canvas-modes";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
@@ -145,6 +146,21 @@ export function CanvasStageNodeLayer({
     onSelectNode(nodeId, additive);
   }, [composerTargetId, onAddComposerReference, onSelectNode, referencePickActive]);
 
+  const selectedIds = useMemo(() => {
+    const ids = new Set<WorkflowNodeId>(selectedNodeIds ?? []);
+    if (selectedNodeId) ids.add(selectedNodeId);
+    return ids;
+  }, [selectedNodeId, selectedNodeIds]);
+  const { visualStateFor, onDraftHoverNode } = useNodeVisualState({
+    stageEdges,
+    selectedIds,
+    highlightIds: highlightedNodeIds,
+    tokenFocusNodeId: tokenFocus?.nodeId ?? null,
+    composerTargetId,
+    referencePickActive,
+    connectionDraftActive: connectionDraft !== null,
+  });
+
   // I3：referencePickActive 是 stage 内部权威态（含 banner「返回节点」的退出路径），
   // 这里拿 prop 镜像成事件，供 workspace 层在 viewportClassName 拼 mode-reference-pick。
   useEffect(() => {
@@ -187,7 +203,8 @@ export function CanvasStageNodeLayer({
           dragDraft={dragDraft}
           multiDragDraft={multiDragDraft}
           selected={selectedNodeId === node.id || Boolean(selectedNodeIds?.has(node.id))}
-          highlighted={highlightedNodeIds.has(node.id) || (referencePickActive && node.id !== composerTargetId) || tokenFocus?.nodeId === node.id}
+          visualState={visualStateFor(node.id)}
+          onDraftHoverNode={onDraftHoverNode}
           refPickable={refPickableFor?.(node.id)}
           connectionDraft={connectionDraft}
           inputConnectable={legalInputIds.has(node.id)}

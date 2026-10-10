@@ -29,6 +29,8 @@ import {
   resizeWorkflowNode,
   writeComposerAnchorOffset,
   writeGroupFrameOffsets,
+  collectRelatedNodeIds,
+  resolveNodeVisualState,
 } from "./canvas-utils";
 
 function seed(kinds: Parameters<typeof addWorkflowNode>[1][]): { workflow: WorkflowDocument; nodes: WorkflowNode[] } {
@@ -236,6 +238,29 @@ test("findNodeCard 按 data-node-id 在 scope 内查找", () => {
   assert.equal(findNodeCard(scope, "node_x" as WorkflowNodeId), card);
   assert.equal(findNodeCard(scope, "node_missing" as WorkflowNodeId), undefined);
   scope.remove();
+});
+
+// ---------- 视觉态映射（对齐影策） ----------
+
+test("resolveNodeVisualState 优先级 focus > target > selected > related > idle", () => {
+  const base = { focus: false, target: false, selected: false, related: false };
+  assert.equal(resolveNodeVisualState(base), "idle");
+  assert.equal(resolveNodeVisualState({ ...base, related: true }), "related");
+  assert.equal(resolveNodeVisualState({ ...base, selected: true, related: true }), "selected");
+  assert.equal(resolveNodeVisualState({ ...base, target: true, selected: true }), "target");
+  assert.equal(resolveNodeVisualState({ focus: true, target: true, selected: true, related: true }), "focus");
+});
+
+test("collectRelatedNodeIds 取选中节点的上下游邻居并排除选中自身", () => {
+  const aid = (s: string) => s as WorkflowNodeId;
+  const edges = [
+    { source: { nodeId: aid("a") }, target: { nodeId: aid("b") } },
+    { source: { nodeId: aid("b") }, target: { nodeId: aid("c") } },
+    { source: { nodeId: aid("x") }, target: { nodeId: aid("y") } },
+  ];
+  assert.deepEqual([...collectRelatedNodeIds(edges, new Set([aid("b")]))].sort(), ["a", "c"]);
+  assert.deepEqual([...collectRelatedNodeIds(edges, new Set([aid("a"), aid("b")]))].sort(), ["c"]);
+  assert.deepEqual([...collectRelatedNodeIds(edges, new Set<WorkflowNodeId>())], []);
 });
 
 void vi;
