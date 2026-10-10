@@ -120,7 +120,7 @@ export function TextNodeContentToolbar({
     <div className="absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui>
       <div
         data-text-content-toolbar
-        className="absolute left-[-20px] top-[-56px] grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface-toolbar shadow-card"
+        className="absolute left-[-20px] top-[-70px] grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface-toolbar shadow-card"
         style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label="文本内容工具条"

@@ -1,5 +1,6 @@
 import type { MouseEvent } from "react";
 import {
+  getTextContentPlainText,
   getWorkflowNodeTemplate,
   nodeAcceptsInput,
   nodeProducesOutput,
@@ -228,4 +229,18 @@ export function collectRelatedNodeIds(
     }
   }
   return related;
+}
+
+/** 有可展示内容的图片/视频节点（头条工具条与图即卡的共用判定）。 */
+export function nodeHasMediaContent(node: WorkflowNode): boolean {
+  const c = node.content;
+  if (node.kind === "image") return Boolean((c?.kind === "image" && (c.url || c.base64 || c.urls?.length)) || node.preview.assets?.length);
+  if (node.kind === "video") return Boolean((c?.kind === "video" && c.videoUrl) || node.preview.assets?.length);
+  return false;
+}
+
+/** 有非空文本内容的文本节点（头条下载钮的共用判定）。 */
+export function nodeHasTextContent(node: WorkflowNode): boolean {
+  if (node.kind !== "text") return false;
+  return Boolean(getTextContentPlainText(node.content?.kind === "text" ? node.content : undefined).trim());
 }

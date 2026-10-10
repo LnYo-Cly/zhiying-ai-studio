@@ -69,9 +69,15 @@ test("selecting a content text node only highlights it and never shows the compo
   });
 
   // Content text node click selects but never shows the Composer. Selection is
-  // observable via the article's data-selected attribute, and the content-state
-  // toolbar is visible above the node.
+  // observable via the article's data-selected attribute.
   expect(container?.querySelector(`[data-node-local-composer][data-node-id="${inserted.nodeId}"]`)).toBeNull();
+
+  // 头条是悬停触发（页面级）：选中 alone 不出条，hover 后才出现。
+  expect(container?.querySelector(`[data-text-content-toolbar]`)).toBeNull();
+  await act(async () => {
+    nodeCard?.dispatchEvent(new Event("pointerover", { bubbles: true }));
+    await flush();
+  });
   expect(container?.querySelector(`[data-text-content-toolbar]`)).not.toBeNull();
   expect(container?.querySelector(`[data-text-content-toolbar] [aria-label="下载内容"]`)).not.toBeNull();
   expect(container?.querySelector(`[data-rich-text-preview] h1`)).not.toBeNull();

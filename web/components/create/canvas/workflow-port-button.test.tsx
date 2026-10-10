@@ -105,12 +105,13 @@ test("指针移动时位移夹在命中圆内（世界单位换算）", () => {
   assert.equal(visual.style.transition.startsWith("transform 80ms"), true, "命中区内应使用 80ms 跟手过渡");
 });
 
-test("指针离开后位移归零并切换为 400ms 回弹", () => {
+test("指针离开后回到静息位（贴卡一侧 ±25）并切 80ms 过渡", () => {
   const { button, visual } = mount({ zoom: 1 });
   fire(button, "pointermove", { clientX: 200, clientY: 100 });
   fire(button, "pointerout");
-  assert.match(visual.style.transform, /translate\(calc\(-50% \+ 0px\), calc\(-50% \+ 0px\)\)/);
-  assert.match(visual.style.transition, /400ms/);
+  assert.match(visual.style.transform, /translate\(calc\(-50% \+ (25|-25)px\), calc\(-50% \+ 0px\)\)/, `实际 ${visual.style.transform}`);
+  assert.match(visual.style.transition, /80ms/);
+  assert.doesNotMatch(visual.style.transition, /400ms/);
 });
 
 test("zoom 为 0 时按 1 兜底，不产生除零", () => {

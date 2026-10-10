@@ -25,11 +25,11 @@ export function PortButton({
   const visualSize = "calc(20px * var(--canvas-inv-zoom, 1))";
   // Clamp radius so the 20px visual stays fully inside the 80px hit circle.
   const maxOffset = Math.max(0, (80 / safeZoom - 20 / safeZoom) / 2);
-  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  // 静息位：handle 贴住靠卡一侧（对齐影策 ±25 世界单位），指针进入后才跟手。
+  const restX = (isInput ? 25 : -25) / safeZoom;
+  const [offset, setOffset] = useState({ x: restX, y: 0 });
   const [pointerInside, setPointerInside] = useState(false);
-  // LibTV §11.8 follow/snap-back timing: ~80ms while the pointer is inside
-  // (so the visual trails the cursor slightly), ~400ms when it returns to
-  // center after the pointer leaves (a deliberate, visible "bounce").
+  // 跟手/回位都是 80ms ease-out（对齐影策；回位落到静息位而非圆心）。
   const [transitionMs, setTransitionMs] = useState(80);
   const [transitionEasing, setTransitionEasing] = useState("ease-out");
 
@@ -100,15 +100,15 @@ export function PortButton({
       onPointerMove={handlePointerMove}
       onPointerLeave={() => {
         setPointerInside(false);
-        setOffset({ x: 0, y: 0 });
-        setTransitionMs(400);
-        setTransitionEasing("cubic-bezier(0.16,1,0.3,1)");
+        setOffset({ x: restX, y: 0 });
+        setTransitionMs(80);
+        setTransitionEasing("ease-out");
       }}
       onLostPointerCapture={() => {
         setPointerInside(false);
-        setOffset({ x: 0, y: 0 });
-        setTransitionMs(400);
-        setTransitionEasing("cubic-bezier(0.16,1,0.3,1)");
+        setOffset({ x: restX, y: 0 });
+        setTransitionMs(80);
+        setTransitionEasing("ease-out");
       }}
       aria-label={isInput ? "连接输入口" : "连接输出口"}
       title={isInput ? "输入口（可拖拽连线）" : "输出口（可拖拽连线）"}
