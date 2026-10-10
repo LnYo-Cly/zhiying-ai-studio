@@ -1,25 +1,27 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
+import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Wand2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { ComposerQuoteState, ComposerSubmissionState } from "./use-composer-generation";
 import { GEN_TYPES, type ImageSettings, type VideoSettings } from "./node-local-composer-types";
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
-import { ImageSettingsPopup, ModelSelectorPopup, VideoSettingsPopup } from "./node-local-composer-popups";
+import { ImageSettingsPopup, VideoSettingsPopup } from "./node-local-composer-popups";
+import { ModelPicker } from "../model-picker/model-picker";
 import { ComposerControls, ComposerIconButton, ComposerSelectorButton, ComposerSendButton } from "./composer-shell";
 import { ModelCostOrVersionBadge } from "./model-cost-badge";
 
 export function ComposerBottomBar({
-  isImage, isVideo, isAudio, prompt, models, currentModel, onSwitchModel,
-  showModel, setShowModel, showSettings, setShowSettings, showGenType, setShowGenType,
+  isImage, isVideo, isAudio, prompt, models, currentModel, onSwitchModel, modelLocked,
+  showSettings, setShowSettings, showGenType, setShowGenType,
   imageSettings, setImageSettings, videoSettings, setVideoSettings, genType, setGenType,
   settingsLabel, onSend, onSendToNewNode, onTranslate, onOptimize, quote, submission, estimatedCredits, canSubmit, generationTypes,
   advanced, onAdvancedChange, modelIgnoresSize = false,
 }: {
   isImage: boolean; isVideo: boolean; isAudio: boolean; prompt: string;
   models: ModelCatalogItem[]; currentModel: string; onSwitchModel: (modelId: string) => void;
-  showModel: boolean; setShowModel: (open: boolean) => void;
+  /** 风格锁模型：选择器禁用（沿用既有语义）。 */
+  modelLocked?: boolean;
   showSettings: boolean; setShowSettings: (open: boolean) => void;
   showGenType: boolean; setShowGenType: (open: boolean) => void;
   imageSettings: ImageSettings; setImageSettings: (settings: ImageSettings) => void;
@@ -42,14 +44,7 @@ export function ComposerBottomBar({
   const sendDisabled = !canSubmit || active || currentModelItem?.credentialReady === false;
   return (
     <ComposerControls className="relative" data-composer-bottom-bar>
-      <Popover open={showModel} onOpenChange={setShowModel}>
-        <PopoverTrigger render={<ComposerSelectorButton className="min-w-[110.8px] text-[12px]" aria-label="选择模型" />}>
-          <Sparkles className="size-3.5 shrink-0" /><span className="max-w-[112px] truncate">{currentModelItem?.displayName ?? "选择模型"}</span>{showModel ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
-        </PopoverTrigger>
-        <PopoverContent side="top" align="start" className="w-auto p-1">
-          <ModelSelectorPopup models={models} currentModel={currentModel} onSelect={onSwitchModel} />
-        </PopoverContent>
-      </Popover>
+      <ModelPicker models={models} currentModel={currentModel} onSelect={onSwitchModel} disabled={modelLocked} />
       {/* 所选模型成本印面：有价显积分成本，无价降级版本徽标（Neowow §3.2 + LibTV §5.3）。 */}
       <ModelCostOrVersionBadge model={currentModelItem} />
       {(isVideo || settingsLabel) ? <span className="mx-1 h-4 w-px shrink-0 bg-surface-hover" aria-hidden="true" /> : null}

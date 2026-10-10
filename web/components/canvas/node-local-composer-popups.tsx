@@ -1,12 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { Sparkles, UserRound } from "lucide-react";
-
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
-import { groupModelCatalog, modelCredentialReady } from "@/lib/zhiying/studio-agent/model-catalog";
-import { ModelCostBadge, ModelVersionBadge } from "./model-cost-badge";
 import {
   IMAGE_RATIOS,
   VIDEO_QUALITIES,
@@ -54,67 +47,6 @@ function RatioButton({ ratio, active, disabled, onClick }: {
       </span>
       <span className="text-[10px] font-normal leading-none">{ratio === "Auto" ? "自动" : ratio}</span>
     </button>
-  );
-}
-
-export function ModelSelectorPopup({ models, currentModel, onSelect }: {
-  models: ModelCatalogItem[];
-  currentModel: string;
-  onSelect: (id: string) => void;
-}) {
-  const grouped = groupModelCatalog(models.filter((model) => model.enabled));
-  return (
-    <div className="min-w-[200px] overflow-hidden rounded-xl border border-line-soft bg-surface-panel p-1 shadow-pop">
-      <ModelGroup label="官方模型" icon={Sparkles} models={grouped.official} currentModel={currentModel} onSelect={onSelect} />
-      <ModelGroup label="我的模型" icon={UserRound} models={grouped.user} currentModel={currentModel} onSelect={onSelect} emptyContent={<ByokEmptyHint />} />
-    </div>
-  );
-}
-
-/** 「我的模型」空态：BYOK 入口指到设置页凭据配置。 */
-function ByokEmptyHint() {
-  return (
-    <p className="px-2.5 py-2 text-[11px] text-ink-floor">
-      暂无我的模型 ·{" "}
-      <Link href="/settings" className="text-ink-soft underline underline-offset-2 transition hover:text-ink">
-        接入自己的密钥
-      </Link>
-    </p>
-  );
-}
-
-function ModelGroup({ label, icon: Icon, models, currentModel, onSelect, emptyContent }: {
-  label: string;
-  icon: typeof Sparkles;
-  models: ModelCatalogItem[];
-  currentModel: string;
-  onSelect: (id: string) => void;
-  emptyContent?: ReactNode;
-}) {
-  return (
-    <section className="py-1" aria-label={label}>
-      <p className="px-2.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-floor">{label}</p>
-      {models.length ? models.map((model) => (
-        modelCredentialReady(model) ? (
-          <button key={model.id} type="button" className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] transition hover:bg-surface-hover ${currentModel === model.id ? "text-ink" : "text-ink-muted"}`} onClick={() => onSelect(model.id)}>
-            <Icon className="size-3.5 shrink-0 text-ink-floor" />
-            <span className="flex-1 truncate">{model.displayName}</span>
-            <ModelVersionBadge model={model} />
-            <ModelCostBadge model={model} />
-            {typeof model.metadata?.estimatedSeconds === "number" ? <span className="shrink-0 text-[10px] text-ink-floor">{model.metadata.estimatedSeconds}s</span> : null}
-          </button>
-        ) : (
-          /* BYOK 常驻条目凭据未就绪：可见不可选，行内 CTA 引导去设置页配置密钥。 */
-          <div key={model.id} aria-disabled="true" title="该模型需要先在设置页配置平台密钥" className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[12px] text-ink-floor opacity-60">
-            <Icon className="size-3.5 shrink-0 text-ink-floor" />
-            <span className="flex-1 truncate">{model.displayName}</span>
-            <ModelVersionBadge model={model} />
-            <ModelCostBadge model={model} />
-            <Link href="/settings" className="shrink-0 text-[10px] text-accent-info underline underline-offset-2 transition hover:opacity-80">去设置页配置密钥</Link>
-          </div>
-        )
-      )) : emptyContent ?? null}
-    </section>
   );
 }
 
