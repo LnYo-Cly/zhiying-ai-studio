@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Sparkles, Wand2, Zap } from "lucide-react";
+import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { ComposerQuoteState, ComposerSubmissionState } from "./use-composer-generation";
@@ -43,8 +43,8 @@ export function ComposerBottomBar({
   return (
     <ComposerControls className="relative" data-composer-bottom-bar>
       <Popover open={showModel} onOpenChange={setShowModel}>
-        <PopoverTrigger render={<ComposerSelectorButton className="min-w-[110.8px]" aria-label="选择模型" />}>
-          <Sparkles className="size-4 shrink-0" /><span className="max-w-[72px] truncate">{currentModelItem?.displayName ?? "选择模型"}</span>{showModel ? <ChevronUp className="size-3.5 shrink-0" /> : <ChevronDown className="size-3.5 shrink-0" />}
+        <PopoverTrigger render={<ComposerSelectorButton className="min-w-[110.8px] text-[12px]" aria-label="选择模型" />}>
+          <Sparkles className="size-3.5 shrink-0" /><span className="max-w-[112px] truncate">{currentModelItem?.displayName ?? "选择模型"}</span>{showModel ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="w-auto p-1">
           <ModelSelectorPopup models={models} currentModel={currentModel} onSelect={onSwitchModel} />
@@ -54,7 +54,7 @@ export function ComposerBottomBar({
       <ModelCostOrVersionBadge model={currentModelItem} />
       {(isVideo || settingsLabel) ? <span className="mx-1 h-4 w-px shrink-0 bg-surface-hover" aria-hidden="true" /> : null}
       {isVideo ? <Popover open={showGenType} onOpenChange={setShowGenType}>
-        <PopoverTrigger render={<ComposerSelectorButton aria-label="选择视频生成类型" />}>
+        <PopoverTrigger render={<ComposerSelectorButton className="text-[12px]" aria-label="选择视频生成类型" />}>
           <span className="max-w-[72px] truncate">{generationTypes.find((type) => type.value === genType)?.label ?? "文生视频"}</span>{showGenType ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
         </PopoverTrigger>
         <PopoverContent side="top" align="start" className="w-auto p-1">
@@ -62,7 +62,7 @@ export function ComposerBottomBar({
         </PopoverContent>
       </Popover> : null}
       {settingsLabel ? <Popover open={showSettings} onOpenChange={setShowSettings}>
-        <PopoverTrigger render={<ComposerSelectorButton aria-label="参数" />}>
+        <PopoverTrigger render={<ComposerSelectorButton className="text-[12px]" aria-label="参数" />}>
           <SlidersHorizontal className="size-3.5 shrink-0" /><span>参数</span><span className="max-w-[96px] truncate text-ink-floor">{settingsLabel}</span>{showSettings ? <ChevronUp className="size-3 shrink-0" /> : <ChevronDown className="size-3 shrink-0" />}
         </PopoverTrigger>
         {/* Portal 出壳：设置面板不再被 Composer 固定高度/overflow-hidden 裁切 */}
@@ -74,16 +74,17 @@ export function ComposerBottomBar({
       {isAudio ? <span className="shrink-0 text-[10px] tabular-nums text-ink-floor">{prompt.length}/50000</span> : null}
       <div className="min-w-0 flex-1" />
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-accent-danger" role="status">{quote.error}</span> : null}
-      {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-4" /></ComposerIconButton> : null}
-      {onOptimize ? <ComposerIconButton label="优化提示词" onClick={onOptimize}><Wand2 className="size-4" /></ComposerIconButton> : null}
-      <span className="flex shrink-0 items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
-        <Zap className="h-[14px] w-[10px]" />
-        <span className="min-w-5 text-center text-[12px] font-normal leading-[15px] tabular-nums">{quote.status === "loading" ? <LoaderCircle className="inline-block size-3 animate-spin" /> : creditLabel}</span>
-      </span>
-      <span className="flex shrink-0 items-center">
-        <ComposerSendButton label={active ? "生成中" : "发送"} disabled={sendDisabled} onClick={onSend} aria-disabled={sendDisabled} className={onSendToNewNode ? "sm:rounded-r-md" : undefined} />
+      {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-3.5" /></ComposerIconButton> : null}
+      {onOptimize ? <ComposerIconButton label="优化提示词" onClick={onOptimize}><Wand2 className="size-3.5" /></ComposerIconButton> : null}
+      <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-full bg-[color-mix(in_srgb,var(--color-ink)_5%,transparent)] py-0.5 pl-2.5 pr-0.5">
+        <span className="flex items-center whitespace-nowrap text-[11px] font-semibold tabular-nums text-ink-muted" aria-label="预计消耗积分">
+          {quote.status === "loading" ? <LoaderCircle className="size-3 animate-spin" /> : <>{creditLabel}&nbsp;积分</>}
+        </span>
+        <ComposerSendButton label={active ? "生成中" : "发送"} disabled={sendDisabled} onClick={onSend} aria-disabled={sendDisabled} className="rounded-full sm:size-7">
+          {active ? <LoaderCircle className="size-3 animate-spin" /> : undefined}
+        </ComposerSendButton>
         {onSendToNewNode ? <Popover>
-          <PopoverTrigger render={<button type="button" aria-label="生成落点选项" title="生成落点选项" disabled={sendDisabled} className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 sm:size-8 sm:rounded-l-md sm:-ml-px" />}>
+          <PopoverTrigger render={<button type="button" aria-label="生成落点选项" title="生成落点选项" disabled={sendDisabled} className="grid size-7 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40" />}>
             <ChevronDown className="size-3" />
           </PopoverTrigger>
           <PopoverContent side="top" align="end" className="w-auto p-1">

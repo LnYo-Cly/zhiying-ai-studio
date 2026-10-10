@@ -1,6 +1,5 @@
 "use client";
 
-import { Maximize2, X } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import type { ComposerDraft, ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
@@ -11,7 +10,8 @@ import { ComposerReferenceCards, type ComposerMark, type ComposerReferenceCard }
 import type { AssetPickItem } from "./composer-asset-picker";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { ComposerRichInput } from "./composer-rich-input";
-import { ComposerIconButton, ComposerSurface } from "./composer-shell";
+import { ComposerSurface } from "./composer-shell";
+import { ComposerHeader } from "./composer-header";
 import { useComposerGeneration } from "./use-composer-generation";
 import { referenceAutolinkItems, referenceEdgeTokens, remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
@@ -305,19 +305,19 @@ export function NodeLocalComposer({
     );
   }
 
-  // 高度对齐 §11.22.2 live：文本 149.6px；媒体（带快捷行）192px；引用区出现时改用 min-h 自然增高。
+  // 高度：含头部行（28px）——文本 178px；媒体 220px；引用区出现时改用 min-h 自然增高。
   const heightClass = isText
-    ? (composerReferences.length ? "min-h-[201.6px]" : "h-[149.6px]")
-    : (composerReferences.length ? "min-h-[244px]" : "h-[192px]");
+    ? (composerReferences.length ? "min-h-[230px]" : "h-[178px]")
+    : (composerReferences.length ? "min-h-[272px]" : "h-[220px]");
   return <>
     <ComposerSurface className={heightClass} data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+      <ComposerHeader modality={modality} referenceCount={composerReferences.length} onExpand={() => setExpanded(true)} onClose={onClose} />
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} onFocus={(reference) => onTokenFocus?.({ nodeId: reference.sourceNodeId, edgeId: reference.edgeId })} />
-      {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
-      <div className="flex min-h-0 flex-1 flex-col p-2">
+      {!isText ? <div className="flex items-center gap-1 px-3 pb-1">{quickRow}</div> : null}
+      <div className="flex min-h-0 flex-1 flex-col px-3 pb-2">
         {isImage ? <ComposerPresetChips prompt={prompt} onPrefill={(text) => { setPrompt(text); onPromptCommit(text); }} /> : null}
         <div className="relative flex min-h-0 flex-1 gap-1">{promptField}</div>
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
-        {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
       </div>
       {statusLabel || isQuoteExpired || genTypeHint ? <div className="px-3 pb-1 text-[10px] text-ink-floor" aria-live="polite">{statusLabel ?? genTypeHint ?? "报价已过期"}</div> : null}
       {bottomBar}
