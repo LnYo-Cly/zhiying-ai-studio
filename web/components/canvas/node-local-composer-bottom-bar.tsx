@@ -76,14 +76,16 @@ export function ComposerBottomBar({
       {quote.status === "error" ? <span className="max-w-32 truncate text-[10px] text-accent-danger" role="status">{quote.error}</span> : null}
       {onTranslate ? <ComposerIconButton label="翻译" onClick={onTranslate}><Languages className="size-3.5" /></ComposerIconButton> : null}
       {onOptimize ? <ComposerIconButton label="优化提示词" onClick={onOptimize}><Wand2 className="size-3.5" /></ComposerIconButton> : null}
-      <span className="flex shrink-0 items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
-        <Zap className="h-[14px] w-[10px]" />
-        <span className="min-w-5 text-center text-[12px] font-normal leading-[15px] tabular-nums">{quote.status === "loading" ? <LoaderCircle className="inline-block size-3 animate-spin" /> : creditLabel}</span>
-      </span>
-      <span className="flex shrink-0 items-center">
-        <ComposerSendButton label={active ? "生成中" : "发送"} disabled={sendDisabled} onClick={onSend} aria-disabled={sendDisabled} className={onSendToNewNode ? "sm:rounded-r-md" : undefined} />
+      <span className="flex shrink-0 items-center gap-1 rounded-full bg-surface-hover py-0.5 pl-2.5 pr-0.5">
+        <span className="flex items-center gap-[2px] text-ink-muted" aria-label="预计消耗积分">
+          <Zap className="h-[14px] w-[10px]" />
+          <span className="min-w-5 text-center text-[10px] font-normal leading-[15px] tabular-nums">{quote.status === "loading" ? <LoaderCircle className="inline-block size-3 animate-spin" /> : creditLabel}</span>
+        </span>
+        <ComposerSendButton label={active ? "生成中" : "发送"} disabled={sendDisabled} onClick={onSend} aria-disabled={sendDisabled} className="rounded-full">
+          {active ? <LoaderCircle className="size-3 animate-spin" /> : undefined}
+        </ComposerSendButton>
         {onSendToNewNode ? <Popover>
-          <PopoverTrigger render={<button type="button" aria-label="生成落点选项" title="生成落点选项" disabled={sendDisabled} className="grid size-11 shrink-0 place-items-center rounded-[12px] bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 sm:size-8 sm:rounded-l-md sm:-ml-px" />}>
+          <PopoverTrigger render={<button type="button" aria-label="生成落点选项" title="生成落点选项" disabled={sendDisabled} className="grid size-8 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-ink/10 hover:text-ink focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40" />}>
             <ChevronDown className="size-3" />
           </PopoverTrigger>
           <PopoverContent side="top" align="end" className="w-auto p-1">
