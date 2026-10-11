@@ -69,6 +69,12 @@ function collectBoardEvents(fn: () => void): ScriptBoardDetail[] {
   return details;
 }
 
+function setInputValue(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  setter.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
 const noop = () => {};
 
 test("空态：提示词输入 + AI 生成分镜键 + 0 镜头", () => {
@@ -175,4 +181,53 @@ test("完整编辑键：派详情打开事件", () => {
     window.removeEventListener(SCRIPT_DETAIL_OPEN_EVENT, onOpen);
   }
   assert.ok(opened, "应派发详情打开事件");
+});
+
+test("行内改台词/音效：失焦后派发", () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({
+        kind: "script",
+        scenes: [{ id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [], shots: [shot("sh_1", 1, "一")] }],
+      })}
+      onTryAction={noop}
+    />,
+  );
+  const dialogue = host.querySelector<HTMLInputElement>('[aria-label="第 1 镜台词"]')!;
+  const sfx = host.querySelector<HTMLInputElement>('[aria-label="第 1 镜音效"]')!;
+  assert.ok(dialogue && sfx, "镜行应有台词/音效输入");
+  const details = collectBoardEvents(() => {
+    act(() => { dialogue.focus(); setInputValue(dialogue, "天亮了"); dialogue.blur(); });
+    act(() => { sfx.focus(); setInputValue(sfx, "风声"); sfx.blur(); });
+  });
+  assert.equal(details.length, 2);
+  assert.equal(details[0].content.scenes[0].shots[0].dialogue, "天亮了");
+  assert.equal(details[1].content.scenes[0].shots[0].sfx, "风声");
+});
+
+test("景别运镜选择器：点选后派发（与抽屉同一件）", async () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({
+        kind: "script",
+        scenes: [{ id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [], shots: [shot("sh_1", 1, "一")] }],
+      })}
+      onTryAction={noop}
+    />,
+  );
+  const trigger = host.querySelector<HTMLButtonElement>('[aria-label="景别运镜"]')!;
+  assert.ok(trigger, "镜行应挂载景别运镜选择器");
+  const details: ScriptBoardDetail[] = [];
+  const onEvent = (event: Event) => details.push((event as CustomEvent<ScriptBoardDetail>).detail);
+  window.addEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  try {
+    await act(async () => { trigger.click(); });
+    const cell = [...document.querySelectorAll("button")].find((b) => b.textContent === "特写") as HTMLButtonElement;
+    assert.ok(cell, "应弹出景别选项");
+    await act(async () => { cell.click(); });
+  } finally {
+    window.removeEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  }
+  assert.equal(details.length, 1);
+  assert.equal(details[0].content.scenes[0].shots[0].shotSize, "CU");
 });
