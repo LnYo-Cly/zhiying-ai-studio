@@ -7,11 +7,13 @@ import type { SceneSection } from "@/lib/zhiying/workflow-types";
  * AI 拆镜预审浮层（script-panel 拆出控规模）：场块 + 镜行摘要 + 移除场/确认。
  * 镜号用全局预览（#全场序号，累计 index+1——T4），非场内 j+1。
  */
-export function ScriptReviewOverlay({ review, onConfirm, onCancel, onRemoveScene }: {
+export function ScriptReviewOverlay({ review, onConfirm, onCancel, onRemoveScene, confirmLabel }: {
   review: SceneSection[];
   onConfirm: () => void;
   onCancel: () => void;
   onRemoveScene: (index: number) => void;
+  /** 确认键文案：抽屉默认「确认进入分镜」，卡上用「确认生成分镜」。 */
+  confirmLabel?: string;
 }) {
   // 各场起始偏移：全场累计镜号
   let running = 0;
@@ -45,7 +47,7 @@ export function ScriptReviewOverlay({ review, onConfirm, onCancel, onRemoveScene
       </div>
       <div className="flex shrink-0 justify-end gap-2 pt-2">
         <Button type="button" variant="outline" size="sm" className="text-xs" onClick={onCancel}>取消</Button>
-        <Button type="button" size="sm" className="text-xs" onClick={onConfirm}>确认进入分镜</Button>
+        <Button type="button" size="sm" className="text-xs" onClick={onConfirm}>{confirmLabel ?? "确认进入分镜"}</Button>
       </div>
     </div>
   );
