@@ -46,7 +46,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     modelCatalog, currentModel, handleSwitchModel,
     canvasViewportRef, canvasRootRef, canvasGridRef,
     moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef,
-    nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
+    nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, referencePickNodeIdRef, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
     handlePortPointerDown, beginEdgeReconnect, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
@@ -163,6 +163,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  dragDraft={dragDraft} multiDragDraft={multiDragDraft}
                  selectedNode={selectedNode}
                  composerNodeId={composerNodeId}
+                 referencePickNodeIdRef={referencePickNodeIdRef}
                  editingTextNodeId={editingTextNodeId}
                  modelCatalog={modelCatalog}
                  currentModel={currentModel}
