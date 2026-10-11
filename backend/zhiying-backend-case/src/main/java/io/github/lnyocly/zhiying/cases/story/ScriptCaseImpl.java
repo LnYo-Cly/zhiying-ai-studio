@@ -15,6 +15,7 @@ import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.story.adapter.port.TextGenerationPort;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -89,7 +90,10 @@ public class ScriptCaseImpl implements IScriptCase {
     private final ObjectMapper objectMapper;
     private final CurrentUserPort currentUser;
 
-    public ScriptCaseImpl(TextGenerationPort textGeneration, ObjectMapper objectMapper,
+    // agnes-2.5-flash 走 OpenAI 传输的 SpecAI 适配（@Primary 的 Anthropic dial-tone
+    // 只认识 glm/minimax，会把 agnes 模型错路由到已退役的 minimax 渠道抛 500）。
+    public ScriptCaseImpl(@Qualifier("specAiTextGenerationPort") TextGenerationPort textGeneration,
+                          ObjectMapper objectMapper,
                           CurrentUserPort currentUser) {
         this.textGeneration = textGeneration;
         this.objectMapper = objectMapper;
