@@ -14,7 +14,6 @@ import {
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
 import { workflowNodeLeafRenderers } from "./nodes/leaf-registry";
-import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
 import { nodeTimeline } from "@/components/canvas/script/smart-clip/film-timeline-store";
 import { timelineDuration } from "@/components/canvas/script/smart-clip/timeline-model";
 import {
@@ -158,7 +157,7 @@ export interface WorkflowNodeLeafProps {
 export { workflowNodeLeafRenderers };
 
 /** 有内建预览分支的 kind（renderMiniPreview 上方各 if 分支）。 */
-const BUILTIN_PREVIEW_KINDS: ReadonlySet<WorkflowNodeKind> = new Set(["character", "scene", "director", "image", "video", "script", "text", "audio", "smart-clip"]);
+const BUILTIN_PREVIEW_KINDS: ReadonlySet<WorkflowNodeKind> = new Set(["character", "scene", "director", "image", "video", "text", "audio", "smart-clip"]);
 
 /** 未实现 kind 的统一兜底：类型名 + 未实现提示。 */
 function UnimplementedNodePreview({ node }: { node: WorkflowNode }) {
@@ -205,35 +204,6 @@ export function renderMiniPreview(
         {node.content?.kind === "text" && node.content.document
           ? <RichTextPreview document={node.content.document} />
           : <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.8] text-ink">{previewText}</p>}
-      </div>
-    );
-  }
-
-  // script 节点进度缩略带：每镜一个 8px 方格（黄=stale 场，优先于首帧 /
-  // 绿=已有首帧 / 蓝=拆镜进行中（节点级 status，单镜生成态不在 content 里）/ 灰=未生成）。
-  if (node.kind === "script") {
-    const script = readScriptContent(node);
-    if (script.scenes.length === 0) {
-      // 0 镜空态：走统一空态语法 + 剧本引导语（双击=打开详情抽屉，节点卡既有交互）。
-      return <NodeEmptyState node={node} actions={[]} onTryAction={onTryAction} hint="双击节点开始编写剧本" />;
-    }
-    const progress = scriptProgress(script);
-    return (
-      <div className="size-full overflow-hidden bg-surface-deep p-2.5" data-script-progress-band>
-        <div className="flex flex-wrap gap-1">
-          {script.scenes.flatMap((scene) => scene.shots.map((shot) => {
-            // stale 场即使已有首帧也显黄：正文已改，旧首帧不再可信。
-            const state = scene.stale ? "正文已改待重拆" : shot.firstFrameNodeId ? "已有首帧" : node.status === "generating" ? "拆镜进行中" : "未生成";
-            return (
-              <span
-                key={shot.id}
-                title={`镜 ${shot.number}：${state}`}
-                className={`size-2 rounded-[2px] ${scene.stale ? "bg-accent-warning" : shot.firstFrameNodeId ? "bg-accent-success" : node.status === "generating" ? "bg-accent-info/70" : "bg-ink/15"}`}
-              />
-            );
-          }))}
-        </div>
-        <p className="mt-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{progress.withFirstFrame}/{progress.total}</p>
       </div>
     );
   }

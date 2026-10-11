@@ -3,7 +3,8 @@
  * 单一事实源 = ScriptNodeContentV2；旧 { kind:"script"; shots } 读取时包默认场。
  */
 
-import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowNode } from "./workflow-types";
+import type { Dispatch, SetStateAction } from "react";
+import type { SceneSection, ScriptNodeContentV2, StoryboardShot, WorkflowDocument, WorkflowNode, WorkflowNodeId } from "./workflow-types";
 
 export const SHOT_SIZE_LABELS: Record<string, string> = {
   ECU: "大特写", CU: "特写", MCU: "中近景", MS: "中景", WS: "全景", EWS: "远景",
@@ -247,6 +248,56 @@ export function matchCastToNodes(
     }
   }
   return { byShotId, unmatched };
+}
+
+// ---- 卡上编辑器写回通道：CustomEvent + attach*Listener（同 display-nodes 模式） ----
+
+/** 卡上分镜表提交整块 V2 content 的事件；监听挂载见 attachScriptBoardListener。 */
+export const SCRIPT_BOARD_EVENT = "zhiying:script-board-content";
+
+export type ScriptBoardDetail = {
+  nodeId: WorkflowNodeId;
+  content: ScriptNodeContentV2;
+};
+
+/** 叶子组件提交内容修改的唯一入口。 */
+export function dispatchScriptBoardContent(nodeId: WorkflowNodeId, content: ScriptNodeContentV2) {
+  window.dispatchEvent(new CustomEvent<ScriptBoardDetail>(SCRIPT_BOARD_EVENT, {
+    detail: { nodeId, content },
+  }));
+}
+
+/** 纯 reducer：整块替换目标 script 节点的 content；非 script 节点原样返回。 */
+export function applyScriptBoardContent(
+  workflow: WorkflowDocument,
+  nodeId: WorkflowNodeId,
+  content: ScriptNodeContentV2,
+): WorkflowDocument {
+  const target = workflow.nodes.find((node) => node.id === nodeId);
+  if (!target || target.kind !== "script") return workflow;
+  return {
+    ...workflow,
+    updatedAt: new Date().toISOString(),
+    nodes: workflow.nodes.map((node) => (node.id === nodeId ? { ...node, content } : node)),
+  };
+}
+
+/**
+ * 监听挂载（useCanvasEventListeners 里补一行调用）。
+ * pushCanvasSnapshot 传入则先压撤销栈，保证卡上编辑可撤销。
+ */
+export function attachScriptBoardListener(args: {
+  setWorkflow: Dispatch<SetStateAction<WorkflowDocument>>;
+  pushCanvasSnapshot?: (label?: string) => void;
+}) {
+  const onContent = (event: Event) => {
+    const detail = (event as CustomEvent<ScriptBoardDetail>).detail;
+    if (!detail?.nodeId || detail.content?.kind !== "script") return;
+    args.pushCanvasSnapshot?.();
+    args.setWorkflow((current) => applyScriptBoardContent(current, detail.nodeId, detail.content));
+  };
+  window.addEventListener(SCRIPT_BOARD_EVENT, onContent);
+  return () => window.removeEventListener(SCRIPT_BOARD_EVENT, onContent);
 }
 
 /** 进度统计（画布节点卡 + 抽屉底部总览共用）。validNodeIds 传入时只统计实际存在的首帧节点（dangling 不计）。 */

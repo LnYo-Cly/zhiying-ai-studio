@@ -18,6 +18,7 @@ import { attachVideoFinalCutListener } from "./canvas-video-final-cut";
 import { attachClipRegenerateListener } from "@/components/canvas/script/smart-clip/clip-regenerate";
 import { attachNodeRefineListener } from "./canvas-node-refine";
 import { attachDisplayNodeContentListener } from "@/lib/zhiying/display-nodes";
+import { attachScriptBoardListener } from "@/lib/zhiying/script-storyboard";
 import { attachDrawingSaveListener } from "@/lib/zhiying/drawing-node";
 import { attachConfigSubmissionListener } from "@/lib/zhiying/skill-config-nodes";
 import { attachBatchTableIntentListener } from "./canvas-batch-table-actions";
@@ -62,6 +63,8 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   // 展示类（markdown/svg/html/chart）与绘图（drawing）的写回通道：批次只负责派发，
   // 监听必须挂在这里，否则卡内「保存」有出无回、刷新即丢。
   useEffect(() => attachDisplayNodeContentListener({ setWorkflow, pushCanvasSnapshot, setBanner }), [pushCanvasSnapshot, setBanner, setWorkflow]);
+  // script 卡上编辑器写回：整块 V2 content（可撤销）。
+  useEffect(() => attachScriptBoardListener({ setWorkflow, pushCanvasSnapshot }), [pushCanvasSnapshot, setWorkflow]);
   useEffect(() => attachDrawingSaveListener({
     setWorkflow,
     pushCanvasSnapshot,

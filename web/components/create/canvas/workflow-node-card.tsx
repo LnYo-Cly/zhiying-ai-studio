@@ -18,6 +18,7 @@ import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-
 import { isInteractiveElement, nodeHasMediaContent, nodeHasPort, type NodeVisualState } from "./canvas-utils";
 import { NODE_HEADBAR_ACTION_EVENT } from "./canvas-node-head-bar";
 import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
+import { dispatchScriptDetailOpen } from "../hooks/canvas-script-detail";
 import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
 
 /** 有内容的图片/视频节点标题 meta：分辨率（LibTV §四.12/截图12）。 */
@@ -236,6 +237,9 @@ function WorkflowNodeCardImpl({
           } else if (hasMediaContent && (node.kind === "image" || node.kind === "video")) {
             // C4：有内容的媒体节点双击=大图/播放查看器；取不到媒体元素时回退 Agent 聚焦。
             if (!openMediaLightbox()) onFocusAgent(node.id);
+          } else if (node.kind === "script") {
+            // 卡上编辑器 v1 只覆盖镜行 CRUD + 行内改：双击开详情抽屉进完整 ScriptPanel。
+            dispatchScriptDetailOpen(node.id);
           } else {
             onFocusAgent(node.id);
           }
