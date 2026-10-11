@@ -18,6 +18,7 @@ import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "@/lib/zh
 import { mapBreakdownScenes, type RawBreakdownScene } from "@/components/canvas/script/script-panel-extras";
 import { ScriptReviewOverlay } from "@/components/canvas/script/script-review-overlay";
 import { dispatchScriptDetailOpen } from "@/components/create/hooks/canvas-script-detail";
+import { dispatchScriptCastEnrich } from "@/components/create/hooks/canvas-script-cast";
 import { ScriptShotRow } from "./script-shot-row";
 
 /**
@@ -63,7 +64,9 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
 
   const confirmReview = () => {
     if (!review) return;
-    emit(mergeBreakdown(content, review, { keepIds: true }));
+    const merged = mergeBreakdown(content, review, { keepIds: true });
+    emit(merged);
+    dispatchScriptCastEnrich(node.id, merged.scenes);
     setReview(null);
     setPrompt("");
   };
