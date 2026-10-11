@@ -32,6 +32,8 @@ type Args = {
   setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   /** 面板类节点（分派表「各自有面板」）的点击弹窗目标。 */
   setPanelNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  /** 当前面板弹窗目标（保留配置面板行为需要读它）。 */
+  panelNodeId: WorkflowNodeId | null;
   followNodeId: WorkflowNodeId | null;
   setFollowNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setEditingTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
@@ -73,6 +75,7 @@ export function useCanvasSelection({
   setQuickConnect,
   setComposerNodeId,
   setPanelNodeId,
+  panelNodeId,
   followNodeId,
   setFollowNodeId,
   setEditingTextNodeId,
@@ -190,10 +193,16 @@ export function useCanvasSelection({
     // 其他可创作节点仍在节点下显示 Composer；已有内容的非文本节点保持预览。
     const hasTextContent = node?.kind === "text" ? Boolean(getTextPreview(node).trim()) : false;
     const shouldShowComposer = isCanvasComposerNode(node) && (node?.kind === "text" || !hasTextContent);
-    setComposerNodeId(shouldShowComposer ? nodeId : null);
+    // 影策对齐（project.tsx:1164）：正在编辑配置节点时，选中参考媒体（及非文本节点）
+    // 保留配置面板，避免点一下图片配置就「返回/消失」。影策只有一个弹窗槽位，保留
+    // config 即意味着不再打开该媒体自己的面板——我方 composer 与面板是两个弹窗，
+    // 故此处必须同时抑制 composer，否则会两个弹窗并存。
+    const panelKind = panelNodeId ? workflow.nodes.find((item) => item.id === panelNodeId)?.kind : undefined;
+    const keepConfigPanel = panelKind === "config" && node?.kind !== "text";
+    setComposerNodeId(keepConfigPanel ? null : shouldShowComposer ? nodeId : null);
     // 分派表「各自有面板」的 kind：单击开面板弹窗（与 composer 互斥，二者不同时弹）。
-    setPanelNodeId(!shouldShowComposer && isPanelDialogKind(node?.kind) ? nodeId : null);
-  }, [workflow, followNodeId, suppressNodeClickRef, setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setMenuOpen, setEditingTextNodeId, setComposerNodeId, setPanelNodeId, setFollowNodeId]);
+    setPanelNodeId(keepConfigPanel ? panelNodeId : !shouldShowComposer && isPanelDialogKind(node?.kind) ? nodeId : null);
+  }, [workflow, followNodeId, suppressNodeClickRef, setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setMenuOpen, setEditingTextNodeId, setComposerNodeId, setPanelNodeId, panelNodeId, setFollowNodeId]);
 
   const selectEdge = useCallback((edgeId: WorkflowEdgeId) => {
     setSelectedEdgeId(edgeId);
