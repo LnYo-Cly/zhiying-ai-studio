@@ -34,8 +34,8 @@ describe("整合接线：新 kind 走叶子渲染而非兜底", () => {
     host.remove();
   });
 
-  test("登记表覆盖 13 个新 kind，且全部属于白名单", () => {
-    expect(REGISTERED_KINDS.length).toBe(13);
+  test("登记表覆盖 14 个新 kind，且全部属于白名单", () => {
+    expect(REGISTERED_KINDS.length).toBe(14);
     for (const kind of REGISTERED_KINDS) {
       expect(WORKFLOW_NODE_KINDS).toContain(kind);
     }
@@ -72,7 +72,7 @@ describe("形态对齐：新 kind 默认尺寸与影策 NODE_DEFAULT_SIZE 一致
     drawing: [440, 300], frame: [760, 520], markdown: [420, 320], svg: [420, 320],
     html: [520, 380], panorama: [520, 300], compare: [520, 320], chart: [480, 320],
     colorgrade: [420, 360], "media-conversion": [480, 460], "batch-table": [1280, 560],
-    skill: [360, 220], config: [480, 390],
+    skill: [360, 220], config: [480, 390], script: [920, 360],
   };
 
   test.each(Object.entries(REFERENCE_SIZE))("%s 默认尺寸对齐影策", (kind, [width, height]) => {

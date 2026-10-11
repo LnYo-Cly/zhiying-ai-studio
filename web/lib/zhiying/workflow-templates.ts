@@ -165,7 +165,7 @@ export const workflowNodeTemplates: WorkflowNodeTemplate[] = [
       text: "多输入汇总后输出一段可执行脚本，继续喂给分镜与视频候选。",
       caption: "允许多入的汇聚节点",
     },
-    box: { width: 200, height: 132 },
+    box: { width: 920, height: 360 },
     menuHint: "多输入汇聚",
     tryActions: [],
     composerPlaceholder: "描述剧情、场景或角色设定…",

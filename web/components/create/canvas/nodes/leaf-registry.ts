@@ -13,6 +13,7 @@ import { CompareNodeLeaf } from "./image/compare-node-leaf";
 import { PanoramaNodeLeaf } from "./image/panorama-node-leaf";
 import { MediaConversionNode } from "./media/media-conversion-node";
 import { BatchTableNodeLeaf } from "./script-batch/batch-table-node-leaf";
+import { ScriptNodeLeaf } from "./script-board/script-node-leaf";
 import { ConfigNodeLeaf } from "./skill-config/config-node-leaf";
 import { SkillNodeLeaf } from "./skill-config/skill-node-leaf";
 
@@ -39,6 +40,7 @@ export const workflowNodeLeafRenderers: Partial<Record<WorkflowNodeKind, Compone
   markdown: MarkdownNodeLeaf,
   "media-conversion": MediaConversionNode,
   panorama: PanoramaNodeLeaf,
+  script: ScriptNodeLeaf,
   skill: SkillNodeLeaf,
   svg: SvgNodeLeaf,
 };

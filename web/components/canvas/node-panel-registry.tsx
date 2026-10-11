@@ -51,10 +51,10 @@ export type NodePanelContext = {
  *    视觉链路未接入，故无弹窗。
  *  - drawing/frame/director/panorama/退役 kind 各有既定行为，不在内。
  *
- *  偏离影策一处：script 在影策不弹窗（编辑器在卡上），但我们的 script 没有卡上叶子，
- *  弹窗是其唯一编辑入口，故保留。 */
+ *  - script 在影策不弹窗（编辑器在卡上）：我方卡上编辑器 v1 落地后同样不弹窗，
+ *    单击只选中；完整 ScriptPanel 退为详情抽屉（双击卡 / 卡上「完整编辑」键）。 */
 const PANEL_DIALOG_KINDS = new Set<string>([
-  "character", "scene", "script", "config",
+  "character", "scene", "config",
 ]);
 
 export function isPanelDialogKind(kind: string | null | undefined): boolean {
