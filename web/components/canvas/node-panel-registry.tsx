@@ -16,6 +16,7 @@ import { CharacterPanel } from "@/components/canvas/panels/character-panel";
 import { ScenePanel } from "@/components/canvas/panels/scene-panel";
 import { RoutePanel } from "@/components/canvas/panels/route-panel";
 import { NodePlaceholderPanel } from "@/components/canvas/panels/node-placeholder-panel";
+import { ConfigNodeLeaf } from "@/components/create/canvas/nodes/skill-config/config-node-leaf";
 import type { MentionItem } from "@/components/canvas/mention-input";
 import type { Route } from "@/lib/zhiying/route-editor";
 import { collectHardConstraints, type WorldbookDocument } from "@/lib/zhiying/worldbook-model";
@@ -41,14 +42,28 @@ export type NodePanelContext = {
 };
 
 /** 契约分派表（canvas-agent-workspace.md §点击 dialog 分发表）：单击打开面板弹窗的
- *  kind。drawing/frame/director/panorama/退役 kind 各有既定行为，不在此列。 */
+ *  kind。逐行对齐影策 project.tsx:1138 handleSelectedNodeClick：
+ *
+ *  - batch-table / skill 在影策【不弹窗】——batch-table 卡上就是编辑器（默认卡
+ *    1280×560，且 project.tsx:2905 渲染条件显式排除它）；skill 卡上已呈现完整只读
+ *    快照，影策走共用提示词面板是因其 Skill 是可生成节点，我们的不是。
+ *  - art-critique 在影策走自己的编辑器（artCritiqueNodeId），不走提示词弹窗；我们
+ *    视觉链路未接入，故无弹窗。
+ *  - drawing/frame/director/panorama/退役 kind 各有既定行为，不在内。
+ *
+ *  偏离影策一处：script 在影策不弹窗（编辑器在卡上），但我们的 script 没有卡上叶子，
+ *  弹窗是其唯一编辑入口，故保留。 */
 const PANEL_DIALOG_KINDS = new Set<string>([
-  "character", "scene", "script", "batch-table", "skill", "config", "art-critique",
+  "character", "scene", "script", "config",
 ]);
 
 export function isPanelDialogKind(kind: string | null | undefined): boolean {
   return kind ? PANEL_DIALOG_KINDS.has(kind) : false;
 }
+
+/** 卡上叶子契约要求 onTryAction，但 ConfigNodeLeaf 不消费它（写回只走
+ *  dispatchConfigNodeSubmission）——弹窗宿主如实用空实现满足契约。 */
+const noopTryAction = () => undefined;
 
 /** @ 引用候选：画布上可渲染的其它节点（抽屉与点击弹窗共用同一份）。 */
 export function buildNodePanelMentionItems(workflow: WorkflowDocument, nodeId: WorkflowNodeId): MentionItem[] {
@@ -134,6 +149,10 @@ export function renderNodePanel(node: WorkflowNode, ctx: NodePanelContext) {
       return <CharacterPanel node={node} projectId={workflow.projectId} onContentChange={handleChange} />;
     case "scene":
       return <ScenePanel node={node} onContentChange={handleChange} />;
+    case "config":
+      // 影策对齐（project.tsx:2182）：配置节点的编辑面在弹窗，内容是专属配置
+      // Composer（模式/渠道/参数 + 技能引用）。复用卡上同一实现，不另造一套。
+      return <ConfigNodeLeaf node={node} projectId={workflow.projectId} onTryAction={noopTryAction} />;
     case "director":
       return <RoutePanel node={node} onRouteChange={(route) => onDirectorRouteChange(node.id, route)} onOpenDirectorDesk={() => onOpenDirectorDesk(node.id)} />;
     case "smart-clip":
