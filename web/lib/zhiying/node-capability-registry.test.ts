@@ -82,13 +82,13 @@ test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () =>
   // 矩阵断言：produces ∈ accepts 的 kind 对可连，其余拒连。
   const legalPairs: [WorkflowNodeKind, WorkflowNodeKind][] = [
     ["text", "text"], ["text", "image"], ["text", "video"], ["text", "audio"], ["text", "script"], ["text", "character"], ["text", "scene"], ["text", "director"], ["text", "smart-clip"],
-    ["image", "text"], ["image", "image"], ["image", "video"], ["image", "audio"], ["image", "script"], ["image", "character"], ["image", "scene"], ["image", "director"], ["image", "smart-clip"],
-    ["video", "text"], ["video", "image"], ["video", "video"], ["video", "audio"], ["video", "smart-clip"],
-    ["audio", "text"], ["audio", "video"], ["audio", "smart-clip"],
+    ["image", "text"], ["image", "image"], ["image", "video"], ["image", "script"], ["image", "character"], ["image", "scene"], ["image", "director"], ["image", "smart-clip"],
+    ["video", "text"], ["video", "video"], ["video", "smart-clip"],
+    ["audio", "video"], ["audio", "audio"], ["audio", "smart-clip"],
     ["script", "text"], ["script", "image"], ["script", "video"], ["script", "audio"], ["script", "script"], ["script", "character"], ["script", "scene"], ["script", "director"], ["script", "smart-clip"],
-    ["character", "text"], ["character", "image"], ["character", "video"], ["character", "audio"], ["character", "script"], ["character", "character"], ["character", "scene"], ["character", "director"], ["character", "smart-clip"],
-    ["scene", "text"], ["scene", "image"], ["scene", "video"], ["scene", "audio"], ["scene", "script"], ["scene", "character"], ["scene", "scene"], ["scene", "director"], ["scene", "smart-clip"],
-    ["director", "text"], ["director", "image"], ["director", "video"], ["director", "audio"], ["director", "script"], ["director", "character"], ["director", "scene"], ["director", "director"], ["director", "smart-clip"],
+    ["character", "text"], ["character", "image"], ["character", "video"], ["character", "script"], ["character", "character"], ["character", "scene"], ["character", "director"], ["character", "smart-clip"],
+    ["scene", "text"], ["scene", "image"], ["scene", "video"], ["scene", "script"], ["scene", "character"], ["scene", "scene"], ["scene", "director"], ["scene", "smart-clip"],
+    ["director", "text"], ["director", "image"], ["director", "video"], ["director", "script"], ["director", "character"], ["director", "scene"], ["director", "director"], ["director", "smart-clip"],
     ["smart-clip", "video"],
     // 新 kind 代表性合法对（规格表 produces→accepts）。
     ["image", "colorgrade"], ["colorgrade", "image"], ["colorgrade", "video"],
@@ -114,6 +114,9 @@ test("派生矩阵快照：canConnect 通过 connectWorkflowNodes 验证", () =>
     // 类型不合：video/audio/timeline 输出不喂档案锚点与脚本
     ["video", "character"], ["video", "scene"], ["video", "script"], ["video", "director"],
     ["audio", "character"], ["audio", "scene"], ["audio", "script"], ["audio", "director"], ["audio", "image"],
+    // 影策对齐：image 不收 video，audio 不收 image/video（含产 image 的角色/场景/导演卡），text 不收 audio。
+    ["video", "image"], ["image", "audio"], ["video", "audio"],
+    ["character", "audio"], ["scene", "audio"], ["director", "audio"], ["audio", "text"],
     ["smart-clip", "text"], ["smart-clip", "image"], ["smart-clip", "audio"], ["smart-clip", "script"],
     ["smart-clip", "character"], ["smart-clip", "scene"], ["smart-clip", "director"], ["smart-clip", "smart-clip"],
     // 新 kind 拒连：frame 容器不接受任何输入；produces:null 的查看/分析/配置型不能当源。
