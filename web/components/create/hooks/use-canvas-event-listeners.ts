@@ -19,6 +19,7 @@ import { attachClipRegenerateListener } from "@/components/canvas/script/smart-c
 import { attachNodeRefineListener } from "./canvas-node-refine";
 import { attachDisplayNodeContentListener } from "@/lib/zhiying/display-nodes";
 import { attachScriptBoardListener } from "@/lib/zhiying/script-storyboard";
+import { attachScriptCastEnrichListener } from "./canvas-script-cast";
 import { attachDrawingSaveListener } from "@/lib/zhiying/drawing-node";
 import { attachConfigSubmissionListener } from "@/lib/zhiying/skill-config-nodes";
 import { attachBatchTableIntentListener } from "./canvas-batch-table-actions";
@@ -65,6 +66,8 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   useEffect(() => attachDisplayNodeContentListener({ setWorkflow, pushCanvasSnapshot, setBanner }), [pushCanvasSnapshot, setBanner, setWorkflow]);
   // script 卡上编辑器写回：整块 V2 content（可撤销）。
   useEffect(() => attachScriptBoardListener({ setWorkflow, pushCanvasSnapshot }), [pushCanvasSnapshot, setWorkflow]);
+  // script 卡上生成 Cast 自动化：确认落表后补 characterRefs（独立快照）。
+  useEffect(() => attachScriptCastEnrichListener({ workflow, setWorkflow, pushCanvasSnapshot, setBanner }), [pushCanvasSnapshot, setBanner, setWorkflow, workflow]);
   useEffect(() => attachDrawingSaveListener({
     setWorkflow,
     pushCanvasSnapshot,
