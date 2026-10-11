@@ -23,6 +23,8 @@ export type ComposerReferenceCard = ComposerReference & {
   durationLabel?: string;
   /** LibTV1.5 素材职责标注（目标视频节点 content.references[].note 注入）。 */
   note?: string;
+  /** 源节点 kind 原值（素材摘要需按 kind 特判时用，如 skill 快照正文）。 */
+  nodeKind?: string;
 };
 
 export type ComposerMark = {

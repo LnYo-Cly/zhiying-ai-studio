@@ -204,7 +204,8 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
     composer: null,
     creatable: true,
   },
-  // skill 由技能库插入，不是菜单/快连/Agent 可建项（唯一 creatable:false 的新 kind）。
+  // skill 现版本无创建入口（与影策一致：其技能库同样只绑会话 chips，不建节点），
+  // 不是菜单/快连/Agent 可建项；存量节点仍渲染、可连线，快照经引用摘要进提示词。
   skill: {
     produces: "text",
     accepts: ["text"],

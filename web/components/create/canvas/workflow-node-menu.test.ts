@@ -88,7 +88,7 @@ test("创建菜单含全部 12 个新 kind", () => {
   }
 });
 
-test("技能节点不进创建菜单（creatable:false，由技能库插入）", () => {
+test("技能节点不进创建菜单（creatable:false，现版本无创建入口）", () => {
   assert.equal(CANVAS_CREATABLE_NODE_KINDS.includes("skill"), false);
 });
 
