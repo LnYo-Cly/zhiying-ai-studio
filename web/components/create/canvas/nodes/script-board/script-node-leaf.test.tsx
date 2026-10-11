@@ -317,3 +317,59 @@ test("预审移除场：场数减少", async () => {
   });
   assert.ok(host.textContent?.includes("1 场 · 1 镜"));
 });
+
+test("行内改光线/表演：失焦后派发", () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({
+        kind: "script",
+        scenes: [{ id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [], shots: [shot("sh_1", 1, "一")] }],
+      })}
+      onTryAction={noop}
+    />,
+  );
+  const lighting = host.querySelector<HTMLInputElement>('[aria-label="第 1 镜光线"]')!;
+  const performance = host.querySelector<HTMLInputElement>('[aria-label="第 1 镜表演"]')!;
+  assert.ok(lighting && performance, "镜行应有光线/表演输入");
+  const details = collectBoardEvents(() => {
+    act(() => { lighting.focus(); setInputValue(lighting, "侧逆光"); lighting.blur(); });
+    act(() => { performance.focus(); setInputValue(performance, "压抑克制"); performance.blur(); });
+  });
+  assert.equal(details.length, 2);
+  assert.equal(details[0].content.scenes[0].shots[0].lighting, "侧逆光");
+  assert.equal(details[1].content.scenes[0].shots[0].performance, "压抑克制");
+});
+
+test("机位/焦距下拉：点选后派发", async () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({
+        kind: "script",
+        scenes: [{ id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [], shots: [shot("sh_1", 1, "一")] }],
+      })}
+      onTryAction={noop}
+    />,
+  );
+  const details: ScriptBoardDetail[] = [];
+  const onEvent = (event: Event) => details.push((event as CustomEvent<ScriptBoardDetail>).detail);
+  window.addEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  try {
+    await act(async () => {
+      (host.querySelector('[aria-label="第 1 镜机位"]') as HTMLElement).click();
+    });
+    const angle = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === "仰拍") as HTMLElement;
+    assert.ok(angle, "应弹出机位选项");
+    await act(async () => { angle.click(); });
+    await act(async () => {
+      (host.querySelector('[aria-label="第 1 镜焦距"]') as HTMLElement).click();
+    });
+    const focal = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === "85mm") as HTMLElement;
+    assert.ok(focal, "应弹出焦距选项");
+    await act(async () => { focal.click(); });
+  } finally {
+    window.removeEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  }
+  assert.equal(details.length, 2);
+  assert.equal(details[0].content.scenes[0].shots[0].cameraAngle, "low");
+  assert.equal(details[1].content.scenes[0].shots[0].focalLength, 85);
+});
