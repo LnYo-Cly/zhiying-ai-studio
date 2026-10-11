@@ -96,9 +96,11 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
       thumbnail: n.content?.kind === "image" ? (n.content.url ?? n.content.base64) : undefined,
     }));
 
+  // data 钩子挂 SheetContent（落 DOM 的 Popup）：Sheet Root 是 context，不渲染元素，挂它等于没挂。
   return (
-    <Sheet open onOpenChange={(next) => { if (!next) handleClose(); }} data-node-detail-drawer>
+    <Sheet open onOpenChange={(next) => { if (!next) handleClose(); }}>
       <SheetContent
+        data-node-detail-drawer
         side="bottom"
         showCloseButton={false}
         className="flex flex-col gap-0 rounded-t-xl border-t border-line-soft bg-surface-popover p-0 shadow-pop"
