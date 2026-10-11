@@ -71,3 +71,29 @@ test("getIncomingComposerReferences re-attaches persisted 职责 note onto the c
   expect(cards).toHaveLength(1);
   expect(cards[0]?.note).toBe("定义身材比例");
 });
+
+test("skill 引用：卡片摘要与素材行均含快照正文", () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "text", { x: 400, y: 0 });
+  const textId = created.nodeId as WorkflowNodeId;
+  const upstream = addWorkflowNode(created.workflow, "skill", { x: 0, y: 0 });
+  const skillId = upstream.nodeId as WorkflowNodeId;
+  const workflow = connectWorkflowNodes(upstream.workflow, skillId, textId, "reference").workflow;
+  const nodes = workflow.nodes.map((node) => node.id === skillId
+    ? {
+        ...node,
+        content: {
+          kind: "skill" as const,
+          data: { skillId: "s1", name: "拉片", description: "用三幕式拆解", template: "按开端/对抗/结局输出", tags: ["剧作"] },
+        },
+      }
+    : node);
+  const nodeMap = new Map(nodes.map((node) => [node.id, node]));
+  const text = nodes.find((node) => node.id === textId)!;
+  const cards = getIncomingComposerReferences(text, workflow.edges, nodeMap);
+  expect(cards).toHaveLength(1);
+  expect(cards[0]?.textPreview).toContain("技能：拉片");
+  expect(cards[0]?.textPreview).toContain("用三幕式拆解");
+  const prompt = withMaterialSummary("画画", cards);
+  expect(prompt).toContain("技能：拉片");
+  expect(prompt).toContain("按开端/对抗/结局输出");
+});
