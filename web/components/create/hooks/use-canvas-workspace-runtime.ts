@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
 import { attachAgentToScriptListener } from "./canvas-agent-to-script";
 import { attachScriptDetailOpenListener } from "./canvas-script-detail";
+import { attachScriptBatchListener } from "./canvas-script-batch";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getImageContentUrls, getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
@@ -42,6 +43,8 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   useEffect(() => attachScriptDetailOpenListener({ setSelectedNodeId, setDetailNodeId: setup.setDetailNodeId }), [setSelectedNodeId, setup.setDetailNodeId]);
   // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。worldbook 供队列风格注入与 panel 同源。
   const shotQueue = useShotQueue({ workflow, worldbook, setBanner });
+  // 卡上批量生图键：无首帧镜头进同一队列。
+  useEffect(() => attachScriptBatchListener({ workflow, shotQueue, setBanner }), [workflow, shotQueue, setBanner]);
   useWorkspaceGenerationPoller({
     workflow,
     setBanner,
