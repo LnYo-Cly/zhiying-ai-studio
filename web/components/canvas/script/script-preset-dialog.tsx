@@ -62,7 +62,7 @@ export function ScriptPresetDialog({ open, onOpenChange, onSubmit }: ScriptPrese
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl gap-0 overflow-hidden p-0" showCloseButton={false}>
+      <DialogContent className="max-w-3xl gap-0 overflow-hidden p-0 sm:max-w-3xl" showCloseButton={false}>
         <DialogHeader className="border-b border-line-soft px-4 py-3">
           <DialogTitle className="flex items-center gap-2 text-sm">
             <Sparkles className="size-4 text-accent-primary" />

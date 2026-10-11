@@ -50,7 +50,7 @@ export function ComposerExpandedOverlay({
       <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-composer-expanded>
         <DialogContent
           showCloseButton
-          className="flex max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
+          className="flex max-h-[calc(100dvh-32px)] max-w-[calc(100vw-32px)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-[calc(100vw-32px)]"
           style={{ width, height }}
         >
           <DialogTitle className="sr-only">{`${title} 展开编辑`}</DialogTitle>

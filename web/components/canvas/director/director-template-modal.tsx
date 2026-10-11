@@ -12,7 +12,7 @@ import { DIRECTOR_TEMPLATES, type DirectorTemplateId } from "@/lib/zhiying/direc
 export function CanvasDirectorTemplateModal({ open, onClose, onSelect }: { open: boolean; onClose: () => void; onSelect: (templateId: DirectorTemplateId) => void }) {
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-            <DialogContent className="w-[min(560px,calc(100%-2rem))]">
+            <DialogContent className="w-[min(560px,calc(100%-2rem))] sm:max-w-[min(560px,calc(100%-2rem))]">
                 <DialogHeader>
                     <DialogTitle>选择镜头模板</DialogTitle>
                 </DialogHeader>
