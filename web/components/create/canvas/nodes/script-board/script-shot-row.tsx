@@ -143,13 +143,13 @@ export function ScriptShotRow({
       </div>
       <div className="mt-1 flex items-center gap-2 pl-7">
         <Select value={shot.cameraAngle} onValueChange={(v) => onCommit({ cameraAngle: v as StoryboardShot["cameraAngle"] })}>
-          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜机位`}><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜机位`}><SelectValue>{(v: string | null) => (v && CAMERA_ANGLE_LABELS[v]) || "机位"}</SelectValue></SelectTrigger>
           <SelectContent>
             {Object.entries(CAMERA_ANGLE_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
           </SelectContent>
         </Select>
         <Select value={shot.focalLength != null ? String(shot.focalLength) : "none"} onValueChange={(v) => onCommit({ focalLength: !v || v === "none" ? undefined : Number(v) })}>
-          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜焦距`}><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜焦距`}><SelectValue>{(v: string | null) => (v && v !== "none" ? `${v}mm` : "焦距…")}</SelectValue></SelectTrigger>
           <SelectContent>
             <SelectItem value="none">焦距…</SelectItem>
             {FOCAL_LENGTH_OPTIONS.map((mm) => <SelectItem key={mm} value={String(mm)}>{mm}mm</SelectItem>)}

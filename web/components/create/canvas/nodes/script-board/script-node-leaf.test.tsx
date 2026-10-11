@@ -318,6 +318,21 @@ test("预审移除场：场数减少", async () => {
   assert.ok(host.textContent?.includes("1 场 · 1 镜"));
 });
 
+test("机位/焦距下拉显示中文标签而非原值", () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({
+        kind: "script",
+        scenes: [{ id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [], shots: [{ ...shot("sh_1", 1, "一"), cameraAngle: "low", focalLength: 85 }] }],
+      })}
+      onTryAction={noop}
+    />,
+  );
+  // Base UI Select.Value 默认渲染原值（items 未挂载时查不到 label），必须显式映射。
+  assert.ok(host.querySelector('[aria-label="第 1 镜机位"]')?.textContent?.includes("仰拍"), "机位应显示中文");
+  assert.ok(host.querySelector('[aria-label="第 1 镜焦距"]')?.textContent?.includes("85mm"), "焦距应显示 mm");
+});
+
 test("行内改光线/表演：失焦后派发", () => {
   const host = render(
     <ScriptNodeLeaf
