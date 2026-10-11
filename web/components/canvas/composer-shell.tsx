@@ -47,7 +47,9 @@ export function ComposerSelectorButton({ className, children, ...rest }: ButtonH
 }
 
 export function ComposerSendButton({ label = "发送", className, disabled, children, ...rest }: { label?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" aria-label={label} title={label} disabled={disabled} className={cn("grid size-11 shrink-0 place-items-center rounded-[12px] bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface-hover sm:size-8", className)} {...rest}>{children ?? <ArrowUp className="size-3" />}</button>;
+  // 禁用态只降透明度，不再改 hover 背景：primary 底 + primary-foreground 图标本是
+  // 亮底黑箭头，hover 刷成 surface-hover（深灰）后图标不变 → 黑底黑箭头看不见。
+  return <button type="button" aria-label={label} title={label} disabled={disabled} className={cn("grid size-11 shrink-0 place-items-center rounded-[12px] bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 sm:size-8", className)} {...rest}>{children ?? <ArrowUp className="size-3" />}</button>;
 }
 
 // 快捷操作 pill（媒体 Composer 顶部一行：参考/标记/特效/角色库/运镜…）。

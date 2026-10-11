@@ -103,7 +103,7 @@ export function CreativeCatalogModal({
     <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-creative-catalog-modal>
       <DialogContent
         showCloseButton
-        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
+        className="flex max-h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-[960px]"
       >
         <DialogTitle className="sr-only">{kind === "camera_move" ? "运镜广场" : kind === "effect" ? "特效广场" : "风格广场"}</DialogTitle>
         <header className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-2.5 sm:gap-3 sm:px-4">
