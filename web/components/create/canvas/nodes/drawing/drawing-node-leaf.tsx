@@ -18,7 +18,8 @@ import { DrawingEditorModal } from "./drawing-editor-modal";
 /**
  * 绘图节点卡面（契约 produces:"image"）：
  * - 空态：虚线底 +「打开绘图」；
- * - 内容态：PNG 预览 +「N 个图形 · M 个页面」+ 再次编辑；
+ * - 内容态：PNG 预览 +「N 个图形 · M 个页面」+ 再次编辑；整区可点开编辑器
+ *   （对齐影策 handleSelectedNodeClick：点绘图节点直接开编辑器，不分空/内容态）；
  * - 失败态：原因可见，可重开编辑器恢复；
  * - 保存后派发 zhiying:drawing-save（document + 真实 PNG blob），
  *   整合层据此写回 content.data / preview.assets 供下游引用。
@@ -70,23 +71,30 @@ export function DrawingNodeLeaf({ node, onMediaDimensions }: WorkflowNodeLeafPro
   } else {
     body = (
       <div className="relative size-full overflow-hidden bg-surface-deep" data-drawing-content>
-        {doc.previewUrl ? (
-          <img
-            src={doc.previewUrl}
-            alt={node.title || "绘图"}
-            className="size-full object-contain"
-            onLoad={(event) => onMediaDimensions?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
-          />
-        ) : (
-          <div className="flex size-full items-center justify-center">
-            <ImageIcon className="size-10 text-ink/10" aria-hidden="true" />
-          </div>
-        )}
-        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent px-2 pb-1 pt-4">
+        <button
+          type="button"
+          className="absolute inset-0 block size-full cursor-pointer"
+          onClick={openEditor}
+          aria-label={`打开绘图编辑器（${drawingSummary(doc)}）`}
+        >
+          {doc.previewUrl ? (
+            <img
+              src={doc.previewUrl}
+              alt=""
+              className="size-full object-contain"
+              onLoad={(event) => onMediaDimensions?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight)}
+            />
+          ) : (
+            <span className="flex size-full items-center justify-center">
+              <ImageIcon className="size-10 text-ink/10" aria-hidden="true" />
+            </span>
+          )}
+        </button>
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/70 to-transparent px-2 pb-1 pt-4">
           <span className="truncate text-[11px] font-semibold text-white">{drawingSummary(doc)}</span>
           <button
             type="button"
-            className="flex shrink-0 items-center gap-1 rounded-md bg-black/40 px-1.5 py-0.5 text-[11px] text-white/90 transition-colors hover:bg-black/60"
+            className="pointer-events-auto flex shrink-0 items-center gap-1 rounded-md bg-black/40 px-1.5 py-0.5 text-[11px] text-white/90 transition-colors hover:bg-black/60"
             onClick={openEditor}
           >
             <PencilLine className="size-3" aria-hidden="true" />
