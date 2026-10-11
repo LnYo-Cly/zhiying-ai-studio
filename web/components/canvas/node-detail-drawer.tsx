@@ -159,4 +159,3 @@ export function NodeDetailDrawer({ node, workflow, shotQueue, worldbook, onClose
     </Sheet>
   );
 }
-
