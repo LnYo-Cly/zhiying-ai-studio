@@ -52,13 +52,13 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     handlePortPointerDown, beginEdgeReconnect, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
     endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflowSynced, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
-    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
+    setDetailNodeId, setPanelNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
     studioSessionId, ensureStudioSession,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
     miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
-    detailNode, scrollNodesIntoView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
+    detailNode, panelNode, scrollNodesIntoView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
     handleContextAction, resolveWorkspaceConflict, deleteSelection, deleteEdgeById, directorDesk, closeDirectorDesk, receiveDirectorDeskCaptures,
     receiveDirectorDeskReferenceVideo, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
@@ -270,9 +270,11 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                   workflow={workflow}
                   detailNode={detailNode}
                   richTextNode={richTextNode}
+                  panelNode={panelNode}
                   shotQueue={props.shotQueue}
                   worldbook={worldbook}
                   onCloseDetail={() => setDetailNodeId(null)}
+                  onClosePanel={() => setPanelNodeId(null)}
                   onNodeContentChange={handleNodeContentChange}
                   onLocateDetailNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
                   onDirectorRouteChange={handleDirectorRouteChange}

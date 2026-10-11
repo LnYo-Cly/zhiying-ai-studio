@@ -10,6 +10,7 @@ import { clamp, isBlankCanvasEvent } from "../canvas/canvas-utils";
 import { NODE_MENU_VISUAL_HEIGHT } from "../canvas/canvas-types";
 import { getTextPreview, isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
 import { requestCharacterStudio } from "@/components/canvas/character-studio/character-studio-dialog";
+import { isPanelDialogKind } from "@/components/canvas/node-panel-registry";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -29,6 +30,8 @@ type Args = {
   setConnectionPreview: (value: null) => void;
   setQuickConnect: (value: null) => void;
   setComposerNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
+  /** 面板类节点（分派表「各自有面板」）的点击弹窗目标。 */
+  setPanelNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   followNodeId: WorkflowNodeId | null;
   setFollowNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
   setEditingTextNodeId: Dispatch<SetStateAction<WorkflowNodeId | null>>;
@@ -69,6 +72,7 @@ export function useCanvasSelection({
   setConnectionPreview,
   setQuickConnect,
   setComposerNodeId,
+  setPanelNodeId,
   followNodeId,
   setFollowNodeId,
   setEditingTextNodeId,
@@ -121,7 +125,8 @@ export function useCanvasSelection({
     setEditingTextNodeId(null);
     setRichTextReturnMode(null);
     setComposerNodeId(null);
-  }, [setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setQuickConnect, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setRichTextReturnMode, setComposerNodeId]);
+    setPanelNodeId(null);
+  }, [setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setConnectionDraft, setConnectionPreview, setQuickConnect, setMenuOpen, setMenuAnchorNodeId, setMenuPosition, setDetailNodeId, setRichTextNodeId, setEditingTextNodeId, setRichTextReturnMode, setComposerNodeId, setPanelNodeId]);
 
   const openMenu = useCallback((anchorNodeId?: WorkflowNodeId | null, position?: WorkflowPoint | null) => {
     if (readOnly) return; // 只读模式：不打开添加节点菜单（双击/工具栏/右键-add 全由此锁）
@@ -186,7 +191,9 @@ export function useCanvasSelection({
     const hasTextContent = node?.kind === "text" ? Boolean(getTextPreview(node).trim()) : false;
     const shouldShowComposer = isCanvasComposerNode(node) && (node?.kind === "text" || !hasTextContent);
     setComposerNodeId(shouldShowComposer ? nodeId : null);
-  }, [workflow, followNodeId, suppressNodeClickRef, setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setMenuOpen, setEditingTextNodeId, setComposerNodeId, setFollowNodeId]);
+    // 分派表「各自有面板」的 kind：单击开面板弹窗（与 composer 互斥，二者不同时弹）。
+    setPanelNodeId(!shouldShowComposer && isPanelDialogKind(node?.kind) ? nodeId : null);
+  }, [workflow, followNodeId, suppressNodeClickRef, setSelectedNodeId, setSelectedNodeIds, setSelectedEdgeId, setMenuOpen, setEditingTextNodeId, setComposerNodeId, setPanelNodeId, setFollowNodeId]);
 
   const selectEdge = useCallback((edgeId: WorkflowEdgeId) => {
     setSelectedEdgeId(edgeId);
