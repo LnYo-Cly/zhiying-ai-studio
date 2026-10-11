@@ -9,12 +9,16 @@
 import assert from "node:assert/strict";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, test } from "vitest";
+import { afterEach, test, vi } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow, type WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { SCRIPT_BOARD_EVENT, type ScriptBoardDetail } from "@/lib/zhiying/script-storyboard";
 import type { ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import { SCRIPT_DETAIL_OPEN_EVENT } from "@/components/create/hooks/canvas-script-detail";
 import { ScriptNodeLeaf } from "./script-node-leaf";
+
+vi.mock("@/lib/auth/auth-client", () => ({ api: vi.fn() }));
+import { api } from "@/lib/auth/auth-client";
+const apiMock = vi.mocked(api);
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -36,7 +40,26 @@ afterEach(() => {
     host.remove();
   }
   document.body.innerHTML = "";
+  apiMock.mockReset();
 });
+
+function rawScene(heading: string, visuals: string[]) {
+  return {
+    id: `raw_${heading}`, heading, synopsis: "", body: "", characterRefs: [],
+    shots: visuals.map((visual, i) => ({
+      id: `raw_sh_${i}`, number: i + 1, shotSize: "MS", cameraAngle: "eye", cameraMove: "static",
+      visual, dialogue: "", sfx: "", durationSeconds: 5, characterRefs: [], cast: [],
+    })),
+  };
+}
+
+async function runGenerate(host: HTMLDivElement, prompt: string) {
+  const box = host.querySelector<HTMLTextAreaElement>('textarea[aria-label="分镜生成提示词"]')!;
+  act(() => { box.focus(); setTextareaValue(box, prompt); });
+  await act(async () => {
+    [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("AI 生成分镜"))!.click();
+  });
+}
 
 function shot(id: string, number: number, visual: string, durationSeconds = 5): StoryboardShot {
   return {
@@ -230,4 +253,67 @@ test("景别运镜选择器：点选后派发（与抽屉同一件）", async ()
   }
   assert.equal(details.length, 1);
   assert.equal(details[0].content.scenes[0].shots[0].shotSize, "CU");
+});
+
+test("AI 生成：结果先进预审浮层，不直接落表", async () => {
+  apiMock.mockResolvedValue({ scenes: [rawScene("INT. 天台 - 夜", ["少女眺望灯火", "城市全景"])] });
+  const host = render(<ScriptNodeLeaf node={makeScriptNode({ kind: "script", scenes: [] })} onTryAction={noop} />);
+  const details: ScriptBoardDetail[] = [];
+  const onEvent = (event: Event) => details.push((event as CustomEvent<ScriptBoardDetail>).detail);
+  window.addEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  try {
+    await runGenerate(host, "天台夜戏");
+  } finally {
+    window.removeEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  }
+  assert.equal(details.length, 0, "预审前不应派发写回");
+  assert.ok(host.querySelector("[data-script-review]"), "应出现预审浮层");
+  assert.ok(host.textContent?.includes("INT. 天台 - 夜"), "预审应列出场");
+  assert.ok(host.textContent?.includes("1 场 · 2 镜"), "预审应显示场镜计数");
+  assert.ok([...host.querySelectorAll("button")].some((b) => b.textContent === "确认生成分镜"), "卡上确认键文案");
+});
+
+test("预审确认：落表并清空", async () => {
+  apiMock.mockResolvedValue({ scenes: [rawScene("INT. 天台 - 夜", ["少女眺望灯火"])] });
+  const host = render(<ScriptNodeLeaf node={makeScriptNode({ kind: "script", scenes: [] })} onTryAction={noop} />);
+  await runGenerate(host, "天台夜戏");
+  const details: ScriptBoardDetail[] = [];
+  const onEvent = (event: Event) => details.push((event as CustomEvent<ScriptBoardDetail>).detail);
+  window.addEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  try {
+    await act(async () => {
+      [...host.querySelectorAll("button")].find((b) => b.textContent === "确认生成分镜")!.click();
+    });
+  } finally {
+    window.removeEventListener(SCRIPT_BOARD_EVENT, onEvent);
+  }
+  assert.equal(details.length, 1);
+  assert.equal(details[0].content.scenes.length, 1);
+  assert.equal(details[0].content.scenes[0].shots[0].visual, "少女眺望灯火");
+  assert.equal(host.querySelector("[data-script-review]"), null);
+});
+
+test("预审取消：回生成盒，不派发", async () => {
+  apiMock.mockResolvedValue({ scenes: [rawScene("INT. 天台 - 夜", ["少女眺望灯火"])] });
+  const host = render(<ScriptNodeLeaf node={makeScriptNode({ kind: "script", scenes: [] })} onTryAction={noop} />);
+  await runGenerate(host, "天台夜戏");
+  const details = collectBoardEvents(() => {
+    act(() => {
+      [...host.querySelectorAll("button")].find((b) => b.textContent === "取消")!.click();
+    });
+  });
+  assert.equal(details.length, 0);
+  assert.equal(host.querySelector("[data-script-review]"), null);
+  assert.ok(host.querySelector('textarea[aria-label="分镜生成提示词"]'), "应回到生成盒");
+});
+
+test("预审移除场：场数减少", async () => {
+  apiMock.mockResolvedValue({ scenes: [rawScene("场一", ["一"]), rawScene("场二", ["二"])] });
+  const host = render(<ScriptNodeLeaf node={makeScriptNode({ kind: "script", scenes: [] })} onTryAction={noop} />);
+  await runGenerate(host, "两场戏");
+  assert.ok(host.textContent?.includes("2 场 · 2 镜"));
+  act(() => {
+    (host.querySelector('[aria-label="移除此场"]') as HTMLButtonElement).click();
+  });
+  assert.ok(host.textContent?.includes("1 场 · 1 镜"));
 });

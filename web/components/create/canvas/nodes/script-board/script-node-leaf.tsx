@@ -16,12 +16,13 @@ import {
 } from "@/lib/zhiying/script-storyboard";
 import type { SceneSection, ScriptNodeContentV2, StoryboardShot } from "@/lib/zhiying/workflow-types";
 import { mapBreakdownScenes, type RawBreakdownScene } from "@/components/canvas/script/script-panel-extras";
+import { ScriptReviewOverlay } from "@/components/canvas/script/script-review-overlay";
 import { dispatchScriptDetailOpen } from "@/components/create/hooks/canvas-script-detail";
 import { ScriptShotRow } from "./script-shot-row";
 
 /**
- * script 卡上编辑器 v1（对照影策 canvas-script-node 的结构重实现，不搬代码）：
- * - 空态：提示词输入 + AI 生成分镜（structured 直落表；卡上不做预审浮层）；
+ * script 卡上编辑器（对照影策 canvas-script-node 的结构重实现，不搬代码）：
+ * - 空态：提示词输入 + AI 生成分镜（structured 结果先进预审浮层，确认后落表；与抽屉同一件）；
  * - 内容态：场分组 + 镜行（画面/时长行内改、增删镜）+ 头部「N 镜 · Xs」；
  * - 完整能力（剧本/资产/预审/批量）仍在详情抽屉 ScriptPanel，
  *   经卡上「完整编辑」键或双击卡打开。
@@ -32,6 +33,7 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
   const [prompt, setPrompt] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [review, setReview] = useState<SceneSection[] | null>(null);
 
   const emit = (next: ScriptNodeContentV2) => dispatchScriptBoardContent(node.id, next);
   const totalSeconds = content.scenes.reduce(
@@ -51,13 +53,19 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
         body: { context: prompt.trim(), contextAssets: "", structured: true },
       });
       if (!result.scenes?.length) throw new Error("拆镜返回为空");
-      emit(mergeBreakdown(content, mapBreakdownScenes(result.scenes), { keepIds: true }));
-      setPrompt("");
+      setReview(mapBreakdownScenes(result.scenes));
     } catch (e) {
       setError(e instanceof Error ? e.message : "生成失败，请重试");
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmReview = () => {
+    if (!review) return;
+    emit(mergeBreakdown(content, review, { keepIds: true }));
+    setReview(null);
+    setPrompt("");
   };
 
   const patchShot = (sceneId: string, shotId: string, patch: Partial<StoryboardShot>) => {
@@ -118,7 +126,15 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
         </Button>
       </div>
 
-      {isEmpty ? (
+      {review ? (
+        <ScriptReviewOverlay
+          review={review}
+          onConfirm={confirmReview}
+          onCancel={() => setReview(null)}
+          onRemoveScene={(index) => setReview(review.filter((_, i) => i !== index))}
+          confirmLabel="确认生成分镜"
+        />
+      ) : isEmpty ? (
         <div className="flex flex-1 flex-col justify-center gap-2 px-4 py-3">
           <Textarea
             value={prompt}
