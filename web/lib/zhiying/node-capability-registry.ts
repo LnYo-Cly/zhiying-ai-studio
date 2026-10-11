@@ -17,6 +17,10 @@ import { isWorkflowNodeKind, WORKFLOW_NODE_KINDS, type WorkflowDocument, type Wo
  * - director 产出 "image"：3D-BOX 的下游产出是物化参考帧/截图（capture-promote
  *   的 director→image result 边为证），3D 场景本身是内部状态不是产出资源。
  * - smart-clip 产出 "timeline"（成片时间线），video 兼收它保留成片回流路径。
+ * - 影策对齐的三条拒绝（canvas-connection-policy）：image 不收 video（视频 URL
+ *   进 reference 槽只会延迟到 provider 报错）；audio 不收 image/video（voice 槽
+ *   喂图文资产无意义，克隆走 parameters.audio.referenceAssetId）；text 不收
+ *   audio（转写是资产面板直调，不走边）。audio 收 audio（参考音频，voice 槽）。
  */
 
 export type NodeResourceKind = "text" | "image" | "video" | "audio" | "timeline" | "scene3d";
@@ -34,7 +38,7 @@ export interface NodeCapability {
 export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
   text: {
     produces: "text",
-    accepts: ["text", "image", "video", "audio"],
+    accepts: ["text", "image", "video"],
     maxInputs: 4,
     generationMode: "text",
     composer: "media",
@@ -42,7 +46,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
   },
   image: {
     produces: "image",
-    accepts: ["text", "image", "video"],
+    accepts: ["text", "image"],
     maxInputs: 8,
     generationMode: "image",
     composer: "media",
@@ -58,7 +62,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
   },
   audio: {
     produces: "audio",
-    accepts: ["text", "image", "video"],
+    accepts: ["text", "audio"],
     maxInputs: 4,
     generationMode: "audio",
     composer: "media",
