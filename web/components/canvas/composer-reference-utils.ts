@@ -16,7 +16,6 @@ const RESOURCE_TOKEN_LABELS: Record<NodeResourceKind, string> = {
   video: "视频",
   audio: "音频",
   timeline: "成片",
-  scene3d: "场景",
 };
 
 /** 源节点产出的资源类型；无能力条目（退役/未知 kind）返回 null。 */
