@@ -2,15 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { Trash2 } from "lucide-react";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ShotSizeMoveSelector } from "@/components/canvas/script/shot-size-move-selector";
+import { CAMERA_ANGLE_LABELS, FOCAL_LENGTH_OPTIONS } from "@/lib/zhiying/script-storyboard";
 import type { StoryboardShot } from "@/lib/zhiying/workflow-types";
 
 /**
- * 卡上分镜表镜行（v2 可编辑面：画面/时长/台词/音效行内改 + 景别×运镜
- * popover（含电影感预设，与抽屉 ShotCard 同一件）+ 删镜）。
- * 受控输入本地态 + 失焦/回车提交，外部 content 变化回合同步。
+ * 卡上分镜表镜行（v3 可编辑面：画面/时长/台词/音效/光线/表演行内改 +
+ * 景别×运镜 popover（含电影感预设，与抽屉 ShotCard 同一件）+ 机位/焦距
+ * 下拉（与抽屉 ShotAdvancedBlock 同族 ui/select）+ 删镜）。
+ * 受控输入本地态 + 失焦/回车提交（下拉即时提交），外部 content 变化回合同步。
  */
-type RowPatch = Partial<Pick<StoryboardShot, "visual" | "durationSeconds" | "dialogue" | "sfx" | "shotSize" | "cameraMove" | "performance">>;
+type RowPatch = Partial<Pick<StoryboardShot, "visual" | "durationSeconds" | "dialogue" | "sfx" | "shotSize" | "cameraMove" | "cameraAngle" | "focalLength" | "lighting" | "performance">>;
 
 export function ScriptShotRow({
   shot,
@@ -25,10 +28,14 @@ export function ScriptShotRow({
   const [duration, setDuration] = useState(String(shot.durationSeconds));
   const [dialogue, setDialogue] = useState(shot.dialogue);
   const [sfx, setSfx] = useState(shot.sfx);
+  const [lighting, setLighting] = useState(shot.lighting ?? "");
+  const [performance, setPerformance] = useState(shot.performance ?? "");
   useEffect(() => setVisual(shot.visual), [shot.visual]);
   useEffect(() => setDuration(String(shot.durationSeconds)), [shot.durationSeconds]);
   useEffect(() => setDialogue(shot.dialogue), [shot.dialogue]);
   useEffect(() => setSfx(shot.sfx), [shot.sfx]);
+  useEffect(() => setLighting(shot.lighting ?? ""), [shot.lighting]);
+  useEffect(() => setPerformance(shot.performance ?? ""), [shot.performance]);
 
   const commitVisual = () => {
     if (visual !== shot.visual) onCommit({ visual });
@@ -43,6 +50,12 @@ export function ScriptShotRow({
   };
   const commitSfx = () => {
     if (sfx !== shot.sfx) onCommit({ sfx });
+  };
+  const commitLighting = () => {
+    if (lighting !== (shot.lighting ?? "")) onCommit({ lighting: lighting.trim() ? lighting : undefined });
+  };
+  const commitPerformance = () => {
+    if (performance !== (shot.performance ?? "")) onCommit({ performance: performance.trim() ? performance : undefined });
   };
 
   return (
@@ -124,6 +137,45 @@ export function ScriptShotRow({
           onKeyDown={(event) => {
             if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
             if (event.key === "Escape") { setSfx(shot.sfx); (event.target as HTMLInputElement).blur(); }
+          }}
+          className="min-w-0 flex-1 rounded bg-surface-node px-1.5 py-1 text-[11px] text-ink outline-none placeholder:text-ink-floor"
+        />
+      </div>
+      <div className="mt-1 flex items-center gap-2 pl-7">
+        <Select value={shot.cameraAngle} onValueChange={(v) => onCommit({ cameraAngle: v as StoryboardShot["cameraAngle"] })}>
+          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜机位`}><SelectValue>{(v: string | null) => (v && CAMERA_ANGLE_LABELS[v]) || "机位"}</SelectValue></SelectTrigger>
+          <SelectContent>
+            {Object.entries(CAMERA_ANGLE_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={shot.focalLength != null ? String(shot.focalLength) : "none"} onValueChange={(v) => onCommit({ focalLength: !v || v === "none" ? undefined : Number(v) })}>
+          <SelectTrigger className="h-7 shrink-0 gap-1 rounded bg-surface-node px-1.5 text-[11px] text-ink-muted outline-none [&_svg]:size-3" aria-label={`第 ${shot.number} 镜焦距`}><SelectValue>{(v: string | null) => (v && v !== "none" ? `${v}mm` : "焦距…")}</SelectValue></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">焦距…</SelectItem>
+            {FOCAL_LENGTH_OPTIONS.map((mm) => <SelectItem key={mm} value={String(mm)}>{mm}mm</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <input
+          value={lighting}
+          placeholder="光线…"
+          aria-label={`第 ${shot.number} 镜光线`}
+          onChange={(event) => setLighting(event.target.value)}
+          onBlur={commitLighting}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
+            if (event.key === "Escape") { setLighting(shot.lighting ?? ""); (event.target as HTMLInputElement).blur(); }
+          }}
+          className="min-w-0 flex-1 rounded bg-surface-node px-1.5 py-1 text-[11px] text-ink outline-none placeholder:text-ink-floor"
+        />
+        <input
+          value={performance}
+          placeholder="表演…"
+          aria-label={`第 ${shot.number} 镜表演`}
+          onChange={(event) => setPerformance(event.target.value)}
+          onBlur={commitPerformance}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") { event.preventDefault(); (event.target as HTMLInputElement).blur(); }
+            if (event.key === "Escape") { setPerformance(shot.performance ?? ""); (event.target as HTMLInputElement).blur(); }
           }}
           className="min-w-0 flex-1 rounded bg-surface-node px-1.5 py-1 text-[11px] text-ink outline-none placeholder:text-ink-floor"
         />
