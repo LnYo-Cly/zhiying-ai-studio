@@ -101,9 +101,16 @@ function CanvasStageImpl({
   onPickQuickConnect,
   isLegalConnectionTarget,
   dragExemptNodeIds,
+  referencePickNodeIdRef,
 }: CanvasStageProps) {
   const [referencePickActive, setReferencePickActive] = useState(false);
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
+  // 拾取目标同步进 ref：拖拽起手（pointerdown）会先改选中，选中一改 composer 就卸载、
+  // 拾取态被清理，随后的 click 就走不到参考分支——起手处需要这个 ref 让路。
+  const handleReferencePickModeChange = useCallback((active: boolean) => {
+    referencePickNodeIdRef.current = active ? composerNodeId : null;
+    setReferencePickActive(active);
+  }, [composerNodeId, referencePickNodeIdRef]);
   // 千节点性能 L1：视口裁剪。世界坐标 AABB（屏幕视口逆变换 + buffer 环）内的
   // 节点/边才渲染；视口未测量（SSR/测试环境 0×0）退化为全量，行为不变。
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -216,7 +223,7 @@ function CanvasStageImpl({
           runnableSelectionCount={runnableSelectionCount}
           multiSelectBusy={multiSelectBusy}
           assetLibrary={assetLibrary}
-          onReferencePickModeChange={setReferencePickActive}
+          onReferencePickModeChange={handleReferencePickModeChange}
           onSelectEdge={onSelectEdge}
           onSelectNode={handleCardSelect}
           onFocusAgent={handleCardFocusAgent}
