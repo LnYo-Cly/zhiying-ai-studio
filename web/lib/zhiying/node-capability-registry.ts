@@ -23,7 +23,7 @@ import { isWorkflowNodeKind, WORKFLOW_NODE_KINDS, type WorkflowDocument, type Wo
  *   audio（转写是资产面板直调，不走边）。audio 收 audio（参考音频，voice 槽）。
  */
 
-export type NodeResourceKind = "text" | "image" | "video" | "audio" | "timeline" | "scene3d";
+export type NodeResourceKind = "text" | "image" | "video" | "audio" | "timeline";
 
 export interface NodeCapability {
   produces: NodeResourceKind | null;
