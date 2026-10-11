@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ListPlus, Maximize2, Sparkles } from "lucide-react";
+import { Images, ListPlus, Maximize2, Sparkles } from "lucide-react";
 import type { WorkflowNodeLeafProps } from "@/components/create/canvas/workflow-node-preview";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -19,13 +19,15 @@ import { mapBreakdownScenes, type RawBreakdownScene } from "@/components/canvas/
 import { ScriptReviewOverlay } from "@/components/canvas/script/script-review-overlay";
 import { dispatchScriptDetailOpen } from "@/components/create/hooks/canvas-script-detail";
 import { dispatchScriptCastEnrich } from "@/components/create/hooks/canvas-script-cast";
+import { dispatchScriptBatch } from "@/components/create/hooks/canvas-script-batch";
 import { ScriptShotRow } from "./script-shot-row";
 
 /**
  * script 卡上编辑器（对照影策 canvas-script-node 的结构重实现，不搬代码）：
  * - 空态：提示词输入 + AI 生成分镜（structured 结果先进预审浮层，确认后落表；与抽屉同一件）；
- * - 内容态：场分组 + 镜行（画面/时长行内改、增删镜）+ 头部「N 镜 · Xs」；
- * - 完整能力（剧本/资产/预审/批量）仍在详情抽屉 ScriptPanel，
+ * - 内容态：场分组 + 镜行（10 列行内改/下拉、增删镜）+ 头部「N 镜 · Xs」+
+ *   批量生图键（无首帧镜头进工作区批量队列）；
+ * - 完整能力（剧本/资产/预审/批量转视频）仍在详情抽屉 ScriptPanel，
  *   经卡上「完整编辑」键或双击卡打开。
  * 写回走 SCRIPT_BOARD_EVENT 整块 V2 content（可撤销）。
  */
@@ -43,6 +45,7 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
   );
   const progress = scriptProgress(content);
   const isEmpty = progress.total === 0;
+  const unfinishedCount = progress.total - progress.withFirstFrame;
 
   const runGenerate = async () => {
     if (!prompt.trim() || busy) return;
@@ -123,10 +126,18 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
           {progress.total} 镜 · {Math.round(totalSeconds)}s
           {progress.withFirstFrame > 0 ? <span className="ml-1.5 font-normal text-ink-floor">首帧 {progress.withFirstFrame}/{progress.total}</span> : null}
         </p>
-        <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptDetailOpen(node.id)}>
-          <Maximize2 className="size-3.5" aria-hidden="true" />
-          完整编辑
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          {isEmpty ? null : (
+            <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptBatch(node.id, "image")}>
+              <Images className="size-3.5" aria-hidden="true" />
+              批量生图{unfinishedCount > 0 ? `(${unfinishedCount})` : null}
+            </Button>
+          )}
+          <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptDetailOpen(node.id)}>
+            <Maximize2 className="size-3.5" aria-hidden="true" />
+            完整编辑
+          </Button>
+        </div>
       </div>
 
       {review ? (

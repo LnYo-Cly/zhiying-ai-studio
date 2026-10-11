@@ -388,3 +388,36 @@ test("机位/焦距下拉：点选后派发", async () => {
   assert.equal(details[0].content.scenes[0].shots[0].cameraAngle, "low");
   assert.equal(details[1].content.scenes[0].shots[0].focalLength, 85);
 });
+
+test("批量生图键：显示待生成数，点击派发批量事件", () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({
+        kind: "script",
+        scenes: [{
+          id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [],
+          shots: [shot("sh_1", 1, "一"), { ...shot("sh_2", 2, "二"), firstFrameNodeId: "node_img" }],
+        }],
+      })}
+      onTryAction={noop}
+    />,
+  );
+  const button = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("批量生图")) as HTMLButtonElement;
+  assert.ok(button, "应有批量生图键");
+  assert.ok(button.textContent?.includes("(1)"), "应显示待生成数");
+  const seen: { nodeId?: string; kind?: string } = {};
+  const onBatch = (event: Event) => Object.assign(seen, (event as CustomEvent).detail);
+  window.addEventListener("zhiying:script-batch-generate", onBatch);
+  try {
+    act(() => { button.click(); });
+  } finally {
+    window.removeEventListener("zhiying:script-batch-generate", onBatch);
+  }
+  assert.equal(seen.kind, "image");
+  assert.ok(seen.nodeId, "应携带节点 id");
+});
+
+test("空态不渲染批量生图键", () => {
+  const host = render(<ScriptNodeLeaf node={makeScriptNode({ kind: "script", scenes: [] })} onTryAction={noop} />);
+  assert.equal([...host.querySelectorAll("button")].filter((b) => b.textContent?.includes("批量生图")).length, 0);
+});
