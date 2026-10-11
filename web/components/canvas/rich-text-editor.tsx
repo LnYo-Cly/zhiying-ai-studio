@@ -213,7 +213,7 @@ export function RichTextEditorDialog({
     <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-rich-text-dialog>
       <DialogContent
         showCloseButton
-        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
+        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-[90vw]"
       >
         <DialogTitle className="sr-only">{`编辑 ${title}`}</DialogTitle>
         <div data-rich-text-dialog-panel>

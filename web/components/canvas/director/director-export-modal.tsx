@@ -40,7 +40,7 @@ export function DirectorExportModal({ open, recording, activeShot, onClose, onEx
 
     return (
         <Dialog open={open} onOpenChange={(next) => { if (!next) onClose(); }}>
-            <DialogContent className="w-[min(480px,calc(100%-2rem))]">
+            <DialogContent className="w-[min(480px,calc(100%-2rem))] sm:max-w-[min(480px,calc(100%-2rem))]">
                 <DialogHeader>
                     <DialogTitle>导出预演</DialogTitle>
                 </DialogHeader>
