@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle2, Download, Pencil } from "lucide-react";
+import { AlertCircle, CheckCircle2, Download, Maximize2, Pencil } from "lucide-react";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 
 export function NodeTitleDisplay({
@@ -113,14 +113,16 @@ export function NodeStatusBadge({ status }: { status: NodeStatusBadgeStatus }) {
 
 export function TextNodeContentToolbar({
   onDownload,
+  onExpand,
 }: {
   onDownload: () => void;
+  onExpand?: () => void;
 }) {
   return (
     <div className="absolute left-1/2 top-0 z-40 h-0 w-0" data-node-floating-ui>
       <div
         data-text-content-toolbar
-        className="absolute left-[-20px] top-[-70px] grid size-10 place-items-center rounded-[10px] border border-line-strong bg-surface-toolbar shadow-card"
+        className="pointer-events-auto absolute left-[-40px] top-[-70px] flex h-10 w-20 items-center justify-center gap-1 rounded-[10px] border border-line-strong bg-surface-toolbar px-1 shadow-card"
         style={{ transform: "scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
         role="toolbar"
         aria-label="文本内容工具条"
@@ -138,8 +140,37 @@ export function TextNodeContentToolbar({
         >
           <Download className="size-4" />
         </button>
+        {onExpand ? (
+          <button
+            type="button"
+            className="grid size-8 place-items-center rounded-lg text-ink-muted transition hover:bg-surface-hover hover:text-ink"
+            aria-label="放大编辑"
+            title="放大编辑"
+            onClick={(event) => {
+              event.stopPropagation();
+              onExpand();
+            }}
+          >
+            <Maximize2 className="size-4" />
+          </button>
+        ) : null}
       </div>
     </div>
+  );
+}
+
+/** 文本卡底放大编辑（影策同款位置）：调用方按有内容非编辑态渲染。 */
+export function TextZoomEditButton({ onExpand }: { onExpand: () => void }) {
+  return (
+    <button
+      type="button"
+      data-text-zoom-edit
+      aria-label="放大编辑"
+      onClick={(event) => { event.stopPropagation(); onExpand(); }}
+      className="absolute bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1.5 rounded-lg border border-line-soft bg-surface-toolbar/95 px-3 py-1.5 text-xs text-ink-soft shadow-card backdrop-blur transition hover:text-ink"
+    >
+      <Maximize2 className="size-3.5" />放大编辑
+    </button>
   );
 }
 

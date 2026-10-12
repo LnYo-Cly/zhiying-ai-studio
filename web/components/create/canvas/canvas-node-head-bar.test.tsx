@@ -82,6 +82,22 @@ test("flipped 挂 data-headbar-below", () => {
   expect(anchor.hasAttribute("data-headbar-below")).toBe(true);
 });
 
+test("文本条放大编辑钮发出 text-expand", () => {
+  const node = makeNode("text", { content: { kind: "text", body: "hello" } });
+  const seen: Array<{ nodeId: string; action: string }> = [];
+  const onEvent = (event: Event) => seen.push((event as CustomEvent).detail);
+  window.addEventListener(NODE_HEADBAR_ACTION_EVENT, onEvent);
+  try {
+    const el = renderBar(node);
+    const btn = el.querySelector('[aria-label="放大编辑"]') as HTMLButtonElement;
+    expect(btn).not.toBeNull();
+    act(() => btn.click());
+    expect(seen).toEqual([{ nodeId: node.id, action: "text-expand" }]);
+  } finally {
+    window.removeEventListener(NODE_HEADBAR_ACTION_EVENT, onEvent);
+  }
+});
+
 test("点击动作经 window 事件发出(nodeId, action)", () => {
   const node = makeNode("image", { status: "success", preview: { kind: "image", assets: ["https://x/y.png"] } });
   const seen: Array<{ nodeId: string; action: string }> = [];
