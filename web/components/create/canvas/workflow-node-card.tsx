@@ -12,6 +12,7 @@ import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
 import { RetiredNodeCard } from "./workflow-node-retired-card";
 import { PortButton } from "./workflow-port-button";
 import { NodeStatusBadge, NodeTitleDisplay, TextNodeResizeHandle } from "./workflow-node-card-header";
+import { NodeBadgeOverlays } from "./node-badge-track";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
 import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
@@ -262,6 +263,7 @@ function WorkflowNodeCardImpl({
         )}
 
         {badgeStatus ? <NodeStatusBadge status={badgeStatus} /> : null}
+        <NodeBadgeOverlays node={node} />
 
         {/* Generating shimmer（图片/视频/音频/文本共用，见 node-generating-shimmer） */}
         {isGenerating && (
