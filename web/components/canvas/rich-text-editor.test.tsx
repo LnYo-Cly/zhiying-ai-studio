@@ -28,7 +28,8 @@ import {
   createRichTextDocument,
   type RichTextDocument,
 } from "@/lib/zhiying/workflow-model";
-import { RichTextEditor, RichTextEditorDialog } from "./rich-text-editor";
+import { RichTextEditor } from "./rich-text-editor";
+import { RichTextEditorDialog } from "./rich-text-editor-dialog";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -166,9 +167,8 @@ test("expanded variant drops the expand/collapse toolbar button", () => {
   const collapse = container?.querySelector('button[aria-label="收起编辑"]');
   expect(expand).toBeNull();
   expect(collapse).toBeNull();
-  // The other 11 controls (background, H1, H2, H3, paragraph, bold, italic,
-  // bullet list, ordered list, divider, copy) must still be present.
-  for (const label of ["标题 1", "正文", "无序列表", "分割线", "复制内容"]) {
+  // 其余控件（撤销/背景色/H1/正文/粗体/删除线/列表/引用/代码/分割线/复制等）仍在。
+  for (const label of ["撤销", "标题 1", "正文", "删除线", "引用", "无序列表", "分割线", "复制内容"]) {
     const btn = container?.querySelector(`button[aria-label="${label}"]`);
     assert(btn, `expanded toolbar must still render ${label}`);
   }
@@ -200,8 +200,81 @@ test("RichTextEditorDialog portals a single fixed overlay to document.body", () 
   act(() => closeBtn.click());
   expect(onClose).toHaveBeenCalledTimes(1);
   expect(overlay.querySelector("section")).toBeNull();
-  expect(overlay.querySelector(".max-w-3xl")).not.toBeNull();
+  expect(overlay.querySelector(".max-w-\\[920px\\]")).not.toBeNull();
+  expect(overlay.querySelector("[data-rich-text-counts]")?.textContent).toContain("5 字");
+  expect(overlay.querySelector("[data-rich-text-counts]")?.textContent).toContain("5 词");
+  expect(overlay.textContent ?? "").toContain("已保存");
+  const saveBtn = overlay.querySelector<HTMLButtonElement>("[data-rich-text-save]");
+  assert(saveBtn, "missing save button");
+  expect(saveBtn.disabled).toBe(true);
+  expect(overlay.textContent ?? "").toContain("Ctrl/⌘S 保存");
   // cleanup portal
   act(() => root?.unmount());
   overlay.remove();
+});
+
+function mountDialog(initial: RichTextDocument, opts?: { onChange?: (next: RichTextDocument) => void; onClose?: () => void }) {
+  const spies = { onChange: vi.fn(opts?.onChange), onClose: vi.fn(opts?.onClose) };
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  act(() => {
+    root!.render(
+      <RichTextEditorDialog
+        title="节点标题"
+        content={initial}
+        onChange={spies.onChange}
+        onClose={spies.onClose}
+      />,
+    );
+  });
+  const overlay = document.querySelector<HTMLElement>('[data-slot="dialog-content"]');
+  assert(overlay, "expected the dialog overlay");
+  return { overlay, spies };
+}
+
+function teardownDialog(overlay: HTMLElement) {
+  act(() => root?.unmount());
+  overlay.remove();
+}
+
+test("dialog buffers edits: toolbar change marks dirty, save commits once", async () => {
+  const { overlay, spies } = mountDialog(createRichTextDocument("草稿内容"));
+  // 分割线必改文档（插入 hr），借它把草稿变脏。
+  const divider = overlay.querySelector<HTMLButtonElement>('button[aria-label="分割线"]');
+  assert(divider, "missing divider button");
+  act(() => { divider.click(); });
+  await act(async () => { await TICK(); });
+  expect(overlay.textContent ?? "").toContain("有未保存修改");
+  expect(spies.onChange).not.toHaveBeenCalled();
+  const saveBtn = overlay.querySelector<HTMLButtonElement>("[data-rich-text-save]");
+  assert(saveBtn, "missing save button");
+  expect(saveBtn.disabled).toBe(false);
+  act(() => { saveBtn.click(); });
+  expect(spies.onChange).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(spies.onChange.mock.calls[0]![0])).toContain("horizontalRule");
+  await act(async () => { await TICK(); });
+  expect(overlay.textContent ?? "").toContain("已保存");
+  teardownDialog(overlay);
+});
+
+test("dialog close with dirty draft asks confirm; cancel keeps, ok closes", async () => {
+  const { overlay, spies } = mountDialog(createRichTextDocument("确认内容"));
+  const divider = overlay.querySelector<HTMLButtonElement>('button[aria-label="分割线"]');
+  act(() => { divider!.click(); });
+  await act(async () => { await TICK(); });
+  const realConfirm = window.confirm;
+  try {
+    window.confirm = vi.fn(() => false) as unknown as typeof window.confirm;
+    const closeBtn = document.querySelector<HTMLButtonElement>('[data-slot="dialog-close"]');
+    act(() => { closeBtn!.click(); });
+    expect(window.confirm).toHaveBeenCalledTimes(1);
+    expect(spies.onClose).not.toHaveBeenCalled();
+    (window.confirm as unknown as ReturnType<typeof vi.fn>).mockReturnValue(true);
+    act(() => { closeBtn!.click(); });
+    expect(spies.onClose).toHaveBeenCalledTimes(1);
+  } finally {
+    window.confirm = realConfirm;
+  }
+  teardownDialog(overlay);
 });

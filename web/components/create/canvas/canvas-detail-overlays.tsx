@@ -2,7 +2,7 @@
 
 import { createTextNodeContent, getRichTextDocument, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type NodeContent } from "@/lib/zhiying/workflow-model";
 import { NodeDetailDrawer } from "@/components/canvas/node-detail-drawer";
-import { RichTextEditorDialog } from "@/components/canvas/rich-text-editor";
+import { RichTextEditorDialog } from "@/components/canvas/rich-text-editor-dialog";
 import { buildNodePanelMentionItems } from "@/components/canvas/node-panel-registry";
 import { NodePanelDialog } from "@/components/create/canvas/node-panel-dialog";
 import type { ShotQueueControls } from "@/components/create/hooks/use-shot-queue";

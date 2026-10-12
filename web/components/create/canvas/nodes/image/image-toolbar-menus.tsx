@@ -130,6 +130,67 @@ const MODEL_EDIT_ITEMS: { key: ImageModelEditKey; label: string }[] = [
   { key: "character-sheet", label: "设定图" },
 ];
 
+const GRID_SECTIONS: Array<{ title: string; items: Array<{ key: ImageModelEditKey; label: string }> }> = [
+  {
+    title: "宫格生成",
+    items: [
+      { key: "nine-grid", label: "多机位九宫格" },
+      { key: "four-grid", label: "剧情推演四宫格" },
+      { key: "grid-25", label: "25宫格连贯分镜" },
+    ],
+  },
+  {
+    title: "设定图",
+    items: [
+      { key: "face-three-view", label: "角色脸部三视图" },
+      { key: "product-three-view", label: "产品三视图" },
+      { key: "character-three-view", label: "角色三视图" },
+    ],
+  },
+  {
+    title: "光影推演",
+    items: [
+      { key: "light-correction", label: "电影级光影校正" },
+      { key: "projection-after", label: "画面推演·3秒后" },
+      { key: "projection-before", label: "画面推演·5秒前" },
+    ],
+  },
+];
+
+/** 宫格▾：九宫格/三视图/推演组（影策 nine_grid 对照）——同走 Composer 提交。 */
+export function ImageGridMenu({ onAction }: { onAction: (action: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger className={itemClass} aria-label="宫格生成" title="宫格生成（Composer 提交）">
+        <Grid3x3 className="size-3.5 shrink-0 opacity-90" />
+        <span className="whitespace-nowrap">宫格</span>
+        <ChevronDown className="size-3 shrink-0 opacity-70" />
+      </PopoverTrigger>
+      <PopoverContent className="w-52 p-1" align="center">
+        {GRID_SECTIONS.map((section, index) => (
+          <div key={section.title}>
+            {index > 0 ? <div className="mx-1 my-1 border-t border-line-soft" /> : null}
+            <div className="px-2 pb-0.5 pt-1 text-[10px] font-semibold text-ink-floor">{section.title}</div>
+            {section.items.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                className={menuItemClass}
+                title={IMAGE_MODEL_EDIT_PRESETS[key]}
+                onClick={() => { setOpen(false); onAction(`edit-prompt|${key}`); }}
+              >
+                <Sparkles className="size-3.5 text-ink-muted" aria-hidden />
+                {label}
+              </button>
+            ))}
+          </div>
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /** 编辑▾：模型编辑组——每项打开 Composer 预填编辑提示词（真实模型任务）。 */
 export function ImageModelEditMenu({ onAction }: { onAction: (action: string) => void }) {
   const [open, setOpen] = useState(false);
