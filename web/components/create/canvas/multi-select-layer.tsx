@@ -266,4 +266,3 @@ function CollapsedGroupCard({ group, memberCount, bounds, onGroupFrameDragStart,
     </div>
   );
 }
-
