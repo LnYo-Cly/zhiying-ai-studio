@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 
-import { RichTextEditor, RichTextEditorDialog } from "@/components/canvas/rich-text-editor";
+import { RichTextEditor } from "@/components/canvas/rich-text-editor";
+import { RichTextEditorDialog } from "@/components/canvas/rich-text-editor-dialog";
 import {
   createTextNodeContent,
   getRichTextDocument,

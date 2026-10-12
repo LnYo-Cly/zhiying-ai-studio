@@ -11,7 +11,7 @@ import { getRichTextDocument, getTextContentPlainText, getWorkflowNodeTemplate, 
 import { nodeKindMeta, type ConnectionDraft } from "./canvas-types";
 import { RetiredNodeCard } from "./workflow-node-retired-card";
 import { PortButton } from "./workflow-port-button";
-import { NodeStatusBadge, NodeTitleDisplay, TextNodeResizeHandle } from "./workflow-node-card-header";
+import { NodeStatusBadge, NodeTitleDisplay, TextNodeResizeHandle, TextZoomEditButton } from "./workflow-node-card-header";
 import { NodeBadgeOverlays } from "./node-badge-track";
 import { WorkflowNodeErrorOverlay } from "./workflow-node-error-overlay";
 import { renderMiniPreview } from "./workflow-node-preview";
@@ -121,6 +121,10 @@ function WorkflowNodeCardImpl({
         onDownloadText?.(node);
         return;
       }
+      if (detail.action === "text-expand") {
+        onExpandInlineEdit?.(node.id);
+        return;
+      }
       dispatchMediaToolbarAction(node, detail.action, {
         onInpaint: () => setInpaintOpen(true),
         onExpand: openMediaLightbox,
@@ -128,7 +132,7 @@ function WorkflowNodeCardImpl({
     };
     window.addEventListener(NODE_HEADBAR_ACTION_EVENT, onHeadbarAction);
     return () => window.removeEventListener(NODE_HEADBAR_ACTION_EVENT, onHeadbarAction);
-  }, [node, onDownloadText, openMediaLightbox]);
+  }, [node, onDownloadText, onExpandInlineEdit, openMediaLightbox]);
   const template = getWorkflowNodeTemplate(node.kind);
   // 无模板 = 退役 kind（白名单外的未知 kind 已被 isRenderableNode 挡在渲染集外）。
   if (!template) {
@@ -264,6 +268,8 @@ function WorkflowNodeCardImpl({
 
         {badgeStatus ? <NodeStatusBadge status={badgeStatus} /> : null}
         <NodeBadgeOverlays node={node} />
+
+        {isTextNode && hasTextContent && !editing ? <TextZoomEditButton onExpand={() => onExpandInlineEdit?.(node.id)} /> : null}
 
         {/* Generating shimmer（图片/视频/音频/文本共用，见 node-generating-shimmer） */}
         {isGenerating && (
