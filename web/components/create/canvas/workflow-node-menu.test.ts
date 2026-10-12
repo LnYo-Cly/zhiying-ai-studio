@@ -191,3 +191,13 @@ test("关闭按钮与资源项分别回调", () => {
   act(() => { (upload as HTMLElement).click(); });
   assert.equal(spies.onPickResource.mock.calls[0]![0], "upload");
 });
+
+test("P0-4 添加菜单徽标：script 核心 / 转换 本地 / 3D-BOX 3D，仅三处", () => {
+  mountMenu();
+  const badgeText = (kind: string) =>
+    document.querySelector(`[data-menu-item="${kind}"] [data-menu-badge]`)?.textContent;
+  assert.equal(badgeText("script"), "核心");
+  assert.equal(badgeText("media-conversion"), "本地");
+  assert.equal(badgeText("director"), "3D");
+  assert.equal(document.querySelectorAll("[data-menu-badge]").length, 3);
+});
