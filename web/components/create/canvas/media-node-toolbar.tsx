@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import {
   AudioLines,
   Brush,
+  Captions,
   ChevronDown,
+  Clapperboard,
   Download,
   Expand,
   Film,
@@ -53,6 +55,8 @@ export function MediaNodeContentToolbar({
   const items = kind === "video"
     ? [
         { id: "tail-frame", label: "尾帧→下镜", icon: ImagePlay },
+        { id: "subtitle", label: "字幕", icon: Captions },
+        { id: "to-timeline", label: "送往智能剪辑", icon: Clapperboard },
         { id: "download", label: "下载", icon: Download, iconOnly: true },
         { id: "expand", label: "全屏", icon: Maximize2, iconOnly: true },
         { id: "extract-audio", label: "提取音频", icon: AudioLines },
