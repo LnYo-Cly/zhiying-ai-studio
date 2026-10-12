@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { NodeRefineAction } from "./node-refine-actions";
-import { ImageModelEditMenu, ImageProcessMenu } from "./nodes/image/image-toolbar-menus";
+import { ImageGridMenu, ImageModelEditMenu, ImageProcessMenu } from "./nodes/image/image-toolbar-menus";
 
 const itemClass = "flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-[13px] text-ink transition hover:bg-surface-hover";
 const menuItemClass = "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-ink transition hover:bg-surface-hover";
@@ -118,6 +118,7 @@ export function MediaNodeContentToolbar({
         {kind === "image" ? <OutpaintMenu onMode={(mode) => onAction(`outpaint|${mode}`)} /> : null}
         {kind === "image" ? <ImageProcessMenu onAction={onAction} resolveImageSrc={resolveImageSrc} /> : null}
         {kind === "image" ? <ImageModelEditMenu onAction={onAction} /> : null}
+        {kind === "image" ? <ImageGridMenu onAction={onAction} /> : null}
       </div>
     </div>
   );
