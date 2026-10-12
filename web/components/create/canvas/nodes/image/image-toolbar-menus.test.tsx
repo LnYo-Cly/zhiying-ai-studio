@@ -13,7 +13,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, test, vi } from "vitest";
 
-import { ImageModelEditMenu, ImageProcessMenu } from "./image-toolbar-menus";
+import { ImageGridMenu, ImageModelEditMenu, ImageProcessMenu } from "./image-toolbar-menus";
+import { IMAGE_MODEL_EDIT_PRESETS } from "./image-edit-presets";
 
 // Radix Popover 依赖 ResizeObserver；jsdom 未实现。
 if (typeof globalThis.ResizeObserver !== "function") {
@@ -141,4 +142,45 @@ test("模型编辑菜单项派发 edit-prompt 动作串", async () => {
   assert.ok(first, "缺 AI 生成全景图项");
   act(() => { first!.click(); });
   assert.equal(onAction.mock.calls[0]![0], "edit-prompt|ai-panorama");
+});
+
+// ---------- ImageGridMenu（P1：影策 nine_grid 对照） ----------
+
+const GRID_LABELS: Array<[string, string]> = [
+  ["多机位九宫格", "nine-grid"],
+  ["剧情推演四宫格", "four-grid"],
+  ["角色脸部三视图", "face-three-view"],
+  ["产品三视图", "product-three-view"],
+  ["25宫格连贯分镜", "grid-25"],
+  ["角色三视图", "character-three-view"],
+  ["电影级光影校正", "light-correction"],
+  ["画面推演·3秒后", "projection-after"],
+  ["画面推演·5秒前", "projection-before"],
+];
+
+test("宫格菜单渲染三组九项", async () => {
+  render(<ImageGridMenu onAction={vi.fn()} />);
+  assert.ok(trigger("宫格生成"));
+  await openMenu("宫格生成");
+  for (const [title] of [["宫格生成"], ["设定图"], ["光影推演"]]) {
+    assert.ok([...document.querySelectorAll("div")].some((el) => textOf(el) === title), `缺分组 ${title}`);
+  }
+  for (const [label] of GRID_LABELS) {
+    assert.ok(menuButton(label), `缺宫格项 ${label}`);
+  }
+});
+
+test("宫格菜单项派发 edit-prompt 动作串且预设非空", async () => {
+  const onAction = vi.fn();
+  render(<ImageGridMenu onAction={onAction} />);
+  await openMenu("宫格生成");
+  act(() => { menuButton("多机位九宫格")!.click(); });
+  assert.equal(onAction.mock.calls[0]![0], "edit-prompt|nine-grid");
+  await openMenu("宫格生成");
+  act(() => { menuButton("角色三视图")!.click(); });
+  assert.equal(onAction.mock.calls[1]![0], "edit-prompt|character-three-view");
+  for (const [, key] of GRID_LABELS) {
+    const preset = IMAGE_MODEL_EDIT_PRESETS[key as keyof typeof IMAGE_MODEL_EDIT_PRESETS];
+    assert.ok(preset && preset.length > 20, `预设 ${key} 为空或过短`);
+  }
 });
