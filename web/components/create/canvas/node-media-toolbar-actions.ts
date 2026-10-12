@@ -14,7 +14,18 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
   onExpand: () => boolean;
   /** 打开视频字幕 dialog（调用方持有 subtitleOpen 状态） */
   onSubtitle?: () => void;
+  /** 文本下载/放大编辑（卡内回调经 hooks 回递，头条文本动作收口于此） */
+  onDownloadText?: () => void;
+  onExpandText?: () => void;
 }) {
+  if (action === "text-download") {
+    hooks.onDownloadText?.();
+    return;
+  }
+  if (action === "text-expand") {
+    hooks.onExpandText?.();
+    return;
+  }
   if (action.startsWith("refine:")) {
     dispatchNodeRefine(node.id, action);
     return;

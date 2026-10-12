@@ -95,6 +95,17 @@ describe("dispatchMediaToolbarAction — 模型编辑（composer-edit 真链路�
   });
 });
 
+describe("dispatchMediaToolbarAction — 头条文本动作", () => {
+  test("text-download/text-expand 经 hooks 回调卡片", () => {
+    const onDownloadText = vi.fn();
+    const onExpandText = vi.fn();
+    dispatchMediaToolbarAction(imageNode(), "text-download", { ...hooks, onDownloadText, onExpandText });
+    expect(onDownloadText).toHaveBeenCalledTimes(1);
+    dispatchMediaToolbarAction(imageNode(), "text-expand", { ...hooks, onDownloadText, onExpandText });
+    expect(onExpandText).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("dispatchMediaToolbarAction — 视频字幕与送剪辑", () => {
   const videoNode = (videoUrl?: string): WorkflowNode => ({
     ...imageNode(),

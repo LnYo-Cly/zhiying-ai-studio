@@ -119,18 +119,12 @@ function WorkflowNodeCardImpl({
     const onHeadbarAction = (event: Event) => {
       const detail = (event as CustomEvent<{ nodeId: string; action: string }>).detail;
       if (!detail || detail.nodeId !== node.id) return;
-      if (detail.action === "text-download") {
-        onDownloadText?.(node);
-        return;
-      }
-      if (detail.action === "text-expand") {
-        onExpandInlineEdit?.(node.id);
-        return;
-      }
       dispatchMediaToolbarAction(node, detail.action, {
         onInpaint: () => setInpaintOpen(true),
         onExpand: openMediaLightbox,
         onSubtitle: () => setSubtitleOpen(true),
+        onDownloadText: () => onDownloadText?.(node),
+        onExpandText: () => onExpandInlineEdit?.(node.id),
       });
     };
     window.addEventListener(NODE_HEADBAR_ACTION_EVENT, onHeadbarAction);
