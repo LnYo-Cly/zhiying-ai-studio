@@ -39,7 +39,7 @@ export function CanvasNodeHeadBar({ node, flipped, editing, onKeep, onLeave }: {
       onPointerEnter={onKeep}
       onPointerLeave={onLeave}
     >
-      {showText ? <TextNodeContentToolbar onDownload={() => emitNodeHeadbarAction(node.id, "text-download")} /> : null}
+      {showText ? <TextNodeContentToolbar onDownload={() => emitNodeHeadbarAction(node.id, "text-download")} onExpand={() => emitNodeHeadbarAction(node.id, "text-expand")} /> : null}
       {showMedia && mediaKind ? <MediaNodeContentToolbar kind={mediaKind} nodeId={node.id} refineActions={refineActionsFor(node)} onAction={(action) => emitNodeHeadbarAction(node.id, action)} /> : null}
     </div>
   );
