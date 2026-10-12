@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Images, ListPlus, Maximize2, Sparkles } from "lucide-react";
+import { Clapperboard, Grid3x3, Images, ListPlus, Maximize2, Sparkles } from "lucide-react";
 import type { WorkflowNodeLeafProps } from "@/components/create/canvas/workflow-node-preview";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -20,6 +20,7 @@ import { ScriptReviewOverlay } from "@/components/canvas/script/script-review-ov
 import { dispatchScriptDetailOpen } from "@/components/create/hooks/canvas-script-detail";
 import { dispatchScriptCastEnrich } from "@/components/create/hooks/canvas-script-cast";
 import { dispatchScriptBatch } from "@/components/create/hooks/canvas-script-batch";
+import { dispatchScriptActionBoards } from "@/components/create/hooks/canvas-script-action-boards";
 import { ScriptShotRow } from "./script-shot-row";
 
 /**
@@ -128,10 +129,20 @@ export function ScriptNodeLeaf({ node }: WorkflowNodeLeafProps) {
         </p>
         <div className="flex shrink-0 items-center gap-1">
           {isEmpty ? null : (
-            <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptBatch(node.id, "image")}>
-              <Images className="size-3.5" aria-hidden="true" />
-              批量生图{unfinishedCount > 0 ? `(${unfinishedCount})` : null}
-            </Button>
+            <>
+              <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptBatch(node.id, "image")}>
+                <Images className="size-3.5" aria-hidden="true" />
+                批量生图{unfinishedCount > 0 ? `(${unfinishedCount})` : null}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptBatch(node.id, "video")}>
+                <Clapperboard className="size-3.5" aria-hidden="true" />
+                批量生视频{progress.withFirstFrame > 0 ? `(${progress.withFirstFrame})` : null}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptActionBoards(node.id)} title="每镜 spawn 动作拆分 12 宫格图片节点并连线（逐个经 Composer 提交）">
+                <Grid3x3 className="size-3.5" aria-hidden="true" />
+                动作拆分
+              </Button>
+            </>
           )}
           <Button type="button" variant="ghost" size="sm" onClick={() => dispatchScriptDetailOpen(node.id)}>
             <Maximize2 className="size-3.5" aria-hidden="true" />

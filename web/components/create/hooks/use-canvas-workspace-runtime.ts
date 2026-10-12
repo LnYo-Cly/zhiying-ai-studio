@@ -3,6 +3,7 @@ import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/libra
 import { attachAgentToScriptListener } from "./canvas-agent-to-script";
 import { attachScriptDetailOpenListener } from "./canvas-script-detail";
 import { attachScriptBatchListener } from "./canvas-script-batch";
+import { attachScriptActionBoardsListener } from "./canvas-script-action-boards";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getImageContentUrls, getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
@@ -45,6 +46,8 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const shotQueue = useShotQueue({ workflow, worldbook, setBanner });
   // 卡上批量生图键：无首帧镜头进同一队列。
   useEffect(() => attachScriptBatchListener({ workflow, shotQueue, setBanner }), [workflow, shotQueue, setBanner]);
+  // 卡上动作拆分键：每镜 spawn 12 宫格图片节点并连线。
+  useEffect(() => attachScriptActionBoardsListener({ workflow, setWorkflow, setBanner }), [workflow, setWorkflow, setBanner]);
   useWorkspaceGenerationPoller({
     workflow,
     setBanner,
