@@ -206,6 +206,48 @@ test("完整编辑键：派详情打开事件", () => {
   assert.ok(opened, "应派发详情打开事件");
 });
 
+test("批量生视频键：有首帧计数 + 派 video 批量事件", () => {
+  const shots = [shot("sh_1", 1, "一"), { ...shot("sh_2", 2, "二"), firstFrameNodeId: "node_img" }];
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({ kind: "script", scenes: [{ id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [], shots }] })}
+      onTryAction={noop}
+    />,
+  );
+  const btn = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("批量生视频"))!;
+  assert.ok(btn, "应渲染批量生视频键");
+  assert.ok(btn.textContent?.includes("(1)"), `计数应为(1)，实际 ${btn.textContent}`);
+  let detail: { kind: string } | null = null;
+  const onBatch = (event: Event) => { detail = (event as CustomEvent).detail; };
+  window.addEventListener("zhiying:script-batch-generate", onBatch);
+  try {
+    act(() => { btn.click(); });
+  } finally {
+    window.removeEventListener("zhiying:script-batch-generate", onBatch);
+  }
+  assert.equal(detail!.kind, "video");
+});
+
+test("动作拆分键：派动作板事件", () => {
+  const host = render(
+    <ScriptNodeLeaf
+      node={makeScriptNode({ kind: "script", scenes: [{ id: "sc_1", heading: "场", synopsis: "", body: "", characterRefs: [], shots: [shot("sh_1", 1, "一")] }] })}
+      onTryAction={noop}
+    />,
+  );
+  const btn = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("动作拆分"))!;
+  assert.ok(btn, "应渲染动作拆分键");
+  let fired = false;
+  const onBoards = () => { fired = true; };
+  window.addEventListener("zhiying:script-action-boards", onBoards);
+  try {
+    act(() => { btn.click(); });
+  } finally {
+    window.removeEventListener("zhiying:script-action-boards", onBoards);
+  }
+  assert.equal(fired, true);
+});
+
 test("行内改台词/音效：失焦后派发", () => {
   const host = render(
     <ScriptNodeLeaf
