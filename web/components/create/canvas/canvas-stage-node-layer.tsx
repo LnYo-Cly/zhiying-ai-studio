@@ -245,6 +245,8 @@ export function CanvasStageNodeLayer({
         onBatchDownload={onBatchDownloadSelection}
         onRunSelection={onRunSelection}
         runnableCount={runnableSelectionCount}
+        zoom={canvasZoom}
+        pan={canvasPan}
       />
       {menuOpen ? <WorkflowNodeMenu anchorLabel={menuAnchorLabel} position={menuPosition} onClose={onCloseMenu} onPick={onPickMenu} onPickResource={onPickMenuResource} /> : null}
       {quickConnect ? <NodeQuickConnectPanel anchorTitle={getNodeTitle(quickConnect.anchorNodeId)} position={quickConnect.position} options={quickConnectOptions} onClose={onCloseQuickConnect} onPick={onPickQuickConnect} /> : null}
