@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import {
+  AudioLines,
   Brush,
   ChevronDown,
   Download,
@@ -54,6 +55,7 @@ export function MediaNodeContentToolbar({
         { id: "tail-frame", label: "尾帧→下镜", icon: ImagePlay },
         { id: "download", label: "下载", icon: Download, iconOnly: true },
         { id: "expand", label: "全屏", icon: Maximize2, iconOnly: true },
+        { id: "extract-audio", label: "提取音频", icon: AudioLines },
       ]
     : [
         { id: "reshoot", label: "重渲", icon: RefreshCw },

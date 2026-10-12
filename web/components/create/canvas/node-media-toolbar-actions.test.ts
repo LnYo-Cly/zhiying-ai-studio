@@ -94,3 +94,33 @@ describe("dispatchMediaToolbarAction — 模型编辑（composer-edit 真链路�
     banner.release();
   });
 });
+
+describe("dispatchMediaToolbarAction — 视频提取音频", () => {
+  const videoNode = (videoUrl?: string, assetIds?: string[]): WorkflowNode => ({
+    ...imageNode(),
+    id: "node_vid" as WorkflowNode["id"],
+    kind: "video",
+    title: "片",
+    content: { kind: "video", videoUrl, assetIds },
+  });
+
+  test("有视频+资产 → zhiying:video-extract-audio 带 assetId", () => {
+    const cap = capture("zhiying:video-extract-audio");
+    dispatchMediaToolbarAction(videoNode("https://cdn/a.mp4", ["asset_v"]), "extract-audio", hooks);
+    expect(cap.seen[0].detail).toEqual({ nodeId: "node_vid", assetId: "asset_v" });
+    cap.release();
+  });
+
+  test("未入库 → banner 不发事件；无视频静默", () => {
+    const cap = capture("zhiying:video-extract-audio");
+    const banner = capture("zhiying:canvas-banner");
+    dispatchMediaToolbarAction(videoNode("https://cdn/a.mp4"), "extract-audio", hooks);
+    expect(cap.seen).toHaveLength(0);
+    expect(banner.seen[0].detail.message).toContain("尚未入库");
+    dispatchMediaToolbarAction(videoNode(), "extract-audio", hooks);
+    expect(cap.seen).toHaveLength(0);
+    expect(banner.seen).toHaveLength(1);
+    cap.release();
+    banner.release();
+  });
+});

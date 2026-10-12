@@ -49,6 +49,16 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     }
     return;
   }
+  if (action === "extract-audio") {
+    // 提取音频：需已入库视频（assetIds），后端 FFmpeg 抽音轨后 spawn 音频节点。
+    const assetId = videoContent?.assetIds?.[0];
+    if (videoContent?.videoUrl && assetId) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-extract-audio", { detail: { nodeId: node.id, assetId } }));
+    } else if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:canvas-banner", { detail: { message: "该视频尚未入库，无法提取音频。" } }));
+    }
+    return;
+  }
   if (action.startsWith("title-card:")) {
     // 创意片头：首帧 + 片名排版 → canvas 合成片头图节点。
     if (videoContent?.videoUrl) {
