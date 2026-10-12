@@ -67,6 +67,41 @@ test("全已有首帧时只提示不入队", () => {
   }
 });
 
+test("video：有首帧镜头进视频队列，无首帧跳过", () => {
+  const { workflow, scriptId } = workflowWithShots(["node_img", undefined]);
+  const enqueue = vi.fn();
+  const setBanner = vi.fn();
+  const detach = attachScriptBatchListener({
+    workflow, shotQueue: { enqueue } as never, setBanner: setBanner as never,
+  });
+  try {
+    dispatchScriptBatch(scriptId, "video");
+    assert.equal(enqueue.mock.calls.length, 1);
+    const tasks = enqueue.mock.calls[0]![0];
+    assert.equal(tasks.length, 1);
+    assert.equal(tasks[0].shotId, "sh_1");
+    assert.equal(tasks[0].kind, "video");
+  } finally {
+    detach();
+  }
+});
+
+test("video：全无首帧时提示先出首帧", () => {
+  const { workflow, scriptId } = workflowWithShots([undefined]);
+  const enqueue = vi.fn();
+  const setBanner = vi.fn();
+  const detach = attachScriptBatchListener({
+    workflow, shotQueue: { enqueue } as never, setBanner: setBanner as never,
+  });
+  try {
+    dispatchScriptBatch(scriptId, "video");
+    assert.equal(enqueue.mock.calls.length, 0);
+    assert.match(String(setBanner.mock.calls[0]?.[0] ?? ""), /先出首帧/);
+  } finally {
+    detach();
+  }
+});
+
 test("非法 detail 不处理", () => {
   const { workflow } = workflowWithShots([undefined]);
   const enqueue = vi.fn();
