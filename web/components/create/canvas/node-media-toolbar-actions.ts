@@ -12,7 +12,20 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
   onInpaint: () => void;
   /** 打开媒体查看层；返回 false 表示无可用媒体元素 */
   onExpand: () => boolean;
+  /** 打开视频字幕 dialog（调用方持有 subtitleOpen 状态） */
+  onSubtitle?: () => void;
+  /** 文本下载/放大编辑（卡内回调经 hooks 回递，头条文本动作收口于此） */
+  onDownloadText?: () => void;
+  onExpandText?: () => void;
 }) {
+  if (action === "text-download") {
+    hooks.onDownloadText?.();
+    return;
+  }
+  if (action === "text-expand") {
+    hooks.onExpandText?.();
+    return;
+  }
   if (action.startsWith("refine:")) {
     dispatchNodeRefine(node.id, action);
     return;
@@ -46,6 +59,18 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     // 逐帧拉片：按间隔批量抽帧 → 单图片节点多帧画廊。
     if (videoContent?.videoUrl) {
       window.dispatchEvent(new CustomEvent("zhiying:video-extract-frames", { detail: { nodeId: node.id, spec: action.slice(7) } }));
+    }
+    return;
+  }
+  if (action === "subtitle") {
+    // 视频字幕：预览 + 转写 + SRT 导出（卡内 dialog，transcription-v1 真实链路）。
+    if (videoContent?.videoUrl) hooks.onSubtitle?.();
+    return;
+  }
+  if (action === "to-timeline") {
+    // 送往智能剪辑：截取走时间线（劈切/裁剪/导出），本动作只建节点+连线。
+    if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-to-timeline", { detail: { nodeId: node.id } }));
     }
     return;
   }

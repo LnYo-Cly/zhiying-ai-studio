@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useState } from "react";
 import { Lock } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
+import { VideoSubtitleDialog } from "./video-subtitle-dialog";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 import { InpaintOverlay } from "./inpaint-overlay";
 
@@ -102,6 +103,7 @@ function WorkflowNodeCardImpl({
 }) {
   const [lightbox, setLightbox] = useState<{ src: string; kind: "image" | "video" } | null>(null);
   const [inpaintOpen, setInpaintOpen] = useState(false);
+  const [subtitleOpen, setSubtitleOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   // 双击/工具条「展开」共用的查看器入口：取卡内真实媒体元素的 src；
   // 无媒体元素（如加载中/损坏）返回 false，调用方自行回退。
@@ -117,17 +119,12 @@ function WorkflowNodeCardImpl({
     const onHeadbarAction = (event: Event) => {
       const detail = (event as CustomEvent<{ nodeId: string; action: string }>).detail;
       if (!detail || detail.nodeId !== node.id) return;
-      if (detail.action === "text-download") {
-        onDownloadText?.(node);
-        return;
-      }
-      if (detail.action === "text-expand") {
-        onExpandInlineEdit?.(node.id);
-        return;
-      }
       dispatchMediaToolbarAction(node, detail.action, {
         onInpaint: () => setInpaintOpen(true),
         onExpand: openMediaLightbox,
+        onSubtitle: () => setSubtitleOpen(true),
+        onDownloadText: () => onDownloadText?.(node),
+        onExpandText: () => onExpandInlineEdit?.(node.id),
       });
     };
     window.addEventListener(NODE_HEADBAR_ACTION_EVENT, onHeadbarAction);
@@ -296,6 +293,7 @@ function WorkflowNodeCardImpl({
 
       {lightbox ? <MediaLightbox src={lightbox.src} kind={lightbox.kind} onClose={() => setLightbox(null)} /> : null}
       {inpaintOpen ? <InpaintOverlay node={node} onClose={() => setInpaintOpen(false)} /> : null}
+      {subtitleOpen ? <VideoSubtitleDialog node={node} onClose={() => setSubtitleOpen(false)} /> : null}
 
       {/* LibTV §11.9 inline TipTap editor overlay. Rendered as a sibling of the
           article (not inside it) so the floating toolbar can escape the

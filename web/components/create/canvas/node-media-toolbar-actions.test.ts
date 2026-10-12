@@ -94,3 +94,41 @@ describe("dispatchMediaToolbarAction — 模型编辑（composer-edit 真链路�
     banner.release();
   });
 });
+
+describe("dispatchMediaToolbarAction — 头条文本动作", () => {
+  test("text-download/text-expand 经 hooks 回调卡片", () => {
+    const onDownloadText = vi.fn();
+    const onExpandText = vi.fn();
+    dispatchMediaToolbarAction(imageNode(), "text-download", { ...hooks, onDownloadText, onExpandText });
+    expect(onDownloadText).toHaveBeenCalledTimes(1);
+    dispatchMediaToolbarAction(imageNode(), "text-expand", { ...hooks, onDownloadText, onExpandText });
+    expect(onExpandText).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("dispatchMediaToolbarAction — 视频字幕与送剪辑", () => {
+  const videoNode = (videoUrl?: string): WorkflowNode => ({
+    ...imageNode(),
+    id: "node_vid" as WorkflowNode["id"],
+    kind: "video",
+    title: "片",
+    content: { kind: "video", videoUrl, assetIds: ["asset_v"] },
+  });
+
+  test("subtitle 有视频 → onSubtitle 开 dialog；无视频静默", () => {
+    const onSubtitle = vi.fn();
+    dispatchMediaToolbarAction(videoNode("https://cdn/a.mp4"), "subtitle", { ...hooks, onSubtitle });
+    expect(onSubtitle).toHaveBeenCalledTimes(1);
+    dispatchMediaToolbarAction(videoNode(), "subtitle", { ...hooks, onSubtitle });
+    expect(onSubtitle).toHaveBeenCalledTimes(1);
+  });
+
+  test("to-timeline 有视频 → zhiying:video-to-timeline；无视频不发", () => {
+    const cap = capture("zhiying:video-to-timeline");
+    dispatchMediaToolbarAction(videoNode("https://cdn/a.mp4"), "to-timeline", hooks);
+    expect(cap.seen[0].detail).toEqual({ nodeId: "node_vid" });
+    dispatchMediaToolbarAction(videoNode(), "to-timeline", hooks);
+    expect(cap.seen).toHaveLength(1);
+    cap.release();
+  });
+});
