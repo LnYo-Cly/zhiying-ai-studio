@@ -47,8 +47,8 @@ export function useCanvasInteractions({
     if (pickTarget && nodeId !== pickTarget) return;
     // 协作 P2：锁定节点不可拖动（防误拖定稿；菜单里解锁）
     if (workflow.nodes.some((node) => node.id === nodeId && node.locked)) return;
-    // 抓手工具：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
-    if (moveToolActive && event.pointerType === "mouse") return;
+    // 抓手工具 / 按住 Space：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
+    if ((moveToolActive || spacePressedRef.current) && event.pointerType === "mouse") return;
     // I4 Alt+拖拽复制：按下时 altKey 锁存进 draft（拖拽全程 copy 光标 + up 提交副本）；
     // 只读角色不置位（退化为普通拖拽）。
     const duplicate = event.altKey && !readOnly;
@@ -67,7 +67,7 @@ export function useCanvasInteractions({
     if (!node || !isRenderableNode(node)) return;
     setSelectedNodeId(nodeId); setSelectedEdgeId(null); setMenuOpen(false); setConnectionDraft(null);
     setDragDraft({ nodeId, title: node.title, startClientX: event.clientX, startClientY: event.clientY, startX: node.box.x, startY: node.box.y, moved: false, duplicate });
-  }, [workflow, selectedNodeIds, moveToolActive, readOnly, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDragDraft, setMultiDragDraft]);
+  }, [workflow, selectedNodeIds, moveToolActive, spacePressedRef, readOnly, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft, setDragDraft, setMultiDragDraft]);
 
   const startNodeResize = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -80,8 +80,10 @@ export function useCanvasInteractions({
   }, [workflow, setSelectedNodeId, setSelectedEdgeId, setConnectionDraft, setResizeDraft]);
 
   const startCanvasPan = useCallback((event: React.PointerEvent<HTMLElement>) => {
-    // 抓手工具下放宽命中：非交互元素（含节点卡片本体）皆可起平移
-    if (!isBlankCanvasEvent(event) && !(moveToolActive && event.pointerType === "mouse" && event.button === 0 && !isInteractiveElement(event.target))) return;
+    // 抓手工具 / 按住 Space 下放宽命中：非交互元素（含节点卡片本体）皆可起平移
+    const relaxedPan = (moveToolActive || spacePressedRef.current)
+      && event.pointerType === "mouse" && event.button === 0 && !isInteractiveElement(event.target);
+    if (!isBlankCanvasEvent(event) && !relaxedPan) return;
     const isMouseMiddlePan = event.pointerType === "mouse" && event.button === 1;
     const isMouseSpacePan = event.pointerType === "mouse" && event.button === 0 && spacePressedRef.current;
     const isMouseMoveToolPan = event.pointerType === "mouse" && event.button === 0 && moveToolActive;

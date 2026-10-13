@@ -633,6 +633,42 @@ test("startNodeDrag latches Alt into the draft; readOnly vetoes it", () => {
   expect(captured.at(-1)?.duplicate).toBe(false);
 });
 
+test("按住 Space 时拖节点不起 dragDraft（让位给画布平移）", () => {
+  const workflow = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 }).workflow;
+  const nodeId = workflow.nodes.at(-1)!.id;
+  const captured: Array<DragDraft | null> = [];
+  const spacePressedRef = { current: false };
+
+  function Harness() {
+    const { startNodeDrag } = useCanvasInteractions({
+      workflow,
+      setSelectedNodeId: () => {}, setSelectedEdgeId: () => {}, setMenuOpen: () => {}, setConnectionDraft: () => {},
+      setDragDraft: (value) => { captured.push(typeof value === "function" ? value(captured.at(-1) ?? null) : value); },
+      setMultiDragDraft: () => {}, setMarqueeDraft: () => {}, setResizeDraft: () => {}, setPanDraft: () => {},
+      selectedNodeIds: new Set(), setSelectedNodeIds: () => {},
+      canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
+      moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: null },
+      spacePressedRef, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
+    });
+    return <div data-drag-source onPointerDown={(event) => startNodeDrag(nodeId, event)} />;
+  }
+
+  mount();
+  act(() => root!.render(<Harness />));
+  const down = () => container!.querySelector<HTMLElement>("[data-drag-source]")!
+    .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse", clientX: 5, clientY: 5 }));
+
+  act(down);
+  expect(captured.at(-1)?.nodeId).toBe(nodeId);
+
+  // 按住 Space：早退，不产生新的 dragDraft（画布平移由 viewport 的 startCanvasPan 接管）
+  spacePressedRef.current = true;
+  const before = captured.length;
+  act(down);
+  expect(captured.length).toBe(before);
+});
+
 test("参考拾取中按下别的节点不抢选中（否则 composer 被卸载、拾取态丢失）", () => {
   const first = addWorkflowNode(createEmptyWorkflow(), "image", { x: 40, y: 50 });
   const second = addWorkflowNode(first.workflow, "image", { x: 400, y: 50 });
