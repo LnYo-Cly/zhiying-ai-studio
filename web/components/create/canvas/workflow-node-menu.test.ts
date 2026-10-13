@@ -18,7 +18,7 @@ import { afterEach, test, vi } from "vitest";
 import { isRetiredNodeKind, workflowNodeTemplates, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { CANVAS_CREATABLE_NODE_KINDS } from "./canvas-types";
 import { isCanvasFloatingOverlayTarget } from "../hooks/use-canvas-interactions";
-import { WorkflowNodeMenu } from "./workflow-node-menu";
+import { NODE_MENU_GROUPS, WorkflowNodeMenu } from "./workflow-node-menu";
 
 // Radix Popover / floating-ui 依赖 ResizeObserver，cmdk 依赖 scrollIntoView；jsdom 均未实现。
 if (typeof globalThis.ResizeObserver !== "function") {
@@ -113,6 +113,12 @@ test("菜单项文案可搜索：每个可创建 kind 都有非空 label 与 men
   }
 });
 
+test("家族分组完整：每个可建 kind 恰好在一组，分组外无散项", () => {
+  const grouped = NODE_MENU_GROUPS.flatMap((group) => [...group.kinds]);
+  assert.deepEqual([...grouped].sort(), [...CANVAS_CREATABLE_NODE_KINDS].sort(), "分组与可建集合必须一一对应");
+  assert.equal(new Set(grouped).size, grouped.length, "分组内 kind 不得重复");
+});
+
 // ---------- 菜单组件本体 ----------
 
 function mountMenu() {
@@ -200,4 +206,26 @@ test("P0-4 添加菜单徽标：script 核心 / 转换 本地 / 3D-BOX 3D，仅�
   assert.equal(badgeText("media-conversion"), "本地");
   assert.equal(badgeText("director"), "3D");
   assert.equal(document.querySelectorAll("[data-menu-badge]").length, 3);
+});
+
+test("无搜索时渲染 6 个家族分组标题，共 19 个菜单项", () => {
+  mountMenu();
+  const groups = [...document.querySelectorAll("[data-menu-group]")];
+  assert.equal(groups.length, 6);
+  assert.deepEqual(groups.map((el) => el.textContent), ["剧本与生成", "3D 与剪辑", "文档", "查看分析", "图像处理", "组织"]);
+  assert.equal(document.querySelectorAll("[data-menu-item]").length, 19);
+  // 剧本是核心，排在第一组第一位。
+  assert.equal(document.querySelector("[data-menu-item]")?.getAttribute("data-menu-item"), "script");
+});
+
+test("有搜索时分组标题隐藏，结果打平", () => {
+  mountMenu();
+  const input = document.querySelector('input[placeholder="搜索节点"]') as HTMLInputElement;
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(input, "视频");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  assert.equal(document.querySelectorAll("[data-menu-group]").length, 0);
+  assert.ok(document.querySelectorAll("[data-menu-item]").length >= 1);
 });
