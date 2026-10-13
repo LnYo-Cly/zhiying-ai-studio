@@ -37,4 +37,11 @@ public interface CreativeCatalogRepository {
     boolean recordUsage(String id, String userId, String itemId, String submissionId, String nodeId, Instant now);
 
     void upsert(Item item, Instant now);
+
+    List<Item> listMine(String kind, String userId, int limit, int offset);
+
+    long countMine(String kind, String userId);
+
+    /** 删除自己创建的条目；非作者或不存在返回 0。 */
+    int deleteMine(String id, String userId);
 }

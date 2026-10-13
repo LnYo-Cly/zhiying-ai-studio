@@ -63,6 +63,21 @@ public class CreativeCatalogRepositoryAdapter implements CreativeCatalogReposito
         );
     }
 
+    @Override
+    public List<Item> listMine(String kind, String userId, int limit, int offset) {
+        return dao.listMine(kind, userId, limit, offset).stream().map(this::map).toList();
+    }
+
+    @Override
+    public long countMine(String kind, String userId) {
+        return dao.countMine(kind, userId);
+    }
+
+    @Override
+    public int deleteMine(String id, String userId) {
+        return dao.deleteMine(id, userId);
+    }
+
     private Item map(Map<String, Object> row) {
         return new Item(
                 str(row.get("id")),

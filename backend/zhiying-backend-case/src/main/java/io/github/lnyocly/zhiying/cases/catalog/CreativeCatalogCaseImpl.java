@@ -113,6 +113,58 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
         return toDto(catalog.find(id, currentUser.userId()));
     }
 
+    @Override
+    public CreativeCatalogItemDTO createMine(SaveCreativeCatalogItemRequestDTO request) {
+        if (!"style_preset".equals(request.kind() == null ? null : request.kind().trim())) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_KIND", "kind must be style_preset", false);
+        }
+        if (request.name() == null || request.name().isBlank()) {
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_NAME", "name required", false);
+        }
+        String userId = currentUser.userId();
+        String id = "cat_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        Instant now = Instant.now();
+        CreativeCatalogRepository.Item next = new CreativeCatalogRepository.Item(
+                id,
+                "style_preset",
+                request.name().trim(),
+                blankToNull(request.previewUri()),
+                writeJson(request.promptPayload() == null ? Map.of() : request.promptPayload()),
+                userId,
+                blankToNull(request.authorName()) == null ? userId : request.authorName().trim(),
+                request.commercial() != null && request.commercial(),
+                writeJson(request.tags() == null ? List.of() : request.tags()),
+                100,
+                0L,
+                "active",
+                request.modelConstraints() == null || request.modelConstraints().isEmpty()
+                        ? null : writeJson(request.modelConstraints()),
+                false
+        );
+        catalog.upsert(next, now);
+        return toDto(catalog.find(id, userId));
+    }
+
+    @Override
+    public CreativeCatalogPageDTO listMine(String kind, int page, int pageSize) {
+        String userId = currentUser.userId();
+        int safePage = Math.max(page, 1);
+        int size = Math.min(Math.max(pageSize, 1), 48);
+        int offset = (safePage - 1) * size;
+        String kindFilter = normalizeKind(kind, false);
+        List<CreativeCatalogItemDTO> items = catalog.listMine(kindFilter, userId, size, offset)
+                .stream().map(this::toDto).toList();
+        long total = catalog.countMine(kindFilter, userId);
+        return new CreativeCatalogPageDTO(items, safePage, size, total);
+    }
+
+    @Override
+    public void deleteMine(String id) {
+        if (catalog.deleteMine(id, currentUser.userId()) != 1) {
+            throw new ApiProblem(HttpStatus.NOT_FOUND, "CATALOG_ITEM_NOT_FOUND", "catalog item not found", false);
+        }
+    }
+
     private CreativeCatalogRepository.Item requireActive(String id) {
         CreativeCatalogRepository.Item item = catalog.find(id, currentUser.userId());
         if (item == null || !"active".equals(item.status())) {

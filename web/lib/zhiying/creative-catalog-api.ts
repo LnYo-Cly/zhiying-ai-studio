@@ -57,6 +57,42 @@ export async function unfavoriteCreativeCatalogItem(id: string): Promise<void> {
   await api<void>(`/api/v1/catalog/items/${encodeURIComponent(id)}/favorites`, { method: "DELETE" });
 }
 
+export type CreativeStyleDraft = {
+  name: string;
+  description?: string;
+  previewUri?: string;
+  tags: string[];
+  prompt: string;
+  negativePrompt?: string;
+};
+
+export async function listMineCreativeCatalog(kind: CreativeCatalogKind): Promise<CreativeCatalogItem[]> {
+  const query = new URLSearchParams({ kind, page: "1", pageSize: "48" });
+  const page = await api<CreativeCatalogPage>(`/api/v1/catalog/items/mine?${query.toString()}`);
+  return page.items;
+}
+
+export async function createCreativeCatalogStyle(draft: CreativeStyleDraft): Promise<CreativeCatalogItem> {
+  return api<CreativeCatalogItem>("/api/v1/catalog/items", {
+    method: "POST",
+    body: {
+      kind: "style_preset",
+      name: draft.name,
+      previewUri: draft.previewUri || undefined,
+      promptPayload: {
+        prompt: draft.prompt,
+        negativePrompt: draft.negativePrompt || undefined,
+        description: draft.description || undefined,
+      },
+      tags: draft.tags,
+    },
+  });
+}
+
+export async function deleteCreativeCatalogItem(id: string): Promise<void> {
+  await api<void>(`/api/v1/catalog/items/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
 export async function reportCreativeCatalogUsage(id: string, submissionId: string, nodeId?: string): Promise<void> {
   await api<void>(`/api/v1/catalog/items/${encodeURIComponent(id)}/usage`, {
     method: "POST",
