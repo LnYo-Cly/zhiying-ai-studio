@@ -16,6 +16,7 @@ export default async function CanvasPage({
     duration?: string;
     sessionId?: string;
     readonly?: string;
+    new?: string;
   }>;
 }) {
   const params = await searchParams;

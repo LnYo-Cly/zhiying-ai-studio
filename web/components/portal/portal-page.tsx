@@ -63,7 +63,7 @@ export function PortalPage({ initialUser }: { initialUser?: AuthUser | null }) {
     openLogin();
     return true;
   }, [authenticated, openLogin]);
-  const openCreate = useCallback(() => { if (gate(() => router.push("/canvas"))) return; router.push("/canvas"); }, [gate, router]);
+  const openCreate = useCallback(() => { if (gate(() => router.push("/canvas?new=1"))) return; router.push("/canvas?new=1"); }, [gate, router]);
   const openProjects = useCallback(() => { if (gate(() => document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }))) return; document.getElementById("projects")?.scrollIntoView({ behavior: "smooth", block: "start" }); }, [gate]);
   const openSkills = useCallback(() => document.getElementById("skills")?.scrollIntoView({ behavior: "smooth", block: "start" }), []);
   const openPublish = useCallback(() => {
