@@ -115,6 +115,29 @@ test("G3：无锚点且最近项目为空 → 自动新建", async () => {
   expect(new URL(window.location.href).searchParams.get("projectId")).toBe("prj_new");
 });
 
+test("G3：?new=1 显式新建 → 跳过存活锚点与列表，直接创建并去掉 new 参数", async () => {
+  writeLastProjectId("prj_recent_1");
+  window.history.replaceState(null, "", "/canvas?new=1");
+  const requests: RecordedRequest[] = [];
+  stubFetch(requests, (path, method) => {
+    if (path === "/api/backend/api/v1/projects" && method === "POST") {
+      return json({ schemaVersion: "project.v1", projectId: "prj_fresh", title: "未命名项目", status: "active", createdAt: "2026-07-30T00:00:00.000Z", updatedAt: "2026-07-30T00:00:00.000Z" });
+    }
+    if (path === "/api/backend/api/v1/projects/prj_fresh/workspace" && method === "GET") return json(workspaceDoc("prj_fresh"));
+    return notFound();
+  });
+
+  await renderCreateFlow(parseCanvasLaunchParams({ new: "1" }));
+  await wait(80);
+
+  const url = new URL(window.location.href);
+  expect(url.searchParams.get("projectId")).toBe("prj_fresh");
+  expect(url.searchParams.get("new")).toBeNull();
+  expect(requests.some((r) => r.path.includes("prj_recent_1"))).toBe(false);
+  expect(requests.some((r) => r.path === "/api/backend/api/v1/portal/summary")).toBe(false);
+  expect(requests.some((r) => r.method === "POST" && r.path === "/api/backend/api/v1/projects")).toBe(true);
+});
+
 test("G3：?projectId= 直开成功后写入 lastProjectId 续接锚点", async () => {
   const requests: RecordedRequest[] = [];
   stubFetch(requests, (path, method) => {

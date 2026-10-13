@@ -23,7 +23,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     if (!token || !launch.projectId) return;
     void redeemProjectShare(launch.projectId, token).catch(() => undefined);
   }, [launch.projectId, (launch as { share?: string | null }).share]);
-  const requestKey = launch.projectId ? `project:${launch.projectId}` : `new:${launch.prompt}`;
+  const requestKey = launch.projectId ? `project:${launch.projectId}` : launch.forceNew ? `create:${launch.prompt}` : `new:${launch.prompt}`;
   const [resolvedProject, setResolvedProject] = useState({ key: requestKey, projectId: launch.projectId });
   const [projectCreationError, setProjectCreationError] = useState(false);
   const [creationAttempt, setCreationAttempt] = useState(0);
@@ -39,6 +39,8 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const openProject = useCallback((nextProjectId: string) => {
     const url = new URL(window.location.href);
     url.searchParams.set("projectId", nextProjectId);
+    // 新建意图已兑现：去掉 ?new=，刷新/分享后仍是同一项目，不会再建一个。
+    url.searchParams.delete("new");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     setResolvedProject({ key: requestKey, projectId: nextProjectId });
   }, [requestKey]);
@@ -100,7 +102,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
       await createProject();
     };
 
-    void (createTicket > 0 ? createProject() : resumeOrPick()).catch(() => {
+    void (createTicket > 0 || launch.forceNew ? createProject() : resumeOrPick()).catch(() => {
       if (cancelled) return;
       projectCreationRef.current = null;
       setProjectCreationError(true);
@@ -109,7 +111,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     return () => {
       cancelled = true;
     };
-  }, [creationAttempt, createTicket, launch.projectId, launch.prompt, requestKey, openProject, projectId]);
+  }, [creationAttempt, createTicket, launch.forceNew, launch.projectId, launch.prompt, requestKey, openProject, projectId]);
 
   if (!projectId) {
     const picker = projectPicker?.key === requestKey ? projectPicker : null;

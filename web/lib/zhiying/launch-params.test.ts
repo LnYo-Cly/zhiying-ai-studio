@@ -16,6 +16,10 @@ test("parseCanvasLaunchParams normalizes defaults and known values", () => {
   assert.equal(empty.duration, "auto");
   assert.equal(empty.projectId, null);
   assert.equal(empty.hasPrompt, false);
+  assert.equal(empty.forceNew, false);
+
+  const forceNew = parseCanvasLaunchParams({ new: "1" });
+  assert.equal(forceNew.forceNew, true);
 
   const full = parseCanvasLaunchParams({
     prompt: "  rain night  ",
