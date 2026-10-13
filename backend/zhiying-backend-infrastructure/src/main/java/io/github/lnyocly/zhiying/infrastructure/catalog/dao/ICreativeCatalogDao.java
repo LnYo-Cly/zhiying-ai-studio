@@ -103,6 +103,46 @@ public interface ICreativeCatalogDao {
             """)
     List<Map<String, Object>> recent(@Param("kind") String kind, @Param("userId") String userId, @Param("limit") int limit);
 
+    @Select("""
+            <script>
+            select i.id, i.kind, i.name, i.preview_uri as "previewUri",
+                   i.prompt_payload::text as "promptPayloadJson",
+                   i.author_id as "authorId", i.author_name as "authorName",
+                   i.commercial, i.tags::text as "tagsJson", i.sort_rank as "sortRank",
+                   i.usage_count as "usageCount", i.status,
+                   i.model_constraints::text as "modelConstraintsJson",
+                   case when f.user_id is null then false else true end as favorited
+            from creative_catalog_item i
+            left join creative_catalog_favorite f
+              on f.item_id = i.id and f.user_id = #{userId}
+            where i.status = 'active'
+              and i.author_id = #{userId}
+              <if test="kind != null and kind != ''">and i.kind = #{kind}</if>
+            order by i.created_at desc
+            limit #{limit} offset #{offset}
+            </script>
+            """)
+    List<Map<String, Object>> listMine(
+            @Param("kind") String kind,
+            @Param("userId") String userId,
+            @Param("limit") int limit,
+            @Param("offset") int offset
+    );
+
+    @Select("""
+            <script>
+            select count(1)
+            from creative_catalog_item i
+            where i.status = 'active'
+              and i.author_id = #{userId}
+              <if test="kind != null and kind != ''">and i.kind = #{kind}</if>
+            </script>
+            """)
+    long countMine(@Param("kind") String kind, @Param("userId") String userId);
+
+    @Delete("delete from creative_catalog_item where id = #{id} and author_id = #{userId}")
+    int deleteMine(@Param("id") String id, @Param("userId") String userId);
+
     @Insert("""
             insert into creative_catalog_favorite (user_id, item_id, created_at)
             values (#{userId}, #{itemId}, #{now})
