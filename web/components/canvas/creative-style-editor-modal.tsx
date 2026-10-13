@@ -59,10 +59,10 @@ export function CreativeStyleEditorModal({
 
   if (!open) return null;
   return (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-style-editor-modal>
-      <DialogContent showCloseButton className="flex max-h-[88dvh] w-[min(560px,94vw)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-[560px]">
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
+      <DialogContent showCloseButton data-style-editor-modal className="flex max-h-[88dvh] w-[min(560px,94vw)] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-[560px]">
         <DialogTitle className="sr-only">新建风格</DialogTitle>
-        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-soft px-5">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line-soft pl-5 pr-11">
           <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink-floor">新建风格</span>
           <div className="min-w-0 flex-1" />
           <Button size="sm" disabled={!canSave} onClick={() => void save()} data-style-editor-save>

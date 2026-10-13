@@ -72,8 +72,15 @@ async function mountModal() {
 const tabButton = (label: string) =>
   [...document.querySelectorAll("button")].find((b) => b.textContent === label) as HTMLButtonElement;
 
+const setValue = (el: HTMLElement, value: string, proto: object) => {
+  (Object.getOwnPropertyDescriptor(proto, "value")!.set as (this: HTMLElement, v: string) => void).call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
 test("风格广场：广场/收藏/最近/我的风格四页签", async () => {
   await mountModal();
+  // data 属性必须落在 DialogContent 上才会进 DOM（挂 Dialog 根会静默丢失）
+  expect(document.querySelector("[data-creative-catalog-modal]")).not.toBeNull();
   for (const label of ["风格广场", "我的收藏", "最近使用", "我的风格"]) {
     assert.ok(tabButton(label), `缺页签 ${label}`);
   }
@@ -93,15 +100,12 @@ test("新建风格：填表保存后切到我的风格", async () => {
   await act(async () => {
     (document.querySelector("[data-catalog-new-style]") as HTMLButtonElement).click();
   });
+  expect(document.querySelector("[data-style-editor-modal]")).not.toBeNull();
   const nameInput = document.querySelector('[aria-label="风格名称"]') as HTMLInputElement;
   const promptInput = document.querySelector('[aria-label="视觉提示词"]') as HTMLTextAreaElement;
   const saveBtn = document.querySelector("[data-style-editor-save]") as HTMLButtonElement;
   assert.ok(nameInput && promptInput && saveBtn, "编辑器表单缺项");
   expect(saveBtn.disabled).toBe(true);
-  const setValue = (el: HTMLElement, value: string, proto: object) => {
-    (Object.getOwnPropertyDescriptor(proto, "value")!.set as (this: HTMLElement, v: string) => void).call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  };
   await act(async () => {
     setValue(nameInput, "东方志怪", HTMLInputElement.prototype);
     setValue(promptInput, "工笔暗彩", HTMLTextAreaElement.prototype);
@@ -112,6 +116,26 @@ test("新建风格：填表保存后切到我的风格", async () => {
   const post = apiMock.mock.calls.find(([url, init]) => url === "/api/v1/catalog/items" && (init as { method?: string })?.method === "POST");
   assert.ok(post, "应 POST 创建风格");
   expect((post![1] as { body: Record<string, unknown> }).body).toMatchObject({ kind: "style_preset", name: "东方志怪" });
+});
+
+test("已在「我的风格」页签内新建：新卡立即出现", async () => {
+  await mountModal();
+  await act(async () => { tabButton("我的风格").click(); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+  await act(async () => {
+    (document.querySelector("[data-catalog-new-style]") as HTMLButtonElement).click();
+  });
+  const nameInput = document.querySelector('[aria-label="风格名称"]') as HTMLInputElement;
+  const promptInput = document.querySelector('[aria-label="视觉提示词"]') as HTMLTextAreaElement;
+  await act(async () => {
+    setValue(nameInput, "东方志怪", HTMLInputElement.prototype);
+    setValue(promptInput, "工笔暗彩", HTMLTextAreaElement.prototype);
+  });
+  await act(async () => { (document.querySelector("[data-style-editor-save]") as HTMLButtonElement).click(); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+  // setTab("mine") 在已是 mine 时是 no-op，不会触发 load；新卡必须本地插入
+  const cards = [...document.querySelectorAll("article")].map((card) => card.textContent ?? "");
+  expect(cards.some((text) => text.includes("东方志怪"))).toBe(true);
 });
 
 test("我的风格卡可删除（确认后调 DELETE 并移除）", async () => {

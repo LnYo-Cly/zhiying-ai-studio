@@ -27,6 +27,7 @@ public interface ICreativeCatalogDao {
             left join creative_catalog_favorite f
               on f.item_id = i.id and f.user_id = #{userId}
             where i.status = 'active'
+              and i.author_id = 'official'
               <if test="kind != null and kind != ''">and i.kind = #{kind}</if>
               <if test="q != null and q != ''">and (i.name ilike concat('%', #{q}, '%') or i.author_name ilike concat('%', #{q}, '%'))</if>
               <if test="tag != null and tag != ''">and i.tags::text ilike concat('%', #{tag}, '%')</if>
@@ -52,6 +53,7 @@ public interface ICreativeCatalogDao {
             left join creative_catalog_favorite f
               on f.item_id = i.id and f.user_id = #{userId}
             where i.status = 'active'
+              and i.author_id = 'official'
               <if test="kind != null and kind != ''">and i.kind = #{kind}</if>
               <if test="q != null and q != ''">and (i.name ilike concat('%', #{q}, '%') or i.author_name ilike concat('%', #{q}, '%'))</if>
               <if test="tag != null and tag != ''">and i.tags::text ilike concat('%', #{tag}, '%')</if>
