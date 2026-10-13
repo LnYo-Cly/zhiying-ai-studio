@@ -32,11 +32,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -166,30 +163,11 @@ public class AssetCaseImpl implements IAssetCase {
         } catch (IOException exception) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "asset_file_read_failed", "文件读取失败", false);
         }
-        StorageService.UploadFile upload = new StorageService.UploadFile(
+        LibraryObjects.StoredObject saved = LibraryObjects.storeDeduped(
+                objects, storage, projectId, assetId, fileKind,
                 bytes, file.getOriginalFilename(), file.getContentType());
-        // 内容寻址判重:同一 sha256 全局一份物理对象,命中 ready 对象直接建引用行(零物理写)。
-        // 但 ready 只是记账断言:存储端点/桶切换或外部删除后,行还在、物理对象可能已不在,
-        // 此时复用会给出「上传成功」而内容取回失败的假成功。故复用前必须确认对象仍可读。
-        String contentHash = sha256Hex(bytes);
-        LibraryObjectEntity object = objects.findByHash(contentHash);
-        boolean reusable = reusableObject(object);
-        StorageService.StoredFile stored;
-        if (reusable) {
-            stored = new StorageService.StoredFile(
-                    object.getStorageUri(), contentHash, object.getSizeBytes(),
-                    file.getOriginalFilename(), file.getContentType());
-        } else {
-            if (object != null && LibraryObjectEntity.STATUS_READY.equals(object.getStatus())) {
-                // 行称 ready 但对象已缺失:必须先置 deleting,否则 upsertEnsureReady 会保留
-                // 旧 storage_uri("物理对象只有一个"),本次新写的地址会被丢弃、行仍指着死地址。
-                objects.markDeleting(contentHash);
-            }
-            stored = storage.store(projectId, assetId, fileKind, upload);
-            object = objects.upsertEnsureReady(new LibraryObjectEntity(
-                    stored.checksumSha256(), stored.storageUri(), stored.sizeBytes(),
-                    stored.contentType(), LibraryObjectEntity.STATUS_READY, Instant.now()));
-        }
+        LibraryObjectEntity object = saved.object();
+        StorageService.StoredFile stored = saved.stored();
         Instant now = Instant.now();
         AssetFileEntity assetFile = ensureFileRow(
                 assetId, fileKind, object, stored.originalFilename(), stored.contentType(), now);
@@ -238,13 +216,11 @@ public class AssetCaseImpl implements IAssetCase {
      * 内容寻址对象是否可用于复用:行 ready **且**物理对象仍可读。
      *
      * ready 只是记账断言,存储端点/桶切换或外部删除后可能与物理现实不符;此时复用会给出
-     * 「秒传成功」而内容取回失败。三个复用点(upload 直传 / initiateUpload 秒传 /
-     * completeUpload 收尾)必须走同一判定,否则漏一个就漏一条假成功路径。
+     * 「秒传成功」而内容取回失败。全部复用点(upload 直传 / initiateUpload 秒传 /
+     * completeUpload 收尾 / 音轨提取)必须走同一判定,否则漏一个就漏一条假成功路径。
      */
     private boolean reusableObject(LibraryObjectEntity object) {
-        return object != null
-                && LibraryObjectEntity.STATUS_READY.equals(object.getStatus())
-                && storage.exists(object.getStorageUri());
+        return LibraryObjects.isReusable(storage, object);
     }
 
     @Transactional
@@ -390,14 +366,6 @@ public class AssetCaseImpl implements IAssetCase {
             });
         } else {
             action.run();
-        }
-    }
-
-    private static String sha256Hex(byte[] bytes) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 不可用", exception);
         }
     }
 

@@ -132,3 +132,33 @@ describe("dispatchMediaToolbarAction — 视频字幕与送剪辑", () => {
     cap.release();
   });
 });
+
+describe("dispatchMediaToolbarAction — 视频提取音频", () => {
+  const audioVideoNode = (videoUrl?: string, assetIds?: string[]): WorkflowNode => ({
+    ...imageNode(),
+    id: "node_vid" as WorkflowNode["id"],
+    kind: "video",
+    title: "片",
+    content: { kind: "video", videoUrl, assetIds },
+  });
+
+  test("有视频+资产 → zhiying:video-extract-audio 带 assetId", () => {
+    const cap = capture("zhiying:video-extract-audio");
+    dispatchMediaToolbarAction(audioVideoNode("https://cdn/a.mp4", ["asset_v"]), "extract-audio", hooks);
+    expect(cap.seen[0].detail).toEqual({ nodeId: "node_vid", assetId: "asset_v" });
+    cap.release();
+  });
+
+  test("未入库 → banner 不发事件；无视频静默", () => {
+    const cap = capture("zhiying:video-extract-audio");
+    const banner = capture("zhiying:canvas-banner");
+    dispatchMediaToolbarAction(audioVideoNode("https://cdn/a.mp4"), "extract-audio", hooks);
+    expect(cap.seen).toHaveLength(0);
+    expect(banner.seen[0].detail.message).toContain("尚未入库");
+    dispatchMediaToolbarAction(audioVideoNode(), "extract-audio", hooks);
+    expect(cap.seen).toHaveLength(0);
+    expect(banner.seen).toHaveLength(1);
+    cap.release();
+    banner.release();
+  });
+});

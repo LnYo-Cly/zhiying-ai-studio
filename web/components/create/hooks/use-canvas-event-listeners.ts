@@ -6,6 +6,7 @@ import type { ComposerDraft, ComposerSubmission } from "@/lib/zhiying/studio-age
 import { attachComposerEditIntentListener, attachImageEditListeners, attachSetPrimaryListener } from "./canvas-node-media-actions";
 import { attachImageAssetDeleteListener } from "./canvas-image-asset-actions";
 import { attachVideoFrameExtractListener } from "./canvas-video-frame-extract";
+import { attachVideoExtractAudioListener } from "./canvas-video-extract-audio";
 import { attachVideoToTimelineListener } from "./canvas-video-to-timeline";
 import { attachNodeReshootListener } from "./canvas-node-reshoot";
 import { attachVideoContinueListener } from "./canvas-video-continue";
@@ -45,6 +46,7 @@ export function useCanvasEventListeners({ workflow, getNode, pushCanvasSnapshot,
   }), [getNode, pushCanvasSnapshot, setBanner, setComposerNodeId, setSelectedEdgeId, setSelectedNodeId, setWorkflow, workflow]);
   useEffect(() => attachImageEditListeners({ workflow, projectId: workflow.projectId, setBanner, setWorkflow, applyComposerSubmission }), [setBanner, workflow]);
   useEffect(() => attachVideoFrameExtractListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, projectId: workflow.projectId }), [workflow, setWorkflow, setSelectedNodeId, setBanner]);
+  useEffect(() => attachVideoExtractAudioListener({ workflow, setWorkflow, setBanner }), [workflow, setWorkflow, setBanner]);
   useEffect(() => attachVideoToTimelineListener({ workflow, setWorkflow, setBanner }), [workflow, setWorkflow, setBanner]);
   useEffect(() => attachNodeReshootListener({ workflow, setBanner, applyComposerSubmission }), [workflow, setBanner, applyComposerSubmission]);
   useEffect(() => attachVideoContinueListener({ workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission }), [workflow, setWorkflow, setSelectedNodeId, setBanner, applyComposerSubmission]);
