@@ -48,6 +48,7 @@ const BASE_LAUNCH: CanvasLaunchParams = {
   sessionId: null,
   hasPrompt: false,
   readOnly: false,
+  forceNew: false,
   share: null,
   localFixture: null,
 };

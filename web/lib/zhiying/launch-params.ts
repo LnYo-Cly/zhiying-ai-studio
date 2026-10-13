@@ -19,6 +19,8 @@ export type CanvasLaunchInput = {
   projectId?: string | null;
   sessionId?: string | null;
   readonly?: string | null;
+  /** 显式新建（?new=1）：跳过裸 /canvas 续接/挑选，直接创建新项目。 */
+  new?: string | null;
   /** P2 分享链接 token（持链者兑换 viewer 成员）。 */
   share?: string | null;
 };
@@ -34,6 +36,8 @@ export type CanvasLaunchParams = {
   hasPrompt: boolean;
   /** 只读模式（画廊"查看创作过程"）：锁编辑入口，仅可浏览/平移/缩放。 */
   readOnly: boolean;
+  /** 显式新建：用户点了明确的「新建」入口，续接/挑选不得吞掉该意图。 */
+  forceNew: boolean;
   /** P2 分享链接 token（持链者兑换 viewer 成员）。 */
   share: string | null;
   /** 内存夹具文档（/canvas-perf 压测页直填，URL 无此入参）：非空时直接作为画布种子，
@@ -62,6 +66,7 @@ export function parseCanvasLaunchParams(input: CanvasLaunchInput = {}): CanvasLa
     sessionId: normalizeProjectId(input.sessionId),
     hasPrompt: prompt.length > 0,
     readOnly: isTruthyFlag(input.readonly),
+    forceNew: isTruthyFlag(input.new),
     share: typeof input.share === "string" && input.share ? input.share : null,
     localFixture: null,
   };

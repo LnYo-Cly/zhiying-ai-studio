@@ -164,3 +164,14 @@ test("未登录「新建画布创作」与侧栏「创建画布」均弹出登�
   expect(findLoginDialog()).toBeTruthy();
   expect(mocks.push).not.toHaveBeenCalled();
 });
+
+test("已登录「新建画布创作」直跳 /canvas?new=1（显式新建，不走续接）", async () => {
+  mocks.ensureSession.mockResolvedValue({ userId: "u1", email: "a@b.c", displayName: "A", roles: ["user"] });
+  renderPage();
+  await act(async () => { await Promise.resolve(); });
+  await act(async () => { await Promise.resolve(); });
+
+  act(() => findButton("新建画布创作")?.click());
+  await act(async () => { await Promise.resolve(); });
+  expect(mocks.push).toHaveBeenCalledWith("/canvas?new=1");
+});
