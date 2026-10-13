@@ -111,6 +111,7 @@ test("pointerdown creates a zero-size marquee and inherits the Shift selection",
       setDragDraft: () => {}, setMultiDragDraft: () => {}, setMarqueeDraft: setDraft, setResizeDraft: () => {}, setPanDraft: () => {},
       selectedNodeIds, setSelectedNodeIds: () => {}, canvasViewportRef: viewportRef, canvasPanRef: { current: { x: 0, y: 0 } },
       moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: null },
       spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
     });
     const rect = marqueeRectFor(viewportRef, draft);
@@ -609,6 +610,7 @@ test("startNodeDrag latches Alt into the draft; readOnly vetoes it", () => {
       selectedNodeIds: new Set(), setSelectedNodeIds: () => {},
       canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
       moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: null },
       spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
       readOnly,
     });
@@ -631,6 +633,43 @@ test("startNodeDrag latches Alt into the draft; readOnly vetoes it", () => {
   expect(captured.at(-1)?.duplicate).toBe(false);
 });
 
+test("参考拾取中按下别的节点不抢选中（否则 composer 被卸载、拾取态丢失）", () => {
+  const first = addWorkflowNode(createEmptyWorkflow(), "image", { x: 40, y: 50 });
+  const second = addWorkflowNode(first.workflow, "image", { x: 400, y: 50 });
+  const workflow = second.workflow;
+  const [target, other] = [first.nodeId!, second.nodeId!];
+  const selected: Array<string | null> = [];
+  const drafts: Array<DragDraft | null> = [];
+
+  function Harness({ pickTarget }: { pickTarget: string | null }) {
+    const { startNodeDrag } = useCanvasInteractions({
+      workflow,
+      setSelectedNodeId: (value) => { selected.push(typeof value === "function" ? value(null) : value); },
+      setSelectedEdgeId: () => {}, setMenuOpen: () => {}, setConnectionDraft: () => {},
+      setDragDraft: (value) => { drafts.push(typeof value === "function" ? value(null) : value); },
+      setMultiDragDraft: () => {}, setMarqueeDraft: () => {}, setResizeDraft: () => {}, setPanDraft: () => {},
+      selectedNodeIds: new Set(), setSelectedNodeIds: () => {},
+      canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
+      moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: pickTarget as never },
+      spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
+    });
+    return <div data-other onPointerDown={(event) => startNodeDrag(other, event)} />;
+  }
+
+  mount();
+  act(() => root!.render(<Harness pickTarget={null} />));
+  act(() => { container!.querySelector<HTMLElement>("[data-other]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })); });
+  expect(selected.at(-1)).toBe(other);
+  expect(drafts.at(-1)?.nodeId).toBe(other);
+
+  // 拾取进行中：按下非目标节点只应保持原状，交给 click 阶段的参考分支处理。
+  act(() => root!.render(<Harness pickTarget={target} />));
+  const before = selected.length;
+  act(() => { container!.querySelector<HTMLElement>("[data-other]")!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })); });
+  expect(selected.length).toBe(before);
+});
+
 test("startNodeDrag marks multi-selection alt-drags as duplicate too", () => {
   const base = addWorkflowNode(createEmptyWorkflow(), "text", { x: 40, y: 50 });
   const second = addWorkflowNode(base.workflow, "text", { x: 200, y: 100 });
@@ -648,6 +687,7 @@ test("startNodeDrag marks multi-selection alt-drags as duplicate too", () => {
       selectedNodeIds: new Set([a, b]), setSelectedNodeIds: () => {},
       canvasViewportRef: { current: null }, canvasPanRef: { current: { x: 0, y: 0 } },
       moveToolActive: false, suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
+      referencePickNodeIdRef: { current: null },
       spacePressedRef: { current: false }, panMovedRef: { current: false }, cancelCanvasAnimation: () => {},
     });
     return <div data-drag-source onPointerDown={(event) => startNodeDrag(a, event)} />;
@@ -793,54 +833,6 @@ test("multi-drag of every group member translates the group without changing mem
   expect(getGroupDropTargetId()).toBeNull();
 
   act(() => window.dispatchEvent(new MouseEvent("pointerup", { clientX: 880, clientY: 880 })));
-  expect(container.querySelector("output")?.textContent).toBe(`880,880|${first.nodeId},${second.nodeId}`);
-});
-
-test("dragging a node carries its composer anchor transform and clears it on drop", () => {
-  const inserted = addWorkflowNode(createEmptyWorkflow(), "image", { x: 40, y: 50 });
-  const nodeId = inserted.nodeId!;
-  const otherId = "node_other" as WorkflowNodeId;
-  const anchor = document.createElement("div");
-  anchor.dataset.composerAnchor = "";
-  anchor.dataset.anchorNodeId = nodeId;
-  const otherAnchor = document.createElement("div");
-  otherAnchor.dataset.composerAnchor = "";
-  otherAnchor.dataset.anchorNodeId = otherId;
-  document.body.append(anchor, otherAnchor);
-  let frame: FrameRequestCallback | null = null;
-  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => { frame = callback; return 1; });
-  vi.spyOn(window, "cancelAnimationFrame").mockImplementation(() => {});
-
-  function Harness() {
-    const [workflow, setWorkflow] = useState(inserted.workflow);
-    const [dragDraft, setDragDraft] = useState<DragDraft | null>({ nodeId, title: "图片", startClientX: 0, startClientY: 0, startX: 40, startY: 50, moved: false });
-    useCanvasGestures({
-      workflow, setWorkflow, dragDraft, setDragDraft,
-      multiDragDraft: null, setMultiDragDraft: () => undefined,
-      marqueeDraft: null, setMarqueeDraft: () => undefined, onMarqueeHit: () => undefined,
-      canvasPanRef: { current: { x: 0, y: 0 } }, canvasViewportRef: { current: null },
-      resizeDraft: null, setResizeDraft: () => undefined,
-      panDraft: null, setPanDraft: () => undefined,
-      canvasZoomRef: { current: 1 }, gridSnapRef: { current: false }, panMovedRef: { current: false },
-      setCanvasPanPosition: () => {}, applyPanFrame: () => {},
-      pushCanvasSnapshot: () => {},
-      suppressCanvasClickRef: { current: false }, suppressNodeClickRef: { current: false },
-    });
-    return null;
-  }
-
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  act(() => root?.render(<Harness />));
-
-  act(() => window.dispatchEvent(new MouseEvent("pointermove", { clientX: 30, clientY: 20 })));
-  act(() => frame?.(16));
-  expect(anchor.style.transform).toBe("translate3d(30px, 20px, 0)");
-  expect(otherAnchor.style.transform).toBe("");
-
-  act(() => window.dispatchEvent(new MouseEvent("pointerup", { clientX: 30, clientY: 20 })));
-  expect(anchor.style.transform).toBe("");
-  anchor.remove();
-  otherAnchor.remove();
+  // W0 吸附：组包围盒中心 y=1245 距 n3 中心线 1250 差 5 ≤ 阈值 → 组中心对齐目标中心,落点 y+5。
+  expect(container.querySelector("output")?.textContent).toBe(`880,885|${first.nodeId},${second.nodeId}`);
 });

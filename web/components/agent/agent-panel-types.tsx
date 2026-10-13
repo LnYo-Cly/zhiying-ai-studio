@@ -2,9 +2,20 @@ import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-op
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 
-export type AgentMentionItem = { id: string; label: string; kind: string };
+/** @ 面板候选：source 为分组键（node/asset/param/output…），description/previewUrl 缺席即不渲染。 */
+export type AgentMentionItem = {
+  id: string;
+  label: string;
+  kind: string;
+  /** 来源色（@ 面板行与 chip 同色）；缺省中性。 */
+  color?: string;
+  /** 粗粒度来源：画布节点/资产/世界书/生成物/参数。 */
+  source?: string;
+  description?: string;
+  previewUrl?: string;
+};
 export type AgentPanelPrefill = {
   token: number;
   text: string;
@@ -38,8 +49,10 @@ export type AgentPanelProps = {
   busy?: boolean;
   canUndo: boolean;
   onSubmit: (text: string, attachments?: AgentSendAttachment[]) => void;
-  /** 空态 Skill 卡：带 selectedSkillIds 提交。 */
+  /** 空态 Skill 卡 / 技能库「直接使用」：带 selectedSkillIds 立即提交。 */
   onUseSkill?: (skillId: string, name: string) => void;
+  /** 技能库/斜杠快捷选择：只绑定会话 chips（先选后发），不触发提交。 */
+  onSelectSkill?: (skillId: string, name: string) => void;
   /** 当前会话绑定的 Skill 芯片。 */
   sessionSkills?: Array<{ id: string; name: string }>;
   onRemoveSkill?: (skillId: string) => void;
@@ -57,9 +70,11 @@ export type AgentPanelProps = {
   onCancel: () => void;
   /** 审批卡第三动作：批准当前预览并对本会话后续预览自动应用。 */
   onApproveSession?: () => void;
-  /** 会话级自动批准开启中（头部状态条 + 关闭入口）。 */
-  opsAutoApprove?: boolean;
+  /** 会话级权限模式（头部自动执行状态条 + 关闭入口 + 盾菜单回显）。 */
+  permissionMode?: AgentPermissionMode;
   onDisableAutoApprove?: () => void;
+  /** 盾菜单切换三档权限（只读 / 请求审批 / 自动执行）。 */
+  onPermissionModeChange?: (mode: AgentPermissionMode) => void;
   /** 新建对话：归档当前会话并开新会话。 */
   onNewSession?: () => void;
   onUndo: () => void;
@@ -80,6 +95,8 @@ export type AgentPanelProps = {
   onSwitchModel?: (modelId: string) => void;
   /** 重试最后一次失败的用户消息。 */
   onRetryLast?: () => void;
+  /** W2c 消息级回滚：消息携带快照时出现「恢复到此刻画布」动作。 */
+  onRestoreMessage?: (message: AgentMessage) => void;
   /** 取消进行中的 run（SSE 收线 + 后端 soft-cancel）。 */
   onCancelRun?: () => void;
   /** 画布节点 Composer 提交后注入 Agent 的一次性草稿和结构化上下文。 */

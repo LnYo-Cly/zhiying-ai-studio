@@ -1,19 +1,25 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useRef, type ForwardRefExoticComponent, type RefAttributes } from "react";
+import { forwardRef, useImperativeHandle, useMemo, useRef, type ForwardRefExoticComponent, type RefAttributes } from "react";
 
-import { mentionChipClass } from "./composer-mention-extension";
-import { SuggestionListbox, type SuggestionListboxHandle } from "./suggestion-listbox";
-import { DeliveryImage } from "./asset-delivery-media";
+import { nodeKindMeta } from "@/components/create/canvas/canvas-types";
+import type { ComposerMentionItem } from "./composer-mention-extension";
+import {
+  ComposerCommandMenu,
+  commandSourceColor,
+  type ComposerCommandItem,
+  type ComposerCommandMenuHandle,
+} from "./composer-command-menu";
 
 /**
- * TipTap suggestion 弹出层（React）：
- * 由 Mention extension 的 suggestion plugin 驱动生命周期，
- * 本组件只负责渲染——items/高亮/键盘由 plugin 管理；
- * 列表本体收敛到共享件 suggestion-listbox（同一能力单实现）。
+ * TipTap suggestion 宿主适配层（React）：
+ * 由 Mention extension 的 suggestion plugin 驱动生命周期，本组件只负责渲染——
+ * items/query/键盘由插件管理（↑↓/Enter/Esc 经 handleRef 转发给共享面板）。
+ * 面板体收敛到共享件 composer-command-menu（与 Agent 面板同一件）。
  */
 
-export type SuggestionItem = { id: string; label: string; kind: string; previewUrl?: string };
+export type SuggestionItem = ComposerMentionItem;
+export type SuggestionCommandItem = ComposerMentionItem & ComposerCommandItem;
 
 export type SuggestionListRef = {
   onKeyDown: (props: { event: KeyboardEvent }) => boolean;
@@ -22,49 +28,48 @@ export type SuggestionListRef = {
 type SuggestionListProps = {
   items: SuggestionItem[];
   command: (item: SuggestionItem) => void;
-  /** 光标定位（fixed）：由 suggestion clientRect 计算。 */
-  style?: React.CSSProperties;
+  /** 光标锚点：suggestion clientRect（虚拟锚，跟随光标）。 */
+  rect: DOMRect | null;
+  /** 受控查询词（草稿尾 @词）；面板搜索框另有本地过滤，不回写此处。 */
+  query: string;
 };
 
+/** refClass → 面板 source；节点 kind → 本地化徽章/图标/来源色。行色随 mention 进编辑器内联 chip。 */
+function toCommandItem(item: ComposerMentionItem): SuggestionCommandItem {
+  const source = item.refClass ?? "node";
+  const meta = nodeKindMeta[item.kind as keyof typeof nodeKindMeta];
+  const Icon = meta?.icon;
+  return {
+    ...item,
+    source,
+    kindLabel: meta?.label ?? item.kind,
+    color: commandSourceColor(source),
+    icon: Icon ? <Icon className="size-4" /> : undefined,
+  };
+}
+
 export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListProps & RefAttributes<SuggestionListRef>> =
-  forwardRef<SuggestionListRef, SuggestionListProps>(({ items, command, style }, ref) => {
-    const handleRef = useRef<SuggestionListboxHandle>(null);
+  forwardRef<SuggestionListRef, SuggestionListProps>(({ items, command, rect, query }, ref) => {
+    const handleRef = useRef<ComposerCommandMenuHandle>(null);
+    const menuItems = useMemo(() => items.map(toCommandItem), [items]);
+    const anchor = useMemo(() => (rect ? { getBoundingClientRect: () => rect } : null), [rect]);
 
     useImperativeHandle(ref, () => ({
       onKeyDown: ({ event }) => handleRef.current?.onKeyDown(event) ?? false,
     }));
 
-    if (items.length === 0) return null;
-
     return (
-      <SuggestionListbox
-        portal
-        handleRef={handleRef}
-        items={items}
+      <ComposerCommandMenu
+        open
+        anchor={anchor}
+        side="bottom"
+        items={menuItems}
+        query={query}
         onSelect={(item) => command(item)}
-        style={style}
-        aria-label="引用建议"
-        data-composer-suggestion-list
-        className="fixed z-50 w-[240px] overflow-hidden rounded-2xl border border-line bg-surface-popover p-1.5 shadow-pop"
-        getOptionProps={(_item, { active }) => ({
-          className: `h-11 gap-2.5 rounded-[8px] px-2 text-[12px] transition ${active ? "bg-surface-hover text-ink" : "text-ink-soft hover:bg-surface-hover"}`,
-        })}
-        renderItem={(item, { active }) => (
-          <>
-            {/* 媒体预览缩略（§11.23.2：图片/视频节点一眼可辨） */}
-            <span className={`grid size-8 shrink-0 place-items-center overflow-hidden rounded-md ${active ? "bg-surface-card" : "bg-surface-node"}`}>
-              {item.previewUrl ? (
-                <DeliveryImage src={item.previewUrl} alt="" className="size-full object-cover" loading="lazy" />
-              ) : (
-                <span className={`size-2 rounded-sm ${mentionChipClass(item.kind)}`} aria-hidden="true" />
-              )}
-            </span>
-            <span className="min-w-0 flex-1 truncate">@{item.label}</span>
-            <span className={`shrink-0 rounded border px-1 text-[9px] font-bold ${mentionChipClass(item.kind)}`}>
-              {item.kind}
-            </span>
-          </>
-        )}
+        handleRef={handleRef}
+        listAriaLabel="引用建议"
+        optionIdPrefix="composer-suggestion-option"
+        className="w-72"
       />
     );
   });

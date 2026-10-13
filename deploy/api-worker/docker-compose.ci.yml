@@ -1,0 +1,77 @@
+# =============================================================================
+# CI 专用 override：只给 deploy/api-worker/ci-smoke.sh 用，不要用于任何真实部署。
+#
+#   docker compose -f deploy/api-worker/docker-compose.yml \
+#                  -f deploy/api-worker/docker-compose.ci.yml up -d
+#
+# 目的：在没有真实外部依赖的 CI runner 上，把生产 api/worker 拓扑接到一次性本地
+# Postgres/Redis 上做启动冒烟（角色拆分 + 环境绑定 + 资源上限）。
+#
+# 隔离约定：
+#   - postgres/redis 只在 compose 网络内（不发布端口），命名卷随 `down -v` 删除；
+#   - 不挂宿主机目录（没有 /srv、没有 bind mount）；
+#   - 连接串与凭据由 ci-smoke.sh 以测试常量导出，全部指向容器服务名；
+#   - api 只在 runner 上发布 ${ZY_API_PORT} 供探活；worker 不发布任何端口。
+#
+# 资源上限是「启动冒烟」用的保守 TEST 值，不是生产容量结论（见 README「资源」）。
+# 对象存储不在本冒烟范围内：ZY_STORAGE_S3_* 指向容器内不可达地址，启动只校验
+# 配置非空（S3StorageConfig.required），storage 健康探针因此为 DOWN，属预期。
+# =============================================================================
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: zhiying
+      POSTGRES_USER: zhiying
+      POSTGRES_PASSWORD: zhiying_ci
+    volumes:
+      - ci-postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zhiying -d zhiying"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  redis:
+    image: redis:7
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  api:
+    # 冒烟要看得到「进程死了」，不让 restart 策略把它掩盖成一直 running
+    restart: "no"
+    mem_limit: 1g
+    shm_size: 64m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      # 容器 mem_limit=1g，堆上限 50% => 期望 max heap 约 512m（启动冒烟值）
+      JAVA_OPTS: "-XX:MaxRAMPercentage=50"
+      # 仅 CI 观测开关：健康明细，用来证明 db/redis 真的连到一次性实例
+      MANAGEMENT_ENDPOINT_HEALTH_SHOW_COMPONENTS: always
+      # 仅 CI：隔离缺失的 SMTP 探针，不把「没配邮件」读成基础设施故障
+      MANAGEMENT_HEALTH_MAIL_ENABLED: "false"
+      # 仅 CI：让 composer 作业的 SQL 在日志里可见，用来证明角色开关生效
+      LOGGING_LEVEL_IO_GITHUB_LNYOCLY_ZHIYING_INFRASTRUCTURE_COMPOSER_DAO: DEBUG
+
+  worker:
+    restart: "no"
+    mem_limit: 1g
+    shm_size: 64m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      JAVA_OPTS: "-XX:MaxRAMPercentage=50"
+      LOGGING_LEVEL_IO_GITHUB_LNYOCLY_ZHIYING_INFRASTRUCTURE_COMPOSER_DAO: DEBUG
+
+volumes:
+  ci-postgres-data:

@@ -14,6 +14,8 @@ import io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFla
 import io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity;
 import io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,16 +31,90 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class GenerationTaskServiceTest {
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final Map<String, Boolean> flags = new HashMap<>();
+    private final java.util.List<String> enqueued = new java.util.ArrayList<>();
+    private final Map<String, java.util.function.Consumer<String>> subscriptions = new HashMap<>();
     private InMemoryGenerationTaskRepository repository;
     private GenerationTaskCaseImpl service;
 
     @BeforeEach
     void setUp() {
+        enqueued.clear();
+        subscriptions.clear();
         repository = new InMemoryGenerationTaskRepository();
         service = new GenerationTaskCaseImpl(repository, objectMapper, featureFlags(), audit(), catalog(),
-                () -> "user-1");
+                () -> "user-1", fakeQueue(), fakeBus(), noAssetContent(), permissiveBilling(),
+                new GenerationTerminalEffects(null, null, objectMapper));
+    }
+
+    /** 无缓存替身：解析不出内容身份 → 这些用例只走非复用路径。 */
+    private static AssetContentReader noAssetContent() {
+        return new AssetContentReader() {
+            @Override
+            public StorageService.StoredContent read(String projectId, String assetId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    /** 本组不测计费：冻结永远成功、账本空转的真实 GenerationBilling。 */
+    private GenerationBilling permissiveBilling() {
+        io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository accounts =
+                new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository() {
+                    public io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity findById(String userId) { return null; }
+                    public int upsert(String userId, int value, int held, Instant now) { return 1; }
+                    public int freeze(String userId, int amount, Instant now) { return 1; }
+                    public int settle(String userId, int amount, Instant now) { return 1; }
+                    public int refund(String userId, int amount, Instant now) { return 1; }
+                    public int deduct(String userId, int amount, Instant now) { return 1; }
+                    public int grant(String userId, int amount, Instant now) { return 1; }
+                    public List<io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity> listAll() { return List.of(); }
+                };
+        io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository ledger =
+                new io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository() {
+                    public int insert(io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity entry) { return 1; }
+                    public List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> listByUser(String userId, int limit) { return List.of(); }
+                    public int countByRef(String refType, String refId) { return 0; }
+                    public io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity findByRef(String type, String refType, String refId) { return null; }
+                };
+        return new GenerationBilling(new io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl(accounts, ledger),
+                ledger, catalog(), null);
+    }
+
+    private io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue fakeQueue() {
+        return new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue() {
+            @Override
+            public void enqueue(String taskId) {
+                enqueued.add(taskId);
+            }
+
+            @Override
+            public String take(java.time.Duration timeout) {
+                return null;
+            }
+
+            @Override
+            public boolean claim(String taskId, java.time.Duration ttl) {
+                return true;
+            }
+        };
+    }
+
+    private io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus fakeBus() {
+        return new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus() {
+            @Override
+            public void publish(String taskId, String snapshotJson) {
+                java.util.function.Consumer<String> listener = subscriptions.get(taskId);
+                if (listener != null) listener.accept(snapshotJson);
+            }
+
+            @Override
+            public AutoCloseable subscribe(String taskId, java.util.function.Consumer<String> listener) {
+                subscriptions.put(taskId, listener);
+                return () -> subscriptions.remove(taskId, listener);
+            }
+        };
     }
 
     /** Catalog-driven video models: the enabled list is what create() validates against. */
@@ -122,12 +198,12 @@ class GenerationTaskServiceTest {
         assertEquals("generation_invalid_reference", problem.code());
     }
 
-    /** 画布只送 looseReferences；case 层归一成网关消费的 references[{url,refType}]。 */
+    /** 画布只送 looseReferences；case 层把归属 assetId 归一成网关消费的 references[{url,assetId,refType}]，节点 ID 不作资产身份。 */
     @Test
     void mapsLooseReferencesOntoStrictReferencesForTheGateway() throws Exception {
         GenerationRequestDTO request = request("shot_01", "回头");
         ArrayNode loose = (ArrayNode) request.referencePackage().get("looseReferences");
-        loose.addObject().put("id", "node-1").put("type", "first_frame").put("uri", "https://cdn.example/a.png");
+        loose.addObject().put("id", "node-1").put("assetId", "ast_owned_a").put("type", "first_frame").put("uri", "https://cdn.example/a.png");
         loose.addObject().put("id", "node-2").put("type", "").put("uri", "https://cdn.example/b.png");
         loose.addObject().put("id", "node-3").put("type", "first_frame").put("uri", "");
 
@@ -138,6 +214,8 @@ class GenerationTaskServiceTest {
                 .path("referencePackage").path("references");
         assertEquals(2, references.size());
         assertEquals("https://cdn.example/a.png", references.get(0).path("url").asText());
+        assertEquals("ast_owned_a", references.get(0).path("assetId").asText());
+        assertNotEquals("node-1", references.get(0).path("assetId").asText());
         assertEquals("first_frame", references.get(0).path("refType").asText());
         assertEquals("reference", references.get(1).path("refType").asText());
     }
@@ -243,9 +321,9 @@ class GenerationTaskServiceTest {
     private io.github.lnyocly.zhiying.domain.generation.model.GenerationTask taskOwnedBy(String taskId, String ownerUserId) {
         Instant now = Instant.now();
         return new io.github.lnyocly.zhiying.domain.generation.model.GenerationTask(
-                taskId, "project_demo", "shot_x", "seedance", 1, "idem-x", "fp", "{}",
+                taskId, "project_demo", "shot_x", "seedance", 1, "idem-x", "fp", null, "{}",
                 ownerUserId, io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus.QUEUED,
-                null, List.of(), null, now, now, null);
+                null, List.of(), null, now, now, null, 0, null);
     }
 
     @Test
@@ -256,6 +334,89 @@ class GenerationTaskServiceTest {
                 () -> service.create(request("shot_01", "回头"), "idem-01"));
 
         assertEquals("generation_api_disabled", problem.code());
+    }
+
+    /** W4a：主 API 只编排——create 落库后投递队列，幂等重放不再二次投递。 */
+    @Test
+    void createEnqueuesJobForWorkerAndReplayDoesNotDuplicate() {
+        GenerationTaskResponseDTO created = service.create(request("shot_q", "推近"), null);
+        assertEquals(1, enqueued.size());
+        assertEquals(created.taskId(), enqueued.get(0));
+
+        service.create(request("shot_q", "推近"), null);
+        assertEquals(1, enqueued.size());
+    }
+
+    /** SSE 断线重连语义：终态任务直接返回终态快照且不挂订阅。 */
+    @Test
+    void streamEventsDeliversTerminalSnapshotWithoutSubscription() {
+        GenerationTaskResponseDTO created = service.create(request("shot_t", "拉远"), null);
+        repository.cancel(created.taskId());
+
+        java.util.List<String> received = new java.util.ArrayList<>();
+        io.github.lnyocly.zhiying.cases.generation.GenerationEventStream stream =
+                service.streamEvents(created.taskId(), received::add);
+
+        assertEquals("cancelled", stream.snapshot().status());
+        assertEquals(true, stream.terminal());
+        assertEquals(null, stream.liveUpdates());
+        assertEquals(false, subscriptions.containsKey(created.taskId()));
+    }
+
+    /** 非终态任务挂订阅，事件总线投递原样到达 listener。 */
+    @Test
+    void streamEventsSubscribesNonTerminalAndRelaysPayloads() {
+        GenerationTaskResponseDTO created = service.create(request("shot_s", "环绕"), null);
+
+        java.util.List<String> received = new java.util.ArrayList<>();
+        io.github.lnyocly.zhiying.cases.generation.GenerationEventStream stream =
+                service.streamEvents(created.taskId(), received::add);
+
+        assertEquals("queued", stream.snapshot().status());
+        assertEquals(false, stream.terminal());
+        assertNotEquals(null, stream.liveUpdates());
+
+        subscriptions.get(created.taskId()).accept("{\"status\":\"running\"}");
+        assertEquals(1, received.size());
+        assertEquals("{\"status\":\"running\"}", received.get(0));
+    }
+
+    /** 事件流复用 get() 归属语义：他人任务一律 404。 */
+    @Test
+    void streamEventsRejectsCrossUserWithNotFound() {
+        repository.save(taskOwnedBy("gen_other_stream", "user-2"));
+
+        GenerationProblem problem = assertThrows(GenerationProblem.class,
+                () -> service.streamEvents("gen_other_stream", payload -> { }));
+
+        assertEquals("generation_task_not_found", problem.code());
+    }
+
+    /** cancel 复用 get() 归属语义：他人任务一律 404。 */
+    @Test
+    void cancelRejectsCrossUserWithNotFound() {
+        repository.save(taskOwnedBy("gen_other_cancel", "user-2"));
+
+        GenerationProblem problem = assertThrows(GenerationProblem.class,
+                () -> service.cancel("gen_other_cancel"));
+
+        assertEquals("generation_task_not_found", problem.code());
+        assertEquals("queued",
+                repository.findById("gen_other_cancel").orElseThrow().status().value());
+    }
+
+    /** cancel 广播终态快照：在线订阅方即时收敛，无需等 worker 读行。 */
+    @Test
+    void cancelPublishesTerminalSnapshotToSubscribers() throws Exception {
+        GenerationTaskResponseDTO created = service.create(request("shot_c", "静止"), null);
+        java.util.List<String> received = new java.util.ArrayList<>();
+        service.streamEvents(created.taskId(), received::add);
+
+        service.cancel(created.taskId());
+
+        assertEquals(1, received.size());
+        assertEquals("cancelled",
+                objectMapper.readTree(received.get(0)).path("status").asText());
     }
 
     private FeatureFlagCaseImpl featureFlags() {

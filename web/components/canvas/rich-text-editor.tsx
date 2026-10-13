@@ -4,7 +4,6 @@ import { type Extension, Mark, mergeAttributes } from "@tiptap/core";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { useEffect, type ReactNode } from "react";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 
 import type { RichTextDocument } from "@/lib/zhiying/workflow-model";
 import { RichTextToolbar } from "./rich-text-toolbar";
@@ -194,43 +193,6 @@ export function RichTextEditor({
         <EditorContent editor={editor} />
       </div>
     </div>
-  );
-}
-
-export function RichTextEditorDialog({
-  title,
-  content,
-  onChange,
-  onClose,
-}: {
-  title: string;
-  content: RichTextDocument;
-  onChange: (next: RichTextDocument) => void;
-  onClose: () => void;
-}) {
-  // ui Dialog：portal/遮罩/Escape/滚动锁/焦点陷阱自带。
-  return (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-rich-text-dialog>
-      <DialogContent
-        showCloseButton
-        className="flex h-[582.5px] w-[800px] max-h-[90dvh] max-w-[90vw] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
-      >
-        <DialogTitle className="sr-only">{`编辑 ${title}`}</DialogTitle>
-        <div data-rich-text-dialog-panel>
-        <header className="flex h-12 shrink-0 items-center justify-between border-b border-line-soft px-5">
-          <div className="flex min-w-0 items-center gap-2">
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-ink-floor">文本编辑</span>
-            <h2 className="truncate text-[15px] font-bold text-ink">{title}</h2>
-          </div>
-        </header>
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-3xl px-6 pb-8">
-            <RichTextEditor content={content} onChange={onChange} onEscape={onClose} expanded />
-          </div>
-        </div>
-      </div>
-      </DialogContent>
-    </Dialog>
   );
 }
 

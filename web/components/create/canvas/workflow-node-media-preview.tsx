@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { getImageContentAssets, type WorkflowImageAsset, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { VIDEO_FINAL_CUT_EVENT } from "../hooks/canvas-video-final-cut";
 import { useAssetDeliveryPreviewUrl } from "@/components/canvas/use-asset-delivery-preview";
+import { Badge } from "@/components/ui/badge";
 
 export function resolveImageAssets(node: WorkflowNode): WorkflowImageAsset[] {
   const content = node.content?.kind === "image" ? node.content : null;
@@ -117,8 +118,11 @@ export function ImageContentPreview({ srcs = [], assets, assetIds, projectId, no
             <span className="size-8 rounded-full border-2 border-ink/15 border-t-ink/60" />
           </div>
         ) : currentStatus === "error" ? (
-          <div className="grid size-full place-items-center bg-accent-danger/10 text-accent-danger" data-image-asset-error role="img" aria-label="图片加载失败">
-            <TriangleAlert className="size-8" aria-hidden="true" />
+          <div className="relative grid size-full place-items-center bg-surface-deep px-3 text-center" data-image-asset-error role="img" aria-label="图片加载失败">
+            <Badge variant="outline" className="absolute right-2 top-2 grid size-6 place-items-center rounded-full border-accent-danger/40 bg-surface-node p-0 text-accent-danger">
+              <TriangleAlert className="size-3.5" aria-hidden="true" />
+            </Badge>
+            <p className="text-[12px] leading-5 text-ink-floor">图片加载失败，请重新上传</p>
           </div>
         ) : (
           <Image

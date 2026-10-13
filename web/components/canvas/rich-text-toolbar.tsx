@@ -1,7 +1,7 @@
 "use client";
 
 import type { Editor } from "@tiptap/core";
-import { Bold, Copy, Heading1, Heading2, Heading3, Italic, List, ListOrdered, Maximize2, Minimize2, Pilcrow, SeparatorHorizontal, X } from "lucide-react";
+import { Bold, Code2, Copy, Eraser, Heading1, Heading2, Heading3, Italic, List, ListOrdered, Maximize2, Minimize2, Pilcrow, Quote, Redo2, SeparatorHorizontal, SquareCode, Strikethrough, Undo2, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useState, type ComponentType } from "react";
 import { extractRichTextPlainText } from "@/lib/zhiying/workflow-model";
 
@@ -32,18 +32,25 @@ export function RichTextToolbar({ editor, expanded, onExpand, variant }: { edito
     chain[kind === "bulletList" ? "toggleBulletList" : "toggleOrderedList"]().run();
   };
   const controls: Array<{ id: string; group: number; label: string; icon: ComponentType<{ className?: string }>; active: boolean; action: () => void; disabled?: boolean }> = [
-    { id: "background", group: 0, label: "背景色", icon: BackgroundColorSwatch, active: editor.isActive("highlight"), action: () => setHighlightOpen((value) => !value) },
-    { id: "heading-1", group: 1, label: "标题 1", icon: Heading1, active: editor.isActive("heading", { level: 1 }), action: () => editor.chain().focus().setHeading({ level: 1 }).run() },
-    { id: "heading-2", group: 1, label: "标题 2", icon: Heading2, active: editor.isActive("heading", { level: 2 }), action: () => editor.chain().focus().setHeading({ level: 2 }).run() },
-    { id: "heading-3", group: 1, label: "标题 3", icon: Heading3, active: editor.isActive("heading", { level: 3 }), action: () => editor.chain().focus().setHeading({ level: 3 }).run() },
-    { id: "paragraph", group: 1, label: "正文", icon: Pilcrow, active: editor.isActive("paragraph"), action: () => editor.chain().focus().setParagraph().run() },
-    { id: "bold", group: 2, label: "粗体", icon: Bold, active: editor.isActive("bold"), action: () => editor.chain().focus().toggleBold().run() },
-    { id: "italic", group: 2, label: "斜体", icon: Italic, active: editor.isActive("italic"), action: () => editor.chain().focus().toggleItalic().run() },
-    { id: "bullet-list", group: 3, label: "无序列表", icon: List, active: editor.isActive("bulletList"), action: () => applyListKind("bulletList") },
-    { id: "ordered-list", group: 3, label: "有序列表", icon: ListOrdered, active: editor.isActive("orderedList"), action: () => applyListKind("orderedList") },
-    { id: "divider", group: 4, label: "分割线", icon: SeparatorHorizontal, active: false, action: () => editor.chain().focus().setHorizontalRule().run() },
-    { id: "copy", group: 5, label: copied ? "已复制内容" : "复制内容", icon: Copy, active: copied, action: handleCopy },
-    { id: "expand", group: 5, label: expanded ? "收起编辑" : "展开编辑", icon: expanded ? Minimize2 : Maximize2, active: expanded, action: () => onExpand?.(), disabled: !onExpand },
+    { id: "undo", group: 0, label: "撤销", icon: Undo2, active: false, action: () => editor.chain().focus().undo().run() },
+    { id: "redo", group: 0, label: "重做", icon: Redo2, active: false, action: () => editor.chain().focus().redo().run() },
+    { id: "background", group: 1, label: "背景色", icon: BackgroundColorSwatch, active: editor.isActive("highlight"), action: () => setHighlightOpen((value) => !value) },
+    { id: "heading-1", group: 2, label: "标题 1", icon: Heading1, active: editor.isActive("heading", { level: 1 }), action: () => editor.chain().focus().setHeading({ level: 1 }).run() },
+    { id: "heading-2", group: 2, label: "标题 2", icon: Heading2, active: editor.isActive("heading", { level: 2 }), action: () => editor.chain().focus().setHeading({ level: 2 }).run() },
+    { id: "heading-3", group: 2, label: "标题 3", icon: Heading3, active: editor.isActive("heading", { level: 3 }), action: () => editor.chain().focus().setHeading({ level: 3 }).run() },
+    { id: "paragraph", group: 2, label: "正文", icon: Pilcrow, active: editor.isActive("paragraph"), action: () => editor.chain().focus().setParagraph().run() },
+    { id: "bold", group: 3, label: "粗体", icon: Bold, active: editor.isActive("bold"), action: () => editor.chain().focus().toggleBold().run() },
+    { id: "italic", group: 3, label: "斜体", icon: Italic, active: editor.isActive("italic"), action: () => editor.chain().focus().toggleItalic().run() },
+    { id: "strike", group: 3, label: "删除线", icon: Strikethrough, active: editor.isActive("strike"), action: () => editor.chain().focus().toggleStrike().run() },
+    { id: "bullet-list", group: 4, label: "无序列表", icon: List, active: editor.isActive("bulletList"), action: () => applyListKind("bulletList") },
+    { id: "ordered-list", group: 4, label: "有序列表", icon: ListOrdered, active: editor.isActive("orderedList"), action: () => applyListKind("orderedList") },
+    { id: "quote", group: 5, label: "引用", icon: Quote, active: editor.isActive("blockquote"), action: () => editor.chain().focus().toggleBlockquote().run() },
+    { id: "code", group: 6, label: "行内代码", icon: Code2, active: editor.isActive("code"), action: () => editor.chain().focus().toggleCode().run() },
+    { id: "code-block", group: 6, label: "代码块", icon: SquareCode, active: editor.isActive("codeBlock"), action: () => editor.chain().focus().toggleCodeBlock().run() },
+    { id: "clear", group: 6, label: "清除格式", icon: Eraser, active: false, action: () => editor.chain().focus().clearNodes().unsetAllMarks().run() },
+    { id: "divider", group: 7, label: "分割线", icon: SeparatorHorizontal, active: false, action: () => editor.chain().focus().setHorizontalRule().run() },
+    { id: "copy", group: 8, label: copied ? "已复制内容" : "复制内容", icon: Copy, active: copied, action: handleCopy },
+    { id: "expand", group: 8, label: expanded ? "收起编辑" : "展开编辑", icon: expanded ? Minimize2 : Maximize2, active: expanded, action: () => onExpand?.(), disabled: !onExpand },
   ].filter((control) => !expanded || control.id !== "expand");
   const button = (active: boolean) => `grid size-8 shrink-0 place-items-center rounded-lg transition ${active ? "bg-surface-hover text-white" : "text-ink-muted opacity-70 hover:bg-surface-hover hover:text-ink hover:opacity-100"} disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent`;
   const container = variant === "inline" ? "relative flex flex-nowrap items-center gap-2" : expanded ? "mx-auto mb-1 mt-3 flex w-fit flex-nowrap items-center gap-2 rounded-[12px] border border-line-strong bg-surface-popover/95 p-2 shadow-card backdrop-blur-xl" : "relative flex flex-nowrap items-center gap-2 rounded-t-[12px] border-b border-line-soft bg-surface-toolbar p-2";

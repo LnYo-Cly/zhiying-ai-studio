@@ -26,7 +26,7 @@ class StudioAgentByokCatalogTest {
     private StudioAgentCaseImpl service(ModelCatalogRepository catalog,
                                         UserProviderCredentialRepository credentials) {
         return new StudioAgentCaseImpl(() -> "user-1", null, null, null, null, catalog, credentials,
-                null, null, null, null, null, null, null, null, new ObjectMapper());
+                null, null, null, null, null, null, null, null, new ObjectMapper(), null);
     }
 
     @Test
@@ -58,6 +58,63 @@ class StudioAgentByokCatalogTest {
 
         assertNull(items.get(0).metadata().get("catalogScope"));
         assertNull(items.get(0).credentialReady());
+    }
+
+    @Test
+    void catalogOpsFieldsFlowThroughWhenPresent() {
+        // 运营字段透传：channelCount/providerDisplayName 来自行投影，providerBrandId/
+        // pricingPerMillionTokens/opsTags 来自 catalog metadata，无 label 的 tag 被丢弃。
+        List<ModelCatalogItemResponseDTO> items =
+                service(new FakeCatalog(Map.of("chat-model", Set.of("glm"))),
+                        new FakeCredentials()).listModels("chat");
+        ModelCatalogItemResponseDTO item = items.get(0);
+
+        assertEquals(8, item.creditCost());
+        assertEquals("pro", item.minModelTier());
+        assertEquals(3, item.channelCount());
+        assertEquals("GLM 主渠道", item.providerDisplayName());
+        assertEquals("openai", item.providerBrandId());
+        assertEquals(8.0, item.pricingPerMillionTokens().input());
+        assertEquals(16.0, item.pricingPerMillionTokens().output());
+        assertEquals("credit", item.pricingPerMillionTokens().unit());
+        assertEquals(2, item.opsTags().size());
+        assertEquals("官方", item.opsTags().get(0).label());
+        assertEquals("特价", item.opsTags().get(1).label());
+        assertEquals("5折", item.opsTags().get(1).value());
+    }
+
+    @Test
+    void catalogOpsFieldsAbsentWhenNoSource() {
+        // 裸行（无渠道数/运营 metadata/价格字段）：所有运营字段不下发，不虚构值。
+        List<ModelCatalogItemResponseDTO> items =
+                service(new FakeCatalog(Map.of("chat-model", Set.of("glm")), true),
+                        new FakeCredentials()).listModels("chat");
+        ModelCatalogItemResponseDTO item = items.get(0);
+
+        assertEquals(0, item.channelCount());
+        assertNull(item.providerDisplayName());
+        assertNull(item.providerBrandId());
+        assertNull(item.pricingPerMillionTokens());
+        assertNull(item.opsTags());
+        assertNull(item.creditCost());
+        assertNull(item.minModelTier());
+    }
+
+    @Test
+    void byokResidentRowSuppressesPlatformPricing() {
+        // 常驻条目不消耗平台积分：creditCost/pricingPerMillionTokens 不下发；
+        // channelCount/opsTags/provider 徽标是目录事实，照常透传。
+        List<ModelCatalogItemResponseDTO> items =
+                service(new FakeCatalog(Map.of("chat-model", Set.of("glm"))),
+                        new FakeCredentials(key("user-1", "glm"))).listModels("chat");
+        ModelCatalogItemResponseDTO item = items.get(0);
+
+        assertEquals(Boolean.TRUE, item.credentialReady());
+        assertNull(item.creditCost());
+        assertNull(item.pricingPerMillionTokens());
+        assertEquals(3, item.channelCount());
+        assertEquals("openai", item.providerBrandId());
+        assertEquals(2, item.opsTags().size());
     }
 
     @Test
@@ -93,9 +150,15 @@ class StudioAgentByokCatalogTest {
 
     private static final class FakeCatalog implements ModelCatalogRepository {
         private final Map<String, Set<String>> routePlatforms;
+        private final boolean bare;
 
         private FakeCatalog(Map<String, Set<String>> routePlatforms) {
+            this(routePlatforms, false);
+        }
+
+        private FakeCatalog(Map<String, Set<String>> routePlatforms, boolean bare) {
             this.routePlatforms = routePlatforms;
+            this.bare = bare;
         }
 
         public List<Map<String, Object>> listEnabled(String modality) {
@@ -109,7 +172,20 @@ class StudioAgentByokCatalogTest {
             row.put("supportsVision", false);
             row.put("supportsTools", true);
             row.put("enabled", true);
-            row.put("metadataJson", "{}");
+            if (bare) {
+                // 无渠道投影、无运营 metadata、无价格列——模拟字段全部无源的行。
+                row.put("metadataJson", "{}");
+                row.put("channelCount", 0);
+                return List.of(row);
+            }
+            row.put("metadataJson", "{\"providerBrandId\":\"openai\","
+                    + "\"pricing\":{\"inputPerMillion\":8,\"outputPerMillion\":16,\"currency\":\"credit\"},"
+                    + "\"opsTags\":[{\"kind\":\"official\",\"label\":\"官方\"},"
+                    + "{\"label\":\"特价\",\"value\":\"5折\"},{\"kind\":\"no-label\"}]}");
+            row.put("creditCost", 8);
+            row.put("minModelTier", "pro");
+            row.put("channelCount", 3);
+            row.put("providerDisplayName", "GLM 主渠道");
             return List.of(row);
         }
 

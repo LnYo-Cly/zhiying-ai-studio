@@ -46,6 +46,7 @@ class AssetServiceTest {
     private final InMemoryProjects projects = new InMemoryProjects();
     private final InMemoryAssets assets = new InMemoryAssets();
     private final InMemoryFiles files = new InMemoryFiles();
+    private final FakeLibraryObjects objects = new FakeLibraryObjects(this::liveReferences);
     private final FakeCurrentUser currentUser = new FakeCurrentUser();
     private final FakeStorage storage = new FakeStorage();
     private final FakeDeliverySigner deliverySigner = new FakeDeliverySigner();
@@ -56,7 +57,7 @@ class AssetServiceTest {
     @BeforeEach
     void setUp() {
         currentUser.userId = "usr_owner";
-        service = new AssetCaseImpl(projects, assets, files, currentUser, storage, deliverySigner, objectMapper, featureFlags(), audit(), new io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard(projects, currentUser));
+        service = new AssetCaseImpl(projects, assets, files, objects, currentUser, storage, deliverySigner, objectMapper, featureFlags(), audit(), new io.github.lnyocly.zhiying.cases.studio.ProjectAccessGuard(projects, currentUser));
         projects.insert(new ProjectEntity("prj_owner", "usr_owner", "项目", null, "active", null, Instant.now(), Instant.now()));
         projects.insert(new ProjectEntity("prj_other", "usr_other", "别人的项目", null, "active", null, Instant.now(), Instant.now()));
     }
@@ -182,6 +183,18 @@ class AssetServiceTest {
         public String userId() {
             return userId;
         }
+    }
+
+    private long liveReferences(String contentHash) {
+        return files.byId.values().stream()
+                .filter(file -> contentHash.equals(file.getObjectHash()))
+                .map(AssetFileEntity::getAssetId)
+                .distinct()
+                .filter(assetId -> {
+                    AssetEntity asset = assets.byId.get(assetId);
+                    return asset != null && asset.getDeletedAt() == null;
+                })
+                .count();
     }
 
     private FeatureFlagCaseImpl featureFlags() {
@@ -333,6 +346,13 @@ class AssetServiceTest {
     }
 
     private static class FakeStorage implements StorageService {
+
+        /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
+        @Override
+        public boolean exists(String storageUri) {
+            return true;
+        }
+
         @Override
         public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
             return new StoredFile(
@@ -369,6 +389,10 @@ class AssetServiceTest {
         @Override
         public StoredContent read(String storageUri) {
             return new StoredContent("content".getBytes(), "text/plain");
+        }
+
+        @Override
+        public void delete(String storageUri) {
         }
     }
 

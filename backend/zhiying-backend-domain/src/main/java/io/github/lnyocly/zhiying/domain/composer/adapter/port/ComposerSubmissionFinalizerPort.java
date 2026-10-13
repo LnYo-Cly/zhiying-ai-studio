@@ -6,7 +6,7 @@ import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
  * 视频模态桥接的终态回调：Composer 提交把长耗时视频生成交给 generation 任务后，
  * 由任务侧在终态时回调本端口，把提交推进到 succeeded / failed。
  *
- * <p>端口由 composer 域定义、case 层实现；调用方（GenerationTaskPoller）不感知
+ * <p>端口由 composer 域定义、case 层实现；调用方（generation worker/executor）不感知
  * composer 的提交存储与积分结算细节。
  */
 public interface ComposerSubmissionFinalizerPort {

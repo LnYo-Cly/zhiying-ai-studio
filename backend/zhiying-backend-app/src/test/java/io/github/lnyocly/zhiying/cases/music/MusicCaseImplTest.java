@@ -40,7 +40,7 @@ class MusicCaseImplTest {
     @BeforeEach
     void setUp() {
         service = new MusicCaseImpl(tasks, music, storage,
-                new GeneratedAssetRegistrar(assets, assetFiles), () -> "user-1");
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), () -> "user-1");
         service.pollIntervalMs = 20;
     }
 
@@ -97,7 +97,7 @@ class MusicCaseImplTest {
         MusicTaskResponseDTO created = service.submit(new SunoMusicRequestDTO(
                 "p1", "x", null, null, null, null, null, null));
         MusicCaseImpl other = new MusicCaseImpl(tasks, music, storage,
-                new GeneratedAssetRegistrar(assets, assetFiles), () -> "user-2");
+                new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), () -> "user-2");
         assertThrows(ApiProblem.class, () -> other.get(created.taskId()));
     }
 
@@ -153,6 +153,13 @@ class MusicCaseImplTest {
     }
 
     private static final class FakeStorage implements StorageService {
+
+        /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
+        @Override
+        public boolean exists(String storageUri) {
+            return true;
+        }
+
         private String lastUrl;
         public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
             throw new UnsupportedOperationException();
@@ -165,6 +172,7 @@ class MusicCaseImplTest {
             throw new UnsupportedOperationException();
         }
         public StoredContent read(String storageUri) { throw new UnsupportedOperationException(); }
+        public void delete(String storageUri) { }
     }
 
     private static final class FakeAssets implements AssetRepository {

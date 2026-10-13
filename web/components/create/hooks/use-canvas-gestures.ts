@@ -3,9 +3,10 @@
 import { useEffect, type Dispatch, type SetStateAction } from "react";
 import { applyGroupDrop, buildEdgeIndex, buildNodeIndex, findDropTargetGroupId, type WorkflowDocument, type WorkflowNodeId, type WorkflowPoint } from "@/lib/zhiying/workflow-model";
 import { CANVAS_GRID_SIZE, TEXT_NODE_MIN_HEIGHT, TEXT_NODE_MIN_WIDTH, type DragDraft, type MarqueeDraft, type MultiDragDraft, type PanDraft, type ResizeDraft } from "../canvas/canvas-types";
-import { clearComposerAnchorOffsets, clearGroupFrameOffsets, findNodeCard, marqueeHitNodes, writeComposerAnchorOffset, writeGroupFrameOffsets } from "../canvas/canvas-utils";
+import { clearGroupFrameOffsets, findNodeCard, marqueeHitNodes, writeGroupFrameOffsets } from "../canvas/canvas-utils";
 import { buildCurve, getPortPoint, resizeWorkflowNode } from "../canvas/canvas-utils";
-import { marqueeRectFor, markCanvasInteracting } from "../canvas/canvas-viewport-utils";
+import { EMPTY_SNAP_LINES, buildSnapLines, clearSnapGuides, resolveBoxSnap, snapThreshold, writeSnapGuides, type SnapGuides } from "@/lib/zhiying/canvas-snap";
+import { marqueeRectFor, markCanvasInteracting, worldViewportRect } from "../canvas/canvas-viewport-utils";
 import { duplicateWorkflowNodes } from "../canvas/duplicate-workflow-nodes";
 import { setGroupDropTargetId } from "../canvas/group-drop-target";
 import { useCanvasMultiDrag } from "./use-canvas-multi-drag";
@@ -82,6 +83,10 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
     const pathsByEdge = indexEdgePaths(canvasViewportRef.current ?? document);
     const groups = workflow?.groups ?? [];
     const movedIds = new Set<WorkflowNodeId>([draft.nodeId]);
+    // W0 吸附：候选线随拖拽会话快照一次（拖拽期文档不变）；视口尺寸同理缓存。
+    const snapLines = workflow ? buildSnapLines(workflow.nodes, movedIds) : EMPTY_SNAP_LINES;
+    const viewSize = { width: canvasViewportRef.current?.clientWidth ?? 0, height: canvasViewportRef.current?.clientHeight ?? 0 };
+    let pendingGuides: SnapGuides = {};
     let didMove = draft.moved;
     let frame = 0;
     let pending: { x: number; y: number } | null = null;
@@ -95,8 +100,8 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       markCanvasInteracting();
       const scope = canvasViewportRef.current ?? document;
       updateDragDom(scope, draft.nodeId, position, nodeIndex, edgeIndex, pathsByEdge);
+      writeSnapGuides(scope, pendingGuides, worldViewportRect(canvasPanRef.current, canvasZoomRef.current || 1, viewSize));
       const delta = { x: position.x - draft.startX, y: position.y - draft.startY };
-      writeComposerAnchorOffset(scope, movedIds, delta);
       if (groups.length) {
         writeGroupFrameOffsets(scope, groups, movedIds, delta);
         setGroupDropTargetId(findDropTargetGroupId(groups, nodeIndex, [{ id: draft.nodeId, from: { x: draft.startX, y: draft.startY }, to: position }]));
@@ -111,12 +116,21 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
         // Alt 复制拖到 up 提交时才压快照：Esc/回起点取消不留多余 undo 项。
         if (!draft.duplicate) pushCanvasSnapshot();
       }
+      const rawX = draft.startX + dx;
+      const rawY = draft.startY + dy;
+      // W0 吸附：节点边/中心/端口候选线优先，未命中的轴回退网格取整（吸附阈值随 zoom）。
+      const draggedBox = nodeIndex.get(draft.nodeId)?.box;
+      const snapped = resolveBoxSnap({ x: rawX, y: rawY, width: draggedBox?.width ?? 0, height: draggedBox?.height ?? 0 }, snapLines, snapThreshold(zoom));
       const step = gridSnapRef.current ? CANVAS_GRID_SIZE : 1;
-      pending = { x: Math.round((draft.startX + dx) / step) * step, y: Math.round((draft.startY + dy) / step) * step };
+      pending = {
+        x: snapped.guides.x === undefined ? Math.round(rawX / step) * step : snapped.x,
+        y: snapped.guides.y === undefined ? Math.round(rawY / step) * step : snapped.y,
+      };
+      pendingGuides = snapped.guides;
       if (!frame) frame = window.requestAnimationFrame(flush);
     }
     // Alt 复制的预览是 DOM 直写——原件从未进 workflow，提交/取消都经 flush 把卡片和邻接边写回起点。
-    function restoreDragPreview() { pending = { x: draft.startX, y: draft.startY }; flush(); }
+    function restoreDragPreview() { pending = { x: draft.startX, y: draft.startY }; pendingGuides = {}; flush(); }
     function keydown(event: KeyboardEvent) {
       // I4：Esc 取消 Alt 复制拖拽（不产生副本）。
       if (event.key !== "Escape" || !draft.duplicate) return;
@@ -143,7 +157,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
         suppressPostDragClicks();
       }
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
-      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
+      clearSnapGuides(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
       setDragDraft(null);
     }
@@ -156,7 +170,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
       window.removeEventListener("pointerup", up);
       window.removeEventListener("keydown", keydown);
       clearGroupFrameOffsets(canvasViewportRef.current ?? document);
-      clearComposerAnchorOffsets(canvasViewportRef.current ?? document);
+      clearSnapGuides(canvasViewportRef.current ?? document);
       setGroupDropTargetId(null);
     };
   }, [dragDraft, setWorkflow, workflow]);
@@ -224,7 +238,7 @@ export function useCanvasGestures({ workflow, setWorkflow, dragDraft, setDragDra
   }, [panDraft]);
 
   // 多选拖动：抽到 use-canvas-multi-drag（与单拖共用组归属/Alt 复制语义）。
-  useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setMultiDragDraft, canvasZoomRef, canvasViewportRef, gridSnapRef, pushCanvasSnapshot, suppressPostDragClicks });
+  useCanvasMultiDrag({ workflow, setWorkflow, multiDragDraft, setMultiDragDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, pushCanvasSnapshot, suppressPostDragClicks });
 
   // 框选：选框几何 + 命中标记全走 DOM 直写（data-canvas-marquee / data-marquee-hit），
   // 松手才把最终命中集合一次性提交 React——此前每帧 onMarqueeHit 全量重渲选中态。

@@ -10,6 +10,7 @@ public class GenerationTaskPO {
     private String shotId;
     private String idempotencyKey;
     private String requestFingerprint;
+    private String reuseFingerprint;
     private String requestPayloadJson;
     private String ownerUserId;
     private String model;
@@ -21,6 +22,10 @@ public class GenerationTaskPO {
     private Instant createdAt;
     private Instant updatedAt;
     private Instant completedAt;
+    /** W4c 有界重试:已消费的可重试失败次数。 */
+    private int attemptCount;
+    /** W4c 有界重试:下一次允许推进的时刻;null 表示立即可推进。 */
+    private Instant nextAttemptAt;
 
     public String getTaskId() { return taskId; }
     public void setTaskId(String taskId) { this.taskId = taskId; }
@@ -32,6 +37,9 @@ public class GenerationTaskPO {
     public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
     public String getRequestFingerprint() { return requestFingerprint; }
     public void setRequestFingerprint(String requestFingerprint) { this.requestFingerprint = requestFingerprint; }
+
+    public String getReuseFingerprint() { return reuseFingerprint; }
+    public void setReuseFingerprint(String reuseFingerprint) { this.reuseFingerprint = reuseFingerprint; }
     public String getRequestPayloadJson() { return requestPayloadJson; }
     public void setRequestPayloadJson(String requestPayloadJson) { this.requestPayloadJson = requestPayloadJson; }
     public String getOwnerUserId() { return ownerUserId; }
@@ -54,4 +62,8 @@ public class GenerationTaskPO {
     public void setUpdatedAt(Instant updatedAt) { this.updatedAt = updatedAt; }
     public Instant getCompletedAt() { return completedAt; }
     public void setCompletedAt(Instant completedAt) { this.completedAt = completedAt; }
+    public int getAttemptCount() { return attemptCount; }
+    public void setAttemptCount(int attemptCount) { this.attemptCount = attemptCount; }
+    public Instant getNextAttemptAt() { return nextAttemptAt; }
+    public void setNextAttemptAt(Instant nextAttemptAt) { this.nextAttemptAt = nextAttemptAt; }
 }

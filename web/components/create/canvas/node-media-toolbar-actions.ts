@@ -1,6 +1,7 @@
 import { collectNodeMedia, downloadMediaItems } from "@/lib/zhiying/node-media-export";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 import { dispatchNodeRefine } from "./node-refine-actions";
+import { IMAGE_MODEL_EDIT_PRESETS, isImageModelEditKey } from "./nodes/image/image-edit-presets";
 
 /**
  * 媒体节点浮动工具条动作分发（workflow-node-card 迁出控规模，零行为变化）。
@@ -11,7 +12,20 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
   onInpaint: () => void;
   /** 打开媒体查看层；返回 false 表示无可用媒体元素 */
   onExpand: () => boolean;
+  /** 打开视频字幕 dialog（调用方持有 subtitleOpen 状态） */
+  onSubtitle?: () => void;
+  /** 文本下载/放大编辑（卡内回调经 hooks 回递，头条文本动作收口于此） */
+  onDownloadText?: () => void;
+  onExpandText?: () => void;
 }) {
+  if (action === "text-download") {
+    hooks.onDownloadText?.();
+    return;
+  }
+  if (action === "text-expand") {
+    hooks.onExpandText?.();
+    return;
+  }
   if (action.startsWith("refine:")) {
     dispatchNodeRefine(node.id, action);
     return;
@@ -48,6 +62,28 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     }
     return;
   }
+  if (action === "extract-audio") {
+    // 提取音频：需已入库视频（assetIds），后端 FFmpeg 抽音轨后 spawn 音频节点。
+    const assetId = videoContent?.assetIds?.[0];
+    if (videoContent?.videoUrl && assetId) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-extract-audio", { detail: { nodeId: node.id, assetId } }));
+    } else if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:canvas-banner", { detail: { message: "该视频尚未入库，无法提取音频。" } }));
+    }
+    return;
+  }
+  if (action === "subtitle") {
+    // 视频字幕：预览 + 转写 + SRT 导出（卡内 dialog，transcription-v1 真实链路）。
+    if (videoContent?.videoUrl) hooks.onSubtitle?.();
+    return;
+  }
+  if (action === "to-timeline") {
+    // 送往智能剪辑：截取走时间线（劈切/裁剪/导出），本动作只建节点+连线。
+    if (videoContent?.videoUrl) {
+      window.dispatchEvent(new CustomEvent("zhiying:video-to-timeline", { detail: { nodeId: node.id } }));
+    }
+    return;
+  }
   if (action.startsWith("title-card:")) {
     // 创意片头：首帧 + 片名排版 → canvas 合成片头图节点。
     if (videoContent?.videoUrl) {
@@ -65,19 +101,50 @@ export function dispatchMediaToolbarAction(node: WorkflowNode, action: string, h
     window.dispatchEvent(new CustomEvent("zhiying:canvas-outpaint", { detail: { nodeId: node.id, mode: action.slice(9) } }));
     return;
   }
-  if (action === "hd" || action === "vary") {
-    // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
+  // 图片模型编辑统一出口：hd/vary/edit-prompt 同走 composer-edit（预填提示词+源图资产）。
+  const emitComposerEdit = (preset: string) => {
     const content = node.content?.kind === "image" ? node.content : null;
     const sourceAssetId = content?.assetIds?.[0];
-    if (sourceAssetId) {
-      window.dispatchEvent(new CustomEvent("zhiying:composer-edit", {
-        detail: {
-          nodeId: node.id,
-          preset: action === "hd"
-            ? "提升这张图的分辨率与细节清晰度，保持构图、人物与风格完全不变"
-            : "基于这张图生成一个风格延续的变体，调整光影与细节，保持主体特征",
-          sourceAssetIds: [sourceAssetId],
-        },
+    if (!sourceAssetId) {
+      window.dispatchEvent(new CustomEvent("zhiying:canvas-banner", { detail: { message: "该图片尚未入库，无法发起模型编辑。" } }));
+      return;
+    }
+    window.dispatchEvent(new CustomEvent("zhiying:composer-edit", {
+      detail: { nodeId: node.id, preset, sourceAssetIds: [sourceAssetId] },
+    }));
+  };
+  if (action === "hd" || action === "vary") {
+    // 图片编辑（高清/变体）：真编辑链路——以本节点当前图为源图走 edit 路径。
+    emitComposerEdit(action === "hd"
+      ? "提升这张图的分辨率与细节清晰度，保持构图、人物与风格完全不变"
+      : "基于这张图生成一个风格延续的变体，调整光影与细节，保持主体特征");
+    return;
+  }
+  if (action.startsWith("edit-prompt|")) {
+    // 模型编辑组（文字编辑/表情/质感/多角度/打光/设定图/AI全景）：编辑提示词预设 → composer-edit。
+    const key = action.slice("edit-prompt|".length);
+    if (isImageModelEditKey(key)) emitComposerEdit(IMAGE_MODEL_EDIT_PRESETS[key]);
+    return;
+  }
+  if (action.startsWith("transform|")) {
+    // 本地变换（裁剪/宫格/尺寸/标注）：transform|<op>|<params-json> → canvas 真实像素处理。
+    const second = action.indexOf("|", "transform|".length);
+    const op = second < 0 ? action.slice("transform|".length) : action.slice("transform|".length, second);
+    let params: Record<string, unknown> = {};
+    if (second >= 0) {
+      try { params = JSON.parse(action.slice(second + 1)) as Record<string, unknown>; } catch { params = {}; }
+    }
+    if (op) window.dispatchEvent(new CustomEvent("zhiying:image-transform", { detail: { nodeId: node.id, op, params } }));
+    return;
+  }
+  if (action.startsWith("view-create|")) {
+    // 查看节点派生：view-create|panorama|spherical|cylindrical、view-create|colorgrade、view-create|compare。
+    const parts = action.split("|");
+    const kind = parts[1];
+    const projection = parts[2];
+    if (kind) {
+      window.dispatchEvent(new CustomEvent("zhiying:view-node-create", {
+        detail: { nodeId: node.id, kind, projection },
       }));
     }
     return;

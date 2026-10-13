@@ -32,6 +32,7 @@ export function createRunStreamController(deps: StreamDeps) {
         text: text || "",
         parts: state.parts,
         error: state.error,
+        tokenInput: state.tokenInput ?? null,
       }]);
     }
     deps.setLiveRun(null);
@@ -44,7 +45,7 @@ export function createRunStreamController(deps: StreamDeps) {
     deps.streamRef.current = null;
     const text = textFromParts(state.parts);
     if (text || state.parts.length) {
-      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts }]);
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, tokenInput: state.tokenInput ?? null }]);
     }
     deps.setLiveRun(null);
     deps.setAgentBusy(false);
@@ -60,7 +61,7 @@ export function createRunStreamController(deps: StreamDeps) {
     deps.streamRef.current = null;
     const text = textFromParts(state.parts);
     if (text || state.parts.length) {
-      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts }]);
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, tokenInput: state.tokenInput ?? null }]);
     }
     deps.setLiveRun(null);
     deps.setAgentBusy(false);
@@ -82,7 +83,7 @@ export function createRunStreamController(deps: StreamDeps) {
     deps.streamRef.current = null;
     const text = textFromParts(state.parts);
     if (text || state.parts.length) {
-      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts }]);
+      deps.setAgentMessages((current) => [...current, { id: "run_" + runId, role: "assistant", text, parts: state.parts, tokenInput: state.tokenInput ?? null }]);
     }
     deps.setLiveRun(null);
     deps.setAgentBusy(false);

@@ -5,14 +5,15 @@ import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { initialRunStreamState, type RunStreamState } from "@/lib/zhiying/studio-agent/run-stream-reducer";
 import type { SseSubscription } from "@/lib/zhiying/studio-agent/sse-client";
-import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { AgentPermissionMode, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentLiveRun } from "@/components/agent/agent-panel-types";
 import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import {
-  askUserDisplayText, loadSessionSnapshot, mergeSessionSkill, pickActiveSessionId, skillIdsOf,
-  skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, type SessionListItem, type SessionSkill,
+  applySessionModel, askUserDisplayText, loadSessionSnapshot, mergeSessionSkill, pickActiveSessionId, skillIdsOf,
+  skillsFromSessionList, toSessionListItems, workspaceSnapshotPayload, DEFAULT_AGENT_PERMISSION_MODE,
+  permissionModeFromSessionList, type SessionListItem, type SessionSkill,
 } from "./agent-session-history";
 import { createRunStreamController } from "./agent-run-stream";
 import { usePendingAsyncPoll } from "./agent-async-poll";
@@ -43,6 +44,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   const [modelCatalog, setModelCatalog] = useState<ModelCatalogItem[]>([]);
   const [agentSessions, setAgentSessions] = useState<SessionListItem[]>([]);
   const [sessionSkills, setSessionSkills] = useState<SessionSkill[]>([]);
+  // 会话级权限模式：默认请求审批；随会话持久化，切会话回灌，不跨会话继承授权。
+  const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>(DEFAULT_AGENT_PERMISSION_MODE);
   const launchSubmittedRef = useRef(false);
   const streamRef = useRef<SseSubscription | null>(null);
   const liveStateRef = useRef<RunStreamState>(initialRunStreamState);
@@ -51,7 +54,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   });
 
   useEffect(() => () => streamRef.current?.close(), []);
-  useEffect(() => { let cancelled = false; studioAgentApi.listModels().then((models) => { if (!cancelled) setModelCatalog(models); }).catch(() => {}); return () => { cancelled = true; }; }, []);
+  useEffect(() => { let cancelled = false; studioAgentApi.listModels("chat").then((models) => { if (!cancelled) setModelCatalog(models); }).catch(() => {}); return () => { cancelled = true; }; }, []);
 
   async function refreshSessions(workspaceId: string) {
     try { setAgentSessions(toSessionListItems(await studioAgentApi.listSessions(workspaceId))); } catch { /* offline */ }
@@ -65,6 +68,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       modelId: currentModel,
       title: seedWorkflow.title || "画布会话",
       selectedSkillIds: skillIds,
+      permissionMode,
     });
     setStudioSessionId(session.id);
     void refreshSessions(seedWorkflow.projectId);
@@ -93,6 +97,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
         text, attachments: attachments?.map(({ kind, assetId, nodeId }) => ({ kind, assetId, nodeId })),
         selectedSkillIds: boundSkillIds.length ? boundSkillIds : undefined,
         workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId, worldbook),
+        permissionMode,
       });
       startRunStream(sent.run.id, sent.streamUrl);
       void refreshSessions(seedWorkflow.projectId || "local-canvas");
@@ -109,6 +114,9 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setSessionSkills(next);
     void handleAgentSubmit(agentSkillPrompt(skillId, name), undefined, skillIdsOf(next));
   }
+
+  /** 技能库/斜杠选择：只绑定会话 chips，发送时 skillIdsOf(sessionSkills) 随请求上行。 */
+  function handleSelectSkill(skillId: string, name: string) { setSessionSkills((current) => mergeSessionSkill(current, skillId, name)); }
   function handleRemoveSkill(skillId: string) {
     setSessionSkills((current) => current.filter((skill) => skill.id !== skillId));
   }
@@ -172,7 +180,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   async function applySessionSnapshot(sessionId: string) {
-    const snap = await loadSessionSnapshot(sessionId);
+    const snap = await loadSessionSnapshot(sessionId, window.localStorage);
     setAgentMessages(snap.messages);
     setAgentPreview(snap.preview);
     setPendingAskUser(snap.pendingAskUser);
@@ -204,15 +212,22 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   function handleSwitchModel(modelId: string) {
+    if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
+      setBanner("请先完成或停止当前运行，再切换模型。"); return;
+    }
     setCurrentModel(modelId);
-    if (studioSessionId) { setStudioSessionId(null); resetPanel(); setSessionSkills([]); }
+    if (studioSessionId) { setStudioSessionId(null); resetPanel(); setSessionSkills([]); setPermissionMode(DEFAULT_AGENT_PERMISSION_MODE); }
   }
 
   async function handleNewSession() {
+    if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
+      setBanner("请先完成或停止当前运行，再新建对话。"); return;
+    }
     const previousSessionId = studioSessionId;
     setStudioSessionId(null);
     resetPanel();
     setSessionSkills([]);
+    setPermissionMode(DEFAULT_AGENT_PERMISSION_MODE);
     if (!previousSessionId) return;
     try {
       await studioAgentApi.archiveSession(previousSessionId);
@@ -231,6 +246,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setLiveRun(null);
     setAgentBusy(true);
     setSessionSkills(skillsFromSessionList(sessionId, agentSessions));
+    setPermissionMode(permissionModeFromSessionList(sessionId, agentSessions));
+    applySessionModel(sessionId, agentSessions, setCurrentModel);
     try { await applySessionSnapshot(sessionId); }
     catch (error) { setAgentBusy(false); setBanner("切换会话失败：" + (error instanceof Error ? error.message : "请重试")); }
   }
@@ -290,6 +307,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
         if (!target) return;
         setStudioSessionId(target);
         setSessionSkills(skillsFromSessionList(target, sessions));
+        setPermissionMode(permissionModeFromSessionList(target, sessions));
+        applySessionModel(target, sessions, setCurrentModel);
         await applySessionSnapshot(target);
       } catch { /* offline */ }
     })();
@@ -300,7 +319,8 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     agentMessages, setAgentMessages, studioSessionId, setStudioSessionId, pendingAskUser, setPendingAskUser,
     pendingAsync,
     agentBusy, liveRun, modelCatalog, currentModel, agentSessions, sessionSkills, handleSwitchModel, handleAgentSubmit,
-    handleUseSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
+    handleUseSkill, handleSelectSkill, handleRemoveSkill, handleAskUserAnswer, handleNewSession, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleRetryLast, handleCancelRun, startRunStream, ensureStudioSession,
+    permissionMode, setPermissionMode,
   };
 }

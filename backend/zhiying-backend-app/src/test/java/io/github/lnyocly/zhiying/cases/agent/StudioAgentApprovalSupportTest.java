@@ -2,15 +2,25 @@ package io.github.lnyocly.zhiying.cases.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
+import io.github.lnyocly.zhiying.api.generation.dto.GenerationCandidateResponseDTO;
+import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
+import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
+import io.github.lnyocly.zhiying.cases.generation.GenerationBilling;
+import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
+import io.github.lnyocly.zhiying.cases.generation.GenerationTaskCaseImpl;
+import io.github.lnyocly.zhiying.cases.generation.GenerationTerminalEffects;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentApprovalResolutionEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentSessionEntity;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
+import io.github.lnyocly.zhiying.infrastructure.generation.adapter.repository.InMemoryGenerationTaskRepository;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -24,6 +34,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * APPROVAL wait 终态落账：deliverApproval 把 approved/rejected 决议写进
@@ -39,15 +56,25 @@ class StudioAgentApprovalSupportTest {
     private final FakeRuns runs = new FakeRuns();
     private final FakeResolutions resolutions = new FakeResolutions();
     private final List<Runnable> submitted = new ArrayList<>();
+    private static final String GEN_ARGS =
+            "{\"modality\":\"video\",\"modelId\":\"video-model\",\"prompt\":\"转身镜头\",\"aspectRatio\":\"9:16\"}";
+
     private final Map<String, Object> approvalWait = Map.of(
             "waitId", "w_1", "executionId", "exe_1", "sessionId", "ses_1",
             "toolName", "workspace_propose_ops", "callId", "call_1",
             "arguments", OPS_ARGS, "createdAtEpochMs", 1_700_000_000_000L);
 
+    private final Map<String, Object> generationWait = Map.of(
+            "waitId", "w_gen", "executionId", "exe_2", "sessionId", "ses_1",
+            "toolName", "request_generation", "callId", "call_2",
+            "arguments", GEN_ARGS, "createdAtEpochMs", 1_700_000_000_000L);
+
+    private final Map<String, Map<String, Object>> waitsById = Map.of("w_1", approvalWait, "w_gen", generationWait);
+
     private final AgentRuntimePort gateway = (AgentRuntimePort) Proxy.newProxyInstance(
             getClass().getClassLoader(), new Class<?>[] { AgentRuntimePort.class },
             (proxy, method, args) -> switch (method.getName()) {
-                case "findApprovalWait" -> "w_1".equals(args[1]) ? approvalWait : null;
+                case "findApprovalWait" -> waitsById.get(String.valueOf(args[1]));
                 case "listPendingApprovals" -> List.of(approvalWait);
                 default -> throw new UnsupportedOperationException(method.getName());
             });
@@ -197,6 +224,242 @@ class StudioAgentApprovalSupportTest {
         assertTrue(row.getArgumentsJson().startsWith("{"),
                 "parsed arguments map must serialize back to JSON: " + row.getArgumentsJson());
         assertNull(row.getOpsSkipped());
+    }
+
+    private AgentRunEntity parkedGenerationRun() {
+        AgentRunEntity run = new AgentRunEntity();
+        run.setId("run_gen_parked");
+        run.setSessionId("ses_1");
+        run.setUserId("u_1");
+        run.setStatus("waiting_approval");
+        run.setTriggerKind("user_message");
+        run.setResultJson("{\"waitId\":\"w_gen\"}");
+        run.setStartedAt(Instant.now().minusSeconds(60));
+        runs.rows.put(run.getId(), run);
+        return run;
+    }
+
+    private static ModelCatalogRepository costedCatalog() {
+        return (ModelCatalogRepository) Proxy.newProxyInstance(
+                StudioAgentApprovalSupportTest.class.getClassLoader(),
+                new Class<?>[] { ModelCatalogRepository.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "findById" -> Map.of("creditCost", 5);
+                    case "enabledRoutePlatformCodes" -> Map.of();
+                    default -> null;
+                });
+    }
+
+    private static GenerationTaskResponseDTO cachedTask() {
+        Instant now = Instant.now();
+        return new GenerationTaskResponseDTO("generation-task.v1", "gen_old", "ws_1", "shot_x", "video-model",
+                "succeeded", 1, "prov-1",
+                List.of(new GenerationCandidateResponseDTO("c0", "succeeded", "storage://object/sha-a",
+                        null, null, 5000L, "video-model", Map.of())),
+                null, now, now, now, 0);
+    }
+
+    /**
+     * F1 回归：request_generation 复用命中时任务已终态——终态快照必须随交付下发
+     * （工具据此同步 completed，不挂 ASYNC_OPERATION），且不重复冻结积分。
+     */
+    @Test
+    void generationCacheHitDeliversTerminalResultWithoutFreezing() {
+        parkedGenerationRun();
+        GenerationTaskCaseImpl generationTasks = mock(GenerationTaskCaseImpl.class);
+        when(generationTasks.createFromAgentIntentWithReuse(any(), any(), any(), any(), any()))
+                .thenReturn(new GenerationCreation(cachedTask(),
+                        new StorageService.StoredFile("storage://object/sha-a", "sha-a", 1, null, "video/mp4")));
+        CreditCaseImpl credits = mock(CreditCaseImpl.class);
+        when(credits.balance("u_1")).thenReturn(1000);
+        RecordingTurnRunner turnRunner = new RecordingTurnRunner();
+        StudioAgentApprovalSupport support = new StudioAgentApprovalSupport(fakeMessages(), runs, resolutions,
+                gateway, generationTasks, credits, costedCatalog(), null, null,
+                new StudioAgentPayloadMapper(new ObjectMapper()), turnRunner, Runnable::run);
+
+        Map<String, Object> result = support.deliverApproval(session(), "w_gen",
+                new ApprovalDecisionRequestDTO("approve", null, null, null, null, null));
+
+        assertEquals("gen_old", result.get("taskId"));
+        verify(credits, never()).freeze(anyString(), anyInt(), anyString(), anyString());
+        assertNotNull(turnRunner.grant, "the resume turn must carry the approval grant");
+        Map<String, Object> delivery = turnRunner.grant.delivery();
+        assertEquals("gen_old", delivery.get("taskId"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> taskResult = (Map<String, Object>) delivery.get("taskResult");
+        assertNotNull(taskResult, "a cache hit must ship the terminal snapshot for the synchronous tool result");
+        assertEquals("succeeded", taskResult.get("status"));
+        assertEquals("gen_old", taskResult.get("taskId"));
+        assertEquals(1, resolutions.rows.size());
+    }
+
+    /**
+     * W4c 配额归属：批准生成走集中创建路径——真实 GenerationTaskCaseImpl 在落行/入队前
+     * 写恰一条 gen_freeze+taskId；审批层自身不再冻结，账本里该冻结恰出现一次。
+     */
+    @Test
+    void generationApprovalFreezesExactlyOnceViaCreationPath() {
+        parkedGenerationRun();
+        RecordingAccounts accounts = new RecordingAccounts(100);
+        RecordingLedger ledger = new RecordingLedger();
+        CreditCaseImpl credits = new CreditCaseImpl(accounts, ledger);
+        List<String> enqueued = new ArrayList<>();
+        GenerationTaskCaseImpl generationTasks = realGenerationTasks(credits, ledger, enqueued);
+        RecordingTurnRunner turnRunner = new RecordingTurnRunner();
+        StudioAgentApprovalSupport support = new StudioAgentApprovalSupport(fakeMessages(), runs, resolutions,
+                gateway, generationTasks, credits, approvalCatalog(), null, null,
+                new StudioAgentPayloadMapper(new ObjectMapper()), turnRunner, Runnable::run);
+
+        Map<String, Object> result = support.deliverApproval(session(), "w_gen",
+                new ApprovalDecisionRequestDTO("approve", null, null, null, null, null));
+
+        String taskId = String.valueOf(result.get("taskId"));
+        assertEquals(1, enqueued.size());
+        assertEquals(taskId, enqueued.get(0));
+        assertEquals(1, ledger.countByRef("gen_freeze", taskId),
+                "exactly one gen_freeze for the approved task");
+        assertEquals(1, accounts.freezeCalls, "the creation path is the only freeze site");
+        assertEquals(5, accounts.frozen);
+    }
+
+    /** 审批路径专用目录：session 模型免计费（chatCost=0），video-model 列于 enabled 且价 5。 */
+    private static ModelCatalogRepository approvalCatalog() {
+        Map<String, Object> videoRow = Map.of("id", "video-model", "modality", "video", "creditCost", 5);
+        return (ModelCatalogRepository) Proxy.newProxyInstance(
+                StudioAgentApprovalSupportTest.class.getClassLoader(),
+                new Class<?>[] { ModelCatalogRepository.class },
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "listEnabled" -> "video".equals(args[0]) ? List.of(videoRow) : List.of();
+                    case "findById" -> "video-model".equals(args[0]) ? videoRow : Map.of("creditCost", 0);
+                    case "enabledRoutePlatformCodes" -> Map.of();
+                    default -> null;
+                });
+    }
+
+    private static GenerationTaskCaseImpl realGenerationTasks(CreditCaseImpl credits,
+                                                              RecordingLedger ledger,
+                                                              List<String> enqueued) {
+        io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue queue =
+                new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue() {
+                    public void enqueue(String taskId) { enqueued.add(taskId); }
+                    public String take(java.time.Duration timeout) { return null; }
+                    public boolean claim(String taskId, java.time.Duration ttl) { return true; }
+                };
+        io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus bus =
+                new io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus() {
+                    public void publish(String taskId, String snapshotJson) { }
+                    public AutoCloseable subscribe(String taskId, java.util.function.Consumer<String> listener) {
+                        return () -> { };
+                    }
+                };
+        GenerationBilling billing = new GenerationBilling(credits, ledger, approvalCatalog(), null);
+        ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
+        return new GenerationTaskCaseImpl(new InMemoryGenerationTaskRepository(),
+                mapper, allOnFlags(), quietAudit(), approvalCatalog(),
+                () -> "u_1", queue, bus, noAssetContent(), billing,
+                new GenerationTerminalEffects(null, null, mapper));
+    }
+
+    private static io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl allOnFlags() {
+        io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository repo =
+                new io.github.lnyocly.zhiying.domain.operations.adapter.repository.FeatureFlagRepository() {
+                    public Boolean findOverride(String key) { return true; }
+                    public io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity findByKey(String key) { return null; }
+                    public List<io.github.lnyocly.zhiying.domain.operations.model.entity.FeatureFlagEntity> listAll() { return List.of(); }
+                    public void upsert(String key, boolean enabled, String updatedBy, Instant now) { }
+                };
+        return new io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl(repo, true, true, true, true);
+    }
+
+    private static io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl quietAudit() {
+        io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository repo =
+                new io.github.lnyocly.zhiying.domain.operations.adapter.repository.AuditLogRepository() {
+                    public void insert(io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity log) { }
+                    public List<io.github.lnyocly.zhiying.domain.operations.model.entity.AuditLogEntity> list(
+                            String q, String actionPrefix, Instant from, Instant to, int limit, int offset) {
+                        return List.of();
+                    }
+                    public long count(String q, String actionPrefix, Instant from, Instant to) { return 0; }
+                };
+        return new io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl(repo, new ObjectMapper(),
+                new io.micrometer.core.instrument.simple.SimpleMeterRegistry(), () -> null);
+    }
+
+    private static io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader noAssetContent() {
+        return new io.github.lnyocly.zhiying.domain.library.adapter.port.AssetContentReader() {
+            public io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService.StoredContent read(
+                    String projectId, String assetId) {
+                throw new UnsupportedOperationException();
+            }
+        };
+    }
+
+    private static final class RecordingAccounts
+            implements io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditAccountRepository {
+        int balance;
+        int frozen;
+        int freezeCalls;
+        RecordingAccounts(int balance) { this.balance = balance; }
+        public io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity findById(String userId) {
+            io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity account =
+                    new io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity();
+            account.setUserId(userId);
+            account.setBalance(balance);
+            account.setFrozen(frozen);
+            return account;
+        }
+        public int upsert(String userId, int value, int held, Instant now) { balance = value; frozen = held; return 1; }
+        public int freeze(String userId, int amount, Instant now) {
+            freezeCalls++;
+            if (balance < amount) return 0;
+            balance -= amount;
+            frozen += amount;
+            return 1;
+        }
+        public int settle(String userId, int amount, Instant now) { frozen -= amount; return 1; }
+        public int refund(String userId, int amount, Instant now) { frozen -= amount; balance += amount; return 1; }
+        public int deduct(String userId, int amount, Instant now) { if (balance < amount) return 0; balance -= amount; return 1; }
+        public int grant(String userId, int amount, Instant now) { balance += amount; return 1; }
+        public List<io.github.lnyocly.zhiying.domain.billing.model.entity.CreditAccountEntity> listAll() {
+            return List.of(findById("u_1"));
+        }
+    }
+
+    private static final class RecordingLedger
+            implements io.github.lnyocly.zhiying.domain.billing.adapter.repository.CreditLedgerRepository {
+        final List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> entries = new ArrayList<>();
+        public int insert(io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity entry) {
+            entries.add(entry);
+            return 1;
+        }
+        public List<io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity> listByUser(
+                String userId, int limit) { return List.of(); }
+        public int countByRef(String refType, String refId) {
+            return (int) entries.stream()
+                    .filter(e -> refType.equals(e.getRefType()) && refId.equals(e.getRefId())).count();
+        }
+        public io.github.lnyocly.zhiying.domain.billing.model.entity.LedgerEntryEntity findByRef(
+                String type, String refType, String refId) {
+            return entries.stream()
+                    .filter(e -> type.equals(e.getType()) && refType.equals(e.getRefType())
+                            && refId.equals(e.getRefId()))
+                    .findFirst().orElse(null);
+        }
+    }
+
+    /** 捕获恢复回合的授权交付：本用例只验证交付内容，不真跑回合。 */
+    private static final class RecordingTurnRunner extends StudioAgentTurnRunner {
+        AgentTurnContext.ApprovalGrant grant;
+
+        RecordingTurnRunner() {
+            super(null, null, null, null, null, null, null, null, null);
+        }
+
+        @Override
+        void runApproval(AgentSessionEntity session, AgentRunEntity run, AgentTurnContext.ApprovalGrant grant,
+                         Map<String, Object> workspaceSnapshot, int chatCost, List<String> runtimeSkillNames) {
+            this.grant = grant;
+        }
     }
 
     private static final class FakeRuns implements AgentRunRepository {

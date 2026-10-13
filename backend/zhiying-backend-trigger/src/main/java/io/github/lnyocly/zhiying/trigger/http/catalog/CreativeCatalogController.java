@@ -75,4 +75,24 @@ public class CreativeCatalogController {
     public CreativeCatalogItemDTO adminSave(@Valid @RequestBody SaveCreativeCatalogItemRequestDTO request) {
         return catalog.adminSave(request);
     }
+
+    @GetMapping("/catalog/items/mine")
+    public CreativeCatalogPageDTO listMine(
+            @RequestParam(required = false) String kind,
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "24") int pageSize
+    ) {
+        return catalog.listMine(kind, page, pageSize);
+    }
+
+    @PostMapping("/catalog/items")
+    public CreativeCatalogItemDTO createMine(@Valid @RequestBody SaveCreativeCatalogItemRequestDTO request) {
+        return catalog.createMine(request);
+    }
+
+    @DeleteMapping("/catalog/items/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteMine(@PathVariable String id) {
+        catalog.deleteMine(id);
+    }
 }

@@ -11,7 +11,6 @@ import {
 import type { CanvasStageProps } from "./canvas-stage-types";
 import { CanvasStageNodeLayer } from "./canvas-stage-node-layer";
 import { PileGalleryMount } from "./pile-gallery-overlay";
-import { getComposerScreenWidth } from "@/components/canvas/composer-geometry";
 
 import { applyCanvasGridBackground, cullEdges, cullNodes, worldViewportRect } from "./canvas-viewport-utils";
 import { writeCanvasZoomTier } from "@/lib/zhiying/canvas-zoom-tier";
@@ -66,7 +65,7 @@ function CanvasStageImpl({
   onPointerDown,
   marqueeRect,
   onDrop,
-  onSelectEdge, onDeleteEdge, onReconnectEdge,
+  onSelectEdge,
   onSelectNode,
   onFocusAgent,
   onOpenDirector,
@@ -102,9 +101,16 @@ function CanvasStageImpl({
   onPickQuickConnect,
   isLegalConnectionTarget,
   dragExemptNodeIds,
+  referencePickNodeIdRef,
 }: CanvasStageProps) {
   const [referencePickActive, setReferencePickActive] = useState(false);
   const composerTargetId = selectedNode && composerNodeId === selectedNode.id ? selectedNode.id : null;
+  // 拾取目标同步进 ref：拖拽起手（pointerdown）会先改选中，选中一改 composer 就卸载、
+  // 拾取态被清理，随后的 click 就走不到参考分支——起手处需要这个 ref 让路。
+  const handleReferencePickModeChange = useCallback((active: boolean) => {
+    referencePickNodeIdRef.current = active ? composerNodeId : null;
+    setReferencePickActive(active);
+  }, [composerNodeId, referencePickNodeIdRef]);
   // 千节点性能 L1：视口裁剪。世界坐标 AABB（屏幕视口逆变换 + buffer 环）内的
   // 节点/边才渲染；视口未测量（SSR/测试环境 0×0）退化为全量，行为不变。
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -121,7 +127,6 @@ function CanvasStageImpl({
   const worldViewport = useMemo(() => worldViewportRect(canvasPan, canvasZoom, viewportSize), [canvasPan, canvasZoom, viewportSize]);
   const stageNodes = useMemo(() => cullNodes(visibleNodes, worldViewport, dragExemptNodeIds), [visibleNodes, worldViewport, dragExemptNodeIds]);
   const stageEdges = useMemo(() => cullEdges(displayedEdges, nodeMap, worldViewport, dragExemptNodeIds), [displayedEdges, nodeMap, worldViewport, dragExemptNodeIds]);
-  const composerScreenWidth = getComposerScreenWidth(viewportSize.width);
 
   // 连线合法性集合：拖拽期间每节点 O(1) 查表（此前每节点每渲染两次扫全边）。
   const legalInputIds = useMemo(() => {
@@ -201,10 +206,8 @@ function CanvasStageImpl({
           selectedNode={selectedNode}
           composerNodeId={composerNodeId}
           editingTextNodeId={editingTextNodeId}
-          composerScreenWidth={composerScreenWidth}
           canvasZoom={canvasZoom}
           canvasPan={canvasPan}
-          composerViewportSize={viewportSize}
           projectId={projectId}
           modelCatalog={modelCatalog}
           currentModel={currentModel}
@@ -220,10 +223,8 @@ function CanvasStageImpl({
           runnableSelectionCount={runnableSelectionCount}
           multiSelectBusy={multiSelectBusy}
           assetLibrary={assetLibrary}
-          onReferencePickModeChange={setReferencePickActive}
+          onReferencePickModeChange={handleReferencePickModeChange}
           onSelectEdge={onSelectEdge}
-          onDeleteEdge={onDeleteEdge}
-          onReconnectEdge={onReconnectEdge}
           onSelectNode={handleCardSelect}
           onFocusAgent={handleCardFocusAgent}
           onOpenDirector={onOpenDirector}
@@ -264,6 +265,12 @@ function CanvasStageImpl({
           onCloseQuickConnect={onCloseQuickConnect}
           onPickQuickConnect={onPickQuickConnect}
         />
+        {/* W0 吸附参考线：世界层（随缩放平移）；手势帧 DOM 直写 left/top/宽高，
+            粗细经 --canvas-inv-zoom 反缩放恒定 1 屏幕像素；hidden 由直写维护。 */}
+        <div aria-hidden="true" data-canvas-snap-guides className="pointer-events-none absolute inset-0 z-40 overflow-visible">
+          <div data-snap-guide-x hidden className="absolute bg-canvas-emphasis" style={{ width: "calc(1px * var(--canvas-inv-zoom, 1))" }} />
+          <div data-snap-guide-y hidden className="absolute bg-canvas-emphasis" style={{ height: "calc(1px * var(--canvas-inv-zoom, 1))" }} />
+        </div>
       </div>
       {/* G2 ③ 堆叠画廊：堆叠卡 PILE_OPEN_EVENT 开网格浮层（屏幕坐标，不参与世界缩放）。 */}
       <PileGalleryMount groups={groups} nodeMap={nodeMap} onGroupAction={onGroupAction} />

@@ -7,6 +7,16 @@ import { CANVAS_CREATABLE_NODE_KINDS, nodeKindMeta } from "./canvas-types";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { Command, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 
+/**
+ * 添加菜单徽标（影策 canvas-create-menu 对照：badge 为 muted tiny 右置）。
+ * script 核心 / 转换 本地 / 3D-BOX 3D；影策文件夹「6 款」无对应 kind（知影无文件夹节点），不跟。
+ */
+export const NODE_MENU_BADGES: Partial<Record<WorkflowNodeKind, string>> = {
+  script: "核心",
+  "media-conversion": "本地",
+  director: "3D",
+};
+
 export function WorkflowNodeMenu({
   anchorLabel,
   position,
@@ -75,6 +85,7 @@ export function WorkflowNodeMenu({
                       <CommandItem
                         key={template.kind}
                         value={template.kind}
+                        data-menu-item={template.kind}
                         onSelect={() => onPick(template.kind)}
                         className="group w-full gap-2 rounded-md px-2 py-1.5 text-xs transition data-selected:bg-surface-card data-selected:text-ink-soft [&>svg:last-child]:hidden"
                       >
@@ -82,6 +93,11 @@ export function WorkflowNodeMenu({
                           <Icon className="size-2.5" />
                         </span>
                         <span className="min-w-0 flex-1 truncate font-medium text-ink-soft">{template.label}</span>
+                        {NODE_MENU_BADGES[template.kind] ? (
+                          <span data-menu-badge className="shrink-0 text-[10px] font-medium leading-none text-ink-floor">
+                            {NODE_MENU_BADGES[template.kind]}
+                          </span>
+                        ) : null}
                         <Plus className="size-3 shrink-0 text-ink-floor transition group-hover:text-ink" />
                       </CommandItem>
                     );

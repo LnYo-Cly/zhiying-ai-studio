@@ -4,7 +4,7 @@
 // ask_user 问卷走 shadcn Questionnaire（多题、单选 + 自由回答），空态走 suggestion。
 
 import { useEffect, useRef, type FormEvent } from "react";
-import { AlertCircle, Clapperboard, RotateCw } from "lucide-react";
+import { AlertCircle, Clapperboard, History, RotateCw } from "lucide-react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserOption, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import { dispatchAgentToScript } from "@/components/create/hooks/canvas-agent-to-script";
@@ -20,14 +20,14 @@ import { type AgentLiveRun } from "./agent-panel-types";
 import { AgentSkillCards } from "./agent-skill-cards";
 import { AgentScriptEntries } from "./agent-script-entries";
 
-export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void;
+export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun, onRestoreMessage }: {
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void; onRestoreMessage?: (message: AgentMessage) => void;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
     {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} onUseSkill={onUseSkill} /> : null}
     {messages.map((message, index) => {
       const isLast = index === messages.length - 1;
-      return <MessageRow key={message.id} message={message} onRetry={isLast && message.error ? onRetryLast : undefined} />;
+      return <MessageRow key={message.id} message={message} onRetry={isLast && message.error ? onRetryLast : undefined} onRestore={message.snapshot && onRestoreMessage ? () => onRestoreMessage(message) : undefined} />;
     })}
     {liveRun ? <LiveRunRow liveRun={liveRun} onCancelRun={onCancelRun} /> : null}
     {preview ? <AgentPreviewTask preview={preview} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} /> : null}
@@ -72,7 +72,7 @@ function EmptyState({ onSubmit, onUseSkill }: { onSubmit: (text: string) => void
   </EmptyContent></Empty>;
 }
 
-function MessageRow({ message, onRetry }: { message: AgentMessage; onRetry?: () => void }) {
+function MessageRow({ message, onRetry, onRestore }: { message: AgentMessage; onRetry?: () => void; onRestore?: () => void }) {
   const isUser = message.role === "user";
   // 剧本/梗概落画布：assistant 文本 >20 字即给按钮（宽松判定），点击建 script 节点预填。
   const scriptText = !isUser ? assistantPlainText(message) : "";
@@ -84,6 +84,12 @@ function MessageRow({ message, onRetry }: { message: AgentMessage; onRetry?: () 
       <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" data-agent-to-script onClick={() => dispatchAgentToScript(scriptText)}>
         <Clapperboard className="size-3" />
         创建分镜脚本
+      </Button>
+    ) : null}
+    {onRestore ? (
+      <Button type="button" size="sm" variant="outline" className="mt-2 h-7 gap-1.5 text-[11px]" title="把画布恢复到该条消息时刻（可撤销）" onClick={onRestore}>
+        <History className="size-3" />
+        恢复到此刻画布
       </Button>
     ) : null}
   </MessageContent></Message>;

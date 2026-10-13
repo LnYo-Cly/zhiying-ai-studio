@@ -13,7 +13,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,6 +42,7 @@ public class CanvasCollabCase {
     private final CurrentUserPort currentUser;
     private final ObjectMapper mapper;
     private final long flushDelayMs;
+    private final long evictDelayMs;
     private final Map<String, CollabRoom> rooms = new ConcurrentHashMap<>();
     private final Map<String, ScheduledFuture<?>> flushTasks = new ConcurrentHashMap<>();
     private final Map<String, ScheduledFuture<?>> evictTasks = new ConcurrentHashMap<>();
@@ -58,13 +58,15 @@ public class CanvasCollabCase {
                             ProjectRepository projects,
                             CurrentUserPort currentUser,
                             ObjectMapper mapper,
-                            @Value("${zhiying.collab.flush-delay-ms:" + FLUSH_DELAY_MS + "}") long flushDelayMs) {
+                            @Value("${zhiying.collab.flush-delay-ms:" + FLUSH_DELAY_MS + "}") long flushDelayMs,
+                            @Value("${zhiying.collab.evict-delay-ms:" + EVICT_DELAY_MS + "}") long evictDelayMs) {
         this.workspaces = workspaces;
         this.opLog = opLog;
         this.projects = projects;
         this.currentUser = currentUser;
         this.mapper = mapper;
         this.flushDelayMs = Math.max(200, flushDelayMs);
+        this.evictDelayMs = Math.max(10, evictDelayMs);
     }
 
     /** 连接建立：校验 editor+ 角色后入房（首包 snapshot 由房间直接发给该 session）。 */
@@ -120,8 +122,12 @@ public class CanvasCollabCase {
      * 服务端 op 通道（P9 MCP 受控写面）：actor 取当前登录用户（不信任客户端传入的 userId），
      * editor 门槛与 WS join 一致但按 REST 语义抛 {@link ApiProblem}（404/403）。
      * 之后与 {@link #handleOps} 完全同一条 validate→op_log→apply→广播→flush 持久化语义，
-     * 不旁路协作写路径。无在线会话时房间只是写管道：立即落 document 并驱逐，不留游离脏房间。
-     * 返回应用后的权威 seq；op 非法抛 {@link CollabOpRejectedException}。
+     * 不旁路协作写路径。无在线会话时房间只是写管道：flush 落地才拆房；若 flush 的两次 CAS
+     * 都撞上并发写者，则保留脏房间并排入既有驱逐调度重试（op 已落 op_log，重建可无损重放），
+     * 绝不把未落库的房间当成功拆掉。
+     * 返回应用后的权威 seq——语义是「op 已受理并落 op_log」（可重放、不丢）；document 的物化
+     * 可能延后到重试成功，调用方不得把 seq 当成「已写入 document」。op 非法抛
+     * {@link CollabOpRejectedException}。
      */
     public long applyServerOps(String projectId, List<JsonNode> ops) {
         String actorId = currentUser.userId();
@@ -140,13 +146,14 @@ public class CanvasCollabCase {
             seq = room.applyServerOps(actorId, ops);
         } catch (RuntimeException exception) {
             if (room.sessionCount() == 0) {
-                rooms.remove(projectId, room);
+                releaseIfIdle(projectId, room);
+            } else {
+                scheduleFlush(projectId, room);
             }
             throw exception;
         }
         if (room.sessionCount() == 0) {
-            flushNow(projectId, room);
-            rooms.remove(projectId, room);
+            releaseIfIdle(projectId, room);
         } else {
             scheduleFlush(projectId, room);
         }
@@ -189,19 +196,45 @@ public class CanvasCollabCase {
         room.leave(sessionId);
         if (room.sessionCount() == 0) {
             flushNow(projectId, room);
-            evictTasks.compute(projectId, (id, existing) -> {
-                if (existing != null) {
-                    existing.cancel(false);
-                }
-                return scheduler.schedule(() -> {
-                    CollabRoom current = rooms.get(id);
-                    if (current != null && current.sessionCount() == 0) {
-                        flushNow(id, current);
-                        rooms.remove(id);
-                        log.debug("collab room {} evicted after idle", id);
-                    }
-                }, EVICT_DELAY_MS, TimeUnit.MILLISECONDS);
-            });
+            scheduleEviction(projectId);
+        }
+    }
+
+    /**
+     * 空房收口：flush 落地（或本就干净）才拆房；仍有未落库 op 时保留脏房间并排入驱逐调度重试
+     * （op 已落 op_log，rebuild 可无损重放）。
+     */
+    private void releaseIfIdle(String projectId, CollabRoom room) {
+        if (room.sessionCount() != 0) {
+            return;
+        }
+        if (flushNow(projectId, room)) {
+            rooms.remove(projectId, room);
+        } else {
+            scheduleEviction(projectId);
+        }
+    }
+
+    /** 空房驱逐调度：到点再 flush；落库成功才拆房，仍冲突则保留脏房间并重排下一次。 */
+    private void scheduleEviction(String projectId) {
+        evictTasks.compute(projectId, (id, existing) -> {
+            if (existing != null) {
+                existing.cancel(false);
+            }
+            return scheduler.schedule(() -> evictIfIdle(id), evictDelayMs, TimeUnit.MILLISECONDS);
+        });
+    }
+
+    private void evictIfIdle(String projectId) {
+        CollabRoom room = rooms.get(projectId);
+        if (room == null || room.sessionCount() != 0) {
+            return;
+        }
+        if (flushNow(projectId, room)) {
+            rooms.remove(projectId, room);
+            log.debug("collab room {} evicted after idle", projectId);
+        } else {
+            scheduleEviction(projectId); // 未落库：保留脏房间，下个周期再试（op 在 op_log）
         }
     }
 
@@ -215,19 +248,38 @@ public class CanvasCollabCase {
         });
     }
 
-    private void flushNow(String projectId, CollabRoom room) {
+    /**
+     * 返回 true 表示房间已干净（本次落库成功或本就无未落库 op）；false 表示仍有未落库 op，
+     * 调用方不得拆房，须保留脏房间交给驱逐调度重试。
+     */
+    private boolean flushNow(String projectId, CollabRoom room) {
         ScheduledFuture<?> task = flushTasks.remove(projectId);
         if (task != null) {
             task.cancel(false);
         }
+        if (!room.isDirty()) {
+            return true; // 干净房间不写：空 flush 抬 revision 会让并发 REST PUT 误判冲突
+        }
         try {
-            long seq = room.seq();
-            workspaces.flushDocument(projectId, mapper.writeValueAsString(room.document()), seq,
-                    Instant.now(), room.lastActorId());
-            room.markFlushed(seq);
+            if (room.flushGuarded(workspaces)) {
+                return true;
+            }
+            // 行 revision 已被并发写者（REST PUT / 其他实例 flush）推进：按 load 同一语义重载
+            // （最新行 + 未落库 op 重放）后重试一次；仍冲突则保持脏，等下次 flush。
+            room.rebuild(workspaces.findSnapshot(projectId));
+            if (!room.isDirty()) {
+                return true; // 并发写者已把同一批 op 落库：重载后无未落库 op
+            }
+            if (room.flushGuarded(workspaces)) {
+                return true;
+            }
+            log.warn("collab flush for {} still conflicting; room stays dirty at revision {}",
+                    projectId, room.revision());
+            return false;
         } catch (Exception exception) {
-            // log 已落库，下次 flush 或房间重建时重放补齐
+            // 保留脏标记与内存文档：op 已落 op_log，下次 flush 或房间重建时重放补齐
             log.warn("collab flush failed for {}", projectId, exception);
+            return false;
         }
     }
 

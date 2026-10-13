@@ -21,6 +21,8 @@ type Args = {
   moveToolActive: boolean;
   suppressCanvasClickRef: MutableRefObject<boolean>;
   suppressNodeClickRef: MutableRefObject<boolean>;
+  /** 参考拾取的目标节点（拾取中非空）：起手时不得抢选中，否则 composer 卸载、拾取态被清。 */
+  referencePickNodeIdRef: MutableRefObject<WorkflowNodeId | null>;
   spacePressedRef: MutableRefObject<boolean>;
   panMovedRef: MutableRefObject<boolean>;
   cancelCanvasAnimation: () => void;
@@ -32,12 +34,17 @@ export function useCanvasInteractions({
   workflow, setSelectedNodeId, setSelectedEdgeId, setMenuOpen, setConnectionDraft,
   setDragDraft, setMultiDragDraft, setMarqueeDraft, setResizeDraft, setPanDraft, selectedNodeIds, setSelectedNodeIds, canvasViewportRef,
   canvasPanRef, moveToolActive, suppressCanvasClickRef, suppressNodeClickRef, spacePressedRef, panMovedRef, cancelCanvasAnimation,
-  readOnly,
+  readOnly, referencePickNodeIdRef,
 }: Args) {
   // 千节点性能 L0：onDragStart/onResizeStart 直通 WorkflowNodeCard 的 memo 比较，
   // useCallback 化（deps 只有 workflow/选中态/工具态与稳定 setter）。
   const startNodeDrag = useCallback((nodeId: WorkflowNodeId, event: React.PointerEvent<HTMLElement>) => {
     if (event.button !== 0 || isInteractiveElement(event.target)) return;
+    // 参考拾取中按下别的节点：这次点击语义是「把它选为参考」，不是「换选中」。
+    // 这里若照常改选中，composer 会随选中切换被卸载，拾取态一并清掉，后面的 click
+    // 就只会走普通选中——参考永远加不上（master 上已复现的既有缺陷）。
+    const pickTarget = referencePickNodeIdRef.current;
+    if (pickTarget && nodeId !== pickTarget) return;
     // 协作 P2：锁定节点不可拖动（防误拖定稿；菜单里解锁）
     if (workflow.nodes.some((node) => node.id === nodeId && node.locked)) return;
     // 抓手工具：左键拖节点也交给画布平移（事件冒泡到 viewport 的 startCanvasPan）
@@ -122,4 +129,13 @@ export function useCanvasInteractions({
   }, [moveToolActive, spacePressedRef, canvasViewportRef, selectedNodeIds, setMarqueeDraft]);
 
   return { startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
+}
+
+/** 双击判空的浮层豁免：Portal/浮层内容的事件沿 React 树冒泡到视口，
+ *  isBlankCanvasEvent 的排除表不含它们——落在快连面板/堆叠画廊/参考拾取条
+ *  上的双击不得唤出创建菜单。 */
+export function isCanvasFloatingOverlayTarget(target: EventTarget | null) {
+  return target instanceof Element && Boolean(
+    target.closest("[data-quick-connect-panel],[data-pile-gallery],[data-reference-pick-banner]"),
+  );
 }

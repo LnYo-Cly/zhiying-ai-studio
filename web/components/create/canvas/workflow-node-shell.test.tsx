@@ -21,7 +21,7 @@ function makeNode(kind: WorkflowNodeKind, overrides: Partial<WorkflowNode> = {})
 
 const CARD_PROPS = {
   selected: false,
-  highlighted: false,
+  visualState: "idle" as const,
   connectionDraft: null,
   inputConnectable: true,
   outputConnectable: true,
@@ -86,17 +86,19 @@ describe("D 节点外壳与状态语法", () => {
     expect(css).not.toContain('[data-canvas-zoom-tier="near"] [data-node-title]');
   });
 
-  test("外壳：12px 圆角 + 1px 边框，idle 无投影；选中用强调色", () => {
+  test("外壳：12px 圆角 + 1px 边框 + data-node-state；选中用 active-stroke", () => {
     const node = makeNode("text");
     act(() => root.render(<WorkflowNodeCard node={node} {...CARD_PROPS} />));
+    expect(host.querySelector("[data-node-card]")!.getAttribute("data-node-state")).toBe("idle");
     const article = host.querySelector("article")!;
     expect(article.className).toContain("rounded-[12px]");
     expect(article.className).not.toContain("border-2");
-    expect(article.className).not.toContain("border-accent-danger");
-    expect(article.className).not.toContain("shadow");
+    expect(article.getAttribute("style")).toContain("var(--canvas-node-stroke)");
+    expect(article.getAttribute("style")).toContain("var(--canvas-node-fill)");
 
-    act(() => root.render(<WorkflowNodeCard node={node} {...CARD_PROPS} selected />));
-    expect(host.querySelector("article")!.className).toContain("border-canvas-emphasis");
+    act(() => root.render(<WorkflowNodeCard node={node} {...CARD_PROPS} selected visualState="selected" />));
+    expect(host.querySelector("[data-node-card]")!.getAttribute("data-node-state")).toBe("selected");
+    expect(host.querySelector("article")!.getAttribute("style")).toContain("var(--canvas-node-active-stroke)");
   });
 
   test("错误态：右上角标 + 底部一行重试条，不整卡刷红", () => {
@@ -109,6 +111,33 @@ describe("D 节点外壳与状态语法", () => {
     const article = host.querySelector("article")!;
     expect(article.className).not.toContain("accent-danger");
     expect(host.querySelector(".absolute.inset-0")).toBeNull();
+  });
+
+  test("状态徽标：loading/error 按 data-node-status 渲染，旧标题角标已撤", () => {
+    const loading = makeNode("image", { status: "generating" });
+    act(() => root.render(<WorkflowNodeCard node={loading} {...CARD_PROPS} />));
+    expect(host.querySelector('[data-node-status="loading"]')?.textContent).toContain("生成中");
+
+    const failed = makeNode("image", { status: "error", errorDetails: "额度不足" });
+    act(() => root.render(<WorkflowNodeCard node={failed} {...CARD_PROPS} />));
+    expect(host.querySelector('[data-node-status="error"]')?.textContent).toContain("失败");
+    expect(host.querySelector('[data-node-title] [aria-label="生成失败"]')).toBeNull();
+  });
+
+  test("头条事件交回卡片：text-download 调 onDownloadText，他节点事件忽略", () => {
+    const node = makeNode("text", { content: { kind: "text", body: "hello" } });
+    let downloaded: WorkflowNode | null = null;
+    act(() => root.render(
+      <WorkflowNodeCard node={node} {...CARD_PROPS} onDownloadText={(n) => { downloaded = n; }} />,
+    ));
+    act(() => {
+      window.dispatchEvent(new CustomEvent("zhiying:node-headbar-action", { detail: { nodeId: "other", action: "text-download" } }));
+    });
+    expect(downloaded).toBeNull();
+    act(() => {
+      window.dispatchEvent(new CustomEvent("zhiying:node-headbar-action", { detail: { nodeId: node.id, action: "text-download" } }));
+    });
+    expect(downloaded).toEqual(node);
   });
 });
 

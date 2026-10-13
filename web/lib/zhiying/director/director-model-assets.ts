@@ -1,4 +1,5 @@
 import { api } from "@/lib/auth/auth-client";
+import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { createProjectAsset, uploadProjectAssetFile } from "@/lib/zhiying/library-asset-api";
 import type { DirectorModelAsset } from "./host-ports";
 
@@ -21,7 +22,9 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 function toModelAsset(dto: AssetDto): DirectorModelAsset | null {
     const meta = isRecord(dto.metadata) ? dto.metadata : {};
-    const url = typeof meta.url === "string" && meta.url ? meta.url : dto.deliveryUrl || "";
+    // 后端签发的是站内相对路径（/api/v1/...）；GLTFLoader 直接 fetch，必须经 /api/backend 代理，
+    // 否则 404。与 canvas-media-persist 同一转换（该函数对绝对地址/blob 幂等）。
+    const url = toBrowserAssetUrl((typeof meta.url === "string" && meta.url ? meta.url : dto.deliveryUrl || "").trim());
     if (!url) return null;
     return {
         id: dto.assetId,
@@ -56,7 +59,7 @@ export async function uploadDirectorModelAsset(projectId: string, file: File): P
         metadata: { source: "director", mimeType: file.type || undefined, bytes: file.size, fileName: file.name },
     });
     const uploaded = await uploadProjectAssetFile(projectId, created.assetId, file, file.name);
-    const url = uploaded.deliveryUrl || created.deliveryUrl || "";
+    const url = toBrowserAssetUrl((uploaded.deliveryUrl || created.deliveryUrl || "").trim());
     if (!url) throw new Error("模型已上传但存储未返回可访问地址");
     return {
         id: created.assetId,

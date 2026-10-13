@@ -55,9 +55,9 @@ test("G4：快照中的 generating 死状态归位为 default", () => {
   expect(getWorkflowNode(result!.workflow, result!.nodeId)!.status).toBe("default");
 });
 
-test("G4：已退役与未知 kind 不可回画布（start/end/config/comfyui/陌生值）", () => {
+test("G4：已退役与未知 kind 不可回画布（start/end/comfyui/陌生值）", () => {
   const workflow = createEmptyWorkflow();
-  for (const kind of ["start", "end", "config", "comfyui", "hologram"]) {
+  for (const kind of ["start", "end", "comfyui", "hologram"]) {
     expect(isRestorableHistoryNode(snapNode({ kind }))).toBe(false);
     expect(restoreHistoryNodeToCanvas(workflow, snapNode({ kind }), { x: 0, y: 0 })).toBeNull();
   }

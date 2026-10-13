@@ -282,7 +282,7 @@ final class StudioHarnessSliceSupport {
     }
 
     /**
-     * Cross-scope lookup for the generation poller: the OPEN ASYNC_OPERATION wait whose
+     * Cross-scope lookup for the generation worker: the OPEN ASYNC_OPERATION wait whose
      * operationId equals the task id, as {waitId, sessionId, executionId}, or null.
      */
     static Map<String, Object> findAsyncWaitByOperationId(HarnessCommandGateway gateway,

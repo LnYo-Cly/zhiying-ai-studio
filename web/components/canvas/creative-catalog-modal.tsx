@@ -1,24 +1,27 @@
 "use client";
 
-import { Heart, LoaderCircle, Search } from "lucide-react";
+import { Heart, LoaderCircle, Plus, Search, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  deleteCreativeCatalogItem,
   favoriteCreativeCatalogItem,
   listCreativeCatalog,
+  listMineCreativeCatalog,
   listRecentCreativeCatalog,
   unfavoriteCreativeCatalogItem,
   type CreativeCatalogItem,
   type CreativeCatalogKind,
 } from "@/lib/zhiying/creative-catalog-api";
+import { CreativeStyleEditorModal } from "./creative-style-editor-modal";
 
-type Tab = "square" | "favorite" | "recent";
+type Tab = "square" | "favorite" | "recent" | "mine";
 
 const TABS: Record<CreativeCatalogKind, Array<[Tab, string]>> = {
   effect: [["square", "特效广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
   camera_move: [["square", "运镜广场"], ["favorite", "我的收藏"], ["recent", "我的运镜"]],
-  style_preset: [["square", "风格广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
+  style_preset: [["square", "风格广场"], ["favorite", "我的收藏"], ["recent", "最近使用"], ["mine", "我的风格"]],
 };
 
 /**
@@ -43,6 +46,7 @@ export function CreativeCatalogModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
 
   useEffect(() => { setMounted(true); }, []);
 
@@ -53,6 +57,8 @@ export function CreativeCatalogModal({
     try {
       if (tab === "recent") {
         setItems(await listRecentCreativeCatalog(kind, 24));
+      } else if (tab === "mine") {
+        setItems(await listMineCreativeCatalog(kind));
       } else {
         const page = await listCreativeCatalog({
           kind,
@@ -96,17 +102,29 @@ export function CreativeCatalogModal({
     }
   }
 
+  async function removeMine(item: CreativeCatalogItem) {
+    if (!window.confirm(`删除风格「${item.name}」？`)) return;
+    try {
+      await deleteCreativeCatalogItem(item.id);
+      setItems((current) => current.filter((row) => row.id !== item.id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "删除失败");
+    }
+  }
+
   const tabDefs = TABS[kind] ?? TABS.style_preset;
   const searchPh = kind === "camera_move" ? "搜索运镜名称" : kind === "effect" ? "搜索特效名称" : "搜索名称/作者";
 
   const ui = (
-    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }} data-creative-catalog-modal>
+    <>
+    <Dialog open onOpenChange={(next) => { if (!next) onClose(); }}>
       <DialogContent
         showCloseButton
-        className="flex h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop"
+        data-creative-catalog-modal
+        className="flex max-h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-[960px]"
       >
         <DialogTitle className="sr-only">{kind === "camera_move" ? "运镜广场" : kind === "effect" ? "特效广场" : "风格广场"}</DialogTitle>
-        <header className="flex shrink-0 items-center gap-2 border-b border-line-soft px-3 py-2.5 sm:gap-3 sm:px-4">
+        <header className="flex shrink-0 items-center gap-2 border-b border-line-soft py-2.5 pl-3 pr-11 sm:gap-3 sm:pl-4">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>
               <TabsList className="h-auto gap-0.5 rounded-full bg-transparent p-0">
@@ -127,6 +145,16 @@ export function CreativeCatalogModal({
               className="h-9 w-full rounded-full border border-line-strong bg-surface-popover pl-8 pr-3 text-[12px] text-ink outline-none placeholder:text-ink-floor focus:border-line-strong"
             />
           </label>
+          {kind === "style_preset" ? (
+            <button
+              type="button"
+              className="flex h-9 shrink-0 items-center gap-1 rounded-full bg-primary px-3.5 text-[12px] font-medium text-primary-foreground transition hover:opacity-90"
+              onClick={() => setEditorOpen(true)}
+              data-catalog-new-style
+            >
+              <Plus className="size-3.5" />新建风格
+            </button>
+          ) : null}
         </header>
 
         <div className="border-b border-line-soft px-3 py-2 sm:hidden">
@@ -180,6 +208,16 @@ export function CreativeCatalogModal({
                   >
                     <Heart className={`size-3.5 ${item.favorited ? "fill-rose-400 text-accent-danger" : ""}`} />
                   </button>
+                  {tab === "mine" ? (
+                    <button
+                      type="button"
+                      className="absolute left-1.5 top-1.5 z-10 grid size-7 place-items-center rounded-full bg-black/45 text-white/70 opacity-0 transition hover:bg-black/65 hover:text-accent-danger group-hover:opacity-100 focus-visible:opacity-100"
+                      aria-label={`删除风格${item.name}`}
+                      onClick={(event) => { event.stopPropagation(); void removeMine(item); }}
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  ) : null}
                 </article>
               );
             })}
@@ -187,6 +225,16 @@ export function CreativeCatalogModal({
         </div>
       </DialogContent>
     </Dialog>
+    <CreativeStyleEditorModal
+      open={editorOpen}
+      onClose={() => setEditorOpen(false)}
+      onCreated={(item) => {
+        setTab("mine");
+        // 已在「我的风格」时 setTab 是 no-op，不会触发 load，需手动插入新卡
+        setItems((current) => (tab === "mine" ? [item, ...current] : current));
+      }}
+    />
+    </>
   );
 
   return ui;

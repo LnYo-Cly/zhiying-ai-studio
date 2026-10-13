@@ -5,9 +5,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, test, vi } from "vitest";
 
-import { addWorkflowNode, createEmptyWorkflow, type NodeGroup, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { addWorkflowNode, createEmptyWorkflow, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { SELECTION_ALIGN_EVENT, type SelectionAlignEventDetail } from "@/lib/zhiying/selection-align";
+import { CONTAINER_OP_EVENT, type ContainerOpDetail } from "@/lib/zhiying/container-ops";
 import { PILE_OPEN_EVENT, PILE_SELECTION_EVENT } from "../hooks/canvas-pile-actions";
-import { GroupLayer, MultiSelectLayer } from "./multi-select-layer";
+import { clampBarShift, GroupLayer, MultiSelectLayer } from "./multi-select-layer";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -126,4 +128,128 @@ test("非 pile 折叠组仍渲普通折叠卡（不出现堆叠卡）", () => {
   const host = render(<GroupLayer groups={groups} nodesById={new Map(nodes.map((node) => [node.id, node]))} />);
   expect(host.querySelector("[data-pile-stack]")).toBeNull();
   expect(host.querySelector("[data-node-group=grp_2]")).not.toBeNull();
+});
+
+// ── 多选对齐条（影策同款）：已选 pill + 8 对齐图标直达 + 排布下拉。 ──
+test("多选栏渲已选数 pill 与 8 个对齐图标；等距在 2 节点时禁用", () => {
+  const nodes = makeNodes();
+  const host = render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
+  const toolbar = host.querySelector("[data-multi-select-toolbar]")!;
+  expect(toolbar.querySelector("[data-multi-select-count]")?.textContent).toBe("已选 2");
+  const icons = toolbar.querySelectorAll("[data-align-mode]");
+  expect(icons.length).toBe(8);
+  for (const mode of ["left", "centerX", "right", "top", "centerY", "bottom", "distributeX", "distributeY"]) {
+    assert(toolbar.querySelector(`[data-align-mode="${mode}"]`), `${mode} icon missing`);
+  }
+  const dx = toolbar.querySelector("[data-align-mode=distributeX]") as HTMLButtonElement;
+  const dy = toolbar.querySelector("[data-align-mode=distributeY]") as HTMLButtonElement;
+  expect(dx.disabled).toBe(true);
+  expect(dy.disabled).toBe(true);
+  expect((toolbar.querySelector("[data-align-mode=left]") as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("对齐图标点击发 SELECTION_ALIGN_EVENT（选中 id + mode）", () => {
+  const nodes = makeNodes();
+  const received: SelectionAlignEventDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<SelectionAlignEventDetail>).detail);
+  window.addEventListener(SELECTION_ALIGN_EVENT, listener);
+  const host = render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
+  const left = host.querySelector("[data-align-mode=left]") as HTMLElement;
+  act(() => left.click());
+  window.removeEventListener(SELECTION_ALIGN_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { nodeIds: nodes.map((node) => node.id), mode: "left" });
+});
+
+test("排布下拉含行/列/网格三项，点击发对应 mode", async () => {
+  const nodes = makeNodes();
+  const received: SelectionAlignEventDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<SelectionAlignEventDetail>).detail);
+  window.addEventListener(SELECTION_ALIGN_EVENT, listener);
+  render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
+  const trigger = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("排布"));
+  assert(trigger, "排布 trigger missing");
+  act(() => trigger.click());
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  for (const label of ["排成一行", "排成一列", "网格排列"]) {
+    assert([...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === label), `${label} missing`);
+  }
+  const row = [...document.querySelectorAll('[role="menuitem"]')].find((el) => el.textContent === "排成一行") as HTMLElement;
+  act(() => row.click());
+  window.removeEventListener(SELECTION_ALIGN_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { nodeIds: nodes.map((node) => node.id), mode: "row" });
+});
+
+test("clampBarShift：左右溢出回拉 8px 安全区；放得下返回 0", () => {
+  assert.equal(clampBarShift(100, 900, 1600, 1), 0);
+  assert.equal(clampBarShift(-50, 900, 1600, 1), 58);
+  assert.equal(clampBarShift(800, 900, 1600, 1), -108);
+  assert.equal(clampBarShift(-50, 900, 1600, 2), 29);
+  assert.equal(clampBarShift(0, 100, 1600, 0), 8);
+  assert.equal(clampBarShift(0, 1200, 1000, 1), -100);
+});
+
+test("带 zoom/pan 挂载多选栏不崩（clamp 实测走 effect，jsdom 只验渲染）", () => {
+  const host = render(<MultiSelectLayer nodes={makeNodes()} zoom={1} pan={{ x: 0, y: 0 }} {...CALLBACKS} />);
+  expect(host.querySelector("[data-multi-select-toolbar]")).not.toBeNull();
+  expect(host.querySelector("[data-multi-select-count]")?.textContent).toBe("已选 2");
+});
+
+test("选区含容器：创建副本发 CONTAINER_OP_EVENT，不走普通 onDuplicate", () => {
+  CALLBACKS.onDuplicate.mockClear();
+  const frame = { ...makeNodes()[0], id: "node_frame" as WorkflowNodeId, kind: "frame" as const };
+  const nodes = [frame, ...makeNodes()];
+  const received: ContainerOpDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<ContainerOpDetail>).detail);
+  window.addEventListener(CONTAINER_OP_EVENT, listener);
+  render(<MultiSelectLayer nodes={nodes} {...CALLBACKS} />);
+  const button = [...document.querySelectorAll("button")].find((item) => item.textContent.includes("创建副本"));
+  act(() => button!.click());
+  window.removeEventListener(CONTAINER_OP_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { action: "duplicate", nodeIds: nodes.map((node) => node.id) });
+  expect(CALLBACKS.onDuplicate).not.toHaveBeenCalled();
+});
+
+// ── 容器铬件（本轮新增）：GroupLayer 顺带渲容器折叠卡/把手，走 container-op 事件桥。 ──
+test("折叠容器渲整卡覆盖（data-container-collapsed + N 项），展开钮发 expand op", () => {
+  const frame = { ...makeNodes()[0], id: "node_frame" as WorkflowNodeId, kind: "frame" as const, config: { collapsed: true } };
+  const child = { ...makeNodes()[1], config: { containerId: "node_frame" } };
+  const received: ContainerOpDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<ContainerOpDetail>).detail);
+  window.addEventListener(CONTAINER_OP_EVENT, listener);
+  const host = render(<GroupLayer groups={[]} nodesById={new Map([frame, child].map((node) => [node.id, node]))} />);
+  const card = host.querySelector<HTMLElement>("[data-container-collapsed=node_frame]");
+  expect(card).not.toBeNull();
+  expect(card!.textContent).toContain("1 项");
+  const expand = [...card!.querySelectorAll("button")].find((item) => item.textContent.includes("展开"));
+  assert(expand, "展开 button missing");
+  act(() => expand.click());
+  window.removeEventListener(CONTAINER_OP_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { action: "expand", nodeIds: ["node_frame"] });
+});
+
+test("展开容器渲顶角铬件：折叠钮发 collapse op，把手 pointerdown 带容器+后代整组拖", () => {
+  const frame = { ...makeNodes()[0], id: "node_frame" as WorkflowNodeId, kind: "frame" as const };
+  const child = { ...makeNodes()[1], config: { containerId: "node_frame" } };
+  const drags: string[][] = [];
+  const received: ContainerOpDetail[] = [];
+  const listener = (event: Event) => received.push((event as CustomEvent<ContainerOpDetail>).detail);
+  window.addEventListener(CONTAINER_OP_EVENT, listener);
+  const host = render(<GroupLayer groups={[]} nodesById={new Map([frame, child].map((node) => [node.id, node]))} onGroupFrameDragStart={(ids) => drags.push(ids)} />);
+  const chip = host.querySelector<HTMLElement>("[data-container-chrome=node_frame]");
+  expect(chip).not.toBeNull();
+  expect(chip!.textContent).toContain("1 项");
+  const collapse = chip!.querySelector<HTMLElement>('[aria-label*="折叠容器"]');
+  assert(collapse, "折叠容器 button missing");
+  act(() => collapse.click());
+  const handle = chip!.querySelector<HTMLElement>('[aria-label*="拖动容器"]');
+  assert(handle, "拖动容器 handle missing");
+  act(() => handle.dispatchEvent(new window.Event("pointerdown", { bubbles: true })));
+  window.removeEventListener(CONTAINER_OP_EVENT, listener);
+  assert.equal(received.length, 1);
+  assert.deepEqual(received[0], { action: "collapse", nodeIds: ["node_frame"] });
+  assert.deepEqual(drags, [[frame.id, child.id]]);
 });

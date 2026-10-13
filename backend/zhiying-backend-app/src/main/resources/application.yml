@@ -21,7 +21,9 @@ spring:
       port: ${SPRING_DATA_REDIS_PORT:6379}
       database: ${SPRING_DATA_REDIS_DATABASE:0}
       password: ${SPRING_DATA_REDIS_PASSWORD:}
-      timeout: ${SPRING_DATA_REDIS_TIMEOUT:1s}
+      # 命令超时必须覆盖生成 worker 的阻塞 BRPOP 窗口（take-timeout-seconds，默认 5s），
+      # 否则空队列时 BRPOP 会被客户端超时打断、worker 每轮刷 WARN。
+      timeout: ${SPRING_DATA_REDIS_TIMEOUT:6s}
       lettuce:
         pool:
           max-active: ${SPRING_DATA_REDIS_POOL_MAX_ACTIVE:16}
@@ -85,11 +87,25 @@ zhiying:
   registration:
     enabled: ${ZY_REGISTRATION_ENABLED:true}
   generation:
-    poll:
-      enabled: ${ZY_GEN_POLL_ENABLED:false}
-      interval-ms: ${ZY_GEN_POLL_INTERVAL_MS:5000}
-      batch-size: ${ZY_GEN_POLL_BATCH_SIZE:10}
-      max-age-minutes: ${ZY_GEN_POLL_MAX_AGE_MINUTES:30}
+    # 生成执行独立于 API 编排面：默认本进程内嵌 worker（单进程开发零配置）。
+    # 生产拓扑 = 两个进程跑同一 jar：
+    #   API    SPRING_MAIN_WEB_APPLICATION_TYPE 默认 servlet + ZY_GEN_WORKER_ENABLED=false
+    #   worker SPRING_MAIN_WEB_APPLICATION_TYPE=none + ZY_GEN_WORKER_ENABLED=true（可多副本竞争消费）
+    # 队列是 Redis list + claim 抢占；任务真源在 generation_task 行，崩溃由 rescan 重投恢复。
+    worker:
+      enabled: ${ZY_GEN_WORKER_ENABLED:true}
+      concurrency: ${ZY_GEN_WORKER_CONCURRENCY:2}
+      poll-interval-ms: ${ZY_GEN_WORKER_POLL_INTERVAL_MS:5000}
+      take-timeout-seconds: ${ZY_GEN_WORKER_TAKE_TIMEOUT_SECONDS:5}
+      batch-size: ${ZY_GEN_WORKER_BATCH_SIZE:10}
+      max-age-minutes: ${ZY_GEN_WORKER_MAX_AGE_MINUTES:30}
+      rescan-interval-ms: ${ZY_GEN_WORKER_RESCAN_INTERVAL_MS:30000}
+    # W4c 有界重试:仅对可安全重来的失败(poll 的传输/429/5xx、被拒的 submit 429)生效;
+    # submit 结果未知不重放。次数与下次可执行时间落库,重启/rescan 不丢上界。
+    retry:
+      max-attempts: ${ZY_GEN_RETRY_MAX_ATTEMPTS:5}
+      base-backoff-ms: ${ZY_GEN_RETRY_BASE_BACKOFF_MS:2000}
+      max-backoff-ms: ${ZY_GEN_RETRY_MAX_BACKOFF_MS:60000}
     # YAML is a local/bootstrap fallback. Runtime resolves encrypted ai_provider rows first,
     # so provider changes do not require a release. A provider with any blank field is unconfigured.
     providers:
@@ -170,4 +186,3 @@ logging:
 
 server:
   shutdown: graceful
-

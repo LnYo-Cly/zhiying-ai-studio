@@ -22,7 +22,7 @@ export function ComposerSurface({ variant = "node", className, children, ...rest
 export function ComposerInputArea({ placeholder, showPlaceholder, children, className, ...rest }: { placeholder: string; showPlaceholder: boolean } & HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cn("relative flex min-h-20 flex-1 flex-col overflow-hidden rounded-xl p-2", className)} data-composer-input-area {...rest}>
-      {showPlaceholder ? <p aria-hidden="true" className="pointer-events-none absolute left-2 top-2 m-0 text-[14px] leading-[25.2px] text-ink-floor">{placeholder}</p> : null}
+      {showPlaceholder ? <p aria-hidden="true" className="pointer-events-none absolute left-2 top-2 m-0 text-[13px] leading-[23.4px] text-ink-floor">{placeholder}</p> : null}
       {children}
     </div>
   );
@@ -47,7 +47,9 @@ export function ComposerSelectorButton({ className, children, ...rest }: ButtonH
 }
 
 export function ComposerSendButton({ label = "发送", className, disabled, children, ...rest }: { label?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" aria-label={label} title={label} disabled={disabled} className={cn("grid size-11 shrink-0 place-items-center rounded-[12px] bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-surface-hover sm:size-8", className)} {...rest}>{children ?? <ArrowUp className="size-3" />}</button>;
+  // 禁用态只降透明度，不再改 hover 背景：primary 底 + primary-foreground 图标本是
+  // 亮底黑箭头，hover 刷成 surface-hover（深灰）后图标不变 → 黑底黑箭头看不见。
+  return <button type="button" aria-label={label} title={label} disabled={disabled} className={cn("grid size-11 shrink-0 place-items-center rounded-[12px] bg-primary text-primary-foreground shadow-sm transition-[background-color,opacity,transform] duration-150 hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 sm:size-8", className)} {...rest}>{children ?? <ArrowUp className="size-3" />}</button>;
 }
 
 // 快捷操作 pill（媒体 Composer 顶部一行：参考/标记/特效/角色库/运镜…）。
@@ -65,7 +67,10 @@ export function ComposerPill({ icon, label, active = false, className, ...rest }
 // 引用/mention chip：节点 Composer 引用卡与 Agent mention 共用的删除交互。
 export function ComposerChip({ label, kind, onRemove }: { label: string; kind?: string; onRemove?: () => void }) {
   return (
-    <span className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-ink/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-ink" data-composer-chip>
+    <span
+      className="inline-flex items-center gap-0.5 rounded-full border border-line-strong bg-ink/5 py-0.5 pl-2.5 pr-0.5 text-[11px] font-semibold text-ink"
+      data-composer-chip
+    >
       @{label}{kind ? <span className="text-ink-floor">· {kind}</span> : null}
       {onRemove ? (
         <button type="button" className="grid size-11 shrink-0 place-items-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:size-7" onClick={onRemove} aria-label={`移除 ${label}`}>×</button>

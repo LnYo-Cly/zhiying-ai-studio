@@ -16,6 +16,7 @@ import io.github.lnyocly.ai4j.harness.HarnessToolNames;
 import io.github.lnyocly.ai4j.harness.HarnessToolRegistry;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -85,9 +86,10 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                                 + "timeline.removeClips {nodeId, clipIds[]}; "
                                 + "timeline.moveClip {nodeId, clipId, trackId?, startSeconds}; "
                                 + "timeline.duplicateClips {nodeId, clipIds[], dtSeconds}; "
-                                + "timeline.updateClip {nodeId, clipId, patch{title?,start?,duration?}}; "
+                                + "timeline.updateClip {nodeId, clipId, patch{title?,text?,volume?,transitionOut?:\"cut\"|\"dissolve\",transitionMs?,start?,duration?}}; "
                                 + "timeline.addCaption {nodeId, start, duration, text, title?}; "
-                                + "timeline.setTrackFlag {nodeId, trackId, muted?, hidden?, locked?, name?}")
+                                + "timeline.setTrackFlag {nodeId, trackId, muted?, hidden?, locked?, name?}. "
+                                + "Second-valued fields accept a number or a seconds string like \"12.5\" or \"1:23\".")
                 ),
                 List.of("summary", "ops")));
         tools.add(tool(LIST_MODELS,
@@ -165,7 +167,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     /**
      * H4 async boundary: request_generation is a real asynchronous operation.
      * Once approved it returns a durable pending handle (operationId = taskId) and
-     * NO JVM-local completion — the generation poller delivers the terminal task
+     * NO JVM-local completion — the generation worker delivers the terminal task
      * result into the wait, so a restart never loses the continuation. Every other
      * tool stays synchronous and delegates to {@link #execute}.
      */
@@ -208,6 +210,13 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     private String workspaceProposeOps(AgentToolCall call) throws Exception {
         AgentTurnContext ctx = requireCtx();
+        if (ctx.getPermissionMode() == AgentPermissionMode.READ_ONLY) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "status", "blocked",
+                    "error", "Session permission is read_only: canvas/worldbook/timeline changes are disabled. "
+                            + "Answer with analysis, or ask the user to switch permission to request_approval."));
+        }
         Map<String, Object> args = readArgs(call.getArguments());
         String summary = stringVal(args.get("summary"));
         Object ops = args.get("ops");
@@ -281,10 +290,22 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     /**
      * Approved generation intent → durable pending handle. The taskId (created at
-     * approval-delivery time) becomes the wait's operationId; the poller owns the
+     * approval-delivery time) becomes the wait's operationId; the worker owns the
      * terminal transition and delivers the result, resuming the same execution.
      */
     private AgentToolExecution startRequestGeneration(AgentToolCall call) throws Exception {
+        if (requireCtx().getPermissionMode() == AgentPermissionMode.READ_ONLY) {
+            return AgentToolExecution.completed(AgentToolResult.builder()
+                    .name(call.getName())
+                    .callId(call.getCallId())
+                    .output(objectMapper.writeValueAsString(Map.of(
+                            "ok", false,
+                            "status", "blocked",
+                            "error", "Session permission is read_only: generation requests are disabled. "
+                                    + "Ask the user to switch permission to request_approval.")))
+                    .status(AgentToolExecutionStatus.FAILED)
+                    .build());
+        }
         Map<String, Object> args = readArgs(call.getArguments());
         AgentTurnContext.ApprovalGrant grant = grantFor(requireCtx(), call, args);
         if (grant == null) {
@@ -312,6 +333,17 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                             "status", "failed",
                             "error", "approval granted but no generation task was recorded")))
                     .status(AgentToolExecutionStatus.FAILED)
+                    .build());
+        }
+        Object cachedResult = grant.delivery() == null ? null : grant.delivery().get("taskResult");
+        if (cachedResult != null) {
+            // 复用命中：任务在批准时已终态，没有 worker 会来唤醒。终态快照直接作为工具结果
+            // 返回，回合按同步结果继续，不挂 ASYNC_OPERATION wait。
+            return AgentToolExecution.completed(AgentToolResult.builder()
+                    .name(call.getName())
+                    .callId(call.getCallId())
+                    .output(objectMapper.writeValueAsString(cachedResult))
+                    .status(AgentToolExecutionStatus.COMPLETED)
                     .build());
         }
         Map<String, Object> out = new LinkedHashMap<>();

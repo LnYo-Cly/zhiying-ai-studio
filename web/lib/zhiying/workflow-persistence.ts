@@ -24,7 +24,7 @@ export function parseWorkflow(rawValue: string | null): WorkflowDocument | null 
     if (typeof value.projectId !== "string" || typeof value.title !== "string" || typeof value.prompt !== "string" || typeof value.updatedAt !== "string") return null;
     if (value.textNodeSequence !== undefined && (typeof value.textNodeSequence !== "number" || !Number.isInteger(value.textNodeSequence) || value.textNodeSequence < 0)) return null;
     if (!Array.isArray(value.nodes) || !Array.isArray(value.edges) || !value.edges.every(isWorkflowEdge)) return null;
-    // 未知 kind（旧文档里的 start/end/config/comfyui 等）：滤掉该节点，连同指向它
+    // 未知 kind（旧文档里的 start/end/comfyui 等）：滤掉该节点，连同指向它
     // 的连线一起丢弃；白名单外的退役 kind（shot/frame-analysis，dec_06BF…）保留，
     // 渲染层给「已停用」兜底卡。kind 合法但结构残缺的节点仍走 isWorkflowNode
     // 整体验证，失败即 null。

@@ -33,7 +33,10 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
 
     @Override
     public GenerationTask save(GenerationTask task) {
-        mapper.upsert(toEntity(task));
+        // upsert 带终态守卫：返回 0 表示并发终态抢先落库，回读真实存储行给调用方。
+        if (mapper.upsert(toEntity(task)) == 0) {
+            return findById(task.taskId()).orElse(task);
+        }
         return task;
     }
 
@@ -47,9 +50,24 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         return Optional.ofNullable(mapper.findByIdempotency(projectId, idempotencyKey)).map(this::toDomain);
     }
 
+    /** W4b 产物复用入口:同 project+user 内指纹命中的最近成功行。 */
+    @Override
+    public Optional<GenerationTask> findReusable(String projectId, String ownerUserId, String reuseFingerprint) {
+        if (ownerUserId == null || reuseFingerprint == null) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(mapper.findReusable(projectId, ownerUserId, reuseFingerprint)).map(this::toDomain);
+    }
+
     /** Tasks the poller should advance. */
     public List<GenerationTask> findPending(int limit) {
         return mapper.findPending(limit).stream().map(this::toDomain).toList();
+    }
+
+    /** 死信判定看持久化 error.code，不看当期 attempt_count 配置。 */
+    @Override
+    public List<GenerationTask> listRetryExhausted(int limit) {
+        return mapper.listRetryExhausted(limit).stream().map(this::toDomain).toList();
     }
 
     @Override
@@ -69,6 +87,7 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         entity.setShotId(task.shotId());
         entity.setIdempotencyKey(task.idempotencyKey());
         entity.setRequestFingerprint(task.requestFingerprint());
+        entity.setReuseFingerprint(task.reuseFingerprint());
         entity.setRequestPayloadJson(task.requestPayloadJson() == null ? "{}" : task.requestPayloadJson());
         entity.setOwnerUserId(task.ownerUserId());
         entity.setModel(task.model());
@@ -81,6 +100,8 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
         entity.setCreatedAt(task.createdAt());
         entity.setUpdatedAt(task.updatedAt());
         entity.setCompletedAt(task.completedAt());
+        entity.setAttemptCount(task.attemptCount());
+        entity.setNextAttemptAt(task.nextAttemptAt());
         return entity;
     }
 
@@ -93,6 +114,7 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
                 entity.getCandidateCount(),
                 entity.getIdempotencyKey(),
                 entity.getRequestFingerprint(),
+                entity.getReuseFingerprint(),
                 entity.getRequestPayloadJson(),
                 entity.getOwnerUserId(),
                 parseStatus(entity.getStatus()),
@@ -101,7 +123,9 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
                 readError(entity.getErrorJson()),
                 entity.getCreatedAt(),
                 entity.getUpdatedAt(),
-                entity.getCompletedAt()
+                entity.getCompletedAt(),
+                entity.getAttemptCount(),
+                entity.getNextAttemptAt()
         );
     }
 

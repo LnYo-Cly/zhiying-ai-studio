@@ -1,5 +1,6 @@
 import type { WorkflowNodeId, WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { NODE_CAPABILITIES } from "./node-capability-registry";
+import type { WorkspaceSnapshot } from "./workspace-ops";
 import type { AgentApproval, AgentMessagePart } from "@/lib/zhiying/studio-agent/types";
 
 /**
@@ -64,6 +65,11 @@ export interface AgentMessage {
   error?: { code: string; message: string } | null;
   /** 非错误的温和警示（UI 渲染为 amber Badge），如部分操作被跳过。 */
   warning?: string;
+  /**
+   * W2c 消息级回滚快照：该消息对应操作应用前后的工作区快照。
+   * callId 是持久锚点（服务端 tool part 的 callId），供刷新后回挂。
+   */
+  snapshot?: { callId?: string; before: WorkspaceSnapshot; after: WorkspaceSnapshot };
 }
 
 export interface AgentOperation {
@@ -74,6 +80,9 @@ export interface AgentOperation {
   targetNodeId?: WorkflowNodeId;
   /** connect-nodes：连线两端；select-nodes：复用 targetNodeId。 */
   sourceNodeId?: WorkflowNodeId;
+  /** W2b：显式名称提示——id 未命中时进名称级消解（模型常只给名字不给 id）。 */
+  targetNodeName?: string;
+  sourceNodeName?: string;
   nodeKind?: WorkflowNodeKind;
   payload?: Record<string, unknown>;
   confirmRequired: boolean;
@@ -87,6 +96,8 @@ export interface AgentOperationPreview {
   createdAt: string;
   /** Durable APPROVAL wait backing this card (H3): approve/reject delivers into it. */
   waitId?: string;
+  /** W2c：审批对应的 tool callId——应用后快照按它落盘，刷新后按消息 parts 回挂。 */
+  callId?: string;
   toolName?: string;
 }
 
@@ -110,6 +121,20 @@ const agentNodeLabels: Record<WorkflowNodeKind, string> = {
   text: "文本",
   audio: "音频",
   "smart-clip": "智能剪辑",
+  drawing: "绘图",
+  frame: "背板",
+  markdown: "Markdown",
+  svg: "SVG",
+  html: "HTML",
+  panorama: "全景",
+  compare: "对比",
+  chart: "图表",
+  colorgrade: "调色",
+  "media-conversion": "转换",
+  "batch-table": "批量创作表",
+  skill: "技能",
+  config: "生成配置",
+  "art-critique": "审美批改",
 };
 
 export function inferAgentNodeKind(text: string): WorkflowNodeKind {
@@ -122,6 +147,171 @@ export function inferAgentNodeKind(text: string): WorkflowNodeKind {
   if (/shot|storyboard|分镜|镜头|脚本|台词|文本/u.test(text)) return "script";
   return "text";
 }
+
+type BackendOpParseInput = {
+  id: string;
+  op: Record<string, unknown>;
+  batchSummary: unknown;
+  /** 归一化后的 kind 键（剥 -/_/空格 + 小写）；timeline 条目用它回填精确 kind。 */
+  kindKey: string;
+};
+
+/**
+ * 后端 op 声明式解析注册表：每个条目 = kindKey 匹配器 + builder。
+ * 模型侧 kind 用词不固定（实测 add 短形 / addEdge 驼峰），kindKey 已剥 -/_/空格+小写；
+ * builder 返回 null = 该 op 缺要素，干净跳过。新 kind 进表即扩展，不再叠 if/else。
+ */
+const BACKEND_OP_PARSERS: ReadonlyArray<{
+  match: (kindKey: string) => boolean;
+  build: (input: BackendOpParseInput) => AgentOperation | null;
+}> = [
+  {
+    match: (k) => /^(add|addnode)$/.test(k),
+    build: ({ id, op, batchSummary }) => {
+      const nodeKind = resolveBackendNodeKind(op, batchSummary);
+      const proposedTitle = trimmed(op.title);
+      return {
+        id,
+        kind: "add-node",
+        title: proposedTitle || `新增${agentNodeLabels[nodeKind]}`,
+        summary: String(op.detail || batchSummary || "后端 Agent 提议新增节点"),
+        nodeKind,
+        // `title` is what apply writes onto the node, so the card cannot promise a name
+        // the canvas then ignores. Only set it when the agent actually proposed one.
+        payload: {
+          ...(isRecord(op.config) ? op.config : {}),
+          ...(proposedTitle ? { title: proposedTitle } : {}),
+        },
+        confirmRequired: false,
+      };
+    },
+  },
+  {
+    match: (k) => /^(delete|remove|deletenode|removenode)$/.test(k),
+    build: ({ id, op, batchSummary }) => {
+      const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
+      const nodeName = firstId(op, ["nodeName", "nodeLabel"]);
+      if (!nodeId && !nodeName) return null;
+      return {
+        id,
+        kind: "delete-node",
+        title: "删除节点",
+        summary: String(op.detail || batchSummary || "后端 Agent 提议删除节点"),
+        targetNodeId: nodeId as WorkflowNodeId | undefined,
+        targetNodeName: nodeName,
+        confirmRequired: false,
+      };
+    },
+  },
+  {
+    match: (k) => /^(update|modify|updatenode|modifynode)$/.test(k),
+    build: ({ id, op, batchSummary }) => {
+      const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
+      const nodeName = firstId(op, ["nodeName", "nodeLabel"]);
+      if (!nodeId && !nodeName) return null;
+      const proposedTitle = trimmed(op.title);
+      const proposedDetail = trimmed(op.detail);
+      return {
+        id,
+        kind: "update-node",
+        title: proposedTitle ? `更新 ${proposedTitle}` : "更新节点",
+        summary: String(proposedDetail || batchSummary || "后端 Agent 提议更新节点"),
+        targetNodeId: nodeId as WorkflowNodeId | undefined,
+        targetNodeName: nodeName,
+        payload: {
+          status: "active",
+          ...(isRecord(op.config) ? op.config : {}),
+          ...(proposedTitle ? { title: proposedTitle } : {}),
+          ...(proposedDetail ? { summary: proposedDetail } : {}),
+        },
+        confirmRequired: false,
+      };
+    },
+  },
+  {
+    match: (k) => /^(connect|link|connectnodes?|connectedges?|linknodes?|addedge|addedges|createedge|edges?)$/.test(k),
+    build: ({ id, op, batchSummary }) => {
+      const sourceNodeId = firstId(op, ["sourceNodeId", "source", "from"]);
+      const targetNodeId = firstId(op, ["targetNodeId", "target", "to"]);
+      const sourceNodeName = firstId(op, ["sourceName", "sourceLabel"]);
+      const targetNodeName = firstId(op, ["targetName", "targetLabel"]);
+      if ((!sourceNodeId && !sourceNodeName) || (!targetNodeId && !targetNodeName)) return null;
+      return {
+        id,
+        kind: "connect-nodes",
+        title: "连接节点",
+        summary: String(op.detail || batchSummary || "后端 Agent 提议连接两个节点"),
+        sourceNodeId: sourceNodeId as WorkflowNodeId | undefined,
+        targetNodeId: targetNodeId as WorkflowNodeId | undefined,
+        sourceNodeName,
+        targetNodeName,
+        confirmRequired: false,
+      };
+    },
+  },
+  {
+    match: (k) => /^(select|focus|selectnodes?|focusnodes?)$/.test(k),
+    build: ({ id, op, batchSummary }) => {
+      const nodeIds = selectNodeIds(op);
+      if (!nodeIds.length) return null;
+      return {
+        id,
+        kind: "select-nodes",
+        title: nodeIds.length > 1 ? `选中 ${nodeIds.length} 个节点` : "选中节点",
+        summary: String(op.detail || batchSummary || "后端 Agent 提议在画布上选中节点"),
+        targetNodeId: nodeIds[0],
+        payload: { nodeIds },
+        confirmRequired: false,
+      };
+    },
+  },
+  {
+    match: (k) => /^(upsertworldbookentry|worldbookentry|addworldbookentry|updateworldbookentry)$/.test(k),
+    build: ({ id, op, batchSummary }) => {
+      const entry = isRecord(op.entry) ? op.entry : op;
+      const title = trimmed(entry.title);
+      if (!title) return null;
+      return {
+        id,
+        kind: "upsert-worldbook-entry",
+        title: `世界书·${title}`,
+        summary: String(trimmed(entry.summary) || batchSummary || "后端 Agent 提议写入世界书条目"),
+        payload: { entry },
+        confirmRequired: false,
+      };
+    },
+  },
+  {
+    match: (k) => /^generatevideo$/.test(k),
+    build: ({ id, op, batchSummary }) => ({
+      id,
+      kind: "generate-video",
+      title: "生成任务",
+      summary: String(op.prompt || op.detail || batchSummary || "后端提议生成"),
+      confirmRequired: true,
+      payload: op,
+    }),
+  },
+  {
+    // timeline.*：payload 透传原始 op（canonical 字段在顶层），nodeId 定位目标 smart-clip 节点。
+    match: (k) => isTimelineAgentOpKind(k),
+    build: ({ id, op, batchSummary, kindKey }) => {
+      const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
+      const nodeName = firstId(op, ["nodeName", "nodeLabel"]);
+      if (!nodeId && !nodeName) return null;
+      return {
+        id,
+        kind: kindKey as TimelineAgentOpKind,
+        title: TIMELINE_OP_TITLES[kindKey as TimelineAgentOpKind],
+        summary: String(op.detail || batchSummary || "后端 Agent 提议时间线编辑"),
+        targetNodeId: nodeId as WorkflowNodeId | undefined,
+        targetNodeName: nodeName,
+        payload: op,
+        confirmRequired: false,
+      };
+    },
+  },
+];
 
 /**
  * Map backend `workspace_propose_ops` batches into AgentPanel preview cards.
@@ -138,126 +328,15 @@ export function previewFromBackendWorkspaceOps(
     for (const raw of ops) {
       if (!raw || typeof raw !== "object") continue;
       const op = raw as Record<string, unknown>;
-      // 模型侧 kind 用词不固定（工具 schema 未枚举；实测出现 add 短形与 addEdge 驼峰），
-      // 剥掉 -/_/空格 归一后按词表映射，再分派到画布 op。
       const kindKey = String(op.kind || "").toLowerCase().replace(/[-_\s]/g, "");
-      const kindRaw =
-        /^(add|addnode)$/.test(kindKey) ? "add-node" :
-        /^(delete|remove|deletenode|removenode)$/.test(kindKey) ? "delete-node" :
-        /^(update|modify|updatenode|modifynode)$/.test(kindKey) ? "update-node" :
-        /^(connect|link|connectnodes?|connectedges?|linknodes?|addedge|addedges|createedge|edges?)$/.test(kindKey) ? "connect-nodes" :
-        /^(select|focus|selectnodes?|focusnodes?)$/.test(kindKey) ? "select-nodes" :
-        /^(upsertworldbookentry|worldbookentry|addworldbookentry|updateworldbookentry)$/.test(kindKey) ? "upsert-worldbook-entry" :
-        /^generatevideo$/.test(kindKey) ? "generate-video" :
-        kindKey;
-      const id = `be_op_${batch.previewId || Date.now()}_${operations.length}`;
-      if (kindRaw === "add-node") {
-        const nodeKind = resolveBackendNodeKind(op, batch.summary);
-        const proposedTitle = trimmed(op.title);
-        operations.push({
-          id,
-          kind: "add-node",
-          title: proposedTitle || `新增${agentNodeLabels[nodeKind]}`,
-          summary: String(op.detail || batch.summary || "后端 Agent 提议新增节点"),
-          nodeKind,
-          // `title` is what apply writes onto the node, so the card cannot promise a name
-          // the canvas then ignores. Only set it when the agent actually proposed one.
-          payload: {
-            ...(isRecord(op.config) ? op.config : {}),
-            ...(proposedTitle ? { title: proposedTitle } : {}),
-          },
-          confirmRequired: false,
-        });
-      } else if (kindRaw === "delete-node" && op.nodeId) {
-        operations.push({
-          id,
-          kind: "delete-node",
-          title: "删除节点",
-          summary: String(op.detail || batch.summary || "后端 Agent 提议删除节点"),
-          targetNodeId: String(op.nodeId) as WorkflowNodeId,
-          confirmRequired: false,
-        });
-      } else if (kindRaw === "update-node" && op.nodeId) {
-        const proposedTitle = trimmed(op.title);
-        const proposedDetail = trimmed(op.detail);
-        operations.push({
-          id,
-          kind: "update-node",
-          title: proposedTitle ? `更新 ${proposedTitle}` : "更新节点",
-          summary: String(proposedDetail || batch.summary || "后端 Agent 提议更新节点"),
-          targetNodeId: String(op.nodeId) as WorkflowNodeId,
-          payload: {
-            status: "active",
-            ...(isRecord(op.config) ? op.config : {}),
-            ...(proposedTitle ? { title: proposedTitle } : {}),
-            ...(proposedDetail ? { summary: proposedDetail } : {}),
-          },
-          confirmRequired: false,
-        });
-      } else if (kindRaw === "connect-nodes") {
-        const sourceNodeId = firstId(op, ["sourceNodeId", "source", "from"]);
-        const targetNodeId = firstId(op, ["targetNodeId", "target", "to"]);
-        if (sourceNodeId && targetNodeId) {
-          operations.push({
-            id,
-            kind: "connect-nodes",
-            title: "连接节点",
-            summary: String(op.detail || batch.summary || "后端 Agent 提议连接两个节点"),
-            sourceNodeId: sourceNodeId as WorkflowNodeId,
-            targetNodeId: targetNodeId as WorkflowNodeId,
-            confirmRequired: false,
-          });
-        }
-      } else if (kindRaw === "select-nodes") {
-        const nodeIds = selectNodeIds(op);
-        if (nodeIds.length) {
-          operations.push({
-            id,
-            kind: "select-nodes",
-            title: nodeIds.length > 1 ? `选中 ${nodeIds.length} 个节点` : "选中节点",
-            summary: String(op.detail || batch.summary || "后端 Agent 提议在画布上选中节点"),
-            targetNodeId: nodeIds[0],
-            payload: { nodeIds },
-            confirmRequired: false,
-          });
-        }
-      } else if (kindRaw === "upsert-worldbook-entry") {
-        const entry = isRecord(op.entry) ? op.entry : op;
-        const title = trimmed(entry.title);
-        if (title) {
-          operations.push({
-            id,
-            kind: "upsert-worldbook-entry",
-            title: `世界书·${title}`,
-            summary: String(trimmed(entry.summary) || batch.summary || "后端 Agent 提议写入世界书条目"),
-            payload: { entry },
-            confirmRequired: false,
-          });
-        }
-      } else if (kindRaw === "generate-video") {
-        operations.push({
-          id,
-          kind: "generate-video",
-          title: "生成任务",
-          summary: String(op.prompt || op.detail || batch.summary || "后端提议生成"),
-          confirmRequired: true,
-          payload: op,
-        });
-      } else if (isTimelineAgentOpKind(kindRaw)) {
-        // timeline.*：payload 透传原始 op（clipId/at/... 字段在顶层），nodeId 定位目标 smart-clip 节点。
-        const nodeId = firstId(op, ["nodeId", "targetNodeId"]);
-        if (nodeId) {
-          operations.push({
-            id,
-            kind: kindRaw,
-            title: TIMELINE_OP_TITLES[kindRaw],
-            summary: String(op.detail || batch.summary || "后端 Agent 提议时间线编辑"),
-            targetNodeId: nodeId as WorkflowNodeId,
-            payload: op,
-            confirmRequired: false,
-          });
-        }
-      }
+      const parser = BACKEND_OP_PARSERS.find((entry) => entry.match(kindKey));
+      const built = parser?.build({
+        id: `be_op_${batch.previewId || Date.now()}_${operations.length}`,
+        op,
+        batchSummary: batch.summary,
+        kindKey,
+      });
+      if (built) operations.push(built);
     }
   }
   if (!operations.length) return null;
@@ -281,6 +360,7 @@ export function previewFromApproval(approval: AgentApproval): AgentOperationPrev
   const base = {
     id: `approval_${approval.waitId}`,
     waitId: approval.waitId,
+    callId: approval.callId,
     toolName: approval.toolName,
     status: "pending" as const,
     createdAt: approval.createdAtEpochMs
@@ -342,12 +422,12 @@ function firstId(op: Record<string, unknown>, keys: string[]): string | undefine
   return undefined;
 }
 
-/** select-nodes 接受 nodeIds[] 或单 nodeId/nodeIds 字符串。 */
+/** select-nodes 接受 nodeIds[] 或单 nodeId/nodeIds/nodeName 字符串——条目是 ref，消解层按 id→名称→上下文降级。 */
 function selectNodeIds(op: Record<string, unknown>): WorkflowNodeId[] {
   if (Array.isArray(op.nodeIds)) {
     return op.nodeIds.map((value) => trimmed(value)).filter((value): value is string => Boolean(value)) as WorkflowNodeId[];
   }
-  const single = firstId(op, ["nodeId", "nodeIds", "targetNodeId"]);
+  const single = firstId(op, ["nodeId", "nodeIds", "targetNodeId", "nodeName"]);
   return single ? [single as WorkflowNodeId] : [];
 }
 

@@ -2,9 +2,10 @@
 
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import type { AgentPendingAsync, AskUserPending } from "@/lib/zhiying/studio-agent/client";
-import type { AgentApproval } from "@/lib/zhiying/studio-agent/types";
+import type { AgentApproval, AgentPermissionMode } from "@/lib/zhiying/studio-agent/types";
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { previewFromApproval, type AgentMessage } from "@/lib/zhiying/agent-operation-model";
+import { loadAgentSnapshots, type AgentSnapshotRecord } from "@/lib/zhiying/agent-snapshot-store";
 import { textFromParts } from "@/components/agent/agent-panel-types";
 
 /** 问卷 optionId → 题面 label（兜底返回 optionId 本身）。 */
@@ -28,8 +29,24 @@ export function messagesFromHistory(messages: Awaited<ReturnType<typeof studioAg
   });
 }
 
+/**
+ * W2c：把本地持久化的快照按 tool part 的 callId 回挂到水合消息上——
+ * 「已批准并应用」回执消息是端上瞬态，服务端历史里锚点是 workspace_propose_ops
+ * 工具调用的 callId。
+ */
+export function attachSnapshotsToMessages(messages: AgentMessage[], records: AgentSnapshotRecord[]): AgentMessage[] {
+  if (!records.length) return messages;
+  const byCallId = new Map(records.map((record) => [record.callId, record]));
+  return messages.map((message) => {
+    const toolPart = message.parts?.find((part) => part.type === "tool" && byCallId.has(part.callId));
+    if (!toolPart || toolPart.type !== "tool") return message;
+    const record = byCallId.get(toolPart.callId);
+    return record ? { ...message, snapshot: { callId: toolPart.callId, before: record.before, after: record.after } } : message;
+  });
+}
+
 /** 会话水合：历史消息 + pending 问卷/审批/异步生成 + 未终态 run（供刷新/切会话复用）。 */
-export async function loadSessionSnapshot(sessionId: string) {
+export async function loadSessionSnapshot(sessionId: string, storage?: Storage | null) {
   const [remote, pending, approvals, pendingAsyncWait, openRun] = await Promise.all([
     studioAgentApi.listMessages(sessionId),
     studioAgentApi.listPendingAskUser(sessionId).catch(() => [] as AskUserPending[]),
@@ -37,7 +54,8 @@ export async function loadSessionSnapshot(sessionId: string) {
     studioAgentApi.listPendingAsync(sessionId).catch(() => null as AgentPendingAsync | null),
     studioAgentApi.getOpenRun(sessionId).catch(() => null),
   ]);
-  const messages = messagesFromHistory(remote);
+  // SSR 安全：storage 只在客户端水合路径传入，缺省不碰 localStorage。
+  const messages = attachSnapshotsToMessages(messagesFromHistory(remote), loadAgentSnapshots(storage, sessionId));
   const approval = approvals[0] ?? null;
   const preview = approval ? previewFromApproval(approval) : null;
   const ask = pending.find((item) => item.status === "pending") ?? pending[0] ?? null;
@@ -54,7 +72,11 @@ export type SessionListItem = {
   updatedAt: string;
   lastMessageAt?: string | null;
   status?: string;
+  /** 会话持久化模型选择；切会话时回灌模型选择器。 */
+  modelId?: string;
   selectedSkillIds?: string[];
+  /** 会话持久化权限模式；切会话时回灌权限菜单（不跨会话继承授权）。 */
+  permissionMode?: AgentPermissionMode;
 };
 
 export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAgentApi.listSessions>>): SessionListItem[] {
@@ -64,8 +86,18 @@ export function toSessionListItems(sessions: Awaited<ReturnType<typeof studioAge
     updatedAt: session.updatedAt,
     lastMessageAt: session.lastMessageAt,
     status: session.status,
+    modelId: session.modelId,
     selectedSkillIds: session.selectedSkillIds ?? [],
+    permissionMode: session.permissionMode ?? DEFAULT_AGENT_PERMISSION_MODE,
   }));
+}
+
+/** 新建/未知会话的默认权限：请求审批（写操作逐项确认）。 */
+export const DEFAULT_AGENT_PERMISSION_MODE: AgentPermissionMode = "request_approval";
+
+/** 会话持久化权限模式回灌；缺省按默认请求审批。 */
+export function permissionModeFromSessionList(sessionId: string | null, sessions: SessionListItem[]): AgentPermissionMode {
+  return sessions.find((item) => item.id === sessionId)?.permissionMode ?? DEFAULT_AGENT_PERMISSION_MODE;
 }
 
 export function pickActiveSessionId(
@@ -91,6 +123,12 @@ export function skillsFromSessionList(sessionId: string | null, sessions: Sessio
 
 export function skillIdsOf(skills: SessionSkill[]): string[] {
   return skills.map((skill) => skill.id);
+}
+
+/** 会话持久化 modelId 回灌模型选择器；会话未记录模型时不动当前选择。 */
+export function applySessionModel(sessionId: string | null, sessions: SessionListItem[], setCurrentModel: (modelId: string) => void) {
+  const modelId = sessions.find((item) => item.id === sessionId)?.modelId;
+  if (modelId) setCurrentModel(modelId);
 }
 
 /** 世界书条目快照上限与 details 截断长度（与后端注入段约定一致）。 */

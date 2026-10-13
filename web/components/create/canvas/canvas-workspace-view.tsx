@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useMemo, useState } from "react";
-import { createTextNodeContent, markTextEditOpened, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { createTextNodeContent, markTextEditOpened, type WorkflowDocument, type WorkflowEdgeId, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { submitNodeTask, type NodeTaskRequest } from "@/lib/zhiying/studio-agent/node-task-client";
 import { workspaceSnapshotPayload } from "../hooks/agent-session-history";
 import { CanvasDetailOverlays } from "./canvas-detail-overlays";
@@ -28,6 +28,7 @@ import { AgentPanelSlot } from "./agent-panel-slot";
 import { WorkspaceHistoryDialog } from "./workspace-history-dialog";
 import { CanvasCommentsLayer } from "./canvas-comments-layer";
 import { useCommentMode } from "../hooks/use-comment-mode";
+import { isCanvasFloatingOverlayTarget } from "../hooks/use-canvas-interactions";
 import { useCanvasAppearance } from "../hooks/use-canvas-appearance";
 import { makeMenuResourceHandler } from "./canvas-menu-resource";
 import { CanvasEmptyState } from "./canvas-empty-state";
@@ -45,19 +46,19 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     modelCatalog, currentModel, handleSwitchModel,
     canvasViewportRef, canvasRootRef, canvasGridRef,
     moveToolActive, canvasZoom, canvasPan, canvasZoomRef, canvasPanRef,
-    nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, editingTextNodeId, menuOpen,
+    nodeMap, selectedEdgeId, visibleNodes, highlightedNodeIds, connectionDraft, displayedConnectionPreview, selectedNode, composerNodeId, referencePickNodeIdRef, editingTextNodeId, menuOpen,
     menuAnchorNodeId, menuPosition, quickConnect, quickConnectOptions, handleBackgroundClick, handleCanvasDoubleClick, handleCanvasContextMenu, startCanvasPan, handleCanvasDrop,
     selectEdge, selectNode, openMenu, openDirectorDesk, downloadTextNode, handlePortClick,
     handlePortPointerDown, beginEdgeReconnect, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
     endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflowSynced, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
-    setDetailNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
+    setDetailNodeId, setPanelNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
     studioSessionId, ensureStudioSession,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
     miniMapMaskRef, miniMapDraggingRef, statusLine, showStatusLine, bannerAction, organizeCanvas, organizeConfirm, restoreOrganizedLayout, dismissOrganizeConfirm, changeCanvasZoom, commitZoomInput, setZoomInputValue, fitCanvas, setZoomPreset,
     undoCanvasOp, redoCanvasOp, canvasUndoStack, canvasRedoStack, handleMiniMapPointerDown, handleMiniMapPointerMove, handleMiniMapPointerUp, richTextNode, closeRichTextEdit,
-    detailNode, scrollNodesIntoView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
+    detailNode, panelNode, scrollNodesIntoView, handleDirectorRouteChange, contextMenu, openToolbarMenu, toCanvasPoint,
     setCanvasMiniMapOpen, setZoomMenuOpen, setHideEdges, setGridSnap, setMoveToolActive, setCanvasPanel, selectedWorldbookEntry, setWorldbook, updateWorldbookEntry, deleteWorldbookEntry,
     handleContextAction, resolveWorkspaceConflict, deleteSelection, deleteEdgeById, directorDesk, closeDirectorDesk, receiveDirectorDeskCaptures,
     receiveDirectorDeskReferenceVideo, stageVisibleNodes, stageVisibleEdges, stageDisplayedEdges, handleGroupAction,
@@ -77,7 +78,9 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     focusAgentOnNode, locateNode, setAgentPrefill, setDetailNodeId, setBanner,
   });
   const handleStagePointerDown = useCallback((e: React.PointerEvent<HTMLElement>) => { startMarquee(e, e.shiftKey); startCanvasPan(e); }, [startCanvasPan, startMarquee]);
-  const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
+  // 双击唤出创建菜单走 selection 层 handleCanvasDoubleClick（与工具栏同一 openMenu 命令源）；
+  // 此处只补浮层穿透——Portal 面板的事件会冒泡进视口 React 树，不能判成空白双击。
+  const handleOpenAssets = () => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); };  const handleStageInlineContentChange = useCallback((nodeId: Parameters<typeof handleNodeContentChange>[0], document: Parameters<typeof createTextNodeContent>[0]) => handleNodeContentChange(nodeId, createTextNodeContent(document)), [handleNodeContentChange]);
   const handleStageExpandTextEditor = useCallback((nodeId: Parameters<typeof markTextEditOpened>[1]) => {
     setWorkflowSynced((current: WorkflowDocument) => markTextEditOpened(current, nodeId));
     setRichTextReturnMode("inline"); setEditingTextNodeId(nodeId); setComposerNodeId(null); setRichTextNodeId(nodeId);
@@ -160,6 +163,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  dragDraft={dragDraft} multiDragDraft={multiDragDraft}
                  selectedNode={selectedNode}
                  composerNodeId={composerNodeId}
+                 referencePickNodeIdRef={referencePickNodeIdRef}
                  editingTextNodeId={editingTextNodeId}
                  modelCatalog={modelCatalog}
                  currentModel={currentModel}
@@ -171,13 +175,11 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  groups={stageGroups}
                  {...multiSelectProps}
                  onBackgroundClick={onStageBackgroundClick}
-                 onDoubleClick={handleCanvasDoubleClick}
+                 onDoubleClick={(event: React.MouseEvent<HTMLElement>) => { if (!isCanvasFloatingOverlayTarget(event.target)) handleCanvasDoubleClick(event); }}
                  onContextMenu={handleCanvasContextMenu}
                  onPointerDown={handleStagePointerDown}
                  onDrop={handleCanvasDrop}
                  onSelectEdge={selectEdge}
-                 onDeleteEdge={deleteEdgeById}
-                 onReconnectEdge={props.launch?.readOnly ? undefined : beginEdgeReconnect}
                  onSelectNode={selectNode}
                  onFocusAgent={handleStageFocusAgent}
                  onOpenDirector={openDirectorDesk}
@@ -211,7 +213,11 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  isLegalConnectionTarget={isLegalConnectionTarget}
                  onMediaDimensions={adaptMediaNodeBox}
                  dragExemptNodeIds={stageDragExemptIds}
-               />{isCanvasEmpty && !menuOpen ? <CanvasEmptyState canCreateNodes={!props.launch?.readOnly} onOpenMenu={openToolbarMenu} onEmptyTemplate={props.onEmptyTemplate} /> : null}
+               />{isCanvasEmpty && !menuOpen ? (
+                 // 空态引导是全屏浮层：外壳 pointer-events-none 让双击/右键穿透到视口
+                 // （空白双击唤出创建菜单、画布右键三态都依赖它），内部 CTA 自带 pointer-events-auto。
+                 <div className="pointer-events-none absolute inset-0"><CanvasEmptyState canCreateNodes={!props.launch?.readOnly} onOpenMenu={openToolbarMenu} onEmptyTemplate={props.onEmptyTemplate} /></div>
+               ) : null}
                <CanvasToolbar
                  visibleNodes={stageVisibleNodes}
                  selectedNodeId={selectedNodeId}
@@ -246,7 +252,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onFit={() => fitCanvas()} onSetZoomPreset={setZoomPreset}
                  onOpenAdd={openToolbarMenu}
                   onToggleMoveTool={() => setMoveToolActive((current: boolean) => !current)}
-                 onOpenAssets={() => { setLeftOpen(true); if (window.matchMedia("(max-width: 1023px)").matches) setMobileLeftOpen(true); }}
+                 onOpenAssets={handleOpenAssets}
                   onOpenPanel={(nextPanel) => setCanvasPanel((current: null | "shortcuts" | "history") => current === nextPanel ? null : nextPanel)}
                   onShowTutorial={() => setBanner("教程：双击画布添加节点，按 Space 拖动画布，Ctrl+滚轮缩放。")}
                  onClosePanel={() => setCanvasPanel(null)}
@@ -264,9 +270,11 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                   workflow={workflow}
                   detailNode={detailNode}
                   richTextNode={richTextNode}
+                  panelNode={panelNode}
                   shotQueue={props.shotQueue}
                   worldbook={worldbook}
                   onCloseDetail={() => setDetailNodeId(null)}
+                  onClosePanel={() => setPanelNodeId(null)}
                   onNodeContentChange={handleNodeContentChange}
                   onLocateDetailNode={(nodeId) => { setSelectedNodeId(nodeId); scrollNodesIntoView(workflow, [nodeId]); }}
                   onDirectorRouteChange={handleDirectorRouteChange}
@@ -282,6 +290,9 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                 onRedo={redoCanvasOp}
                 onAdd={(x, y) => openMenu(null, toCanvasPoint(x, y))}
                 onUpload={() => window.dispatchEvent(new CustomEvent("zhiying:canvas-upload-media", { detail: { createIfMissing: true } }))}
+                onOpenAssets={handleOpenAssets}
+                onDeleteEdge={(edgeId: string) => { deleteEdgeById(edgeId as WorkflowEdgeId); }}
+                onReconnectEdge={props.launch?.readOnly ? undefined : (edgeId: string) => beginEdgeReconnect(edgeId as WorkflowEdgeId)}
                 onContextAction={(action: string, nodeId: string | null) => action === "open-director" && nodeId ? openDirectorDesk(nodeId as WorkflowNodeId) : handleContextAction(action, nodeId)}
                 onClose={() => setContextMenu(null)}
                 nodeLocked={(nodeId: string) => workflow.nodes.some((node: { id: string; locked?: boolean }) => node.id === nodeId && node.locked)}

@@ -146,13 +146,39 @@ class HostStudioToolExecutorTimelineOpsTest {
     void splitRejectsBadArgs() throws Exception {
         assertRejected("{\"kind\":\"timeline.split\",\"atSeconds\":5}", ".nodeId is required");
         assertRejected("{\"kind\":\"timeline.split\",\"nodeId\":\"" + NODE + "\"}",
-                ".atSeconds must be a finite number");
+                ".atSeconds must be a number or a seconds string");
         assertRejected("{\"kind\":\"timeline.split\",\"nodeId\":\"" + NODE
-                + "\",\"atSeconds\":\"5\"}", ".atSeconds must be a finite number");
+                + "\",\"atSeconds\":\"soon\"}", ".atSeconds must be a number or a seconds string");
         assertRejected("{\"kind\":\"timeline.split\",\"nodeId\":\"" + NODE
                 + "\",\"atSeconds\":5,\"clipIds\":[]}", ".clipIds must be a non-empty array");
         assertRejected("{\"kind\":\"timeline.split\",\"nodeId\":\"" + NODE
                 + "\",\"atSeconds\":5,\"bogus\":1}", "unknown field: bogus");
+    }
+
+    /** 秒字段容错：数字字符串与 mm:ss/hh:mm:ss 形态放行（前端 numberish 解析消费）。 */
+    @Test
+    void secondsStringFormsAccepted() {
+        assertSuspends("{\"kind\":\"timeline.split\",\"nodeId\":\"" + NODE
+                + "\",\"atSeconds\":\"5\"}");
+        assertSuspends("{\"kind\":\"timeline.split\",\"nodeId\":\"" + NODE
+                + "\",\"atSeconds\":\"1:23\"}");
+        assertSuspends("{\"kind\":\"timeline.trim\",\"nodeId\":\"" + NODE
+                + "\",\"clipId\":\"c1\",\"edge\":\"end\",\"toSeconds\":\"1:02:03.5\"}");
+        assertSuspends("{\"kind\":\"timeline.duplicateClips\",\"nodeId\":\"" + NODE
+                + "\",\"clipIds\":[\"c1\"],\"dtSeconds\":\"-4\"}");
+    }
+
+    /** 单批次 ops 上限：超限批次整体拒收。 */
+    @Test
+    void opsBatchCapEnforced() throws Exception {
+        StringBuilder ops = new StringBuilder();
+        for (int i = 0; i < StudioWorkspaceOps.MAX_OPS_PER_BATCH + 1; i++) {
+            if (i > 0) ops.append(',');
+            ops.append("{\"kind\":\"timeline.split\",\"nodeId\":\"").append(NODE)
+                    .append("\",\"atSeconds\":").append(i).append('}');
+        }
+        assertRejected(ops.toString(), "ops must contain at most "
+                + StudioWorkspaceOps.MAX_OPS_PER_BATCH + " entries");
     }
 
     @Test
@@ -164,7 +190,7 @@ class HostStudioToolExecutorTimelineOpsTest {
                 + "\",\"edge\":\"start\",\"toSeconds\":2}", ".clipId is required");
         assertRejected("{\"kind\":\"timeline.trim\",\"nodeId\":\"" + NODE
                 + "\",\"clipId\":\"c1\",\"edge\":\"end\",\"toSeconds\":\"x\"}",
-                ".toSeconds must be a finite number");
+                ".toSeconds must be a number or a seconds string");
     }
 
     @Test
@@ -178,7 +204,7 @@ class HostStudioToolExecutorTimelineOpsTest {
     @Test
     void moveClipRejectsBadArgs() throws Exception {
         assertRejected("{\"kind\":\"timeline.moveClip\",\"nodeId\":\"" + NODE
-                + "\",\"clipId\":\"c1\"}", ".startSeconds must be a finite number");
+                + "\",\"clipId\":\"c1\"}", ".startSeconds must be a number or a seconds string");
         assertRejected("{\"kind\":\"timeline.moveClip\",\"nodeId\":\"" + NODE
                 + "\",\"clipId\":\"c1\",\"trackId\":\"  \",\"startSeconds\":1}",
                 ".trackId must be a non-empty string");
@@ -187,7 +213,7 @@ class HostStudioToolExecutorTimelineOpsTest {
     @Test
     void duplicateClipsRejectsBadArgs() throws Exception {
         assertRejected("{\"kind\":\"timeline.duplicateClips\",\"nodeId\":\"" + NODE
-                + "\",\"clipIds\":[\"c1\"]}", ".dtSeconds must be a finite number");
+                + "\",\"clipIds\":[\"c1\"]}", ".dtSeconds must be a number or a seconds string");
     }
 
     @Test
@@ -197,10 +223,24 @@ class HostStudioToolExecutorTimelineOpsTest {
         assertRejected("{\"kind\":\"timeline.updateClip\",\"nodeId\":\"" + NODE
                 + "\",\"clipId\":\"c1\",\"patch\":{}}", ".patch must be a non-empty object");
         assertRejected("{\"kind\":\"timeline.updateClip\",\"nodeId\":\"" + NODE
-                + "\",\"clipId\":\"c1\",\"patch\":{\"volume\":3}}", ".patch has unknown field: volume");
+                + "\",\"clipId\":\"c1\",\"patch\":{\"speed\":3}}", ".patch has unknown field: speed");
         assertRejected("{\"kind\":\"timeline.updateClip\",\"nodeId\":\"" + NODE
                 + "\",\"clipId\":\"c1\",\"patch\":{\"start\":\"soon\"}}",
-                ".patch.start must be a finite number");
+                ".patch.start must be a number or a seconds string");
+        assertRejected("{\"kind\":\"timeline.updateClip\",\"nodeId\":\"" + NODE
+                + "\",\"clipId\":\"c1\",\"patch\":{\"transitionOut\":\"fade\"}}",
+                ".patch.transitionOut must be");
+    }
+
+    /** patch 全集（标题/文本/音量/转场 + start/duration 几何字段）逐个放行。 */
+    @Test
+    void updateClipFullPatchAccepted() {
+        assertSuspends("{\"kind\":\"timeline.updateClip\",\"nodeId\":\"" + NODE
+                + "\",\"clipId\":\"c1\",\"patch\":{\"volume\":0.5}}");
+        assertSuspends("{\"kind\":\"timeline.updateClip\",\"nodeId\":\"" + NODE
+                + "\",\"clipId\":\"c1\",\"patch\":{\"text\":\"字幕\",\"transitionOut\":\"dissolve\",\"transitionMs\":800}}");
+        assertSuspends("{\"kind\":\"timeline.updateClip\",\"nodeId\":\"" + NODE
+                + "\",\"clipId\":\"c1\",\"patch\":{\"start\":\"1:10\",\"duration\":\"5.5\"}}");
     }
 
     @Test
@@ -210,7 +250,7 @@ class HostStudioToolExecutorTimelineOpsTest {
         assertRejected("{\"kind\":\"timeline.addCaption\",\"nodeId\":\"" + NODE
                 + "\",\"start\":1,\"duration\":2,\"text\":\" \"}", ".text is required");
         assertRejected("{\"kind\":\"timeline.addCaption\",\"nodeId\":\"" + NODE
-                + "\",\"duration\":2,\"text\":\"hi\"}", ".start must be a finite number");
+                + "\",\"duration\":2,\"text\":\"hi\"}", ".start must be a number or a seconds string");
     }
 
     @Test

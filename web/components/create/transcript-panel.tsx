@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, FileAudio, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export function TranscriptPanel({
   readOnly,
   onSeek,
   onDeleteSegment,
+  onTranscriptChange,
   fetchTranscript,
   runTranscription,
 }: {
@@ -36,10 +37,13 @@ export function TranscriptPanel({
   onSeek?: (seconds: number, segment: TranscriptSegment) => void;
   /** 段删除 → 集成方映到时间线（removeSegmentFromTimeline） */
   onDeleteSegment?: (segment: TranscriptSegment) => void;
+  /** 转写数据变化 → 外层（字幕叠层/SRT导出） */
+  onTranscriptChange?: (transcript: import("@/lib/zhiying/transcription").Transcript | null) => void;
 } & TranscriptionIO) {
   const { status, transcript, error, busy, reload, transcribe } = useTranscription(assetId, { fetchTranscript, runTranscription });
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const canEdit = !readOnly;
+  useEffect(() => { onTranscriptChange?.(transcript); }, [transcript, onTranscriptChange]);
 
   const pick = (segment: TranscriptSegment) => {
     setSelectedId(segment.id);

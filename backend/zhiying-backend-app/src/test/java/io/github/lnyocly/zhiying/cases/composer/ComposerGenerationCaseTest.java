@@ -444,7 +444,7 @@ class ComposerGenerationCaseTest {
                 new SubscriptionCaseImpl(new FakeSubscriptions()), models,
                 new FakeUserCredentials(userKey("grok")), provider,
                 new ComposerMediaGenerator(new FakeImageProvider(), null,
-                        new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles()),
+                        new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles(), new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
                         new FakeAssetContentReader(), null),
                 null, json, 300, false);
 
@@ -769,7 +769,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), null, provider,
-                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), new FakeAssetContentReader(), null),
                 null, json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-request", "image", "generate", List.of());
@@ -797,7 +797,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), null, provider,
-                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), new FakeAssetContentReader(), null),
                 null, json, 300, false);
 
         ComposerDraftRequestDTO plain = draft("把苹果变蓝", "image-edit-1", "image", "generate", List.of());
@@ -825,7 +825,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), null, provider,
-                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles), new FakeAssetContentReader(), null),
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(assets, assetFiles, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), new FakeAssetContentReader(), null),
                 null, json, 300, false);
 
         ComposerDraftRequestDTO plain = draft("做同款", "image-edit-strength", "image", "generate", List.of());
@@ -858,7 +858,7 @@ class ComposerGenerationCaseTest {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
                 new SubscriptionCaseImpl(new FakeSubscriptions()), new FakeModels(), null, provider,
-                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles()), new FakeAssetContentReader(), null),
+                new ComposerMediaGenerator(images, null, new GeneratedAssetRegistrar(new FakeAssets(), new FakeAssetFiles(), new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()), new FakeAssetContentReader(), null),
                 null, json, 300, false);
 
         ComposerDraftRequestDTO draft = draft("一只红苹果", "image-fail", "image", "generate", List.of());

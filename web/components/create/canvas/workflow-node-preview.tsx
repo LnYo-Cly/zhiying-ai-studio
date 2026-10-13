@@ -6,12 +6,14 @@ import { FileText, Film, ImageIcon, Music, Upload, Volume2 } from "lucide-react"
 import {
   getTextContentPlainText,
   getWorkflowNodeTemplate,
+  isWorkflowNodeKind,
   type RichTextDocument,
   type TryActionKind,
   type WorkflowNode,
+  type WorkflowNodeKind,
 } from "@/lib/zhiying/workflow-model";
 import { nodeKindMeta } from "./canvas-types";
-import { readScriptContent, scriptProgress } from "@/lib/zhiying/script-storyboard";
+import { workflowNodeLeafRenderers } from "./nodes/leaf-registry";
 import { nodeTimeline } from "@/components/canvas/script/smart-clip/film-timeline-store";
 import { timelineDuration } from "@/components/canvas/script/smart-clip/timeline-model";
 import {
@@ -141,6 +143,34 @@ function NodeEmptyState({
   );
 }
 
+/**
+ * 节点内容渲染扩展点（shared-foundation 契约 §4）：本文件内建的 9 个 kind 由
+ * renderMiniPreview 既有分支渲染；其余白名单 kind 的叶子组件由节点批次在
+ * 自有 nodes/ 目录实现、由整合任务登记进本表。未登记的白名单 kind 一律落
+ * UnimplementedNodePreview 兜底（类型名 + 未实现提示），不抛错、不空白。
+ */
+export interface WorkflowNodeLeafProps {
+  node: WorkflowNode; onTryAction: (action: TryActionKind) => void;
+  onMediaDimensions?: (width: number, height: number) => void; projectId?: string;
+}
+
+export { workflowNodeLeafRenderers };
+
+/** 有内建预览分支的 kind（renderMiniPreview 上方各 if 分支）。 */
+const BUILTIN_PREVIEW_KINDS: ReadonlySet<WorkflowNodeKind> = new Set(["character", "scene", "director", "image", "video", "text", "audio", "smart-clip"]);
+
+/** 未实现 kind 的统一兜底：类型名 + 未实现提示。 */
+function UnimplementedNodePreview({ node }: { node: WorkflowNode }) {
+  const meta = isWorkflowNodeKind(node.kind) ? nodeKindMeta[node.kind] : undefined;
+  const Icon = meta?.icon ?? FileText;
+  return (
+    <div className="flex size-full flex-col items-center justify-center gap-2 bg-surface-app px-4 py-3" data-node-unimplemented>
+      <Icon className="size-8 shrink-0 text-ink/15" aria-hidden="true" />
+      <p className="text-center text-[12px] leading-5 text-ink-muted">{meta?.label ?? node.kind} · 内容预览未实现</p>
+    </div>
+  );
+}
+
 export function renderMiniPreview(
   node: WorkflowNode,
   template: ReturnType<typeof getWorkflowNodeTemplate>,
@@ -174,35 +204,6 @@ export function renderMiniPreview(
         {node.content?.kind === "text" && node.content.document
           ? <RichTextPreview document={node.content.document} />
           : <p className="whitespace-pre-wrap break-words text-[14px] leading-[1.8] text-ink">{previewText}</p>}
-      </div>
-    );
-  }
-
-  // script 节点进度缩略带：每镜一个 8px 方格（黄=stale 场，优先于首帧 /
-  // 绿=已有首帧 / 蓝=拆镜进行中（节点级 status，单镜生成态不在 content 里）/ 灰=未生成）。
-  if (node.kind === "script") {
-    const script = readScriptContent(node);
-    if (script.scenes.length === 0) {
-      // 0 镜空态：走统一空态语法 + 剧本引导语（双击=打开详情抽屉，节点卡既有交互）。
-      return <NodeEmptyState node={node} actions={[]} onTryAction={onTryAction} hint="双击节点开始编写剧本" />;
-    }
-    const progress = scriptProgress(script);
-    return (
-      <div className="size-full overflow-hidden bg-surface-deep p-2.5" data-script-progress-band>
-        <div className="flex flex-wrap gap-1">
-          {script.scenes.flatMap((scene) => scene.shots.map((shot) => {
-            // stale 场即使已有首帧也显黄：正文已改，旧首帧不再可信。
-            const state = scene.stale ? "正文已改待重拆" : shot.firstFrameNodeId ? "已有首帧" : node.status === "generating" ? "拆镜进行中" : "未生成";
-            return (
-              <span
-                key={shot.id}
-                title={`镜 ${shot.number}：${state}`}
-                className={`size-2 rounded-[2px] ${scene.stale ? "bg-accent-warning" : shot.firstFrameNodeId ? "bg-accent-success" : node.status === "generating" ? "bg-accent-info/70" : "bg-ink/15"}`}
-              />
-            );
-          }))}
-        </div>
-        <p className="mt-1.5 text-[11px] font-semibold tabular-nums text-ink-muted">{progress.withFirstFrame}/{progress.total}</p>
       </div>
     );
   }
@@ -290,6 +291,12 @@ export function renderMiniPreview(
       </div>
     );
   }
+
+  // 扩展点分发：白名单内但无内建分支的 kind（影策对齐新增 14 种）查叶子注册表，
+  // 未登记落 UnimplementedNodePreview；退役 kind 不进此路径，维持原有通用兜底。
+  const Leaf = isWorkflowNodeKind(node.kind) && !BUILTIN_PREVIEW_KINDS.has(node.kind)
+    ? workflowNodeLeafRenderers[node.kind] ?? UnimplementedNodePreview : null;
+  if (Leaf) return <Leaf node={node} onTryAction={onTryAction} onMediaDimensions={onMediaDimensions} projectId={projectId} />;
 
   if (!hasContent) {
     return <NodeEmptyState node={node} actions={template?.tryActions ?? []} onTryAction={onTryAction} />;

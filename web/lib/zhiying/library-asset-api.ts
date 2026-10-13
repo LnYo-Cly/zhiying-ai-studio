@@ -1,4 +1,5 @@
 import { api } from "@/lib/auth/auth-client";
+import { uploadAssetFileWithHandshake } from "@/lib/zhiying/asset-upload";
 import {
   ASSET_LIBRARY_SCHEMA_VERSION,
   type AssetLibrary,
@@ -195,7 +196,7 @@ export async function listProjectAssets(projectId: string, type?: string): Promi
   return Array.isArray(list.assets) ? list.assets : [];
 }
 
-/** multipart 上传资产文件；返回带 deliveryUrl 的文件摘要。 */
+/** 五步握手上传资产文件(hash→initiate 判重→PUT→complete),返回带 deliveryUrl 的文件摘要。 */
 export async function uploadProjectAssetFile(
   projectId: string,
   assetId: string,
@@ -203,11 +204,5 @@ export async function uploadProjectAssetFile(
   fileName: string,
   kind = "original",
 ): Promise<{ fileId: string; deliveryUrl?: string | null }> {
-  const form = new FormData();
-  form.append("file", file, fileName);
-  const value = await api<{ fileId?: string; deliveryUrl?: string | null }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/files?kind=${encodeURIComponent(kind)}`,
-    { method: "POST", formData: form },
-  );
-  return { fileId: String(value.fileId ?? ""), deliveryUrl: value.deliveryUrl };
+  return uploadAssetFileWithHandshake(projectId, assetId, file, fileName, kind);
 }

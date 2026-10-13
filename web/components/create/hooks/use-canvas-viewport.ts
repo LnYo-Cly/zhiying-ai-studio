@@ -247,11 +247,12 @@ export function useCanvasViewport({ workflow, gridSnap, setWorkflow, onPushSnaps
   function changeCanvasZoom(delta: number) { const rect = viewportRect(); if (!rect) return; zoomAroundPoint(canvasZoomRef.current + delta, rect.left + rect.width / 2, rect.top + rect.height / 2, 200); }
   function resetCanvasZoom() { const rect = viewportRect(); if (!rect) return; zoomAroundPoint(1, rect.left + rect.width / 2, rect.top + rect.height / 2, 300); }
 
-  function fitCanvas(target = workflow) {
+  function fitCanvas(target: WorkflowDocument | readonly WorkflowNodeId[] = workflow) {
     const viewport = canvasViewportRef.current; if (!viewport) return;
     const rect = viewportRect();
     const viewportWidth = rect?.width ?? viewport.clientWidth; const viewportHeight = rect?.height ?? viewport.clientHeight;
-    const nodes = getWorkflowVisibleNodes(target);
+    // +3 选中取景：id 数组用 `"nodes" in` 收窄（readonly 数组不会被 Array.isArray 排除）。
+    const nodes = getWorkflowVisibleNodes("nodes" in target ? target : { ...workflow, nodes: workflow.nodes.filter((node) => (target as readonly WorkflowNodeId[]).includes(node.id)) });
     if (!nodes.length) { animateCanvasView({ panX: viewportWidth / 2, panY: viewportHeight / 2, zoom: 1 }, 300); return; }
     const left = Math.min(...nodes.map((node) => node.box.x)); const top = Math.min(...nodes.map((node) => node.box.y)); const right = Math.max(...nodes.map((node) => node.box.x + node.box.width)); const bottom = Math.max(...nodes.map((node) => node.box.y + node.box.height));
     const width = Math.max(1, right - left); const height = Math.max(1, bottom - top); const padding = 96; const nextZoom = clamp(Math.min((viewportWidth - padding * 2) / width, (viewportHeight - padding * 2) / height), CANVAS_MIN_ZOOM, CANVAS_MAX_ZOOM); const centerX = (left + right) / 2; const centerY = (top + bottom) / 2;

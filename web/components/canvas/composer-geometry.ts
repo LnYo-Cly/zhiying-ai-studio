@@ -1,59 +1,39 @@
-/** Screen-space geometry shared by node-local Composer variants and canvas navigation. */
+/** 节点 Composer 的屏幕宽度：弹窗壳与两个 Composer 变体共用同一宽度。 */
 export const COMPOSER_SCREEN_WIDTH = 660;
-// 媒体 Composer 实际 ~285px（192 主体 + quickRow + 底部栏），多估不留裁切。
-export const COMPOSER_SCREEN_HEIGHT = 340;
-export const COMPOSER_MIN_SCREEN_WIDTH = 320;
-export const COMPOSER_VIEWPORT_GUTTER = 16;
 
-export function getComposerScreenWidth(viewportWidth?: number) {
-  if (!viewportWidth || viewportWidth <= 0) return COMPOSER_SCREEN_WIDTH;
-  return Math.max(
-    COMPOSER_MIN_SCREEN_WIDTH,
-    Math.min(COMPOSER_SCREEN_WIDTH, viewportWidth - COMPOSER_VIEWPORT_GUTTER * 2),
-  );
-}
+/** Composer 与节点卡片之间的屏幕间隙（对齐影策节点下展开的呼吸感）。 */
+export const COMPOSER_ANCHOR_GAP = 12;
 
-/** 锚点与节点的屏幕间距（世界坐标下除以 zoom）。 */
-export const COMPOSER_ANCHOR_GAP_SCREEN = 8;
-/** 任务 Composer 估高（header + 输入 + 状态条 + 底栏），仅用于上翻判定。 */
-export const TASK_COMPOSER_SCREEN_HEIGHT = 240;
+/** 挂载首帧、尚未量到真实高度时的翻转预估高度（贴近图片 composer 实测 ~330，避免首帧误翻）。 */
+export const COMPOSER_ESTIMATED_HEIGHT = 350;
+
+export type ComposerAnchorBox = { x: number; y: number; width: number; height: number };
+export type ComposerViewport = { width: number; height: number };
 
 /**
- * Composer 锚点的世界坐标：屏幕空间先对齐节点中心，横向钳进视口 gutter；
- * 下方放不下且上方放得下时翻到节点上方。视口未测量（≤0）退化为节点正下方。
- * 返回点 = 面板中心点（配合 translateX(-50%) scale(1/zoom) 使用）。
+ * 节点下展开锚点（对齐影策）：composer 顶边中点挂在节点底边中点下方 GAP 处，
+ * 宽度屏幕恒定；下方空间不足（扣掉底部 dock 与顶部栏安全区）时翻到节点上方。
+ * 返回的 x/y 是 composer 顶边中点的屏幕坐标，调用方按 translate(-50%, 0) 定位。
  */
-export function composerAnchorPoint(args: {
-  nodeBox: { x: number; y: number; width: number; height: number };
-  pan: { x: number; y: number };
-  zoom: number;
-  viewportWidth: number;
-  viewportHeight: number;
-  panelScreenWidth: number;
-  panelScreenHeight: number;
-}): { x: number; y: number; placement: "below" | "above" } {
-  const { nodeBox, pan, viewportWidth, viewportHeight, panelScreenWidth, panelScreenHeight } = args;
-  const safeZoom = Math.max(args.zoom, 0.1);
-  const gap = COMPOSER_ANCHOR_GAP_SCREEN / safeZoom;
-  const fallback = { x: nodeBox.x + nodeBox.width / 2, y: nodeBox.y + nodeBox.height + gap, placement: "below" as const };
-  if (viewportWidth <= 0 || viewportHeight <= 0) return fallback;
-
-  const nodeCenterScreenX = pan.x + (nodeBox.x + nodeBox.width / 2) * safeZoom;
-  const minCenter = COMPOSER_VIEWPORT_GUTTER + panelScreenWidth / 2;
-  const maxCenter = Math.max(minCenter, viewportWidth - COMPOSER_VIEWPORT_GUTTER - panelScreenWidth / 2);
-  const clampedCenterScreenX = Math.min(Math.max(nodeCenterScreenX, minCenter), maxCenter);
-  const x = (clampedCenterScreenX - pan.x) / safeZoom;
-
-  const nodeBottomScreenY = pan.y + (nodeBox.y + nodeBox.height) * safeZoom;
-  const nodeTopScreenY = pan.y + nodeBox.y * safeZoom;
-  const fitsBelow = nodeBottomScreenY + COMPOSER_ANCHOR_GAP_SCREEN + panelScreenHeight <= viewportHeight - COMPOSER_VIEWPORT_GUTTER;
-  const fitsAbove = nodeTopScreenY - COMPOSER_ANCHOR_GAP_SCREEN - panelScreenHeight >= COMPOSER_VIEWPORT_GUTTER;
-  if (fitsBelow) return { x, y: nodeBox.y + nodeBox.height + gap, placement: "below" };
-  if (fitsAbove) return { x, y: nodeBox.y - gap - panelScreenHeight / safeZoom, placement: "above" };
-  // 上下都放不下（点选不再动相机）：面板顶贴视口边钳位，允许盖住节点。
-  const topScreen = Math.min(
-    Math.max(nodeBottomScreenY + COMPOSER_ANCHOR_GAP_SCREEN, COMPOSER_VIEWPORT_GUTTER),
-    Math.max(COMPOSER_VIEWPORT_GUTTER, viewportHeight - COMPOSER_VIEWPORT_GUTTER - panelScreenHeight),
-  );
-  return { x, y: (topScreen - pan.y) / safeZoom, placement: "below" };
+export function composerAnchorFor(
+  nodeBox: ComposerAnchorBox,
+  zoom: number,
+  pan: { x: number; y: number },
+  viewport: ComposerViewport,
+  composerWidth: number = COMPOSER_SCREEN_WIDTH,
+  composerHeight: number = COMPOSER_ESTIMATED_HEIGHT,
+): { x: number; y: number; flipped: boolean } {
+  const centerX = (nodeBox.x + nodeBox.width / 2) * zoom + pan.x;
+  const half = composerWidth / 2;
+  // 视口过窄时 composer 本体居中（两侧安全退让失效也至少不偏向一边）。
+  const x = viewport.width <= composerWidth + 16
+    ? viewport.width / 2
+    : Math.min(Math.max(centerX, half + 8), viewport.width - half - 8);
+  const belowY = (nodeBox.y + nodeBox.height) * zoom + pan.y + COMPOSER_ANCHOR_GAP;
+  // 底部 dock（~70px）与顶部栏（~64px）安全区。
+  if (belowY + composerHeight <= viewport.height - 70) {
+    return { x, y: belowY, flipped: false };
+  }
+  const aboveY = nodeBox.y * zoom + pan.y - COMPOSER_ANCHOR_GAP - composerHeight;
+  return { x, y: Math.max(aboveY, 64), flipped: true };
 }

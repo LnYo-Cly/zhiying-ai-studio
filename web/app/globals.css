@@ -145,6 +145,18 @@
   /* 画布网格标记（dot/line）：保持中性低对比度，不参与文字对比度层级。 */
   --canvas-grid-dot: color-mix(in srgb, var(--ik-floor) 28%, transparent);
   --canvas-grid-line: color-mix(in srgb, var(--ik-floor) 16%, transparent);
+  /* 画布节点视觉（对齐影策浅色；仅画布节点/连线引用，不影响全局阶梯） */
+  --canvas-node-fill: #ffffff;
+  --canvas-node-stroke: #e2e4e8;
+  --canvas-node-active-stroke: #111827;
+  --canvas-node-text: #111827;
+  --canvas-node-muted: #6b7280;
+  --canvas-node-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+  --canvas-node-hover-shadow: 0 10px 24px rgba(15, 23, 42, 0.12);
+  /* 画布节点状态徽标（主题无关；深色沿用） */
+  --canvas-status-loading: #2563eb;
+  --canvas-status-success: #16a34a;
+  --canvas-status-error: #dc2626;
   /* 语义色 · 浅色（文字色可读、tint 为同族 8-12% 底） */
   --ac-info: #0e9fd8;
   --ac-info-tint: oklch(0.72 0.11 220 / 0.12);
@@ -217,6 +229,14 @@
   /* 画布网格使用中性灰，不借用品牌或状态色。 */
   --canvas-grid-dot: #474747;
   --canvas-grid-line: #303030;
+  /* 画布节点视觉（对齐影策深色；仅画布节点/连线引用，不影响全局阶梯） */
+  --canvas-node-fill: #181818;
+  --canvas-node-stroke: rgba(255, 255, 255, 0.12);
+  --canvas-node-active-stroke: #f1f1f1;
+  --canvas-node-text: #ededed;
+  --canvas-node-muted: #a3a3a3;
+  --canvas-node-shadow: 0 8px 24px rgba(0, 0, 0, 0.34);
+  --canvas-node-hover-shadow: 0 12px 30px rgba(0, 0, 0, 0.46);
   /* 状态语义色；主强调色由单色品牌阶梯承担。 */
   --ac-info: #22c8f0;
   --ac-info-tint: oklch(0.78 0.13 215 / 0.14);
@@ -382,39 +402,50 @@ body:has([data-canvas-viewport]) {
   cursor: pointer;
 }
 
-/* ═══ 连线语法（BeefTV 对齐）═══
-   常态：中性实线 1.5px 屏幕恒定线宽（vector-effect 在元素上）。
-   adjacent（选中节点的邻接边）：只提升为强调色描边，不出控件、不变虚线。
-   focused（悬停 data-edge-hover 或选中 data-edge-selected）：
-   强调色 2px + 流光（edge-comet 沿路径跑）+ 中点控件。
-   悬停完全由 DOM data 属性驱动，不经 React state。 */
+/* ═══ 连线语法（对齐影策）═══
+   图层（从底到顶）：光晕 halo（强调态可见）→ 16px 透明命中区 → 底衬 base →
+   主线 main → 端点圆点 → 流光 flow（强调态）→ 彗星 comet（强调态）。
+   常态：中性 2px 主线 + 3.5px 底衬；强调（悬停/选中）：accent 主线 2.8px +
+   底衬 5px + 端点 3.5px + 光晕 + 流光 + 彗星。
+   悬停完全由 DOM data 属性驱动，不经 React state；线宽/透明度/显隐全走 CSS。 */
 [data-canvas-viewport] .edge-base {
-  stroke: var(--color-ink-muted);
-  stroke-opacity: 0.62;
+  stroke: var(--canvas-node-muted);
+  stroke-opacity: 0.16;
+  stroke-width: 3.5px;
 }
-[data-canvas-viewport] g[data-edge-adjacent] .edge-base {
+[data-canvas-viewport] .edge-main {
+  stroke: var(--canvas-node-muted);
+  stroke-opacity: 0.8;
+  stroke-width: 2px;
+}
+[data-canvas-viewport] g[data-edge-adjacent] .edge-main {
   stroke: var(--color-canvas-emphasis);
   stroke-opacity: 0.9;
 }
 [data-canvas-viewport] g[data-edge-hover] .edge-base,
 [data-canvas-viewport] g[data-edge-selected] .edge-base {
+  stroke-width: 5px;
+  stroke-opacity: 0.18;
+}
+[data-canvas-viewport] g[data-edge-hover] .edge-main,
+[data-canvas-viewport] g[data-edge-selected] .edge-main {
   stroke: var(--color-canvas-emphasis);
   stroke-opacity: 0.95;
-  stroke-width: 2px;
+  stroke-width: 2.8px;
 }
-/* 无效边（能力注册表判定不合的旧边）：虚线 + 警示色，悬停时 <title> 给原因。 */
-[data-canvas-viewport] g[data-edge-invalid] .edge-base {
+/* 无效边（能力注册表判定不合的旧边）：主线虚线 + 警示色，悬停时 <title> 给原因。 */
+[data-canvas-viewport] g[data-edge-invalid] .edge-main {
   stroke: var(--color-accent-warning, #f59e0b);
   stroke-opacity: 0.8;
   stroke-dasharray: 5 4;
 }
-[data-canvas-viewport] g[data-edge-invalid] .edge-dot,
-[data-canvas-viewport] g[data-edge-invalid] .edge-arrow polygon {
+[data-canvas-viewport] g[data-edge-invalid] .edge-dot {
   fill: var(--color-accent-warning, #f59e0b);
 }
 [data-canvas-viewport] .edge-dot {
-  fill: var(--color-ink-muted);
-  fill-opacity: 0.56;
+  fill: var(--canvas-node-muted);
+  fill-opacity: 0.72;
+  r: 2.5px;
 }
 [data-canvas-viewport] g[data-edge-hover] .edge-dot,
 [data-canvas-viewport] g[data-edge-selected] .edge-dot,
@@ -422,37 +453,82 @@ body:has([data-canvas-viewport]) {
   fill: var(--color-canvas-emphasis);
   fill-opacity: 0.9;
 }
-[data-canvas-viewport] .edge-arrow polygon {
-  fill: var(--color-ink-muted);
-  fill-opacity: 0.85;
+[data-canvas-viewport] g[data-edge-hover] .edge-dot,
+[data-canvas-viewport] g[data-edge-selected] .edge-dot {
+  r: 3.5px;
 }
-[data-canvas-viewport] g[data-edge-hover] .edge-arrow polygon,
-[data-canvas-viewport] g[data-edge-selected] .edge-arrow polygon,
-[data-canvas-viewport] g[data-edge-adjacent] .edge-arrow polygon {
-  fill: var(--color-canvas-emphasis);
+[data-canvas-viewport] .edge-halo {
+  stroke: var(--color-canvas-emphasis);
+  stroke-opacity: 0.18;
+  filter: blur(3px);
+  visibility: hidden;
+}
+[data-canvas-viewport] g[data-edge-hover] .edge-halo,
+[data-canvas-viewport] g[data-edge-selected] .edge-halo {
+  visibility: visible;
+}
+/* 渐变 stops 颜色走 CSS（presentation attribute 可被覆盖）。 */
+[data-canvas-viewport] .edge-grad-start {
+  stop-color: var(--canvas-node-muted);
+  stop-opacity: 0.18;
+}
+[data-canvas-viewport] .edge-grad-mid {
+  stop-color: var(--color-canvas-emphasis);
+  stop-opacity: 0.58;
+}
+[data-canvas-viewport] .edge-grad-end {
+  stop-color: var(--color-canvas-emphasis);
+  stop-opacity: 0.34;
+}
+[data-canvas-viewport] .edge-grad-comet-edge {
+  stop-color: var(--color-canvas-emphasis);
+  stop-opacity: 0;
+}
+[data-canvas-viewport] .edge-grad-comet-mid {
+  stop-color: var(--color-canvas-emphasis);
+  stop-opacity: 0.95;
 }
 [data-canvas-viewport] .edge-flow,
-[data-canvas-viewport] .edge-controls {
+[data-canvas-viewport] .edge-comet {
   visibility: hidden;
 }
 [data-canvas-viewport] .edge-flow {
-  stroke: var(--color-canvas-emphasis);
-  stroke-opacity: 0.85;
+  stroke-opacity: 0.84;
+  animation: edge-flow-dash 1.25s linear infinite;
+}
+[data-canvas-viewport] .edge-comet {
   animation: edge-comet 2.1s linear infinite;
 }
 [data-canvas-viewport] g[data-edge-hover] .edge-flow,
 [data-canvas-viewport] g[data-edge-selected] .edge-flow,
-[data-canvas-viewport] g[data-edge-hover] .edge-controls,
-[data-canvas-viewport] g[data-edge-selected] .edge-controls {
+[data-canvas-viewport] g[data-edge-hover] .edge-comet,
+[data-canvas-viewport] g[data-edge-selected] .edge-comet {
   visibility: visible;
+}
+@keyframes edge-flow-dash {
+  to {
+    stroke-dashoffset: -44;
+  }
 }
 @keyframes edge-comet {
   to {
     stroke-dashoffset: -134;
   }
 }
+/* 节点成功徽标：挂载后保持 1.2s 再淡出（对齐影策 2s forwards）。 */
+@keyframes canvas-status-success-fade {
+  0%, 60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   [data-canvas-viewport] .edge-flow {
+    animation: none;
+  }
+  [data-canvas-viewport] [data-node-status="success"] {
     animation: none;
   }
 }
@@ -501,11 +577,10 @@ body:has([data-canvas-viewport]) {
   display: none;
 }
 
-/* 内容工具条贴顶翻转：节点上缘逼近视口顶时卡片在 pointerenter 挂
-   data-media-toolbar-below，工具条翻到节点下方（--node-box-h=卡片世界高度）。
-   只翻条本体，锚点/反缩放逻辑不变。 */
-[data-node-card][data-media-toolbar-below] [data-media-content-toolbar] > div,
-[data-node-card][data-media-toolbar-below] [data-text-content-toolbar] > div {
+/* 页面级头条贴顶翻转：节点上缘逼近视口顶时头条挂 data-headbar-below，
+   条体翻到节点下方（--node-box-h=卡片世界高度）。 */
+[data-node-headbar][data-headbar-below] [data-media-content-toolbar] > div,
+[data-node-headbar][data-headbar-below] [data-text-content-toolbar] > div {
   top: calc(var(--node-box-h, 0px) + 10px);
   transform-origin: center top;
 }
@@ -1465,4 +1540,47 @@ body[data-canvas-interacting="1"] .edge-flow {
 
 .director-scroll::-webkit-scrollbar-corner {
     background: transparent;
+}
+
+/* TipTap 行内 @token 与富文本输入面（canvas composer 与 Agent 面板共用同一 Mention 内核）。
+   .composer-rich-editor 即 contenteditable 本体（editorProps.attributes.class）。 */
+.composer-rich-editor {
+    outline: none;
+}
+
+.composer-rich-editor p {
+    margin: 0;
+}
+
+.composer-mention {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    border-radius: 999px;
+    padding: 1px 8px 1px 6px;
+    font-weight: 600;
+    font-size: 0.95em;
+    white-space: nowrap;
+    border: 1px solid var(--mention-color, var(--ln));
+    background: var(--sf-card);
+    color: var(--ik-muted);
+    line-height: 1.4;
+    cursor: default;
+}
+
+/* 来源色：token 带 --mention-color 时底色按来源色淡染（与 @ 面板行同色系）。 */
+.composer-mention[data-mention-color] {
+    background: color-mix(in srgb, var(--mention-color) 12%, var(--sf-card));
+}
+
+.composer-mention:hover {
+    background: var(--sf-hover);
+}
+
+/* I 引用语法：入边已删的 token 只做失效标记（删除线），不自动删除 */
+.composer-mention[data-stale] {
+    border-style: dashed;
+    opacity: 0.55;
+    text-decoration: line-through;
+    cursor: help;
 }

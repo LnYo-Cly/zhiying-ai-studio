@@ -1,6 +1,5 @@
 "use client";
 
-import { Maximize2, X } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import type { ComposerDraft, ModelCatalogItem, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { listComposerModels } from "@/lib/zhiying/studio-agent/composer-client";
@@ -11,7 +10,8 @@ import { ComposerReferenceCards, type ComposerMark, type ComposerReferenceCard }
 import type { AssetPickItem } from "./composer-asset-picker";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { ComposerRichInput } from "./composer-rich-input";
-import { ComposerIconButton, ComposerSurface } from "./composer-shell";
+import { ComposerSurface } from "./composer-shell";
+import { ComposerHeader } from "./composer-header";
 import { useComposerGeneration } from "./use-composer-generation";
 import { referenceAutolinkItems, referenceEdgeTokens, remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
@@ -29,7 +29,7 @@ import { reportCreativeCatalogUsage } from "@/lib/zhiying/creative-catalog-api";
 import { ComposerQuickPills } from "./composer-quick-pills";
 import { ComposerPresetChips } from "./composer-preset-chips";
 import { ComposerExpandedOverlay, resizeDelta, type ExpandedResizeDraft } from "./composer-expanded-overlay";
-import { buildMentionOptions } from "./node-local-composer-types";
+import { useComposerMentions } from "./use-composer-mentions";
 import { COMPOSER_SCREEN_WIDTH } from "./composer-geometry";
 
 export type { PromptTarget } from "./node-local-composer-types";
@@ -70,7 +70,6 @@ export function NodeLocalComposer({
   style?: CSSProperties;
 }) {
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
-  const [showModel, setShowModel] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [imageSettings, setImageSettings] = useState<ImageSettings>(() => seedImageSettings(node));
   const [videoSettings, setVideoSettings] = useState<VideoSettings>(DEFAULT_VIDEO_SETTINGS);
@@ -157,7 +156,7 @@ export function NodeLocalComposer({
 
   useEffect(() => {
     setPrompt(getComposerPrompt(node));
-    setExpanded(false); setShowModel(false); setShowSettings(false); setShowGenType(false);
+    setExpanded(false); setShowSettings(false); setShowGenType(false);
     setReferenceOn(false); setMarkOn(false); setCatalogOpen(null); setDraftMode(false);
     setSelectedEffect(null); setSelectedCamera(null); setSelectedStyle(null); setMarks([]); setAssetPickerOpen(false);
     resetGenType();
@@ -252,12 +251,12 @@ export function NodeLocalComposer({
     assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
     pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
   />;
-  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={lockedModel ? () => undefined : onSwitchModel} showModel={showModel} setShowModel={lockedModel ? () => undefined : setShowModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} modelLocked={lockedModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   // G8 确认卡：报价就绪挂起 → 放行才提交。取消时同时清掉「生成到新节点」派生旗标。
   const confirmLayer = <GenerationConfirmLayer fixed={expanded} pending={pendingConfirm} modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`} onConfirm={() => void confirmPendingGeneration()} onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }} />;
   const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={billingModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
-  const mentionOptions = buildMentionOptions(pickableNodes, assetLibrary);
+  const { mentionItems: mentionOptions, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, paramSource: { modality, models: composerModels, generationTypes }, imageSettings, setImageSettings, videoSettings, setVideoSettings, setGenType, onSwitchModel, onAddReferenceFromNode, onAddReferenceFromAsset });
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
@@ -277,7 +276,7 @@ export function NodeLocalComposer({
       ariaLabel={`${node.title} 提示词`}
       onPromptChange={(next) => { setPrompt(next); if (!isText) onPromptCommit(next); }}
       onSubmit={handleSend}
-      onPickMention={(item) => { if (item.nodeId) onAddReferenceFromNode?.(item.nodeId as Parameters<NonNullable<typeof onAddReferenceFromNode>>[0]); else if (item.assetId) onAddReferenceFromAsset?.({ assetId: item.assetId, label: item.label }); }}
+      onPickMention={onPickMention}
       onTokenClick={onTokenFocus}
     />
   );
@@ -305,19 +304,19 @@ export function NodeLocalComposer({
     );
   }
 
-  // 高度对齐 §11.22.2 live：文本 149.6px；媒体（带快捷行）192px；引用区出现时改用 min-h 自然增高。
+  // 高度：含头部行（28px）——文本 178px；媒体 220px；引用区出现时改用 min-h 自然增高。
   const heightClass = isText
-    ? (composerReferences.length ? "min-h-[201.6px]" : "h-[149.6px]")
-    : (composerReferences.length ? "min-h-[244px]" : "h-[192px]");
+    ? (composerReferences.length ? "min-h-[230px]" : "h-[178px]")
+    : (composerReferences.length ? "min-h-[272px]" : "h-[220px]");
   return <>
     <ComposerSurface className={heightClass} data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
+      <ComposerHeader modality={modality} referenceCount={composerReferences.length} onExpand={() => setExpanded(true)} onClose={onClose} />
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} onFocus={(reference) => onTokenFocus?.({ nodeId: reference.sourceNodeId, edgeId: reference.edgeId })} />
-      {!isText ? <div className="flex items-center gap-1 px-2 pb-1 pt-2">{quickRow}<div className="min-w-0 flex-1" /><ComposerIconButton label="展开" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton><ComposerIconButton label="关闭" onClick={onClose}><X className="size-3.5" /></ComposerIconButton></div> : null}
-      <div className="flex min-h-0 flex-1 flex-col p-2">
+      {!isText ? <div className="flex items-center gap-1 px-3 pb-1">{quickRow}</div> : null}
+      <div className="flex min-h-0 flex-1 flex-col px-3 pb-2">
         {isImage ? <ComposerPresetChips prompt={prompt} onPrefill={(text) => { setPrompt(text); onPromptCommit(text); }} /> : null}
         <div className="relative flex min-h-0 flex-1 gap-1">{promptField}</div>
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
-        {isText ? <ComposerIconButton label="展开编辑" className="absolute right-2 top-2 z-10" onClick={() => setExpanded(true)}><Maximize2 className="size-3.5" /></ComposerIconButton> : null}
       </div>
       {statusLabel || isQuoteExpired || genTypeHint ? <div className="px-3 pb-1 text-[10px] text-ink-floor" aria-live="polite">{statusLabel ?? genTypeHint ?? "报价已过期"}</div> : null}
       {bottomBar}

@@ -2,7 +2,7 @@
  * TipTap Mention 扩展配置——Composer 富文本引用的「真 A+B」核心。
  *
  * A：@token 内嵌在 prompt 文本里（模型可见）
- * B：上方 chip 卡片同步管理（一键移除/类型色）
+ * B：上方 chip 卡片同步管理（一键移除/中性样式）
  *
  * 单一事实源：TipTap 文档里的 Mention 节点。
  * chip 栏是派生视图（从 doc 读取），删除 chip = 删除 doc 里的节点。
@@ -13,6 +13,25 @@ import Mention from "@tiptap/extension-mention";
 import type { MentionOptions } from "@tiptap/extension-mention";
 import type { Editor } from "@tiptap/react";
 
+import { commandSourceColor } from "./composer-command-menu";
+
+/** W2b @四类引用：节点/资产/参数预设/节点生成产物，复用 #132 token/chip 语法。 */
+export type ComposerMentionClass = "node" | "asset" | "param" | "output";
+
+/** 参数预设 ref：key 定位 Composer 设置字段，value 是要写入的值。 */
+export type ComposerParamKey = "ratio" | "resolution" | "quality" | "count" | "duration" | "genType" | "audio" | "model";
+export interface ComposerParamRef {
+  key: ComposerParamKey;
+  value: string;
+}
+
+/** 生成物 ref：指向某节点 content 上的第 index 个生成产物。 */
+export interface ComposerOutputRef {
+  nodeId: string;
+  index: number;
+  assetId?: string;
+}
+
 export interface ComposerMentionItem {
   id: string;
   label: string;
@@ -21,6 +40,12 @@ export interface ComposerMentionItem {
   nodeId?: string;
   assetId?: string;
   previewUrl?: string;
+  /** @ 面板行内描述（文本节点预览/资产备注）；不进 mention 节点 attrs。 */
+  description?: string;
+  /** @四类归属；空 = 兼容旧的 node/asset 双类形态。 */
+  refClass?: ComposerMentionClass;
+  param?: ComposerParamRef;
+  output?: ComposerOutputRef;
 }
 
 /** I 引用语法：一条入边对应一个行内 token。label = 类型内序号（图片1/文本1…）。 */
@@ -37,6 +62,12 @@ export interface ComposerEdgeToken {
  * 对应入边已删除——只做删除线标记，不自动改写/删除用户文本（删除权归用户）。
  */
 export const ComposerMention = Mention.extend({
+  addOptions(): MentionOptions {
+    // TipTap 默认 false：Backspace 删 token 时把触发符 "@" 当文本写回文档（本意是便于立刻重选）。
+    // 本仓两个宿主的 token 都是结构化引用，留下 "@" 会混进提交文本（Agent 侧实测载荷变成
+    // "@ 正文"）并重新弹开建议层，因此统一整块删除、不留触发符。
+    return { ...(this.parent?.() as MentionOptions), deleteTriggerWithBackspace: true };
+  },
   addAttributes() {
     return {
       ...this.parent?.(),
@@ -65,11 +96,28 @@ export const ComposerMention = Mention.extend({
         renderHTML: (attrs) => (attrs.stale ? { "data-stale": "true" } : {}),
         parseHTML: (el) => el.getAttribute("data-stale") === "true",
       },
+      // Agent 面板用：token 语义角色（mention/attachment/skill/pending），
+      // 让提交序列化能区分「文本载荷的 @引用」与「结构化上行的附件/技能」。
+      tokenRole: {
+        default: "",
+        renderHTML: (attrs) => (attrs.tokenRole ? { "data-token-role": attrs.tokenRole } : {}),
+        parseHTML: (el) => el.getAttribute("data-token-role"),
+      },
+      // 来源色：选中时随 item 写入，行内 chip 用 --mention-color 着色（与 @ 面板行同色系）。
+      color: {
+        default: null,
+        renderHTML: (attrs) =>
+          attrs.color ? { "data-mention-color": attrs.color, style: `--mention-color: ${attrs.color}` } : {},
+        parseHTML: (el) => el.getAttribute("data-mention-color") ?? el.style.getPropertyValue("--mention-color") ?? null,
+      },
     };
   },
 });
 
-const escapeHtml = (value: string) =>
+/** 边 token 引用的都是画布节点 → 固定 node 来源色。 */
+export const NODE_MENTION_COLOR = commandSourceColor("node");
+
+export const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -96,7 +144,7 @@ export function buildComposerInitialHtml(prompt: string, edgeTokens: ComposerEdg
     const label = match[1]!;
     const token = live.get(label);
     if (token) {
-      html += `<span data-type="mention" class="composer-mention" data-id="edge:${escapeHtml(token.edgeId)}" data-label="${escapeHtml(label)}" data-kind="${escapeHtml(token.kind)}" data-edge-id="${escapeHtml(token.edgeId)}" data-node-id="${escapeHtml(token.nodeId)}"></span>`;
+      html += `<span data-type="mention" class="composer-mention" data-id="edge:${escapeHtml(token.edgeId)}" data-label="${escapeHtml(label)}" data-kind="${escapeHtml(token.kind)}" data-edge-id="${escapeHtml(token.edgeId)}" data-node-id="${escapeHtml(token.nodeId)}" data-mention-color="${NODE_MENTION_COLOR}"></span>`;
     } else {
       html += `<span data-type="mention" class="composer-mention" data-stale="true" data-id="stale:${escapeHtml(label)}" data-label="${escapeHtml(label)}"></span>`;
     }
@@ -130,6 +178,7 @@ export function syncComposerEdgeTokens(editor: Editor, edgeTokens: ComposerEdgeT
       if (node.attrs.stale) attrs.stale = false;
       if (node.attrs.label !== token.label) attrs.label = token.label;
       if (node.attrs.kind !== token.kind) attrs.kind = token.kind;
+      if (node.attrs.color !== NODE_MENTION_COLOR) attrs.color = NODE_MENTION_COLOR;
       if (Object.keys(attrs).length) updates.push({ pos, attrs });
       return;
     }
@@ -137,7 +186,7 @@ export function syncComposerEdgeTokens(editor: Editor, edgeTokens: ComposerEdgeT
     const token = nodeId ? edgeTokens.find((candidate) => candidate.nodeId === nodeId && !bound.has(candidate.edgeId)) : undefined;
     if (token) {
       bound.add(token.edgeId);
-      updates.push({ pos, attrs: { edgeId: token.edgeId, label: token.label, kind: token.kind, stale: false } });
+      updates.push({ pos, attrs: { edgeId: token.edgeId, label: token.label, kind: token.kind, stale: false, color: NODE_MENTION_COLOR } });
     }
   });
   const missing = edgeTokens.filter((token) => !bound.has(token.edgeId));
@@ -159,7 +208,7 @@ export function syncComposerEdgeTokens(editor: Editor, edgeTokens: ComposerEdgeT
       if ((index === 0 && lastChar && !/\s/.test(lastChar)) || index > 0) content.push({ type: "text", text: " " });
       content.push({
         type: "mention",
-        attrs: { id: `edge:${token.edgeId}`, label: token.label, kind: token.kind, edgeId: token.edgeId, nodeId: token.nodeId },
+        attrs: { id: `edge:${token.edgeId}`, label: token.label, kind: token.kind, edgeId: token.edgeId, nodeId: token.nodeId, color: NODE_MENTION_COLOR },
       });
     });
     content.push({ type: "text", text: " " });
@@ -168,17 +217,8 @@ export function syncComposerEdgeTokens(editor: Editor, edgeTokens: ComposerEdgeT
   chain.run();
 }
 
-/** 类型色 token（chip 与 inline 共用）——语义 accent 变量，深浅主题同源。 */
-export const MENTION_KIND_COLORS: Record<string, string> = {
-  text: "border-accent-info/30 bg-accent-info/10 text-accent-info",
-  image: "border-accent-warning/30 bg-accent-warning/10 text-accent-warning",
-  video: "border-accent-danger/30 bg-accent-danger/10 text-accent-danger",
-  audio: "border-accent-success/30 bg-accent-success/10 text-accent-success",
-  character: "border-accent-info/30 bg-accent-info/10 text-accent-info",
-};
-
-export function mentionChipClass(kind: string): string {
-  return MENTION_KIND_COLORS[kind] ?? "border-line bg-surface-card text-ink-muted";
+export function mentionChipClass(): string {
+  return "border-line bg-surface-card text-ink-muted";
 }
 
 /**

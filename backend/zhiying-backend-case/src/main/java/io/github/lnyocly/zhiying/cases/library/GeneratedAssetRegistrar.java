@@ -4,8 +4,10 @@ import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.VideoPosterPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.LibraryObjectRepository;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
+import io.github.lnyocly.zhiying.domain.library.model.entity.LibraryObjectEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -43,19 +45,23 @@ public class GeneratedAssetRegistrar {
 
     private final AssetRepository assets;
     private final AssetFileRepository files;
+    private final LibraryObjectRepository objects;
     private final StorageService storage;
     private final VideoPosterPort poster;
 
     /** Test-facing overload：无存储/抽帧依赖，行为与未装 ffmpeg 一致（preview 留空）。 */
-    public GeneratedAssetRegistrar(AssetRepository assets, AssetFileRepository files) {
-        this(assets, files, null, null);
+    public GeneratedAssetRegistrar(AssetRepository assets, AssetFileRepository files,
+                                   LibraryObjectRepository objects) {
+        this(assets, files, objects, null, null);
     }
 
     @org.springframework.beans.factory.annotation.Autowired
     public GeneratedAssetRegistrar(AssetRepository assets, AssetFileRepository files,
+                                   LibraryObjectRepository objects,
                                    StorageService storage, VideoPosterPort poster) {
         this.assets = assets;
         this.files = files;
+        this.objects = objects;
         this.storage = storage;
         this.poster = poster;
     }
@@ -103,31 +109,38 @@ public class GeneratedAssetRegistrar {
                 now
         );
         assets.insert(asset);
-        files.insert(new AssetFileEntity(
+        files.insert(fileRow(assetId, "original", stored, registerObject(stored), now));
+        if (posterFile != null) {
+            files.insert(fileRow(assetId, "preview", posterFile, registerObject(posterFile), now));
+        }
+        return assetId;
+    }
+
+    /**
+     * 生成产物同样进对象表:内容寻址去重后文件行指向规范对象
+     * (并发同哈希下物理字节可能各写一份,规范行只有一个——多余写沦为孤儿对象)。
+     */
+    private LibraryObjectEntity registerObject(StorageService.StoredFile stored) {
+        return objects.upsertEnsureReady(new LibraryObjectEntity(
+                stored.checksumSha256(), stored.storageUri(), stored.sizeBytes(),
+                stored.contentType(), LibraryObjectEntity.STATUS_READY, Instant.now()));
+    }
+
+    private AssetFileEntity fileRow(String assetId, String kind, StorageService.StoredFile stored,
+                                    LibraryObjectEntity object, Instant now) {
+        AssetFileEntity file = new AssetFileEntity(
                 "asf_" + UUID.randomUUID(),
                 assetId,
-                "original",
-                stored.storageUri(),
+                kind,
+                object.getStorageUri(),
                 stored.checksumSha256(),
                 stored.sizeBytes(),
                 stored.originalFilename(),
                 stored.contentType(),
                 now
-        ));
-        if (posterFile != null) {
-            files.insert(new AssetFileEntity(
-                    "asf_" + UUID.randomUUID(),
-                    assetId,
-                    "preview",
-                    posterFile.storageUri(),
-                    posterFile.checksumSha256(),
-                    posterFile.sizeBytes(),
-                    posterFile.originalFilename(),
-                    posterFile.contentType(),
-                    now
-            ));
-        }
-        return assetId;
+        );
+        file.setObjectHash(object.getContentHash());
+        return file;
     }
 
     /**

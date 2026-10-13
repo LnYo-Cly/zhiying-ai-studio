@@ -56,6 +56,8 @@ cd backend
 mvn -pl zhiying-backend-app spring-boot:run
 ```
 
+媒体能力（转写/音轨提取/成片合成）依赖 FFmpeg：`zhiying.film.ffmpeg-path` 默认取 PATH 里的 `ffmpeg`，缺失时相关端点回 503。Windows 本机没有 system ffmpeg 时，启动前把安装目录加进本次 PATH，例如 `$env:Path = "D:\Develop\DevelopEnv\ffmpeg\bin;$env:Path"（以本机实际路径为准）。
+
 健康检查：
 
 ```text

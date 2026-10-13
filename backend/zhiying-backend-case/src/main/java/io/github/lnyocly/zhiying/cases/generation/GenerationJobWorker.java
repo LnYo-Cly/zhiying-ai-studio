@@ -1,0 +1,174 @@
+package io.github.lnyocly.zhiying.cases.generation;
+
+import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
+import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
+import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue;
+import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
+import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.SmartLifecycle;
+import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * 独立 worker 的消费面：BLPOP 取任务 id → claim 抢占 → 池内跑到终态。
+ * 进程内只负责执行；API 进程把 zhiying.generation.worker.enabled=false 即可纯编排。
+ * rescan 把 DB 里仍 pending 的行重投进队列，兜住消息丢失与 worker 崩溃。
+ */
+@Component
+@ConditionalOnProperty(prefix = "zhiying.generation.worker", name = "enabled", havingValue = "true")
+public class GenerationJobWorker implements SmartLifecycle {
+    private static final Logger log = LoggerFactory.getLogger(GenerationJobWorker.class);
+
+    private final GenerationTaskRepository repository;
+    private final GenerationJobQueue jobQueue;
+    private final GenerationTaskExecutor executor;
+    private final FeatureFlagCaseImpl featureFlags;
+    private final IStudioAgentCase agentCase;
+    private final int concurrency;
+    private final long pollIntervalMs;
+    private final int takeTimeoutSeconds;
+    private final int batchSize;
+    private final int maxAgeMinutes;
+
+    private final AtomicBoolean running = new AtomicBoolean(false);
+    private Thread consumerThread;
+    private ExecutorService pool;
+
+    public GenerationJobWorker(
+            GenerationTaskRepository repository,
+            GenerationJobQueue jobQueue,
+            GenerationTaskExecutor executor,
+            FeatureFlagCaseImpl featureFlags,
+            IStudioAgentCase agentCase,
+            @Value("${zhiying.generation.worker.concurrency:2}") int concurrency,
+            @Value("${zhiying.generation.worker.poll-interval-ms:5000}") long pollIntervalMs,
+            @Value("${zhiying.generation.worker.take-timeout-seconds:5}") int takeTimeoutSeconds,
+            @Value("${zhiying.generation.worker.batch-size:10}") int batchSize,
+            @Value("${zhiying.generation.worker.max-age-minutes:30}") int maxAgeMinutes
+    ) {
+        this.repository = repository;
+        this.jobQueue = jobQueue;
+        this.executor = executor;
+        this.featureFlags = featureFlags;
+        this.agentCase = agentCase;
+        this.concurrency = concurrency;
+        this.pollIntervalMs = pollIntervalMs;
+        this.takeTimeoutSeconds = takeTimeoutSeconds;
+        this.batchSize = batchSize;
+        this.maxAgeMinutes = maxAgeMinutes;
+    }
+
+    @Override
+    public void start() {
+        if (!running.compareAndSet(false, true)) return;
+        ThreadFactory factory = runnable -> {
+            Thread thread = new Thread(runnable, "generation-job-exec");
+            thread.setDaemon(true);
+            return thread;
+        };
+        pool = Executors.newFixedThreadPool(Math.max(1, concurrency), factory);
+        // 消费线程非 daemon：worker-only 进程（spring.main.web-application-type=none）没有
+        // Web 线程，靠它保活；stop() 会置 running=false 并 interrupt，正常关停不会挂住 JVM。
+        consumerThread = new Thread(this::consumeLoop, "generation-job-consumer");
+        consumerThread.start();
+    }
+
+    @Override
+    public void stop() {
+        running.set(false);
+        if (consumerThread != null) consumerThread.interrupt();
+        if (pool != null) pool.shutdownNow();
+    }
+
+    @Override
+    public boolean isRunning() {
+        return running.get();
+    }
+
+    /** 崩溃恢复 + 丢失消息兜底：DB pending 行重投队列，claim 挡重复执行。 */
+    @Scheduled(fixedDelayString = "${zhiying.generation.worker.rescan-interval-ms:30000}")
+    public void rescan() {
+        if (!running.get()) return;
+        if (!featureFlags.enabled(FeatureFlagCaseImpl.GENERATION_API)) return;
+        try {
+            for (GenerationTask task : repository.findPending(batchSize)) {
+                jobQueue.enqueue(task.taskId());
+            }
+        } catch (Exception exception) {
+            log.warn("generation worker: rescan failed: {}", exception.toString());
+        }
+        // Zombie sweep (H4): reconcile agent runs stranded between wait delivery and resume.
+        try {
+            int swept = agentCase.sweepStaleRuns();
+            if (swept > 0) {
+                log.info("generation worker: agent sweep reconciled {} stale run(s)", swept);
+            }
+        } catch (Exception exception) {
+            log.warn("generation worker: agent sweep failed: {}", exception.toString());
+        }
+    }
+
+    private void consumeLoop() {
+        while (running.get()) {
+            String taskId;
+            try {
+                taskId = jobQueue.take(Duration.ofSeconds(takeTimeoutSeconds));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Exception exception) {
+                log.warn("generation worker: queue take failed: {}", exception.toString());
+                sleepQuietly(pollIntervalMs);
+                continue;
+            }
+            if (taskId == null) continue;
+            pool.execute(() -> runJob(taskId));
+        }
+    }
+
+    /**
+     * 单任务生命周期：claim 抢占 → reload → advance → 终态出环；取消经 DB 行终止循环。
+     * claim 在执行开始时拿而非出队时：TTL 只覆盖真实执行窗口，积压任务在池队列里排队
+     * 不吃 TTL，避免 claim 过期后被 rescan 重投、同一任务被并发执行（重复 submit）。
+     */
+    private void runJob(String taskId) {
+        if (!jobQueue.claim(taskId, Duration.ofMinutes((long) maxAgeMinutes + 5))) return;
+        while (running.get()) {
+            GenerationTask task;
+            try {
+                task = repository.findById(taskId).orElse(null);
+            } catch (Exception exception) {
+                log.warn("generation worker: cannot reload {}: {}", taskId, exception.toString());
+                sleepQuietly(pollIntervalMs);
+                continue;
+            }
+            if (task == null) return;
+            try {
+                // 终态行也过一次 advance：CANCELLED 在 executor 头部幂等退款后直接返回。
+                task = executor.advance(task, maxAgeMinutes);
+            } catch (Exception exception) {
+                log.warn("generation worker: task {} advance failed: {}", taskId, exception.toString());
+            }
+            if (task.status().isTerminal()) return;
+            sleepQuietly(pollIntervalMs);
+        }
+    }
+
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
+    }
+}

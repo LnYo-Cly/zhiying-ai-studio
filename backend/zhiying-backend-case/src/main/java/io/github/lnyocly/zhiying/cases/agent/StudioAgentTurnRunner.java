@@ -80,7 +80,7 @@ class StudioAgentTurnRunner {
     }
 
     /**
-     * Async-wake turn (H4): the generation poller delivered the terminal task
+     * Async-wake turn (H4): the generation worker delivered the terminal task
      * result into the OPEN ASYNC_OPERATION wait; delivering via chat() resumes the
      * same harness execution with the patched tool output.
      */
@@ -144,7 +144,8 @@ class StudioAgentTurnRunner {
         try {
             AgentTurnContext.set(new AgentTurnContext(
                     session.getUserId(), session.getWorkspaceId(), session.getId(), turnSnapshot,
-                    resume == null ? null : resume.grant()));
+                    resume == null ? null : resume.grant(),
+                    StudioAgentPermission.read(payloads, session)));
             // 快照段状态（lambda 持有，数组作可变容器）。
             StringBuilder[] textSegment = { new StringBuilder() };
             int[] segmentIndex = { 0 };
@@ -243,7 +244,7 @@ class StudioAgentTurnRunner {
     /**
      * The agent suspended on a durable Wait(ASYNC_OPERATION): park the run as
      * waiting_async and surface the in-flight generation task. The generation
-     * poller owns the wake; the same harness execution resumes on delivery.
+     * worker owns the wake; the same harness execution resumes on delivery.
      */
     private void handleAsyncWait(AgentSessionEntity session, AgentRunEntity run,
                                  AgentRuntimePort.AgentAsyncOperationException asyncEx) {

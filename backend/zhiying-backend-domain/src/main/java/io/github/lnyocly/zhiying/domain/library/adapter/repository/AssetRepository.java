@@ -36,6 +36,14 @@ public interface AssetRepository {
         return 0;
     }
 
+    /**
+     * 删除路径的事务内行锁:并发删除同一资产串行化。
+     * 无锁实现(测试 fake)直接回退 findOwned。
+     */
+    default AssetEntity findOwnedForUpdate(String projectId, String assetId, String ownerUserId) {
+        return findOwned(projectId, assetId, ownerUserId);
+    }
+
     int insert(AssetEntity asset);
     int updateOwned(AssetEntity asset);
     int softDeleteOwned(String projectId, String assetId, String ownerUserId, Instant deletedAt, Instant updatedAt);

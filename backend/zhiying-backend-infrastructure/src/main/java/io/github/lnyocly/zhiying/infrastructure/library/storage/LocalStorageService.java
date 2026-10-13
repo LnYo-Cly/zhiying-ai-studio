@@ -129,6 +129,31 @@ public class LocalStorageService implements StorageService {
         }
     }
 
+    @Override
+    public boolean exists(String storageUri) {
+        Path target = storagePath(storageUri);
+        try {
+            return Files.isRegularFile(target);
+        } catch (Exception exception) {
+            throw storageUnavailable();
+        }
+    }
+
+    @Override
+    public void delete(String storageUri) {
+        Path target;
+        try {
+            target = storagePath(storageUri);
+        } catch (ServiceProblem invalid) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(target);
+        } catch (Exception ignored) {
+            // 物理删除失败容忍孤儿对象;下次清理由运维扫盘兜底。
+        }
+    }
+
     private StoredFile writeBytes(String projectId, String kind, byte[] bytes, String ext, String contentType) {
         String ct = contentType == null || contentType.isBlank() ? "application/octet-stream" : contentType;
         String filename = UUID.randomUUID() + ext;

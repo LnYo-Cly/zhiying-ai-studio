@@ -31,7 +31,7 @@ export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sce
             value={shot.focalLength != null ? String(shot.focalLength) : "none"}
             onValueChange={(v) => onPatch({ focalLength: !v || v === "none" ? undefined : Number(v) })}
           >
-            <SelectTrigger className={selectCls} aria-label={`镜头 ${shot.number} 焦距`}><SelectValue /></SelectTrigger>
+            <SelectTrigger className={selectCls} aria-label={`镜头 ${shot.number} 焦距`}><SelectValue>{(v: string | null) => (v && v !== "none" ? `${v}mm` : "不设")}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="none">不设</SelectItem>
               {FOCAL_LENGTH_OPTIONS.map((mm) => <SelectItem key={mm} value={String(mm)}>{mm}mm</SelectItem>)}
@@ -44,7 +44,7 @@ export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sce
             value={shot.cameraAngle}
             onValueChange={(v) => onPatch({ cameraAngle: v as StoryboardShot["cameraAngle"] })}
           >
-            <SelectTrigger className={selectCls} aria-label={`镜头 ${shot.number} 机位`}><SelectValue /></SelectTrigger>
+            <SelectTrigger className={selectCls} aria-label={`镜头 ${shot.number} 机位`}><SelectValue>{(v: string | null) => (v && CAMERA_ANGLE_LABELS[v]) || "机位"}</SelectValue></SelectTrigger>
             <SelectContent>
               {Object.entries(CAMERA_ANGLE_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
             </SelectContent>
@@ -63,7 +63,7 @@ export function ShotAdvancedBlock({ shot, previewPrompt, onPatch, projectId, sce
         <label className={labelCls}>
           与上一镜衔接
           <Select value={shot.continuityFromPrev ?? "cut"} onValueChange={(v) => onPatch({ continuityFromPrev: v as StoryboardShot["continuityFromPrev"] })}>
-            <SelectTrigger className={selectCls}><SelectValue /></SelectTrigger>
+            <SelectTrigger className={selectCls}><SelectValue>{(v: string | null) => ({ cut: "硬切", dissolve: "叠化", "match-cut": "承接上镜" } as Record<string, string>)[v ?? ""] ?? "衔接"}</SelectValue></SelectTrigger>
             <SelectContent>
               <SelectItem value="cut">硬切</SelectItem>
               <SelectItem value="dissolve">叠化</SelectItem>

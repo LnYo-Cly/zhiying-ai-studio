@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { emptyAssetLibrary, fetchProjectAssetLibrary } from "@/lib/zhiying/library-asset-api";
 import { attachAgentToScriptListener } from "./canvas-agent-to-script";
+import { attachScriptDetailOpenListener } from "./canvas-script-detail";
+import { attachScriptBatchListener } from "./canvas-script-batch";
+import { attachScriptActionBoardsListener } from "./canvas-script-action-boards";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import { getImageContentUrls, getWorkflowNode, syncMediaNodeBoxes } from "@/lib/zhiying/workflow-model";
 import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
@@ -37,8 +40,14 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
   const nodeActions = useCanvasNodeActions({ workflow, setWorkflow, dispatchCollabOp: setup.dispatch, setWorkflowSynced: setup.setWorkflowSynced, setSelectedNodeId, setSelectedEdgeId, setComposerNodeId, setEditingTextNodeId, setRichTextNodeId, setRichTextReturnMode, setBanner, pushCanvasSnapshot: setup.pushCanvasSnapshot, getNode: getWorkflowNode, scrollNodesIntoView: setup.scrollNodesIntoView });
   // Agent「创建分镜脚本」落画布（zhiying:agent-to-script）：建 script 节点预填剧本 + 打开详情抽屉。
   useEffect(() => attachAgentToScriptListener({ workflow, setWorkflow: setup.setWorkflowSynced, setSelectedNodeId, setDetailNodeId: setup.setDetailNodeId, setBanner }), [workflow, setWorkflow, setSelectedNodeId, setup.setDetailNodeId, setBanner]);
+  // script 完整面板入口（双击卡 / 卡上「完整编辑」键）：打开详情抽屉。
+  useEffect(() => attachScriptDetailOpenListener({ setSelectedNodeId, setDetailNodeId: setup.setDetailNodeId }), [setSelectedNodeId, setup.setDetailNodeId]);
   // 分镜批量队列：workspace 层挂载（关抽屉继续），spawn 监听同层。worldbook 供队列风格注入与 panel 同源。
   const shotQueue = useShotQueue({ workflow, worldbook, setBanner });
+  // 卡上批量生图键：无首帧镜头进同一队列。
+  useEffect(() => attachScriptBatchListener({ workflow, shotQueue, setBanner }), [workflow, shotQueue, setBanner]);
+  // 卡上动作拆分键：每镜 spawn 12 宫格图片节点并连线。
+  useEffect(() => attachScriptActionBoardsListener({ workflow, setWorkflow, setBanner }), [workflow, setWorkflow, setBanner]);
   useWorkspaceGenerationPoller({
     workflow,
     setBanner,
@@ -68,7 +77,9 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     const ids = additive ? Array.from(new Set([...base.filter(selectable), ...hit.filter(selectable)])) : hit.filter(selectable);
     setup.setSelectedNodeIds(new Set(ids as Parameters<typeof setup.setSelectedNodeIds>[0] extends Set<infer T> ? T[] : never));
     setup.setSelectedNodeId((ids.length ? ids[ids.length - 1] : null) as Parameters<typeof setup.setSelectedNodeId>[0]);
-  }, [setup.setSelectedNodeIds, setup.setSelectedNodeId, workflow.groups]);
+    // 多选时单节点 composer / 面板让位：二者都绑定单个节点，留着会压住多选对齐条。
+    if (ids.length > 1) { setup.setComposerNodeId(null); setup.setPanelNodeId(null); }
+  }, [setup.setSelectedNodeIds, setup.setSelectedNodeId, setup.setComposerNodeId, setup.setPanelNodeId, workflow.groups]);
   useCanvasGestures({ workflow, setWorkflow: setup.setWorkflowSynced, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame: setup.panFrame, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef });
 
   useEffect(() => {

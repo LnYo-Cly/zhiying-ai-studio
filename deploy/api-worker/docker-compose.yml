@@ -1,0 +1,69 @@
+# =============================================================================
+# 生产拓扑：API（servlet）+ 后台 worker（非 Web），同一 JVM 镜像、同一外部依赖。
+#
+# 开发基础设施见 backend/docker-compose.yml（postgres:17 + redis:7）与
+# deploy/rustfs/（对象存储）；本文件不定义这些容器，只连外部端点。
+# 凭据全部由外部注入（宿主机环境 / CI secret），不写进本文件、不提交。
+#
+# 角色开关规则（勿改）：
+#   - 生成（generation）与 Composer 两类后台作业只在 worker 进程开启，在 API 进程显式关闭。
+#   - 角色值写成字面量，且只放在各 service 的 environment 里；不要放进共享锚点
+#     x-zhiying-shared-env —— 锚点会被两个服务同时继承，放进去就等于两个进程都开作业。
+#   - Compose 中 service.environment 覆盖 env_file；Spring 中容器 OS 环境变量优先于任何
+#     配置文件（含 application.yml 的 spring.config.import）。因此字面量角色值不会被误翻。
+#   - 资源限额（mem/shm）不在此预设：须以实测 worker JVM 行为为准，属后续 checkpoint。
+#
+# W4a 依赖：ZY_GEN_WORKER_ENABLED / zhiying.generation.worker.enabled 由 W4a
+# （commit 1b221d0a，PR 142）引入；该 commit 未合入前，generation 拆分不生效
+# （当前默认 zhiying.generation.poll.enabled=false，两个进程都不执行生成）。
+# Composer 拆分（ZHIYING_COMPOSER_WORKER_ENABLED）已可用，无需 W4a。
+# =============================================================================
+
+x-zhiying-shared-env: &zhiying-shared-env
+  # --- PostgreSQL（外部共享）---
+  SPRING_DATASOURCE_URL: "${SPRING_DATASOURCE_URL:?set SPRING_DATASOURCE_URL}"
+  SPRING_DATASOURCE_USERNAME: "${SPRING_DATASOURCE_USERNAME:?set SPRING_DATASOURCE_USERNAME}"
+  SPRING_DATASOURCE_PASSWORD: "${SPRING_DATASOURCE_PASSWORD:?set SPRING_DATASOURCE_PASSWORD}"
+  # --- Redis：Sa-Token 会话 + 生成队列 + 进度 pub/sub，两进程必须同一实例 ---
+  SPRING_DATA_REDIS_HOST: "${SPRING_DATA_REDIS_HOST:?set SPRING_DATA_REDIS_HOST}"
+  SPRING_DATA_REDIS_PORT: "${SPRING_DATA_REDIS_PORT:-6379}"
+  SPRING_DATA_REDIS_DATABASE: "${SPRING_DATA_REDIS_DATABASE:-0}"
+  SPRING_DATA_REDIS_PASSWORD: "${SPRING_DATA_REDIS_PASSWORD:-}"
+  # 命令超时须覆盖 worker 的阻塞 BRPOP 窗口（take-timeout-seconds 默认 5s）。
+  SPRING_DATA_REDIS_TIMEOUT: "${SPRING_DATA_REDIS_TIMEOUT:-6s}"
+  # --- Provider 凭据解密主密钥（API 与 worker 都要解密 ai_provider / BYOK 密文）---
+  ZY_PROVIDER_MASTER_KEY: "${ZY_PROVIDER_MASTER_KEY:?set ZY_PROVIDER_MASTER_KEY}"
+  # --- 对象存储（RustFS/S3）：API 与 worker 必须同一 endpoint/bucket，否则产物互不可见 ---
+  ZY_STORAGE_TYPE: s3
+  ZY_STORAGE_S3_ENDPOINT: "${ZY_STORAGE_S3_ENDPOINT:?set ZY_STORAGE_S3_ENDPOINT}"
+  ZY_STORAGE_S3_BUCKET: "${ZY_STORAGE_S3_BUCKET:?set ZY_STORAGE_S3_BUCKET}"
+  ZY_STORAGE_S3_REGION: "${ZY_STORAGE_S3_REGION:-us-east-1}"
+  ZY_STORAGE_S3_ACCESS_KEY: "${ZY_STORAGE_S3_ACCESS_KEY:?set ZY_STORAGE_S3_ACCESS_KEY}"
+  ZY_STORAGE_S3_SECRET_KEY: "${ZY_STORAGE_S3_SECRET_KEY:?set ZY_STORAGE_S3_SECRET_KEY}"
+  ZY_STORAGE_S3_PATH_STYLE_ACCESS: "${ZY_STORAGE_S3_PATH_STYLE_ACCESS:-true}"
+  # 资产投递 HMAC 密钥：两进程一致（代码读取 ZY_ASSET_DELIVERY_SIGNING_KEY，见 README 说明）。
+  ZY_ASSET_DELIVERY_SIGNING_KEY: "${ZY_ASSET_DELIVERY_SIGNING_KEY:?set ZY_ASSET_DELIVERY_SIGNING_KEY}"
+
+services:
+  api:
+    image: "${ZY_BACKEND_IMAGE:-zhiying-backend:local}"
+    build:
+      context: ../../backend/zhiying-backend-app
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *zhiying-shared-env
+      SPRING_MAIN_WEB_APPLICATION_TYPE: servlet
+      ZY_GEN_WORKER_ENABLED: "false"
+      ZHIYING_COMPOSER_WORKER_ENABLED: "false"
+    ports:
+      - "${ZY_API_PORT:-8080}:8080"
+
+  worker:
+    image: "${ZY_BACKEND_IMAGE:-zhiying-backend:local}"
+    restart: unless-stopped
+    environment:
+      <<: *zhiying-shared-env
+      SPRING_MAIN_WEB_APPLICATION_TYPE: none
+      ZY_GEN_WORKER_ENABLED: "true"
+      ZHIYING_COMPOSER_WORKER_ENABLED: "true"

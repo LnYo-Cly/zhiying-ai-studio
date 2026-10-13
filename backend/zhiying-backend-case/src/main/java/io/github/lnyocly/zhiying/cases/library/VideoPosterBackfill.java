@@ -4,8 +4,10 @@ import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.VideoPosterPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.LibraryObjectRepository;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
+import io.github.lnyocly.zhiying.domain.library.model.entity.LibraryObjectEntity;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.CommandLineRunner;
@@ -33,13 +35,16 @@ public class VideoPosterBackfill implements CommandLineRunner {
 
     private final AssetRepository assets;
     private final AssetFileRepository files;
+    private final LibraryObjectRepository objects;
     private final StorageService storage;
     private final VideoPosterPort poster;
 
     public VideoPosterBackfill(AssetRepository assets, AssetFileRepository files,
+                               LibraryObjectRepository objects,
                                StorageService storage, VideoPosterPort poster) {
         this.assets = assets;
         this.files = files;
+        this.objects = objects;
         this.storage = storage;
         this.poster = poster;
     }
@@ -103,19 +108,24 @@ public class VideoPosterBackfill implements CommandLineRunner {
             byte[] frame = poster.extractFirstFrame(storage.read(asset.getStorageUri()).content());
             StorageService.StoredFile stored = storage.store(asset.getProjectId(), asset.getId(), "preview",
                     new StorageService.UploadFile(frame, POSTER_FILENAME, POSTER_CONTENT_TYPE));
+            LibraryObjectEntity object = objects.upsertEnsureReady(new LibraryObjectEntity(
+                    stored.checksumSha256(), stored.storageUri(), stored.sizeBytes(),
+                    stored.contentType(), LibraryObjectEntity.STATUS_READY, Instant.now()));
             Instant now = Instant.now();
-            files.insert(new AssetFileEntity(
+            AssetFileEntity file = new AssetFileEntity(
                     "asf_" + UUID.randomUUID(),
                     asset.getId(),
                     "preview",
-                    stored.storageUri(),
+                    object.getStorageUri(),
                     stored.checksumSha256(),
                     stored.sizeBytes(),
                     stored.originalFilename(),
                     stored.contentType(),
                     now
-            ));
-            return assets.updatePreviewUriIfAbsent(asset.getId(), stored.storageUri(), now) == 1;
+            );
+            file.setObjectHash(object.getContentHash());
+            files.insert(file);
+            return assets.updatePreviewUriIfAbsent(asset.getId(), object.getStorageUri(), now) == 1;
         } catch (Exception exception) {
             log.warn("video poster backfill: asset {} failed: {}", asset.getId(), exception.toString());
             return false;

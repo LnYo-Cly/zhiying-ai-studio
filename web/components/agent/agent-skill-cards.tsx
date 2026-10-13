@@ -15,6 +15,10 @@ export type PortalSkill = {
   description?: string | null;
   iconAssetId?: string | null;
   category?: string | null;
+  /** 目录下发的单次使用积分（0/缺省 = 免费）；只展示，不换算。 */
+  priceCredits?: number | null;
+  /** 目录可用位：false = 暂不可选（下架/维护），选择面禁用展示。 */
+  available?: boolean;
 };
 
 /** iconAssetId 可能是直链/站内路径（直接用）或资产 id（走 portal 资产投递端点）。 */
@@ -32,7 +36,7 @@ function CategoryIcon({ category, name }: { category?: string | null; name: stri
   return <Clapperboard className="size-3.5 text-ink-muted" />;
 }
 
-function mapSkill(raw: unknown): PortalSkill | null {
+export function mapSkill(raw: unknown): PortalSkill | null {
   const record = (raw ?? {}) as Record<string, unknown>;
   const id = String(record.id ?? "");
   const name = String(record.name ?? "");
@@ -43,6 +47,8 @@ function mapSkill(raw: unknown): PortalSkill | null {
     description: record.description == null ? null : String(record.description),
     iconAssetId: record.iconAssetId == null ? null : String(record.iconAssetId),
     category: record.category == null ? null : String(record.category),
+    priceCredits: typeof record.priceCredits === "number" ? record.priceCredits : null,
+    available: record.available === false ? false : true,
   };
 }
 

@@ -1,8 +1,10 @@
 import type { ComposerModality, ComposerReference, ComposerReferenceSlot } from "@/lib/zhiying/studio-agent/types";
 import { nodeCapability, type NodeResourceKind } from "@/lib/zhiying/node-capability-registry";
 import { getImageContentAssets, getTextContentPlainText, type WorkflowEdge, type WorkflowNode } from "@/lib/zhiying/workflow-model";
+import { readSkillSnapshot, skillContextText } from "@/lib/zhiying/skill-config-nodes";
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import type { ComposerEdgeToken } from "./composer-mention-extension";
+import { displayNodeText } from "@/lib/zhiying/display-nodes";
 import type { ComposerReferenceCard } from "./composer-reference-cards";
 
 const KIND_LABELS: Record<ComposerModality, string> = { text: "文本", image: "图片", video: "视频", audio: "音频" };
@@ -14,7 +16,6 @@ const RESOURCE_TOKEN_LABELS: Record<NodeResourceKind, string> = {
   video: "视频",
   audio: "音频",
   timeline: "成片",
-  scene3d: "场景",
 };
 
 /** 源节点产出的资源类型；无能力条目（退役/未知 kind）返回 null。 */
@@ -43,8 +44,15 @@ function getDurationLabel(node: WorkflowNode | undefined): string | undefined {
 
 /** 文本类引用卡的 1–2 行内容摘要。 */
 function getTextPreview(node: WorkflowNode | undefined): string | undefined {
-  const plain = getTextContentPlainText(node?.content).replace(/\s+/g, " ").trim();
-  return plain || undefined;
+  // skill 快照经 skillContextText 展平（对齐影策 skillResourceText 进引用对象）。
+  if (node?.kind === "skill") {
+    const snapshot = readSkillSnapshot(node);
+    if (snapshot) return skillContextText(snapshot).replace(/\s+/g, " ").trim() || undefined;
+  }
+  // markdown/svg/html 的 produces 是 text，但内容落在 content.data.source 而非 text 分支。
+  const plain = (node ? displayNodeText(node) : "") || getTextContentPlainText(node?.content);
+  const trimmed = plain.replace(/\s+/g, " ").trim();
+  return trimmed || undefined;
 }
 
 export function getPreviewUrl(node: WorkflowNode | undefined) {
@@ -119,6 +127,7 @@ export function getIncomingComposerReferences(node: WorkflowNode, edges: Workflo
       sourceKindLabel: KIND_LABELS[sourceKind],
       tokenLabel,
       resourceKind: referenceResourceKind(sourceNode) ?? undefined,
+      nodeKind: sourceNode?.kind,
       badgeLabel: `${tokenLabel.replace(/\d+$/, "").slice(0, 1)}${ordinal}`,
       previewUrl: getPreviewUrl(sourceNode),
       previewAssetId: getPreviewAssetId(sourceNode),
@@ -152,7 +161,7 @@ export function remapComposerReferenceSlots(
   }));
 }
 
-type MaterialSource = Pick<ComposerReference, "sourceNodeId" | "sourceNodeKind"> & { sourceTitle?: string; note?: string };
+type MaterialSource = Pick<ComposerReference, "sourceNodeId" | "sourceNodeKind"> & { sourceTitle?: string; note?: string; nodeKind?: string; textPreview?: string };
 
 /** G9 智能引用：把入边引用节点压成一行「类型+语义标题」素材清单（与显式 @ 引用并存，不替换）。
  *  LibTV1.5：素材职责 note 随条目进摘要（「图片1 定义身材比例…」），告诉模型每张参考图管什么。 */
@@ -162,6 +171,14 @@ export function buildMaterialSummary(references: MaterialSource[]): string {
   for (const reference of references) {
     if (seen.has(reference.sourceNodeId)) continue;
     seen.add(reference.sourceNodeId);
+    // skill 快照正文随摘要进提示词（300 字封顶防膨胀；其余 text 节点沿用标题行，
+    // 内容内联是另一个产品决策，不在此顺手改）。
+    if (reference.nodeKind === "skill" && reference.textPreview?.trim()) {
+      const snippet = reference.textPreview.trim().slice(0, 300);
+      items.push(snippet);
+      if (items.length >= 6) break;
+      continue;
+    }
     const kind = KIND_LABELS[reference.sourceNodeKind] ?? "素材";
     const title = reference.sourceTitle?.trim() || "未命名节点";
     const note = reference.note?.trim();

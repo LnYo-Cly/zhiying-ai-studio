@@ -21,4 +21,12 @@ public interface ICreativeCatalogCase {
     void reportUsage(String id, CreativeCatalogUsageRequestDTO request);
 
     CreativeCatalogItemDTO adminSave(SaveCreativeCatalogItemRequestDTO request);
+
+    /** 用户新建风格（kind 仅 style_preset，作者=自己）。 */
+    CreativeCatalogItemDTO createMine(SaveCreativeCatalogItemRequestDTO request);
+
+    CreativeCatalogPageDTO listMine(String kind, int page, int pageSize);
+
+    /** 删除自己创建的条目；非作者或不存在 404。 */
+    void deleteMine(String id);
 }

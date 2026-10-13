@@ -66,17 +66,37 @@ test("特征·composer 归属集合不变", () => {
 });
 
 test("特征·可建集合与 agent 可建集合", () => {
+  // canvas-shared-foundation：13 个新 kind creatable（skill 与 art-critique 除外——
+  // skill 由技能库插入；art-critique 待视觉分析服务接入后再放开，见独立评审 B1）；
+  // script 按已批准设计恢复创建入口（影策新建菜单一等入口）。
   assert.deepEqual(
     [...CANVAS_CREATABLE_NODE_KINDS].sort(),
-    ["audio", "director", "image", "smart-clip", "text", "video"].sort(),
+    [
+      "audio", "director", "image", "script", "smart-clip", "text", "video",
+      "batch-table", "chart", "colorgrade", "compare", "config", "drawing",
+      "frame", "html", "markdown", "media-conversion", "panorama", "svg",
+    ].sort(),
   );
   // 迁移后：agent add-node 词汇表 = 注册表 creatable 集合（能说的就能建）。
   assert.deepEqual([...agentNodeKinds()].sort(), [...CANVAS_CREATABLE_NODE_KINDS].sort());
 });
 
-test("特征·端口显示：全部白名单 kind 双侧端口（无输入面的能力位留给退役/未来 kind）", () => {
-  for (const kind of WORKFLOW_NODE_KINDS) {
+test("特征·端口显示：产出+接受面双端口；只消费无输出口；frame 容器无端口", () => {
+  const dualPortKinds: WorkflowNodeKind[] = [
+    "character", "scene", "director", "image", "video", "script", "text", "audio", "smart-clip",
+    "drawing", "markdown", "svg", "html", "colorgrade", "media-conversion", "skill",
+  ];
+  const inputOnlyKinds: WorkflowNodeKind[] = [
+    "panorama", "compare", "chart", "batch-table", "config", "art-critique",
+  ];
+  for (const kind of dualPortKinds) {
     assert.equal(nodeHasPort(kind, "input"), true, `${kind} 输入端口`);
     assert.equal(nodeHasPort(kind, "output"), true, `${kind} 输出端口`);
   }
+  for (const kind of inputOnlyKinds) {
+    assert.equal(nodeHasPort(kind, "input"), true, `${kind} 输入端口`);
+    assert.equal(nodeHasPort(kind, "output"), false, `${kind} 无输出端口`);
+  }
+  assert.equal(nodeHasPort("frame", "input"), false);
+  assert.equal(nodeHasPort("frame", "output"), false);
 });

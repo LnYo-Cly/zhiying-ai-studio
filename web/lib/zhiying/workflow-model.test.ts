@@ -625,7 +625,7 @@ test("addWorkflowNode applies the I5 offset so a second node does not stack on t
 // 防漂移：每种节点模板 kind 都必须能通过 serialize → parse 往返（catch isWorkflowNodeKind 白名单遗漏）。
 // 历史教训：新增 kind 忘记同步 workflow-director.ts 的运行时白名单，会导致含该节点的整个项目重载后 parse 失败、节点全丢。
 // 退役 kind（shot/frame-analysis，dec_06BF…）：parseWorkflow 保留节点及其既有连线，
-// 渲染层给「已停用」兜底卡；真正未知的 kind（start/end/config/comfyui 等）才滤掉。
+// 渲染层给「已停用」兜底卡；真正未知的 kind（start/end/comfyui 等）才滤掉。
 test("parseWorkflow keeps retired kinds visible and drops unknown kinds plus their dangling edges", () => {
   const seeded = createSeedWorkflow("legacy kinds");
   const raw = JSON.parse(serializeWorkflow(seeded));

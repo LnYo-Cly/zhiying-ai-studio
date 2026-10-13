@@ -16,6 +16,7 @@ import io.github.lnyocly.zhiying.cases.billing.CreditCaseImpl;
 import io.github.lnyocly.zhiying.cases.billing.SubscriptionCaseImpl;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentDialTonePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentSendRateLimitPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentApprovalResolutionRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentAskUserRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRepository;
@@ -23,6 +24,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunReposit
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentSessionRepository;
 import io.github.lnyocly.zhiying.api.agent.dto.ApprovalDecisionRequestDTO;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentAskUserEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
@@ -67,6 +69,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private final StudioAgentApprovalSupport approvals;
     private final StudioAgentAsyncSupport asyncOps;
     private final AgentRunEventBus bus;
+    private final StudioAgentSendAdmission sendAdmission;
     // ponytail: fixed 4 worker threads; size per deployment when chat concurrency demands it
     private final ExecutorService turnExecutor =
             Executors.newFixedThreadPool(4, runnable -> {
@@ -93,9 +96,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             StudioAgentSkillSelection skillSelection,
             AgentRunEventBus bus,
             AgentApprovalResolutionRepository resolutions,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AgentSendRateLimitPort sendRateLimit
     ) {
         this.currentUser = currentUser;
+        this.sendAdmission = new StudioAgentSendAdmission(sendRateLimit, currentUser,
+                reactGateway, modelCatalog, userCredentials, creditService);
         this.sessions = sessions;
         this.messages = messages;
         this.runs = runs;
@@ -133,7 +139,7 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
             ObjectMapper objectMapper
     ) {
         this(currentUser, sessions, messages, runs, asks, modelCatalog, null, dialTone, reactGateway,
-                generationTaskService, creditService, subscriptionService, null, null, null, objectMapper);
+                generationTaskService, creditService, subscriptionService, null, null, null, objectMapper, null);
     }
 
     @PreDestroy
@@ -146,15 +152,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         String userId = currentUser.userId();
         Set<String> configured = byokConfiguredPlatforms(userId);
         if (configured.isEmpty()) return rows.stream().map(payloads::toModel).toList();
-        Set<String> covered = byokPlatforms(userId);
+        Set<String> covered = sendAdmission.byokPlatforms(userId);
         Map<String, Set<String>> routePlatforms = modelCatalog.enabledRoutePlatformCodes();
         return rows.stream().map(row -> payloads.toModel(markByok(row, routePlatforms, configured, covered))).toList();
     }
 
-    /** 用户已启用 BYOK 凭据覆盖的平台集（credentialReady/计费判据）；测试构造允许 repo 为空。 */
-    private Set<String> byokPlatforms(String userId) {
-        return userCredentials == null ? Set.of() : userCredentials.enabledPlatformCodes(userId);
-    }
+
 
     /** 用户已配置 BYOK 凭据的平台集（含停用行，常驻判据）。 */
     private Set<String> byokConfiguredPlatforms(String userId) {
@@ -190,10 +193,14 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     public AgentSessionResponseDTO openSession(OpenSessionRequestDTO request) {
         String userId = currentUser.userId();
         List<String> requestedSkillIds = skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds());
+        AgentPermissionMode permissionMode = AgentPermissionMode.fromWire(request.permissionMode());
         AgentSessionEntity existing = sessions.findActive(userId, request.workspaceId());
         if (existing != null) {
             if (request.selectedSkillIds() != null) {
                 saveSelectedSkillIds(existing, requestedSkillIds);
+            }
+            if (request.permissionMode() != null) {
+                savePermissionMode(existing, permissionMode);
             }
             return payloads.toSession(existing);
         }
@@ -232,7 +239,10 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         entity.setModelId(String.valueOf(model.get("id")));
         entity.setProtocol(String.valueOf(model.get("protocol")));
         entity.setAi4jSessionId("ai4j_" + entity.getId());
-        entity.setMetadataJson(payloads.writeJson(Map.of("selectedSkillIds", requestedSkillIds)));
+        Map<String, Object> sessionMetadata = new HashMap<>();
+        sessionMetadata.put("selectedSkillIds", requestedSkillIds);
+        sessionMetadata.put("permissionMode", permissionMode.wireValue());
+        entity.setMetadataJson(payloads.writeJson(sessionMetadata));
         entity.setCreatedAt(now);
         entity.setUpdatedAt(now);
         sessions.insert(entity);
@@ -295,32 +305,13 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
      */
     @Transactional
     public SendMessageResponseDTO sendMessage(String sessionId, SendMessageRequestDTO request) {
+        sendAdmission.checkSendRate();
         AgentSessionEntity session = requireOwnedSession(sessionId);
-        // A durable APPROVAL wait owns the execution: a fresh user message must never
-        // be delivered into it. The wait resolves only through the approvals endpoint.
-        if (!reactGateway.listPendingApprovals(session.getId()).isEmpty()) {
-            throw new ApiProblem(HttpStatus.CONFLICT, "APPROVAL_PENDING",
-                    "an approval is pending; approve or reject it before sending messages", false);
-        }
-        // A durable ASYNC_OPERATION wait owns the execution: the generation task is
-        // still running and the poller will deliver its terminal result. A fresh
-        // user message must never be delivered into that wait.
-        if (reactGateway.findOpenAsyncWait(session.getId()) != null) {
-            throw new ApiProblem(HttpStatus.CONFLICT, "ASYNC_PENDING",
-                    "a generation is still running; wait for it to finish or cancel the run", false);
-        }
+        int chatCost = sendAdmission.checkSession(session);
         List<String> selectedSkillIds = request.selectedSkillIds() == null
                 ? readSelectedSkillIds(session) : (skillSelection == null ? List.of() : skillSelection.validate(request.selectedSkillIds()));
         if (request.selectedSkillIds() != null) saveSelectedSkillIds(session, selectedSkillIds);
-        // 会话期间凭据被停用/删除 → 常驻条目回到未就绪态，计费前 fail-closed。
-        StudioAgentByokGuard.requireReady(session.getUserId(), session.getModelId(), modelCatalog, userCredentials);
-        // Chat turns cost credits (user-confirmed policy). The amount is small (1 per turn)
-        // but without it, unlimited usage drains the API budget.
-        int chatCost = modelCreditCost(session.getUserId(), session.getModelId());
-        if (chatCost > 0 && creditService.balance(session.getUserId()) < chatCost) {
-            throw new ApiProblem(HttpStatus.PAYMENT_REQUIRED, "INSUFFICIENT_CREDITS",
-                    "积分不足，当前余额 " + creditService.balance(session.getUserId()) + "，需要 " + chatCost, false);
-        }
+        if (request.permissionMode() != null) savePermissionMode(session, AgentPermissionMode.fromWire(request.permissionMode()));
         Instant now = Instant.now();
 
         Map<String, Object> userContent = new HashMap<>();
@@ -549,19 +540,6 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
         return payloads.normalizeAssistantText(raw);
     }
 
-    private int modelCreditCost(String userId, String catalogModelId) {
-        if (catalogModelId == null || catalogModelId.isBlank()) return 1;
-        Map<String, Object> model = modelCatalog.findById(catalogModelId);
-        if (model == null) return 1;
-        // BYOK：模型全部可服务渠道走用户密钥 → 平台侧不计积分。
-        if (ByokCatalogScope.userScoped(catalogModelId, modelCatalog.enabledRoutePlatformCodes(),
-                byokPlatforms(userId))) {
-            return 0;
-        }
-        Object cost = model.get("creditCost");
-        return cost instanceof Number n ? n.intValue() : 1;
-    }
-
     private List<String> readSelectedSkillIds(AgentSessionEntity session) {
         return skillSelection == null ? List.of() : skillSelection.read(session);
     }
@@ -569,6 +547,12 @@ public class StudioAgentCaseImpl implements IStudioAgentCase {
     private void saveSelectedSkillIds(AgentSessionEntity session, List<String> skillIds) {
         if (skillSelection == null) return;
         String metadataJson = skillSelection.writeMetadata(session, skillIds);
+        session.setMetadataJson(metadataJson);
+        sessions.updateMetadataJson(session.getId(), session.getUserId(), metadataJson, Instant.now());
+    }
+
+    private void savePermissionMode(AgentSessionEntity session, AgentPermissionMode mode) {
+        String metadataJson = StudioAgentPermission.write(payloads, session, mode);
         session.setMetadataJson(metadataJson);
         sessions.updateMetadataJson(session.getId(), session.getUserId(), metadataJson, Instant.now());
     }

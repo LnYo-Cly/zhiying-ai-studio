@@ -17,9 +17,13 @@ import { isWorkflowNodeKind, WORKFLOW_NODE_KINDS, type WorkflowDocument, type Wo
  * - director 产出 "image"：3D-BOX 的下游产出是物化参考帧/截图（capture-promote
  *   的 director→image result 边为证），3D 场景本身是内部状态不是产出资源。
  * - smart-clip 产出 "timeline"（成片时间线），video 兼收它保留成片回流路径。
+ * - 影策对齐的三条拒绝（canvas-connection-policy）：image 不收 video（视频 URL
+ *   进 reference 槽只会延迟到 provider 报错）；audio 不收 image/video（voice 槽
+ *   喂图文资产无意义，克隆走 parameters.audio.referenceAssetId）；text 不收
+ *   audio（转写是资产面板直调，不走边）。audio 收 audio（参考音频，voice 槽）。
  */
 
-export type NodeResourceKind = "text" | "image" | "video" | "audio" | "timeline" | "scene3d";
+export type NodeResourceKind = "text" | "image" | "video" | "audio" | "timeline";
 
 export interface NodeCapability {
   produces: NodeResourceKind | null;
@@ -34,7 +38,7 @@ export interface NodeCapability {
 export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
   text: {
     produces: "text",
-    accepts: ["text", "image", "video", "audio"],
+    accepts: ["text", "image", "video"],
     maxInputs: 4,
     generationMode: "text",
     composer: "media",
@@ -42,7 +46,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
   },
   image: {
     produces: "image",
-    accepts: ["text", "image", "video"],
+    accepts: ["text", "image"],
     maxInputs: 8,
     generationMode: "image",
     composer: "media",
@@ -58,7 +62,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
   },
   audio: {
     produces: "audio",
-    accepts: ["text", "image", "video"],
+    accepts: ["text", "audio"],
     maxInputs: 4,
     generationMode: "audio",
     composer: "media",
@@ -70,7 +74,7 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
     maxInputs: 8,
     generationMode: "text",
     composer: null,
-    creatable: false,
+    creatable: true,
   },
   character: {
     produces: "image",
@@ -103,6 +107,130 @@ export const NODE_CAPABILITIES: Record<WorkflowNodeKind, NodeCapability> = {
     generationMode: "task",
     composer: "task",
     creatable: true,
+  },
+  // ---- 影策对齐新增（canvas-shared-foundation 规格 §2，逐行照表）----
+  // generationMode 全 null：新类型自身不发起模型生成；
+  // batch-table/config 的任务提交走各自批次实现，不经 generationMode 通道。
+  drawing: {
+    produces: "image",
+    accepts: ["text", "image"],
+    maxInputs: 4,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  // frame 是容器不是素材：不产出、不接受连线输入、不参与生成输入计数。
+  frame: {
+    produces: null,
+    accepts: [],
+    maxInputs: 0,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  markdown: {
+    produces: "text",
+    accepts: ["text"],
+    maxInputs: 4,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  svg: {
+    produces: "text",
+    accepts: ["text"],
+    maxInputs: 4,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  html: {
+    produces: "text",
+    accepts: ["text"],
+    maxInputs: 4,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  // panorama/compare/chart/art-critique 为查看/分析型：消费输入，不产出可引用素材。
+  panorama: {
+    produces: null,
+    accepts: ["image"],
+    maxInputs: 2,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  compare: {
+    produces: null,
+    accepts: ["image"],
+    maxInputs: 2,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  chart: {
+    produces: null,
+    accepts: ["text"],
+    maxInputs: 2,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  // colorgrade 必须产出 image：下游要真实引用调色结果。
+  colorgrade: {
+    produces: "image",
+    accepts: ["image"],
+    maxInputs: 1,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  // 参考实现里产出可为 image 或 video；契约层先声明 image，
+  // 产出 video 的情形由该批次在自身实现里处理并在契约文档标注。
+  "media-conversion": {
+    produces: "image",
+    accepts: ["image", "video"],
+    maxInputs: 1,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  "batch-table": {
+    produces: null,
+    accepts: ["text", "image"],
+    maxInputs: 8,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  // skill 现版本无创建入口（与影策一致：其技能库同样只绑会话 chips，不建节点），
+  // 不是菜单/快连/Agent 可建项；存量节点仍渲染、可连线，快照经引用摘要进提示词。
+  skill: {
+    produces: "text",
+    accepts: ["text"],
+    maxInputs: 4,
+    generationMode: null,
+    composer: null,
+    creatable: false,
+  },
+  config: {
+    produces: null,
+    accepts: ["text", "image", "video", "audio"],
+    maxInputs: 8,
+    generationMode: null,
+    composer: null,
+    creatable: true,
+  },
+  // 审美批改需要视觉分析服务链路，本轮未接入：保持不可建，避免菜单里出现
+  // 「可建但渲染不到」的死类型（独立评审 B1）。能力接入后连同叶子一起放开。
+  "art-critique": {
+    produces: null,
+    accepts: ["image"],
+    maxInputs: 2,
+    generationMode: null,
+    composer: null,
+    creatable: false,
   },
 };
 

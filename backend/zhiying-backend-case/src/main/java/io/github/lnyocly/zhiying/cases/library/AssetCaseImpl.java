@@ -6,15 +6,20 @@ import io.github.lnyocly.zhiying.api.library.dto.AssetFileResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetDeliveryResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetListResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.AssetResponseDTO;
+import io.github.lnyocly.zhiying.api.library.dto.CompleteUploadRequestDTO;
 import io.github.lnyocly.zhiying.api.library.dto.CreateAssetRequestDTO;
+import io.github.lnyocly.zhiying.api.library.dto.InitiateUploadRequestDTO;
+import io.github.lnyocly.zhiying.api.library.dto.InitiateUploadResponseDTO;
 import io.github.lnyocly.zhiying.api.library.dto.UpdateAssetRequestDTO;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetEntity;
 import io.github.lnyocly.zhiying.domain.library.model.entity.AssetFileEntity;
+import io.github.lnyocly.zhiying.domain.library.model.entity.LibraryObjectEntity;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetDeliverySigner;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.LibraryObjectRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.cases.operations.AuditLogCaseImpl;
@@ -22,10 +27,14 @@ import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -48,6 +57,7 @@ public class AssetCaseImpl implements IAssetCase {
     private final ProjectRepository projects;
     private final AssetRepository assets;
     private final AssetFileRepository files;
+    private final LibraryObjectRepository objects;
     private final CurrentUserPort currentUser;
     private final StorageService storage;
     private final AssetDeliverySigner deliverySigner;
@@ -60,6 +70,7 @@ public class AssetCaseImpl implements IAssetCase {
             ProjectRepository projects,
             AssetRepository assets,
             AssetFileRepository files,
+            LibraryObjectRepository objects,
             CurrentUserPort currentUser,
             StorageService storage,
             AssetDeliverySigner deliverySigner,
@@ -72,6 +83,7 @@ public class AssetCaseImpl implements IAssetCase {
         this.assets = assets;
         this.accessGuard = accessGuard;
         this.files = files;
+        this.objects = objects;
         this.currentUser = currentUser;
         this.storage = storage;
         this.deliverySigner = deliverySigner;
@@ -151,27 +163,19 @@ public class AssetCaseImpl implements IAssetCase {
         } catch (IOException exception) {
             throw new ApiProblem(HttpStatus.BAD_REQUEST, "asset_file_read_failed", "文件读取失败", false);
         }
-        StorageService.UploadFile upload = new StorageService.UploadFile(
+        LibraryObjects.StoredObject saved = LibraryObjects.storeDeduped(
+                objects, storage, projectId, assetId, fileKind,
                 bytes, file.getOriginalFilename(), file.getContentType());
-        StorageService.StoredFile stored = storage.store(projectId, assetId, fileKind, upload);
+        LibraryObjectEntity object = saved.object();
+        StorageService.StoredFile stored = saved.stored();
         Instant now = Instant.now();
-        AssetFileEntity assetFile = new AssetFileEntity(
-                "asf_" + UUID.randomUUID(),
-                assetId,
-                fileKind,
-                stored.storageUri(),
-                stored.checksumSha256(),
-                stored.sizeBytes(),
-                stored.originalFilename(),
-                stored.contentType(),
-                now
-        );
-        files.insert(assetFile);
+        AssetFileEntity assetFile = ensureFileRow(
+                assetId, fileKind, object, stored.originalFilename(), stored.contentType(), now);
         if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
-            asset.setStorageUri(stored.storageUri());
+            asset.setStorageUri(object.getStorageUri());
         }
         if ("preview".equals(fileKind)) {
-            asset.setPreviewUri(stored.storageUri());
+            asset.setPreviewUri(object.getStorageUri());
         }
         asset.setUpdatedAt(now);
         if (assets.updateOwned(asset) != 1) {
@@ -181,14 +185,188 @@ public class AssetCaseImpl implements IAssetCase {
         return toResponse(asset, assetFile);
     }
 
+    /**
+     * 引用行幂等键 (assetId, objectHash, kind):已存在即返回（上传/complete 重试安全）,
+     * 否则建行。是 upload/initiate 命中/complete 的唯一建行入口。
+     */
+    private AssetFileEntity ensureFileRow(
+            String assetId, String kind, LibraryObjectEntity object,
+            String originalFilename, String contentType, Instant now) {
+        AssetFileEntity existing = files.findByAssetAndHash(assetId, object.getContentHash(), kind);
+        if (existing != null) {
+            return existing;
+        }
+        AssetFileEntity assetFile = new AssetFileEntity(
+                "asf_" + UUID.randomUUID(),
+                assetId,
+                kind,
+                object.getStorageUri(),
+                object.getContentHash(),
+                object.getSizeBytes(),
+                originalFilename,
+                contentType,
+                now
+        );
+        assetFile.setObjectHash(object.getContentHash());
+        files.insert(assetFile);
+        return assetFile;
+    }
+
+    /**
+     * 内容寻址对象是否可用于复用:行 ready **且**物理对象仍可读。
+     *
+     * ready 只是记账断言,存储端点/桶切换或外部删除后可能与物理现实不符;此时复用会给出
+     * 「秒传成功」而内容取回失败。全部复用点(upload 直传 / initiateUpload 秒传 /
+     * completeUpload 收尾 / 音轨提取)必须走同一判定,否则漏一个就漏一条假成功路径。
+     */
+    private boolean reusableObject(LibraryObjectEntity object) {
+        return LibraryObjects.isReusable(storage, object);
+    }
+
+    @Transactional
+    public InitiateUploadResponseDTO initiateUpload(
+            String projectId, String assetId, InitiateUploadRequestDTO request) {
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
+        requireAssetWrite(assetId);
+        AssetEntity asset = requireAsset(projectId, assetId);
+        String fileKind = supportedFileKind(request.kind());
+        LibraryObjectEntity object = objects.findByHash(request.contentHash());
+        if (!reusableObject(object)) {
+            // 未命中或对象已不可达:让客户端真的上传字节,由 upload 重新落盘并复活对象行。
+            return InitiateUploadResponseDTO.uploadRequired();
+        }
+        // 判重命中（秒传）:只建幂等引用行,零物理写。
+        AssetFileEntity file = ensureFileRow(
+                assetId, fileKind, object, request.fileName(), request.contentType(), Instant.now());
+        audit.record(currentUser.userId(), "asset.upload.dedup", assetId, "success");
+        return InitiateUploadResponseDTO.ready(file.getId(), deliveryUrl(asset, file));
+    }
+
+    @Transactional
+    public AssetFileResponseDTO completeUpload(
+            String projectId, String assetId, CompleteUploadRequestDTO request) {
+        requireProject(projectId, ProjectRepository.ROLE_EDITOR);
+        requireAssetWrite(assetId);
+        AssetEntity asset = requireAsset(projectId, assetId);
+        String fileKind = supportedFileKind(request.kind());
+        LibraryObjectEntity object = objects.findByHash(request.contentHash());
+        if (!reusableObject(object)) {
+            throw new ApiProblem(HttpStatus.CONFLICT, "asset_upload_required",
+                    "对象未就绪,请先上传字节再 complete", true);
+        }
+        Instant now = Instant.now();
+        AssetFileEntity file = ensureFileRow(
+                assetId, fileKind, object, request.fileName(), object.getContentType(), now);
+        mergeMediaMetadata(asset, request.metadata());
+        if (asset.getStorageUri() == null || asset.getStorageUri().isBlank()) {
+            asset.setStorageUri(object.getStorageUri());
+        }
+        if ("preview".equals(fileKind)) {
+            asset.setPreviewUri(object.getStorageUri());
+        }
+        asset.setUpdatedAt(now);
+        if (assets.updateOwned(asset) != 1) {
+            throw assetNotFound();
+        }
+        audit.record(currentUser.userId(), "asset.upload.complete", assetId, "success");
+        return toResponse(asset, file);
+    }
+
+    /** 客户端提取的媒体元数据并入 asset.metadata 的 media 键（整体替换该键）。 */
+    private void mergeMediaMetadata(AssetEntity asset, CompleteUploadRequestDTO.MediaMetadata media) {
+        if (media == null
+                || (media.durationSeconds() == null && media.widthPx() == null && media.heightPx() == null)) {
+            return;
+        }
+        try {
+            com.fasterxml.jackson.databind.node.ObjectNode root =
+                    asset.getMetadata() == null || asset.getMetadata().isBlank()
+                            ? objectMapper.createObjectNode()
+                            : (com.fasterxml.jackson.databind.node.ObjectNode) objectMapper.readTree(asset.getMetadata());
+            com.fasterxml.jackson.databind.node.ObjectNode mediaNode = objectMapper.createObjectNode();
+            if (media.durationSeconds() != null) {
+                mediaNode.put("durationSeconds", media.durationSeconds());
+            }
+            if (media.widthPx() != null) {
+                mediaNode.put("widthPx", media.widthPx());
+            }
+            if (media.heightPx() != null) {
+                mediaNode.put("heightPx", media.heightPx());
+            }
+            root.set("media", mediaNode);
+            asset.setMetadata(objectMapper.writeValueAsString(root));
+        } catch (Exception exception) {
+            throw new ApiProblem(HttpStatus.UNPROCESSABLE_ENTITY, "asset_metadata_invalid",
+                    "资产 metadata 必须是 JSON 对象", false);
+        }
+    }
+
     @Transactional
     public void delete(String projectId, String assetId) {
         requireProject(projectId, ProjectRepository.ROLE_EDITOR);
         requireAssetWrite(assetId);
+        if (assets.findOwnedForUpdate(projectId, assetId, currentUser.userId()) == null) {
+            throw assetNotFound();
+        }
+        List<AssetFileEntity> assetFiles = files.listByAsset(assetId);
         if (assets.softDeleteOwned(projectId, assetId, currentUser.userId(), Instant.now(), Instant.now()) != 1) {
             throw assetNotFound();
         }
+        releaseObjectReferences(assetFiles);
         audit.record(currentUser.userId(), "asset.delete", assetId, "success");
+    }
+
+    /**
+     * 引用计数删除:对每个被引用的内容对象,事务内锁行后数活引用
+     * (引用行所属资产未软删)。归零则标 deleting,提交后物理删并按 uri 条件删行;
+     * 无对象行的历史文件(独占 uri)同样提交后删,语义只此一条路径。
+     */
+    private void releaseObjectReferences(List<AssetFileEntity> assetFiles) {
+        Set<String> orphanUris = new LinkedHashSet<>();
+        Set<String> objectHashes = new LinkedHashSet<>();
+        for (AssetFileEntity file : assetFiles) {
+            if (file.getObjectHash() == null) {
+                if (file.getStorageUri() != null) {
+                    orphanUris.add(file.getStorageUri());
+                }
+            } else {
+                objectHashes.add(file.getObjectHash());
+            }
+        }
+        List<LibraryObjectEntity> reclaimable = new ArrayList<>();
+        for (String hash : objectHashes) {
+            LibraryObjectEntity object = objects.lockByHash(hash);
+            if (object == null) {
+                continue;
+            }
+            if (objects.countLiveReferences(hash) == 0
+                    && objects.markDeleting(hash) == 1) {
+                reclaimable.add(object);
+            }
+        }
+        runAfterCommit(() -> {
+            for (LibraryObjectEntity object : reclaimable) {
+                storage.delete(object.getStorageUri());
+                objects.deleteByHashAndUri(object.getContentHash(), object.getStorageUri());
+            }
+            for (String uri : orphanUris) {
+                storage.delete(uri);
+            }
+        });
+    }
+
+    /** 物理删除走网络/磁盘,不持有事务锁;无活跃事务(单测)时直接执行。 */
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     @Override

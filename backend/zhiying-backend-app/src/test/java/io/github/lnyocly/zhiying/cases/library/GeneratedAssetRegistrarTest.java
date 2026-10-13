@@ -24,6 +24,7 @@ class GeneratedAssetRegistrarTest {
 
     private final FakeAssets assets = new FakeAssets();
     private final FakeAssetFiles files = new FakeAssetFiles();
+    private final FakeLibraryObjects objects = new FakeLibraryObjects();
     private final FakeStorage storage = new FakeStorage();
     private final FakePoster poster = new FakePoster();
 
@@ -31,7 +32,7 @@ class GeneratedAssetRegistrarTest {
             new StorageService.StoredFile("storage://p1/video/v.mp4", "sha-v", 4096, "v.mp4", "video/mp4");
 
     private GeneratedAssetRegistrar registrar() {
-        return new GeneratedAssetRegistrar(assets, files, storage, poster);
+        return new GeneratedAssetRegistrar(assets, files, objects, storage, poster);
     }
 
     @Test
@@ -74,7 +75,7 @@ class GeneratedAssetRegistrarTest {
 
     @Test
     void twoArgConstructorSkipsPosterPath() {
-        new GeneratedAssetRegistrar(assets, files).register("p1", "u1", "video", null, VIDEO);
+        new GeneratedAssetRegistrar(assets, files, objects).register("p1", "u1", "video", null, VIDEO);
         assertNull(assets.rows.get(0).getPreviewUri());
         assertEquals(1, files.rows.size());
     }
@@ -141,6 +142,13 @@ class GeneratedAssetRegistrarTest {
     }
 
     private static final class FakeStorage implements StorageService {
+
+        /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
+        @Override
+        public boolean exists(String storageUri) {
+            return true;
+        }
+
         public StoredFile store(String projectId, String assetId, String kind, UploadFile file) {
             return new StoredFile(
                     "storage://" + projectId + "/assets/" + assetId + "/" + kind + "/" + file.originalFilename(),
@@ -157,6 +165,9 @@ class GeneratedAssetRegistrarTest {
 
         public StoredContent read(String storageUri) {
             return new StoredContent(new byte[]{9, 9}, "video/mp4");
+        }
+
+        public void delete(String storageUri) {
         }
     }
 

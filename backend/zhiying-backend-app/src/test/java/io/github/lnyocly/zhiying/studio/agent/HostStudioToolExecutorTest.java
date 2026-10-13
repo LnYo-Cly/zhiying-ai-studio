@@ -10,6 +10,7 @@ import io.github.lnyocly.ai4j.harness.HarnessPersistence;
 import io.github.lnyocly.ai4j.harness.HarnessValidationException;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
+import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
 import io.github.lnyocly.zhiying.infrastructure.agent.runtime.HostStudioToolExecutor;
 import io.github.lnyocly.zhiying.infrastructure.agent.runtime.StudioHarnessRuntime;
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -156,6 +158,31 @@ class HostStudioToolExecutorTest {
         assertTrue(execution.getInitialResult().getOutput().contains("submitted"));
     }
 
+    /**
+     * W4b 复用命中：审批交付里带已终态快照时，工具同步返回 completed，绝不挂
+     * ASYNC_OPERATION wait（没有 worker 会来唤醒一个已终态任务）。
+     */
+    @Test
+    void approvedGenerationCacheHitCompletesWithTerminalResult() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        Map<String, Object> args = Map.of("modality", "video", "modelId", "seedance-2.0",
+                "prompt", "转身镜头", "aspectRatio", "9:16");
+        Map<String, Object> cached = Map.of(
+                "ok", true, "status", "succeeded", "taskId", "gen_42",
+                "candidates", List.of(Map.of("candidateId", "c0", "videoUrl", "storage://object/sha-a")));
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                new AgentTurnContext.ApprovalGrant("request_generation", args, true,
+                        Map.of("taskId", "gen_42", "taskResult", cached))));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_9").arguments(GEN_ARGS).build());
+
+        assertTrue(!execution.isPending(), "a cache hit must not park an ASYNC_OPERATION wait");
+        String out = execution.getInitialResult().getOutput();
+        assertTrue(out.contains("\"status\":\"succeeded\""), out);
+        assertTrue(out.contains("gen_42"), out);
+        assertTrue(out.contains("sha-a"), out);
+    }
+
     /** Approved grant without a recorded taskId fails the call instead of parking. */
     @Test
     void approvedGenerationWithoutTaskIdFailsClosed() throws Exception {
@@ -193,6 +220,34 @@ class HostStudioToolExecutorTest {
                 .name("list_models").arguments("{\"modality\":\"video\"}").build());
         assertTrue(!execution.isPending());
         assertTrue(execution.getInitialResult().getOutput().contains("agnes-video-2.5-flash"));
+    }
+
+    @Test
+    void readOnlyStillReadsButRefusesCanvasOps() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of("nodeCount", 2),
+                null, AgentPermissionMode.READ_ONLY));
+        String summary = executor.execute(AgentToolCall.builder()
+                .name("workspace_get_summary").arguments("{}").build());
+        assertTrue(summary.contains("\"nodeCount\":2"));
+        String ops = executor.execute(AgentToolCall.builder()
+                .name("workspace_propose_ops").arguments(OPS_ARGS).build());
+        var json = new ObjectMapper().readTree(ops);
+        assertFalse(json.path("ok").asBoolean());
+        assertEquals("blocked", json.path("status").asText());
+    }
+
+    @Test
+    void readOnlyRefusesGenerationWithoutApprovalWait() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
+                null, AgentPermissionMode.READ_ONLY));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_ro").arguments(GEN_ARGS).build());
+        assertFalse(execution.isPending());
+        var json = new ObjectMapper().readTree(execution.getInitialResult().getOutput());
+        assertFalse(json.path("ok").asBoolean());
+        assertEquals("blocked", json.path("status").asText());
     }
 
     @Test

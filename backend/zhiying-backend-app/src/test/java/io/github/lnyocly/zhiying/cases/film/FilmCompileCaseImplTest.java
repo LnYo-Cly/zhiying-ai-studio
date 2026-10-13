@@ -59,7 +59,7 @@ class FilmCompileCaseImplTest {
     private final FakeCompilePort compiler = new FakeCompilePort();
     private final FilmCompileCaseImpl filmCompile = new FilmCompileCaseImpl(
             tasks, compiler, storage, assets, (CurrentUserPort) () -> "u1",
-            new GeneratedAssetRegistrar(assets, files),
+            new GeneratedAssetRegistrar(assets, files, new io.github.lnyocly.zhiying.cases.library.FakeLibraryObjects()),
             new ProjectAccessGuard(new AlwaysOwnerProjects(), () -> "u1"));
 
     @Test
@@ -230,6 +230,13 @@ class FilmCompileCaseImplTest {
     }
 
     private static class FakeStorage implements StorageService {
+
+        /** 测试替身:默认视为对象存在,保持既有去重行为;需要模拟缺失时覆写本方法。 */
+        @Override
+        public boolean exists(String storageUri) {
+            return true;
+        }
+
         final Map<String, byte[]> files = new ConcurrentHashMap<>();
 
         @Override
@@ -257,6 +264,11 @@ class FilmCompileCaseImplTest {
                 throw new IllegalArgumentException("not stored: " + storageUri);
             }
             return new StoredContent(content, "video/mp4");
+        }
+
+        @Override
+        public void delete(String storageUri) {
+            files.remove(storageUri);
         }
     }
 

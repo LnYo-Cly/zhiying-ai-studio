@@ -26,9 +26,40 @@ class CreativeCatalogCaseTest {
         assertTrue(repo.usageRecorded.get());
     }
 
+    @Test
+    void createMineListMineDeleteMineRoundTrip() {
+        FakeCatalog repo = new FakeCatalog();
+        CreativeCatalogCaseImpl useCase = new CreativeCatalogCaseImpl(repo, () -> "usr_1", new ObjectMapper());
+        var created = useCase.createMine(new io.github.lnyocly.zhiying.api.catalog.dto.SaveCreativeCatalogItemRequestDTO(
+                null, "style_preset", "东方志怪", null,
+                new ObjectMapper().createObjectNode().put("prompt", "工笔暗彩"),
+                null, null, java.util.List.of("仙侠"), null, null, null));
+        assertEquals("style_preset", created.kind());
+        assertEquals("东方志怪", created.name());
+        assertEquals("usr_1", created.authorId());
+        var page = useCase.listMine("style_preset", 1, 24);
+        assertEquals(1, page.total());
+        useCase.deleteMine("fx1");
+        org.junit.jupiter.api.Assertions.assertThrows(io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                () -> useCase.deleteMine("missing"));
+    }
+
+    @Test
+    void createMineRejectsNonStyleKindAndBlankName() {
+        FakeCatalog repo = new FakeCatalog();
+        CreativeCatalogCaseImpl useCase = new CreativeCatalogCaseImpl(repo, () -> "usr_1", new ObjectMapper());
+        org.junit.jupiter.api.Assertions.assertThrows(io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                () -> useCase.createMine(new io.github.lnyocly.zhiying.api.catalog.dto.SaveCreativeCatalogItemRequestDTO(
+                        null, "effect", "x", null, null, null, null, null, null, null, null)));
+        org.junit.jupiter.api.Assertions.assertThrows(io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                () -> useCase.createMine(new io.github.lnyocly.zhiying.api.catalog.dto.SaveCreativeCatalogItemRequestDTO(
+                        null, "style_preset", "  ", null, null, null, null, null, null, null, null)));
+    }
+
     static final class FakeCatalog implements CreativeCatalogRepository {
         final AtomicBoolean favorited = new AtomicBoolean();
         final AtomicBoolean usageRecorded = new AtomicBoolean();
+        final java.util.Map<String, Item> store = new java.util.HashMap<>();
         final Item seed = new Item("fx1", "effect", "故障", "#0ea5e9", "{}", "official", "知影官方",
                 true, "[\"科幻\"]", 10, 1, "active", null, false);
 
@@ -36,13 +67,19 @@ class CreativeCatalogCaseTest {
             return List.of(seed);
         }
         @Override public long count(String kind, String q, String tag, boolean favoritesOnly, String userId) { return 1; }
-        @Override public Item find(String id, String userId) { return seed.id().equals(id) ? seed : null; }
+        @Override public Item find(String id, String userId) {
+            if (store.containsKey(id)) return store.get(id);
+            return seed.id().equals(id) ? seed : null;
+        }
         @Override public List<Item> recent(String kind, String userId, int limit) { return List.of(seed); }
         @Override public void addFavorite(String userId, String itemId, Instant now) { favorited.set(true); }
         @Override public void removeFavorite(String userId, String itemId) { favorited.set(false); }
         @Override public boolean recordUsage(String id, String userId, String itemId, String submissionId, String nodeId, Instant now) {
             usageRecorded.set(true); return true;
         }
-        @Override public void upsert(Item item, Instant now) { /* no-op */ }
+        @Override public void upsert(Item item, Instant now) { store.put(item.id(), item); }
+        @Override public List<Item> listMine(String kind, String userId, int limit, int offset) { return List.of(seed); }
+        @Override public long countMine(String kind, String userId) { return 1; }
+        @Override public int deleteMine(String id, String userId) { return seed.id().equals(id) ? 1 : 0; }
     }
 }

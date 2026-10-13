@@ -1,12 +1,16 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Copy, Download, FolderPlus, Link2, LoaderCircle, Maximize2, MessageSquarePlus, Minimize2, Pencil, Play, Rows3, Ungroup } from "lucide-react";
 import { isPileGroup, PILEABLE_KINDS, type NodeGroup, type WorkflowNode, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { emitContainerOp, isContainerNode } from "@/lib/zhiying/container-ops";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { emitPileSelection } from "../hooks/canvas-pile-actions";
 import { PileStackCard } from "./pile-stack-card";
+import { ContainerChromeLayer } from "./container-chrome";
 import { getGroupDropTargetId, subscribeGroupDropTarget } from "./group-drop-target";
+import { MultiSelectAlignStrip } from "./multi-select-align-strip";
+import { ToolbarIconButton, ToolbarTextButton } from "./multi-select-toolbar-buttons";
 
 // 多选态三件套（LibTV §11.22.5）：选区包络虚线框 + 选区上方居中操作栏 + 分组底板。
 // 全部渲染在画布世界层；操作栏用 scale(1/zoom) 反缩放保持屏幕可读，
@@ -21,7 +25,20 @@ export function selectionBounds(nodes: WorkflowNode[], padding: number) {
   return { left, top, width: right - left, height: bottom - top, centerX: (left + right) / 2 };
 }
 
-export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart }: {
+/**
+ * 操作栏水平 clamp（影策 CanvasSelectionToolbar 同款语义）：屏左/屏右各留 8px，
+ * 返回世界坐标修正增量——调用方累加到锚点偏移上；0 = 当前位置正好放下。
+ */
+export function clampBarShift(rectLeft: number, rectWidth: number, viewportWidth: number, zoom: number): number {
+  const safeZoom = zoom > 0 ? zoom : 1;
+  // 视口过窄连栏都放不下时居中（P0-1 同款 narrow-center），避免左右回拉乒乓。
+  if (rectWidth >= viewportWidth - 16) return (viewportWidth / 2 - (rectLeft + rectWidth / 2)) / safeZoom;
+  if (rectLeft < 8) return (8 - rectLeft) / safeZoom;
+  const overflow = rectLeft + rectWidth - (viewportWidth - 8);
+  return overflow > 0 ? -overflow / safeZoom : 0;
+}
+
+export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, onGroup, onAddToChat, onSaveToAssets, onBatchDownload, onRunSelection, runnableCount = 0, onGroupDragStart, zoom, pan }: {
   nodes: WorkflowNode[];
   busy?: boolean;
   onArrange: () => void;
@@ -36,10 +53,39 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
   runnableCount?: number;
   /** 拖选区矩形 = 整组移动（复用节点多选拖拽）。 */
   onGroupDragStart?: (event: React.PointerEvent<HTMLElement>) => void;
+  /** 视口 zoom/pan（P0-1 同族）：都给才做视口内 clamp，否则保持居中。 */
+  zoom?: number;
+  pan?: { x: number; y: number };
 }) {
+  const barRef = useRef<HTMLDivElement | null>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const bar = barRef.current;
+    if (!bar || nodes.length < 2 || zoom == null || pan == null || typeof window === "undefined") {
+      setShift(0);
+      return;
+    }
+    const update = () => {
+      const rect = bar.getBoundingClientRect();
+      setShift((prev) => {
+        const delta = clampBarShift(rect.left, rect.width, window.innerWidth, zoom);
+        return Math.abs(delta) < 0.01 ? prev : prev + delta;
+      });
+    };
+    update();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(update) : null;
+    observer?.observe(bar);
+    window.addEventListener("resize", update);
+    return () => { observer?.disconnect(); window.removeEventListener("resize", update); };
+  }, [nodes, zoom, pan]);
   if (nodes.length < 2) return null;
   const bounds = selectionBounds(nodes, 12);
   const stop = (event: React.SyntheticEvent) => event.stopPropagation();
+  // 选区含容器时复制走容器通道（连子节点与内部边）；普通选区维持既有副本链路。
+  const handleDuplicate = () => {
+    if (nodes.some(isContainerNode)) emitContainerOp({ action: "duplicate", nodeIds: nodes.map((node) => node.id) });
+    else onDuplicate();
+  };
   return (
     <>
       {/* 选区矩形必须可命中：pointer-events-none 时点框内空白会落到画布，
@@ -52,9 +98,10 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
         onPointerDown={(event) => { event.stopPropagation(); onGroupDragStart?.(event); }}
         onClick={stop}
       />
-      <div className="absolute" style={{ left: bounds.centerX, top: `calc(${bounds.top}px - 12px * var(--canvas-inv-zoom, 1))`, width: 0, height: 0 }} data-multi-select-anchor>
+      <div className="absolute" style={{ left: bounds.centerX + shift, top: `calc(${bounds.top}px - 12px * var(--canvas-inv-zoom, 1))`, width: 0, height: 0 }} data-multi-select-anchor>
         <div
-          className="absolute left-0 top-0 flex h-[50px] w-[535px] max-w-none flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-line bg-surface-toolbar px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
+          ref={barRef}
+          className="absolute left-0 top-0 flex h-[50px] w-max max-w-[1100px] flex-nowrap items-center justify-center gap-2 whitespace-nowrap rounded-[12px] border-[0.8px] border-line bg-surface-toolbar px-2 shadow-[0_4px_10px_rgba(0,0,0,0.08)]"
           style={{ transform: "translate(-50%, -100%) scale(var(--canvas-inv-zoom, 1))", transformOrigin: "center bottom" }}
           role="toolbar"
           aria-label="多选操作"
@@ -63,8 +110,18 @@ export function MultiSelectLayer({ nodes, busy = false, onArrange, onDuplicate, 
           onClick={stop}
           onDoubleClick={stop}
         >
+          {/* 已选数 pill（影策 CanvasSelectionToolbar 同款位置与语义）。 */}
+          <span
+            data-multi-select-count
+            className="shrink-0 rounded-full px-2.5 py-1.5 text-[11px] font-semibold tabular-nums"
+            style={{ background: "color-mix(in oklch, var(--color-primary) 18%, transparent)", color: "var(--color-primary)" }}
+          >
+            已选 {nodes.length}
+          </span>
           <ToolbarIconButton label="排列选中节点" onClick={onArrange}><Rows3 className="size-3.5" /></ToolbarIconButton>
-          <ToolbarTextButton onClick={onDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
+          {/* 对齐图标条（影策 selection-toolbar 同款）：emit → 命令层一次快照落账。 */}
+          <MultiSelectAlignStrip nodeIds={nodes.map((node) => node.id)} />
+          <ToolbarTextButton onClick={handleDuplicate}><Copy className="size-3.5" />创建副本</ToolbarTextButton>
           {onRunSelection ? (
             <ToolbarTextButton disabled={busy || runnableCount === 0} onClick={onRunSelection} title={runnableCount ? `运行 ${runnableCount} 个可生成节点` : "选中节点无可运行的生成内容"}>
               {busy ? <LoaderCircle className="size-3.5 animate-spin" /> : <Play className="size-3.5" />}
@@ -102,7 +159,9 @@ export type GroupAction = "collapse" | "expand" | "dissolve" | "rename";
 
 export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAction }: { groups: NodeGroup[]; nodesById: Map<string, WorkflowNode>; onGroupFrameDragStart?: (nodeIds: WorkflowNodeId[], event: React.PointerEvent<HTMLElement>) => void; onGroupAction?: (groupId: string, action: GroupAction, title?: string) => void }) {
   const dropTargetId = useSyncExternalStore(subscribeGroupDropTarget, getGroupDropTargetId, () => null);
-  if (!groups.length) return null;
+  // 容器铬件与组无关——无组时也要渲染（折叠卡/把手交互）。
+  const chrome = <ContainerChromeLayer nodesById={nodesById} onContainerDragStart={onGroupFrameDragStart} />;
+  if (!groups.length) return chrome;
   return (
     <>
       {groups.map((group) => {
@@ -147,6 +206,7 @@ export function GroupLayer({ groups, nodesById, onGroupFrameDragStart, onGroupAc
           </span>
         </div>;
       })}
+      {chrome}
     </>
   );
 }
@@ -205,14 +265,4 @@ function CollapsedGroupCard({ group, memberCount, bounds, onGroupFrameDragStart,
       </div>
     </div>
   );
-}
-
-const toolbarButtonClass = "flex h-8 shrink-0 items-center justify-center gap-1 rounded-lg px-2 text-[13px] text-ink transition-[background-color,color,transform] duration-150 hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-line-strong active:scale-[0.96]";
-
-function ToolbarTextButton({ className = "", children, ...rest }: React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" className={`${toolbarButtonClass} ${className}`} {...rest}>{children}</button>;
-}
-
-function ToolbarIconButton({ label, children, ...rest }: { label: string } & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  return <button type="button" aria-label={label} title={label} className={`grid size-8 place-items-center ${toolbarButtonClass.replace("text-ink", "text-ink-muted")}`} {...rest}>{children}</button>;
 }

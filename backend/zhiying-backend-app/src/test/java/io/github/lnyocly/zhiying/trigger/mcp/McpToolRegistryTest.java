@@ -184,7 +184,7 @@ class McpToolRegistryTest {
                 eq("16:9"), eq("mcp_idem_1")))
                 .thenReturn(new GenerationTaskResponseDTO("generation-task.v1", "gen_1", "prj_1",
                         "shot_x", "seedance-2.0-mini", "queued", 1, null, List.of(), null,
-                        Instant.parse("2026-09-26T00:00:00Z"), Instant.parse("2026-09-26T00:00:00Z"), null));
+                        Instant.parse("2026-09-26T00:00:00Z"), Instant.parse("2026-09-26T00:00:00Z"), null, 0));
 
         CallToolResult result = call("generation.queue", Map.of(
                 "projectId", "prj_1", "prompt", "一盏灯", "idempotencyKey", "idem_1",

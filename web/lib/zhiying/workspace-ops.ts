@@ -31,6 +31,8 @@ export type WorkspaceOp =
       kind: "add-node";
       nodeKind: WorkflowNodeKind;
       position: WorkflowPoint;
+      /** W2b：规划期预铸 id——批次内后续 op（连线/选中）可稳定引用该实体。 */
+      nodeId?: WorkflowNodeId;
       connectFromNodeId?: WorkflowNodeId;
       title?: string;
       status?: WorkflowNodeStatus;
@@ -92,6 +94,7 @@ function applyOne(snapshot: WorkspaceSnapshot, op: WorkspaceOp): WorkspaceSnapsh
 
     case "add-node": {
       const inserted = addWorkflowNode(snapshot.workflow, op.nodeKind, op.position, {
+        nodeId: op.nodeId,
         connectFromNodeId: op.connectFromNodeId,
         title: op.title,
         status: op.status,
