@@ -85,7 +85,8 @@ jobs:
         with:
           name: zhiying-web-${{ github.run_number }}-standalone
           path: release/zhiying-web-${{ github.run_number }}-standalone.tar.gz
-          retention-days: 14
+          # release.yml 在打 tag 时自行构建产物，不消费 CI artifact；14 天保留会把账号配额堆满。
+          retention-days: 3
 
   backend-quality:
     name: backend-quality
@@ -140,11 +141,14 @@ jobs:
         run: bash deploy/api-worker/ci-smoke.sh
       - name: Upload container smoke evidence
         if: ${{ always() && github.event_name != 'push' }}
+        # 账号 artifact 存储配额是账号级共享的（另一个仓库已占满时会拒绝上传）。
+        # 证据留存属于辅助能力，冒烟结果本身才是门禁，故配额打满不得把质量门打红。
+        continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
           name: w5-container-smoke-${{ github.run_number }}
           path: tmp/w5-container-smoke
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: ignore
       - name: Build master backend artifact
         if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
@@ -155,7 +159,8 @@ jobs:
         with:
           name: zhiying-backend-${{ github.run_number }}
           path: backend/zhiying-backend-app/target/zhiying-backend-app.jar
-          retention-days: 14
+          # 同上：CI artifact 无人消费，短保留避免账号配额堆积（单包约 86 MB）。
+          retention-days: 3
 
   quality-gate:
     name: quality-gate
