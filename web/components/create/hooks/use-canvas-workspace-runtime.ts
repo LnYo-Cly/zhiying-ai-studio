@@ -77,7 +77,9 @@ export function useCanvasWorkspaceRuntime({ setup, onLocalWorkspaceLoaded }: { s
     const ids = additive ? Array.from(new Set([...base.filter(selectable), ...hit.filter(selectable)])) : hit.filter(selectable);
     setup.setSelectedNodeIds(new Set(ids as Parameters<typeof setup.setSelectedNodeIds>[0] extends Set<infer T> ? T[] : never));
     setup.setSelectedNodeId((ids.length ? ids[ids.length - 1] : null) as Parameters<typeof setup.setSelectedNodeId>[0]);
-  }, [setup.setSelectedNodeIds, setup.setSelectedNodeId, workflow.groups]);
+    // 多选时单节点 composer / 面板让位：二者都绑定单个节点，留着会压住多选对齐条。
+    if (ids.length > 1) { setup.setComposerNodeId(null); setup.setPanelNodeId(null); }
+  }, [setup.setSelectedNodeIds, setup.setSelectedNodeId, setup.setComposerNodeId, setup.setPanelNodeId, workflow.groups]);
   useCanvasGestures({ workflow, setWorkflow: setup.setWorkflowSynced, dragDraft, setDragDraft, multiDragDraft: setup.multiDragDraft, setMultiDragDraft: setup.setMultiDragDraft, marqueeDraft: setup.marqueeDraft, setMarqueeDraft: setup.setMarqueeDraft, onMarqueeHit, resizeDraft, setResizeDraft, panDraft, setPanDraft, canvasZoomRef, canvasPanRef, canvasViewportRef, gridSnapRef, panMovedRef, setCanvasPanPosition, applyPanFrame: setup.panFrame, pushCanvasSnapshot: setup.pushCanvasSnapshot, suppressCanvasClickRef: setup.suppressCanvasClickRef, suppressNodeClickRef: setup.suppressNodeClickRef });
 
   useEffect(() => {
