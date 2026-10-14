@@ -6,7 +6,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
-import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
+import software.amazon.awssdk.http.apache5.Apache5HttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
@@ -31,7 +31,9 @@ public class S3StorageConfig {
                 .serviceConfiguration(S3Configuration.builder()
                         .pathStyleAccessEnabled(s3.isPathStyleAccess())
                         .build())
-                .httpClientBuilder(UrlConnectionHttpClient.builder()
+                // UrlConnection 客户端的 100-continue 实现有已知缺陷（SDK 源码自述），对本 RustFS
+                // 端点 MB 级 PUT 必现 S3Exception(status 100)；切生产级 Apache5 客户端。
+                .httpClientBuilder(Apache5HttpClient.builder()
                         .connectionTimeout(s3.getConnectionTimeout())
                         .socketTimeout(s3.getSocketTimeout()))
                 .build();
