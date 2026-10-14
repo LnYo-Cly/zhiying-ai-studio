@@ -19,7 +19,7 @@ import { renderMiniPreview } from "./workflow-node-preview";
 import type { DirectorNodeContentReader } from "@/lib/zhiying/director/director-preview";
 import { isInteractiveElement, nodeHasMediaContent, nodeHasPort, type NodeVisualState } from "./canvas-utils";
 import { NODE_HEADBAR_ACTION_EVENT } from "./canvas-node-head-bar";
-import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
+import { TIMELINE_OPEN_EVENT } from "./timeline-events";
 import { dispatchScriptDetailOpen } from "../hooks/canvas-script-detail";
 import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
 

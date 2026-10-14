@@ -62,7 +62,9 @@ const SkillNodeLeaf = dynamic(
 const SvgNodeLeaf = dynamic(
   () => import("./display/svg-node-leaf").then((module) => module.SvgNodeLeaf),
   { ssr: false },
-);/**
+)
+
+/**
  * 新 kind 的叶子渲染登记表（整合任务收口，唯一登记点）。
  *
  * 各节点批次只实现自有 nodes/ 目录下的叶子组件；登记集中在此，避免多个批次

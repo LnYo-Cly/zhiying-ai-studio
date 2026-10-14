@@ -19,13 +19,6 @@ import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
 import { dispatchClipRegenerate } from "@/components/canvas/script/smart-clip/clip-regenerate";
 import { TIMELINE_DELIVER_EVENT, TIMELINE_OPEN_EVENT } from "./timeline-events";
 
-// 事件常量/派发入口移到 timeline-events（轻模块）；本文件保留同名再导出，旧引用不受影响。
-export {
-  TIMELINE_DELIVER_EVENT,
-  TIMELINE_OPEN_EVENT,
-  dispatchTimelineDeliver,
-} from "./timeline-events";
-
 /** clip.srcUrl 需按 assetId 重签：storage:// 等浏览器不可达 scheme、空值（重签失败残留），
  *  或签名 expires（秒级 unix）临近——提前 60s 刷新；非签名 URL 视为不过期。 */
 function clipUrlStale(srcUrl: string): boolean {
