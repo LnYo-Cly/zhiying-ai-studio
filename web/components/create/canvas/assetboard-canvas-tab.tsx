@@ -16,7 +16,7 @@ import {
 import { getImageContentUrls, getWorkflowVisibleNodes, isWorkflowNodeKind, type WorkflowDocument, type WorkflowNode, type WorkflowNodeId, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { toBrowserAssetUrl } from "@/lib/zhiying/canvas-media-persist";
 import { nodeKindMeta } from "./canvas-types";
-import { dispatchTimelineDeliver } from "./film-workspace-surface";
+import { dispatchTimelineDeliver } from "./timeline-events";
 
 /** 可投递到剪辑时间线的画布媒体节点 → 首个资产 id（无资产不可投递）。 */
 function deliverableAssetId(node: WorkflowNode): string | undefined {

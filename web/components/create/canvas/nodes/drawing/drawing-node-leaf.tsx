@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import { ImageIcon, PencilLine } from "lucide-react";
 import type { WorkflowNodeLeafProps } from "@/components/create/canvas/workflow-node-preview";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
 import {
   DRAWING_SAVE_EVENT,
   drawingSummary,
@@ -13,7 +16,26 @@ import {
   type DrawingSaveDetail,
   type DrawingSaveResult,
 } from "@/lib/zhiying/drawing-node";
-import { DrawingEditorModal } from "./drawing-editor-modal";
+
+// tldraw 编辑器是「点开才用」的大件：动态边界让 tldraw 不进 /canvas 首编译图，
+// 首次打开编辑器时才加载；loading 复用 Dialog/Spinner 原语，弹层几何与编辑器一致。
+const DrawingEditorModal = dynamic(
+  () => import("./drawing-editor-modal").then((module) => module.DrawingEditorModal),
+  {
+    ssr: false,
+    loading: () => (
+      <Dialog open>
+        <DialogContent
+          showCloseButton={false}
+          className="flex h-[min(92dvh,860px)] w-[min(96vw,1200px)] max-w-none items-center justify-center rounded-2xl border-line-strong bg-surface-deep p-0 sm:max-w-none"
+        >
+          <DialogTitle className="sr-only">绘图</DialogTitle>
+          <Spinner className="size-6" />
+        </DialogContent>
+      </Dialog>
+    ),
+  },
+);
 
 /**
  * 绘图节点卡面（契约 produces:"image"）：

@@ -17,6 +17,23 @@ import { AgentPanelSlot } from "./agent-panel-slot";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+async function flush() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
+}
+
+/** 面板经 next/dynamic：冷启动 chunk 首次解析要数秒（本机实测约 5.5s），轮询到挂载为止。 */
+async function waitForRendered(assert: () => void): Promise<void> {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      assert();
+      return;
+    } catch {
+      await flush();
+    }
+  }
+  assert();
+}
+
 let host: HTMLDivElement | null = null;
 let root: Root | null = null;
 
@@ -27,7 +44,7 @@ afterEach(() => {
   host = null;
 });
 
-test("AgentPanelSlot 顶部关闭：同时收起桌面坞与移动 Sheet", async () => {
+test("AgentPanelSlot 顶部关闭：同时收起桌面坞与移动 Sheet", { timeout: 30000 }, async () => {
   const setAgentOpen = vi.fn();
   const setMobileAgentOpen = vi.fn();
   host = document.createElement("div");
@@ -47,8 +64,11 @@ test("AgentPanelSlot 顶部关闭：同时收起桌面坞与移动 Sheet", async
       />,
     );
   });
-  const close = host.querySelector<HTMLButtonElement>('[aria-label="收起 Agent 面板"]');
-  expect(close).toBeTruthy();
+  let close: HTMLButtonElement | null = null;
+  await waitForRendered(() => {
+    close = host!.querySelector<HTMLButtonElement>('[aria-label="收起 Agent 面板"]');
+    expect(close).toBeTruthy();
+  });
   act(() => close!.click());
   expect(setAgentOpen).toHaveBeenCalledWith(false);
   expect(setMobileAgentOpen).toHaveBeenCalledWith(false);

@@ -14,7 +14,7 @@ import { getComposerPrompt } from "@/components/canvas/node-local-composer-types
 import { useComposerMentions } from "@/components/canvas/use-composer-mentions";
 import { COMPOSER_SCREEN_WIDTH } from "@/components/canvas/composer-geometry";
 import { nodeKindMeta } from "./canvas-types";
-import { TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
+import { TIMELINE_OPEN_EVENT } from "./timeline-events";
 import { NODE_TASK_META, type NodeTaskMeta } from "@/components/canvas/node-task-composer-types";
 import { useNodeTask, type NodeTaskSubmitFn, type NodeTaskView } from "@/components/canvas/use-node-task";
 

@@ -11,6 +11,23 @@ Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const noop = () => {};
 
+async function flush() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+
+/** 叶子走 next/dynamic：轮询到动态 chunk 解析挂载（断言回调通过）为止。 */
+async function waitForRendered(assert: () => void): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      assert();
+      return;
+    } catch {
+      await flush();
+    }
+  }
+  assert();
+}
+
 function makeNode(kind: WorkflowNodeKind): WorkflowNode {
   const workflow = addWorkflowNode(createEmptyWorkflow(), kind, { x: 100, y: 100 }).workflow;
   return workflow.nodes.at(-1)!;
@@ -41,9 +58,12 @@ describe("整合接线：新 kind 走叶子渲染而非兜底", () => {
     }
   });
 
-  test.each(REGISTERED_KINDS)("%s 渲染真实叶子，不落「未实现」兜底", (kind) => {
-    act(() => {
+  test.each(REGISTERED_KINDS)("%s 渲染真实叶子，不落「未实现」兜底", async (kind) => {
+    await act(async () => {
       root.render(<>{renderMiniPreview(makeNode(kind), getWorkflowNodeTemplate(kind), noop)}</>);
+    });
+    await waitForRendered(() => {
+      expect(host.innerHTML).not.toBe("");
     });
     expect(host.querySelector("[data-node-unimplemented]")).toBeNull();
   });
@@ -57,11 +77,13 @@ describe("整合接线：新 kind 走叶子渲染而非兜底", () => {
     expect(host.textContent).toContain("内容预览未实现");
   });
 
-  test("背板容器渲染容器提示，不是占位图", () => {
-    act(() => {
+  test("背板容器渲染容器提示，不是占位图", async () => {
+    await act(async () => {
       root.render(<>{renderMiniPreview(makeNode("frame"), getWorkflowNodeTemplate("frame"), noop)}</>);
     });
-    expect(host.querySelector("[data-node-frame]")).not.toBeNull();
+    await waitForRendered(() => {
+      expect(host.querySelector("[data-node-frame]")).not.toBeNull();
+    });
     expect(host.textContent).toContain("拖动节点进此区域即可收纳");
   });
 });

@@ -1,7 +1,14 @@
 "use client";
 
-import { CanvasAgentPanel } from "./canvas-agent-panel";
+import dynamic from "next/dynamic";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+
+// Agent 面板链（agent-panel  消息渲染/工具卡片）是画布上最重的按需面板：动态
+// 边界让面板链不进 /canvas 首编译图，面板首次挂载时才加载。
+const CanvasAgentPanel = dynamic(
+  () => import("./canvas-agent-panel").then((module) => module.CanvasAgentPanel),
+  { ssr: false },
+);
 
 /**
  * Agent 面板 slot：CanvasAgentPanel 的 prop 装配从 canvas-workspace-view 拆出（控规模）。
