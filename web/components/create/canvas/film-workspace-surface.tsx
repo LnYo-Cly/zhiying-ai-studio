@@ -17,6 +17,14 @@ import {
 } from "@/components/canvas/script/smart-clip/film-timeline-store";
 import { resolveAssetDeliveryUrls } from "@/lib/zhiying/canvas-media-persist";
 import { dispatchClipRegenerate } from "@/components/canvas/script/smart-clip/clip-regenerate";
+import { TIMELINE_DELIVER_EVENT, TIMELINE_OPEN_EVENT } from "./timeline-events";
+
+// 事件常量/派发入口移到 timeline-events（轻模块）；本文件保留同名再导出，旧引用不受影响。
+export {
+  TIMELINE_DELIVER_EVENT,
+  TIMELINE_OPEN_EVENT,
+  dispatchTimelineDeliver,
+} from "./timeline-events";
 
 /** clip.srcUrl 需按 assetId 重签：storage:// 等浏览器不可达 scheme、空值（重签失败残留），
  *  或签名 expires（秒级 unix）临近——提前 60s 刷新；非签名 URL 视为不过期。 */
@@ -26,15 +34,6 @@ function clipUrlStale(srcUrl: string): boolean {
   return match ? Number(match[1]) * 1000 < Date.now() + 60_000 : false;
 }
 
-/** 资产板「投递到时间线」自定义事件（与 zhiying:canvas-upload-media 同一惯例）。 */
-export const TIMELINE_DELIVER_EVENT = "zhiying:timeline-deliver";
-/** 成片节点双击「打开剪辑页签」事件：detail.nodeId 指定要激活的时间线节点。 */
-export const TIMELINE_OPEN_EVENT = "zhiying:timeline-open";
-
-/** 资产双击投递入口（资产板行/剪辑页签双击共用）：派发事件，本 surface 侧监听落轨。 */
-export function dispatchTimelineDeliver(assetId: string, nodeId?: string) {
-  window.dispatchEvent(new CustomEvent(TIMELINE_DELIVER_EVENT, { detail: { assetId, nodeId } }));
-}
 
 /**
  * 剪辑工作区视图：成片节点（smart-clip）= 时间线，多节点即多时间线。

@@ -4,7 +4,8 @@
  * 绘图卡面点击行为：空态与内容态点卡都直接开编辑器（对齐影策
  * handleSelectedNodeClick：点绘图节点直接开编辑器，不分态）。
  * 内容态整区可点（预览按钮全覆盖 + 底部条 pointer-events-none，
- * 「再次编辑」键保留）。tldraw 本体 mock 掉，只断言编辑器弹窗的开闭。
+ * 「再次编辑」键保留）。tldraw 本体 mock 掉；编辑器经 next/dynamic 懒加载，
+ * 断言等待动态边界解析后编辑器弹层（保存键）真实挂载。
  */
 
 import assert from "node:assert/strict";
@@ -54,6 +55,18 @@ async function flush() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
+/** 等动态边界（next/dynamic）解析并挂载编辑器弹层；loading 壳没有「保存」键。 */
+async function waitForEditor(): Promise<void> {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const save = [...document.querySelectorAll("[role='dialog'] button")].find((button) =>
+      (button.textContent ?? "").includes("保存"),
+    );
+    if (save) return;
+    await flush();
+  }
+  assert.fail("编辑器动态边界应解析并挂载「保存」键");
+}
+
 function makeDrawingNode(data: unknown): WorkflowNode {
   const workflow = addWorkflowNode(createEmptyWorkflow(), "drawing", { x: 0, y: 0 }).workflow;
   const node = workflow.nodes.at(-1)!;
@@ -75,7 +88,7 @@ test("内容态：点预览区直接开编辑器", async () => {
   assert.ok(preview, "预览区应是全覆盖按钮");
   act(() => { preview.click(); });
   await flush();
-  assert.ok(document.querySelector("[role='dialog']"), "点预览应直接开编辑器");
+  await waitForEditor();
 });
 
 test("内容态：底部条不拦截点击，「再次编辑」键保留", async () => {
@@ -87,7 +100,7 @@ test("内容态：底部条不拦截点击，「再次编辑」键保留", async
   assert.ok(again, "应保留「再次编辑」键");
   act(() => { (again as HTMLButtonElement).click(); });
   await flush();
-  assert.ok(document.querySelector("[role='dialog']"), "点「再次编辑」应开编辑器");
+  await waitForEditor();
 });
 
 test("空态：点卡开编辑器（既有行为回归）", async () => {
@@ -99,5 +112,5 @@ test("空态：点卡开编辑器（既有行为回归）", async () => {
   assert.ok(empty, "应渲染空态按钮");
   act(() => { empty.click(); });
   await flush();
-  assert.ok(document.querySelector("[role='dialog']"), "点空态卡应开编辑器");
+  await waitForEditor();
 });

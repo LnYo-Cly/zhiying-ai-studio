@@ -1,23 +1,68 @@
+import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 
 import type { WorkflowNodeKind } from "@/lib/zhiying/workflow-types";
 import type { WorkflowNodeLeafProps } from "../workflow-node-preview";
-import { ChartNodeLeaf } from "./display/chart-node-leaf";
-import { HtmlNodeLeaf } from "./display/html-node-leaf";
-import { MarkdownNodeLeaf } from "./display/markdown-node-leaf";
-import { SvgNodeLeaf } from "./display/svg-node-leaf";
-import { DrawingNodeLeaf } from "./drawing/drawing-node-leaf";
-import { FrameNodeLeaf } from "./frame/frame-node-leaf";
-import { ColorgradeNodeLeaf } from "./image/colorgrade-node-leaf";
-import { CompareNodeLeaf } from "./image/compare-node-leaf";
-import { PanoramaNodeLeaf } from "./image/panorama-node-leaf";
-import { MediaConversionNode } from "./media/media-conversion-node";
-import { BatchTableNodeLeaf } from "./script-batch/batch-table-node-leaf";
-import { ScriptNodeLeaf } from "./script-board/script-node-leaf";
-import { ConfigNodeLeaf } from "./skill-config/config-node-leaf";
-import { SkillNodeLeaf } from "./skill-config/skill-node-leaf";
 
-/**
+// 叶子一律走动态边界：/canvas 首编译不再静态拉入整个节点系统（各 leaf 组件树 +
+// recharts / streamdown 链 / mediabunny 等「点开才用」的重库），对应 kind 首次
+// 渲染时才拉 chunk；登记语义不变，本表仍是唯一登记点。
+const BatchTableNodeLeaf = dynamic(
+  () => import("./script-batch/batch-table-node-leaf").then((module) => module.BatchTableNodeLeaf),
+  { ssr: false },
+);
+const ChartNodeLeaf = dynamic(
+  () => import("./display/chart-node-leaf").then((module) => module.ChartNodeLeaf),
+  { ssr: false },
+);
+const ColorgradeNodeLeaf = dynamic(
+  () => import("./image/colorgrade-node-leaf").then((module) => module.ColorgradeNodeLeaf),
+  { ssr: false },
+);
+const CompareNodeLeaf = dynamic(
+  () => import("./image/compare-node-leaf").then((module) => module.CompareNodeLeaf),
+  { ssr: false },
+);
+const ConfigNodeLeaf = dynamic(
+  () => import("./skill-config/config-node-leaf").then((module) => module.ConfigNodeLeaf),
+  { ssr: false },
+);
+const DrawingNodeLeaf = dynamic(
+  () => import("./drawing/drawing-node-leaf").then((module) => module.DrawingNodeLeaf),
+  { ssr: false },
+);
+const FrameNodeLeaf = dynamic<WorkflowNodeLeafProps>(
+  () => import("./frame/frame-node-leaf").then((module) => module.FrameNodeLeaf),
+  { ssr: false },
+);
+const HtmlNodeLeaf = dynamic(
+  () => import("./display/html-node-leaf").then((module) => module.HtmlNodeLeaf),
+  { ssr: false },
+);
+const MarkdownNodeLeaf = dynamic(
+  () => import("./display/markdown-node-leaf").then((module) => module.MarkdownNodeLeaf),
+  { ssr: false },
+);
+const MediaConversionNode = dynamic(
+  () => import("./media/media-conversion-node").then((module) => module.MediaConversionNode),
+  { ssr: false },
+);
+const PanoramaNodeLeaf = dynamic(
+  () => import("./image/panorama-node-leaf").then((module) => module.PanoramaNodeLeaf),
+  { ssr: false },
+);
+const ScriptNodeLeaf = dynamic(
+  () => import("./script-board/script-node-leaf").then((module) => module.ScriptNodeLeaf),
+  { ssr: false },
+);
+const SkillNodeLeaf = dynamic(
+  () => import("./skill-config/skill-node-leaf").then((module) => module.SkillNodeLeaf),
+  { ssr: false },
+);
+const SvgNodeLeaf = dynamic(
+  () => import("./display/svg-node-leaf").then((module) => module.SvgNodeLeaf),
+  { ssr: false },
+);/**
  * 新 kind 的叶子渲染登记表（整合任务收口，唯一登记点）。
  *
  * 各节点批次只实现自有 nodes/ 目录下的叶子组件；登记集中在此，避免多个批次

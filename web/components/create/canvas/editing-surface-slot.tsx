@@ -1,12 +1,20 @@
 "use client";
 
 import { useEffect } from "react";
+import dynamic from "next/dynamic";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { NodeContent, WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { WorkspaceView } from "../workspace-shell";
-import { FilmWorkspaceSurface, TIMELINE_OPEN_EVENT } from "./film-workspace-surface";
+import { TIMELINE_OPEN_EVENT } from "./timeline-events";
 
-export { dispatchTimelineDeliver } from "./film-workspace-surface";
+export { dispatchTimelineDeliver } from "./timeline-events";
+
+// 时间线编辑器是「切到剪辑页签才用」的大件：动态边界让剪辑链（timeline-ui /
+// 导出对话框 / film-timeline-store）不进 /canvas 首编译图。
+const FilmWorkspaceSurface = dynamic(
+  () => import("./film-workspace-surface").then((module) => module.FilmWorkspaceSurface),
+  { ssr: false },
+);
 
 /** 成片节点卡双击 → 剪辑页签（FilmWorkspaceSurface 同一事件里激活对应时间线）。 */
 export function useTimelineOpenEvent(onOpen: () => void) {
