@@ -260,7 +260,7 @@ export function NodeLocalComposer({
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
-  // 真 A+B 输入（TipTap）：@token 内嵌 prompt + 上方 chip 管理，key=node.id 承接
+  // TipTap 输入：@token 内嵌 prompt，key=node.id 承接
   // 「切节点重播种、同节点编辑不回灌」的既有语义（此前受控 textarea 靠 effect 重置）。
   const promptField = (
     <ComposerRichInput
