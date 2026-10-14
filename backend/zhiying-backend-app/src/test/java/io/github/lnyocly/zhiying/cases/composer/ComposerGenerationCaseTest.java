@@ -113,6 +113,21 @@ class ComposerGenerationCaseTest {
     }
 
     @Test
+    void quoteWarningsAreDisplayReadyText() {
+        // 校验通过是正常路径：确认卡直接展示 warnings，不得出现 assets_validated 之类机器码。
+        ComposerDraftRequestDTO plain = draft("写一段 Markdown", "request-warnings-plain", "text", "generate", List.of());
+        assertTrue(service.quote(plain).warnings().isEmpty());
+
+        // autolink 命中：中文计数文案，不含机器码前缀。
+        ComposerDraftRequestDTO linked = new ComposerDraftRequestDTO("1", "project-1", "node-1", "text", "text",
+                "generate", "把雨夜画出来", null, List.of(), "gpt-5.6-sol",
+                Map.of("workspaceNodes", List.of(Map.of("id", "node-9", "title", "雨夜", "kind", "text"))),
+                "request-warnings-linked");
+        List<String> warnings = service.quote(linked).warnings();
+        assertEquals(List.of("已自动关联 1 个引用"), warnings);
+    }
+
+    @Test
     void asyncSubmitIsCompletedByDurableWorkerTick() {
         service = new ComposerGenerationCaseImpl(
                 () -> "user-1", projects, quotes, submissions, new CreditCaseImpl(accounts, ledger),
