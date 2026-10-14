@@ -51,7 +51,7 @@
             <dependency><groupId>cn.dev33</groupId><artifactId>sa-token-spring-boot3-starter</artifactId><version>${sa-token.version}</version></dependency>
             <dependency><groupId>cn.dev33</groupId><artifactId>sa-token-redis-template</artifactId><version>${sa-token.version}</version></dependency>
             <dependency><groupId>software.amazon.awssdk</groupId><artifactId>s3</artifactId><version>${aws-sdk.version}</version></dependency>
-            <dependency><groupId>software.amazon.awssdk</groupId><artifactId>url-connection-client</artifactId><version>${aws-sdk.version}</version></dependency>
+            <dependency><groupId>software.amazon.awssdk</groupId><artifactId>apache5-client</artifactId><version>${aws-sdk.version}</version></dependency>
             <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j</artifactId><version>${ai4j.version}</version></dependency>
             <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-agent</artifactId><version>${ai4j-agent.version}</version></dependency>
             <dependency><groupId>io.github.lnyo-cly</groupId><artifactId>ai4j-harness</artifactId><version>${ai4j-agent.version}</version></dependency>
