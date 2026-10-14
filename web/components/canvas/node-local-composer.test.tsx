@@ -51,7 +51,7 @@ test("blank text composer exposes PromptInput textarea textbox", () => {
     );
   });
 
-  // 真 A+B：TipTap contenteditable 富文本内核（@token + chip）
+  // TipTap contenteditable 富文本内核（@token 内嵌；chip 栏已删，边管理走引用卡）
   const rich = container?.querySelector('[data-composer-rich-editor] [contenteditable="true"]');
   expect(rich).not.toBeNull();
   expect(rich?.getAttribute("aria-label")).toContain("提示词");
@@ -120,7 +120,7 @@ test("image composer seeds its prompt from the node content on first render", ()
 });
 
 test("rich input seeds text and reports plain text changes", () => {
-  // 真 A+B：TipTap 内核非受控（initialPrompt 播种 + onPromptChange 文本同步）。
+  // TipTap 内核非受控（initialPrompt 播种 + onPromptChange 文本同步）。
   // @ 触发 suggestion 由 tiptap 插件接管，双 @ 回归不再适用受控替换路径。
   container = document.createElement("div");
   document.body.append(container);

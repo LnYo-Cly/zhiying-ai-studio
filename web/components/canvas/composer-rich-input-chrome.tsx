@@ -1,10 +1,8 @@
 "use client";
 
-import { X } from "lucide-react";
 import { createRoot } from "react-dom/client";
 
 import { autolinkTokenLabel } from "@/lib/zhiying/autolink";
-import { mentionChipClass } from "./composer-mention-extension";
 import type { ComposerAutolinkHint } from "./composer-autolink";
 import { ComposerSuggestionList, type SuggestionListRef, type SuggestionItem } from "./composer-suggestion-list";
 
@@ -49,40 +47,6 @@ export function createSuggestionList(init: SuggestionListHostProps) {
       container.remove();
     },
   };
-}
-
-export interface ComposerChip {
-  id: string;
-  label: string;
-  kind: string;
-  pos: number;
-  stale?: boolean;
-}
-
-/** B：chip 栏（派生视图，X 删 = 删 doc 里的 Mention 节点）。 */
-export function ComposerMentionChips({ chips, onRemove }: { chips: ComposerChip[]; onRemove: (pos: number) => void }) {
-  if (!chips.length) return null;
-  return (
-    <div className="mb-1.5 flex flex-wrap gap-1" data-composer-chips>
-      {chips.map((chip) => (
-        <span
-          key={`${chip.pos}_${chip.id}`}
-          title={chip.stale ? "对应引用已移除——可点 X 删除此标记" : undefined}
-          className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold ${chip.stale ? "border-dashed border-line text-ink-floor line-through opacity-60" : mentionChipClass()}`}
-        >
-          {chip.label}
-          <button
-            type="button"
-            className="grid size-4 place-items-center opacity-60 hover:opacity-100"
-            onClick={() => onRemove(chip.pos)}
-            aria-label={`移除 ${chip.label}`}
-          >
-            <X className="size-3" aria-hidden="true" />
-          </button>
-        </span>
-      ))}
-    </div>
-  );
 }
 
 /** AutoLink 提示条：光标处别名 → 单条转换；存在命中 → 一键全文引用。 */

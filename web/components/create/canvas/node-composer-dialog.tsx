@@ -1,6 +1,6 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useState, type ReactNode } from "react";
 import type { ComposerDraft, ComposerSubmission, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { WorkflowNode, WorkflowNodeId, WorkflowPoint } from "@/lib/zhiying/workflow-model";
@@ -30,14 +30,16 @@ function useViewportSize() {
  *  translate 属性，行内样式优先）；翻转判定用实测高度，首帧用预估高度。
  *
  *  非 modal + 不响应外部点击关闭：画布是主操作面，点别的节点要能切换/继续操作，
- *  点空白由画布自身的清选择逻辑收起本面板；遮罩 pointer-events-none 放行指针。 */
+ *  点空白由画布自身的清选择逻辑收起本面板；遮罩 pointer-events-none + 透明（Base UI
+ *  底座自带压暗与模糊，不盖掉就像模态弹窗）。 */
 function ComposerDialogShell({ node, zoom, pan, onClose, children }: { node: WorkflowNode; zoom: number; pan: WorkflowPoint; onClose: () => void; children: ReactNode }) {
   const viewport = useViewportSize();
-  const measureRef = useRef<HTMLDivElement | null>(null);
   const [measuredHeight, setMeasuredHeight] = useState(COMPOSER_ESTIMATED_HEIGHT);
   const anchor = composerAnchorFor(node.box, zoom, pan, viewport, COMPOSER_SCREEN_WIDTH, measuredHeight);
-  useLayoutEffect(() => {
-    const el = measureRef.current;
+  // Base UI Portal 晚挂载：layout effect 跑时 measure div 尚未提交（object ref 恒 null，
+  // 实测），重测永远不跑、高度卡死在 350 预估 → 翻转时与节点脱开一大截。
+  // 回调 ref 在节点真实挂载时必触发，兼做 RO 观察（React 19 支持返回清理函数）。
+  const measureRef = useCallback((el: HTMLDivElement | null) => {
     if (!el) return;
     const sync = () => {
       const height = el.offsetHeight;
@@ -56,7 +58,9 @@ function ComposerDialogShell({ node, zoom, pan, onClose, children }: { node: Wor
         className="max-w-[700px] gap-0 rounded-none bg-transparent p-0 ring-0 sm:max-w-[700px]"
         style={{ left: anchor.x, top: anchor.y, translate: "-50% 0" }}
         showCloseButton={false}
-        overlayClassName="pointer-events-none"
+        // 非 modal 画布浮层：遮罩只放行指针还不够——Base UI 底座自带 bg-black/10 +
+        // backdrop-blur-xs，不盖掉全画布会被压暗+模糊，看着像模态弹窗。
+        overlayClassName="pointer-events-none bg-transparent supports-backdrop-filter:backdrop-blur-none"
         data-node-composer-dialog
         data-node-id={node.id}
         {...(anchor.flipped ? { "data-composer-flipped": "" } : {})}

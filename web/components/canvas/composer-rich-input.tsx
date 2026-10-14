@@ -14,7 +14,7 @@ import {
   type ComposerEdgeToken,
   type ComposerMentionItem,
 } from "./composer-mention-extension";
-import { ComposerAutolinkBar, ComposerMentionChips, createSuggestionList, type ComposerChip } from "./composer-rich-input-chrome";
+import { ComposerAutolinkBar, createSuggestionList } from "./composer-rich-input-chrome";
 import type { SuggestionItem } from "./composer-suggestion-list";
 import { applyAutolinkAll, applyAutolinkAtCursor, autolinkHintAtCursor, collectAutolinkTargets, type ComposerAutolinkHint } from "./composer-autolink";
 import type { AutolinkReference } from "@/lib/zhiying/autolink";
@@ -23,14 +23,13 @@ import { ComposerInputArea } from "./composer-shell";
 export type { ComposerMentionItem };
 
 /**
- * 真 A+B Composer 输入（TipTap 富文本）：
- * - A：@token 内嵌 prompt（模型可见，作为整体选中/删除）
- * - B：上方 chip 卡片同步管理（X 一键移除/中性样式，见 composer-rich-input-chrome）
- * 单一事实源 = TipTap 文档的 Mention 节点；chip 栏是派生视图。
+ * Composer 富文本输入（TipTap）：
+ * - @token 内嵌 prompt（模型可见，atom 整体选中/Backspace 整块删除）
+ * - 边管理走引用卡（ComposerReferenceCards），不另设 chip 栏（三处同义属冗余，已删）
+ * 单一事实源 = TipTap 文档的 Mention 节点。
  * I 引用语法：入边 ↔ @token 由 edgeTokens + syncComposerEdgeTokens 维护。
  */
 
-type MentionAttrs = ComposerChip & { nodeId?: string; assetId?: string; edgeId?: string };
 export function ComposerRichInput({
   initialPrompt = "",
   placeholder,
@@ -71,7 +70,6 @@ export function ComposerRichInput({
   const onTokenClickRef = useRef(onTokenClick);
   onTokenClickRef.current = onTokenClick;
   const edgeTokensKey = useMemo(() => (edgeTokens ?? []).map((token) => `${token.edgeId}:${token.label}`).join(","), [edgeTokens]);
-  const [chips, setChips] = useState<(MentionAttrs & { pos: number })[]>([]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [autolinkHint, setAutolinkHint] = useState<ComposerAutolinkHint | null>(null);
   const [autolinkCount, setAutolinkCount] = useState(0);
@@ -182,7 +180,6 @@ export function ComposerRichInput({
     },
     onUpdate: ({ editor: ed }) => {
       onPromptChange(ed.getText());
-      syncChips(ed);
       refreshAutolink(ed);
     },
     onSelectionUpdate: ({ editor: ed }) => {
@@ -190,20 +187,9 @@ export function ComposerRichInput({
     },
     onCreate: ({ editor: ed }) => {
       editorRef.current = ed;
-      syncChips(ed);
       refreshAutolink(ed);
     },
   });
-
-  const syncChips = useCallback((ed: Editor) => {
-    const found: (MentionAttrs & { pos: number })[] = [];
-    ed.state.doc.descendants((node, pos) => {
-      if (node.type.name === "mention") {
-        found.push({ ...node.attrs as MentionAttrs, pos });
-      }
-    });
-    setChips(found);
-  }, []);
 
   useEffect(() => {
     if (autoFocus && editor) {
@@ -231,29 +217,19 @@ export function ComposerRichInput({
     applyAutolinkAll(ed, refs);
   };
 
-  const removeChip = useCallback((pos: number) => {
-    const ed = editorRef.current;
-    if (!ed) return;
-    const node = ed.state.doc.nodeAt(pos);
-    if (!node) return;
-    ed.chain().focus().deleteRange({ from: pos, to: pos + node.nodeSize }).run();
-  }, []);
-
   if (!editor) return null;
 
   return (
     <div className={className} data-composer-text-input>
     <ComposerInputArea
       placeholder={placeholder}
-      showPlaceholder={editor.isEmpty && chips.length === 0}
+      showPlaceholder={editor.isEmpty}
       className={expanded ? "min-h-0 flex-1" : "min-h-[80px]"}
     >
-      {/* B：chip 栏（派生视图，X 删 = 删 doc 里的 Mention 节点） */}
-      <ComposerMentionChips chips={chips} onRemove={removeChip} />
       {/* AutoLink 提示条：光标处别名 → 单条转换；存在命中 → 一键全文引用 */}
       <ComposerAutolinkBar hint={autolinkHint} count={autolinkCount} onApplyHint={applyHint} onApplyAll={applyAll} />
 
-      {/* A：TipTap 编辑器（@token 内嵌，整体选中/删除）；样式与 Agent 输入区共用 globals.css 的 .composer-rich-editor/.composer-mention 规则 */}
+      {/* TipTap 编辑器（@token 内嵌，整体选中/删除）；样式与 Agent 输入区共用 globals.css 的 .composer-rich-editor/.composer-mention 规则 */}
       <div
         className="min-h-0 flex-1 overflow-y-auto text-[14px] leading-[25.2px] text-ink"
         data-composer-rich-editor data-suggest-open={suggestOpen}

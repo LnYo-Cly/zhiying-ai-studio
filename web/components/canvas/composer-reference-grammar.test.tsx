@@ -110,25 +110,21 @@ describe("I 引用语法：行内 @token", () => {
 
   const TOKEN = { edgeId: "edge_a", nodeId: "node_a", kind: "image", label: "图片1" };
 
-  test("图片/音频/视频引用使用中性 chip，@ 文本和引用元数据保持不变", () => {
+  test("引用只渲染行内 @token，不再另设 chip 栏（三处同义属冗余）", () => {
     const tokens = [
       TOKEN,
       { edgeId: "edge_audio", nodeId: "node_audio", kind: "audio", label: "音频1" },
       { edgeId: "edge_video", nodeId: "node_video", kind: "video", label: "视频1" },
     ];
     const mentions = mount({ edgeTokens: tokens });
-    const chips = container!.querySelectorAll("[data-composer-chips] > span");
-    expect(chips).toHaveLength(3);
+    expect(container!.querySelector("[data-composer-chips]")).toBeNull();
+    expect(mentions()).toHaveLength(3);
     tokens.forEach((expected, index) => {
       const token = mentions().item(index) as HTMLElement;
       expect(token.textContent).toBe(`@${expected.label}`);
       expect(token.dataset.edgeId).toBe(expected.edgeId);
       expect(token.dataset.nodeId).toBe(expected.nodeId);
       expect(token.dataset.kind).toBe(expected.kind);
-      expect(chips[index].classList).toContain("border-line");
-      expect(chips[index].classList).toContain("bg-surface-card");
-      expect(chips[index].classList).toContain("text-ink-muted");
-      expect(chips[index].className).not.toContain("accent-");
     });
     const styles = [...container!.querySelectorAll("style")].map((style) => style.textContent).join("\n");
     expect(styles).not.toContain(".composer-mention::before");
