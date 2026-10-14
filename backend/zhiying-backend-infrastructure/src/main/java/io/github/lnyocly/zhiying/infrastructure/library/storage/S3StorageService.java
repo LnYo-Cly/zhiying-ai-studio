@@ -2,6 +2,8 @@ package io.github.lnyocly.zhiying.infrastructure.library.storage;
 
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.types.error.ServiceProblem;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.core.sync.RequestBody;
@@ -27,6 +29,8 @@ import java.util.UUID;
 @Service
 @ConditionalOnProperty(prefix = "zhiying.storage", name = "type", havingValue = "s3")
 public class S3StorageService implements StorageService {
+
+    private static final Logger log = LoggerFactory.getLogger(S3StorageService.class);
 
     private final S3Client s3;
     private final S3Presigner presigner;
@@ -75,6 +79,8 @@ public class S3StorageService implements StorageService {
                     contentType
             );
         } catch (Exception exception) {
+            // 对外仍是 503 泛错；记因用于区分凭据/超时/DNS，下次不再盲猜。
+            log.warn("s3 put failed bucket={} key={}: {}", bucket, key, exception.toString());
             throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
         }
     }
@@ -196,6 +202,7 @@ public class S3StorageService implements StorageService {
                     ct
             );
         } catch (Exception exception) {
+            log.warn("s3 put failed bucket={} key={}: {}", bucket, key, exception.toString());
             throw new ServiceProblem(503, "storage_unavailable", "对象存储不可用", true);
         }
     }

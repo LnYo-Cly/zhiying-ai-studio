@@ -170,10 +170,11 @@ public class ComposerGenerationCaseImpl implements IComposerGenerationCase {
 
         int balance = credits.balance(userId);
         if (balance < chargeCredits) throw insufficient(chargeCredits, balance);
+        // warnings 为确认卡直接展示文案（中文），机器码不得下发。校验通过是正常路径
+        // （失败已在 validateReferences 抛 validation_error），不再发成功 noise。
         List<String> warnings = new ArrayList<>();
-        if (!supportsModality(draft.modality())) warnings.add("media_submission_not_supported");
-        if (ComposerReferenceSupport.autoValidate(draft)) warnings.add("assets_validated");
-        if (!linked.isEmpty()) warnings.add("autolinked:" + linked.size());
+        if (!supportsModality(draft.modality())) warnings.add("该模态的 Composer 生成尚未接入：" + draft.modality());
+        if (!linked.isEmpty()) warnings.add("已自动关联 " + linked.size() + " 个引用");
 
         ComposerQuote quote = new ComposerQuote(
                 existing == null ? id("quo") : existing.quoteId(), userId, draft.clientRequestId(), fingerprint,
