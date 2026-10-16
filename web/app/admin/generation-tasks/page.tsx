@@ -255,7 +255,7 @@ export default function AdminGenerationTasksPage() {
                       ))}
                     </TabsList>
                   </Tabs>
-                  <Select value={origin} onValueChange={(value) => resetPage(() => setOrigin(value))}>
+                  <Select value={origin} onValueChange={(value) => resetPage(() => setOrigin(value ?? "all"))}>
                     <SelectTrigger className="h-8 w-[110px] text-xs"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {ORIGIN_OPTIONS.map((option) => (
