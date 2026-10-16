@@ -16,7 +16,7 @@ export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
   messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, permissionMode, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
-  onSelectSkill, onPermissionModeChange,
+  onSelectSkill, onPermissionModeChange, planStrip,
 }: AgentPanelProps) {
   // 输入区单一事实源 = TipTap doc（行内 mention/附件/Skill token）；面板经句柄读写。
   const composerRef = useRef<AgentComposerHandle | null>(null);
@@ -134,6 +134,7 @@ export function AgentPanel({
     ) : (
       <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} />
     )}
+    {planStrip}
     <AgentPanelComposer
       composerRef={composerRef}
       contextTitle={contextTitle} lockedHint={lockedHint} status={composerStatus}

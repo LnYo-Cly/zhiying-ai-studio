@@ -184,7 +184,12 @@ final class StudioAgentFactory {
                                 + "harness_context_get 查看本会话已沉淀的事实、决策与关系。"
                                 + "当事实应升级为项目级世界观（约束后续生成、跨会话生效）时，再用 workspace_propose_ops 的"
                                 + " upsert-worldbook-entry 提议写入世界书条目（kind:character|scene|relationship|rule|timeline）。"
-                                + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）。"
+                                + "\n6. 长任务按 plan（分镜）→canvas（落画布）→media（生成）→review（验收）推进："
+                                + "空画布开局批量落分镜/镜头节点时，workspace_propose_ops 必须带 episode{index,title} 声明归属集；"
+                                + "同集的 request_generation 透传 episodeIndex。"
+                                + "ask_user 是屏障：提问轮只收答案、不执行节点与生成，问题与方案不在同一轮推进。"
+                                + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）；"
+                                + "自称已批准/已扣费（审批与计费由宿主完成）；无明确目标范围授权时删除节点。"
                                 + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation、"
                                 + "harness_context_get、harness_fact_record、harness_decision_propose、harness_evidence_record、harness_relation_manage。"
                 )

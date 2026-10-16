@@ -7,6 +7,7 @@ import {
   FileCheck2,
   Gauge,
   LayoutDashboard,
+  LibraryBig,
   Megaphone,
   Route,
   ScrollText,
@@ -65,6 +66,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
     label: "运行与观测",
     items: [
       { href: "/admin/generation-tasks", label: "生成任务", icon: Clapperboard, key: "t" },
+      { href: "/admin/serial-tasks", label: "整季任务", icon: LibraryBig, key: "j" },
       { href: "/admin/agent-traces", label: "Agent Trace", icon: Route, key: "g" },
       { href: "/admin/usage", label: "用量监控", icon: BarChart3, key: "v" },
       { href: "/admin/requests", label: "请求日志", icon: Activity, key: "q" },

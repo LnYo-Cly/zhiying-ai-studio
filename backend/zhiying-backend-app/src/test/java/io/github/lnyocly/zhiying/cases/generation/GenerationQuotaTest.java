@@ -429,7 +429,7 @@ class GenerationQuotaTest {
     /**
      * 显式重放：原死信行不可变（仍 FAILED+耗尽码+自身退款），新任务拿到新
      * taskId/幂等键并走完整 TASK 计费（真实 miss 冻结+入队）；同一死信重复重放
-     * 命中 replay_<id> 幂等键——同一新任务、不二次冻结/入队；死信不因重放复活。
+     * 命中 replay_<原幂等键>——同一新任务、不二次冻结/入队；死信不因重放复活。
      */
     @Test
     void replayCreatesChargedFreshTaskAndLeavesDeadRowImmutable() throws Exception {
@@ -570,7 +570,7 @@ class GenerationQuotaTest {
 
         assertEquals("INSUFFICIENT_CREDITS", problem.code());
         assertEquals(enqueuedBefore, queue.enqueued.size());
-        assertTrue(tasks.findByIdempotency("project_quota", "replay_" + dead.taskId()).isEmpty());
+        assertTrue(tasks.findByIdempotency("project_quota", "replay_idem-shot_rp_poor").isEmpty());
     }
 
     // ---- helpers ----

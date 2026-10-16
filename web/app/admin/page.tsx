@@ -66,7 +66,7 @@ export default function AdminOverviewPage() {
             listModels(),
             listOrders({ page: 1, size: 20 }),
             listAuditLogs({ days: 14, size: 100, page: 1 }),
-            listGenerationTasks(50).catch(() => [] as GenerationTaskRow[]),
+            listGenerationTasks({ limit: 50 }).then((page) => page.items).catch(() => [] as GenerationTaskRow[]),
             listLlmUsageRecent({ page: 1, size: 50 }).catch(() => ({ items: [], total: 0, page: 1, size: 50 })),
             listRequestLogs({ page: 1, size: 50 }).catch(() => ({ items: [], total: 0, page: 1, size: 50 })),
           ]);

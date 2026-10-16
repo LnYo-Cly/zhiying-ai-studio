@@ -5,6 +5,8 @@ import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-op
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
 import type { AgentLiveRun, AgentPanelPrefill, AgentSessionItem } from "@/components/agent/agent-panel-types";
 import type { AgentPermissionMode, AgentSendAttachment, ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { EpisodePlanStep } from "@/lib/zhiying/opening-plan-prompt";
+import { EpisodePlanStrip } from "./episode-plan-strip";
 
 type CanvasAgentPanelProps = {
   pendingAskUser: AskUserPending | null;
@@ -56,13 +58,15 @@ type CanvasAgentPanelProps = {
   handleSwitchModel: (modelId: string) => void;
   /** 画布项目 id：贴图上传为项目资产的挂载点。 */
   projectId?: string | null;
+  /** 宿主派生的本集阶段进度（null 时隐藏输入框上一行）。 */
+  episodePlan?: EpisodePlanStep[] | null;
 };
 
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
   newAgentSession, undoAgentOperation, restoreAgentMessage, agentSessions,
-  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId,
+  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId, episodePlan,
 }: CanvasAgentPanelProps) {
   return (
     <div className="flex size-full min-h-0 flex-col">
@@ -77,6 +81,7 @@ export function CanvasAgentPanel({
         onSelectSession={handleSelectSession}
         onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}
         models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun} projectId={projectId}
+        planStrip={episodePlan ? <EpisodePlanStrip steps={episodePlan} /> : null}
       /></div>
     </div>
   );

@@ -18,6 +18,7 @@ import {
 import { createRunStreamController } from "./agent-run-stream";
 import { usePendingAsyncPoll } from "./agent-async-poll";
 import { agentSkillPrompt } from "./canvas-agent-to-script";
+import { openingSendContext } from "@/lib/zhiying/opening-plan-prompt";
 
 export { messagesFromHistory, loadSessionSnapshot } from "./agent-session-history";
 
@@ -92,11 +93,13 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     setPendingAskUser(null);
     try {
       const sessionId = await ensureStudioSession(boundSkillIds.length ? boundSkillIds : undefined);
+      const send = openingSendContext(workflow, seedWorkflow.title, text,
+        workspaceSnapshotPayload(workflow, selectedNodeId, worldbook));
       const sent = await studioAgentApi.sendMessage(sessionId, {
         // label 是本地 chip 展示名；契约 §2.4 只上 kind/id。
-        text, attachments: attachments?.map(({ kind, assetId, nodeId }) => ({ kind, assetId, nodeId })),
+        text: send.text, attachments: attachments?.map(({ kind, assetId, nodeId }) => ({ kind, assetId, nodeId })),
         selectedSkillIds: boundSkillIds.length ? boundSkillIds : undefined,
-        workspaceSnapshot: workspaceSnapshotPayload(workflow, selectedNodeId, worldbook),
+        workspaceSnapshot: send.snapshot,
         permissionMode,
       });
       startRunStream(sent.run.id, sent.streamUrl);

@@ -117,6 +117,66 @@ public interface IGenerationTaskDao {
             """)
     List<GenerationTaskPO> listRecent(@Param("limit") int limit);
 
+    /**
+     * Admin 列表：projectId/status/origin 可选筛选 + offset 分页。origin 按幂等键
+     * 前缀判定（agent_/replay_），与 {@code GenerationTaskKeys} 同规则；status 传
+     * active 表示 queued/submitted/running 组。
+     */
+    @Select("""
+            <script>
+            select
+            """ + COLUMNS + """
+            from generation_task
+            <where>
+              <if test="projectId != null and projectId != ''">and project_id = #{projectId}</if>
+              <if test="status == 'active'">and status in ('queued', 'submitted', 'running')</if>
+              <if test="status != null and status != '' and status != 'active'">and status = #{status}</if>
+              <if test="origin == 'agent'">and strpos(idempotency_key, 'agent_') = 1</if>
+              <if test="origin == 'replay'">and strpos(idempotency_key, 'replay_') = 1</if>
+              <if test="origin == 'api'">and strpos(idempotency_key, 'agent_') != 1 and strpos(idempotency_key, 'replay_') != 1</if>
+            </where>
+            order by created_at desc, task_id desc
+            limit #{limit} offset #{offset}
+            </script>
+            """)
+    List<GenerationTaskPO> listAdmin(@Param("offset") int offset, @Param("limit") int limit,
+                                     @Param("projectId") String projectId, @Param("status") String status,
+                                     @Param("origin") String origin);
+
+    @Select("""
+            <script>
+            select count(*)
+            from generation_task
+            <where>
+              <if test="projectId != null and projectId != ''">and project_id = #{projectId}</if>
+              <if test="status == 'active'">and status in ('queued', 'submitted', 'running')</if>
+              <if test="status != null and status != '' and status != 'active'">and status = #{status}</if>
+              <if test="origin == 'agent'">and strpos(idempotency_key, 'agent_') = 1</if>
+              <if test="origin == 'replay'">and strpos(idempotency_key, 'replay_') = 1</if>
+              <if test="origin == 'api'">and strpos(idempotency_key, 'agent_') != 1 and strpos(idempotency_key, 'replay_') != 1</if>
+            </where>
+            </script>
+            """)
+    long countAdmin(@Param("projectId") String projectId, @Param("status") String status,
+                    @Param("origin") String origin);
+
+    /**
+     * Episode 归组：同一 project 下幂等键含 {@code agent_ep{N}:} 的全部行（含重放，
+     * 重放键保留原键故仍命中）。按创建时间升序，调用方折叠 shotId 取最新终态。
+     */
+    @Select("""
+            select
+            """ + COLUMNS + """
+            from generation_task
+            where project_id = #{projectId}
+              and strpos(idempotency_key, #{needle}) > 0
+            order by created_at asc, task_id asc
+            limit #{limit}
+            """)
+    List<GenerationTaskPO> listByIntentNeedle(@Param("projectId") String projectId,
+                                               @Param("needle") String needle,
+                                               @Param("limit") int limit);
+
     @org.apache.ibatis.annotations.Update("""
             update generation_task set status = 'cancelled', updated_at = #{now}, completed_at = #{now}
             where task_id = #{taskId} and status in ('queued', 'submitted', 'running')

@@ -76,6 +76,21 @@ public class JdbcGenerationTaskRepository implements GenerationTaskRepository {
     }
 
     @Override
+    public List<GenerationTask> listAdmin(int offset, int limit, String projectId, String status, String origin) {
+        return mapper.listAdmin(offset, limit, projectId, status, origin).stream().map(this::toDomain).toList();
+    }
+
+    @Override
+    public long countAdmin(String projectId, String status, String origin) {
+        return mapper.countAdmin(projectId, status, origin);
+    }
+
+    @Override
+    public List<GenerationTask> listByIntentNeedle(String projectId, String needle, int limit) {
+        return mapper.listByIntentNeedle(projectId, needle, limit).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public void cancel(String taskId) {
         mapper.cancel(taskId, java.time.Instant.now());
     }

@@ -201,10 +201,48 @@ export type GenerationTaskRow = {
   createdAt: string;
   updatedAt: string;
   completedAt?: string | null;
+  attemptCount?: number;
+  origin?: string | null;
+  intentKey?: string | null;
+  ownerUserId?: string | null;
 };
 
-export function listGenerationTasks(limit = 50) {
-  return api<GenerationTaskRow[]>(`/api/v1/admin/generation-tasks?limit=${encodeURIComponent(limit)}`);
+export type GenerationTaskPage = {
+  items: GenerationTaskRow[];
+  total: number;
+  offset: number;
+  limit: number;
+};
+
+export type GenerationTaskQuery = {
+  limit?: number;
+  offset?: number;
+  projectId?: string;
+  /** exact status, or "active" for queued/submitted/running */
+  status?: string;
+  /** agent | replay | api */
+  origin?: string;
+};
+
+export function listGenerationTasks(query: GenerationTaskQuery = {}) {
+  const params = new URLSearchParams();
+  if (query.limit != null) params.set("limit", String(query.limit));
+  if (query.offset != null) params.set("offset", String(query.offset));
+  if (query.projectId) params.set("projectId", query.projectId);
+  if (query.status) params.set("status", query.status);
+  if (query.origin) params.set("origin", query.origin);
+  const qs = params.toString();
+  return api<GenerationTaskPage>(`/api/v1/admin/generation-tasks${qs ? `?${qs}` : ""}`);
+}
+
+export function listDeadLetters(limit = 50) {
+  return api<GenerationTaskRow[]>(`/api/v1/admin/generation-tasks/dead-letters?limit=${encodeURIComponent(limit)}`);
+}
+
+export function replayGenerationTask(taskId: string) {
+  return api<GenerationTaskRow>(`/api/v1/admin/generation-tasks/${encodeURIComponent(taskId)}/replay`, {
+    method: "POST",
+  });
 }
 
 export function cancelGenerationTask(taskId: string) {

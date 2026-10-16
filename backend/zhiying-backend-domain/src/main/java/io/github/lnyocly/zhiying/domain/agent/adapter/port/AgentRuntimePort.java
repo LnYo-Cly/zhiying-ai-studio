@@ -69,6 +69,30 @@ public interface AgentRuntimePort {
      */
     void reconcileExecution(String sessionId, String executionId, String resolution, String reason);
 
+    /**
+     * Episode-task host operations (P1 serial tasks). Episode tasks live in the
+     * harness task table ({@code ep:{projectId}:{index}}) but are host-managed:
+     * fine status travels in task metadata, the harness status only mirrors it.
+     * All views are plain maps (taskId/status/phase/episodeIndex/episodeTitle/
+     * shotCount/verdictNote/harnessStatus/updatedAtEpochMs).
+     */
+
+    /** Idempotent ensure of an episode task; returns its current view. */
+    Map<String, Object> ensureEpisodeTask(String projectId, int episodeIndex, String title, String scopeKey);
+
+    /** Current episode task view, or null when absent. */
+    Map<String, Object> getEpisodeTask(String episodeTaskId);
+
+    /**
+     * Applies one SerialTaskPolicy event (fine-status transition + metadata
+     * patch + harness mirror). Throws when the task is absent or the verdict
+     * gate rejects; returns the updated view.
+     */
+    Map<String, Object> applyEpisodeEvent(String episodeTaskId, String event, Map<String, Object> patch);
+
+    /** Records review evidence JSON (as summary) bound to the episode task. */
+    void recordEpisodeEvidence(String episodeTaskId, String evidenceId, Map<String, Object> evidence);
+
     /** SSE-protocol event: type + payload exactly as defined in studio-agent-api-v1 §3/§10.2. */
     record AgentStreamEvent(String type, Map<String, Object> payload) {
     }

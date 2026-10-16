@@ -26,5 +26,19 @@ public interface GenerationTaskRepository {
 
     List<GenerationTask> listRecent(int limit);
 
+    /**
+     * Admin 列表：projectId/status/origin 可选筛选（null/blank 表示不过滤，
+     * status=active 表示 queued/submitted/running 组），created_at 倒序 + offset 分页。
+     */
+    List<GenerationTask> listAdmin(int offset, int limit, String projectId, String status, String origin);
+
+    long countAdmin(String projectId, String status, String origin);
+
+    /**
+     * Episode 归组：同一 project 下幂等键包含 needle 的行（创建时间升序）。
+     * needle 取 {@code agent_ep{N}:}（见 SerialTaskPolicy#episodeIntentNeedle）。
+     */
+    List<GenerationTask> listByIntentNeedle(String projectId, String needle, int limit);
+
     void cancel(String taskId);
 }

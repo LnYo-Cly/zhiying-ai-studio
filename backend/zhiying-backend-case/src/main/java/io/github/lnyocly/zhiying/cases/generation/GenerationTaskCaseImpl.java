@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.lnyocly.zhiying.api.error.GenerationProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
+import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskAdminPageResponseDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationEventBus;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue;
@@ -258,9 +259,26 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
     }
 
     @Override
-    public java.util.List<GenerationTaskResponseDTO> listRecent(int limit) {
+    public GenerationTaskAdminPageResponseDTO listAdmin(String projectId, String status, String origin,
+                                                        int limit, int offset) {
         int pageSize = Math.min(Math.max(limit <= 0 ? 50 : limit, 1), 200);
-        return repository.listRecent(pageSize).stream().map(this::toResponse).toList();
+        int from = Math.max(0, offset);
+        List<GenerationTaskResponseDTO> items = repository.listAdmin(from, pageSize,
+                        blankToNull(projectId), blankToNull(status), blankToNull(origin))
+                .stream().map(this::toResponse).toList();
+        long total = repository.countAdmin(blankToNull(projectId), blankToNull(status), blankToNull(origin));
+        return new GenerationTaskAdminPageResponseDTO(items, total, from, pageSize);
+    }
+
+    @Override
+    public List<GenerationTaskResponseDTO> listByIntentNeedle(String projectId, String needle, int limit) {
+        int pageSize = Math.min(Math.max(limit <= 0 ? 200 : limit, 1), 500);
+        return repository.listByIntentNeedle(projectId, needle, pageSize).stream()
+                .map(this::toResponse).toList();
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     public void cancel(String taskId) {
