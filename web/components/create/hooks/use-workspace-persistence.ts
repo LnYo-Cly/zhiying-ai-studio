@@ -2,10 +2,10 @@
 
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
-import { createEmptyWorkflow, loadWorkflow, migrateWorkflowCanvasLayout, saveWorkflow, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
-import { createDefaultWorldbook, loadWorldbook, saveWorldbook, type WorldbookDocument } from "@/lib/zhiying/worldbook-model";
+import { loadWorkflow, migrateWorkflowCanvasLayout, saveWorkflow, type WorkflowDocument } from "@/lib/zhiying/workflow-model";
+import { loadWorldbook, saveWorldbook, type WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { isWorkspaceConflict, isWorkspaceMissing, loadProjectWorkspace, loadWorkspaceRevision, saveProjectWorkspace } from "@/lib/zhiying/project-workspace-api";
-import { applyWorkspaceOps, cloneWorkspaceSnapshot, type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
+import { type WorkspaceSnapshot } from "@/lib/zhiying/workspace-ops";
 import type { CanvasLaunchParams } from "@/lib/zhiying/launch-params";
 import { prepareWorkflowMediaForDisplay, rehydrateWorkflowMedia, sanitizeWorkflowMediaForPersist } from "@/lib/zhiying/canvas-media-persist";
 import { isWorkspaceTransportError, workspaceFingerprintOf, type PersistenceState } from "../canvas/canvas-types";
@@ -90,23 +90,15 @@ export function useWorkspacePersistence({
     let nextWorldbook = seedWorldbook;
     try { if (storedWorkflow) nextWorldbook = loadWorldbook(window.localStorage, seedWorldbook); } catch { nextWorldbook = seedWorldbook; }
 
-    const shouldApplyOpening = launch.hasPrompt && !storedWorkflow && !loadError;
-    let nextWorkflow = storedWorkflow ?? (shouldApplyOpening ? createEmptyWorkflow() : seedWorkflow);
-    let snapshots: WorkspaceSnapshot[] = [];
-    if (shouldApplyOpening) {
-      const empty = { ...createEmptyWorkflow(), projectId: seedWorkflow.projectId, title: seedWorkflow.title, prompt: "" };
-      const before: WorkspaceSnapshot = { workflow: empty, worldbook: { ...createDefaultWorldbook(seedWorkflow.projectId), tone: "", style: "", hardRules: [], entries: [] } };
-      const applied = applyWorkspaceOps(before, [{ kind: "replace-workspace", workflow: seedWorkflow, worldbook: seedWorldbook }]);
-      nextWorkflow = applied.workflow;
-      nextWorldbook = applied.worldbook;
-      snapshots = [cloneWorkspaceSnapshot(before)];
-    }
+    // 自动铺开场稿已下线：无本地副本时直接用种子（空白或图片模板），不再有
+    // 「先空后替换记撤销」的戏法——种子本身即首屏文档。
+    const nextWorkflow = storedWorkflow ?? seedWorkflow;
 
     if (!storedWorkflow && !loadError) {
       try { saveWorkflow(window.localStorage, nextWorkflow); saveWorldbook(window.localStorage, nextWorldbook); } catch { setPersistenceState("error"); }
     }
     const localSanitized = prepareWorkflowMediaForDisplay(nextWorkflow);
-    onLocalWorkspaceLoaded(localSanitized, nextWorldbook, snapshots);
+    onLocalWorkspaceLoaded(localSanitized, nextWorldbook, []);
     workflowLoadedRef.current = true;
     loadBaselineFingerprintRef.current = workspaceFingerprintOf(localSanitized, nextWorldbook);
     loadBaselinePendingRef.current = true;
@@ -144,7 +136,7 @@ export function useWorkspacePersistence({
       }
     })();
     return () => { cancelled = true; cancelCanvasAnimation(false); };
-  }, [seedWorkflow, seedWorldbook, launch.hasPrompt, launch.localFixture]);
+  }, [seedWorkflow, seedWorldbook, launch.localFixture]);
 
   useEffect(() => {
     if (localOnly || !workflowLoadedRef.current) return;

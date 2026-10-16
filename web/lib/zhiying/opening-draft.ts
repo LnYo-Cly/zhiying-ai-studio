@@ -1,9 +1,9 @@
 /**
- * B1-b opening draft: homepage launch → editable seed graph + worldbook (rule/template, no LLM).
+ * 空画布「剧本 → 分镜 → 视频」手动模板：用户点模板卡时铺 editable graph + worldbook
+ * （rule/template, no LLM）。自动铺已下线——prompt 启动不再进画布种子。
  */
 
 import {
-  formatLaunchBanner,
   stampLaunchParamsOnWorkflow,
   type CanvasLaunchParams,
 } from "./launch-params";
@@ -23,7 +23,6 @@ import {
 export type OpeningDraft = {
   workflow: WorkflowDocument;
   worldbook: WorldbookDocument;
-  agentNote: string;
 };
 
 /** Requires launch.hasPrompt. Blank canvas stays createEmptyWorkflow at the call site. */
@@ -38,17 +37,7 @@ export function buildOpeningDraft(launch: CanvasLaunchParams): OpeningDraft {
     model: launch.model,
   });
 
-  return {
-    workflow,
-    worldbook,
-    agentNote: formatOpeningAgentNote(launch),
-  };
-}
-
-export function formatOpeningAgentNote(launch: CanvasLaunchParams): string {
-  const banner = formatLaunchBanner(launch);
-  const base = banner ? `已从首页落下可编辑初稿（${banner.replace(/^启动参数 · /, "")}）` : "已从首页落下可编辑初稿";
-  return `${base}：世界书 + 角色/场景/分镜/首尾帧/视频已自动铺好，可直接改节点或撤销。`;
+  return { workflow, worldbook };
 }
 
 function buildOpeningWorkflow(launch: CanvasLaunchParams): WorkflowDocument {

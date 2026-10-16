@@ -1,7 +1,6 @@
 import { useMemo, useRef } from "react";
 import { createEmptyWorkflow, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { formatLaunchAgentNote, formatLaunchBanner, type CanvasLaunchParams } from "@/lib/zhiying/launch-params";
-import { buildOpeningDraft } from "@/lib/zhiying/opening-draft";
 import { buildImageAssetWorkflow, IMAGE_ASSET_PRESETS } from "@/lib/zhiying/image-asset-draft";
 import { createDefaultWorldbook } from "@/lib/zhiying/worldbook-model";
 import { useCanvasConnections } from "./use-canvas-connections";
@@ -12,26 +11,29 @@ import { useCanvasViewport } from "./use-canvas-viewport";
 import { useCanvasWorkspaceState } from "./use-canvas-workspace-state";
 import { useCollabSync } from "./use-collab-sync";
 import { getNodeTitle } from "../canvas/director-desk-utils";
+import { canvasProjectTitle } from "../canvas/canvas-types";
 
 export function useCanvasWorkspaceSetup(launch: CanvasLaunchParams) {
   const launchBanner = useMemo(() => formatLaunchBanner(launch), [launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt]);
-  // 官方示例流程（AI 图片素材）铺图片模板；普通提示词仍走视频向 opening draft。
+  // 官方示例流程（AI 图片素材）铺图片模板；普通提示词不再自动铺开场稿——
+  // 固定 7 节点模板已下线：prompt 只进标题与 Agent，不再进画布种子。
   const imageAssetPreset = useMemo(() => {
     const flow = launch.flow;
     if (!flow || !flow.startsWith("image-assets:")) return null;
     return IMAGE_ASSET_PRESETS.find((preset) => preset.id === flow.slice("image-assets:".length)) ?? null;
   }, [launch.flow]);
-  const openingBundle = useMemo(() => launch.hasPrompt && !imageAssetPreset ? buildOpeningDraft(launch) : null, [launch.prompt, launch.model, launch.ratio, launch.duration, launch.projectId, launch.hasPrompt, imageAssetPreset]);
-  const launchAgentNote = useMemo(() => openingBundle?.agentNote || formatLaunchAgentNote(launch), [openingBundle, launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt]);
+  const launchAgentNote = useMemo(() => formatLaunchAgentNote(launch), [launch.prompt, launch.model, launch.ratio, launch.duration, launch.hasPrompt]);
   const seedWorkflow = useMemo(() => {
     // 内存夹具模式（/canvas-perf）：文档直进种子，不走 localStorage 往返。
     if (launch.localFixture) return launch.localFixture;
-    if (openingBundle) return openingBundle.workflow;
     if (imageAssetPreset) return buildImageAssetWorkflow(imageAssetPreset, launch.projectId ?? undefined);
     const empty = createEmptyWorkflow();
-    return launch.projectId ? { ...empty, projectId: launch.projectId } : empty;
-  }, [launch.localFixture, openingBundle, imageAssetPreset, launch.projectId]);
-  const seedWorldbook = useMemo(() => openingBundle?.worldbook ?? createDefaultWorldbook(seedWorkflow.projectId), [openingBundle, seedWorkflow.projectId]);
+    // 空白种子也带上 prompt 派生标题（与建项目时用的同一函数）：画布顶栏读 workflow.title，
+    // 不盖的话 prompt 启动会从"一句话标题"退化成"未命名工作区"。无 prompt 时与 empty.title 相同。
+    const title = canvasProjectTitle(launch.prompt);
+    return launch.projectId ? { ...empty, projectId: launch.projectId, title } : { ...empty, title };
+  }, [launch.localFixture, imageAssetPreset, launch.projectId, launch.prompt]);
+  const seedWorldbook = useMemo(() => createDefaultWorldbook(seedWorkflow.projectId), [seedWorkflow.projectId]);
   const imageFlowBanner = imageAssetPreset
     ? `已展开「AI 图片素材 · ${imageAssetPreset.title}」流程：每个图片节点都带提示词，选中即可生成。`
     : "";

@@ -151,6 +151,24 @@ test("G3：?projectId= 直开成功后写入 lastProjectId 续接锚点", async 
   expect(window.localStorage.getItem(lastProjectIdKey())).toBe("prj_direct");
 });
 
+test("prompt 启动不再自动铺开场稿：远端无工作区时落空白画布，标题取自提示词", async () => {
+  const requests: RecordedRequest[] = [];
+  stubFetch(requests, (path, method) => {
+    if (path === "/api/backend/api/v1/projects/prj_prompt_blank/workspace" && method === "GET") {
+      return json({ error: { code: "workspace_not_found", message: "missing", retryable: false, requestId: "req_test" } }, 404);
+    }
+    if (path === "/api/backend/api/v1/projects/prj_prompt_blank/workspace" && method === "PUT") return json(workspaceDoc("prj_prompt_blank"));
+    return notFound();
+  });
+
+  await renderCreateFlow(parseCanvasLaunchParams({ projectId: "prj_prompt_blank", prompt: "一只雨夜的猫" }));
+  await wait(80);
+
+  expect(container?.querySelectorAll("[data-node-card]").length).toBe(0);
+  expect(container?.textContent).toContain("从一个节点开始");
+  expect((container?.querySelector('[aria-label="项目名称"]') as HTMLInputElement | null)?.value).toBe("一只雨夜的猫");
+});
+
 function stubFetch(requests: RecordedRequest[], respond: (path: string, method: string) => Response) {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const request = input instanceof Request ? input : null;
