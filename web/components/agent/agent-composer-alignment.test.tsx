@@ -313,7 +313,8 @@ test("② 已选技能 id 随后续消息随 sendMessage 上行", async () => {
   expect(capture.current!.sessionSkills).toEqual([{ id: "sk1", name: "拉片分镜" }]);
   expect(agentApi.sendMessage).not.toHaveBeenCalled();
   await act(async () => { await capture.current!.handleAgentSubmit("帮我拉片"); });
-  expect(agentApi.sendMessage).toHaveBeenCalledWith("sess_1", expect.objectContaining({ text: "帮我拉片", selectedSkillIds: ["sk1"] }));
+  // 空画布开局会拼 host 指令前缀（opening-plan-prompt），原文断言改包含匹配。
+  expect(agentApi.sendMessage).toHaveBeenCalledWith("sess_1", expect.objectContaining({ text: expect.stringContaining("帮我拉片"), selectedSkillIds: ["sk1"] }));
 });
 
 test("⑦ 权限模式随后续消息随 sendMessage 上行（会话级真源）", async () => {
