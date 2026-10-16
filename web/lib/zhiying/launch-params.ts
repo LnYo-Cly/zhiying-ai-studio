@@ -112,7 +112,7 @@ export function formatLaunchAgentNote(params: CanvasLaunchParams): string {
   if (!params.hasPrompt) return "";
   const modelLabel = params.model === "auto" ? "自动模型" : params.model;
   const durationLabel = params.duration === "auto" ? "自动时长" : `约 ${params.duration}s`;
-  return `已从首页带入启动参数：${modelLabel} · ${params.ratio} · ${durationLabel}。当前仅展开 P1-lite 种子工作流，尚未自动生成世界书/首尾帧。`;
+  return `已从首页带入启动参数：${modelLabel} · ${params.ratio} · ${durationLabel}。画布保持空白，提示词已交由 Agent 处理。`;
 }
 
 /** Lightly stamp launch knobs onto seed shot/script config without schema churn. */

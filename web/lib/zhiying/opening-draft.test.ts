@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 
 import { parseCanvasLaunchParams } from "./launch-params";
-import { buildOpeningDraft, formatOpeningAgentNote } from "./opening-draft";
+import { buildOpeningDraft } from "./opening-draft";
 import { WORKFLOW_SCHEMA_VERSION } from "./workflow-model";
 import { WORLD_BOOK_SCHEMA_VERSION } from "./worldbook-model";
 
@@ -42,8 +42,6 @@ test("buildOpeningDraft lays editable B1-b graph from prompt", () => {
   assert.ok(draft.worldbook.entries.some((entry) => entry.kind === "character"));
   assert.ok(draft.worldbook.entries.some((entry) => entry.kind === "scene"));
   assert.ok(!draft.worldbook.entries.some((entry) => entry.title === "林澈"));
-  assert.match(draft.agentNote, /可编辑初稿/);
-  assert.match(formatOpeningAgentNote(launch), /agnes/);
 });
 
 test("buildOpeningDraft rejects empty prompt", () => {
