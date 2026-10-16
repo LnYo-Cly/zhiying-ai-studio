@@ -92,7 +92,7 @@ class GenerationTaskControllerSseTest {
         Instant now = Instant.now();
         return new GenerationTaskResponseDTO("generation-task.v1", taskId, "project-1", "shot-1",
                 "agnes-video-2.5-flash", status, 1, null, List.of(), null, now, now,
-                "succeeded".equals(status) ? now : null, 0);
+                "succeeded".equals(status) ? now : null, 0, "agent", "ses_1:w_1", "user-1");
     }
 
     /** 最小桩：只实现 streamEvents，其余契约方法本测试不触达。 */
@@ -133,7 +133,12 @@ class GenerationTaskControllerSseTest {
             throw new UnsupportedOperationException();
         }
 
-        public List<GenerationTaskResponseDTO> listRecent(int limit) {
+        public io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskAdminPageResponseDTO listAdmin(
+                String projectId, String status, String origin, int limit, int offset) {
+            throw new UnsupportedOperationException();
+        }
+
+        public List<GenerationTaskResponseDTO> listByIntentNeedle(String projectId, String needle, int limit) {
             throw new UnsupportedOperationException();
         }
 

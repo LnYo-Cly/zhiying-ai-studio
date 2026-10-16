@@ -6,6 +6,7 @@ import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationCandidate;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationError;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTask;
+import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskKeys;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 
 import java.util.ArrayList;
@@ -44,7 +45,10 @@ public final class GenerationTaskViews {
                 task.createdAt(),
                 task.updatedAt(),
                 task.completedAt(),
-                task.attemptCount()
+                task.attemptCount(),
+                GenerationTaskKeys.originOf(task.idempotencyKey()),
+                GenerationTaskKeys.intentKeyOf(task.idempotencyKey()),
+                task.ownerUserId()
         );
     }
 

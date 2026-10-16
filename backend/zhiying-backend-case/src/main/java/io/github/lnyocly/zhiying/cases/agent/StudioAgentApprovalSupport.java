@@ -13,6 +13,7 @@ import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentMessageRep
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.AgentRunRepository;
 import io.github.lnyocly.zhiying.domain.agent.adapter.repository.ModelCatalogRepository;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
+import io.github.lnyocly.zhiying.domain.agent.serial.SerialTaskPolicy;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentApprovalResolutionEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentMessageEntity;
 import io.github.lnyocly.zhiying.domain.agent.model.entity.AgentRunEntity;
@@ -192,7 +193,7 @@ final class StudioAgentApprovalSupport {
         if (approved && TOOL_REQUEST_GENERATION.equals(toolName)) {
             GenerationCreation creation = generationTaskService.createFromAgentIntentWithReuse(
                     session.getWorkspaceId(), modelId, prompt, textOrNull(arguments.get("aspectRatio")),
-                    session.getId() + ":" + waitId);
+                    intentKey(session.getId(), waitId, arguments.get(SerialTaskPolicy.EPISODE_INDEX_ARG)));
             taskId = creation.task().taskId();
             delivery.put("taskId", taskId);
             if (creation.reused()) {
@@ -397,5 +398,26 @@ final class StudioAgentApprovalSupport {
 
     private static String textOrNull(Object value) {
         return value == null || String.valueOf(value).isBlank() ? null : String.valueOf(value);
+    }
+
+    /**
+     * Agent intent key: episode generations are namespaced ({@code ep3:ses:wait})
+     * so admin can group them; everything else keeps the legacy session:wait shape.
+     */
+    private static String intentKey(String sessionId, String waitId, Object episodeIndex) {
+        Integer index = null;
+        if (episodeIndex instanceof Number number) {
+            index = number.intValue();
+        } else if (episodeIndex instanceof String text && !text.isBlank()) {
+            try {
+                index = Integer.parseInt(text.strip());
+            } catch (NumberFormatException notAnIndex) {
+                index = null;
+            }
+        }
+        if (index != null && index >= 1) {
+            return SerialTaskPolicy.episodeIntentKey(index, sessionId, waitId);
+        }
+        return sessionId + ":" + waitId;
     }
 }

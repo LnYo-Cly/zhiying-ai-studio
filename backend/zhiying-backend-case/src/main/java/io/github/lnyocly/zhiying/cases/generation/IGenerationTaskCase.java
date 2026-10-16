@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.generation;
 
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationRequestDTO;
+import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskAdminPageResponseDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 
 public interface IGenerationTaskCase {
@@ -35,7 +36,18 @@ public interface IGenerationTaskCase {
 
     GenerationTaskResponseDTO get(String taskId);
 
-    java.util.List<GenerationTaskResponseDTO> listRecent(int limit);
+    /**
+     * Admin 列表：projectId/status/origin 可选筛选 + offset 分页。status=active
+     * 表示进行中组；origin 取 agent|replay|api。
+     */
+    GenerationTaskAdminPageResponseDTO listAdmin(String projectId, String status, String origin,
+                                                 int limit, int offset);
+
+    /**
+     * Episode 归组：同一 project 下幂等键包含 needle 的行（创建时间升序）。
+     * needle 取 {@code agent_ep{N}:}（SerialTaskPolicy#episodeIntentNeedle）。
+     */
+    java.util.List<GenerationTaskResponseDTO> listByIntentNeedle(String projectId, String needle, int limit);
 
     /** 属主取消：他人任务一律 404（HTTP /cancel 与 agent 路径共用）。 */
     void cancel(String taskId);
@@ -51,8 +63,8 @@ public interface IGenerationTaskCase {
 
     /**
      * 管理员显式重放死信：原行只读不可变，按原 owner/project 建一条新任务
-     * （幂等键 replay_<原 taskId>——同一死信重复重放幂等）；TASK 计费规则，
-     * 有效复用命中仍免新费。
+     * （幂等键 replay_<原幂等键>——同一死信重复重放幂等，且保留 episode 归组）；
+     * TASK 计费规则，有效复用命中仍免新费。
      */
     GenerationCreation replayAsAdmin(String taskId);
 

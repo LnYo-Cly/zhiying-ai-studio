@@ -83,6 +83,60 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
                 .toList();
     }
 
+    @Override
+    public List<GenerationTask> listAdmin(int offset, int limit, String projectId, String status, String origin) {
+        return tasks.values().stream()
+                .filter(task -> projectId == null || projectId.isBlank() || projectId.equals(task.projectId()))
+                .filter(task -> matchStatus(task, status))
+                .filter(task -> matchOrigin(task, origin))
+                .sorted((a, b) -> b.createdAt().compareTo(a.createdAt()))
+                .skip(Math.max(0, offset))
+                .limit(Math.max(0, limit))
+                .toList();
+    }
+
+    @Override
+    public long countAdmin(String projectId, String status, String origin) {
+        return tasks.values().stream()
+                .filter(task -> projectId == null || projectId.isBlank() || projectId.equals(task.projectId()))
+                .filter(task -> matchStatus(task, status))
+                .filter(task -> matchOrigin(task, origin))
+                .count();
+    }
+
+    private static boolean matchStatus(GenerationTask task, String status) {
+        if (status == null || status.isBlank()) {
+            return true;
+        }
+        if ("active".equals(status)) {
+            return !task.status().isTerminal();
+        }
+        return status.equals(task.status().value());
+    }
+
+    private static boolean matchOrigin(GenerationTask task, String origin) {
+        if (origin == null || origin.isBlank()) {
+            return true;
+        }
+        String key = task.idempotencyKey() == null ? "" : task.idempotencyKey();
+        return switch (origin) {
+            case "agent" -> key.startsWith("agent_");
+            case "replay" -> key.startsWith("replay_");
+            case "api" -> !key.startsWith("agent_") && !key.startsWith("replay_");
+            default -> true;
+        };
+    }
+
+    @Override
+    public List<GenerationTask> listByIntentNeedle(String projectId, String needle, int limit) {
+        return tasks.values().stream()
+                .filter(task -> projectId.equals(task.projectId())
+                        && task.idempotencyKey() != null && task.idempotencyKey().contains(needle))
+                .sorted((a, b) -> a.createdAt().compareTo(b.createdAt()))
+                .limit(Math.max(0, limit))
+                .toList();
+    }
+
     private record IdempotencyKey(String projectId, String idempotencyKey) {
     }
 

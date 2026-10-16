@@ -17,6 +17,7 @@ import io.github.lnyocly.ai4j.harness.HarnessToolRegistry;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
+import io.github.lnyocly.zhiying.domain.agent.serial.SerialTaskPolicy;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -75,6 +76,10 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                 "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
                 Map.of(
                         "summary", prop("string", "Human-readable summary of the proposed changes"),
+                        "episode", prop("object", "Episode declaration {index:int>=1, title?:string}. "
+                                + "REQUIRED on the opening batch (first turn on an empty canvas) so the batch "
+                                + "attaches to its episode task; pass it on follow-up batches of the same episode, "
+                                + "omit it for unrelated canvas edits."),
                         "ops", prop("array", "Array of op objects. kind is one of: add-node {nodeKind, title?, detail?, config?}; "
                                 + "update-node {nodeId, title?, detail?, config?}; delete-node {nodeId}; "
                                 + "connect-nodes {sourceNodeId, targetNodeId, edgeKind?}; select-nodes {nodeIds[] or nodeId}; "
@@ -102,7 +107,9 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                         "modality", prop("string", "image or video"),
                         "modelId", prop("string", "Catalog model id such as agnes-video-2.5-flash or agnes-image-2.5-flash"),
                         "prompt", prop("string", "Generation prompt"),
-                        "aspectRatio", prop("string", "Optional aspect ratio e.g. 9:16")
+                        "aspectRatio", prop("string", "Optional aspect ratio e.g. 9:16"),
+                        "episodeIndex", prop("integer", "Optional episode index (int>=1): pass through when "
+                                + "this generation belongs to an episode so admin can group it; omit otherwise")
                 ),
                 List.of("modality", "modelId", "prompt")));
         tools.addAll(managementToolSpecs());
@@ -236,6 +243,24 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                     "error", invalidOp
             ));
         }
+        StudioEpisodeTaskHost.EpisodeDecl episode = StudioEpisodeTaskHost.proposeDecl(args);
+        if (ctx.isOpening() && episode == null) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "error", "opening batch must declare its episode: pass episode {index:int>=1, title?:string} "
+                            + "so the batch attaches to the episode task, then retry the same ops"
+            ));
+        }
+        if (episode == null && args.get(SerialTaskPolicy.EPISODE_ARG) != null) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false,
+                    "error", "episode must be {index:int>=1, title?:string}"
+            ));
+        }
+        if (episode != null) {
+            StudioEpisodeTaskHost.applyFromDeclOrSkip(StudioHarnessRuntime.get(), objectMapper,
+                    ctx.getWorkspaceId(), episode, SerialTaskPolicy.EVENT_PROPOSE_RECEIVED, null);
+        }
         AgentTurnContext.ApprovalGrant grant = grantFor(ctx, call, args);
         if (grant == null) {
             throw requireApproval(call, "canvas ops must be approved by the user before they are applied");
@@ -261,6 +286,12 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             if (value != null) {
                 out.put(key, value);
             }
+        }
+        if (episode != null) {
+            StudioEpisodeTaskHost.applyFromDeclOrSkip(StudioHarnessRuntime.get(), objectMapper,
+                    ctx.getWorkspaceId(), episode, SerialTaskPolicy.EVENT_OPS_APPROVED,
+                    Map.of(SerialTaskPolicy.META_SHOT_COUNT, StudioEpisodeTaskHost.countAddNodes(list)));
+            out.put("episodeTaskId", SerialTaskPolicy.episodeTaskId(ctx.getWorkspaceId(), episode.index()));
         }
         out.put("message", "User approved; the host has applied the ops to the canvas.");
         return objectMapper.writeValueAsString(out);
@@ -351,6 +382,13 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
         out.put("status", "submitted");
         out.put("taskId", taskId);
         out.put("callId", call.getCallId());
+        Integer episodeIndex = StudioEpisodeTaskHost.intOrNull(args.get(SerialTaskPolicy.EPISODE_INDEX_ARG));
+        if (episodeIndex != null && episodeIndex >= 1) {
+            StudioEpisodeTaskHost.applyFromDeclOrSkip(StudioHarnessRuntime.get(), objectMapper,
+                    requireCtx().getWorkspaceId(), new StudioEpisodeTaskHost.EpisodeDecl(episodeIndex, null),
+                    SerialTaskPolicy.EVENT_GEN_STARTED, null);
+            out.put("episodeTaskId", SerialTaskPolicy.episodeTaskId(requireCtx().getWorkspaceId(), episodeIndex));
+        }
         out.put("message", "Generation task submitted; the host delivers the terminal result asynchronously. Do not retry this call.");
         return AgentToolExecution.pending(taskId, null, objectMapper.writeValueAsString(out), null, null);
     }
@@ -361,8 +399,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
      * anything else is a new proposal and suspends for its own approval.
      */
     private AgentTurnContext.ApprovalGrant grantFor(AgentTurnContext ctx, AgentToolCall call,
-                                                    Map<String, Object> args) {
-        AgentTurnContext.ApprovalGrant grant = ctx == null ? null : ctx.getApprovalGrant();
+                                                    Map<String, Object> args) {        AgentTurnContext.ApprovalGrant grant = ctx == null ? null : ctx.getApprovalGrant();
         if (grant == null || !call.getName().equals(grant.toolName())) {
             return null;
         }

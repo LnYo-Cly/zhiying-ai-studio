@@ -10,6 +10,7 @@ public final class AgentTurnContext {
     private final Map<String, Object> workspaceSnapshot;
     private final ApprovalGrant approvalGrant;
     private final AgentPermissionMode permissionMode;
+    private final boolean opening;
 
     public AgentTurnContext(String userId, String workspaceId, String sessionId, Map<String, Object> workspaceSnapshot) {
         this(userId, workspaceId, sessionId, workspaceSnapshot, null, null);
@@ -21,14 +22,21 @@ public final class AgentTurnContext {
     }
 
     public AgentTurnContext(String userId, String workspaceId, String sessionId,
+                             Map<String, Object> workspaceSnapshot, ApprovalGrant approvalGrant,
+                             AgentPermissionMode permissionMode) {
+        this(userId, workspaceId, sessionId, workspaceSnapshot, approvalGrant, permissionMode, false);
+    }
+
+    public AgentTurnContext(String userId, String workspaceId, String sessionId,
                             Map<String, Object> workspaceSnapshot, ApprovalGrant approvalGrant,
-                            AgentPermissionMode permissionMode) {
+                            AgentPermissionMode permissionMode, boolean opening) {
         this.userId = userId;
         this.workspaceId = workspaceId;
         this.sessionId = sessionId;
         this.workspaceSnapshot = workspaceSnapshot == null ? Map.of() : workspaceSnapshot;
         this.approvalGrant = approvalGrant;
         this.permissionMode = permissionMode == null ? AgentPermissionMode.DEFAULT : permissionMode;
+        this.opening = opening;
     }
 
     public static void set(AgentTurnContext context) { CURRENT.set(context); }
@@ -41,6 +49,9 @@ public final class AgentTurnContext {
 
     /** Session-scoped tool permission mode; the executor enforces read-only on write tools. */
     public AgentPermissionMode getPermissionMode() { return permissionMode; }
+
+    /** First turn on an empty canvas (host-marked): batch proposes must declare their episode. */
+    public boolean isOpening() { return opening; }
 
     /**
      * Present only on the turn that resumes an APPROVAL wait: which tool was decided,

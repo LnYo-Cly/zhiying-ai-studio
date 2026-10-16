@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { WorkflowNodeId } from "@/lib/zhiying/workflow-model";
+import { deriveEpisodePlan } from "@/lib/zhiying/opening-plan-prompt";
 
 // Agent 面板链（agent-panel  消息渲染/工具卡片）是画布上最重的按需面板：动态
 // 边界让面板链不进 /canvas 首编译图，面板首次挂载时才加载。
@@ -36,6 +37,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
       newAgentSession: handleNewSession, undoAgentOperation, restoreAgentMessage, agentSessions,
       handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId,
+      episodePlan: deriveEpisodePlan(workflow?.nodes ?? []),
     }} />
   );
 }

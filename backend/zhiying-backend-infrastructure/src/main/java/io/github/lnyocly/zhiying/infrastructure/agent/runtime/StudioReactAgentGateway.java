@@ -24,6 +24,7 @@ import io.github.lnyocly.ai4j.harness.HarnessActor;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterDelivery;
 import io.github.lnyocly.ai4j.harness.HarnessAdapterState;
 import io.github.lnyocly.ai4j.harness.HarnessConflictException;
+import io.github.lnyocly.ai4j.harness.HarnessContract;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapter;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionAdapterSession;
 import io.github.lnyocly.ai4j.harness.HarnessExecutionContext;
@@ -164,10 +165,20 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         }
         // H1: durable outer loop. The harness owns Execution/lease/wait/checkpoint
         // lifecycle in ai4j_harness_*; the gateway itself is the execution adapter.
+        // P1 serial tasks: batch canvas proposes require a bound task (fail-closed
+        // floor; episode attribution is enforced host-side in the tool executor).
+        // No approval rule here — APPROVAL_GATED tools already converge on one
+        // harness APPROVAL wait via the business-executor exception path, and a
+        // contract rule would park before business validation (losing READ_ONLY
+        // fast-fail). No review chain: episode verdicts stay lightweight (P3).
         this.harness = AgentHarness.builder()
                 .executionAdapter(this)
                 .persistence(HarnessPersistence.jdbc(dataSource, StudioHarnessSliceSupport.HARNESS_ID))
                 .actor(HarnessActor.agent(StudioHarnessSliceSupport.HARNESS_ID))
+                .contract(HarnessContract.builder()
+                        .taskRequiredTool(HostStudioToolExecutor.WORKSPACE_PROPOSE_OPS)
+                        .requiresApprovedReview(false)
+                        .build())
                 .build();
     }
 
@@ -474,6 +485,33 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         }
         harness.getGateway().reconcileExecution(executionId,
                 ExecutionStatus.valueOf(resolution), reason, null, HarnessActor.system(HARNESS_ID_SYS));
+    }
+
+    @Override
+    public Map<String, Object> ensureEpisodeTask(String projectId, int episodeIndex, String title,
+                                                 String scopeKey) {
+        return episodeHost().ensureEpisodeTask(projectId, episodeIndex, title, scopeKey);
+    }
+
+    @Override
+    public Map<String, Object> getEpisodeTask(String episodeTaskId) {
+        return episodeHost().getEpisodeTask(episodeTaskId);
+    }
+
+    @Override
+    public Map<String, Object> applyEpisodeEvent(String episodeTaskId, String event,
+                                                 Map<String, Object> patch) {
+        return episodeHost().applyEpisodeEvent(episodeTaskId, event, patch);
+    }
+
+    @Override
+    public void recordEpisodeEvidence(String episodeTaskId, String evidenceId,
+                                       Map<String, Object> evidence) {
+        episodeHost().recordEpisodeEvidence(episodeTaskId, evidenceId, evidence);
+    }
+
+    private StudioEpisodeTaskHost episodeHost() {
+        return new StudioEpisodeTaskHost(harness.getGateway(), objectMapper);
     }
 
     private static final String HARNESS_ID_SYS = StudioHarnessSliceSupport.HARNESS_ID;

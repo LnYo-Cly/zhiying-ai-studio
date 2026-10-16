@@ -1,5 +1,6 @@
 package io.github.lnyocly.zhiying.trigger.http.generation;
 
+import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskAdminPageResponseDTO;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.generation.GenerationCreation;
 import io.github.lnyocly.zhiying.cases.generation.IGenerationTaskCase;
@@ -27,8 +28,13 @@ public class GenerationTaskAdminController {
     private final IIdentityCase identityCase;
 
     @GetMapping
-    public List<GenerationTaskResponseDTO> list(@RequestParam(defaultValue = "50") int limit) {
-        return service.listRecent(limit);
+    public GenerationTaskAdminPageResponseDTO list(
+            @RequestParam(defaultValue = "50") int limit,
+            @RequestParam(defaultValue = "0") int offset,
+            @RequestParam(required = false) String projectId,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) String origin) {
+        return service.listAdmin(projectId, status, origin, limit, offset);
     }
 
     /** 死信集合：重试耗尽的 FAILED 行，attempts/category/reason 随快照暴露。 */

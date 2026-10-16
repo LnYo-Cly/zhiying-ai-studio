@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
 import type { AgentSendAttachment } from "@/lib/zhiying/studio-agent/types";
 import type { AgentPendingAsync, AskUserAnswerInput, AskUserPending } from "@/lib/zhiying/studio-agent/client";
@@ -103,6 +104,8 @@ export type AgentPanelProps = {
   prefill?: AgentPanelPrefill | null;
   /** 画布项目 id：输入框贴图走项目资产上传后入草稿附件；缺省/本地画布不启用贴图。 */
   projectId?: string | null;
+  /** 输入框上方一行：宿主派生的本集阶段进度（null 时不占位）。 */
+  planStrip?: ReactNode | null;
 };
 
 /** parts 中 text 片段拼接（消息文本派生，同契约 content.text 派生规则）。 */

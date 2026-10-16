@@ -44,9 +44,9 @@ final class GenerationDeadLetters {
     }
 
     /**
-     * 显式重放一条死信：新 taskId、幂等键 {@code replay_<原 taskId>}（同一死信重复
-     * 重放幂等）。真实 miss 正常 gen_freeze；同 owner 的有效复用命中照常免新费。
-     * 额度不足等创建失败在入队前抛出，不落任何新行。
+     * 显式重放一条死信：新 taskId、幂等键 {@code replay_<原幂等键>}（同一死信重复
+     * 重放幂等；保留原键使 episode 归组仍命中）。真实 miss 正常 gen_freeze；
+     * 同 owner 的有效复用命中照常免新费。额度不足等创建失败在入队前抛出，不落任何新行。
      */
     GenerationCreation replay(String taskId) {
         GenerationTask original = repository.findById(taskId).orElseThrow(() ->
@@ -70,7 +70,7 @@ final class GenerationDeadLetters {
             replayedPackage.remove("looseReferences");
         }
         GenerationRequestDTO replayed = new GenerationRequestDTO(
-                originalRequest.schemaVersion(), original.projectId(), "replay_" + taskId,
+                originalRequest.schemaVersion(), original.projectId(), "replay_" + original.idempotencyKey(),
                 originalRequest.model(), originalRequest.candidateCount(), replayedPackage);
         return taskCase.createWithReuse(replayed, null, original.ownerUserId(), GenerationChargeOwner.TASK);
     }

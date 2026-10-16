@@ -256,7 +256,7 @@ class StudioAgentApprovalSupportTest {
                 "succeeded", 1, "prov-1",
                 List.of(new GenerationCandidateResponseDTO("c0", "succeeded", "storage://object/sha-a",
                         null, null, 5000L, "video-model", Map.of())),
-                null, now, now, now, 0);
+                null, now, now, now, 0, "agent", "ses_1:w_1", "user-1");
     }
 
     /**

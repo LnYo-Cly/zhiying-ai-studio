@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.cases.generation;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
+import io.github.lnyocly.zhiying.cases.agent.serial.ISerialTaskCase;
 import io.github.lnyocly.zhiying.domain.composer.adapter.port.ComposerSubmissionFinalizerPort;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationCandidate;
 import io.github.lnyocly.zhiying.domain.generation.model.GenerationError;
@@ -11,6 +12,7 @@ import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -31,12 +33,24 @@ public class GenerationTerminalEffects {
     private final ComposerSubmissionFinalizerPort composerFinalizer;
     private final IStudioAgentCase agentCase;
     private final ObjectMapper objectMapper;
+    private ISerialTaskCase serialTasks;
 
     public GenerationTerminalEffects(@Lazy ComposerSubmissionFinalizerPort composerFinalizer,
                                      @Lazy IStudioAgentCase agentCase, ObjectMapper objectMapper) {
         this.composerFinalizer = composerFinalizer;
         this.agentCase = agentCase;
         this.objectMapper = objectMapper;
+    }
+
+    /**
+     * Setter injection (never constructor): the serial case needs generation
+     * reads, so a constructor edge would close a bean cycle. The lazy proxy
+     * defers resolution past startup; null in unit tests that build this class
+     * by hand — the rollup is skipped there.
+     */
+    @Autowired(required = false)
+    public void setSerialTasks(@Lazy ISerialTaskCase serialTasks) {
+        this.serialTasks = serialTasks;
     }
 
     /**
@@ -51,6 +65,7 @@ public class GenerationTerminalEffects {
 
     /** Agent 唤醒:终态任务可能挂有 ASYNC_OPERATION wait;失败只记日志,恢复交给扫尾。 */
     public void wakeAgent(GenerationTask task, Map<String, Object> result) {
+        rollupEpisode(task);
         if (agentCase == null) {
             return;
         }
@@ -58,6 +73,22 @@ public class GenerationTerminalEffects {
             agentCase.deliverAsyncOperationResult(task.taskId(), result);
         } catch (Exception exception) {
             log.warn("generation executor: agent wake failed for {}: {}", task.taskId(), exception.toString());
+        }
+    }
+
+    /**
+     * Episode rollup: every terminal task funnels through wakeAgent (success,
+     * failure and cancel paths), so a full-episode terminal check here moves
+     * the episode to REVIEW exactly once. Best-effort like the agent wake.
+     */
+    private void rollupEpisode(GenerationTask task) {
+        if (serialTasks == null || task == null || !task.status().isTerminal()) {
+            return;
+        }
+        try {
+            serialTasks.rollupOnTerminal(task.projectId(), task.idempotencyKey());
+        } catch (Exception exception) {
+            log.warn("generation executor: episode rollup failed for {}: {}", task.taskId(), exception.toString());
         }
     }
 
