@@ -11,7 +11,7 @@ import {
 import type { WorkflowNode } from "./workflow-types";
 
 function scriptNode(content: unknown): WorkflowNode {
-  return { id: "n1", kind: "script", title: "EP2", content } as WorkflowNode;
+  return { id: "n1", kind: "script", title: "EP2", content } as unknown as WorkflowNode;
 }
 
 function shot(id: string, media: boolean) {
@@ -47,7 +47,7 @@ test("opening instruction stays conditional for non-episode chats", () => {
 test("plan strip hides without script nodes", () => {
   assert.equal(deriveEpisodePlan([]), null);
   assert.equal(
-    deriveEpisodePlan([{ id: "n9", kind: "image", title: "x" } as WorkflowNode]),
+    deriveEpisodePlan([{ id: "n9", kind: "image", title: "x" } as unknown as WorkflowNode]),
     null,
   );
 });
