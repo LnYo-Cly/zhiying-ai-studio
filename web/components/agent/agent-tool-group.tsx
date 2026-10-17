@@ -9,14 +9,26 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { AgentToolCard, type AgentToolPart } from "./agent-tool-card";
+import { AgentToolCard, toolPartState, type AgentToolPart } from "./agent-tool-card";
 
-function groupStatusLabel(tools: AgentToolPart[]): { text: string; tone: "muted" | "running" | "error" } {
+type GroupTone = "muted" | "running" | "error" | "warning";
+
+function groupStatusLabel(tools: AgentToolPart[]): { text: string; tone: GroupTone } {
   if (tools.some((tool) => tool.state === "running")) return { text: "进行中", tone: "running" };
-  const failed = tools.filter((tool) => tool.ok === false).length;
+  // 拒绝是工具的正常输出（用户拒绝时 ok=true），按卡片同一判定统计，避免把拒绝算成失败。
+  const failed = tools.filter((tool) => toolPartState(tool) === "output-error").length;
   if (failed) return { text: `${failed} 失败`, tone: "error" };
+  const denied = tools.filter((tool) => toolPartState(tool) === "output-denied").length;
+  if (denied) return { text: `${denied} 已拒绝`, tone: "warning" };
   return { text: "已完成", tone: "muted" };
 }
+
+const toneClass: Record<GroupTone, string> = {
+  error: "text-red-600",
+  warning: "text-amber-600 dark:text-accent-warning",
+  running: "text-muted-foreground animate-pulse",
+  muted: "text-muted-foreground",
+};
 
 export function AgentToolGroup({ tools }: { tools: AgentToolPart[] }) {
   const status = groupStatusLabel(tools);
@@ -26,7 +38,7 @@ export function AgentToolGroup({ tools }: { tools: AgentToolPart[] }) {
         <span className="flex items-center gap-2">
           <WrenchIcon className="size-4 text-muted-foreground" />
           <span className="text-sm font-medium">工具调用 × {tools.length}</span>
-          <span className={`text-xs ${status.tone === "error" ? "text-red-600" : "text-muted-foreground"} ${status.tone === "running" ? "animate-pulse" : ""}`}>{status.text}</span>
+          <span className={`text-xs ${toneClass[status.tone]}`}>{status.text}</span>
         </span>
         <ChevronDownIcon className="size-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
       </CollapsibleTrigger>
