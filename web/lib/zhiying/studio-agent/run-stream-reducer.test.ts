@@ -125,4 +125,28 @@ describe("SSE → parts 归并", () => {
     const state = run([event("assistant.message", { messageId: "m1", text: "整段回复" })]);
     expect(state.parts).toEqual([{ type: "text", text: "整段回复", state: "done" }]);
   });
+
+  test("运行挂起/终止时仍 running 的工具段收口为「已中断」", () => {
+    const started = event("tool.started", { toolName: "workspace_propose_ops", callId: "c1" });
+    const approval = { waitId: "wait_1", toolName: "workspace_propose_ops", callId: "c1", arguments: {} };
+    const suspended = run([started, event("approval.requested", { approval })]);
+    expect(suspended.parts[0]).toMatchObject({ type: "tool", callId: "c1", state: "finished", interrupted: true, ok: false });
+
+    const failed = run([started, event("run.failed", { code: "LLM_ERROR", message: "上游超时" })]);
+    expect(failed.parts[0]).toMatchObject({ state: "finished", interrupted: true });
+
+    const cancelled = run([started, event("run.cancelled")]);
+    expect(cancelled.parts[0]).toMatchObject({ state: "finished", interrupted: true });
+
+    const asyncWait = run([started, event("generation.submitted", { waitId: "w1", taskId: "t1" })]);
+    expect(asyncWait.parts[0]).toMatchObject({ state: "finished", interrupted: true });
+  });
+
+  test("正常返回的工具段不受收口影响（回归）", () => {
+    const state = run([
+      event("tool.started", { toolName: "list_models", callId: "c1" }),
+      event("tool.finished", { toolName: "list_models", callId: "c1", ok: true, result: { models: [] } }),
+    ]);
+    expect(state.parts[0]).toEqual({ type: "tool", toolName: "list_models", callId: "c1", state: "finished", ok: true, result: { models: [] } });
+  });
 });

@@ -23,6 +23,7 @@ function denialOf(part: AgentToolPart): Record<string, unknown> | null {
 
 export function toolPartState(part: AgentToolPart): ToolUIPartState {
   if (part.state === "running") return "input-available";
+  if (part.interrupted) return "output-error";
   if (denialOf(part)) return "output-denied";
   return part.ok === false ? "output-error" : "output-available";
 }
@@ -37,6 +38,8 @@ function denialText(part: AgentToolPart): string {
 }
 
 function toolErrorText(part: AgentToolPart): string {
+  // 运行挂起/终止导致该次调用没有返回结果：不是失败，而是「已中断」（契约 §10.1）。
+  if (part.interrupted) return "运行已中断：该工具没有返回结果";
   const result = part.result ?? {};
   const candidates = [result.error, result.message, result.detail, result.reason]
     .map((value) => (typeof value === "string" ? value.trim() : ""))
@@ -53,6 +56,8 @@ export function AgentToolCard({ part, compact = false }: { part: AgentToolPart; 
         {part.args ? <ToolInput input={part.args} /> : null}
         {denialOf(part) ? (
           <p className="text-[11px] text-amber-600 dark:text-accent-warning">{denialText(part)}</p>
+        ) : part.interrupted ? (
+          <p className="text-[11px] text-red-600">{toolErrorText(part)}</p>
         ) : part.result || part.ok === false ? (
           <ToolOutput
             output={part.result ?? { ok: part.ok }}

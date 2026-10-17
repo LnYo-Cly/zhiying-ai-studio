@@ -62,6 +62,15 @@ test("状态映射：拒绝/拦截 → 已拒绝，真失败 → 失败，成功
   expect(toolPartState(part({ ok: false, result: { error: "boom" } }))).toBe("output-error");
   expect(toolPartState(part({ ok: true, result: { ok: true, nodes: 3 } }))).toBe("output-available");
   expect(toolPartState(part({ state: "running" }))).toBe("input-available");
+  // run 挂起/终止导致的中断不是「已完成」。
+  expect(toolPartState(part({ ok: false, interrupted: true }))).toBe("output-error");
+});
+
+test("运行中断：显示「已中断」说明，不显示「已完成」", () => {
+  const container = render(part({ ok: false, interrupted: true }));
+  expand(container);
+  expect(container.textContent).toContain("运行已中断：该工具没有返回结果");
+  expect(container.textContent).not.toContain("已完成");
 });
 
 test("用户拒绝：显示「已拒绝」+ 备注，不显示「已完成」/「失败」", () => {
