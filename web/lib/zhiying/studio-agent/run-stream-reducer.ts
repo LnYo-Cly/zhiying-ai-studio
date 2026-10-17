@@ -121,23 +121,25 @@ export function isStreamEndEvent(event: AgentSseEvent) {
 /** 段快照替换（契约 §12.1）：同 partId 覆盖 text；不存在则按到达顺序新建。无 partId 兼容为 text_0。 */
 function applyTextSnapshot(state: RunStreamState, kind: "text" | "reasoning", text: string, partId: string | undefined): Pick<RunStreamState, "parts" | "openTextKey"> {
   const key = partId ?? "text_0";
-  const index = state.parts.findIndex((part) => part.type === kind && (part.partId ?? "text_0") === key);
+  // 开新段即收口旧段：同一时刻只允许一个段处于 streaming（契约 §10.1），
+  // 否则历史思考块会一直显示「思考中…」并被流式期强制展开。
+  const parts = state.parts.map(finalizePart);
+  const index = parts.findIndex((part) => part.type === kind && (part.partId ?? "text_0") === key);
   if (index >= 0) {
-    const parts = [...state.parts];
     parts[index] = { ...parts[index], text, state: "streaming" } as AgentMessagePart;
     return { parts, openTextKey: key };
   }
-  return { parts: [...state.parts, { type: kind, text, partId: key, state: "streaming" as const }], openTextKey: key };
+  return { parts: [...parts, { type: kind, text, partId: key, state: "streaming" as const }], openTextKey: key };
 }
 
 function appendDelta(state: RunStreamState, kind: "text" | "reasoning", text: string, partId: string | undefined): Pick<RunStreamState, "parts" | "openTextKey"> {
-  const last = state.parts[state.parts.length - 1];
+  const parts = state.parts.map(finalizePart);
+  const last = parts[parts.length - 1];
   if (last && last.type === kind && state.openTextKey === partId) {
-    const parts = [...state.parts];
     parts[parts.length - 1] = { ...last, text: last.text + text, state: "streaming" };
     return { parts, openTextKey: partId };
   }
-  return { parts: [...state.parts, { type: kind, text, state: "streaming" as const }], openTextKey: partId };
+  return { parts: [...parts, { type: kind, text, state: "streaming" as const }], openTextKey: partId };
 }
 
 function finalizePart(part: AgentMessagePart): AgentMessagePart {
