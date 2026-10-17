@@ -279,11 +279,8 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             throw requireApproval(call, "canvas ops must be approved by the user before they are applied");
         }
         if (!grant.approved()) {
-            return objectMapper.writeValueAsString(Map.of(
-                    "ok", false,
-                    "status", "denied",
-                    "error", "User rejected this ops proposal; do not retry the same proposal."
-            ));
+            return objectMapper.writeValueAsString(HostApprovalDenials.denied(grant.delivery(),
+                    "User rejected this ops proposal; do not retry the same proposal."));
         }
         // The host-apply receipt travels in the grant delivery: opsApplied/
         // opsSkipped/skippedKinds were counted on the frontend at apply time.
@@ -342,10 +339,8 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             return AgentToolExecution.completed(AgentToolResult.builder()
                     .name(call.getName())
                     .callId(call.getCallId())
-                    .output(objectMapper.writeValueAsString(Map.of(
-                            "ok", false,
-                            "status", "blocked",
-                            "error", "Session permission is read_only: generation requests are disabled. "
+                    .output(objectMapper.writeValueAsString(HostApprovalDenials.blocked(
+                            "Session permission is read_only: generation requests are disabled. "
                                     + "Ask the user to switch permission to request_approval.")))
                     .status(AgentToolExecutionStatus.FAILED)
                     .build());
@@ -359,10 +354,8 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             return AgentToolExecution.completed(AgentToolResult.builder()
                     .name(call.getName())
                     .callId(call.getCallId())
-                    .output(objectMapper.writeValueAsString(Map.of(
-                            "ok", false,
-                            "status", "denied",
-                            "error", "User declined this generation request; do not retry the same request.")))
+                    .output(objectMapper.writeValueAsString(HostApprovalDenials.denied(grant.delivery(),
+                            "User declined this generation request; do not retry the same request.")))
                     .status(AgentToolExecutionStatus.COMPLETED)
                     .build());
         }

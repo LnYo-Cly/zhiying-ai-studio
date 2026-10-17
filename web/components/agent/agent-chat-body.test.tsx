@@ -166,7 +166,7 @@ test("长文本 assistant 消息给「创建分镜脚本」按钮并派发落画
   }
 });
 
-function renderBody(messages: AgentMessage[], extra: { preview?: Parameters<typeof AgentChatBody>[0]["preview"]; onApproveSession?: () => void } = {}) {
+function renderBody(messages: AgentMessage[], extra: { preview?: Parameters<typeof AgentChatBody>[0]["preview"]; onApproveSession?: () => void; onCancel?: (note?: string) => void } = {}) {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -177,7 +177,7 @@ function renderBody(messages: AgentMessage[], extra: { preview?: Parameters<type
       pendingAskUser={null}
       onSubmit={() => {}}
       onApply={() => {}}
-      onCancel={() => {}}
+      onCancel={extra.onCancel ?? (() => {})}
       onApproveSession={extra.onApproveSession}
     />,
   ));
@@ -241,4 +241,41 @@ test("审批卡展示 ops 摘要并提供批准/拒绝/本会话批准", () => {
   expect(labels.some((text) => text?.includes("拒绝"))).toBe(true);
   clickBy("text", "本会话批准");
   expect(sessionApproved).toBe(1);
+});
+
+test("拒绝审批可填原因并随决议回传（留空则纯拒绝）", () => {
+  const notes: Array<string | undefined> = [];
+  const preview: NonNullable<Parameters<typeof AgentChatBody>[0]["preview"]> = {
+    id: "prev_r", text: "reply", status: "pending" as const, createdAt: "2026-09-19T00:00:00Z",
+    operations: [{ id: "op_r", kind: "add-node", title: "新增角色", summary: "创建主角色卡", confirmRequired: false }],
+  };
+  renderBody([], { preview, onCancel: (note?: string) => { notes.push(note); } });
+  const card = document.querySelector("[data-agent-preview]")!;
+  const rejectButton = Array.from(card.querySelectorAll("button")).find((button) => button.textContent?.includes("拒绝"))!;
+  act(() => rejectButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  const textarea = document.querySelector("[data-agent-reject-note] textarea") as HTMLTextAreaElement;
+  expect(textarea).toBeTruthy();
+  const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  act(() => {
+    setValue.call(textarea, "先别落画布，改完剧本再来");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  clickBy("text", "确认拒绝");
+  expect(notes).toEqual(["先别落画布，改完剧本再来"]);
+});
+
+test("拒绝审批留空时回传 undefined（不附带 note）", () => {
+  const notes: Array<string | undefined> = [];
+  renderBody([], {
+    preview: {
+      id: "prev_e", text: "reply", status: "pending" as const, createdAt: "2026-09-19T00:00:00Z",
+      operations: [{ id: "op_e", kind: "add-node", title: "新增角色", summary: "创建主角色卡", confirmRequired: false }],
+    },
+    onCancel: (note?: string) => { notes.push(note); },
+  });
+  const card = document.querySelector("[data-agent-preview]")!;
+  const rejectButton = Array.from(card.querySelectorAll("button")).find((button) => button.textContent?.includes("拒绝"))!;
+  act(() => rejectButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  clickBy("text", "确认拒绝");
+  expect(notes).toEqual([undefined]);
 });

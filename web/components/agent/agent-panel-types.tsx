@@ -68,7 +68,8 @@ export type AgentPanelProps = {
   /** 关闭面板（画布侧收起 Agent 面板）。 */
   onClose?: () => void;
   onApply: () => void;
-  onCancel: () => void;
+  /** 拒绝审批：可选备注会随决议投递给续跑的 Agent（settleReason 的 user_denied note）。 */
+  onCancel: (note?: string) => void;
   /** 审批卡第三动作：批准当前预览并对本会话后续预览自动应用。 */
   onApproveSession?: () => void;
   /** 会话级权限模式（头部自动执行状态条 + 关闭入口 + 盾菜单回显）。 */

@@ -95,10 +95,16 @@ class HostStudioToolExecutorTest {
         Map<String, Object> args = Map.of("summary", "add shot",
                 "ops", List.of(Map.of("kind", "add-node", "nodeKind", "shot")));
         AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
-                new AgentTurnContext.ApprovalGrant("workspace_propose_ops", args, false, Map.of())));
+                new AgentTurnContext.ApprovalGrant("workspace_propose_ops", args, false,
+                        Map.of("note", "这段先别落画布，改完剧本再来"))));
         String out = executor.execute(AgentToolCall.builder()
                 .name("workspace_propose_ops").arguments(OPS_ARGS).build());
-        assertTrue(out.contains("denied"));
+        var json = new ObjectMapper().readTree(out);
+        assertEquals("denied", json.path("status").asText());
+        assertEquals("user_denied", json.path("denial").path("reason").asText());
+        assertEquals("这段先别落画布，改完剧本再来", json.path("denial").path("note").asText());
+        assertFalse(json.path("denial").path("retryable").asBoolean());
+        assertTrue(json.path("message").asText().contains("这段先别落画布，改完剧本再来"), out);
     }
 
     @Test
@@ -204,11 +210,32 @@ class HostStudioToolExecutorTest {
         Map<String, Object> args = Map.of("modality", "video", "modelId", "seedance-2.0",
                 "prompt", "转身镜头", "aspectRatio", "9:16");
         AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(),
-                new AgentTurnContext.ApprovalGrant("request_generation", args, false, Map.of())));
+                new AgentTurnContext.ApprovalGrant("request_generation", args, false,
+                        Map.of("note", "太贵了，换便宜模型"))));
         var execution = executor.start(AgentToolCall.builder()
                 .name("request_generation").callId("call_9").arguments(GEN_ARGS).build());
-        assertTrue(!execution.isPending());
-        assertTrue(execution.getInitialResult().getOutput().contains("denied"));
+        assertFalse(execution.isPending());
+        var json = new ObjectMapper().readTree(execution.getInitialResult().getOutput());
+        assertEquals("denied", json.path("status").asText());
+        assertEquals("user_denied", json.path("denial").path("reason").asText());
+        assertEquals("太贵了，换便宜模型", json.path("denial").path("note").asText());
+        assertFalse(json.path("denial").path("retryable").asBoolean());
+    }
+
+    /** Read-only sessions block generation before it reaches the user: policy_denied, not user_denied. */
+    @Test
+    void readOnlyGenerationIsPolicyDenied() throws Exception {
+        HostStudioToolExecutor executor = new HostStudioToolExecutor(new ObjectMapper());
+        AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of(), null,
+                AgentPermissionMode.READ_ONLY));
+        var execution = executor.start(AgentToolCall.builder()
+                .name("request_generation").callId("call_ro").arguments(GEN_ARGS).build());
+        assertFalse(execution.isPending());
+        var json = new ObjectMapper().readTree(execution.getInitialResult().getOutput());
+        assertEquals("blocked", json.path("status").asText());
+        assertEquals("policy_denied", json.path("denial").path("reason").asText());
+        assertFalse(json.path("denial").path("retryable").asBoolean());
+        assertTrue(json.path("denial").path("note").isMissingNode(), json.toString());
     }
 
     /** start() on a non-async tool stays synchronous (completed result). */
