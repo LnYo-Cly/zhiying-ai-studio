@@ -31,11 +31,27 @@ describe("SSE → parts 归并", () => {
       event("reasoning.delta", { text: "一想" }),
       event("assistant.delta", { text: "回答", partId: "text_0" }),
     ]);
+    // 正文开新段时思考段收口：同一时刻只有一个段处于 streaming（契约 §10.1）。
     expect(state.parts).toEqual([
-      { type: "reasoning", text: "先想一想", state: "streaming" },
+      { type: "reasoning", text: "先想一想", state: "done" },
       { type: "text", text: "回答", state: "streaming", partId: "text_0" },
     ]);
     expect(state.phase).toBe("streaming");
+  });
+
+  test("第二段思考开始时上一段收口，工具事件也收口", () => {
+    const state = run([
+      event("reasoning.delta", { text: "第一段" }),
+      event("assistant.delta", { text: "先说一句", partId: "text_0" }),
+      event("tool.started", { toolName: "read_file", callId: "c1" }),
+      event("reasoning.delta", { text: "第二段" }),
+    ]);
+    expect(state.parts).toEqual([
+      { type: "reasoning", text: "第一段", state: "done" },
+      { type: "text", text: "先说一句", state: "done", partId: "text_0" },
+      { type: "tool", toolName: "read_file", callId: "c1", state: "running" },
+      { type: "reasoning", text: "第二段", state: "streaming" },
+    ]);
   });
 
   test("工具事件后的新 partId 开新段，顺序保持", () => {

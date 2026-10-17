@@ -123,11 +123,13 @@ export const Reasoning = memo(
       }
     }, [isStreaming, isOpen, setIsOpen, hasAutoClosed]);
 
+    // 流式期锁定展开（契约 §10.1）：收起后会被 auto-open effect 立刻弹开，点击只会闪一下。
     const handleOpenChange = useCallback(
       (newOpen: boolean) => {
+        if (isStreaming) return;
         setIsOpen(newOpen);
       },
-      [setIsOpen]
+      [isStreaming, setIsOpen]
     );
 
     const contextValue = useMemo(
@@ -175,26 +177,36 @@ export const ReasoningTrigger = memo(
   }: ReasoningTriggerProps) => {
     const { isStreaming, isOpen, duration } = useReasoning();
 
+    const header = children ?? (
+      <>
+        <BrainIcon className="size-4" />
+        {getThinkingMessage(isStreaming, duration)}
+        {isStreaming ? null : (
+          <ChevronDownIcon
+            className={cn(
+              "size-4 transition-transform",
+              isOpen ? "rotate-180" : "rotate-0"
+            )}
+          />
+        )}
+      </>
+    );
+    const headerClassName = cn(
+      "flex w-full items-center gap-2 text-muted-foreground text-sm transition-colors",
+      className
+    );
+
+    // 生成期强制展开：头部退化为非交互状态行，不给「能收起」的假 affordance。
+    if (isStreaming) {
+      return <div className={cn(headerClassName, "cursor-default")}>{header}</div>;
+    }
+
     return (
       <CollapsibleTrigger
-        className={cn(
-          "flex w-full items-center gap-2 text-muted-foreground text-sm transition-colors hover:text-foreground",
-          className
-        )}
+        className={cn(headerClassName, "hover:text-foreground")}
         {...props}
       >
-        {children ?? (
-          <>
-            <BrainIcon className="size-4" />
-            {getThinkingMessage(isStreaming, duration)}
-            <ChevronDownIcon
-              className={cn(
-                "size-4 transition-transform",
-                isOpen ? "rotate-180" : "rotate-0"
-              )}
-            />
-          </>
-        )}
+        {header}
       </CollapsibleTrigger>
     );
   }
