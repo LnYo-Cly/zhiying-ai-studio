@@ -126,6 +126,8 @@ export type AgentMessagePart =
       args?: Record<string, unknown>;
       result?: Record<string, unknown>;
       ok?: boolean;
+      /** run 挂起/终止时该次调用没有返回结果（契约 §10.1），UI 按「已中断」呈现。 */
+      interrupted?: boolean;
       state: "running" | "finished";
     }
   | { type: "task"; taskId: string; title: string; status: string; detail?: Record<string, unknown> }

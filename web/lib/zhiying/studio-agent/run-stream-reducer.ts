@@ -65,41 +65,42 @@ export function applyRunStreamEvent(state: RunStreamState, event: AgentSseEvent)
     }
     case "approval.requested": {
       const approval = payload.approval as AgentApproval | undefined;
-      return { ...state, phase: "waiting_approval", runStatus: "waiting_approval", pendingApproval: approval ?? null };
+      // 挂起后不会再有 tool.finished：仍 running 的工具段必须在此收口，否则工具卡永久转圈。
+      return { ...state, phase: "waiting_approval", runStatus: "waiting_approval", parts: state.parts.map(finalizeStoppedPart), pendingApproval: approval ?? null };
     }
     case "run.waiting_approval":
-      return { ...state, phase: "waiting_approval", runStatus: "waiting_approval" };
+      return { ...state, phase: "waiting_approval", runStatus: "waiting_approval", parts: state.parts.map(finalizeStoppedPart) };
     case "generation.submitted": {
       const taskId = strOrUndefined(payload.taskId);
       const waitId = strOrUndefined(payload.waitId);
-      return { ...state, phase: "waiting_async", runStatus: "waiting_async",
+      return { ...state, phase: "waiting_async", runStatus: "waiting_async", parts: state.parts.map(finalizeStoppedPart),
         pendingAsync: waitId ? { waitId, taskId } : state.pendingAsync };
     }
     case "run.waiting_async": {
       const waitId = strOrUndefined(payload.waitId);
       const taskId = strOrUndefined(payload.operationId) ?? strOrUndefined(payload.taskId);
-      return { ...state, phase: "waiting_async", runStatus: "waiting_async",
+      return { ...state, phase: "waiting_async", runStatus: "waiting_async", parts: state.parts.map(finalizeStoppedPart),
         pendingAsync: state.pendingAsync ?? (waitId ? { waitId, taskId } : null) };
     }
     case "ask_user.requested": {
       const askUser = payload.askUser as AskUserPending | undefined;
-      return { ...state, phase: "waiting_user", runStatus: "waiting_user", pendingAskUser: askUser ?? null };
+      return { ...state, phase: "waiting_user", runStatus: "waiting_user", parts: state.parts.map(finalizeStoppedPart), pendingAskUser: askUser ?? null };
     }
     case "run.waiting_user":
-      return { ...state, phase: "waiting_user", runStatus: "waiting_user" };
+      return { ...state, phase: "waiting_user", runStatus: "waiting_user", parts: state.parts.map(finalizeStoppedPart) };
     case "assistant.message": {
       const text = str(payload.text);
       const tokenInput = typeof payload.tokenInput === "number" && Number.isFinite(payload.tokenInput) ? payload.tokenInput : null;
-      let parts = state.parts.map(finalizePart);
+      let parts = state.parts.map(finalizeStoppedPart);
       if (text && !parts.some((part) => part.type === "text")) parts = [...parts, { type: "text", text, state: "done" as const }];
       return { ...state, parts, tokenInput };
     }
     case "run.succeeded":
-      return { ...state, phase: "done", runStatus: "succeeded", parts: state.parts.map(finalizePart) };
+      return { ...state, phase: "done", runStatus: "succeeded", parts: state.parts.map(finalizeStoppedPart) };
     case "run.failed":
-      return { ...state, phase: "done", runStatus: "failed", parts: state.parts.map(finalizePart), error: { code: str(payload.code), message: str(payload.message) } };
+      return { ...state, phase: "done", runStatus: "failed", parts: state.parts.map(finalizeStoppedPart), error: { code: str(payload.code), message: str(payload.message) } };
     case "run.cancelled":
-      return { ...state, phase: "done", runStatus: "cancelled", parts: state.parts.map(finalizePart) };
+      return { ...state, phase: "done", runStatus: "cancelled", parts: state.parts.map(finalizeStoppedPart) };
     default:
       return state; // ping 及未知类型
   }
@@ -145,6 +146,12 @@ function appendDelta(state: RunStreamState, kind: "text" | "reasoning", text: st
 function finalizePart(part: AgentMessagePart): AgentMessagePart {
   if (part.type === "text" || part.type === "reasoning") return { ...part, state: "done" };
   return part;
+}
+
+/** run 挂起/终止用：段切换不收口工具（工具由 tool.finished 收口），但 turn 停下后仍 running 的工具必须收口。 */
+function finalizeStoppedPart(part: AgentMessagePart): AgentMessagePart {
+  if (part.type === "tool" && part.state === "running") return { ...part, state: "finished", interrupted: true, ok: false };
+  return finalizePart(part);
 }
 
 type ToolPart = Extract<AgentMessagePart, { type: "tool" }>;
