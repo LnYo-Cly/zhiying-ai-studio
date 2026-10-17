@@ -30,18 +30,26 @@ class HostSerialToolExecutor {
     static List<Object> toolSpecs() {
         List<Object> tools = new ArrayList<>();
         tools.add(HostStudioToolExecutor.tool(HostStudioToolExecutor.SERIAL_FAN_OUT,
-                "Create the season's episode tasks in one call (idempotent): declare every episode the user "
-                        + "wants to produce, then drive them one by one. Creating tasks costs nothing and never "
-                        + "touches the canvas; re-declaring an existing episode keeps its state.",
+                "Create the season's episode tasks in one call (idempotent): declare the season requirement/plan "
+                        + "and every episode the user wants to produce, then drive them one by one. Creating tasks "
+                        + "costs nothing and never touches the canvas; re-declaring an existing episode keeps its "
+                        + "state and only refreshes the supplied title/brief.",
                 Map.of(
-                        "episodes", HostStudioToolExecutor.prop("array", "Array of {index:int>=1, title?:string}, "
-                                + "at most 60. Index is the episode number in the season; title is optional "
-                                + "(e.g. \"第1集 天台重逢\").")
+                        "season", HostStudioToolExecutor.prop("object", "Optional season plan object "
+                                + "{title?:string, requirement:string, plan?:string, episodeCount?:int}. The requirement "
+                                + "is the user's original one-sentence ask (verbatim); plan is the season brief "
+                                + "(genre/style/characters/aspect/shot duration) that later episodes must follow. "
+                                + "Re-declaring refreshes the supplied fields."),
+                        "episodes", HostStudioToolExecutor.prop("array", "Array of "
+                                + "{index:int>=1, title?:string, brief?:string}, at most 60. Index is the episode "
+                                + "number in the season; title is e.g. \"第1集 天台重逢\"; brief is the one-line story "
+                                + "of that episode and is what a later session reads back to continue it.")
                 ),
                 List.of("episodes")));
         tools.add(HostStudioToolExecutor.tool(HostStudioToolExecutor.SERIAL_STATUS,
-                "Read the season progress: episode count, done count, current episode (lowest unfinished) "
-                        + "and per-episode shot progress. Use it before deciding which episode to work on.",
+                "Read the season progress: season title/requirement/plan, episode count, done count, current "
+                        + "episode (lowest unfinished) and per-episode title/brief/progress. Always call it when "
+                        + "resuming a season or an episode, before deciding what to work on.",
                 Map.of(),
                 List.of()));
         return tools;
@@ -79,8 +87,20 @@ class HostSerialToolExecutor {
             map.forEach((key, value) -> episode.put(String.valueOf(key), value));
             episodes.add(episode);
         }
+        Object rawSeason = args.get("season");
+        Map<String, Object> season = null;
+        if (rawSeason instanceof Map<?, ?> map) {
+            Map<String, Object> parsed = new LinkedHashMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                parsed.put(String.valueOf(entry.getKey()), entry.getValue());
+            }
+            season = parsed;
+        } else if (rawSeason != null) {
+            return objectMapper.writeValueAsString(Map.of(
+                    "ok", false, "error", "season must be an object {title?, requirement, plan?, episodeCount?}"));
+        }
         HarnessExecutionContext harness = StudioHarnessRuntime.get();
-        Map<String, Object> progress = serialTasks.fanOutEpisodes(ctx.getWorkspaceId(), episodes,
+        Map<String, Object> progress = serialTasks.fanOutEpisodes(ctx.getWorkspaceId(), season, episodes,
                 harness == null ? null : harness.getScopeKey());
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);

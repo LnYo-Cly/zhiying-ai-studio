@@ -498,14 +498,29 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     }
 
     @Override
-    public Map<String, Object> ensureEpisodeTask(String projectId, int episodeIndex, String title,
+    public Map<String, Object> ensureEpisodeTask(String projectId, int episodeIndex, String title, String brief,
                                                  String scopeKey) {
-        return episodeHost().ensureEpisodeTask(projectId, episodeIndex, title, scopeKey);
+        return episodeHost().ensureEpisodeTask(projectId, episodeIndex, title, brief, scopeKey);
     }
 
     @Override
     public Map<String, Object> getEpisodeTask(String episodeTaskId) {
         return episodeHost().getEpisodeTask(episodeTaskId);
+    }
+
+    @Override
+    public Map<String, Object> ensureSeasonTask(String projectId, Map<String, Object> season, String scopeKey) {
+        return episodeHost().ensureSeasonTask(projectId, season, scopeKey);
+    }
+
+    @Override
+    public Map<String, Object> getSeasonTask(String projectId) {
+        return episodeHost().getSeasonTask(projectId);
+    }
+
+    @Override
+    public List<Map<String, Object>> listEvidence(int limit) {
+        return episodeHost().listEvidence(limit);
     }
 
     @Override

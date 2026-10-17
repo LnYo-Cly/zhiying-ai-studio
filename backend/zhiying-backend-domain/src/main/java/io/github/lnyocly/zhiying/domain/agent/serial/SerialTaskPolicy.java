@@ -53,6 +53,33 @@ public final class SerialTaskPolicy {
         return new EpisodeRef(projectId, episodeIndex);
     }
 
+    // ---- season (serial) task: the requirement's durable home (P3 entry B) ----
+
+    /** Harness task id for a season: {@code serial:{projectId}}; children are episode tasks. */
+    public static final String SEASON_TASK_PREFIX = "serial:";
+
+    /** Project id inside a season task id, or null when the id is not a season task. */
+    public static String parseSeasonProjectId(String taskId) {
+        if (taskId == null || !taskId.startsWith(SEASON_TASK_PREFIX)) {
+            return null;
+        }
+        String projectId = taskId.substring(SEASON_TASK_PREFIX.length()).strip();
+        return projectId.isBlank() ? null : projectId;
+    }
+
+    /** Harness task id for the season whose plan/requirement the episode tasks belong to. */
+    public static String seasonTaskId(String projectId) {
+        if (projectId == null || projectId.isBlank()) {
+            throw new IllegalArgumentException("projectId is required");
+        }
+        return SEASON_TASK_PREFIX + projectId.strip();
+    }
+
+    /** Metadata key: season project id (season task only). */
+    public static final String META_SEASON_PROJECT = "seasonProjectId";
+    /** Metadata key: episode count declared by the season plan. */
+    public static final String META_SEASON_EPISODE_COUNT = "seasonEpisodeCount";
+
     // ---- tool-argument vocabulary (declared by the model, enforced by the host) ----
 
     /** workspace_propose_ops object argument: {@code {index, title?}}. */
@@ -179,6 +206,22 @@ public final class SerialTaskPolicy {
     public static final String META_SHOT_COUNT = "shotCount";
     public static final String META_EPISODE_PHASE = "episodePhase";
     public static final String META_VERDICT_NOTE = "verdictNote";
+    /** One-line story brief of the episode, declared by the season plan (P3 entry B). */
+    public static final String META_EPISODE_BRIEF = "episodeBrief";
+
+    /** Brief/plan text limits: long enough for one-paragraph plans, short enough to stay task metadata. */
+    public static final int MAX_EPISODE_BRIEF_CHARS = 600;
+    public static final int MAX_SEASON_TEXT_CHARS = 4000;
+
+    /** Trims a text argument; blank becomes null so callers can treat absence explicitly. */
+    public static String normalizeText(Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        String text = String.valueOf(raw).strip();
+        return text.isEmpty() ? null : text;
+    }
+
 
     /** Coarse harness status mirroring the fine episode status. */
     public static String toHarnessStatus(EpisodeStatus status) {

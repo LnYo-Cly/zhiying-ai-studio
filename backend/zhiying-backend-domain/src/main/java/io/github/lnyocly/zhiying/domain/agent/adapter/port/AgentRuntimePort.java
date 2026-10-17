@@ -78,10 +78,27 @@ public interface AgentRuntimePort {
      */
 
     /** Idempotent ensure of an episode task; returns its current view. */
-    Map<String, Object> ensureEpisodeTask(String projectId, int episodeIndex, String title, String scopeKey);
+    Map<String, Object> ensureEpisodeTask(String projectId, int episodeIndex, String title, String brief,
+                                          String scopeKey);
 
     /** Current episode task view, or null when absent. */
     Map<String, Object> getEpisodeTask(String episodeTaskId);
+
+    /**
+     * Idempotent ensure of the season (serial) task that owns the requirement and
+     * the season plan; returns its current view (taskId/projectId/title/requirement/
+     * plan/episodeCount/updatedAtEpochMs). {@code season} carries title/requirement/plan.
+     */
+    Map<String, Object> ensureSeasonTask(String projectId, Map<String, Object> season, String scopeKey);
+
+    /** Current season task view, or null when the project has no season task yet. */
+    Map<String, Object> getSeasonTask(String projectId);
+
+    /**
+     * Durable harness evidence views for the admin audit surface, newest first:
+     * evidenceId/taskId/kind/summary/actorKind/actorId/createdAtEpochMs.
+     */
+    List<Map<String, Object>> listEvidence(int limit);
 
     /**
      * Applies one SerialTaskPolicy event (fine-status transition + metadata

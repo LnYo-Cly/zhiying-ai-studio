@@ -49,4 +49,16 @@ public interface ComposerSubmissionRepository {
 
     /** Reserved for a provider with a verifiable idempotency boundary; current worker is fail-closed. */
     default int requeue(String submissionId, Instant nextAttemptAt, Instant now) { return 0; }
+
+    // ---- admin audit surface (P3 gap 6): cross-user reads, no user scope ----
+
+    /** Cross-user submission page for admin audit, newest first; blank filters mean "all". */
+    default List<ComposerSubmission> listForAdmin(String status, String modality, String userId,
+                                                  int limit, int offset) { return List.of(); }
+
+    /** Total rows matching the admin filters. */
+    default long countForAdmin(String status, String modality, String userId) { return 0; }
+
+    /** Cross-user detail read for admin audit. */
+    default Optional<ComposerSubmission> findByIdForAdmin(String submissionId) { return Optional.empty(); }
 }

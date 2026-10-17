@@ -7,6 +7,8 @@ public record EpisodeTaskResponseDTO(
         String projectId,
         int episodeIndex,
         String episodeTitle,
+        /** One-line story brief declared by the season plan (P3 entry B); null when not planned. */
+        String episodeBrief,
         /** Fine episode status (open/planning/queued/running/review/done/cancelled). */
         String status,
         /** plan/canvas/media/review. */

@@ -181,7 +181,7 @@ export default function AdminRequestsPage() {
     <div className="p-4 lg:p-6">
       <AdminPageHeader
         title="请求日志"
-        description="trigger 模块内存环形缓冲（最新 1000 条）。点行展开入参 / 出参 / 异常。"
+        description="trigger 模块内存环形缓冲（最新 1000 条），重启即丢，仅供实时排障、不可作为审计依据；审计请走「审计日志 / Agent Trace / 执行证据」。点行展开入参 / 出参 / 异常。"
       />
 
       <div className="mt-3">

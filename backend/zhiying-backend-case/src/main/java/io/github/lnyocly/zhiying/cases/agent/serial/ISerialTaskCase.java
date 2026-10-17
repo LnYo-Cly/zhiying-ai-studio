@@ -12,10 +12,13 @@ public interface ISerialTaskCase {
     SerialTasksResponseDTO listEpisodes(String projectId);
 
     /**
-     * Idempotently create the season's episode tasks ({@code [{index:int>=1,title?}]})
-     * and return the refreshed aggregate. Re-declaring an episode never resets it.
+     * Idempotently create the season task (when {@code season} is present:
+     * {title?, requirement, plan?}) and the season's episode tasks
+     * ({@code [{index:int>=1,title?,brief?}]}); returns the refreshed aggregate.
+     * Re-declaring an episode never resets it (title/brief refresh only).
      */
-    SerialTasksResponseDTO fanOut(String projectId, List<Map<String, Object>> episodes, String scopeKey);
+    SerialTasksResponseDTO fanOut(String projectId, Map<String, Object> season,
+                                  List<Map<String, Object>> episodes, String scopeKey);
 
     /**
      * Episode review verdict. Pass requires REVIEW with zero blockers (all

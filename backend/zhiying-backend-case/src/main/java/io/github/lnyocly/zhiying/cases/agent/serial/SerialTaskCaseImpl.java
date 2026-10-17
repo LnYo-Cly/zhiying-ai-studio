@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.agent.serial;
 
 import io.github.lnyocly.zhiying.api.agent.dto.EpisodeTaskResponseDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SerialSeasonResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SerialTasksResponseDTO;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationCandidateResponseDTO;
@@ -50,8 +51,9 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
         this.runtime = runtime;
     }
 
-    /** Season snapshot: generation rows and task views keyed by episode index. */
+    /** Season snapshot: generation rows and task views keyed by episode index, plus the season task. */
     private record Season(String projectId,
+                          Map<String, Object> seasonTask,
                           Map<Integer, List<GenerationTaskResponseDTO>> rowsByIndex,
                           Map<Integer, Map<String, Object>> tasksByIndex,
                           List<Integer> indices) {
@@ -75,7 +77,7 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
         }
         TreeSet<Integer> union = new TreeSet<>(rowsByIndex.keySet());
         union.addAll(tasksByIndex.keySet());
-        return new Season(id, rowsByIndex, tasksByIndex, new ArrayList<>(union));
+        return new Season(id, runtime.getSeasonTask(id), rowsByIndex, tasksByIndex, new ArrayList<>(union));
     }
 
     @Override
@@ -87,11 +89,13 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
                     season.tasksByIndex().get(index)));
         }
         long done = episodes.stream().filter(episode -> "done".equals(episode.status())).count();
-        return new SerialTasksResponseDTO(season.projectId(), episodes.size(), (int) done, episodes);
+        return new SerialTasksResponseDTO(season.projectId(), seasonDto(season.seasonTask()),
+                episodes.size(), (int) done, episodes);
     }
 
     @Override
-    public SerialTasksResponseDTO fanOut(String projectId, List<Map<String, Object>> episodes, String scopeKey) {
+    public SerialTasksResponseDTO fanOut(String projectId, Map<String, Object> season, List<Map<String, Object>> episodes,
+                                         String scopeKey) {
         String id = requireProject(projectId);
         if (episodes == null || episodes.isEmpty()) {
             throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODES_REQUIRED", "episodes must not be empty");
@@ -100,8 +104,12 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
             throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODES_TOO_MANY",
                     "at most " + MAX_EPISODES + " episodes per fan-out");
         }
-        Set<Integer> seen = new HashSet<>();
         String effectiveScope = scopeKey == null || scopeKey.isBlank() ? "serial:" + id : scopeKey;
+        Map<String, Object> seasonPlan = normalizeSeason(season, episodes.size());
+        if (seasonPlan != null) {
+            runtime.ensureSeasonTask(id, seasonPlan, effectiveScope);
+        }
+        Set<Integer> seen = new HashSet<>();
         for (Map<String, Object> episode : episodes) {
             Integer index = intOrNull(episode == null ? null : episode.get("index"));
             if (index == null || index < 1 || index > 999) {
@@ -112,18 +120,55 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
                 throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODE_DUPLICATE",
                         "duplicate episode index in fan-out: " + index);
             }
-            Object title = episode.get("title");
-            runtime.ensureEpisodeTask(id, index, title == null ? null : String.valueOf(title), effectiveScope);
+            String title = SerialTaskPolicy.normalizeText(episode.get("title"));
+            String brief = SerialTaskPolicy.normalizeText(episode.get("brief"));
+            if (seasonPlan != null && brief == null) {
+                throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODE_BRIEF_REQUIRED",
+                        "episode " + index + " needs a one-line brief when a season plan is declared");
+            }
+            if (brief != null && brief.length() > SerialTaskPolicy.MAX_EPISODE_BRIEF_CHARS) {
+                throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODE_BRIEF_TOO_LONG",
+                        "episode " + index + " brief exceeds " + SerialTaskPolicy.MAX_EPISODE_BRIEF_CHARS
+                                + " characters");
+            }
+            runtime.ensureEpisodeTask(id, index, title, brief, effectiveScope);
         }
         return listEpisodes(id);
     }
 
     /** Tool-facing variant of {@link #fanOut}: same create, season-progress view. */
     @Override
-    public Map<String, Object> fanOutEpisodes(String projectId, List<Map<String, Object>> episodes,
-                                              String scopeKey) {
-        fanOut(projectId, episodes, scopeKey);
+    public Map<String, Object> fanOutEpisodes(String projectId, Map<String, Object> season,
+                                              List<Map<String, Object>> episodes, String scopeKey) {
+        fanOut(projectId, season, episodes, scopeKey);
         return seasonProgress(projectId);
+    }
+
+    /**
+     * Validates the season plan declared by the caller; null when absent (P2-style
+     * fan-out without a season task). The requirement is mandatory because it is the
+     * only durable copy of the user's one-sentence ask.
+     */
+    private Map<String, Object> normalizeSeason(Map<String, Object> raw, int episodeCount) {
+        if (raw == null || raw.isEmpty()) {
+            return null;
+        }
+        String requirement = SerialTaskPolicy.normalizeText(raw.get("requirement"));
+        if (requirement == null) {
+            throw problem(HttpStatus.BAD_REQUEST, "SERIAL_SEASON_REQUIREMENT_REQUIRED",
+                    "season.requirement (the user's one-sentence ask) is required");
+        }
+        String plan = SerialTaskPolicy.normalizeText(raw.get("plan"));
+        if (plan != null && plan.length() > SerialTaskPolicy.MAX_SEASON_TEXT_CHARS) {
+            throw problem(HttpStatus.BAD_REQUEST, "SERIAL_SEASON_PLAN_TOO_LONG",
+                    "season.plan exceeds " + SerialTaskPolicy.MAX_SEASON_TEXT_CHARS + " characters");
+        }
+        Map<String, Object> season = new LinkedHashMap<>();
+        season.put("title", SerialTaskPolicy.normalizeText(raw.get("title")));
+        season.put("requirement", requirement);
+        season.put("plan", plan);
+        season.put("episodeCount", episodeCount);
+        return season;
     }
 
     @Override
@@ -135,6 +180,7 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
             view.put("taskId", episode.taskId());
             view.put("index", episode.episodeIndex());
             view.put("title", episode.episodeTitle());
+            view.put("brief", episode.episodeBrief());
             view.put("status", episode.status());
             view.put("phase", episode.phase());
             view.put("progress", episode.progress());
@@ -148,6 +194,7 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
         }
         Map<String, Object> out = new LinkedHashMap<>(SerialTaskPolicy.seasonSummary(byIndex));
         out.put("projectId", season.projectId());
+        out.put("season", season.season());
         out.put("episodes", episodes);
         return out;
     }
@@ -291,6 +338,7 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
         String status;
         String phase;
         String title = null;
+        String brief = null;
         Integer shotCount = null;
         String verdictNote = null;
         String harnessStatus = null;
@@ -299,6 +347,7 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
             status = String.valueOf(view.getOrDefault("status", "open"));
             phase = String.valueOf(view.getOrDefault("phase", "plan"));
             title = strOrNull(view.get("episodeTitle"));
+            brief = strOrNull(view.get("episodeBrief"));
             shotCount = intOrNull(view.get("shotCount"));
             verdictNote = strOrNull(view.get("verdictNote"));
             harnessStatus = strOrNull(view.get("harnessStatus"));
@@ -309,11 +358,25 @@ public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
             phase = "review".equals(status) ? "review" : "media";
         }
         return new EpisodeTaskResponseDTO(
-                SerialTaskPolicy.episodeTaskId(projectId, episodeIndex), projectId, episodeIndex, title,
+                SerialTaskPolicy.episodeTaskId(projectId, episodeIndex), projectId, episodeIndex, title, brief,
                 status, phase, shotCount,
                 new EpisodeTaskResponseDTO.EpisodeProgressDTO((int) succeeded, (int) failed,
                         (int) open, live.size()),
                 verdictNote, harnessStatus, updatedAt, evidence);
+    }
+
+    /** Season task view → API DTO; null when the project has no season task yet. */
+    private static SerialSeasonResponseDTO seasonDto(Map<String, Object> view) {
+        if (view == null) {
+            return null;
+        }
+        return new SerialSeasonResponseDTO(
+                strOrNull(view.get("taskId")),
+                strOrNull(view.get("projectId")),
+                strOrNull(view.get("title")),
+                strOrNull(view.get("requirement")),
+                strOrNull(view.get("plan")),
+                intOrNull(view.get("episodeCount")));
     }
 
     private Map<String, Object> assembleEvidence(String episodeTaskId, List<GenerationTaskResponseDTO> rows,

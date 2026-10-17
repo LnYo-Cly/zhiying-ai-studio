@@ -7,6 +7,7 @@ import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.generation.IGenerationTaskCase;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -136,11 +137,11 @@ class SerialTaskCaseImplTest {
 
         List<Map<String, Object>> episodes = List.of(
                 Map.of("index", 1, "title", "第一集"), Map.of("index", 2));
-        serial.fanOut("proj_1", episodes, "ses_1");
-        serial.fanOut("proj_1", episodes, "ses_1");
+        serial.fanOut("proj_1", null, episodes, "ses_1");
+        serial.fanOut("proj_1", null, episodes, "ses_1");
 
-        verify(runtime, times(4)).ensureEpisodeTask(eq("proj_1"), anyInt(), any(), eq("ses_1"));
-        assertEquals(2, serial.fanOut("proj_1", episodes, "ses_1").episodeCount());
+        verify(runtime, times(4)).ensureEpisodeTask(eq("proj_1"), anyInt(), any(), any(), eq("ses_1"));
+        assertEquals(2, serial.fanOut("proj_1", null, episodes, "ses_1").episodeCount());
     }
 
     @Test
@@ -148,13 +149,13 @@ class SerialTaskCaseImplTest {
         ISerialTaskCase serial = serial(mock(IGenerationTaskCase.class), mock(AgentRuntimePort.class));
 
         assertEquals("SERIAL_EPISODES_REQUIRED", assertThrows(ApiProblem.class,
-                () -> serial.fanOut("proj_1", List.of(), "s")).code());
+                () -> serial.fanOut("proj_1", null, List.of(), "s")).code());
         assertEquals("SERIAL_EPISODE_INVALID", assertThrows(ApiProblem.class,
-                () -> serial.fanOut("proj_1", List.of(Map.of("index", 0)), "s")).code());
+                () -> serial.fanOut("proj_1", null, List.of(Map.of("index", 0)), "s")).code());
         assertEquals("SERIAL_EPISODE_DUPLICATE", assertThrows(ApiProblem.class,
-                () -> serial.fanOut("proj_1", List.of(Map.of("index", 1), Map.of("index", 1)), "s")).code());
+                () -> serial.fanOut("proj_1", null, List.of(Map.of("index", 1), Map.of("index", 1)), "s")).code());
         assertEquals("SERIAL_EPISODES_TOO_MANY", assertThrows(ApiProblem.class,
-                () -> serial.fanOut("proj_1",
+                () -> serial.fanOut("proj_1", null,
                         java.util.stream.IntStream.rangeClosed(1, 61)
                                 .mapToObj(i -> Map.<String, Object>of("index", i)).toList(), "s")).code());
     }
@@ -296,5 +297,80 @@ class SerialTaskCaseImplTest {
         serial.rollupOnTerminal("proj_1", "user-key");
 
         verify(runtime, never()).applyEpisodeEvent(anyString(), anyString(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void fanOutWithSeasonCreatesSeasonTaskAndBriefs() {
+        IGenerationTaskCase generations = mock(IGenerationTaskCase.class);
+        when(generations.listEpisodeShots(eq("proj_1"), anyInt())).thenReturn(List.of());
+        AgentRuntimePort runtime = mock(AgentRuntimePort.class);
+        when(runtime.listEpisodeTasks("proj_1")).thenReturn(List.of());
+        ISerialTaskCase serial = serial(generations, runtime);
+
+        Map<String, Object> season = Map.of("title", "甜宠一季", "requirement", "做一季甜宠漫剧",
+                "plan", "都市甜宠/24集/竖屏");
+        serial.fanOut("proj_1", season, List.of(
+                Map.of("index", 1, "title", "天台", "brief", "女主天台重逢"),
+                Map.of("index", 2, "title", "失忆", "brief", "男主假装失忆")), "ses_1");
+
+        ArgumentCaptor<Map<String, Object>> seasonCaptor = ArgumentCaptor.forClass(Map.class);
+        verify(runtime).ensureSeasonTask(eq("proj_1"), seasonCaptor.capture(), eq("ses_1"));
+        assertEquals("做一季甜宠漫剧", seasonCaptor.getValue().get("requirement"));
+        assertEquals(2, seasonCaptor.getValue().get("episodeCount"));
+        verify(runtime).ensureEpisodeTask("proj_1", 1, "天台", "女主天台重逢", "ses_1");
+        verify(runtime).ensureEpisodeTask("proj_1", 2, "失忆", "男主假装失忆", "ses_1");
+    }
+
+    @Test
+    void fanOutWithoutSeasonKeepsP2Behavior() {
+        IGenerationTaskCase generations = mock(IGenerationTaskCase.class);
+        when(generations.listEpisodeShots(eq("proj_1"), anyInt())).thenReturn(List.of());
+        AgentRuntimePort runtime = mock(AgentRuntimePort.class);
+        when(runtime.listEpisodeTasks("proj_1")).thenReturn(List.of());
+        ISerialTaskCase serial = serial(generations, runtime);
+
+        serial.fanOut("proj_1", null, List.of(Map.of("index", 1, "title", "第一集")), "ses_1");
+
+        verify(runtime, never()).ensureSeasonTask(any(), any(), any());
+        verify(runtime).ensureEpisodeTask("proj_1", 1, "第一集", null, "ses_1");
+    }
+
+    @Test
+    void fanOutValidatesSeasonPlanAndBriefs() {
+        ISerialTaskCase serial = serial(mock(IGenerationTaskCase.class), mock(AgentRuntimePort.class));
+        Map<String, Object> season = Map.of("title", "季", "requirement", "做个漫剧");
+
+        assertEquals("SERIAL_EPISODE_BRIEF_REQUIRED", assertThrows(ApiProblem.class,
+                () -> serial.fanOut("proj_1", season, List.of(Map.of("index", 1)), "s")).code());
+        assertEquals("SERIAL_SEASON_REQUIREMENT_REQUIRED", assertThrows(ApiProblem.class,
+                () -> serial.fanOut("proj_1", Map.of("title", "x"),
+                        List.of(Map.of("index", 1, "brief", "b")), "s")).code());
+        String longBrief = "一".repeat(601);
+        assertEquals("SERIAL_EPISODE_BRIEF_TOO_LONG", assertThrows(ApiProblem.class,
+                () -> serial.fanOut("proj_1", season,
+                        List.of(Map.of("index", 1, "brief", longBrief)), "s")).code());
+    }
+
+    @Test
+    void seasonViewAndScopeIntoAggregates() {
+        IGenerationTaskCase generations = mock(IGenerationTaskCase.class);
+        when(generations.listEpisodeShots(eq("proj_1"), anyInt())).thenReturn(List.of());
+        AgentRuntimePort runtime = mock(AgentRuntimePort.class);
+        when(runtime.getSeasonTask("proj_1")).thenReturn(Map.of("taskId", "serial:proj_1",
+                "projectId", "proj_1", "title", "甜宠一季", "requirement", "做一季甜宠漫剧",
+                "plan", "都市甜宠", "episodeCount", 2));
+        Map<String, Object> view = taskView(1, "open");
+        view.put("episodeBrief", "女主天台重逢");
+        when(runtime.listEpisodeTasks("proj_1")).thenReturn(List.of(view));
+
+        SerialTasksResponseDTO season = serial(generations, runtime).listEpisodes("proj_1");
+        assertEquals("做一季甜宠漫剧", season.season().requirement());
+        assertEquals("女主天台重逢", season.episodes().get(0).episodeBrief());
+
+        Map<String, Object> progress = ((SerialTaskCaseImpl) serial(generations, runtime)).seasonProgress("proj_1");
+        assertTrue(progress.get("season") instanceof io.github.lnyocly.zhiying.api.agent.dto.SerialSeasonResponseDTO);
+        assertEquals("女主天台重逢",
+                ((List<Map<String, Object>>) progress.get("episodes")).get(0).get("brief"));
     }
 }

@@ -95,6 +95,25 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
         return dao.countActiveByProject(projectId);
     }
 
+    @Override
+    public List<ComposerSubmission> listForAdmin(String status, String modality, String userId,
+                                                 int limit, int offset) {
+        return dao.listForAdmin(status, modality, userId,
+                        Math.max(1, Math.min(limit, 200)), Math.max(0, offset)).stream()
+                .map(ComposerSubmissionRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
+    public long countForAdmin(String status, String modality, String userId) {
+        return dao.countForAdmin(status, modality, userId);
+    }
+
+    @Override
+    public Optional<ComposerSubmission> findByIdForAdmin(String submissionId) {
+        return Optional.ofNullable(dao.findByIdForAdmin(submissionId))
+                .map(ComposerSubmissionRepositoryAdapter::toDomain);
+    }
+
     private static ComposerSubmission toDomain(ComposerSubmissionPO po) {
         return new ComposerSubmission(po.getSubmissionId(), po.getUserId(), po.getClientRequestId(), po.getQuoteId(),
                 po.getDraftFingerprint(), po.getDraftJson(), po.getStatus(), po.getModality(), po.getTaskId(),

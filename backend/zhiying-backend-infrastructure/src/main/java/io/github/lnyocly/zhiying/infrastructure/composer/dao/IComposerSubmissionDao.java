@@ -150,4 +150,53 @@ public interface IComposerSubmissionDao {
                and status = 'running' and attempt_count = #{expectedAttemptCount}
             """)
     int updateClaimedTerminal(@Param("submission") ComposerSubmissionPO submission, @Param("expectedAttemptCount") int expectedAttemptCount);
+
+    // ---- admin audit reads (P3 gap 6): cross-user, no user scope ----
+
+    String ADMIN_COLUMNS = """
+            submission_id as "submissionId", user_id as "userId", client_request_id as "clientRequestId",
+            quote_id as "quoteId", draft_fingerprint as "draftFingerprint", draft_json as "draftJson",
+            status, modality, task_id as "taskId", reserved_credits as "reservedCredits", progress,
+            attempt_count as "attemptCount", result_json as "resultJson", error_code as "errorCode",
+            error_message as "errorMessage", created_at as "createdAt", updated_at as "updatedAt"
+            """;
+
+    @Select("""
+            <script>
+            select\s""" + ADMIN_COLUMNS + """
+            from composer_submission
+            <where>
+              <if test="status != null and status != ''">and status = #{status}</if>
+              <if test="modality != null and modality != ''">and modality = #{modality}</if>
+              <if test="userId != null and userId != ''">and user_id = #{userId}</if>
+            </where>
+            order by created_at desc, submission_id desc
+            limit #{limit} offset #{offset}
+            </script>
+            """)
+    List<ComposerSubmissionPO> listForAdmin(@Param("status") String status,
+                                            @Param("modality") String modality,
+                                            @Param("userId") String userId,
+                                            @Param("limit") int limit,
+                                            @Param("offset") int offset);
+
+    @Select("""
+            <script>
+            select count(*) from composer_submission
+            <where>
+              <if test="status != null and status != ''">and status = #{status}</if>
+              <if test="modality != null and modality != ''">and modality = #{modality}</if>
+              <if test="userId != null and userId != ''">and user_id = #{userId}</if>
+            </where>
+            </script>
+            """)
+    long countForAdmin(@Param("status") String status,
+                       @Param("modality") String modality,
+                       @Param("userId") String userId);
+
+    @Select("""
+            select\s""" + ADMIN_COLUMNS + """
+            from composer_submission where submission_id = #{submissionId}
+            """)
+    ComposerSubmissionPO findByIdForAdmin(@Param("submissionId") String submissionId);
 }

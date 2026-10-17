@@ -37,7 +37,7 @@ public class SerialTaskAdminController {
     @PostMapping("/fan-out")
     public SerialTasksResponseDTO fanOut(@RequestBody SerialFanOutRequestDTO request) {
         SerialTasksResponseDTO season = serialTasks.fanOut(
-                request.projectId(), request.episodes(), "admin:" + request.projectId());
+                request.projectId(), request.season(), request.episodes(), "admin:" + request.projectId());
         auditLogCase.record(identityCase.currentUserId(), "admin.serial_task.fan_out",
                 request.projectId(), "ok",
                 Map.of("episodes", request.episodes() == null ? 0 : request.episodes().size()));

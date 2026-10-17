@@ -122,6 +122,9 @@ export default function AdminSerialTasksPage() {
               <Badge variant="secondary" className="text-[10px]">当前</Badge>
             ) : null}
           </div>
+          {row.original.episodeBrief ? (
+            <div className="mt-0.5 line-clamp-2 text-[10px] text-muted-foreground">{row.original.episodeBrief}</div>
+          ) : null}
           <div className="truncate font-mono text-[10px] text-muted-foreground">{row.original.taskId}</div>
         </div>
       ),
@@ -244,6 +247,17 @@ export default function AdminSerialTasksPage() {
           </span>
         ) : null}
       </form>
+      {serial?.season ? (
+        <div className="mt-3 rounded-md border bg-muted/30 px-3 py-2 text-xs">
+          <div className="font-medium">{serial.season.title ?? "整季计划"}</div>
+          {serial.season.requirement ? (
+            <p className="mt-1 text-muted-foreground">需求：{serial.season.requirement}</p>
+          ) : null}
+          {serial.season.plan ? (
+            <p className="mt-1 line-clamp-3 text-muted-foreground">计划：{serial.season.plan}</p>
+          ) : null}
+        </div>
+      ) : null}
       {error ? (
         <div className="mt-3 flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-xs text-destructive">
           <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
