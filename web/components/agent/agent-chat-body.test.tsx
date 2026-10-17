@@ -245,7 +245,7 @@ test("审批卡展示 ops 摘要并提供批准/拒绝/本会话批准", () => {
 
 test("拒绝审批可填原因并随决议回传（留空则纯拒绝）", () => {
   const notes: Array<string | undefined> = [];
-  const preview = {
+  const preview: NonNullable<Parameters<typeof AgentChatBody>[0]["preview"]> = {
     id: "prev_r", text: "reply", status: "pending" as const, createdAt: "2026-09-19T00:00:00Z",
     operations: [{ id: "op_r", kind: "add-node", title: "新增角色", summary: "创建主角色卡", confirmRequired: false }],
   };
