@@ -177,6 +177,27 @@ public interface IGenerationTaskDao {
                                                @Param("needle") String needle,
                                                @Param("limit") int limit);
 
+    /**
+     * Episode 进度（P2）：每 project 下每个「逻辑生成意图」只取最新一行。
+     * 逻辑意图 = 幂等键剥掉 agent_/replay_ 前缀（重放与原始行归一到同一意图），
+     * 避免重放被算成第二颗镜。行内 shot_id 由完整幂等键派生，故需按剥离后的键去重。
+     */
+    @Select("""
+            select * from (
+              select distinct on (regexp_replace(idempotency_key, '^(agent_|replay_)+', ''))
+              """ + COLUMNS + """
+              from generation_task
+              where project_id = #{projectId}
+                and (strpos(idempotency_key, 'agent_ep') = 1
+                     or strpos(idempotency_key, 'replay_agent_ep') = 1)
+              order by regexp_replace(idempotency_key, '^(agent_|replay_)+', ''),
+                       created_at desc, task_id desc
+            ) t
+            limit #{limit}
+            """)
+    List<GenerationTaskPO> listEpisodeShots(@Param("projectId") String projectId,
+                                             @Param("limit") int limit);
+
     @org.apache.ibatis.annotations.Update("""
             update generation_task set status = 'cancelled', updated_at = #{now}, completed_at = #{now}
             where task_id = #{taskId} and status in ('queued', 'submitted', 'running')

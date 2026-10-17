@@ -135,4 +135,21 @@ public interface IAgentRunDao {
     java.util.List<AgentRunEntity> findStaleRunnableByTrigger(@Param("triggerKind") String triggerKind,
                                                               @Param("before") java.time.Instant before,
                                                               @Param("limit") int limit);
+
+    /** 跨用户待审批队列（P2 admin）：某状态全部 run，最早优先，分页。 */
+    @Select("""
+            select id, session_id as sessionId, user_id as userId, status, trigger_kind as triggerKind,
+                   request_json as requestJson, result_json as resultJson, error_code as errorCode,
+                   error_message as errorMessage, started_at as startedAt, finished_at as finishedAt
+            from agent_run
+            where status = #{status}
+            order by started_at
+            limit #{limit} offset #{offset}
+            """)
+    java.util.List<AgentRunEntity> listByStatus(@Param("status") String status,
+                                                @Param("offset") int offset,
+                                                @Param("limit") int limit);
+
+    @Select("select count(*) from agent_run where status = #{status}")
+    long countByStatus(@Param("status") String status);
 }

@@ -282,6 +282,18 @@ class StudioAgentAsyncSupportTest {
                             && r.getStartedAt().isBefore(before))
                     .limit(limit).toList();
         }
+
+        @Override
+        public List<AgentRunEntity> listByStatus(String status, int offset, int limit) {
+            return rows.values().stream()
+                    .filter(r -> status.equals(r.getStatus()))
+                    .skip(Math.max(0, offset)).limit(Math.max(0, limit)).toList();
+        }
+
+        @Override
+        public long countByStatus(String status) {
+            return rows.values().stream().filter(r -> status.equals(r.getStatus())).count();
+        }
     }
 
     private static final class FakeSessions implements AgentSessionRepository {

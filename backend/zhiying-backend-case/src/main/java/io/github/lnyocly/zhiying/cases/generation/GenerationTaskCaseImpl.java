@@ -277,6 +277,13 @@ public class GenerationTaskCaseImpl implements IGenerationTaskCase {
                 .map(this::toResponse).toList();
     }
 
+    @Override
+    public List<GenerationTaskResponseDTO> listEpisodeShots(String projectId, int limit) {
+        int pageSize = Math.min(Math.max(limit <= 0 ? 500 : limit, 1), 2000);
+        return repository.listEpisodeShots(projectId, pageSize).stream()
+                .map(this::toResponse).toList();
+    }
+
     private static String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value.strip();
     }

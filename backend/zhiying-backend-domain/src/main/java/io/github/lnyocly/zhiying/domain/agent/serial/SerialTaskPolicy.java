@@ -102,6 +102,31 @@ public final class SerialTaskPolicy {
         return "agent_ep" + episodeIndex + ":";
     }
 
+    /**
+     * Canonical intent identity: the idempotency key minus every outer
+     * {@code agent_}/{@code replay_} prefix. A replay of one intent and the
+     * original share the same canonical key, so progress collapses them onto one
+     * shot instead of double-counting. Already-canonical keys (the DTO's
+     * {@code intentKey} field is pre-stripped once) are returned as-is; null only
+     * for a null key.
+     */
+    public static String canonicalIntentKey(String idempotencyKey) {
+        if (idempotencyKey == null) {
+            return null;
+        }
+        String key = idempotencyKey;
+        while (true) {
+            if (key.startsWith("agent_")) {
+                key = key.substring("agent_".length());
+            } else if (key.startsWith("replay_")) {
+                key = key.substring("replay_".length());
+            } else {
+                break;
+            }
+        }
+        return key.isBlank() ? null : key;
+    }
+
     // ---- episode state machine (P0 section 3) ----
 
     public static final String EVENT_PROPOSE_RECEIVED = "propose_received";
@@ -240,5 +265,40 @@ public final class SerialTaskPolicy {
             blockers.add(failedShots + " shots failed, retry them or reject the episode");
         }
         return blockers;
+    }
+
+    // ---- season progression (P2; derived, never persisted) ----
+
+    /**
+     * The episode a serial run should work on next: the lowest-index episode that
+     * is not DONE/CANCELLED. Null when the season has no open episode (all done or
+     * none created). Parallel mode ignores this and may drive several at once.
+     */
+    public static Integer currentEpisodeIndex(java.util.Map<Integer, EpisodeStatus> byIndex) {
+        Integer current = null;
+        for (java.util.Map.Entry<Integer, EpisodeStatus> entry : byIndex.entrySet()) {
+            if (entry.getKey() == null || entry.getValue() == null || entry.getValue().isTerminal()) {
+                continue;
+            }
+            if (current == null || entry.getKey() < current) {
+                current = entry.getKey();
+            }
+        }
+        return current;
+    }
+
+    /** {@code episodes} is index→status; returns {episodeCount, doneCount, currentIndex}. */
+    public static java.util.Map<String, Object> seasonSummary(java.util.Map<Integer, EpisodeStatus> byIndex) {
+        int done = 0;
+        for (EpisodeStatus status : byIndex.values()) {
+            if (status == EpisodeStatus.DONE) {
+                done++;
+            }
+        }
+        java.util.Map<String, Object> summary = new java.util.LinkedHashMap<>();
+        summary.put("episodeCount", byIndex.size());
+        summary.put("doneCount", done);
+        summary.put("currentIndex", currentEpisodeIndex(byIndex));
+        return summary;
     }
 }

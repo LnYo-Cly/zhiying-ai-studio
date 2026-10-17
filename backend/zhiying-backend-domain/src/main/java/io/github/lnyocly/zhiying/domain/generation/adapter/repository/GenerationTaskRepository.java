@@ -40,5 +40,12 @@ public interface GenerationTaskRepository {
      */
     List<GenerationTask> listByIntentNeedle(String projectId, String needle, int limit);
 
+    /**
+     * Episode progress source (P2): latest row per (episode segment, shot) for one
+     * project, so season aggregation no longer depends on a recent-rows window.
+     * Rows are ordered by episode index then shot id; limit caps distinct shots.
+     */
+    List<GenerationTask> listEpisodeShots(String projectId, int limit);
+
     void cancel(String taskId);
 }

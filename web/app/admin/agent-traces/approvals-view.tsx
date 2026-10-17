@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/sheet";
 import { CodeBlock, CodeBlockCopyButton } from "@/components/ai-elements/code-block";
 import { DataTable } from "../_components/data-table";
+import { PendingApprovals } from "./pending-approvals";
 
 const VERDICTS = [
   { value: "", label: "全部" },
@@ -204,6 +205,7 @@ export function ApprovalsView() {
 
   return (
     <div>
+      <PendingApprovals />
       <DataTable
         columns={COLUMNS}
         data={data?.items ?? []}

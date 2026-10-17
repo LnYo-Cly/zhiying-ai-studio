@@ -33,4 +33,10 @@ public class AgentRunRepositoryAdapter implements AgentRunRepository {
     public List<AgentRunEntity> findStaleRunnableByTrigger(String triggerKind, Instant before, int limit) {
         return dao.findStaleRunnableByTrigger(triggerKind, before, limit);
     }
+    public List<AgentRunEntity> listByStatus(String status, int offset, int limit) {
+        return dao.listByStatus(status, offset, limit);
+    }
+    public long countByStatus(String status) {
+        return dao.countByStatus(status);
+    }
 }

@@ -7,28 +7,40 @@ import io.github.lnyocly.zhiying.api.generation.dto.GenerationCandidateResponseD
 import io.github.lnyocly.zhiying.api.generation.dto.GenerationTaskResponseDTO;
 import io.github.lnyocly.zhiying.cases.generation.IGenerationTaskCase;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
 import io.github.lnyocly.zhiying.domain.agent.serial.EpisodeEvidenceAssembler;
+import io.github.lnyocly.zhiying.domain.agent.serial.EpisodeStatus;
 import io.github.lnyocly.zhiying.domain.agent.serial.SerialTaskPolicy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 /**
- * Serial/episode orchestration: generation rows grouped by episode intent
- * segment, merged with the harness episode-task view. P1 serves one project at
- * a time (200-row grouping window; P2 adds a dedicated group-by query).
+ * Serial/episode orchestration: the season task tree (harness episode tasks)
+ * merged with generation rows grouped by episode intent. P2 aggregates from a
+ * dedicated per-shot query, includes episodes that have no generations yet, and
+ * repairs the crash window between a terminal save and the rollup.
  */
 @Service
-public class SerialTaskCaseImpl implements ISerialTaskCase {
+public class SerialTaskCaseImpl implements ISerialTaskCase, SerialTaskPort {
+
+    private static final Logger log = LoggerFactory.getLogger(SerialTaskCaseImpl.class);
 
     private static final Set<String> TERMINAL = Set.of("succeeded", "failed", "cancelled");
+    private static final int MAX_EPISODES = 60;
+    private static final int EPISODE_SHOT_LIMIT = 2000;
+    private static final int RECOVER_ROW_LIMIT = 500;
 
     private final IGenerationTaskCase generationTasks;
     private final AgentRuntimePort runtime;
@@ -38,43 +50,167 @@ public class SerialTaskCaseImpl implements ISerialTaskCase {
         this.runtime = runtime;
     }
 
-    @Override
-    public SerialTasksResponseDTO listEpisodes(String projectId) {
-        if (projectId == null || projectId.isBlank()) {
-            throw new ApiProblem(HttpStatus.BAD_REQUEST, "SERIAL_PROJECT_REQUIRED", "projectId is required", false);
-        }
-        Map<Integer, List<GenerationTaskResponseDTO>> grouped = new TreeMap<>();
-        for (GenerationTaskResponseDTO row
-                : generationTasks.listAdmin(projectId.strip(), null, null, 200, 0).items()) {
+    /** Season snapshot: generation rows and task views keyed by episode index. */
+    private record Season(String projectId,
+                          Map<Integer, List<GenerationTaskResponseDTO>> rowsByIndex,
+                          Map<Integer, Map<String, Object>> tasksByIndex,
+                          List<Integer> indices) {
+    }
+
+    private Season loadSeason(String projectId) {
+        String id = requireProject(projectId);
+        Map<Integer, List<GenerationTaskResponseDTO>> rowsByIndex = new TreeMap<>();
+        for (GenerationTaskResponseDTO row : generationTasks.listEpisodeShots(id, EPISODE_SHOT_LIMIT)) {
             Integer index = SerialTaskPolicy.parseEpisodeIndex(row.intentKey());
             if (index != null) {
-                grouped.computeIfAbsent(index, key -> new ArrayList<>()).add(row);
+                rowsByIndex.computeIfAbsent(index, key -> new ArrayList<>()).add(row);
             }
         }
+        Map<Integer, Map<String, Object>> tasksByIndex = new TreeMap<>();
+        for (Map<String, Object> view : runtime.listEpisodeTasks(id)) {
+            Integer index = intOrNull(view.get("episodeIndex"));
+            if (index != null) {
+                tasksByIndex.put(index, view);
+            }
+        }
+        TreeSet<Integer> union = new TreeSet<>(rowsByIndex.keySet());
+        union.addAll(tasksByIndex.keySet());
+        return new Season(id, rowsByIndex, tasksByIndex, new ArrayList<>(union));
+    }
+
+    @Override
+    public SerialTasksResponseDTO listEpisodes(String projectId) {
+        Season season = loadSeason(projectId);
         List<EpisodeTaskResponseDTO> episodes = new ArrayList<>();
-        for (Map.Entry<Integer, List<GenerationTaskResponseDTO>> entry : grouped.entrySet()) {
-            episodes.add(assemble(projectId.strip(), entry.getKey(), entry.getValue(),
-                    runtime.getEpisodeTask(SerialTaskPolicy.episodeTaskId(projectId.strip(), entry.getKey()))));
+        for (Integer index : season.indices()) {
+            episodes.add(assemble(season.projectId(), index, rowsOf(season, index),
+                    season.tasksByIndex().get(index)));
         }
         long done = episodes.stream().filter(episode -> "done".equals(episode.status())).count();
-        return new SerialTasksResponseDTO(projectId.strip(), episodes.size(), (int) done, episodes);
+        return new SerialTasksResponseDTO(season.projectId(), episodes.size(), (int) done, episodes);
+    }
+
+    @Override
+    public SerialTasksResponseDTO fanOut(String projectId, List<Map<String, Object>> episodes, String scopeKey) {
+        String id = requireProject(projectId);
+        if (episodes == null || episodes.isEmpty()) {
+            throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODES_REQUIRED", "episodes must not be empty");
+        }
+        if (episodes.size() > MAX_EPISODES) {
+            throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODES_TOO_MANY",
+                    "at most " + MAX_EPISODES + " episodes per fan-out");
+        }
+        Set<Integer> seen = new HashSet<>();
+        String effectiveScope = scopeKey == null || scopeKey.isBlank() ? "serial:" + id : scopeKey;
+        for (Map<String, Object> episode : episodes) {
+            Integer index = intOrNull(episode == null ? null : episode.get("index"));
+            if (index == null || index < 1 || index > 999) {
+                throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODE_INVALID",
+                        "episode index must be an integer from 1 to 999");
+            }
+            if (!seen.add(index)) {
+                throw problem(HttpStatus.BAD_REQUEST, "SERIAL_EPISODE_DUPLICATE",
+                        "duplicate episode index in fan-out: " + index);
+            }
+            Object title = episode.get("title");
+            runtime.ensureEpisodeTask(id, index, title == null ? null : String.valueOf(title), effectiveScope);
+        }
+        return listEpisodes(id);
+    }
+
+    /** Tool-facing variant of {@link #fanOut}: same create, season-progress view. */
+    @Override
+    public Map<String, Object> fanOutEpisodes(String projectId, List<Map<String, Object>> episodes,
+                                              String scopeKey) {
+        fanOut(projectId, episodes, scopeKey);
+        return seasonProgress(projectId);
+    }
+
+    @Override
+    public Map<String, Object> seasonProgress(String projectId) {
+        SerialTasksResponseDTO season = listEpisodes(projectId);
+        List<Map<String, Object>> episodes = new ArrayList<>();
+        for (EpisodeTaskResponseDTO episode : season.episodes()) {
+            Map<String, Object> view = new LinkedHashMap<>();
+            view.put("taskId", episode.taskId());
+            view.put("index", episode.episodeIndex());
+            view.put("title", episode.episodeTitle());
+            view.put("status", episode.status());
+            view.put("phase", episode.phase());
+            view.put("progress", episode.progress());
+            view.put("verdictNote", episode.verdictNote());
+            episodes.add(view);
+        }
+        Map<Integer, EpisodeStatus> byIndex = new TreeMap<>();
+        for (EpisodeTaskResponseDTO episode : season.episodes()) {
+            EpisodeStatus status = EpisodeStatus.fromValue(episode.status());
+            byIndex.put(episode.episodeIndex(), status == null ? EpisodeStatus.OPEN : status);
+        }
+        Map<String, Object> out = new LinkedHashMap<>(SerialTaskPolicy.seasonSummary(byIndex));
+        out.put("projectId", season.projectId());
+        out.put("episodes", episodes);
+        return out;
+    }
+
+    /**
+     * Crash-window repair: a RUNNING episode whose generations are all terminal
+     * missed its rollup (process died between the terminal save and the wake);
+     * a REVIEW episode that received new work (replay) went back to generating.
+     * Idempotent; returns the number of repaired episodes.
+     */
+    @Override
+    public int recover() {
+        int repaired = 0;
+        for (Map<String, Object> view : runtime.listEpisodeTasks(null)) {
+            String taskId = strOrNull(view.get("taskId"));
+            SerialTaskPolicy.EpisodeRef ref = SerialTaskPolicy.parseEpisodeTaskId(taskId);
+            if (ref == null) {
+                continue;
+            }
+            String status = strOrNull(view.get("status"));
+            if (!"running".equals(status) && !"review".equals(status)) {
+                continue;
+            }
+            List<GenerationTaskResponseDTO> rows = generationTasks.listByIntentNeedle(
+                    ref.projectId(), SerialTaskPolicy.episodeIntentNeedle(ref.episodeIndex()), RECOVER_ROW_LIMIT);
+            if (rows.isEmpty()) {
+                continue;
+            }
+            boolean allTerminal = rows.stream().allMatch(row -> TERMINAL.contains(row.status()));
+            try {
+                if ("running".equals(status) && allTerminal) {
+                    Map<String, Object> updated = runtime.applyEpisodeEvent(
+                            taskId, SerialTaskPolicy.EVENT_GEN_ALL_TERMINAL, null);
+                    if ("review".equals(updated.get("status"))) {
+                        runtime.recordEpisodeEvidence(taskId, "epreview:" + taskId,
+                                assembleEvidence(taskId, rows, collapseShots(rows)));
+                        repaired++;
+                    }
+                } else if ("review".equals(status) && !allTerminal) {
+                    runtime.applyEpisodeEvent(taskId, SerialTaskPolicy.EVENT_GEN_STARTED, null);
+                    repaired++;
+                }
+            } catch (RuntimeException failure) {
+                log.warn("serial recover: cannot repair {}: {}", taskId, failure.toString());
+            }
+        }
+        return repaired;
     }
 
     @Override
     public EpisodeTaskResponseDTO verdict(String episodeTaskId, boolean approved, String note) {
         SerialTaskPolicy.EpisodeRef ref = SerialTaskPolicy.parseEpisodeTaskId(episodeTaskId);
         if (ref == null) {
-            throw new ApiProblem(HttpStatus.NOT_FOUND, "EPISODE_NOT_FOUND",
-                    "not an episode task: " + episodeTaskId, false);
+            throw problem(HttpStatus.NOT_FOUND, "EPISODE_NOT_FOUND", "not an episode task: " + episodeTaskId);
         }
         Map<String, Object> view = runtime.getEpisodeTask(episodeTaskId);
         if (view == null) {
-            throw new ApiProblem(HttpStatus.NOT_FOUND, "EPISODE_NOT_FOUND",
-                    "episode task not found: " + episodeTaskId, false);
+            throw problem(HttpStatus.NOT_FOUND, "EPISODE_NOT_FOUND",
+                    "episode task not found: " + episodeTaskId);
         }
         if (!"review".equals(view.get("status"))) {
-            throw new ApiProblem(HttpStatus.CONFLICT, "EPISODE_NOT_IN_REVIEW",
-                    "verdict requires REVIEW, current: " + view.get("status"), false);
+            throw problem(HttpStatus.CONFLICT, "EPISODE_NOT_IN_REVIEW",
+                    "verdict requires REVIEW, current: " + view.get("status"));
         }
         List<GenerationTaskResponseDTO> rows = generationTasks.listByIntentNeedle(
                 ref.projectId(), SerialTaskPolicy.episodeIntentNeedle(ref.episodeIndex()), 500);
@@ -84,8 +220,7 @@ public class SerialTaskCaseImpl implements ISerialTaskCase {
         if (approved) {
             List<String> blockers = SerialTaskPolicy.verdictBlockers(failed, open);
             if (!blockers.isEmpty()) {
-                throw new ApiProblem(HttpStatus.CONFLICT, "EPISODE_NOT_REVIEWABLE",
-                        String.join("; ", blockers), false);
+                throw problem(HttpStatus.CONFLICT, "EPISODE_NOT_REVIEWABLE", String.join("; ", blockers));
             }
         }
         Map<String, Object> evidence = assembleEvidence(episodeTaskId, rows, shots);
@@ -98,7 +233,7 @@ public class SerialTaskCaseImpl implements ISerialTaskCase {
             updated = runtime.applyEpisodeEvent(episodeTaskId,
                     approved ? SerialTaskPolicy.EVENT_VERDICT_PASS : SerialTaskPolicy.EVENT_VERDICT_FAIL, patch);
         } catch (IllegalStateException gate) {
-            throw new ApiProblem(HttpStatus.CONFLICT, "EPISODE_NOT_IN_REVIEW", gate.getMessage(), false);
+            throw problem(HttpStatus.CONFLICT, "EPISODE_NOT_IN_REVIEW", gate.getMessage());
         }
         return assemble(ref.projectId(), ref.episodeIndex(), rows, updated, evidence);
     }
@@ -127,6 +262,10 @@ public class SerialTaskCaseImpl implements ISerialTaskCase {
         }
         runtime.recordEpisodeEvidence(episodeTaskId, "epreview:" + episodeTaskId,
                 assembleEvidence(episodeTaskId, rows, collapseShots(rows)));
+    }
+
+    private List<GenerationTaskResponseDTO> rowsOf(Season season, int index) {
+        return season.rowsByIndex().getOrDefault(index, List.of());
     }
 
     private EpisodeTaskResponseDTO assemble(String projectId, int episodeIndex,
@@ -188,8 +327,9 @@ public class SerialTaskCaseImpl implements ISerialTaskCase {
     }
 
     /**
-     * Collapses generation rows by shotId, newest row winning regardless of the
-     * caller's sort order (admin list is newest-first, needle list oldest-first).
+     * Collapses generation rows onto one logical shot: newest row wins, and a
+     * replay of the same intent collapses onto the original (canonical intent key)
+     * instead of double-counting as a second shot.
      */
     private List<EpisodeEvidenceAssembler.ShotEvidence> collapseShots(List<GenerationTaskResponseDTO> rows) {
         List<GenerationTaskResponseDTO> ordered = new ArrayList<>(rows);
@@ -201,8 +341,10 @@ public class SerialTaskCaseImpl implements ISerialTaskCase {
         });
         Map<String, EpisodeEvidenceAssembler.ShotEvidence> collapsed = new LinkedHashMap<>();
         for (GenerationTaskResponseDTO row : ordered) {
-            collapsed.computeIfAbsent(row.shotId(), shotId -> new EpisodeEvidenceAssembler.ShotEvidence(
-                    shotId, row.status(), firstVideoUri(row), row.attemptCount()));
+            String canonical = SerialTaskPolicy.canonicalIntentKey(row.intentKey());
+            String key = canonical == null ? row.shotId() : canonical;
+            collapsed.computeIfAbsent(key, ignored -> new EpisodeEvidenceAssembler.ShotEvidence(
+                    row.shotId(), row.status(), firstVideoUri(row), row.attemptCount()));
         }
         return new ArrayList<>(collapsed.values());
     }
@@ -217,6 +359,17 @@ public class SerialTaskCaseImpl implements ISerialTaskCase {
             }
         }
         return null;
+    }
+
+    private static String requireProject(String projectId) {
+        if (projectId == null || projectId.isBlank()) {
+            throw problem(HttpStatus.BAD_REQUEST, "SERIAL_PROJECT_REQUIRED", "projectId is required");
+        }
+        return projectId.strip();
+    }
+
+    private static ApiProblem problem(HttpStatus status, String code, String message) {
+        return new ApiProblem(status, code, message, false);
     }
 
     private static String strOrNull(Object value) {

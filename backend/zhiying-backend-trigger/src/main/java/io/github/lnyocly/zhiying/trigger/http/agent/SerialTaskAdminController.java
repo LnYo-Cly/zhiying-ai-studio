@@ -2,6 +2,7 @@ package io.github.lnyocly.zhiying.trigger.http.agent;
 
 import io.github.lnyocly.zhiying.api.agent.dto.EpisodeTaskResponseDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.EpisodeVerdictRequestDTO;
+import io.github.lnyocly.zhiying.api.agent.dto.SerialFanOutRequestDTO;
 import io.github.lnyocly.zhiying.api.agent.dto.SerialTasksResponseDTO;
 import io.github.lnyocly.zhiying.cases.agent.serial.ISerialTaskCase;
 import io.github.lnyocly.zhiying.cases.identity.IIdentityCase;
@@ -30,6 +31,17 @@ public class SerialTaskAdminController {
     @GetMapping
     public SerialTasksResponseDTO episodes(@RequestParam String projectId) {
         return serialTasks.listEpisodes(projectId);
+    }
+
+    /** Season fan-out: create the episode tasks (idempotent) and return the aggregate. */
+    @PostMapping("/fan-out")
+    public SerialTasksResponseDTO fanOut(@RequestBody SerialFanOutRequestDTO request) {
+        SerialTasksResponseDTO season = serialTasks.fanOut(
+                request.projectId(), request.episodes(), "admin:" + request.projectId());
+        auditLogCase.record(identityCase.currentUserId(), "admin.serial_task.fan_out",
+                request.projectId(), "ok",
+                Map.of("episodes", request.episodes() == null ? 0 : request.episodes().size()));
+        return season;
     }
 
     @PostMapping("/episodes/{episodeTaskId}/verdict")

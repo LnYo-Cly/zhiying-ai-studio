@@ -56,3 +56,30 @@ export function listAgentApprovalResolutions(query: AgentApprovalResolutionQuery
     `/api/v1/admin/agent-approvals/resolutions${q ? `?${q}` : ""}`,
   );
 }
+
+/* ── 跨用户待审批队列（P2）：所有用户挂起的 APPROVAL wait ── */
+export type AgentPendingApproval = {
+  runId: string;
+  sessionId: string;
+  userId: string;
+  /** 所有者侧决议要投递的 durable wait id；缺失表示挂起行未记录 wait 身份。 */
+  waitId: string | null;
+  toolName: string | null;
+  callId: string | null;
+  startedAt: string | null;
+};
+
+export type AgentPendingApprovalPage = {
+  items: AgentPendingApproval[];
+  total: number;
+  page: number;
+  size: number;
+};
+
+export function listAgentPendingApprovals(query: { page?: number; pageSize?: number } = {}) {
+  const params = new URLSearchParams();
+  if (query.page) params.set("page", String(query.page));
+  if (query.pageSize) params.set("pageSize", String(query.pageSize));
+  const q = params.toString();
+  return api<AgentPendingApprovalPage>(`/api/v1/admin/agent-approvals/pending${q ? `?${q}` : ""}`);
+}

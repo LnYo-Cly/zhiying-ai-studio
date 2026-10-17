@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.generation;
 
 import io.github.lnyocly.zhiying.cases.agent.IStudioAgentCase;
+import io.github.lnyocly.zhiying.cases.agent.serial.ISerialTaskCase;
 import io.github.lnyocly.zhiying.cases.operations.FeatureFlagCaseImpl;
 import io.github.lnyocly.zhiying.domain.generation.adapter.port.GenerationJobQueue;
 import io.github.lnyocly.zhiying.domain.generation.adapter.repository.GenerationTaskRepository;
@@ -43,6 +44,13 @@ public class GenerationJobWorker implements SmartLifecycle {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private Thread consumerThread;
     private ExecutorService pool;
+    /** P2 season crash-window repair; setter + lazy (the serial case reads generation rows). */
+    private ISerialTaskCase serialTasks;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void serialTasks(@org.springframework.context.annotation.Lazy ISerialTaskCase serialTasks) {
+        this.serialTasks = serialTasks;
+    }
 
     public GenerationJobWorker(
             GenerationTaskRepository repository,
@@ -115,6 +123,18 @@ public class GenerationJobWorker implements SmartLifecycle {
             }
         } catch (Exception exception) {
             log.warn("generation worker: agent sweep failed: {}", exception.toString());
+        }
+        // Season repair (P2): an episode that went all-terminal while the process
+        // was down never got its rollup; re-apply it (idempotent).
+        if (serialTasks != null) {
+            try {
+                int repaired = serialTasks.recover();
+                if (repaired > 0) {
+                    log.info("generation worker: season sweep repaired {} episode(s)", repaired);
+                }
+            } catch (Exception exception) {
+                log.warn("generation worker: season sweep failed: {}", exception.toString());
+            }
         }
     }
 

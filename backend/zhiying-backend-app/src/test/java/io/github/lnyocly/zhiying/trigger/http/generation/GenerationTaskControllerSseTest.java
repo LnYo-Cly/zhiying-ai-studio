@@ -142,6 +142,10 @@ class GenerationTaskControllerSseTest {
             throw new UnsupportedOperationException();
         }
 
+        public List<GenerationTaskResponseDTO> listEpisodeShots(String projectId, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
         public void cancel(String taskId) {
             throw new UnsupportedOperationException();
         }

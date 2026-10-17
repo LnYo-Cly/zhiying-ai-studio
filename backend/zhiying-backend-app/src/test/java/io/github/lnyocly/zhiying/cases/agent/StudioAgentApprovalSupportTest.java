@@ -506,6 +506,18 @@ class StudioAgentApprovalSupportTest {
         public List<AgentRunEntity> findStaleRunnableByTrigger(String triggerKind, Instant before, int limit) {
             return List.of();
         }
+
+        @Override
+        public List<AgentRunEntity> listByStatus(String status, int offset, int limit) {
+            return rows.values().stream()
+                    .filter(r -> status.equals(r.getStatus()))
+                    .skip(Math.max(0, offset)).limit(Math.max(0, limit)).toList();
+        }
+
+        @Override
+        public long countByStatus(String status) {
+            return rows.values().stream().filter(r -> status.equals(r.getStatus())).count();
+        }
     }
 
     private static final class FakeResolutions implements AgentApprovalResolutionRepository {
