@@ -108,6 +108,7 @@ export function AgentPreviewTask({ preview, onApply, onCancel, onApproveSession 
             <Textarea
               autoFocus
               rows={2}
+              maxLength={500}
               value={rejectNote}
               onChange={(event) => setRejectNote(event.target.value)}
               placeholder="拒绝原因（可选）：告诉 Agent 哪里要改，续跑时它会读到…"

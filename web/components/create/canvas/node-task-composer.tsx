@@ -151,11 +151,14 @@ function NodeTaskStatusBar({
   answer: string;
   onAnswerChange: (value: string) => void;
   onAnswerSubmit: () => void;
-  onApproval: (decision: "approve" | "reject") => void;
+  onApproval: (decision: "approve" | "reject", note?: string) => void;
   onCancel: () => void;
   onRetry: () => void;
 }) {
   const { status } = view;
+  // 拒绝备注：与聊天流审批卡一致，拒绝可留一句原因，续跑的 Agent 会读到（契约 §12.7）。
+  const [rejecting, setRejecting] = useState(false);
+  const [rejectNote, setRejectNote] = useState("");
   if (!status && !view.submitting) return null;
 
   const row = "flex items-center gap-2 text-[11px]";
@@ -196,11 +199,30 @@ function NodeTaskStatusBar({
     return (
       <div className="mx-2 mb-1 flex flex-col gap-1.5 rounded-lg border border-accent-warning/40 bg-accent-warning/10 px-2.5 py-2" data-node-task-status="waiting_approval">
         <span className="text-[11px] font-semibold text-accent-warning">等待审批{toolName ? ` · ${toolName}` : ""}</span>
-        <div className="flex items-center gap-1.5">
-          <button type="button" className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground" onClick={() => onApproval("approve")}>批准</button>
-          <button type="button" className="rounded-lg border border-line-soft px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => onApproval("reject")}>拒绝</button>
-          <button type="button" className="ml-auto px-2 py-0.5 text-ink-floor transition hover:text-ink" onClick={onCancel}>取消任务</button>
-        </div>
+        {rejecting ? (
+          <div className="flex flex-col gap-1.5" data-node-task-reject-note>
+            <textarea
+              autoFocus
+              rows={2}
+              maxLength={500}
+              value={rejectNote}
+              onChange={(event) => setRejectNote(event.target.value)}
+              placeholder="拒绝原因（可选）：告诉 Agent 哪里要改，续跑时它会读到…"
+              aria-label="拒绝原因"
+              className="w-full resize-none rounded-lg border border-line-soft bg-surface-node px-2 py-1 text-[12px] text-ink outline-none placeholder:text-ink-floor focus-visible:ring-2 focus-visible:ring-line-strong"
+            />
+            <div className="flex items-center gap-1.5">
+              <button type="button" className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground" onClick={() => { onApproval("reject", rejectNote.trim() || undefined); setRejecting(false); setRejectNote(""); }}>确认拒绝</button>
+              <button type="button" className="rounded-lg border border-line-soft px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => { setRejecting(false); setRejectNote(""); }}>取消</button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex items-center gap-1.5">
+            <button type="button" className="rounded-lg bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground" onClick={() => onApproval("approve")}>批准</button>
+            <button type="button" className="rounded-lg border border-line-soft px-2.5 py-1 text-[11px] text-ink-muted transition hover:bg-surface-hover hover:text-ink" onClick={() => setRejecting(true)}>拒绝</button>
+            <button type="button" className="ml-auto px-2 py-0.5 text-ink-floor transition hover:text-ink" onClick={onCancel}>取消任务</button>
+          </div>
+        )}
       </div>
     );
   }

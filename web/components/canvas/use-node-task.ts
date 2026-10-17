@@ -132,13 +132,13 @@ export function useNodeTask(args: {
     }
   }, [key]);
 
-  /** waiting_approval：批准/拒绝 → deliver → 跟踪续跑 run。 */
-  const decideApproval = useCallback(async (decision: "approve" | "reject") => {
+  /** waiting_approval：批准/拒绝（可带拒绝备注）→ deliver → 跟踪续跑 run。 */
+  const decideApproval = useCallback(async (decision: "approve" | "reject", note?: string) => {
     const { handle, approval } = viewRef.current;
     if (!handle || !approval) return;
     setView((current) => ({ ...current, submitting: true }));
     try {
-      const next = await deliverNodeTaskApproval(handle.sessionId, approval.waitId, decision);
+      const next = await deliverNodeTaskApproval(handle.sessionId, approval.waitId, decision, note);
       nodeTaskRegistry.set(key, next);
       setView((current) => ({ ...current, handle: next, status: "queued", submitting: false, approval: undefined }));
     } catch (error) {

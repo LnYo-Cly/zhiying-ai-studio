@@ -90,9 +90,9 @@ export async function deliverNodeTaskAnswer(askUserId: string, freeText: string)
   return { sessionId: res.run.sessionId, runId: res.run.id };
 }
 
-/** waiting_approval 裁决：approve/reject 后续跑，返回新 run。 */
-export async function deliverNodeTaskApproval(sessionId: string, waitId: string, decision: "approve" | "reject"): Promise<NodeTaskHandle> {
-  const res = await deliverApproval(sessionId, waitId, { decision });
+/** waiting_approval 裁决：approve/reject（可带拒绝备注）后续跑，返回新 run。 */
+export async function deliverNodeTaskApproval(sessionId: string, waitId: string, decision: "approve" | "reject", note?: string): Promise<NodeTaskHandle> {
+  const res = await deliverApproval(sessionId, waitId, note ? { decision, note } : { decision });
   return { sessionId, runId: res.run.id };
 }
 
