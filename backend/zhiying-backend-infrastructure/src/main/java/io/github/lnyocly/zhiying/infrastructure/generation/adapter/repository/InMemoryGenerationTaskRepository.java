@@ -137,6 +137,32 @@ public class InMemoryGenerationTaskRepository implements GenerationTaskRepositor
                 .toList();
     }
 
+    /** 与 JDBC 同语义：按剥离前缀后的逻辑意图取最新一行（重放归一到原始意图）。 */
+    @Override
+    public List<GenerationTask> listEpisodeShots(String projectId, int limit) {
+        java.util.Map<String, GenerationTask> latest = new java.util.LinkedHashMap<>();
+        for (GenerationTask task : tasks.values()) {
+            if (!projectId.equals(task.projectId()) || task.idempotencyKey() == null
+                    || !task.idempotencyKey().contains("agent_ep")) {
+                continue;
+            }
+            String canonical = canonicalKey(task.idempotencyKey());
+            GenerationTask current = latest.get(canonical);
+            if (current == null || task.createdAt().isAfter(current.createdAt())) {
+                latest.put(canonical, task);
+            }
+        }
+        return latest.values().stream().limit(Math.max(0, limit)).toList();
+    }
+
+    private static String canonicalKey(String key) {
+        String out = key;
+        while (out.startsWith("agent_") || out.startsWith("replay_")) {
+            out = out.startsWith("agent_") ? out.substring("agent_".length()) : out.substring("replay_".length());
+        }
+        return out;
+    }
+
     private record IdempotencyKey(String projectId, String idempotencyKey) {
     }
 

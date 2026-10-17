@@ -93,6 +93,12 @@ public interface AgentRuntimePort {
     /** Records review evidence JSON (as summary) bound to the episode task. */
     void recordEpisodeEvidence(String episodeTaskId, String evidenceId, Map<String, Object> evidence);
 
+    /**
+     * All episode-task views of one project (P2 season view), ordered by episode
+     * index. Includes episodes with no generation rows.
+     */
+    List<Map<String, Object>> listEpisodeTasks(String projectId);
+
     /** SSE-protocol event: type + payload exactly as defined in studio-agent-api-v1 §3/§10.2. */
     record AgentStreamEvent(String type, Map<String, Object> payload) {
     }

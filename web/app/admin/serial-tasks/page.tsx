@@ -10,6 +10,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  currentEpisodeIndex,
+  fanOutSerialTasks,
   listSerialTasks,
   verdictEpisodeTask,
   type EpisodeTask,
@@ -47,6 +49,9 @@ export default function AdminSerialTasksPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [verdictTarget, setVerdictTarget] = useState<{ episode: EpisodeTask; approved: boolean } | null>(null);
   const [note, setNote] = useState("");
+  const [fanOutOpen, setFanOutOpen] = useState(false);
+  const [fanOutCount, setFanOutCount] = useState("12");
+  const [fanOutBusy, setFanOutBusy] = useState(false);
 
   const load = useCallback(async () => {
     if (!projectId) return;
@@ -81,7 +86,26 @@ export default function AdminSerialTasksPage() {
     }
   }
 
+  async function submitFanOut() {
+    const count = Number.parseInt(fanOutCount, 10);
+    if (!projectId || !Number.isFinite(count) || count < 1 || count > 60) {
+      setError("集数需为 1-60 的整数");
+      return;
+    }
+    setFanOutBusy(true);
+    try {
+      const episodes = Array.from({ length: count }, (_, i) => ({ index: i + 1 }));
+      setSerial(await fanOutSerialTasks(projectId, episodes));
+      setFanOutOpen(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "批量建集失败");
+    } finally {
+      setFanOutBusy(false);
+    }
+  }
+
   const episodes = serial?.episodes ?? [];
+  const currentIndex = currentEpisodeIndex(episodes);
 
   const columns: ColumnDef<EpisodeTask>[] = [
     {
@@ -89,9 +113,14 @@ export default function AdminSerialTasksPage() {
       header: "集",
       cell: ({ row }) => (
         <div className="min-w-0 max-w-[220px]">
-          <div className="text-xs font-medium">
-            EP{row.original.episodeIndex}
-            {row.original.episodeTitle ? ` ${row.original.episodeTitle}` : ""}
+          <div className="flex items-center gap-1.5 text-xs font-medium">
+            <span>
+              EP{row.original.episodeIndex}
+              {row.original.episodeTitle ? ` ${row.original.episodeTitle}` : ""}
+            </span>
+            {row.original.episodeIndex === currentIndex ? (
+              <Badge variant="secondary" className="text-[10px]">当前</Badge>
+            ) : null}
           </div>
           <div className="truncate font-mono text-[10px] text-muted-foreground">{row.original.taskId}</div>
         </div>
@@ -179,10 +208,21 @@ export default function AdminSerialTasksPage() {
         title="整季任务"
         description="按项目聚合的分集进度（episode-task）：集是最小验收单元，镜是最小重试单元。"
       >
-        <Button type="button" size="sm" variant="outline" disabled={loading || !projectId} onClick={() => void load()}>
-          {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
-          刷新
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!projectId || loading}
+            onClick={() => setFanOutOpen(true)}
+          >
+            批量建集
+          </Button>
+          <Button type="button" size="sm" variant="outline" disabled={loading || !projectId} onClick={() => void load()}>
+            {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}
+            刷新
+          </Button>
+        </div>
       </AdminPageHeader>
       <form
         className="mt-3 flex items-center gap-2"
@@ -232,6 +272,31 @@ export default function AdminSerialTasksPage() {
           )}
         />
       </div>
+      <Dialog open={fanOutOpen} onOpenChange={(open) => { if (!fanOutBusy) setFanOutOpen(open); }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>批量建集</DialogTitle>
+          </DialogHeader>
+          <p className="text-xs text-muted-foreground">
+            一次建出整季的分集任务（EP1…EPN，幂等：已存在的集保持原状态）。建集后由 Agent 按当前集串行推进。
+          </p>
+          <Input
+            value={fanOutCount}
+            onChange={(event) => setFanOutCount(event.target.value)}
+            placeholder="集数（1-60）"
+            inputMode="numeric"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setFanOutOpen(false)} disabled={fanOutBusy}>
+              取消
+            </Button>
+            <Button onClick={() => void submitFanOut()} disabled={fanOutBusy}>
+              {fanOutBusy ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+              创建 {fanOutCount || 0} 集
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={verdictTarget != null} onOpenChange={(open) => { if (!open && !busyId) setVerdictTarget(null); }}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>

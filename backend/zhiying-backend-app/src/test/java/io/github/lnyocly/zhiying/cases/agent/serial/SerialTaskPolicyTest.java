@@ -113,4 +113,32 @@ class SerialTaskPolicyTest {
         assertNull(SerialTaskPolicy.parseEpisodeIndex("ses_1:w_1"));
         assertEquals("agent_ep3:", SerialTaskPolicy.episodeIntentNeedle(3));
     }
+
+    @Test
+    void canonicalIntentKeyStripsReplayAndAgentPrefixes() {
+        assertEquals("ep2:ses:w1", SerialTaskPolicy.canonicalIntentKey("agent_ep2:ses:w1"));
+        assertEquals("ep2:ses:w1", SerialTaskPolicy.canonicalIntentKey("replay_agent_ep2:ses:w1"));
+        assertEquals("ep2:ses:w1", SerialTaskPolicy.canonicalIntentKey("replay_replay_agent_ep2:ses:w1"));
+        assertEquals("ep2:ses:w1", SerialTaskPolicy.canonicalIntentKey("ep2:ses:w1"));
+        assertNull(SerialTaskPolicy.canonicalIntentKey(null));
+    }
+
+    @Test
+    void derivesSeasonCurrentEpisodeAndSummary() {
+        Map<Integer, EpisodeStatus> byIndex = new java.util.TreeMap<>();
+        byIndex.put(1, EpisodeStatus.DONE);
+        byIndex.put(2, EpisodeStatus.RUNNING);
+        byIndex.put(3, EpisodeStatus.OPEN);
+        byIndex.put(4, EpisodeStatus.CANCELLED);
+
+        assertEquals(2, SerialTaskPolicy.currentEpisodeIndex(byIndex));
+        Map<String, Object> summary = SerialTaskPolicy.seasonSummary(byIndex);
+        assertEquals(4, summary.get("episodeCount"));
+        assertEquals(1, summary.get("doneCount"));
+        assertEquals(2, summary.get("currentIndex"));
+
+        Map<Integer, EpisodeStatus> allDone = new java.util.TreeMap<>();
+        allDone.put(1, EpisodeStatus.DONE);
+        assertNull(SerialTaskPolicy.currentEpisodeIndex(allDone));
+    }
 }

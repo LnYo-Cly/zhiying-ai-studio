@@ -39,6 +39,7 @@ import io.github.lnyocly.ai4j.harness.WaitRecord;
 import io.github.lnyocly.ai4j.harness.WaitType;
 import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentTraceSpanDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
@@ -187,6 +188,15 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         if (harness != null) {
             harness.close();
         }
+    }
+
+    /**
+     * P2 season tools: setter + lazy proxy, because the serial use case needs this
+     * gateway as its runtime port (constructor injection would cycle).
+     */
+    @Autowired(required = false)
+    void serialTaskPort(@org.springframework.context.annotation.Lazy SerialTaskPort port) {
+        factory.serialTasks(port);
     }
 
     void sessionStore(AgentSessionStore store) {
@@ -508,6 +518,11 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     public void recordEpisodeEvidence(String episodeTaskId, String evidenceId,
                                        Map<String, Object> evidence) {
         episodeHost().recordEpisodeEvidence(episodeTaskId, evidenceId, evidence);
+    }
+
+    @Override
+    public List<Map<String, Object>> listEpisodeTasks(String projectId) {
+        return episodeHost().listEpisodeTasks(projectId);
     }
 
     private StudioEpisodeTaskHost episodeHost() {

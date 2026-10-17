@@ -17,6 +17,7 @@ import io.github.lnyocly.ai4j.harness.HarnessToolRegistry;
 import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
 import io.github.lnyocly.zhiying.domain.agent.serial.SerialTaskPolicy;
 
 import java.util.ArrayList;
@@ -38,6 +39,8 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     public static final String WORKSPACE_PROPOSE_OPS = "workspace_propose_ops";
     public static final String LIST_MODELS = "list_models";
     public static final String REQUEST_GENERATION = "request_generation";
+    public static final String SERIAL_FAN_OUT = "serial_fan_out";
+    public static final String SERIAL_STATUS = "serial_status";
 
     /** Tools whose calls suspend the turn on a durable Wait(APPROVAL) until the host delivers a decision. */
     public static final Set<String> APPROVAL_GATED_TOOLS = Set.of(WORKSPACE_PROPOSE_OPS, REQUEST_GENERATION);
@@ -59,10 +62,18 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     private final ObjectMapper objectMapper;
     private final HostAskUserToolExecutor askUserToolExecutor;
+    private final SerialTaskPort serialTasks;
+    private final HostSerialToolExecutor serialToolExecutor;
 
     public HostStudioToolExecutor(ObjectMapper objectMapper) {
+        this(objectMapper, null);
+    }
+
+    public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks) {
         this.objectMapper = objectMapper;
         this.askUserToolExecutor = new HostAskUserToolExecutor(objectMapper);
+        this.serialTasks = serialTasks;
+        this.serialToolExecutor = new HostSerialToolExecutor(objectMapper, serialTasks);
     }
 
     public static List<Object> allToolSpecs() {
@@ -112,6 +123,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                                 + "this generation belongs to an episode so admin can group it; omit otherwise")
                 ),
                 List.of("modality", "modelId", "prompt")));
+        tools.addAll(HostSerialToolExecutor.toolSpecs());
         tools.addAll(managementToolSpecs());
         return tools;
     }
@@ -147,6 +159,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             case WORKSPACE_PROPOSE_OPS -> workspaceProposeOps(call);
             case LIST_MODELS -> listModels(call);
             case REQUEST_GENERATION -> requestGeneration(call);
+            case SERIAL_FAN_OUT, SERIAL_STATUS -> serialToolExecutor.execute(call);
             default -> throw new IllegalArgumentException("unsupported tool: " + call.getName());
         };
     }
@@ -444,7 +457,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
         }
     }
 
-    private static Tool.Function.Property prop(String type, String description) {
+    static Tool.Function.Property prop(String type, String description) {
         Tool.Function.Property p = new Tool.Function.Property();
         p.setType(type);
         p.setDescription(description);
@@ -456,7 +469,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
         return p;
     }
 
-    private static Tool tool(String name, String description, Map<String, Tool.Function.Property> properties, List<String> required) {
+    static Tool tool(String name, String description, Map<String, Tool.Function.Property> properties, List<String> required) {
         Tool.Function.Parameter parameters = new Tool.Function.Parameter();
         parameters.setType("object");
         parameters.setProperties(properties);

@@ -40,3 +40,21 @@ export function verdictEpisodeTask(episodeTaskId: string, approved: boolean, not
     body: { approved, note: note || null },
   });
 }
+
+/** 整季扇出：幂等建集（已存在的集保持原状态），返回刷新后的整季聚合。 */
+export function fanOutSerialTasks(projectId: string, episodes: Array<{ index: number; title?: string }>) {
+  return api<SerialTasks>("/api/v1/admin/serial-tasks/fan-out", {
+    method: "POST",
+    body: { projectId, episodes },
+  });
+}
+
+/** 串行推进语义：最低的未完成集即当前集（done/cancelled 视为完成）。 */
+export function currentEpisodeIndex(episodes: EpisodeTask[]): number | null {
+  let current: number | null = null;
+  for (const episode of episodes) {
+    if (episode.status === "done" || episode.status === "cancelled") continue;
+    if (current === null || episode.episodeIndex < current) current = episode.episodeIndex;
+  }
+  return current;
+}

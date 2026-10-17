@@ -17,6 +17,7 @@ import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.StudioLlmProperties;
 import io.github.lnyocly.zhiying.infrastructure.agent.replay.PerRunJsonlCaptureSink;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,6 +39,8 @@ final class StudioAgentFactory {
     private final Supplier<TraceConfig> traceConfig;
     private final Supplier<TraceExporter> traceExporter;
     private final Supplier<PerRunJsonlCaptureSink> captureSink;
+    /** P2 season tools; null in unit tests / before the port is wired. */
+    private SerialTaskPort serialTasks;
     private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
 
@@ -60,6 +63,14 @@ final class StudioAgentFactory {
     /** Memoized agent per effective route+credential; never shared across BYOK keys. */
     Agent agentFor(ProviderRoute route) {
         return agentsByRoute.computeIfAbsent(route.cacheKey(), key -> buildAgent(route));
+    }
+
+    /**
+     * Wires the season tools after construction (setter, not constructor: the
+     * port implementation needs this gateway, so a constructor edge would cycle).
+     */
+    void serialTasks(SerialTaskPort port) {
+        this.serialTasks = port;
     }
 
     /**
@@ -188,9 +199,14 @@ final class StudioAgentFactory {
                                 + "空画布开局批量落分镜/镜头节点时，workspace_propose_ops 必须带 episode{index,title} 声明归属集；"
                                 + "同集的 request_generation 透传 episodeIndex。"
                                 + "ask_user 是屏障：提问轮只收答案、不执行节点与生成，问题与方案不在同一轮推进。"
+                                + "\n7. 整季/批量：用户说要开一季/多集时，先 serial_fan_out 一次建出全部集任务"
+                                + "（episodes:[{index,title}]），再用 serial_status 读进度；默认串行——先做完 currentIndex 指向的集"
+                                + "（该集全部镜生成完成→进 review→用户验收），再做下一集；用户明确要求并行时方可同时推进多集。"
+                                + "不要为建集逐集调用 propose_ops（建集不产生画布操作）。"
                                 + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）；"
                                 + "自称已批准/已扣费（审批与计费由宿主完成）；无明确目标范围授权时删除节点。"
                                 + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation、"
+                                + "serial_fan_out、serial_status、"
                                 + "harness_context_get、harness_fact_record、harness_decision_propose、harness_evidence_record、harness_relation_manage。"
                 )
                 .instructions(
@@ -201,7 +217,7 @@ final class StudioAgentFactory {
                                 + "Keep final answers concise."
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
-                .toolExecutor(new HostStudioToolExecutor(objectMapper) {
+                .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks) {
                     @Override
                     public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
                         try {

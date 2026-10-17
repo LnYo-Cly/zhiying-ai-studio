@@ -49,6 +49,12 @@ public interface IGenerationTaskCase {
      */
     java.util.List<GenerationTaskResponseDTO> listByIntentNeedle(String projectId, String needle, int limit);
 
+    /**
+     * Episode 进度源（P2）：每 project 下每个逻辑生成意图（重放归一到原始意图）
+     * 只取最新一行，替代「最近 N 行」窗口。
+     */
+    java.util.List<GenerationTaskResponseDTO> listEpisodeShots(String projectId, int limit);
+
     /** 属主取消：他人任务一律 404（HTTP /cancel 与 agent 路径共用）。 */
     void cancel(String taskId);
 

@@ -12,6 +12,7 @@ import io.github.lnyocly.ai4j.harness.TaskStatus;
 import io.github.lnyocly.zhiying.domain.agent.serial.EpisodeStatus;
 import io.github.lnyocly.zhiying.domain.agent.serial.SerialTaskPolicy;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,6 +67,31 @@ public class StudioEpisodeTaskHost {
                                               String scopeKey, String event, Map<String, Object> patch) {
         ensureEpisodeTask(projectId, episodeIndex, title, scopeKey);
         return applyEpisodeEvent(SerialTaskPolicy.episodeTaskId(projectId, episodeIndex), event, patch);
+    }
+
+    /**
+     * Episode views of one project ordered by index; {@code projectId} null/blank
+     * means every episode task (season recovery sweep).
+     */
+    public List<Map<String, Object>> listEpisodeTasks(String projectId) {
+        String prefix = projectId == null || projectId.isBlank()
+                ? "ep:" : "ep:" + projectId.strip() + ":";
+        List<Map<String, Object>> views = new ArrayList<>();
+        for (TaskRecord task : gateway.listTasks()) {
+            if (task == null || task.getTaskId() == null || !task.getTaskId().startsWith(prefix)) {
+                continue;
+            }
+            if (SerialTaskPolicy.parseEpisodeTaskId(task.getTaskId()) == null) {
+                continue;
+            }
+            views.add(episodeView(task));
+        }
+        views.sort((a, b) -> {
+            Integer left = intOrNull(a.get("episodeIndex"));
+            Integer right = intOrNull(b.get("episodeIndex"));
+            return Integer.compare(left == null ? 0 : left, right == null ? 0 : right);
+        });
+        return views;
     }
 
     public record EpisodeDecl(int index, String title) {
