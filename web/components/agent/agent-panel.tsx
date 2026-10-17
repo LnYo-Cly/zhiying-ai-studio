@@ -96,6 +96,21 @@ export function AgentPanel({
   // 可取消目标：进行中的 liveRun 或挂起的 ASYNC wait（其 runId 即取消目标，契约 §10.3）。
   const canStopRun = Boolean(liveRun?.runId ?? pendingAsync?.runId);
 
+  // 内联决策卡（审批/问卷）决议后整卡卸载，焦点会落回 body：记住这次卸载，等输入区解锁后归还。
+  // 只归还给「确实丢了焦点」的情况（activeElement 是 body），不抢用户已经移走的焦点。
+  const decisionSurfaceOpen = Boolean(preview || pendingAskUser);
+  const decisionSurfaceWasOpen = useRef(decisionSurfaceOpen);
+  const restoreComposerFocus = useRef(false);
+  useEffect(() => {
+    if (decisionSurfaceWasOpen.current && !decisionSurfaceOpen) restoreComposerFocus.current = true;
+    decisionSurfaceWasOpen.current = decisionSurfaceOpen;
+  }, [decisionSurfaceOpen]);
+  useEffect(() => {
+    if (!restoreComposerFocus.current || composerStatus) return;
+    restoreComposerFocus.current = false;
+    if (document.activeElement === document.body) composerRef.current?.focus();
+  }, [composerStatus]);
+
   // F1 头部连接状态：重连 > 流式 > 等待回答/审批 > 忙 > 就绪。
   const panelStatus: AgentPanelStatus = liveRun?.reconnectingAttempt
     ? { kind: "reconnecting", attempt: liveRun.reconnectingAttempt }
