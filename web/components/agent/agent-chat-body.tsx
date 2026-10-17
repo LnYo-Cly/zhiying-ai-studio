@@ -21,7 +21,7 @@ import { AgentSkillCards } from "./agent-skill-cards";
 import { AgentScriptEntries } from "./agent-script-entries";
 
 export function AgentChatBody({ messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, onSubmit, onUseSkill, onApply, onCancel, onApproveSession, onRetryLast, onCancelRun, onRestoreMessage }: {
-  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: () => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void; onRestoreMessage?: (message: AgentMessage) => void;
+  messages: AgentMessage[]; liveRun?: AgentLiveRun | null; preview: AgentOperationPreview | null; pendingAskUser?: AskUserPending | null; pendingAsync?: AgentPendingAsync | null; onAskUserAnswer?: (answers: AskUserAnswerInput[]) => void; onSubmit: (text: string) => void; onUseSkill?: (skillId: string, name: string) => void; onApply: () => void; onCancel: (note?: string) => void; onApproveSession?: () => void; onRetryLast?: () => void; onCancelRun?: () => void; onRestoreMessage?: (message: AgentMessage) => void;
 }) {
   return <Conversation className="min-h-0 flex-1"><ConversationContent className="gap-3 px-4 py-3">
     {messages.length === 0 && !liveRun ? <EmptyState onSubmit={onSubmit} onUseSkill={onUseSkill} /> : null}

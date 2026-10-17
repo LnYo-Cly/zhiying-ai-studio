@@ -171,8 +171,8 @@ export function useAgentPreview({
     }
   }
 
-  /** 拒绝：不碰画布，只把决策投递进 wait；Agent 续跑后会读到「已拒绝」。 */
-  async function rejectAgentPreview() {
+  /** 拒绝：不碰画布，只把决策投递进 wait；备注随决议回传，Agent 续跑后会读到「已拒绝 + 原因」。 */
+  async function rejectAgentPreview(note?: string) {
     if (!agentPreview || previewBusy) return;
     if (!studioSessionId || !agentPreview.waitId) {
       setAgentPreview(null);
@@ -181,9 +181,13 @@ export function useAgentPreview({
     }
     setPreviewBusy(true);
     try {
-      const result = await studioAgentApi.deliverApproval(studioSessionId, agentPreview.waitId, { decision: "reject" });
+      const trimmed = note?.trim() || undefined;
+      const result = await studioAgentApi.deliverApproval(studioSessionId, agentPreview.waitId, {
+        decision: "reject",
+        ...(trimmed ? { note: trimmed } : {}),
+      });
       setAgentPreview(null);
-      setBanner("已拒绝 Agent 提议。");
+      setBanner(trimmed ? "已拒绝 Agent 提议（含原因）。" : "已拒绝 Agent 提议。");
       startRunStream(result.run.id, result.streamUrl);
     } catch (error) {
       setBanner("拒绝投递失败：" + (error instanceof Error ? error.message : "请重试"));

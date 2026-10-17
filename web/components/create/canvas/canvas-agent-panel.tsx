@@ -36,8 +36,8 @@ type CanvasAgentPanelProps = {
   handleRetryLast?: () => void;
   handleCancelRun?: () => void;
   applyAgentPreview: () => void;
-  /** 拒绝审批：把 reject 决策投递进 durable wait（不是本地丢卡）。 */
-  rejectAgentPreview: () => void;
+  /** 拒绝审批：把 reject 决策投递进 durable wait（不是本地丢卡）；可选备注随决议回传模型。 */
+  rejectAgentPreview: (note?: string) => void;
   approveOpsForSession?: () => void;
   /** 会话级权限模式（只读 / 请求审批 / 自动执行）。 */
   permissionMode?: AgentPermissionMode;

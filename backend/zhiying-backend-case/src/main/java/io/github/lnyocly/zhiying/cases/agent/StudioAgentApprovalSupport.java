@@ -207,7 +207,7 @@ final class StudioAgentApprovalSupport {
         }
 
         Map<String, Object> userContent = new HashMap<>();
-        userContent.put("text", decisionText(approved, toolName, arguments));
+        userContent.put("text", decisionText(approved, toolName, arguments, request.note()));
         userContent.put("approval", Map.of(
                 "waitId", waitId, "decision", delivery.get("decision"), "toolName", toolName));
         insertMessage(session, "user", userContent, null, null, now);
@@ -349,12 +349,17 @@ final class StudioAgentApprovalSupport {
     }
 
     /** Transcript-visible text for the user's decision (also feeds fallback history). */
-    private static String decisionText(boolean approved, String toolName, Map<String, Object> arguments) {
+    private static String decisionText(boolean approved, String toolName, Map<String, Object> arguments,
+                                       String note) {
         String label = TOOL_REQUEST_GENERATION.equals(toolName)
                 ? "生成请求「" + textOrNull(arguments.get("modelId")) + "」"
                 : "画布操作「" + (arguments.get("summary") == null ? toolName
                         : String.valueOf(arguments.get("summary"))) + "」";
-        return approved ? "已批准 " + label : "已拒绝 " + label;
+        if (approved) {
+            return "已批准 " + label;
+        }
+        String reason = note == null || note.isBlank() ? null : note.strip();
+        return reason == null ? "已拒绝 " + label : "已拒绝 " + label + "：" + reason;
     }
 
     private AgentMessageEntity insertMessage(
