@@ -11,15 +11,18 @@ import java.util.Map;
 public interface SerialTaskPort {
 
     /**
-     * Idempotently create the season's episode tasks. {@code episodes} entries are
-     * {@code {index:int>=1, title?:string}}; re-declaring an existing episode only
-     * returns it (never resets its state). Returns the season progress view.
+     * Idempotently create the season task (when {@code season} is non-null) and the
+     * season's episode tasks. {@code season} is {@code {title?, requirement, plan?}};
+     * {@code episodes} entries are {@code {index:int>=1, title?, brief?}}. Re-declaring
+     * an existing episode keeps its state and only refreshes its title/brief when
+     * supplied. Returns the season progress view (season + episodes).
      */
-    Map<String, Object> fanOutEpisodes(String projectId, List<Map<String, Object>> episodes, String scopeKey);
+    Map<String, Object> fanOutEpisodes(String projectId, Map<String, Object> season,
+                                       List<Map<String, Object>> episodes, String scopeKey);
 
     /**
-     * Season progress: episodeCount/doneCount/currentIndex + per-episode rows
-     * (including episodes that have no generation rows yet).
+     * Season progress: season view + episodeCount/doneCount/currentIndex + per-episode
+     * rows including title/brief (episodes with no generation rows are included).
      */
     Map<String, Object> seasonProgress(String projectId);
 }

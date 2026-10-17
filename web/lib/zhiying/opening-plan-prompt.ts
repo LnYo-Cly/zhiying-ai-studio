@@ -24,6 +24,9 @@ export function buildOpeningInstruction(projectTitle?: string): string {
     "按 plan（分镜）→canvas（落画布）→media（生成）→review（验收）顺序推进；",
     "首批 workspace_propose_ops 必须带 episode{index,title} 声明归属集，同集 request_generation 透传 episodeIndex；",
     "缺关键信息先 ask_user，且提问轮只收答案、不执行节点与生成。",
+    "如用户只给一句话需求想做一季/多集（需求直达）：先把需求拆成季 brief（题材/风格/主线/画幅/单集时长）与每集标题+一句话剧情，",
+    "再 serial_fan_out（season{title,requirement,plan} + episodes[{index,title,brief}]）一次建出整棵任务树；",
+    "建树后立即按当前集开始（propose 大纲/分镜节点→request_generation），不要等用户再催。",
     "如用户只是普通闲聊或小改，按常规流程处理，不必建集。",
   ].join("");
 }

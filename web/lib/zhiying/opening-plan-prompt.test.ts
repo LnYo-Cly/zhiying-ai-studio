@@ -44,6 +44,12 @@ test("opening instruction stays conditional for non-episode chats", () => {
   assert.match(buildOpeningInstruction(), /如用户只是普通闲聊或小改/);
 });
 
+test("opening instruction covers requirement-to-task-tree entry B", () => {
+  assert.match(buildOpeningInstruction(), /需求直达/);
+  assert.match(buildOpeningInstruction(), /serial_fan_out/);
+  assert.match(buildOpeningInstruction(), /season{title,requirement,plan}/);
+});
+
 test("plan strip hides without script nodes", () => {
   assert.equal(deriveEpisodePlan([]), null);
   assert.equal(
