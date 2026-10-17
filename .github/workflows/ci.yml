@@ -71,22 +71,6 @@ jobs:
         run: npm run test
       - name: Production build
         run: npm run build
-      - name: Stage master frontend artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-        run: |
-          mkdir -p ../release/web/.next/standalone/.next
-          cp -R .next/standalone/. ../release/web/.next/standalone/
-          cp -R .next/static ../release/web/.next/standalone/.next/static
-          if [ -d public ]; then cp -R public ../release/web/.next/standalone/public; fi
-          tar -C ../release/web -czf "../release/zhiying-web-${{ github.run_number }}-standalone.tar.gz" .next/standalone
-      - name: Upload master frontend artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: zhiying-web-${{ github.run_number }}-standalone
-          path: release/zhiying-web-${{ github.run_number }}-standalone.tar.gz
-          # release.yml 在打 tag 时自行构建产物，不消费 CI artifact；14 天保留会把账号配额堆满。
-          retention-days: 3
 
   backend-quality:
     name: backend-quality
@@ -150,17 +134,6 @@ jobs:
           path: tmp/w5-container-smoke
           retention-days: 3
           if-no-files-found: ignore
-      - name: Build master backend artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-        run: mvn -B -ntp package -DskipTests -f backend/pom.xml
-      - name: Upload master backend artifact
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: zhiying-backend-${{ github.run_number }}
-          path: backend/zhiying-backend-app/target/zhiying-backend-app.jar
-          # 同上：CI artifact 无人消费，短保留避免账号配额堆积（单包约 86 MB）。
-          retention-days: 3
 
   quality-gate:
     name: quality-gate
