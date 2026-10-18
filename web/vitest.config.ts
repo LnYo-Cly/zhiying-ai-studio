@@ -9,6 +9,8 @@ export default defineConfig({
   test: {
     include: ["lib/**/*.test.ts", "lib/**/*.test.tsx", "components/**/*.test.ts", "components/**/*.test.tsx"],
     environment: "node",
+    // 大量 jsdom 渲染用例在满载机器上会超过默认 5s（单独跑均通过），统一放宽避免假红。
+    testTimeout: 20000,
     setupFiles: ["./vitest.setup.ts"],
     coverage: {
       provider: "v8",
