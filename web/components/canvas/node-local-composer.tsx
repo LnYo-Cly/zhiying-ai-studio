@@ -260,7 +260,7 @@ export function NodeLocalComposer({
   const confirmLayer = <GenerationConfirmLayer fixed={expanded} pending={pendingConfirm} modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`} onConfirm={() => void confirmPendingGeneration()} onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }} />;
   const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={billingModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
-  const { mentionItems: mentionOptions, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, paramSource: { modality, models: composerModels, generationTypes }, imageSettings, setImageSettings: (value) => commitSettings({ imageSettings: value }), videoSettings, setVideoSettings: (value) => commitSettings({ videoSettings: value }), setGenType: (value) => commitSettings({ genType: value }), onSwitchModel, onAddReferenceFromNode, onAddReferenceFromAsset });
+  const { mentionItems: mentionOptions, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, paramSource: { modality, models: composerModels, generationTypes, imageSettings, videoSettings }, imageSettings, setImageSettings: (value) => commitSettings({ imageSettings: value }), videoSettings, setVideoSettings: (value) => commitSettings({ videoSettings: value }), setGenType: (value) => commitSettings({ genType: value }), onSwitchModel, onAddReferenceFromNode, onAddReferenceFromAsset });
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";
@@ -316,9 +316,8 @@ export function NodeLocalComposer({
     <ComposerSurface className={heightClass} data-node-local-composer data-generator-card data-node-id={node.id} style={{ width: screenWidth, minWidth: screenWidth, maxWidth: screenWidth, ...style }} onClick={(event) => event.stopPropagation()} onPointerDown={(event) => event.stopPropagation()}>
       <ComposerHeader modality={modality} referenceCount={composerReferences.length} onExpand={() => setExpanded(true)} onClose={onClose} />
       <ComposerReferenceCards references={composerReferences} marks={marks} markMode={markOn} projectId={projectId} onRemove={(edgeId) => onRemoveReference?.(edgeId)} onMarksChange={setMarks} onFocus={(reference) => onTokenFocus?.({ nodeId: reference.sourceNodeId, edgeId: reference.edgeId })} />
-      {!isText ? <div className="flex items-center gap-1 px-3 pb-1">{quickRow}</div> : null}
+      {!isText ? <div className="flex items-center gap-1 px-3 pb-1" data-composer-action-row>{quickRow}{isImage ? <ComposerPresetChips compact prompt={prompt} onPrefill={(text) => { setPrompt(text); onPromptCommit(text); }} /> : null}</div> : null}
       <div className="flex min-h-0 flex-1 flex-col px-3 pb-2">
-        {isImage ? <ComposerPresetChips prompt={prompt} onPrefill={(text) => { setPrompt(text); onPromptCommit(text); }} /> : null}
         <div className="relative flex min-h-0 flex-1 gap-1">{promptField}</div>
         <div className="sr-only" aria-live="polite">{prompt ? "" : "请输入提示词"}</div>
       </div>

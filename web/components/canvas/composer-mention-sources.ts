@@ -18,6 +18,10 @@ export type ComposerParamSource = {
   models?: ModelCatalogItem[];
   /** 当前模型支持的生成类型（缺省出全量 GEN_TYPES 由调用方传）。 */
   generationTypes?: { value: VideoGenerationType; label: string }[];
+  /** 当前生效的图片参数（折叠摘要行展示）。 */
+  imageSettings?: ImageSettings;
+  /** 当前生效的视频参数（折叠摘要行展示）。 */
+  videoSettings?: VideoSettings;
 };
 
 const paramItem = (key: ComposerParamKey, value: string, label: string): ComposerMentionItem => ({
@@ -50,6 +54,30 @@ export function buildParamMentionItems(source: ComposerParamSource): ComposerMen
     items.push(paramItem("model", model.id, `模型·${model.displayName}`));
   }
   return items;
+}
+
+/**
+ * 参数枚举默认折叠成一行摘要（画幅/清晰度/张数…），点开才展开可选项：
+ * 只影响 @ 面板的信息密度，选中行为仍走 applyComposerParamRef 既有链路。
+ */
+export function buildParamSummaryItem(source: ComposerParamSource): ComposerMentionItem | null {
+  if (source.modality !== "image" && source.modality !== "video") return null;
+  const parts: string[] = [];
+  if (source.modality === "image" && source.imageSettings) {
+    const { ratio, resolution, count } = source.imageSettings;
+    parts.push(`画幅 ${ratio}`, `清晰度 ${resolution.toUpperCase()}`, `张数 ${count}`);
+  }
+  if (source.modality === "video" && source.videoSettings) {
+    const { ratio, quality, durationSeconds, generateAudio } = source.videoSettings;
+    parts.push(`画幅 ${ratio}`, `清晰度 ${quality.toUpperCase()}`, `${durationSeconds}s`, `音频${generateAudio ? "开" : "关"}`);
+  }
+  return {
+    id: "param:summary",
+    label: parts.join(" · ") || "展开全部参数",
+    kind: "参数",
+    refClass: "param",
+    paramSummary: true,
+  };
 }
 
 /**

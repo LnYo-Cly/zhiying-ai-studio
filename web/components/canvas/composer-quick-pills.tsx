@@ -1,13 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Clapperboard, Parentheses, Plus, Sparkles, Tag, Wand2 } from "lucide-react";
-import { ComposerPill } from "./composer-shell";
+import { Bot, Clapperboard, FolderOpen, Parentheses, Plus, Sparkles, Tag, Wand2, X } from "lucide-react";
+import { ComposerIconButton, ComposerPill } from "./composer-shell";
 import { ComposerAssetPicker, type AssetPickItem, type AssetPickerMode } from "./composer-asset-picker";
+import { cn } from "@/lib/utils";
 import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 import type { AssetLibrary } from "@/lib/zhiying/asset-model";
 import type { WorkflowNode } from "@/lib/zhiying/workflow-model";
 
+/**
+ * 媒体 Composer 顶部快捷动作行：
+ * - 图片：参考/标记/风格收成单行图标（文字只留 aria-label/title），不换行；
+ *   当前值摘要（风格名）走 tooltip，预设摘要由宿主在同一行右对齐渲染。
+ * - 视频/音频：沿用带文字的 pill（低频入口，语义靠文字更清楚）。
+ */
 export function ComposerQuickPills({
   isImage, isVideo, isAudio, referenceOn, setReferenceOn, markOn, setMarkOn,
   draftOn, onDraftToggle,
@@ -38,13 +45,20 @@ export function ComposerQuickPills({
     setAssetPickerOpen(false);
     setPickerMode("all");
   };
+  const activeClass = "bg-surface-hover text-ink";
   return (
-    <div className="relative flex flex-wrap items-center gap-1">
+    <div className={cn("relative flex items-center", isImage ? "gap-0.5" : "flex-wrap gap-1")} data-composer-quick-pills>
       {isImage ? <>
-        <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => { setReferenceOn((v) => !v); closePicker(); }} />
-        <ComposerPill icon={<Tag className="size-3" />} label="标记" active={markOn} onClick={() => setMarkOn((v) => !v)} />
-        <ComposerPill icon={<Sparkles className="size-3" />} label={selectedStyle?.name ?? "风格"} active={Boolean(selectedStyle)} onClick={() => setCatalogOpen("style_preset")} />
-        {selectedStyle ? <button type="button" className="text-[10px] text-ink-floor hover:text-ink" onClick={() => setSelectedStyle(null)}>清除风格</button> : null}
+        <ComposerIconButton label="参考" title="参考：开启后点画布节点或选素材" aria-pressed={referenceOn} className={cn("sm:size-7", referenceOn && activeClass)} onClick={() => { setReferenceOn((v) => !v); closePicker(); }}>
+          <Plus className="size-3.5" />
+        </ComposerIconButton>
+        <ComposerIconButton label="标记" title="标记：开启后在引用缩略图上拖框" aria-pressed={markOn} className={cn("sm:size-7", markOn && activeClass)} onClick={() => setMarkOn((v) => !v)}>
+          <Tag className="size-3.5" />
+        </ComposerIconButton>
+        <ComposerIconButton label="风格" title={selectedStyle ? `风格：${selectedStyle.name}` : "风格"} aria-pressed={Boolean(selectedStyle)} className={cn("sm:size-7", selectedStyle && activeClass)} onClick={() => setCatalogOpen("style_preset")}>
+          <Sparkles className="size-3.5" />
+        </ComposerIconButton>
+        {selectedStyle ? <ComposerIconButton label="清除风格" className="sm:size-7" onClick={() => setSelectedStyle(null)}><X className="size-3.5" /></ComposerIconButton> : null}
       </> : null}
       {isVideo ? <>
         <ComposerPill icon={<Plus className="size-3" />} label="参考" active={referenceOn} onClick={() => { setReferenceOn((v) => !v); closePicker(); }} />
@@ -58,13 +72,7 @@ export function ComposerQuickPills({
         <ComposerPill icon={<span className="font-mono text-[10px] leading-none">&lt;#&gt;</span>} label="停顿" onClick={() => insertToken("<#>")} />
         <ComposerPill icon={<Parentheses className="size-3" />} label="语气词" onClick={() => insertToken("()")} />
       </> : null}
-      {referenceOn ? (
-        <button type="button" className="text-[10px] text-accent-info/90 hover:text-accent-info" onClick={() => openPicker("all")}>
-          选素材
-        </button>
-      ) : null}
-      {referenceOn ? <span className="text-[10px] text-ink-floor">参考 ON：点画布节点或选素材</span> : null}
-      {markOn ? <span className="text-[10px] text-ink-floor">标记 ON：在引用缩略图上拖框</span> : null}
+      {referenceOn ? <ComposerIconButton label="选素材" title="从素材库选择引用" className="sm:size-7" onClick={() => openPicker("all")}><FolderOpen className="size-3.5" /></ComposerIconButton> : null}
       <ComposerAssetPicker open={assetPickerOpen} mode={pickerMode} nodes={pickableNodes} library={assetLibrary} onPick={onPickAsset} onClose={closePicker} />
     </div>
   );

@@ -73,6 +73,9 @@ export function ComposerRichInput({
   // （此前连续选「画幅·4:3」「清晰度·1K」时，第二次用挂载时旧参数覆盖第一次，参数又被打回）。
   const onPickMentionRef = useRef(onPickMention);
   onPickMentionRef.current = onPickMention;
+  // @ 候选同样存 ref：参数摘要要跟当前设置（画幅/清晰度…）同步，suggestion.items 闭包只建一次。
+  const mentionItemsRef = useRef(mentionItems);
+  mentionItemsRef.current = mentionItems;
   const edgeTokensKey = useMemo(() => (edgeTokens ?? []).map((token) => `${token.edgeId}:${token.label}`).join(","), [edgeTokens]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [autolinkHint, setAutolinkHint] = useState<ComposerAutolinkHint | null>(null);
@@ -103,7 +106,7 @@ export function ComposerRichInput({
           // 中文提示词后直接跟 @ 也要触发（默认仅空格/行首，对中文输入不友好）。
           allowedPrefixes: null,
           // 过滤交给面板（搜索/分组是全量候选上的能力），这里只给全量。
-          items: () => mentionItems as SuggestionItem[],
+          items: () => mentionItemsRef.current as SuggestionItem[],
           command: ({ editor: ed, range, props }: { editor: any; range: any; props: any }) => {
             ed.chain().focus().deleteRange(range as never).insertContent({ type: "mention", attrs: props }).run();
             onPickMentionRef.current?.(props as ComposerMentionItem);

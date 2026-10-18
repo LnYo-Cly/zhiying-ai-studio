@@ -177,3 +177,53 @@ test("画布宿主：refClass→source 分组、kind→本地化徽章、Enter �
   act(() => { expect(ref.current?.onKeyDown({ event: new KeyboardEvent("keydown", { key: "Enter" }) })).toBe(true); });
   expect(picked[0]).toMatchObject({ id: "node_1", nodeId: "node_1", refClass: "node" });
 });
+
+const PARAM_ITEMS: SuggestionItem[] = [
+  { id: "node_1", label: "图片节点1", kind: "image", nodeId: "node_1", refClass: "node" },
+  { id: "param:summary", label: "画幅 4:3 · 清晰度 1K · 张数 1", kind: "参数", refClass: "param", paramSummary: true },
+  { id: "param:ratio:16:9", label: "画幅·16:9", kind: "参数", refClass: "param", param: { key: "ratio", value: "16:9" } },
+  { id: "param:resolution:2k", label: "清晰度·2K", kind: "参数", refClass: "param", param: { key: "resolution", value: "2k" } },
+];
+
+function mountParamList(command: (item: SuggestionItem) => void) {
+  mount(
+    <ComposerSuggestionList
+      items={PARAM_ITEMS}
+      command={command}
+      rect={new DOMRect(0, 0, 10, 10)}
+      query=""
+    />,
+  );
+}
+
+test("参数候选默认折叠为当前值摘要；展开后选中仍回调原 param item", async () => {
+  const picked: SuggestionItem[] = [];
+  mountParamList((item) => picked.push(item));
+  await settle();
+  // 默认折叠：参数组只出摘要行，枚举不占列表
+  expect(option("param:summary")?.textContent).toContain("画幅 4:3 · 清晰度 1K · 张数 1");
+  expect(option("param:ratio:16:9")).toBeNull();
+  // 点摘要展开可选项
+  act(() => { option("param:summary")!.click(); });
+  await settle();
+  expect(option("param:ratio:16:9")).toBeTruthy();
+  // 选中参数 → 原 param item 交给 command（既有 commit 链路）
+  act(() => { option("param:ratio:16:9")!.click(); });
+  await settle();
+  expect(picked).toHaveLength(1);
+  expect(picked[0]).toMatchObject({ id: "param:ratio:16:9", refClass: "param", param: { key: "ratio", value: "16:9" } });
+});
+
+test("参数折叠：面板搜索参数值时直接出枚举，不必先展开", async () => {
+  mountParamList(() => {});
+  await settle();
+  const input = menu()?.querySelector<HTMLInputElement>("input");
+  const setNativeValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+  act(() => {
+    setNativeValue.call(input, "2K");
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle();
+  expect(option("param:resolution:2k")).toBeTruthy();
+  expect(option("param:summary")).toBeNull();
+});
