@@ -255,6 +255,8 @@ test("拒绝审批可填原因并随决议回传（留空则纯拒绝）", () =>
   act(() => rejectButton.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
   const textarea = document.querySelector("[data-agent-reject-note] textarea") as HTMLTextAreaElement;
   expect(textarea).toBeTruthy();
+  // 备注会进模型上下文与历史消息：限制长度，避免误贴长文撑爆上下文。
+  expect(textarea.maxLength).toBe(500);
   const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
   act(() => {
     setValue.call(textarea, "先别落画布，改完剧本再来");
