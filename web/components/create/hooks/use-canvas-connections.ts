@@ -132,7 +132,10 @@ function useConnectionPointerEffects({ workflow, pendingPortDraft, connectionPre
     window.addEventListener("pointermove", move); window.addEventListener("pointerup", up, { once: true }); return () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
   }, [pendingPortDraft]);
   useEffect(() => {
-    if (!connectionPreview) return;
+    // 只有拖拽仍在进行（草稿未清）时预览线才跟随指针；拖到空白打开快连面板后
+    // draft 已清、preview 仍在，此时线只做静态锚定——若继续挂 pointermove，
+    // 线会一路跟随鼠标而不是停在面板释放点。
+    if (!connectionPreview || !connectionDraft) return;
     // 预览线走 DOM 直写（与节点拖拽同族）：此前每帧 setConnectionPreview 全树重渲
     // + effect 因 preview 变化反复重挂监听器。preview 只承载生命周期（创建/结束），
     // 指针端点每帧直写 data-connection-preview-path/dot 的 d/cx/cy。
