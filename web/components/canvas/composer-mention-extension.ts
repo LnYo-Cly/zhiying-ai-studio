@@ -46,6 +46,8 @@ export interface ComposerMentionItem {
   refClass?: ComposerMentionClass;
   param?: ComposerParamRef;
   output?: ComposerOutputRef;
+  /** 参数折叠摘要行：默认只展示当前生效值，选中它展开/收起参数枚举（不产生 @token）。 */
+  paramSummary?: boolean;
 }
 
 /** I 引用语法：一条入边对应一个行内 token。label = 类型内序号（图片1/文本1…）。 */

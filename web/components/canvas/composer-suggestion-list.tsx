@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, useImperativeHandle, useMemo, useRef, type ForwardRefExoticComponent, type RefAttributes } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ForwardRefExoticComponent, type RefAttributes } from "react";
 
 import { nodeKindMeta } from "@/components/create/canvas/canvas-types";
 import type { ComposerMentionItem } from "./composer-mention-extension";
@@ -16,6 +16,9 @@ import {
  * 由 Mention extension 的 suggestion plugin 驱动生命周期，本组件只负责渲染——
  * items/query/键盘由插件管理（↑↓/Enter/Esc 经 handleRef 转发给共享面板）。
  * 面板体收敛到共享件 composer-command-menu（与 Agent 面板同一件）。
+ *
+ * 参数折叠：参数枚举默认只出一行「当前生效值」摘要（画幅/清晰度/张数…），
+ * 点摘要或面板搜索参数值时才展开枚举；选中参数仍原样回调 command（commit 链路不变）。
  */
 
 export type SuggestionItem = ComposerMentionItem;
@@ -51,8 +54,26 @@ function toCommandItem(item: ComposerMentionItem): SuggestionCommandItem {
 export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListProps & RefAttributes<SuggestionListRef>> =
   forwardRef<SuggestionListRef, SuggestionListProps>(({ items, command, rect, query }, ref) => {
     const handleRef = useRef<ComposerCommandMenuHandle>(null);
-    const menuItems = useMemo(() => items.map(toCommandItem), [items]);
+    const [paramsExpanded, setParamsExpanded] = useState(false);
+    // 面板搜索框是本地过滤（不回写宿主 query），折叠判定必须跟随它：搜索参数值时直接出枚举。
+    const [search, setSearch] = useState(query);
+    useEffect(() => { setSearch(query); }, [query]);
+
+    const visibleItems = useMemo(() => {
+      if (!items.some((item) => item.paramSummary)) return items;
+      if (search.trim()) return items.filter((item) => !item.paramSummary);
+      if (paramsExpanded) return items.map((item) => (item.paramSummary ? { ...item, description: "收起参数" } : item));
+      return items
+        .filter((item) => !(item.refClass === "param" && !item.paramSummary))
+        .map((item) => (item.paramSummary ? { ...item, description: "展开全部参数" } : item));
+    }, [items, paramsExpanded, search]);
+    const menuItems = useMemo(() => visibleItems.map(toCommandItem), [visibleItems]);
     const anchor = useMemo(() => (rect ? { getBoundingClientRect: () => rect } : null), [rect]);
+
+    const handleSelect = useCallback((item: SuggestionCommandItem) => {
+      if (item.paramSummary) { setParamsExpanded((value) => !value); return; }
+      command(item);
+    }, [command]);
 
     useImperativeHandle(ref, () => ({
       onKeyDown: ({ event }) => handleRef.current?.onKeyDown(event) ?? false,
@@ -65,7 +86,8 @@ export const ComposerSuggestionList: ForwardRefExoticComponent<SuggestionListPro
         side="bottom"
         items={menuItems}
         query={query}
-        onSelect={(item) => command(item)}
+        onQueryChange={setSearch}
+        onSelect={handleSelect}
         handleRef={handleRef}
         listAriaLabel="引用建议"
         optionIdPrefix="composer-suggestion-option"

@@ -4,7 +4,7 @@ import { useCallback, useMemo } from "react";
 import type { WorkflowNode, WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import type { ComposerMentionItem } from "./composer-mention-extension";
-import { applyComposerParamRef, buildOutputMentionItems, buildParamMentionItems, type ComposerParamSource } from "./composer-mention-sources";
+import { applyComposerParamRef, buildOutputMentionItems, buildParamMentionItems, buildParamSummaryItem, type ComposerParamSource } from "./composer-mention-sources";
 import { buildMentionOptions, type ImageSettings, type VideoSettings } from "./node-local-composer-types";
 
 /**
@@ -31,12 +31,17 @@ export function useComposerMentions(args: {
   onAddReferenceFromAsset?: (item: { assetId: string; label: string; previewUrl?: string }) => void;
 }) {
   const { pickableNodes, assetLibrary, includeOutputs = true } = args;
-  const { modality, models, generationTypes } = args.paramSource ?? {};
+  const {
+    modality, models, generationTypes,
+    imageSettings: paramImageSettings, videoSettings: paramVideoSettings,
+  } = args.paramSource ?? {};
   const mentionItems = useMemo<ComposerMentionItem[]>(() => {
-    const params = buildParamMentionItems({ modality, models, generationTypes });
+    const source = { modality, models, generationTypes, imageSettings: paramImageSettings, videoSettings: paramVideoSettings };
+    const summary = buildParamSummaryItem(source);
+    const params = buildParamMentionItems(source);
     const outputs = includeOutputs ? buildOutputMentionItems(pickableNodes) : [];
-    return buildMentionOptions(pickableNodes, assetLibrary, [...params, ...outputs]);
-  }, [pickableNodes, assetLibrary, modality, models, generationTypes, includeOutputs]);
+    return buildMentionOptions(pickableNodes, assetLibrary, [...(summary ? [summary] : []), ...params, ...outputs]);
+  }, [pickableNodes, assetLibrary, modality, models, generationTypes, includeOutputs, paramImageSettings, paramVideoSettings]);
 
   const onPickMention = useCallback((item: ComposerMentionItem) => {
     if (item.param) {

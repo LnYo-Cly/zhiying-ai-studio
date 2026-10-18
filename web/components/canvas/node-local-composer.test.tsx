@@ -9,6 +9,7 @@ import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
 import { NodeLocalComposer } from "./node-local-composer";
 import { ComposerRichInput } from "./composer-rich-input";
+import type { ComposerReferenceCard } from "./composer-reference-cards";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -178,4 +179,61 @@ test("参数面板改动经 onSettingsCommit 落节点 content（打组运行/�
   act(() => ratioButton.click());
 
   expect(onSettingsCommit).toHaveBeenCalledWith({ imageSettings: expect.objectContaining({ ratio: "4:3" }) });
+});
+
+test("图片面板顶部：动作按钮单行紧凑、预设摘要同行右对齐、@引用 token 单独一行", () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+  const node = created.workflow.nodes.find((candidate) => candidate.id === created.nodeId);
+  assert(node);
+  const references: ComposerReferenceCard[] = [{
+    referenceId: "ref_text", sourceNodeId: "node_text", sourceNodeKind: "text", edgeId: "edge_text",
+    slot: "text", ordinal: 1, sourceTitle: "文本1", sourceKindLabel: "文本", tokenLabel: "文本1",
+  }];
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+
+  act(() => {
+    root?.render(
+      <NodeLocalComposer
+        node={node}
+        references={references}
+        models={MODELS}
+        currentModel="minimax-m3"
+        onClose={vi.fn()}
+        onOpenTextEditor={vi.fn()}
+        onPromptCommit={vi.fn()}
+        onSwitchModel={vi.fn()}
+      />,
+    );
+  });
+
+  const actionRow = container.querySelector<HTMLElement>("[data-composer-action-row]");
+  const referenceRow = container.querySelector<HTMLElement>('[aria-label="引用节点"]');
+  assert(actionRow && referenceRow);
+  // @ 引用 token 独占一行，不与动作按钮混排
+  expect(actionRow.contains(referenceRow)).toBe(false);
+  // 预设摘要与动作按钮同一行右对齐
+  const preset = actionRow.querySelector<HTMLElement>("[data-composer-preset-summary]");
+  assert(preset);
+  expect(preset.textContent).toContain("预设");
+  expect(preset.textContent).toContain("三视图");
+  expect(preset.className).toContain("ml-auto");
+  // 动作按钮收成单行紧凑图标：文字退到 title，不换行
+  const pills = actionRow.querySelector<HTMLElement>("[data-composer-quick-pills]");
+  assert(pills);
+  expect(pills.className).not.toContain("flex-wrap");
+  for (const label of ["参考", "标记", "风格"]) {
+    const button = actionRow.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`);
+    assert(button, label);
+    expect(button.title.length).toBeGreaterThan(0);
+  }
+  // 两个动作按钮仍可点击（aria-pressed 切换）
+  const referenceButton = actionRow.querySelector<HTMLButtonElement>('[aria-label="参考"]')!;
+  act(() => referenceButton.click());
+  expect(referenceButton.getAttribute("aria-pressed")).toBe("true");
+  const markButton = actionRow.querySelector<HTMLButtonElement>('[aria-label="标记"]')!;
+  act(() => markButton.click());
+  expect(markButton.getAttribute("aria-pressed")).toBe("true");
 });
