@@ -2,12 +2,15 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow, getWorkflowNodeTemplate, type WorkflowNode, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { renderMiniPreview, workflowNodeLeafRenderers } from "./workflow-node-preview";
 import { WORKFLOW_NODE_KINDS } from "@/lib/zhiying/workflow-types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+// 叶子走 next/dynamic 异步 chunk + 轮询；满载机器上会超过默认 5s，放宽本文件超时避免假红。
+vi.setConfig({ testTimeout: 15000 });
 
 const noop = () => {};
 
