@@ -111,6 +111,15 @@ export function useWorkspacePersistence({
     });
 
     void (async () => {
+      // 新建项目的工作区行由首次 PUT 惰性创建，GET 在落库前必然 404（workspace_not_found）：
+      // 这里直接以 revision 0 起步，首屏不发注定失败的请求。已有项目仍走 GET，
+      // 404 语义（工作区未保存 / 项目不存在）照常区分处理，不在这里吞掉。
+      if (launch.freshProject) {
+        remoteWorkspaceRef.current = { projectId: nextWorkflow.projectId, revision: 0 };
+        setRemoteWorkspaceRevision(0);
+        setPersistenceState("saving");
+        return;
+      }
       try {
         const remote = await loadProjectWorkspace(nextWorkflow.projectId);
         if (cancelled) return;
@@ -136,7 +145,7 @@ export function useWorkspacePersistence({
       }
     })();
     return () => { cancelled = true; cancelCanvasAnimation(false); };
-  }, [seedWorkflow, seedWorldbook, launch.localFixture]);
+  }, [seedWorkflow, seedWorldbook, launch.localFixture, launch.freshProject]);
 
   useEffect(() => {
     if (localOnly || !workflowLoadedRef.current) return;

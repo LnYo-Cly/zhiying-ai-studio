@@ -113,6 +113,8 @@ test("G3：无锚点且最近项目为空 → 自动新建", async () => {
 
   expect(requests.some((r) => r.method === "POST" && r.path === "/api/backend/api/v1/projects")).toBe(true);
   expect(new URL(window.location.href).searchParams.get("projectId")).toBe("prj_new");
+  // 刚创建的项目：工作区行尚未落库，首屏不再发注定 404 的 GET（由首次 PUT 惰性创建）。
+  expect(requests.some((r) => r.method === "GET" && r.path === "/api/backend/api/v1/projects/prj_new/workspace")).toBe(false);
 });
 
 test("G3：?new=1 显式新建 → 跳过存活锚点与列表，直接创建并去掉 new 参数", async () => {
@@ -136,6 +138,7 @@ test("G3：?new=1 显式新建 → 跳过存活锚点与列表，直接创建并
   expect(requests.some((r) => r.path.includes("prj_recent_1"))).toBe(false);
   expect(requests.some((r) => r.path === "/api/backend/api/v1/portal/summary")).toBe(false);
   expect(requests.some((r) => r.method === "POST" && r.path === "/api/backend/api/v1/projects")).toBe(true);
+  expect(requests.some((r) => r.method === "GET" && r.path === "/api/backend/api/v1/projects/prj_fresh/workspace")).toBe(false);
 });
 
 test("G3：?projectId= 直开成功后写入 lastProjectId 续接锚点", async () => {
@@ -149,6 +152,8 @@ test("G3：?projectId= 直开成功后写入 lastProjectId 续接锚点", async 
   await wait(80);
 
   expect(window.localStorage.getItem(lastProjectIdKey())).toBe("prj_direct");
+  // 已有项目仍走 GET /workspace：只有「本页刚创建」才跳过，真实 404 不被一律吞掉。
+  expect(requests.some((r) => r.method === "GET" && r.path === "/api/backend/api/v1/projects/prj_direct/workspace")).toBe(true);
 });
 
 test("prompt 启动不再自动铺开场稿：远端无工作区时落空白画布，标题取自提示词", async () => {
@@ -167,6 +172,8 @@ test("prompt 启动不再自动铺开场稿：远端无工作区时落空白画�
   expect(container?.querySelectorAll("[data-node-card]").length).toBe(0);
   expect(container?.textContent).toContain("从一个节点开始");
   expect((container?.querySelector('[aria-label="项目名称"]') as HTMLInputElement | null)?.value).toBe("一只雨夜的猫");
+  // 已存在项目但工作区未保存：GET 仍发出，404 按 workspace_not_found 正常降级为空白画布。
+  expect(requests.some((r) => r.method === "GET" && r.path === "/api/backend/api/v1/projects/prj_prompt_blank/workspace")).toBe(true);
 });
 
 function stubFetch(requests: RecordedRequest[], respond: (path: string, method: string) => Response) {

@@ -43,6 +43,9 @@ export type CanvasLaunchParams = {
   /** 内存夹具文档（/canvas-perf 压测页直填，URL 无此入参）：非空时直接作为画布种子，
    *  不经 localStorage/远端读写，也不连协作 WS。 */
   localFixture: WorkflowDocument | null;
+  /** 本次会话刚创建的项目（URL 无此入参，CreateFlow 注入）：工作区行由首次 PUT 惰性创建，
+   *  首屏不必发注定 404 的 GET /workspace。 */
+  freshProject?: boolean;
 };
 
 export const DEFAULT_LAUNCH_MODEL: LaunchModel = "auto";

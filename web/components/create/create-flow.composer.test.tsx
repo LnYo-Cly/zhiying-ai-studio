@@ -58,7 +58,7 @@ test("selecting a content text node selects it and shows the composer dialog", a
     return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "composer-content" } }, 404);
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow(projectId);
   await wait(80);
 
   const nodeCard = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${inserted.nodeId}"]`);
@@ -144,7 +144,7 @@ test("selecting an empty text node shows the composer; selecting a content text 
     return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "composer-smoke" } }, 404);
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow(projectId);
   await wait(80);
 
   const nodeCard = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${added.nodeId}"]`);
@@ -233,7 +233,7 @@ test("selecting a generating text node keeps the composer hidden and shows node 
     return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "composer-generating" } }, 404);
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow(projectId);
   await wait(80);
   const nodeCard = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${added.nodeId}"]`);
   expect(nodeCard).not.toBeNull();
@@ -266,7 +266,7 @@ test("expanding the empty Composer opens its own overlay and returns to the Comp
     return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "composer-expand" } }, 404);
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow(projectId);
   await wait(80);
   const nodeCard = container?.querySelector<HTMLElement>(`[data-node-card][data-node-id="${added.nodeId}"]`);
   expect(nodeCard).not.toBeNull();
@@ -324,7 +324,7 @@ function json(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
 }
 
-async function renderCreateFlow() {
+async function renderCreateFlow(projectId: string) {
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }) });
   Object.defineProperty(window, "requestAnimationFrame", { configurable: true, value: (callback: FrameRequestCallback) => window.setTimeout(() => callback(0), 0) });
   Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: () => undefined });
@@ -349,7 +349,7 @@ async function renderCreateFlow() {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<CreateFlow launch={parseCanvasLaunchParams()} />);
+    root?.render(<CreateFlow launch={parseCanvasLaunchParams({ projectId })} />);
     await flush();
   });
 }
