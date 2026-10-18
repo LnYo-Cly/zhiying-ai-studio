@@ -15,6 +15,7 @@ import { redeemProjectShare } from "@/lib/zhiying/project-share-api";
 export { getMutableDownstreamVideoNodeIds } from "./canvas/director-desk-utils";
 
 type ProjectPicker = { key: string; state: "ready" | "error"; projects: RecentProject[] };
+type ResolvedProject = { key: string; projectId: string | null; fresh: boolean };
 
 export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   // P2 分享链接兑换：?share=token → viewer 成员（幂等；launch.share 由页面参数传入）
@@ -24,7 +25,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     void redeemProjectShare(launch.projectId, token).catch(() => undefined);
   }, [launch.projectId, (launch as { share?: string | null }).share]);
   const requestKey = launch.projectId ? `project:${launch.projectId}` : launch.forceNew ? `create:${launch.prompt}` : `new:${launch.prompt}`;
-  const [resolvedProject, setResolvedProject] = useState({ key: requestKey, projectId: launch.projectId });
+  const [resolvedProject, setResolvedProject] = useState<ResolvedProject>({ key: requestKey, projectId: launch.projectId, fresh: false });
   const [projectCreationError, setProjectCreationError] = useState(false);
   const [creationAttempt, setCreationAttempt] = useState(0);
   // 显式「新建」票据：>0 时跳过续接/列表，直接走创建（用户意图已明确）。
@@ -36,13 +37,14 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
   const { role: collabRole } = useCollabRole(projectId);
 
   // 续接/挑选/新建共用的"进入项目"动作：projectId 写进 URL，刷新/分享后仍是同一项目。
-  const openProject = useCallback((nextProjectId: string) => {
+  // fresh：本项目刚由本页创建——工作区行由首次 PUT 惰性创建，首屏不必发注定 404 的 GET。
+  const openProject = useCallback((nextProjectId: string, fresh = false) => {
     const url = new URL(window.location.href);
     url.searchParams.set("projectId", nextProjectId);
     // 新建意图已兑现：去掉 ?new=，刷新/分享后仍是同一项目，不会再建一个。
     url.searchParams.delete("new");
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
-    setResolvedProject({ key: requestKey, projectId: nextProjectId });
+    setResolvedProject({ key: requestKey, projectId: nextProjectId, fresh });
   }, [requestKey]);
 
   // G3：项目画布成功解析后记录续接锚点，下次裸 /canvas 直达最近项目。
@@ -53,7 +55,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
 
   useEffect(() => {
     if (launch.projectId) {
-      if (projectId !== launch.projectId) setResolvedProject({ key: requestKey, projectId: launch.projectId });
+      if (projectId !== launch.projectId) setResolvedProject({ key: requestKey, projectId: launch.projectId, fresh: false });
       setProjectCreationError(false);
       setProjectPicker(null);
       return;
@@ -71,7 +73,7 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
         : createCanvasProject(canvasProjectTitle(launch.prompt));
       projectCreationRef.current = { key: requestKey, promise: pending };
       const project = await pending;
-      if (!cancelled) openProject(project.projectId);
+      if (!cancelled) openProject(project.projectId, true);
     };
 
     // 裸 /canvas 续接：lastProjectId 探测存活 → 直达；404 → 清锚点继续；
@@ -158,5 +160,5 @@ export function CreateFlow({ launch }: { launch: CanvasLaunchParams }) {
     );
   }
 
-  return <CanvasWorkspace key={projectId} launch={{ ...launch, projectId, readOnly: launch.readOnly || collabRole === "viewer" }} />;
+  return <CanvasWorkspace key={projectId} launch={{ ...launch, projectId, freshProject: resolvedProject.key === requestKey && resolvedProject.fresh, readOnly: launch.readOnly || collabRole === "viewer" }} />;
 }

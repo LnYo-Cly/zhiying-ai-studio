@@ -29,7 +29,7 @@ afterEach(() => {
   }
 });
 
-test("creates a project and saves the first workspace revision", async () => {
+test("creates a project and saves the first workspace revision without a doomed workspace GET", async () => {
   const requests: Array<{ path: string; method: string; body?: unknown }> = [];
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
     const request = input instanceof Request ? input : null;
@@ -73,7 +73,8 @@ test("creates a project and saves the first workspace revision", async () => {
 
   const save = requests.find((request) => request.method === "PUT" && request.path.endsWith("/workspace"));
   expect(requests.some((request) => request.method === "POST" && request.path === "/api/backend/api/v1/projects")).toBe(true);
-  expect(requests.some((request) => request.method === "GET" && request.path.endsWith("/workspace"))).toBe(true);
+  // 刚创建的项目工作区尚未落库（后端 GET 必然 404）：首屏直接以 revision 0 起步，不再发这条请求。
+  expect(requests.some((request) => request.method === "GET" && request.path === "/api/backend/api/v1/projects/prj_canvas_smoke/workspace")).toBe(false);
   expect(save?.body).toMatchObject({ schemaVersion: "workspace-document.v1", expectedRevision: 0 });
   expect(container?.querySelector('[aria-label="已保存"]')).not.toBeNull();
 });
@@ -101,7 +102,7 @@ test("uses an existing remote workspace instead of the local recovery copy", asy
     return notFound();
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow(projectId);
   await wait(50);
 
   expect(container?.querySelector<HTMLInputElement>('[aria-label="项目名称"]')?.value).toBe("远端工作区");
@@ -181,7 +182,7 @@ test("lets an explicit conflict overwrite resume remote persistence", async () =
     return notFound();
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow("prj_canvas_smoke");
   await wait(600);
 
   const overwrite = findButton("保留当前并覆盖远端");
@@ -223,7 +224,7 @@ test("keeps the loaded recovery copy through the initial load pass", async () =>
     return notFound();
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow(projectId);
   await wait(150);
   expect(resolveRemoteLoad).toBeTypeOf("function");
   expect(container?.querySelector<HTMLInputElement>('[aria-label="项目名称"]')?.value).toBe("本地恢复副本");
@@ -268,7 +269,7 @@ test("keeps an edit made while the initial remote load is pending", async () => 
     return notFound();
   }));
 
-  await renderCreateFlow();
+  await renderCreateFlow(projectId);
   await wait(150);
   expect(resolveRemoteLoad).toBeTypeOf("function");
   await changeProjectTitle("加载期间编辑");
@@ -333,7 +334,7 @@ function notFound() {
   return json({ error: { code: "not_found", message: "not found", retryable: false, requestId: "req_smoke" } }, 404);
 }
 
-async function renderCreateFlow() {
+async function renderCreateFlow(projectId?: string) {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     value: () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }),
@@ -346,7 +347,7 @@ async function renderCreateFlow() {
   document.body.append(container);
   root = createRoot(container);
   await act(async () => {
-    root?.render(<CreateFlow launch={parseCanvasLaunchParams()} />);
+    root?.render(<CreateFlow launch={parseCanvasLaunchParams(projectId ? { projectId } : {})} />);
     await flush();
   });
 }

@@ -515,7 +515,7 @@ test("⑤b 模型行运营字段：目录下发才渲染，缺失不出现占位
   expect(richRow.textContent).toContain("官方");
   expect(richRow.textContent).toContain("特价 5折");
   expect(richRow.textContent).toContain("输入 8 · 输出 16 积分/百万 Token");
-  expect(richRow.querySelector('img[src*="models.dev/logos/openai"]')).toBeTruthy();
+  expect(richRow.querySelector('img[src*="/api/model-logo?provider=openai"]')).toBeTruthy();
 
   // 阴性对照：无 opsTags/无 pricing/无渠道字段的行不出现假 pill 或占位文本。
   const bareRow = document.querySelector<HTMLElement>('[data-model-item="bare"]')!;
@@ -523,7 +523,8 @@ test("⑤b 模型行运营字段：目录下发才渲染，缺失不出现占位
   expect(bareRow.textContent).not.toContain("百万 Token");
   // agnes 是 models.dev 上的真实 provider（图标真实存在）：命中图标集就渲染官方图标，
   // 缺 providerBrandId 时用 providerId 兜底；不在图标集的 provider 才回退首字母块，不算伪造。
-  expect(bareRow.querySelector('img[src*="models.dev/logos/agnes"]')).toBeTruthy();
+  // 图标经同源 /api/model-logo 代理（长缓存），src 不再直连 models.dev。
+  expect(bareRow.querySelector('img[src*="/api/model-logo?provider=agnes"]')).toBeTruthy();
   expect(bareRow.querySelectorAll(".rounded-full")).toHaveLength(0);
 });
 
