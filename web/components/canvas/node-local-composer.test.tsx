@@ -143,3 +143,39 @@ test("rich input seeds text and reports plain text changes", () => {
   assert(rich);
   expect(rich.textContent).toContain("一位女主角走过雨夜的巷口");
 });
+
+test("参数面板改动经 onSettingsCommit 落节点 content（打组运行/重试不再回落 16:9）", () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+  const node = created.workflow.nodes.find((candidate) => candidate.id === created.nodeId);
+  assert(node);
+  const onSettingsCommit = vi.fn();
+
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+
+  act(() => {
+    root?.render(
+      <NodeLocalComposer
+        node={node}
+        models={MODELS}
+        currentModel="minimax-m3"
+        onClose={vi.fn()}
+        onOpenTextEditor={vi.fn()}
+        onPromptCommit={vi.fn()}
+        onSwitchModel={vi.fn()}
+        onSettingsCommit={onSettingsCommit}
+      />,
+    );
+  });
+
+  const trigger = container?.querySelector<HTMLButtonElement>('[aria-label="参数"]');
+  assert(trigger);
+  act(() => trigger.click());
+  const ratioButton = Array.from(document.body.querySelectorAll<HTMLButtonElement>("button"))
+    .find((button) => button.textContent === "4:3");
+  assert(ratioButton);
+  act(() => ratioButton.click());
+
+  expect(onSettingsCommit).toHaveBeenCalledWith({ imageSettings: expect.objectContaining({ ratio: "4:3" }) });
+});

@@ -15,8 +15,8 @@ import { ComposerHeader } from "./composer-header";
 import { useComposerGeneration } from "./use-composer-generation";
 import { referenceAutolinkItems, referenceEdgeTokens, remapComposerReferenceSlots } from "./composer-reference-utils";
 import {
-  buildComposerDraft, DEFAULT_VIDEO_SETTINGS, DRAFT_VIDEO_QUALITY, getAvailableGenerationTypes, getComposerModels,
-  getComposerPrompt, pickDraftModel, seedImageSettings, type ImageSettings, type PromptTarget, type VideoSettings,
+  buildComposerDraft, DRAFT_VIDEO_QUALITY, getAvailableGenerationTypes, getComposerModels, type ComposerSettingsPatch,
+  getComposerPrompt, pickDraftModel, seedImageSettings, seedVideoSettings, type ImageSettings, type PromptTarget, type VideoSettings,
 } from "./node-local-composer-types";
 import { GenerationConfirmLayer } from "./generation-confirm-card";
 import { useVideoGenType } from "./use-video-gen-type";
@@ -42,7 +42,7 @@ const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
 export function NodeLocalComposer({
   node, projectId, models, currentModel, references = [], pickableNodes = [], assetLibrary,
   onRemoveReference, onAddReferenceFromNode, onAddReferenceFromAsset, onReferencePickModeChange, onClose,
-  onPromptCommit, onSwitchModel, onSubmissionChange, onTokenFocus, screenWidth = COMPOSER_SCREEN_WIDTH, style,
+  onPromptCommit, onSwitchModel, onSubmissionChange, onTokenFocus, onSettingsCommit, screenWidth = COMPOSER_SCREEN_WIDTH, style,
 }: {
   node: WorkflowNode;
   projectId?: string;
@@ -66,13 +66,15 @@ export function NodeLocalComposer({
   onSubmissionChange?: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
   /** I 引用语法：点引用卡/行内 token → 高亮对应上游节点与边。 */
   onTokenFocus?: (token: { nodeId?: string; edgeId?: string }) => void;
+  /** 面板/@ 参数 token 改动 → 宿主落节点 content（content 是打组运行/重试的参数真源）。 */
+  onSettingsCommit?: (patch: ComposerSettingsPatch) => void;
   screenWidth?: number;
   style?: CSSProperties;
 }) {
   const [prompt, setPrompt] = useState(() => getComposerPrompt(node));
   const [showSettings, setShowSettings] = useState(false);
   const [imageSettings, setImageSettings] = useState<ImageSettings>(() => seedImageSettings(node));
-  const [videoSettings, setVideoSettings] = useState<VideoSettings>(DEFAULT_VIDEO_SETTINGS);
+  const [videoSettings, setVideoSettings] = useState<VideoSettings>(() => seedVideoSettings(node));
   const [draftMode, setDraftMode] = useState(false);
   const [showGenType, setShowGenType] = useState(false);
   const [expanded, setExpanded] = useState(false);
@@ -105,6 +107,8 @@ export function NodeLocalComposer({
   const settingsLabel = isImage ? (modelIgnoresSize ? `${imageSettings.count}张` : `${imageSettings.ratio} · ${imageSettings.resolution.toUpperCase()} · ${imageSettings.count}张`) : isVideo ? `${draftMode ? `草稿 · ` : ""}${videoSettings.ratio} · ${(draftMode ? DRAFT_VIDEO_QUALITY : videoSettings.quality).toUpperCase()} · ${videoSettings.durationSeconds}s` : null;
   const hasImageRef = references.some((reference) => reference.sourceNodeKind === "image");
   const { genType, setGenType, genTypeHint, resetGenType } = useVideoGenType(isVideo, generationTypes, hasImageRef);
+  // 参数改动：先落 React state（本次请求用），再同步节点 content（打组运行/重试/重拍按 content 重建请求；只留 state 会回落默认值）。
+  const commitSettings = (patch: ComposerSettingsPatch) => { if (patch.imageSettings) setImageSettings(patch.imageSettings); if (patch.videoSettings) setVideoSettings(patch.videoSettings); if (patch.genType) setGenType(patch.genType); onSettingsCommit?.(patch); };
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
   // AutoLink 候选 = 已连接引用（kind 用 produces 资源类型，别名与行内 @token 同真源）。
   const autolinkItems = useMemo(() => referenceAutolinkItems(composerReferences), [composerReferences]);
@@ -251,12 +255,12 @@ export function NodeLocalComposer({
     assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
     pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
   />;
-  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} modelLocked={lockedModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={setImageSettings} videoSettings={videoSettings} setVideoSettings={setVideoSettings} genType={genType} setGenType={setGenType} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
+  const bottomBar = <ComposerBottomBar isImage={isImage} isVideo={isVideo} isAudio={isAudio} prompt={prompt} models={composerModels} currentModel={effectiveModel ?? currentModel} onSwitchModel={onSwitchModel} modelLocked={lockedModel} showSettings={showSettings} setShowSettings={setShowSettings} showGenType={showGenType} setShowGenType={setShowGenType} imageSettings={imageSettings} setImageSettings={(value) => commitSettings({ imageSettings: value })} videoSettings={videoSettings} setVideoSettings={(value) => commitSettings({ videoSettings: value })} genType={genType} setGenType={(value) => commitSettings({ genType: value })} settingsLabel={lockedModel ? `${settingsLabel ?? ""} · 风格锁模型` : settingsLabel} onSend={handleSend} onSendToNewNode={handleSendToNewNode} onTranslate={handleTranslate} onOptimize={() => setOptimizeOpen(true)} quote={quote} submission={submission} estimatedCredits={billingModelItem?.creditCost ?? null} canSubmit={canSubmit} generationTypes={generationTypes} advanced={advanced} onAdvancedChange={setAdvanced} modelIgnoresSize={modelIgnoresSize} />;
   // G8 确认卡：报价就绪挂起 → 放行才提交。取消时同时清掉「生成到新节点」派生旗标。
   const confirmLayer = <GenerationConfirmLayer fixed={expanded} pending={pendingConfirm} modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`} onConfirm={() => void confirmPendingGeneration()} onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }} />;
   const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={billingModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;
   const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
-  const { mentionItems: mentionOptions, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, paramSource: { modality, models: composerModels, generationTypes }, imageSettings, setImageSettings, videoSettings, setVideoSettings, setGenType, onSwitchModel, onAddReferenceFromNode, onAddReferenceFromAsset });
+  const { mentionItems: mentionOptions, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, paramSource: { modality, models: composerModels, generationTypes }, imageSettings, setImageSettings: (value) => commitSettings({ imageSettings: value }), videoSettings, setVideoSettings: (value) => commitSettings({ videoSettings: value }), setGenType: (value) => commitSettings({ genType: value }), onSwitchModel, onAddReferenceFromNode, onAddReferenceFromAsset });
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
     : isAudio ? "输入要合成的文本" : isVideo ? "描述你想要生成的画面内容，@引用素材" : "描述要生成的内容…";

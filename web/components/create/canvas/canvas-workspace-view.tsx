@@ -52,7 +52,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
     handlePortPointerDown, beginEdgeReconnect, startNodeDrag, startGroupDrag, startNodeResize, handleTryAction, handleTitleRename, handleNodeContentChange,
     endInlineTextEdit, expandInlineTextEdit, beginInlineTextEdit,
     setWorkflowSynced, setMenuOpen, setSelectedNodeId, setComposerNodeId, setEditingTextNodeId, setRichTextReturnMode, setRichTextNodeId, adaptMediaNodeBox,
-    setDetailNodeId, setPanelNodeId, handleComposerPromptCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
+    setDetailNodeId, setPanelNodeId, handleComposerPromptCommit, handleComposerSettingsCommit, applyComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset, setAgentPrefill,
     studioSessionId, ensureStudioSession,
     insertNode, duplicateNode, duplicateNodes, setQuickConnect, quickConnectOpenedAtRef, setConnectionDraft, setConnectionPreview, setContextMenu, handleQuickConnectPick, isLegalConnectionTarget,
     isCanvasEmpty, canvasMiniMapOpen, zoomMenuOpen, canvasPanel, hideEdges, gridSnap, zoomInputValue, miniMapWidth, miniMapHeight, miniMapProjection, miniMapSvgRef,
@@ -196,7 +196,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
                  onComposerClose={handleStageComposerClose}
                  onOpenTextEditor={beginInlineTextEdit}
                  onExpandTextEditor={handleStageExpandTextEditor}
-                 onPromptCommit={handleComposerPromptCommit}
+                 onPromptCommit={handleComposerPromptCommit} onSettingsCommit={handleComposerSettingsCommit}
                  onSubmitNodeTask={handleStageNodeTaskSubmit}
                  onSwitchModel={handleSwitchModel}
                  onRemoveComposerReference={removeComposerReference}
