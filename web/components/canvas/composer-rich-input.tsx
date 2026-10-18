@@ -69,6 +69,10 @@ export function ComposerRichInput({
   edgeTokensRef.current = edgeTokens ?? [];
   const onTokenClickRef = useRef(onTokenClick);
   onTokenClickRef.current = onTokenClick;
+  // @ 选中回调存 ref：useEditor 只建一次编辑器，suggestion 的 command 闭包会冻结首帧回调
+  // （此前连续选「画幅·4:3」「清晰度·1K」时，第二次用挂载时旧参数覆盖第一次，参数又被打回）。
+  const onPickMentionRef = useRef(onPickMention);
+  onPickMentionRef.current = onPickMention;
   const edgeTokensKey = useMemo(() => (edgeTokens ?? []).map((token) => `${token.edgeId}:${token.label}`).join(","), [edgeTokens]);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [autolinkHint, setAutolinkHint] = useState<ComposerAutolinkHint | null>(null);
@@ -102,7 +106,7 @@ export function ComposerRichInput({
           items: () => mentionItems as SuggestionItem[],
           command: ({ editor: ed, range, props }: { editor: any; range: any; props: any }) => {
             ed.chain().focus().deleteRange(range as never).insertContent({ type: "mention", attrs: props }).run();
-            onPickMention?.(props as ComposerMentionItem);
+            onPickMentionRef.current?.(props as ComposerMentionItem);
           },
           render: () => {
             let component: ReturnType<typeof createSuggestionList> | null = null;

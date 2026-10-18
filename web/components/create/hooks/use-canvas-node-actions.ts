@@ -20,7 +20,7 @@ import { countNodeInputs, getConnectionBlockReason, nodeCapability } from "@/lib
 import { downloadTextFile } from "@/lib/zhiying/display-nodes";
 import type { ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
 import { getSpawnPosition } from "../canvas/canvas-utils";
-import { isCanvasComposerNode } from "@/components/canvas/node-local-composer-types";
+import { isCanvasComposerNode, mergeComposerSettingsIntoContent, type ComposerSettingsPatch } from "@/components/canvas/node-local-composer-types";
 import { applyLocalMediaFileImpl, createNodeFromFileImpl } from "./canvas-node-media-actions";
 import { applyComposerSubmissionImpl, type ComposerSubmissionOptions } from "./canvas-composer-submission";
 import { markImageAssetLoading } from "./canvas-image-asset-actions";
@@ -117,6 +117,22 @@ export function useCanvasNodeActions({
           return { ...node, config: { ...node.config, instruction: prompt } };
         }
         return node;
+      });
+      return changed ? { ...current, updatedAt: new Date().toISOString(), nodes } : current;
+    });
+  }, [setWorkflow, setWorkflowSynced]);
+
+  // Composer 参数改动 → content：打组运行/重试/重拍按 content 重建请求，只留 Composer state 会回落默认值。
+  const handleComposerSettingsCommit = useCallback((nodeId: WorkflowNodeId, patch: ComposerSettingsPatch) => {
+    const setter = setWorkflowSynced ?? setWorkflow;
+    setter((current) => {
+      let changed = false;
+      const nodes = current.nodes.map((node) => {
+        if (node.id !== nodeId) return node;
+        const content = mergeComposerSettingsIntoContent(node.content, node.kind, patch);
+        if (content === node.content) return node;
+        changed = true;
+        return { ...node, content };
       });
       return changed ? { ...current, updatedAt: new Date().toISOString(), nodes } : current;
     });
@@ -296,7 +312,7 @@ export function useCanvasNodeActions({
 
   return {
     adaptMediaNodeBox: adaptImageNodeBox,
-    handleNodeContentChange, handleComposerPromptCommit, applyComposerSubmission, retryComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
+    handleNodeContentChange, handleComposerPromptCommit, handleComposerSettingsCommit, applyComposerSubmission, retryComposerSubmission, removeComposerReference, addComposerReference, addComposerReferenceFromAsset,
     handleTryAction, applyLocalMediaFile, createNodeFromFile, beginInlineTextEdit, endInlineTextEdit,
     expandInlineTextEdit, closeRichTextEdit, handleTitleRename, downloadTextNode, getTextContentPlainText,
   };

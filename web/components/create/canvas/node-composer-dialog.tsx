@@ -10,6 +10,7 @@ import { NodeLocalComposer } from "@/components/canvas/node-local-composer";
 import { NodeTaskComposer } from "./node-task-composer";
 import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import type { ComposerReferenceCard } from "@/components/canvas/composer-reference-cards";
+import type { ComposerSettingsPatch } from "@/components/canvas/node-local-composer-types";
 
 /** 视口尺寸（带 resize 监听）：锚点钳制需要实时宽高。 */
 function useViewportSize() {
@@ -95,6 +96,7 @@ export function NodeComposerDialog({
   onTokenFocus,
   onReferencePickModeChange,
   onSubmissionChange,
+  onSettingsCommit,
 }: {
   node: WorkflowNode;
   zoom: number;
@@ -116,6 +118,8 @@ export function NodeComposerDialog({
   onTokenFocus?: (token: { nodeId?: string; edgeId?: string }) => void;
   onReferencePickModeChange: (active: boolean) => void;
   onSubmissionChange: (submission: ComposerSubmission, prompt: string, draft: Omit<ComposerDraft, "clientRequestId">, options?: { deriveToNewNode?: boolean }) => void;
+  /** 面板/@ 参数 token 改动 → 写回节点 content。 */
+  onSettingsCommit?: (patch: ComposerSettingsPatch) => void;
 }) {
   return (
     <ComposerDialogShell node={node} zoom={zoom} pan={pan} onClose={onClose}>
@@ -139,6 +143,7 @@ export function NodeComposerDialog({
         onSwitchModel={onSwitchModel}
         onSubmissionChange={onSubmissionChange}
         onTokenFocus={onTokenFocus}
+        onSettingsCommit={onSettingsCommit}
       />
     </ComposerDialogShell>
   );

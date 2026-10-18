@@ -86,6 +86,7 @@ function CanvasStageImpl({
   onOpenTextEditor,
   onExpandTextEditor,
   onPromptCommit,
+  onSettingsCommit,
   onSubmitNodeTask,
   onSwitchModel,
   onRemoveComposerReference,
@@ -245,6 +246,7 @@ function CanvasStageImpl({
           onComposerClose={onComposerClose}
           onExpandTextEditor={onExpandTextEditor}
           onPromptCommit={onPromptCommit}
+          onSettingsCommit={onSettingsCommit}
           onSubmitNodeTask={onSubmitNodeTask}
           onSwitchModel={onSwitchModel}
           onRemoveComposerReference={onRemoveComposerReference}

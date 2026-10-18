@@ -4,6 +4,7 @@ import {
   getImageContentUrls,
   getTextContentPlainText,
   nodeCapability,
+  type NodeContent,
   type WorkflowNode,
   type VideoGenerationType,
 } from "@/lib/zhiying/workflow-model";
@@ -30,10 +31,19 @@ export interface VideoSettings {
 
 export const DEFAULT_IMAGE_SETTINGS: ImageSettings = { ratio: "Auto", resolution: "1k", count: 1 };
 
-/** 模板/预设节点可声明默认张数（demo「主视觉多方案 4 张」）；合法值外回落默认。 */
-export function seedImageSettings(node: { config?: Record<string, unknown> }): ImageSettings {
+/** 模板/预设节点可声明默认张数（demo「主视觉多方案 4 张」）；合法值外回落默认。
+ *  已提交过的节点以 content 上的生成参数为准（打组运行/重试都按 content 重建请求）。 */
+export function seedImageSettings(node: Pick<WorkflowNode, "config" | "content">): ImageSettings {
   const presetCount = Number(node.config?.imageCount);
-  return presetCount === 2 || presetCount === 4 ? { ...DEFAULT_IMAGE_SETTINGS, count: presetCount } : DEFAULT_IMAGE_SETTINGS;
+  const content = node.content?.kind === "image" ? node.content : undefined;
+  return {
+    ratio: content?.ratio ?? DEFAULT_IMAGE_SETTINGS.ratio,
+    resolution: content?.resolution ?? DEFAULT_IMAGE_SETTINGS.resolution,
+    count: content?.count === 2 || content?.count === 4
+      ? content.count
+      : presetCount === 2 || presetCount === 4 ? presetCount : DEFAULT_IMAGE_SETTINGS.count,
+    referenceStrength: content?.referenceStrength,
+  };
 }
 export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
 export const IMAGE_RATIOS = ["Auto", "16:9", "9:16", "1:1", "3:4", "4:3"] as const;
@@ -41,6 +51,21 @@ export const VIDEO_RATIOS = ["Auto", "16:9", "4:3", "1:1", "3:4", "9:16", "21:9"
 export const VIDEO_QUALITIES = ["480p", "720p", "1080p", "4k"] as const;
 /** G14 草稿档：视频参数压到最低清晰度。 */
 export const DRAFT_VIDEO_QUALITY: VideoSettings["quality"] = VIDEO_QUALITIES[0];
+
+/** 已提交过的视频节点以 content.settings 为准；非法/缺失值回落默认。 */
+export function seedVideoSettings(node: Pick<WorkflowNode, "content">): VideoSettings {
+  const settings = node.content?.kind === "video" ? node.content.settings : undefined;
+  const quality = (VIDEO_QUALITIES as readonly string[]).includes(settings?.quality ?? "")
+    ? settings!.quality as VideoSettings["quality"]
+    : DEFAULT_VIDEO_SETTINGS.quality;
+  return {
+    ratio: settings?.ratio ?? DEFAULT_VIDEO_SETTINGS.ratio,
+    quality,
+    durationSeconds: settings?.durationSeconds ?? DEFAULT_VIDEO_SETTINGS.durationSeconds,
+    generateAudio: settings?.generateAudio ?? DEFAULT_VIDEO_SETTINGS.generateAudio,
+    count: settings?.count === 2 || settings?.count === 4 ? settings.count : DEFAULT_VIDEO_SETTINGS.count,
+  };
+}
 export const GEN_TYPES: { value: VideoGenerationType; label: string }[] = [
   { value: "text-to-video", label: "文生视频" },
   { value: "image-to-video", label: "图生视频" },
@@ -48,6 +73,42 @@ export const GEN_TYPES: { value: VideoGenerationType; label: string }[] = [
   { value: "first-last-frame", label: "首尾帧" },
   { value: "multi-reference", label: "多图参考" },
 ];
+
+/** Composer 底栏参数改动（面板/@ 参数 token）：只带本次改动的字段。 */
+export type ComposerSettingsPatch = Partial<{
+  imageSettings: ImageSettings;
+  videoSettings: VideoSettings;
+  genType: VideoGenerationType;
+}>;
+
+/**
+ * Composer 设置改动 → 节点 content 的生成参数。
+ *
+ * content 是「不打开 Composer」路径（打组运行 / 重试 / 重拍）重建请求的唯一参数来源：
+ * 用户在面板或 @ 参数 token 里选的画幅/清晰度/张数只留在 React state 时，这些路径
+ * 仍按 content 空值回落默认（实测选 4:3 仍请求 16:9）。此处在改动时同步落 content，
+ * 与 buildComposerDraft 的 parameters 同源同形。未涉及的字段不改。
+ */
+export function mergeComposerSettingsIntoContent(
+  content: NodeContent | undefined,
+  nodeKind: WorkflowNode["kind"],
+  patch: ComposerSettingsPatch,
+): NodeContent | undefined {
+  if (nodeKind === "image" && patch.imageSettings) {
+    const existing = content?.kind === "image" ? content : { kind: "image" as const };
+    const { ratio, resolution, count, referenceStrength } = patch.imageSettings;
+    return { ...existing, ratio, resolution, count, referenceStrength };
+  }
+  if (nodeKind === "video" && (patch.videoSettings || patch.genType)) {
+    const existing = content?.kind === "video" ? content : { kind: "video" as const };
+    return {
+      ...existing,
+      generationType: patch.genType ?? existing.generationType,
+      settings: patch.videoSettings ? { ...existing.settings, ...patch.videoSettings } : existing.settings,
+    };
+  }
+  return content;
+}
 
 export function getComposerModels(models: ModelCatalogItem[], modality: WorkflowNode["kind"]) {
   const enabled = models.filter((model) => model.enabled);

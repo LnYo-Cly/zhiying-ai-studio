@@ -163,18 +163,30 @@ export function remapComposerReferenceSlots(
 
 type MaterialSource = Pick<ComposerReference, "sourceNodeId" | "sourceNodeKind"> & { sourceTitle?: string; note?: string; nodeKind?: string; textPreview?: string };
 
+/** 文本类引用正文内联上限：正文是生成上下文（叙事/分镜必须让模型看到），
+ *  但长文不能无边界地撑爆提示词预算。 */
+const TEXT_PREVIEW_LIMIT = 1200;
+/** skill 快照正文上限：技能模板通常短，沿用 #182 的 300 字口径。 */
+const SKILL_PREVIEW_LIMIT = 300;
+
+function inlinePreview(text: string | undefined, limit: number): string | undefined {
+  const trimmed = text?.trim();
+  if (!trimmed) return undefined;
+  return trimmed.length > limit ? `${trimmed.slice(0, limit)}…（已截断）` : trimmed;
+}
+
 /** G9 智能引用：把入边引用节点压成一行「类型+语义标题」素材清单（与显式 @ 引用并存，不替换）。
- *  LibTV1.5：素材职责 note 随条目进摘要（「图片1 定义身材比例…」），告诉模型每张参考图管什么。 */
+ *  LibTV1.5：素材职责 note 随条目进摘要（「图片1 定义身材比例…」），告诉模型每张参考图管什么。
+ *  文本类引用内联正文：只给标题会让模型丢掉 @ 引用的叙事内容（实测生成偏离文本设定）。 */
 export function buildMaterialSummary(references: MaterialSource[]): string {
   const seen = new Set<string>();
   const items: string[] = [];
   for (const reference of references) {
     if (seen.has(reference.sourceNodeId)) continue;
     seen.add(reference.sourceNodeId);
-    // skill 快照正文随摘要进提示词（300 字封顶防膨胀；其余 text 节点沿用标题行，
-    // 内容内联是另一个产品决策，不在此顺手改）。
+    // skill 快照正文随摘要进提示词（技能模板 300 字封顶防膨胀）。
     if (reference.nodeKind === "skill" && reference.textPreview?.trim()) {
-      const snippet = reference.textPreview.trim().slice(0, 300);
+      const snippet = reference.textPreview.trim().slice(0, SKILL_PREVIEW_LIMIT);
       items.push(snippet);
       if (items.length >= 6) break;
       continue;
@@ -182,7 +194,10 @@ export function buildMaterialSummary(references: MaterialSource[]): string {
     const kind = KIND_LABELS[reference.sourceNodeKind] ?? "素材";
     const title = reference.sourceTitle?.trim() || "未命名节点";
     const note = reference.note?.trim();
-    items.push(note ? `${kind}「${title}」（${note}）` : `${kind}「${title}」`);
+    const heading = note ? `${kind}「${title}」（${note}）` : `${kind}「${title}」`;
+    // 空/空白正文回退标题行，不产空条目。
+    const body = reference.sourceNodeKind === "text" ? inlinePreview(reference.textPreview, TEXT_PREVIEW_LIMIT) : undefined;
+    items.push(body ? `${heading}：${body}` : heading);
     if (items.length >= 6) break;
   }
   return items.length ? `素材：${items.join("、")}` : "";

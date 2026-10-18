@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow, type WorkflowDocument, type WorkflowNodeId } from "@/lib/zhiying/workflow-model";
 import { listComposerModels, quoteComposer, submitComposer } from "@/lib/zhiying/studio-agent/composer-client";
 import type { ComposerDraft, ComposerQuote, ComposerSubmission } from "@/lib/zhiying/studio-agent/types";
+import { mergeComposerSettingsIntoContent } from "@/components/canvas/node-local-composer-types";
 import { runSelectionGeneration } from "./run-selection-generation";
 
 vi.mock("@/lib/zhiying/studio-agent/composer-client", () => ({
@@ -114,4 +115,30 @@ describe("runSelectionGeneration", () => {
       error: { code: "submission_submit_failed", message: "余额不足" },
     }), "雨夜街头", { imageIndex: 2, draft: expect.anything() });
   });
+});
+
+test("面板参数写回 content 后，打组运行按所选画幅请求（不再回落 16:9）", async () => {
+  const created = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 });
+  const nodeId = created.nodeId as WorkflowNodeId;
+  // Composer 面板选 4:3/1K 后经 handleComposerSettingsCommit 落到节点 content。
+  const content = mergeComposerSettingsIntoContent({ kind: "image" as const, prompt: "雨夜街头" }, "image", {
+    imageSettings: { ratio: "4:3", resolution: "1k", count: 1 },
+  });
+  const workflow: WorkflowDocument = {
+    ...created.workflow,
+    nodes: created.workflow.nodes.map((node) => node.id === nodeId ? { ...node, status: "error" as const, content } : node),
+  };
+  vi.mocked(listComposerModels).mockReset().mockResolvedValue([]);
+  vi.mocked(quoteComposer).mockReset().mockResolvedValue({ quoteId: "quote_43" } as ComposerQuote);
+  vi.mocked(submitComposer).mockReset().mockResolvedValue({
+    submissionId: "sub_43",
+    status: "queued",
+    modality: "image",
+    reservedCredits: 1,
+  } as ComposerSubmission);
+
+  await runSelectionGeneration({ workflow, projectId: "project_1", setBanner: vi.fn(), applyComposerSubmission: vi.fn() }, [nodeId]);
+
+  const draft = vi.mocked(quoteComposer).mock.calls[0]?.[0] as ComposerDraft;
+  expect(draft.parameters.image).toMatchObject({ ratio: "4:3", resolution: "1k", count: 1 });
 });

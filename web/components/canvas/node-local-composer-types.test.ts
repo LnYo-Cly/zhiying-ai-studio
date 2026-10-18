@@ -6,7 +6,10 @@ import {
   DEFAULT_IMAGE_SETTINGS,
   DEFAULT_VIDEO_SETTINGS,
   DRAFT_VIDEO_QUALITY,
+  mergeComposerSettingsIntoContent,
   pickDraftModel,
+  seedImageSettings,
+  seedVideoSettings,
 } from "./node-local-composer-types";
 
 function nodeOf(kind: "image" | "video" | "audio" | "text") {
@@ -108,4 +111,50 @@ test("non-draft submissions carry no draft fields", () => {
   expect(draft.parameters.draft).toBeUndefined();
   expect(draft.parameters.finalModelId).toBeUndefined();
   expect(draft.parameters.finalQuality).toBeUndefined();
+});
+
+test("面板/@ 参数改动落 content：图片节点写画幅/清晰度/张数/参考强度", () => {
+  const content = mergeComposerSettingsIntoContent(undefined, "image", {
+    imageSettings: { ratio: "4:3", resolution: "2k", count: 4, referenceStrength: 66 },
+  });
+  expect(content).toMatchObject({ kind: "image", ratio: "4:3", resolution: "2k", count: 4, referenceStrength: 66 });
+});
+
+test("参数改动落 content：视频节点写 settings 与生成类型，保留既有字段", () => {
+  const content = mergeComposerSettingsIntoContent({ kind: "video", prompt: "雨夜", settings: { durationSeconds: 5 } }, "video", {
+    videoSettings: { ratio: "9:16", quality: "1080p", durationSeconds: 8, generateAudio: false, count: 2 },
+    genType: "image-to-video",
+  });
+  expect(content).toMatchObject({
+    kind: "video",
+    prompt: "雨夜",
+    generationType: "image-to-video",
+    settings: { ratio: "9:16", quality: "1080p", durationSeconds: 8, generateAudio: false, count: 2 },
+  });
+});
+
+test("参数补丁只改对应模态：图片节点收到视频补丁时 content 原样返回", () => {
+  const image = { kind: "image" as const, prompt: "原提示词", ratio: "16:9" };
+  expect(mergeComposerSettingsIntoContent(image, "image", { videoSettings: DEFAULT_VIDEO_SETTINGS })).toBe(image);
+});
+
+test("Composer 打开按 content 回填图片参数（重开面板不再显示默认值）", () => {
+  const node = {
+    ...nodeOf("image"),
+    content: { kind: "image" as const, ratio: "4:3", resolution: "2k" as const, count: 4 as const, referenceStrength: 70 },
+  };
+  expect(seedImageSettings(node)).toEqual({ ratio: "4:3", resolution: "2k", count: 4, referenceStrength: 70 });
+});
+
+test("Composer 打开按 content 回填视频参数，非法清晰度回落默认", () => {
+  const node = {
+    ...nodeOf("video"),
+    content: { kind: "video" as const, settings: { ratio: "4:3", quality: "bogus", durationSeconds: 9, generateAudio: false, count: 2 } },
+  };
+  expect(seedVideoSettings(node)).toEqual({ ratio: "4:3", quality: "720p", durationSeconds: 9, generateAudio: false, count: 2 });
+});
+
+test("未提交过参数的节点按默认值回填", () => {
+  expect(seedImageSettings(nodeOf("image"))).toMatchObject(DEFAULT_IMAGE_SETTINGS);
+  expect(seedVideoSettings(nodeOf("video"))).toMatchObject(DEFAULT_VIDEO_SETTINGS);
 });

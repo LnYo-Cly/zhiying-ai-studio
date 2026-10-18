@@ -14,6 +14,7 @@ import type {
   WorkflowPortSide,
 } from "@/lib/zhiying/workflow-model";
 import type { QuickConnectOption } from "@/components/canvas/node-quick-connect-panel";
+import type { ComposerSettingsPatch } from "@/components/canvas/node-local-composer-types";
 import type { NodeTaskSubmitFn } from "@/components/canvas/use-node-task";
 import type { ConnectionDraft, ConnectionPreview, QuickConnectRequest } from "./canvas-types";
 
@@ -92,6 +93,8 @@ export type CanvasStageProps = {
   onOpenTextEditor: (nodeId: WorkflowNodeId) => void;
   onExpandTextEditor: (nodeId: WorkflowNodeId) => void;
   onPromptCommit: (nodeId: WorkflowNodeId, prompt: string) => void;
+  /** Composer 参数改动 → 节点 content（打组运行/重试按 content 重建请求）。 */
+  onSettingsCommit: (nodeId: WorkflowNodeId, patch: ComposerSettingsPatch) => void;
   /** 节点业务任务提交（smart-clip/director 任务条）：返回任务句柄供轮询。 */
   onSubmitNodeTask: NodeTaskSubmitFn;
   onSwitchModel: (modelId: string) => void | Promise<void>;
