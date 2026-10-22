@@ -188,7 +188,7 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
                 applyAgnesSize(builder, size);
                 builder.extraBody("extra_body", java.util.Map.of("response_format", "url"));
             } else {
-                builder.size(blankToNull(size)).responseFormat("url");
+                builder.size(exactSize(size)).responseFormat("url");
             }
             ImageGenerationResponse response =
                     imageService.generate(credentials.baseUrl(), credentials.apiKey(), builder.build());
@@ -220,7 +220,7 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
             if (agnes) {
                 applyAgnesSize(builder, size);
             } else {
-                builder.size(blankToNull(size)).responseFormat("url");
+                builder.size(exactSize(size)).responseFormat("url");
             }
             ImageGenerationResponse response;
             if (agnes) {
@@ -369,18 +369,23 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
     }
 
     /**
-     * Agnes image sizing: {@code size} is a {@code 1K}..{@code 4K} tier and {@code ratio}
-     * selects the frame shape. Callers here speak {@code WxH}; supported ratios map to the
-     * nearest tier, anything else is passed through verbatim (Agnes normalizes exact sizes).
+     * Agnes image sizing: {@code size} is a {@code 1K}..{@code 4K} tier and {@code ratio} selects the
+     * frame shape. Callers send the neutral {@code <ratio>@<tier>} (ratio verbatim, never reduced:
+     * 21:9 must not turn into 7:3) or exact {@code WxH}; exact sizes whose shape is a supported ratio
+     * map to the nearest tier, anything else is passed through (Agnes normalizes exact sizes).
      */
-    private static void applyAgnesSize(ImageGeneration.ImageGenerationBuilder builder, String size) {
+    static void applyAgnesSize(ImageGeneration.ImageGenerationBuilder builder, String size) {
         String value = blankToNull(size);
         if (value == null) {
             builder.size("2K");
             return;
         }
-        if (value.matches("^[1-4]K$")) {
-            builder.size(value);
+        int at = value.indexOf('@');
+        if (at >= 0) {
+            String tier = value.substring(at + 1);
+            builder.size(tier.isEmpty() ? "2K" : tier.toUpperCase(java.util.Locale.ROOT));
+            String ratio = value.substring(0, at);
+            if (AGNES_RATIOS.contains(ratio)) builder.extraBody("ratio", ratio);
             return;
         }
         java.util.regex.Matcher matcher = java.util.regex.Pattern.compile("^(\\d+)x(\\d+)$").matcher(value);
@@ -388,30 +393,25 @@ public class ImageGenerationAdapter implements ImageGenerationPort {
             builder.size(value);
             return;
         }
-        int width = Integer.parseInt(matcher.group(1));
-        int height = Integer.parseInt(matcher.group(2));
-        int divisor = gcd(width, height);
-        if (divisor == 0) {
+        long width = Long.parseLong(matcher.group(1));
+        long height = Long.parseLong(matcher.group(2));
+        String ratio = AGNES_RATIOS.stream().filter(candidate -> {
+            String[] parts = candidate.split(":");
+            return Long.parseLong(parts[0]) * height == Long.parseLong(parts[1]) * width;
+        }).findFirst().orElse(null);
+        if (ratio == null) {
             builder.size(value);
             return;
         }
-        String ratio = (width / divisor) + ":" + (height / divisor);
-        if (!AGNES_RATIOS.contains(ratio)) {
-            builder.size(value);
-            return;
-        }
-        int maxSide = Math.max(width, height);
+        long maxSide = Math.max(width, height);
         builder.size(maxSide <= 1536 ? "1K" : maxSide <= 2560 ? "2K" : maxSide <= 3584 ? "3K" : "4K");
         builder.extraBody("ratio", ratio);
     }
 
-    private static int gcd(int a, int b) {
-        while (b != 0) {
-            int t = b;
-            b = a % b;
-            a = t;
-        }
-        return Math.abs(a);
+    /** Non-Agnes dialects take exact pixels only; a neutral {@code <ratio>@<tier>} means channel default. */
+    static String exactSize(String size) {
+        String value = blankToNull(size);
+        return value != null && value.matches("\\d+x\\d+") ? value : null;
     }
 
     private record Credentials(String baseUrl, String apiKey, String channelName, String instanceId) {

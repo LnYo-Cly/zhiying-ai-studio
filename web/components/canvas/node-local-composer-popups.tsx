@@ -2,8 +2,10 @@
 
 import {
   IMAGE_RATIOS,
+  IMAGE_RESOLUTIONS,
   VIDEO_QUALITIES,
   VIDEO_RATIOS,
+  type ImageOptions,
   type ImageSettings,
   type VideoSettings,
 } from "./node-local-composer-types";
@@ -50,13 +52,15 @@ function RatioButton({ ratio, active, disabled, onClick }: {
   );
 }
 
-export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedChange, ignoresSize = false }: {
+export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedChange, ignoresSize = false, options = { ratios: IMAGE_RATIOS, resolutions: IMAGE_RESOLUTIONS } }: {
   settings: ImageSettings;
   onChange: (settings: ImageSettings) => void;
   advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
   onAdvancedChange?: (next: { autoValidateAssets: boolean; autoLinkReferences: boolean }) => void;
   /** 该模型忽略分辨率/比例时禁用对应控件，避免假开关。 */
   ignoresSize?: boolean;
+  /** 当前模型声明的可选值（imageOptions）。 */
+  options?: ImageOptions;
 }) {
   return (
     <div className="w-72 rounded-xl border border-line-soft bg-surface-panel p-3.5 shadow-pop">
@@ -64,11 +68,11 @@ export function ImageSettingsPopup({ settings, onChange, advanced, onAdvancedCha
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">
         分辨率{ignoresSize ? <span className="normal-case tracking-normal text-ink-floor">当前模型不支持</span> : null}
       </p>
-      <div className="mb-3 flex gap-1.5">{(["1k", "2k", "4k"] as const).map((resolution) => <button key={resolution} type="button" disabled={ignoresSize} className={`${optionButtonClass(settings.resolution === resolution)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => onChange({ ...settings, resolution })}>{resolution.toUpperCase()}</button>)}</div>
+      <div className="mb-3 flex gap-1.5">{options.resolutions.map((resolution) => <button key={resolution} type="button" disabled={ignoresSize} className={`${optionButtonClass(settings.resolution === resolution)} disabled:cursor-not-allowed disabled:opacity-40`} onClick={() => onChange({ ...settings, resolution })}>{resolution.toUpperCase()}</button>)}</div>
       <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">
         比例{ignoresSize ? <span className="normal-case tracking-normal text-ink-floor">当前模型不支持</span> : null}
       </p>
-      <div className="mb-3 flex flex-wrap gap-1.5">{IMAGE_RATIOS.map((ratio) => <RatioButton key={ratio} ratio={ratio} active={settings.ratio === ratio} disabled={ignoresSize} onClick={() => onChange({ ...settings, ratio })} />)}</div>
+      <div className="mb-3 flex flex-wrap gap-1.5">{options.ratios.map((ratio) => <RatioButton key={ratio} ratio={ratio} active={settings.ratio === ratio} disabled={ignoresSize} onClick={() => onChange({ ...settings, ratio })} />)}</div>
       <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-ink-floor">生成数量</p>
       <div className="mb-3 flex gap-1.5">{([1, 2, 4] as const).map((count) => <button key={count} type="button" className={optionButtonClass(settings.count === count)} onClick={() => onChange({ ...settings, count })}>{count}张</button>)}</div>
       {/* 参考强度（图生图遵循度，即梦式 0~100）：默认不传（渠道默认），拖动即启用。 */}

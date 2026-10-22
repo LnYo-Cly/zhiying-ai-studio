@@ -4,7 +4,7 @@ import { ChevronDown, ChevronUp, Languages, LoaderCircle, SlidersHorizontal, Wan
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
 import type { ComposerQuoteState, ComposerSubmissionState } from "./use-composer-generation";
-import { GEN_TYPES, type ImageSettings, type VideoSettings } from "./node-local-composer-types";
+import { GEN_TYPES, type ImageOptions, type ImageSettings, type VideoSettings } from "./node-local-composer-types";
 import type { VideoGenerationType } from "@/lib/zhiying/workflow-model";
 import { ImageSettingsPopup, VideoSettingsPopup } from "./node-local-composer-popups";
 import { ModelPicker } from "../model-picker/model-picker";
@@ -16,7 +16,7 @@ export function ComposerBottomBar({
   showSettings, setShowSettings, showGenType, setShowGenType,
   imageSettings, setImageSettings, videoSettings, setVideoSettings, genType, setGenType,
   settingsLabel, onSend, onSendToNewNode, onTranslate, onOptimize, quote, submission, estimatedCredits, canSubmit, generationTypes,
-  advanced, onAdvancedChange, modelIgnoresSize = false,
+  advanced, onAdvancedChange, modelIgnoresSize = false, imageOptions,
 }: {
   isImage: boolean; isVideo: boolean; isAudio: boolean; prompt: string;
   models: ModelCatalogItem[]; currentModel: string; onSwitchModel: (modelId: string) => void;
@@ -32,6 +32,7 @@ export function ComposerBottomBar({
   onSendToNewNode?: () => void; onTranslate?: () => void; onOptimize?: () => void;
   /** 当前模型忽略分辨率/比例（目录 metadata.ignoresAspectRatio）。 */
   modelIgnoresSize?: boolean;
+  imageOptions?: ImageOptions;
   quote: ComposerQuoteState; submission: ComposerSubmissionState; estimatedCredits: number | null; canSubmit: boolean;
   generationTypes: typeof GEN_TYPES;
   advanced?: { autoValidateAssets: boolean; autoLinkReferences: boolean };
@@ -62,7 +63,7 @@ export function ComposerBottomBar({
         </PopoverTrigger>
         {/* Portal 出壳：设置面板不再被 Composer 固定高度/overflow-hidden 裁切 */}
         <PopoverContent side="top" align="start" className="w-auto p-1">
-          {isImage ? <ImageSettingsPopup settings={imageSettings} onChange={setImageSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} ignoresSize={modelIgnoresSize} /> : null}
+          {isImage ? <ImageSettingsPopup settings={imageSettings} onChange={setImageSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} ignoresSize={modelIgnoresSize} options={imageOptions} /> : null}
           {isVideo ? <VideoSettingsPopup settings={videoSettings} onChange={setVideoSettings} advanced={advanced} onAdvancedChange={onAdvancedChange} /> : null}
         </PopoverContent>
       </Popover> : null}
