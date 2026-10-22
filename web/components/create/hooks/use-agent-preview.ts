@@ -62,19 +62,23 @@ export function useAgentPreview({
   const [previewBusy, setPreviewBusy] = useState(false);
   // 撤销快照 → 应用记录；只在本次挂载内有效（刷新后读回的快照无记录，撤销改走消息「恢复」）。
   const undoMarksRef = useRef(new WeakMap<WorkspaceSnapshot, AgentUndoMark>());
+  // 最新画布：投递 await 期间闭包里的 workflow/worldbook 已过期，回滚判断读这里。
+  const liveRef = useRef<WorkspaceSnapshot>({ workflow, worldbook });
+  useEffect(() => { liveRef.current = { workflow, worldbook }; }, [workflow, worldbook]);
   // 权限模式是会话级状态（useAgentSession 持有并随会话持久化），这里只消费它：
   // 仅 auto 时画布操作自动应用；生成请求另看持久化「不再询问」（zhiying.generation.autoAllow）。
 
-  /** 已应用画布的回滚：投递失败时把画布还原到审批前快照，卡片保留供重试。 */
-  function restoreBefore(before: WorkspaceSnapshot) {
-    const restored = applyWorkspaceOps(
-      { workflow, worldbook },
-      [{ kind: "replace-workspace", workflow: before.workflow, worldbook: before.worldbook }],
-    );
-    setWorkflow(restored.workflow);
-    setWorldbook(restored.worldbook);
+  /**
+   * 已应用画布的回滚：投递失败时把画布还原到审批前快照，卡片保留供重试。
+   * 仅当画布仍是本次应用的结果才还原；await 期间用户已改动则保留画布，返回 false。
+   */
+  function restoreBefore(before: WorkspaceSnapshot): boolean {
+    if (!isUntouchedSince(undoMarksRef.current.get(before), liveRef.current)) return false;
+    setWorkflow(before.workflow);
+    setWorldbook(before.worldbook);
     setAgentSnapshots((current) => current.slice(0, -1));
     setHighlightedNodeIds(new Set());
+    return true;
   }
 
   /** 批准：先按卡上 ops 落画布，再把「决策 + 应用后快照」投递进 durable wait 续跑。 */
@@ -114,6 +118,7 @@ export function useAgentPreview({
         undoMarksRef.current.set(before, { applied: next, base: { workflow, worldbook } });
         setWorkflow(next.workflow);
         setWorldbook(next.worldbook);
+        liveRef.current = next;
         if (nextSelected !== undefined) setSelectedNodeId(nextSelected);
         setHighlightedNodeIds(affectedNodeIds);
         window.setTimeout(() => setHighlightedNodeIds(new Set()), 1600);
@@ -168,8 +173,9 @@ export function useAgentPreview({
       startRunStream(result.run.id, result.streamUrl);
     } catch (error) {
       // 投递失败：wait 未决议，把乐观应用的画布改动还原，卡片保留可重试。
-      if (applied) restoreBefore(before);
-      setBanner("批准投递失败：" + (error instanceof Error ? error.message : "请重试"));
+      const kept = applied && !restoreBefore(before);
+      setBanner("批准投递失败：" + (error instanceof Error ? error.message : "请重试")
+        + (kept ? "；画布在等待期间已有改动，已保留当前画布（含 Agent 改动），重试前请确认不会重复应用。" : ""));
     } finally {
       setPreviewBusy(false);
     }
