@@ -306,14 +306,7 @@ public class ComposerMediaGenerator {
      * {@code WxH} values are forwarded.
      */
     private static String imageSize(Map<String, Object> parameters) {
-        Object image = parameters == null ? null : parameters.get("image");
-        if (image instanceof Map<?, ?> map) {
-            Object resolution = map.get("resolution");
-            if (resolution instanceof String text && text.contains("x")) return text;
-            Object ratio = map.get("ratio");
-            if (ratio instanceof String text && text.contains("x")) return text;
-        }
-        return null;
+        return ComposerImageParameters.size(parameters);
     }
 
     private static int imageCount(Map<String, Object> parameters) {

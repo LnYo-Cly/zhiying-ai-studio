@@ -47,6 +47,18 @@ export function seedImageSettings(node: Pick<WorkflowNode, "config" | "content">
 }
 export const DEFAULT_VIDEO_SETTINGS: VideoSettings = { ratio: "16:9", quality: "720p", durationSeconds: 5, generateAudio: true, count: 1 };
 export const IMAGE_RATIOS = ["Auto", "16:9", "9:16", "1:1", "3:4", "4:3"] as const;
+export const IMAGE_RESOLUTIONS = ["1k", "2k", "4k"] as const satisfies readonly ImageSettings["resolution"][];
+export type ImageOptions = { ratios: readonly string[]; resolutions: readonly ImageSettings["resolution"][] };
+
+/** 模型 parameterSchema.image（composer-generation-v1 §2.1）声明的可选值；未声明的字段回落默认列表。 */
+export function imageOptions(model: Pick<ModelCatalogItem, "composerCapabilities"> | undefined): ImageOptions {
+  const schema = (model?.composerCapabilities?.parameterSchema as { image?: Record<string, { enum?: unknown }> } | undefined)?.image;
+  const allowed = (field: string) => (Array.isArray(schema?.[field]?.enum) ? schema[field].enum as unknown[] : null);
+  const ratios = allowed("ratio")?.filter((value): value is string => typeof value === "string");
+  const resolutions = allowed("resolution")
+    ?.filter((value): value is ImageSettings["resolution"] => (IMAGE_RESOLUTIONS as readonly unknown[]).includes(value));
+  return { ratios: ratios ?? IMAGE_RATIOS, resolutions: resolutions ?? IMAGE_RESOLUTIONS };
+}
 export const VIDEO_RATIOS = ["Auto", "16:9", "4:3", "1:1", "3:4", "9:16", "21:9"] as const;
 export const VIDEO_QUALITIES = ["480p", "720p", "1080p", "4k"] as const;
 /** G14 草稿档：视频参数压到最低清晰度。 */

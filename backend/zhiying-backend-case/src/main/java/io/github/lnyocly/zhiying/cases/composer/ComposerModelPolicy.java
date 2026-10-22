@@ -97,6 +97,7 @@ final class ComposerModelPolicy {
                 throw problem("unsupported_reference_slot", "所选模型不支持引用槽位：" + reference.slot());
             }
         });
+        if ("image".equals(modelModality)) ComposerImageParameters.validate(draft.parameters(), capabilities);
         int maxPrompt = intValue(capabilities.get("maxPromptCharacters"), 20_000);
         String prompt = draft.prompt() == null ? "" : draft.prompt();
         if (prompt.length() > maxPrompt) {

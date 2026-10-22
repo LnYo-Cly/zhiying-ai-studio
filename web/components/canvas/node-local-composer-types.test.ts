@@ -6,6 +6,9 @@ import {
   DEFAULT_IMAGE_SETTINGS,
   DEFAULT_VIDEO_SETTINGS,
   DRAFT_VIDEO_QUALITY,
+  IMAGE_RATIOS,
+  IMAGE_RESOLUTIONS,
+  imageOptions,
   mergeComposerSettingsIntoContent,
   pickDraftModel,
   seedImageSettings,
@@ -157,4 +160,10 @@ test("Composer 打开按 content 回填视频参数，非法清晰度回落默�
 test("未提交过参数的节点按默认值回填", () => {
   expect(seedImageSettings(nodeOf("image"))).toMatchObject(DEFAULT_IMAGE_SETTINGS);
   expect(seedVideoSettings(nodeOf("video"))).toMatchObject(DEFAULT_VIDEO_SETTINGS);
+});
+
+test("图片参数弹层选项按模型 parameterSchema.image 出，未声明回落默认", () => {
+  const agnes = { composerCapabilities: { parameterSchema: { image: { ratio: { enum: ["Auto", "21:9"] }, resolution: { enum: ["1k", "3k", "4k"] } } } } } as unknown as ModelCatalogItem;
+  expect(imageOptions(agnes)).toEqual({ ratios: ["Auto", "21:9"], resolutions: ["1k", "4k"] });
+  expect(imageOptions(undefined)).toEqual({ ratios: IMAGE_RATIOS, resolutions: IMAGE_RESOLUTIONS });
 });
