@@ -12,6 +12,7 @@ import type { WorkflowDocument, WorkflowNodeId } from "@/lib/zhiying/workflow-mo
 import type { WorldbookDocument } from "@/lib/zhiying/worldbook-model";
 import { workspaceSnapshotPayload } from "./agent-session-history";
 import { readGenerationAutoAllow } from "@/components/canvas/generation-confirm-prefs";
+import { carryMarkBelow, isUntouchedSince, type AgentUndoMark } from "@/lib/zhiying/agent-undo-guard";
 
 type Args = {
   workflow: WorkflowDocument;
@@ -59,6 +60,8 @@ export function useAgentPreview({
   startRunStream,
 }: Args) {
   const [previewBusy, setPreviewBusy] = useState(false);
+  // 撤销快照 → 应用记录；只在本次挂载内有效（刷新后读回的快照无记录，撤销改走消息「恢复」）。
+  const undoMarksRef = useRef(new WeakMap<WorkspaceSnapshot, AgentUndoMark>());
   // 权限模式是会话级状态（useAgentSession 持有并随会话持久化），这里只消费它：
   // 仅 auto 时画布操作自动应用；生成请求另看持久化「不再询问」（zhiying.generation.autoAllow）。
 
@@ -108,6 +111,7 @@ export function useAgentPreview({
             ? (next.workflow.nodes.some((node) => node.id === setTarget) ? setTarget : null)
             : planned.selection?.kind === "clear" ? null : undefined;
 
+        undoMarksRef.current.set(before, { applied: next, base: { workflow, worldbook } });
         setWorkflow(next.workflow);
         setWorldbook(next.worldbook);
         if (nextSelected !== undefined) setSelectedNodeId(nextSelected);
@@ -223,12 +227,20 @@ export function useAgentPreview({
   function undoAgentOperation() {
     const previous = agentSnapshots.at(-1);
     if (!previous) return;
+    const marks = undoMarksRef.current;
+    if (!isUntouchedSince(marks.get(previous), { workflow, worldbook })) {
+      setBanner("画布在 Agent 操作之后已有改动，撤销会覆盖这些改动；请在对应消息上用「恢复」回到指定时刻。");
+      return;
+    }
     const restored = applyWorkspaceOps(
       { workflow, worldbook },
       [{ kind: "replace-workspace", workflow: previous.workflow, worldbook: previous.worldbook }],
     );
     setWorkflow(restored.workflow);
     setWorldbook(restored.worldbook);
+    const below = agentSnapshots.at(-2);
+    const carried = below && carryMarkBelow(marks.get(previous), marks.get(below), restored);
+    if (below && carried) marks.set(below, carried);
     setAgentSnapshots((current) => current.slice(0, -1));
     setAgentMessages((current) => [...current, {
       id: `agent_message_${Date.now()}_undo`,
@@ -246,12 +258,15 @@ export function useAgentPreview({
   function restoreAgentMessage(message: AgentMessage) {
     const snapshot = message.snapshot;
     if (!snapshot) return;
-    setAgentSnapshots((current) => [...current, cloneWorkspaceSnapshot({ workflow, worldbook })].slice(-8));
+    const entry = cloneWorkspaceSnapshot({ workflow, worldbook });
+    setAgentSnapshots((current) => [...current, entry].slice(-8));
     const target = cloneWorkspaceSnapshot(snapshot.after);
     const restored = applyWorkspaceOps(
       { workflow, worldbook },
       [{ kind: "replace-workspace", workflow: target.workflow, worldbook: target.worldbook }],
     );
+    const mark: AgentUndoMark = { applied: restored, base: { workflow, worldbook } };
+    undoMarksRef.current.set(entry, mark);
     setWorkflow(restored.workflow);
     setWorldbook(restored.worldbook);
     setSelectedNodeId(null);
@@ -263,7 +278,9 @@ export function useAgentPreview({
     }]);
     setBanner("已恢复到该消息时刻的画布状态。");
     void rehydrateWorkflowMedia(restored.workflow).then((hydrated) => {
-      if (hydrated !== restored.workflow) setWorkflow(hydrated);
+      if (hydrated === restored.workflow) return;
+      mark.applied = { ...mark.applied, workflow: hydrated };
+      setWorkflow(hydrated);
     });
   }
 
