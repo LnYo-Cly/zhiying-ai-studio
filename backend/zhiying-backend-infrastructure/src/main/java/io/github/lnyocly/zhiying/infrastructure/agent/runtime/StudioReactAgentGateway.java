@@ -40,6 +40,7 @@ import io.github.lnyocly.ai4j.harness.WaitType;
 import io.github.lnyocly.ai4j.service.Configuration;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.AgentRuntimePort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IAgentTraceSpanDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.dao.IModelCatalogDao;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
@@ -191,12 +192,14 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
     }
 
     /**
-     * P2 season tools: setter + lazy proxy, because the serial use case needs this
-     * gateway as its runtime port (constructor injection would cycle).
+     * Host tool ports (P2 season tools, canvas read tools): setter + lazy proxies, because
+     * the serial use case needs this gateway as its runtime port (constructor injection would cycle).
      */
     @Autowired(required = false)
-    void serialTaskPort(@org.springframework.context.annotation.Lazy SerialTaskPort port) {
-        factory.serialTasks(port);
+    void hostToolPorts(@org.springframework.context.annotation.Lazy SerialTaskPort serial,
+                       @org.springframework.context.annotation.Lazy WorkspaceDocumentPort documents) {
+        factory.serialTasks(serial);
+        factory.workspaceDocuments(documents);
     }
 
     void sessionStore(AgentSessionStore store) {

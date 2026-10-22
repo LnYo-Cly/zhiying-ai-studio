@@ -18,6 +18,7 @@ import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.StudioLlmProperties;
 import io.github.lnyocly.zhiying.infrastructure.agent.replay.PerRunJsonlCaptureSink;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -41,6 +42,8 @@ final class StudioAgentFactory {
     private final Supplier<PerRunJsonlCaptureSink> captureSink;
     /** P2 season tools; null in unit tests / before the port is wired. */
     private SerialTaskPort serialTasks;
+    /** Server-side canvas reads; null in unit tests (canvas_get_state then falls back to the client snapshot). */
+    private WorkspaceDocumentPort workspaceDocuments;
     private final ConcurrentHashMap<String, Agent> agentsByRoute = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TracePricing> pricingByModel = new ConcurrentHashMap<>();
 
@@ -71,6 +74,11 @@ final class StudioAgentFactory {
      */
     void serialTasks(SerialTaskPort port) {
         this.serialTasks = port;
+    }
+
+    /** Canvas read tools' document source; wired like {@link #serialTasks} before the first agent build. */
+    void workspaceDocuments(WorkspaceDocumentPort port) {
+        this.workspaceDocuments = port;
     }
 
     /**
@@ -182,6 +190,8 @@ final class StudioAgentFactory {
                                 + "→ 立即调用 request_generation，不要先给建议或规划。用户已经给了参数就直接执行。"
                                 + "\n2. 用户要求添加/修改/删除/连接/选中画布元素时 → 调用 workspace_propose_ops 提议操作"
                                 + "（kind 词表：add-node、update-node、delete-node、connect-nodes、select-nodes、upsert-worldbook-entry）。"
+                                + "提议前先 canvas_get_state 取真实节点 id；改写文本或分镜前先用 canvas_read_text / canvas_read_storyboard 读全文，"
+                                + "不要凭截断的快照改写。"
                                 + "剪辑成片节点（smart-clip）内的时间线时 → 同样走 workspace_propose_ops，"
                                 + "kind 用 timeline.split、timeline.trim、timeline.removeClips、timeline.moveClip、"
                                 + "timeline.duplicateClips、timeline.updateClip、timeline.addCaption、timeline.setTrackFlag；"
@@ -211,19 +221,17 @@ final class StudioAgentFactory {
                                 + "用户要求改计划时再 serial_fan_out 更新 season/集 title/brief（不会重置已有集状态）。"
                                 + "\n\n禁止：用户要求生成时回长文本建议；谎称已执行操作（工具只提议，由宿主应用）；"
                                 + "自称已批准/已扣费（审批与计费由宿主完成）；无明确目标范围授权时删除节点。"
-                                + "\n可用工具：ask_user、workspace_get_summary、workspace_propose_ops、list_models、request_generation、"
-                                + "serial_fan_out、serial_status、"
-                                + "harness_context_get、harness_fact_record、harness_decision_propose、harness_evidence_record、harness_relation_manage。"
+                                + "\n可用工具：" + HostStudioToolExecutor.advertisedToolNames() + "。"
                 )
                 .instructions(
-                        "Use workspace_get_summary before proposing ops when a snapshot exists. "
+                        "Use canvas_get_state before proposing ops. "
                                 + "Timeline edits on a smart-clip node use the timeline.* op kinds; "
                                 + "only reference nodeId/clipId/trackId values that exist in the snapshot. "
                                 + "Prefer ask_user when a missing choice blocks a safe action. "
                                 + "Keep final answers concise."
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
-                .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks) {
+                .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks, workspaceDocuments) {
                     @Override
                     public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
                         try {

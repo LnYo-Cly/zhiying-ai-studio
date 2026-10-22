@@ -255,13 +255,14 @@ class HostStudioToolExecutorTest {
         AgentTurnContext.set(new AgentTurnContext("u1", "ws1", "ses1", Map.of("nodeCount", 2),
                 null, AgentPermissionMode.READ_ONLY));
         String summary = executor.execute(AgentToolCall.builder()
-                .name("workspace_get_summary").arguments("{}").build());
+                .name("canvas_get_state").arguments("{}").build());
         assertTrue(summary.contains("\"nodeCount\":2"));
         String ops = executor.execute(AgentToolCall.builder()
                 .name("workspace_propose_ops").arguments(OPS_ARGS).build());
         var json = new ObjectMapper().readTree(ops);
         assertFalse(json.path("ok").asBoolean());
         assertEquals("blocked", json.path("status").asText());
+        assertEquals("policy_denied", json.path("denial").path("reason").asText());
     }
 
     @Test

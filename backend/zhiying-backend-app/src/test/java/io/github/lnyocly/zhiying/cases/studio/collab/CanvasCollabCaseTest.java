@@ -207,6 +207,50 @@ class CanvasCollabCaseTest {
                 && last.contains("usr_a"), last);
     }
 
+    // ---- Agent 读工具：WorkspaceDocumentPort ----
+
+    /** 活房间里尚未 flush 的 op 必须被 Agent 读到（2s 防抖窗口内用户刚改的内容）。 */
+    @Test
+    void readDocumentSeesUnflushedLiveRoomOps() throws Exception {
+        FakeWorkspaces workspaces = new FakeWorkspaces();
+        CanvasCollabCase collab = newCollabCase(workspaces);
+        RecordingSession member = new RecordingSession("s1", "usr_a", new ArrayList<>());
+        collab.join(PROJECT, member);
+        collab.handleOps(PROJECT, member, 1, List.of(titleOp()));
+
+        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow();
+
+        assertEquals(0, workspaces.flushCalls, "read must not wait for or trigger a flush");
+        assertTrue(json.contains("w5"), json);
+    }
+
+    /** 无房间时按行快照重建；只读不写库。 */
+    @Test
+    void readDocumentWithoutRoomLoadsSnapshot() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        var doc = mapper.createObjectNode();
+        doc.putObject("workflow").putArray("nodes").addObject().put("id", "n_saved");
+        FakeWorkspaces workspaces = new FakeWorkspaces();
+        workspaces.snapshot = new ProjectWorkspaceRepository.WorkspaceSnapshot(3L, 0L, doc.toString());
+        CanvasCollabCase collab = newCollabCase(workspaces);
+
+        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow();
+
+        assertTrue(json.contains("n_saved"), json);
+        assertEquals(0, workspaces.flushCalls);
+    }
+
+    /** 非成员读不到正文（与「项目不存在」不可区分）。 */
+    @Test
+    void readDocumentForNonMemberIsEmpty() {
+        FakeProjects projects = new FakeProjects();
+        projects.role = null;
+        CanvasCollabCase collab = new CanvasCollabCase(
+                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_x", new ObjectMapper(), 200, 60_000);
+
+        assertTrue(collab.readDocument(PROJECT, "usr_x").isEmpty());
+    }
+
     private record RecordingSession(String sessionId, String actorId, List<String> received) implements CollabSession {
         @Override
         public void send(String json) {

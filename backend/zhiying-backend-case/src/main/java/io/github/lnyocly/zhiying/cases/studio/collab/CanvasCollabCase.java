@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.cases.studio.collab;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.api.error.ApiProblem;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.CollabOpLogRepository;
 import io.github.lnyocly.zhiying.domain.studio.adapter.repository.ProjectRepository;
@@ -15,6 +16,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -27,7 +29,7 @@ import java.util.concurrent.TimeUnit;
  * ponytail: 单进程房间注册表；实例扩容时按 projectId 哈希亲和 + 租约锁（tldraw Room Owner 模式）。
  */
 @Service
-public class CanvasCollabCase {
+public class CanvasCollabCase implements WorkspaceDocumentPort {
 
     private static final Logger log = LoggerFactory.getLogger(CanvasCollabCase.class);
 
@@ -76,6 +78,19 @@ public class CanvasCollabCase {
                 existing != null ? existing : CollabRoom.load(id, mapper, workspaces, opLog));
         cancelEviction(projectId);
         room.join(session);
+    }
+
+    /**
+     * Agent 读工具：活房间的内存文档（含未 flush 的 op）优先；无房间时按行快照 + op-log 尾部
+     * 重放出同一份文档，但不入房（只读不该拉起 flush/驱逐调度）。任一成员角色（含 viewer）可读。
+     */
+    @Override
+    public Optional<String> readDocument(String projectId, String userId) {
+        if (projectId == null || userId == null || projects.findRole(projectId, userId) == null) {
+            return Optional.empty();
+        }
+        CollabRoom room = rooms.get(projectId);
+        return Optional.of((room != null ? room : CollabRoom.load(projectId, mapper, workspaces, opLog)).documentJson());
     }
 
     /** 握手期校验（trigger 复用）：不可见或 viewer 拒绝。 */
