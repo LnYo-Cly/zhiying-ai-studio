@@ -190,6 +190,11 @@ class BuiltinSkillInstallerTest {
         }
 
         @Override
+        public String lockBuiltinInstall() {
+            return "";
+        }
+
+        @Override
         public Map<String, Object> findAnyByRuntimeName(String runtimeName) {
             return rows.get(runtimeName);
         }

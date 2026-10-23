@@ -59,6 +59,7 @@ public class BuiltinSkillInstaller implements CommandLineRunner {
     @Override
     @Transactional
     public void run(String... args) {
+        dao.lockBuiltinInstall();
         for (SkillPackage skillPackage : loadPackages()) {
             install(skillPackage);
         }

@@ -75,6 +75,13 @@ public interface ISkillCatalogDao {
             """)
     Map<String, Object> findAvailableByRuntimeName(@Param("runtimeName") String runtimeName);
 
+    /**
+     * Serializes the built-in installer across processes (api + worker start against one database):
+     * a transaction-scoped advisory lock, released at commit.
+     */
+    @Select("select pg_advisory_xact_lock(hashtext('agent_skill.builtin_install'))::text")
+    String lockBuiltinInstall();
+
     /** Installer lookup: the active row wins over a soft-deleted one with the same runtime name. */
     @Select("""
             select id as "publicId", content, version, builtin_version as "builtinVersion",
