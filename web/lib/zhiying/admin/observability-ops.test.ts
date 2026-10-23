@@ -58,7 +58,7 @@ describe("toolCallsFromSpans", () => {
         },
       }),
       toolSpan({ spanId: "b", status: "ERROR", error: "boom", attributes: { tool: "list_models" } }),
-      toolSpan({ spanId: "c", attributes: { tool: "workspace_get_summary" } }),
+      toolSpan({ spanId: "c", attributes: { tool: "canvas_get_state" } }),
     ];
     const calls = toolCallsFromSpans(spans);
     expect(calls.map((c) => c.outcome)).toEqual(["denied", "error", "open"]);

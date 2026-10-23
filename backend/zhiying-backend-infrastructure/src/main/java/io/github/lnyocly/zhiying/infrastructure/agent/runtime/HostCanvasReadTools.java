@@ -3,6 +3,7 @@ package io.github.lnyocly.zhiying.infrastructure.agent.runtime;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort.Document;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 
 import java.util.ArrayList;
@@ -16,7 +17,8 @@ import static io.github.lnyocly.zhiying.infrastructure.agent.runtime.HostStudioT
 
 /**
  * 服务端画布读工具：读项目的权威文档（{@link WorkspaceDocumentPort}），不信任前端快照里的正文。
- * 未保存画布（无项目）或无权访问时，canvas_get_state 回退到本轮前端快照，正文类读工具直接报不可用。
+ * 未保存画布（本地画布或项目从未落库）时 canvas_get_state 回退到本轮前端快照，正文类读工具报不可用；
+ * 项目不可访问（非成员或不存在，不区分）时所有读工具返回 {@code project_not_found}，不回退快照。
  */
 final class HostCanvasReadTools {
 
@@ -24,6 +26,8 @@ final class HostCanvasReadTools {
     static final int MAX_EDGES = 400;
     static final int TEXT_PAGE = 8_000;
     static final int SHOT_PAGE = 40;
+    /** 前端未保存画布的占位 workspaceId，不对应任何项目。 */
+    static final String LOCAL_CANVAS = "local-canvas";
     /** 正文字段按 kind 的常见落点依次取第一个非空值。 */
     private static final List<String> TEXT_FIELDS = List.of("body", "text", "prompt", "markdown");
 
@@ -42,7 +46,7 @@ final class HostCanvasReadTools {
                                 + "and the user's selected node. Includes edits other windows made this turn.",
                         Map.of(), List.of()),
                 tool(StudioTool.CANVAS_READ_TEXT.toolName,
-                        "Read the full text of one node (text body, prompt, audio script or markdown) in pages of "
+                        "Read the full text of one node (text body, prompt, audio script, markdown or a script node's screenplay) in pages of "
                                 + TEXT_PAGE + " characters. Follow nextOffset until it is null.",
                         Map.of("nodeId", prop("string", "Node id from canvas_get_state"),
                                 "offset", prop("integer", "Character offset, default 0")),
@@ -57,7 +61,11 @@ final class HostCanvasReadTools {
     }
 
     Map<String, Object> getState(AgentTurnContext ctx) throws Exception {
-        Optional<JsonNode> doc = document(ctx);
+        Optional<Document> read = read(ctx);
+        if (read.isEmpty()) {
+            return projectNotFound(ctx);
+        }
+        Optional<JsonNode> doc = parse(read.get());
         Map<String, Object> snap = ctx.getWorkspaceSnapshot();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("workspaceId", ctx.getWorkspaceId());
@@ -68,7 +76,7 @@ final class HostCanvasReadTools {
             out.put("nodeCount", snap.getOrDefault("nodeCount", 0));
             out.put("edgeCount", snap.getOrDefault("edgeCount", 0));
             out.put("nodes", snap.getOrDefault("nodes", List.of()));
-            out.put("note", "Canvas is not saved to a project the user can access; this is the partial snapshot "
+            out.put("note", "Canvas is not saved to the server yet; this is the partial snapshot "
                     + "the browser attached. canvas_read_text/canvas_read_storyboard are unavailable.");
             return out;
         }
@@ -108,13 +116,21 @@ final class HostCanvasReadTools {
     }
 
     Map<String, Object> readText(AgentTurnContext ctx, Map<String, Object> args) throws Exception {
-        Optional<JsonNode> node = findNode(ctx, args);
+        Optional<Document> read = read(ctx);
+        if (read.isEmpty()) {
+            return projectNotFound(ctx);
+        }
+        Optional<JsonNode> node = findNode(parse(read.get()), args);
         if (node.isEmpty()) {
             return unavailable(args);
         }
         JsonNode content = node.get().path("content");
         String field = TEXT_FIELDS.stream().filter(name -> !content.path(name).asText().isEmpty()).findFirst().orElse(null);
         String text = field == null ? node.get().path("detail").asText() : content.path(field).asText();
+        if (field == null && "script".equals(content.path("kind").asText())) {
+            field = "screenplay";
+            text = scriptText(content);
+        }
         int offset = Math.max(0, Math.min(intArg(args.get("offset"), 0), text.length()));
         int end = Math.min(text.length(), offset + TEXT_PAGE);
         Map<String, Object> out = new LinkedHashMap<>();
@@ -131,7 +147,11 @@ final class HostCanvasReadTools {
     }
 
     Map<String, Object> readStoryboard(AgentTurnContext ctx, Map<String, Object> args) throws Exception {
-        Optional<JsonNode> node = findNode(ctx, args);
+        Optional<Document> read = read(ctx);
+        if (read.isEmpty()) {
+            return projectNotFound(ctx);
+        }
+        Optional<JsonNode> node = findNode(parse(read.get()), args);
         if (node.isEmpty()) {
             return unavailable(args);
         }
@@ -169,17 +189,37 @@ final class HostCanvasReadTools {
         return out;
     }
 
-    private Optional<JsonNode> document(AgentTurnContext ctx) throws Exception {
-        if (documents == null) {
-            return Optional.empty();
+    /** 空 = 项目不可访问；{@link Document#UNSAVED} = 本地画布、未接线或项目从未落库。 */
+    private Optional<Document> read(AgentTurnContext ctx) {
+        String workspaceId = ctx.getWorkspaceId();
+        if (documents == null || workspaceId == null || workspaceId.isBlank() || LOCAL_CANVAS.equals(workspaceId)) {
+            return Optional.of(Document.UNSAVED);
         }
-        Optional<String> json = documents.readDocument(ctx.getWorkspaceId(), ctx.getUserId());
-        return json.isEmpty() ? Optional.empty() : Optional.of(objectMapper.readTree(json.get()));
+        return documents.readDocument(workspaceId, ctx.getUserId());
     }
 
-    private Optional<JsonNode> findNode(AgentTurnContext ctx, Map<String, Object> args) throws Exception {
+    private Optional<JsonNode> parse(Document document) throws Exception {
+        return document.saved() ? Optional.of(objectMapper.readTree(document.json())) : Optional.empty();
+    }
+
+    /** 剧本正文：优先整篇 screenplay.source；没有时按场拼「场景头 + 场正文」。 */
+    private static String scriptText(JsonNode content) {
+        String source = content.path("screenplay").path("source").asText();
+        if (!source.isEmpty()) {
+            return source;
+        }
+        StringBuilder text = new StringBuilder();
+        for (JsonNode scene : content.path("scenes")) {
+            if (!text.isEmpty()) {
+                text.append("\n\n");
+            }
+            text.append(scene.path("heading").asText()).append('\n').append(scene.path("body").asText());
+        }
+        return text.toString();
+    }
+
+    private static Optional<JsonNode> findNode(Optional<JsonNode> doc, Map<String, Object> args) {
         Object nodeId = args.get("nodeId");
-        Optional<JsonNode> doc = document(ctx);
         if (nodeId == null || doc.isEmpty()) {
             return Optional.empty();
         }
@@ -189,6 +229,10 @@ final class HostCanvasReadTools {
             }
         }
         return Optional.empty();
+    }
+
+    private static Map<String, Object> projectNotFound(AgentTurnContext ctx) {
+        return Map.of("ok", false, "error", "project_not_found: " + ctx.getWorkspaceId());
     }
 
     private static Map<String, Object> unavailable(Map<String, Object> args) {

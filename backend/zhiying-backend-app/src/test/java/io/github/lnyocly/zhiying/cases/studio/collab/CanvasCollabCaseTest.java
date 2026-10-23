@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** P1-5：生成终态事件（gen-done）——join 建房 → notify → 全员收到一次性事件（不落 log）。 */
@@ -218,7 +219,7 @@ class CanvasCollabCaseTest {
         collab.join(PROJECT, member);
         collab.handleOps(PROJECT, member, 1, List.of(titleOp()));
 
-        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow();
+        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow().json();
 
         assertEquals(0, workspaces.flushCalls, "read must not wait for or trigger a flush");
         assertTrue(json.contains("w5"), json);
@@ -234,10 +235,18 @@ class CanvasCollabCaseTest {
         workspaces.snapshot = new ProjectWorkspaceRepository.WorkspaceSnapshot(3L, 0L, doc.toString());
         CanvasCollabCase collab = newCollabCase(workspaces);
 
-        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow();
+        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow().json();
 
         assertTrue(json.contains("n_saved"), json);
         assertEquals(0, workspaces.flushCalls);
+    }
+
+    /** 成员可见但从未保存过（无行、无房间、无 op）：标为未保存，不能伪装成一张空画布。 */
+    @Test
+    void readDocumentForNeverSavedProjectIsUnsaved() {
+        CanvasCollabCase collab = newCollabCase(new FakeWorkspaces());
+
+        assertFalse(collab.readDocument(PROJECT, "usr_a").orElseThrow().saved());
     }
 
     /** 非成员读不到正文（与「项目不存在」不可区分）。 */

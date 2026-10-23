@@ -83,14 +83,19 @@ public class CanvasCollabCase implements WorkspaceDocumentPort {
     /**
      * Agent 读工具：活房间的内存文档（含未 flush 的 op）优先；无房间时按行快照 + op-log 尾部
      * 重放出同一份文档，但不入房（只读不该拉起 flush/驱逐调度）。任一成员角色（含 viewer）可读。
+     * 无房间、无行快照、无 op 时画布从未保存过，返回 {@link Document#UNSAVED}，而不是一份空文档。
      */
     @Override
-    public Optional<String> readDocument(String projectId, String userId) {
+    public Optional<Document> readDocument(String projectId, String userId) {
         if (projectId == null || userId == null || projects.findRole(projectId, userId) == null) {
             return Optional.empty();
         }
         CollabRoom room = rooms.get(projectId);
-        return Optional.of((room != null ? room : CollabRoom.load(projectId, mapper, workspaces, opLog)).documentJson());
+        if (room == null && workspaces.findSnapshot(projectId) == null && opLog.countSince(projectId, 0) == 0) {
+            return Optional.of(Document.UNSAVED);
+        }
+        return Optional.of(new Document(
+                (room != null ? room : CollabRoom.load(projectId, mapper, workspaces, opLog)).documentJson()));
     }
 
     /** 握手期校验（trigger 复用）：不可见或 viewer 拒绝。 */

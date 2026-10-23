@@ -57,7 +57,7 @@
   "type" : "function",
   "function" : {
     "name" : "canvas_read_text",
-    "description" : "Read the full text of one node (text body, prompt, audio script or markdown) in pages of 8000 characters. Follow nextOffset until it is null.",
+    "description" : "Read the full text of one node (text body, prompt, audio script, markdown or a script node's screenplay) in pages of 8000 characters. Follow nextOffset until it is null.",
     "parameters" : {
       "type" : "object",
       "properties" : {

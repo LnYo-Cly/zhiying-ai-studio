@@ -187,7 +187,7 @@ test("连续 tool parts 折叠成组：组摘要行计数正确，单条仍独�
   const messages: AgentMessage[] = [{
     id: "m_t", role: "assistant", text: "",
     parts: [
-      { type: "tool", toolName: "workspace_get_summary", callId: "c_1", state: "finished", ok: true },
+      { type: "tool", toolName: "canvas_get_state", callId: "c_1", state: "finished", ok: true },
       { type: "tool", toolName: "list_models", callId: "c_2", state: "finished", ok: true },
       { type: "tool", toolName: "workspace_propose_ops", callId: "c_3", state: "running" },
       { type: "text", text: "处理完成", state: "done", partId: "p_1" },
