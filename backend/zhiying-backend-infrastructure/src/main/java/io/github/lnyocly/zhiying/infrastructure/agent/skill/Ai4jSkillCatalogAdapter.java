@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Maps database-owned Skills to both the public catalog and AI4J's request scope. */
 @Component
@@ -42,6 +43,25 @@ public class Ai4jSkillCatalogAdapter implements SkillCatalogPort {
     @Override
     public List<SkillDefinition> listDefinitions() {
         return dao.listAll().stream().map(this::toDefinition).toList();
+    }
+
+    @Override
+    public Optional<RuntimeSkill> findRuntimeSkill(String runtimeName) {
+        if (runtimeName == null || runtimeName.isBlank()) {
+            return Optional.empty();
+        }
+        Map<String, Object> row = dao.findAvailableByRuntimeName(runtimeName.trim());
+        return row == null ? Optional.empty() : Optional.of(toRuntimeSkill(toDefinition(row)));
+    }
+
+    @Override
+    public List<String> listSkillFiles(String skillId) {
+        return dao.listFilePaths(skillId);
+    }
+
+    @Override
+    public Optional<String> readSkillFile(String skillId, String path) {
+        return Optional.ofNullable(dao.findFileContent(skillId, path));
     }
 
     @Override

@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.domain.agent.adapter.port;
 
 import java.util.List;
+import java.util.Optional;
 
 /**
  * Server-owned public Skill catalog. Internal files and runtime names never cross the HTTP boundary.
@@ -11,6 +12,15 @@ public interface SkillCatalogPort {
     List<RuntimeSkill> listRuntimeSkills();
 
     List<SkillDefinition> listDefinitions();
+
+    /** One enabled, non-deleted Skill by model-visible runtime name. */
+    Optional<RuntimeSkill> findRuntimeSkill(String runtimeName);
+
+    /** Paths of a Skill's virtual sub-files, ordered for stable listing. */
+    List<String> listSkillFiles(String skillId);
+
+    /** One sub-file body; empty when the path does not belong to the Skill. */
+    Optional<String> readSkillFile(String skillId, String path);
 
     void save(SkillDefinition skill);
 

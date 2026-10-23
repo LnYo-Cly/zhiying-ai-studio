@@ -127,7 +127,7 @@ public class StudioReactAgentGateway implements AgentRuntimePort, HarnessExecuti
         this.factory = new StudioAgentFactory(llmProperties, providerResolver, objectMapper,
                 this.skillResolver, modelCatalogDao,
                 () -> this.sessionStore, () -> this.traceConfig,
-                () -> this.traceExporter, () -> this.captureSink);
+                () -> this.traceExporter, () -> this.captureSink, skillCatalog);
     }
 
     @PostConstruct
