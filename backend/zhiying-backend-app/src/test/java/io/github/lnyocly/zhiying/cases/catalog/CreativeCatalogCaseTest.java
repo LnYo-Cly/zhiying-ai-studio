@@ -56,6 +56,68 @@ class CreativeCatalogCaseTest {
                         null, "style_preset", "  ", null, null, null, null, null, null, null, null)));
     }
 
+    @Test
+    void adminSaveAcceptsWorkbenchToolPayload() {
+        FakeCatalog repo = new FakeCatalog();
+        CreativeCatalogCaseImpl useCase = new CreativeCatalogCaseImpl(repo, () -> "usr_1", new ObjectMapper());
+        var saved = useCase.adminSave(new io.github.lnyocly.zhiying.api.catalog.dto.SaveCreativeCatalogItemRequestDTO(
+                "cat_wb_new", "workbench_tool", "一键净底", null, workbenchPayload(),
+                null, null, null, null, null, null));
+        assertEquals("workbench_tool", saved.kind());
+        assertEquals("remove the background", saved.promptPayload().get("promptTemplate"));
+        assertEquals("cat_wb_new", saved.id());
+    }
+
+    @Test
+    void adminSaveRejectsMalformedWorkbenchPayloadAndNamesField() {
+        FakeCatalog repo = new FakeCatalog();
+        CreativeCatalogCaseImpl useCase = new CreativeCatalogCaseImpl(repo, () -> "usr_1", new ObjectMapper());
+        var missingTemplate = workbenchPayload();
+        missingTemplate.remove("promptTemplate");
+        assertInvalidField(useCase, missingTemplate, "promptTemplate");
+
+        var badMedia = workbenchPayload();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) badMedia.get("inputContract").get("slots").get(0))
+                .putArray("mediaTypes").add("pdf");
+        assertInvalidField(useCase, badMedia, "inputContract.slots[0].mediaTypes");
+
+        var requiredZero = workbenchPayload();
+        ((com.fasterxml.jackson.databind.node.ObjectNode) requiredZero.get("inputContract").get("slots").get(0))
+                .put("minCount", 0);
+        assertInvalidField(useCase, requiredZero, "inputContract.slots[0].minCount");
+
+        var duplicateKey = workbenchPayload();
+        var extraSlot = ((com.fasterxml.jackson.databind.node.ObjectNode) workbenchPayload()
+                .get("inputContract").get("slots").get(0)).deepCopy();
+        ((com.fasterxml.jackson.databind.node.ArrayNode) duplicateKey.get("inputContract").get("slots")).add(extraSlot);
+        assertInvalidField(useCase, duplicateKey, "inputContract.slots[1].key");
+    }
+
+    private static void assertInvalidField(CreativeCatalogCaseImpl useCase,
+                                           com.fasterxml.jackson.databind.node.ObjectNode payload,
+                                           String field) {
+        var problem = org.junit.jupiter.api.Assertions.assertThrows(
+                io.github.lnyocly.zhiying.api.error.ApiProblem.class,
+                () -> useCase.adminSave(new io.github.lnyocly.zhiying.api.catalog.dto.SaveCreativeCatalogItemRequestDTO(
+                        "cat_wb_bad", "workbench_tool", "坏工具", null, payload,
+                        null, null, null, null, null, null)));
+        assertEquals(org.springframework.http.HttpStatus.BAD_REQUEST, problem.status());
+        assertEquals("INVALID_PROMPT_PAYLOAD", problem.code());
+        assertTrue(problem.getMessage().contains(field), "message 应指出字段 " + field + "，实际: " + problem.getMessage());
+    }
+
+    private static com.fasterxml.jackson.databind.node.ObjectNode workbenchPayload() {
+        var payload = new ObjectMapper().createObjectNode();
+        payload.put("promptTemplate", "remove the background");
+        var contract = payload.putObject("inputContract");
+        contract.put("promptRequired", true);
+        var slot = contract.putArray("slots").addObject();
+        slot.put("key", "subject").put("name", "主体图");
+        slot.putArray("mediaTypes").add("image");
+        slot.put("minCount", 1).put("maxCount", 1).put("required", true);
+        return payload;
+    }
+
     static final class FakeCatalog implements CreativeCatalogRepository {
         final AtomicBoolean favorited = new AtomicBoolean();
         final AtomicBoolean usageRecorded = new AtomicBoolean();

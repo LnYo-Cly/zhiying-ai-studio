@@ -8,7 +8,7 @@ import { afterEach, expect, test, vi } from "vitest";
 vi.mock("@/lib/auth/auth-client", () => ({ api: vi.fn() }));
 import { api } from "@/lib/auth/auth-client";
 import { CreativeCatalogModal } from "./creative-catalog-modal";
-import type { CreativeCatalogItem } from "@/lib/zhiying/creative-catalog-api";
+import type { CreativeCatalogItem, CreativeCatalogKind } from "@/lib/zhiying/creative-catalog-api";
 
 const apiMock = vi.mocked(api);
 
@@ -24,6 +24,10 @@ const SQUARE_ITEM: CreativeCatalogItem = {
 };
 const MINE_ITEM: CreativeCatalogItem = {
   ...SQUARE_ITEM, id: "cat_mine", name: "我的风", authorId: "usr_1", authorName: "usr_1", usageCount: 0,
+};
+const WORKBENCH_ITEM: CreativeCatalogItem = {
+  ...SQUARE_ITEM, id: "cat_wb", kind: "workbench_tool", name: "一键净底",
+  promptPayload: { promptTemplate: "remove background", inputContract: { promptRequired: false, slots: [] } },
 };
 
 let host: HTMLDivElement | null = null;
@@ -48,14 +52,15 @@ function mockApi() {
       return { ...MINE_ITEM, id: "cat_new", name: body.name };
     }
     if (url.startsWith("/api/v1/catalog/items?")) {
-      return { items: [SQUARE_ITEM], page: 1, pageSize: 48, total: 1 };
+      const items = url.includes("kind=workbench_tool") ? [WORKBENCH_ITEM] : [SQUARE_ITEM];
+      return { items, page: 1, pageSize: 48, total: items.length };
     }
     if (init?.method === "DELETE") return undefined;
     return [];
   });
 }
 
-async function mountModal() {
+async function mountModal(kind: CreativeCatalogKind = "style_preset") {
   const onSelect = vi.fn();
   const onClose = vi.fn();
   mockApi();
@@ -63,7 +68,7 @@ async function mountModal() {
   document.body.append(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(<CreativeCatalogModal open kind="style_preset" onClose={onClose} onSelect={onSelect} />);
+    root!.render(<CreativeCatalogModal open kind={kind} onClose={onClose} onSelect={onSelect} />);
     await new Promise((resolve) => setTimeout(resolve, 30));
   });
   return { onSelect, onClose };
@@ -85,6 +90,16 @@ test("风格广场：广场/收藏/最近/我的风格四页签", async () => {
     assert.ok(tabButton(label), `缺页签 ${label}`);
   }
   expect(document.body.textContent ?? "").toContain("官方风");
+});
+
+test("工具广场：按 workbench_tool 打开，页签与卡片可选", async () => {
+  const { onSelect } = await mountModal("workbench_tool");
+  assert.ok(tabButton("工具广场"), "缺工具广场页签");
+  expect(tabButton("我的风格")).toBeUndefined();
+  const card = [...document.querySelectorAll("article button")].find((button) => (button.textContent ?? "").includes("一键净底")) as HTMLButtonElement;
+  assert.ok(card, "缺工具卡片");
+  await act(async () => { card.click(); });
+  expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ kind: "workbench_tool", id: "cat_wb" }));
 });
 
 test("我的风格页签拉取 mine 列表", async () => {

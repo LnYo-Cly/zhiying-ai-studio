@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
 import type { ModelCatalogItem } from "@/lib/zhiying/studio-agent/types";
+import type { CreativeCatalogItem } from "@/lib/zhiying/creative-catalog-api";
 import {
   buildComposerDraft,
   DEFAULT_IMAGE_SETTINGS,
@@ -59,6 +60,13 @@ test("composer settings reach the submission payload unchanged (G12)", () => {
   }));
   expect(draft.parameters.image).toMatchObject({ ratio: "9:16", resolution: "2k", count: 4, referenceStrength: 72 });
   expect(draft.modelId).toBe("image-model");
+});
+
+test("workbench tool id 随 draft.parameters 提交，旧目录字段不受影响", () => {
+  const tool = { id: "cat_wb_cutout", kind: "workbench_tool", name: "一键净底" } as CreativeCatalogItem;
+  const draft = buildComposerDraft(draftArgs({ selectedWorkbenchTool: tool }));
+  expect(draft.parameters.workbenchToolId).toBe("cat_wb_cutout");
+  expect(draft.parameters.styleId).toBeUndefined();
 });
 
 test("video settings reach the payload: ratio, quality, duration, audio, count", () => {

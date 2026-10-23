@@ -9,6 +9,7 @@ import {
   FileSearch,
   Gauge,
   LayoutDashboard,
+  LayoutGrid,
   LibraryBig,
   Megaphone,
   Route,
@@ -60,6 +61,7 @@ export const ADMIN_NAV_GROUPS: AdminNavGroup[] = [
   {
     label: "内容与门户",
     items: [
+      { href: "/admin/catalog", label: "创作目录", icon: LayoutGrid, key: "d" },
       { href: "/admin/announcements", label: "公告", icon: Megaphone, key: "a" },
       { href: "/admin/publications", label: "发布审核", icon: FileCheck2, key: "b" },
     ],

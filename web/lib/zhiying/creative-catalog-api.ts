@@ -1,6 +1,6 @@
 import { api } from "@/lib/auth/auth-client";
 
-export type CreativeCatalogKind = "effect" | "camera_move" | "style_preset";
+export type CreativeCatalogKind = "effect" | "camera_move" | "style_preset" | "workbench_tool";
 
 export type CreativeCatalogItem = {
   id: string;
@@ -93,6 +93,25 @@ export async function deleteCreativeCatalogItem(id: string): Promise<void> {
   await api<void>(`/api/v1/catalog/items/${encodeURIComponent(id)}`, { method: "DELETE" });
 }
 
+export type CreativeCatalogSaveBody = {
+  id?: string;
+  kind: CreativeCatalogKind;
+  name: string;
+  previewUri?: string;
+  promptPayload?: Record<string, unknown>;
+  authorName?: string;
+  commercial?: boolean;
+  tags?: string[];
+  sortRank?: number;
+  status?: string;
+  modelConstraints?: string[];
+};
+
+/** 管理端上架/编辑目录项；workbench_tool 的 promptPayload 由服务端校验形状。 */
+export async function saveAdminCreativeCatalogItem(body: CreativeCatalogSaveBody): Promise<CreativeCatalogItem> {
+  return api<CreativeCatalogItem>("/api/v1/admin/catalog/items", { method: "POST", body });
+}
+
 export async function reportCreativeCatalogUsage(id: string, submissionId: string, nodeId?: string): Promise<void> {
   await api<void>(`/api/v1/catalog/items/${encodeURIComponent(id)}/usage`, {
     method: "POST",
@@ -103,5 +122,6 @@ export async function reportCreativeCatalogUsage(id: string, submissionId: strin
 export function kindLabel(kind: CreativeCatalogKind) {
   if (kind === "effect") return "特效";
   if (kind === "camera_move") return "运镜";
+  if (kind === "workbench_tool") return "工具";
   return "风格";
 }

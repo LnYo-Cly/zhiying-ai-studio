@@ -20,6 +20,7 @@ import {
 } from "./node-local-composer-types";
 import { GenerationConfirmLayer } from "./generation-confirm-card";
 import { useVideoGenType } from "./use-video-gen-type";
+import { useWorkbenchTool } from "./use-workbench-tool";
 import dynamic from "next/dynamic";
 // 特效/风格/运镜广场：低频大弹层 lazy（打开时才拉 chunk）。
 const CreativeCatalogModal = dynamic(() => import("./creative-catalog-modal").then((m) => m.CreativeCatalogModal), { ssr: false });
@@ -36,8 +37,6 @@ export type { PromptTarget } from "./node-local-composer-types";
 export { isLocalComposerNode } from "./node-local-composer-types";
 
 function modalityFor(node: WorkflowNode) { return node.kind === "image" || node.kind === "video" || node.kind === "audio" ? node.kind : "text" as const; }
-
-const EXPANDED_DEFAULT_SIZE = { width: 800, height: 582.5 };
 
 export function NodeLocalComposer({
   node, projectId, models, currentModel, references = [], pickableNodes = [], assetLibrary,
@@ -78,7 +77,7 @@ export function NodeLocalComposer({
   const [draftMode, setDraftMode] = useState(false);
   const [showGenType, setShowGenType] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [expandedSize, setExpandedSize] = useState(EXPANDED_DEFAULT_SIZE);
+  const [expandedSize, setExpandedSize] = useState({ width: 800, height: 582.5 });
   const [remoteModels, setRemoteModels] = useState<ModelCatalogItem[] | null>(null);
   const [referenceOn, setReferenceOn] = useState(false);
   const [markOn, setMarkOn] = useState(false);
@@ -110,6 +109,7 @@ export function NodeLocalComposer({
   // 参数改动：先落 React state（本次请求用），再同步节点 content（打组运行/重试/重拍按 content 重建请求；只留 state 会回落默认值）。
   const commitSettings = (patch: ComposerSettingsPatch) => { if (patch.imageSettings) setImageSettings(patch.imageSettings); if (patch.videoSettings) setVideoSettings(patch.videoSettings); if (patch.genType) setGenType(patch.genType); onSettingsCommit?.(patch); };
   const composerReferences = useMemo(() => remapComposerReferenceSlots(references, modality, genType), [genType, modality, references]);
+  const workbench = useWorkbenchTool({ nodeId: node.id, prompt, references: composerReferences, setPrompt, onPromptCommit });
   // AutoLink 候选 = 已连接引用（kind 用 produces 资源类型，别名与行内 @token 同真源）。
   const autolinkItems = useMemo(() => referenceAutolinkItems(composerReferences), [composerReferences]);
   // I 引用语法：每条入边 → 一个行内 @token（按类型编号，与引用卡一一对应）。
@@ -118,9 +118,9 @@ export function NodeLocalComposer({
     node, projectId, modality, prompt,
     references: composerReferences, modelId: effectiveModel, genType,
     imageSettings, videoSettings, advanced, markOn, marks,
-    selectedEffect, selectedCamera, selectedStyle, pickableNodes, modelIgnoresSize,
+    selectedEffect, selectedCamera, selectedStyle, selectedWorkbenchTool: workbench.selected, pickableNodes, modelIgnoresSize,
     draftMode, draftModelId: draftModelItem?.id,
-  }), [advanced, composerReferences, draftMode, draftModelItem?.id, effectiveModel, genType, imageSettings, markOn, modelIgnoresSize, marks, modality, node, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings]);
+  }), [advanced, composerReferences, draftMode, draftModelItem?.id, effectiveModel, genType, imageSettings, markOn, modelIgnoresSize, marks, modality, node, pickableNodes, projectId, prompt, selectedCamera, selectedEffect, selectedStyle, videoSettings, workbench.selected]);
 
   useEffect(() => {
     onReferencePickModeChange?.(referenceOn);
@@ -136,7 +136,7 @@ export function NodeLocalComposer({
     onSubmissionChange?.(submission, prompt, draft, derive ? { deriveToNewNode: true } : undefined);
     if (submission.status !== "succeeded") return;
     const submissionId = submission.submissionId || `local_${Date.now()}`;
-    for (const item of [selectedEffect, selectedCamera, selectedStyle]) {
+    for (const item of [selectedEffect, selectedCamera, selectedStyle, workbench.selected]) {
       if (item) void reportCreativeCatalogUsage(item.id, submissionId, node.id).catch(() => undefined);
     }
     for (const row of submission.result?.linkedReferences ?? []) {
@@ -153,7 +153,7 @@ export function NodeLocalComposer({
     if (!isText) onPromptCommit(translated);
   };
   const { quote, submission, pendingConfirm, isQuoteExpired, canSubmit, submit, confirmPendingGeneration, cancelPendingGeneration, translate } = useComposerGeneration({
-    draft, enabled: Boolean(prompt.trim() || composerReferences.length), modelCreditCost: billingModelItem?.creditCost,
+    draft, enabled: Boolean(prompt.trim() || composerReferences.length) && !workbench.gap, modelCreditCost: billingModelItem?.creditCost,
     onSubmissionChange: handleSubmissionChange,
     onOperationResult: (operation, result) => { if (operation === "translate") applyTranslatedResult(result); },
   });
@@ -236,9 +236,8 @@ export function NodeLocalComposer({
     if (hit) onSwitchModel(hit);
   };
   const pickCatalog = (item: CreativeCatalogItem) => {
-    if (item.kind === "effect") setSelectedEffect(item);
-    else if (item.kind === "camera_move") setSelectedCamera(item);
-    else { setSelectedStyle(item); applyStyleModelLock(item); }
+    const apply: Record<CreativeCatalogKind, (row: CreativeCatalogItem) => void> = { effect: setSelectedEffect, camera_move: setSelectedCamera, workbench_tool: workbench.select, style_preset: (row) => { setSelectedStyle(row); applyStyleModelLock(row); } };
+    apply[item.kind](item);
     setCatalogOpen(null);
   };
   useEffect(() => {
@@ -251,7 +250,7 @@ export function NodeLocalComposer({
     markOn={markOn} setMarkOn={setMarkOn}
     draftOn={draftMode} onDraftToggle={() => setDraftMode((value) => !value)}
     selectedEffect={selectedEffect} selectedCamera={selectedCamera} selectedStyle={selectedStyle}
-    setSelectedStyle={setSelectedStyle} setCatalogOpen={setCatalogOpen}
+    setSelectedStyle={setSelectedStyle} setCatalogOpen={setCatalogOpen} selectedTool={workbench.selected} onClearTool={workbench.clear}
     assetPickerOpen={assetPickerOpen} setAssetPickerOpen={setAssetPickerOpen}
     pickableNodes={pickableNodes} assetLibrary={assetLibrary} onPickAsset={pickAsset} insertToken={insertToken}
   />;
@@ -259,7 +258,7 @@ export function NodeLocalComposer({
   // G8 确认卡：报价就绪挂起 → 放行才提交。取消时同时清掉「生成到新节点」派生旗标。
   const confirmLayer = <GenerationConfirmLayer fixed={expanded} pending={pendingConfirm} modelLabel={`${draftMode ? "草稿 · " : ""}${billingModelItem?.displayName ?? ""}`} onConfirm={() => void confirmPendingGeneration()} onCancel={() => { deriveNextRef.current = false; cancelPendingGeneration(); }} />;
   const optimizerOverlay = optimizeOpen ? <PromptOptimizerOverlay prompt={prompt} generationMode={modality} targetModel={billingModelItem?.displayName ?? effectiveModel} references={composerReferences.map((reference) => ({ kind: reference.sourceNodeKind, title: reference.sourceTitle, slot: reference.slot, ordinal: reference.ordinal }))} onAdopt={(text) => { setPrompt(text); if (!isText) onPromptCommit(text); }} onClose={() => setOptimizeOpen(false)} /> : null;
-  const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : null;
+  const statusLabel = submission.status === "failed" ? (submission.error ?? "生成失败") : workbench.gap;
   const { mentionItems: mentionOptions, onPickMention } = useComposerMentions({ pickableNodes, assetLibrary, paramSource: { modality, models: composerModels, generationTypes, imageSettings, videoSettings }, imageSettings, setImageSettings: (value) => commitSettings({ imageSettings: value }), videoSettings, setVideoSettings: (value) => commitSettings({ videoSettings: value }), setGenType: (value) => commitSettings({ genType: value }), onSwitchModel, onAddReferenceFromNode, onAddReferenceFromAsset });
   const promptPlaceholder = isText
     ? "写下你想讲的故事、场景或角色设定。例如：一个来自未来的机器人，在城市屋顶看星星。"
