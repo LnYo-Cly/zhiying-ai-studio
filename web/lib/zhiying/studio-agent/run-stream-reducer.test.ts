@@ -66,13 +66,13 @@ describe("SSE → parts 归并", () => {
 
   test("tool.started → tool.finished 按 callId upsert", () => {
     const state = run([
-      event("tool.started", { toolName: "workspace_get_summary", callId: "c1", args: { deep: false } }),
-      event("tool.finished", { toolName: "workspace_get_summary", callId: "c1", result: { nodes: 3 }, ok: true }),
+      event("tool.started", { toolName: "canvas_get_state", callId: "c1", args: { deep: false } }),
+      event("tool.finished", { toolName: "canvas_get_state", callId: "c1", result: { nodes: 3 }, ok: true }),
       event("tool.started", { toolName: "list_models", callId: "c2" }),
     ]);
     const tools = state.parts.filter((part) => part.type === "tool");
     expect(tools).toEqual([
-      { type: "tool", toolName: "workspace_get_summary", callId: "c1", args: { deep: false }, result: { nodes: 3 }, ok: true, state: "finished" },
+      { type: "tool", toolName: "canvas_get_state", callId: "c1", args: { deep: false }, result: { nodes: 3 }, ok: true, state: "finished" },
       { type: "tool", toolName: "list_models", callId: "c2", state: "running" },
     ]);
   });

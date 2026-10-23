@@ -18,6 +18,7 @@ import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.agent.serial.SerialTaskPolicy;
 
 import java.util.ArrayList;
@@ -27,23 +28,18 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Project-local Root Agent tools:
+ * Project-local Root Agent tools, registered in {@link StudioTool}:
  * - ask_user (AskUserQuestion-style host pause)
- * - workspace_get_summary / workspace_propose_ops (canvas co-pilot)
+ * - canvas_get_state / canvas_read_text / canvas_read_storyboard (server-side canvas reads)
+ * - workspace_propose_ops (canvas co-pilot writes)
  * - list_models / request_generation (modality catalog + generation intent)
  */
 public class HostStudioToolExecutor implements AsyncToolExecutor {
 
-    public static final String ASK_USER = "ask_user";
-    public static final String WORKSPACE_GET_SUMMARY = "workspace_get_summary";
-    public static final String WORKSPACE_PROPOSE_OPS = "workspace_propose_ops";
-    public static final String LIST_MODELS = "list_models";
-    public static final String REQUEST_GENERATION = "request_generation";
-    public static final String SERIAL_FAN_OUT = "serial_fan_out";
-    public static final String SERIAL_STATUS = "serial_status";
-
-    /** Tools whose calls suspend the turn on a durable Wait(APPROVAL) until the host delivers a decision. */
-    public static final Set<String> APPROVAL_GATED_TOOLS = Set.of(WORKSPACE_PROPOSE_OPS, REQUEST_GENERATION);
+    public static final String WORKSPACE_PROPOSE_OPS = StudioTool.WORKSPACE_PROPOSE_OPS.toolName;
+    public static final String REQUEST_GENERATION = StudioTool.REQUEST_GENERATION.toolName;
+    public static final String SERIAL_FAN_OUT = StudioTool.SERIAL_FAN_OUT.toolName;
+    public static final String SERIAL_STATUS = StudioTool.SERIAL_STATUS.toolName;
 
     /**
      * H5 whitelist: durable-memory governance tools the studio agent may call.
@@ -64,25 +60,39 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     private final HostAskUserToolExecutor askUserToolExecutor;
     private final SerialTaskPort serialTasks;
     private final HostSerialToolExecutor serialToolExecutor;
+    private final HostCanvasReadTools canvasReads;
 
     public HostStudioToolExecutor(ObjectMapper objectMapper) {
-        this(objectMapper, null);
+        this(objectMapper, null, null);
     }
 
     public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks) {
+        this(objectMapper, serialTasks, null);
+    }
+
+    public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks,
+                                  WorkspaceDocumentPort documents) {
         this.objectMapper = objectMapper;
         this.askUserToolExecutor = new HostAskUserToolExecutor(objectMapper);
         this.serialTasks = serialTasks;
         this.serialToolExecutor = new HostSerialToolExecutor(objectMapper, serialTasks);
+        this.canvasReads = new HostCanvasReadTools(objectMapper, documents);
+    }
+
+    /** Advertised tool names for the system prompt: the host table plus the whitelisted governance tools. */
+    public static String advertisedToolNames() {
+        List<String> names = new ArrayList<>();
+        for (StudioTool tool : StudioTool.values()) {
+            names.add(tool.toolName);
+        }
+        names.addAll(HARNESS_TOOLS_ENABLED.stream().sorted().toList());
+        return String.join("、", names);
     }
 
     public static List<Object> allToolSpecs() {
         List<Object> tools = new ArrayList<>();
         tools.add(HostAskUserToolExecutor.toolSpec());
-        tools.add(tool(WORKSPACE_GET_SUMMARY,
-                "Read a compact summary of the current canvas/workspace snapshot provided by the host for this turn.",
-                Map.of(),
-                List.of()));
+        tools.addAll(HostCanvasReadTools.toolSpecs());
         tools.add(tool(WORKSPACE_PROPOSE_OPS,
                 "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
                 Map.of(
@@ -108,7 +118,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                                 + "Second-valued fields accept a number or a seconds string like \"12.5\" or \"1:23\".")
                 ),
                 List.of("summary", "ops")));
-        tools.add(tool(LIST_MODELS,
+        tools.add(tool(StudioTool.LIST_MODELS.toolName,
                 "List available generation/chat models by modality for the product catalog.",
                 Map.of("modality", prop("string", "chat|image|video|embedding or empty for all")),
                 List.of()));
@@ -153,15 +163,34 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
             AgentToolResult result = execution == null ? null : execution.await();
             return result == null ? "" : result.getOutput();
         }
-        return switch (call.getName()) {
+        StudioTool tool = StudioTool.byName(call.getName())
+                .orElseThrow(() -> new IllegalArgumentException("unsupported tool: " + call.getName()));
+        String blocked = readOnlyBlock(tool);
+        if (blocked != null) {
+            return blocked;
+        }
+        return switch (tool) {
             case ASK_USER -> askUserToolExecutor.execute(call);
-            case WORKSPACE_GET_SUMMARY -> workspaceGetSummary();
+            case CANVAS_GET_STATE -> objectMapper.writeValueAsString(canvasReads.getState(requireCtx()));
+            case CANVAS_READ_TEXT -> objectMapper.writeValueAsString(
+                    canvasReads.readText(requireCtx(), readArgs(call.getArguments())));
+            case CANVAS_READ_STORYBOARD -> objectMapper.writeValueAsString(
+                    canvasReads.readStoryboard(requireCtx(), readArgs(call.getArguments())));
             case WORKSPACE_PROPOSE_OPS -> workspaceProposeOps(call);
             case LIST_MODELS -> listModels(call);
             case REQUEST_GENERATION -> requestGeneration(call);
             case SERIAL_FAN_OUT, SERIAL_STATUS -> serialToolExecutor.execute(call);
-            default -> throw new IllegalArgumentException("unsupported tool: " + call.getName());
         };
+    }
+
+    /** read_only sessions refuse every mutating tool here, before any approval is parked. */
+    private String readOnlyBlock(StudioTool tool) throws Exception {
+        if (!tool.kind.mutates() || requireCtx().getPermissionMode() != AgentPermissionMode.READ_ONLY) {
+            return null;
+        }
+        return objectMapper.writeValueAsString(HostApprovalDenials.blocked(
+                "Session permission is read_only: " + tool.toolName + " is disabled. "
+                        + "Answer with analysis, or ask the user to switch permission to request_approval."));
     }
 
     /**
@@ -210,33 +239,8 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                 .build());
     }
 
-    private String workspaceGetSummary() throws Exception {
-        AgentTurnContext ctx = requireCtx();
-        Map<String, Object> snap = ctx.getWorkspaceSnapshot();
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("workspaceId", ctx.getWorkspaceId());
-        out.put("userId", ctx.getUserId());
-        out.put("nodeCount", asInt(snap.get("nodeCount")));
-        out.put("edgeCount", asInt(snap.get("edgeCount")));
-        out.put("title", snap.getOrDefault("title", ""));
-        out.put("prompt", snap.getOrDefault("prompt", ""));
-        out.put("selectedNodeId", snap.get("selectedNodeId"));
-        out.put("nodes", snap.getOrDefault("nodes", List.of()));
-        out.put("note", snap.isEmpty()
-                ? "Host did not attach a workspace snapshot this turn; ask the user or proceed with text-only advice."
-                : "Snapshot attached by host for this turn only.");
-        return objectMapper.writeValueAsString(out);
-    }
-
     private String workspaceProposeOps(AgentToolCall call) throws Exception {
         AgentTurnContext ctx = requireCtx();
-        if (ctx.getPermissionMode() == AgentPermissionMode.READ_ONLY) {
-            return objectMapper.writeValueAsString(Map.of(
-                    "ok", false,
-                    "status", "blocked",
-                    "error", "Session permission is read_only: canvas/worldbook/timeline changes are disabled. "
-                            + "Answer with analysis, or ask the user to switch permission to request_approval."));
-        }
         Map<String, Object> args = readArgs(call.getArguments());
         String summary = stringVal(args.get("summary"));
         Object ops = args.get("ops");
@@ -335,13 +339,12 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
      * terminal transition and delivers the result, resuming the same execution.
      */
     private AgentToolExecution startRequestGeneration(AgentToolCall call) throws Exception {
-        if (requireCtx().getPermissionMode() == AgentPermissionMode.READ_ONLY) {
+        String blocked = readOnlyBlock(StudioTool.REQUEST_GENERATION);
+        if (blocked != null) {
             return AgentToolExecution.completed(AgentToolResult.builder()
                     .name(call.getName())
                     .callId(call.getCallId())
-                    .output(objectMapper.writeValueAsString(HostApprovalDenials.blocked(
-                            "Session permission is read_only: generation requests are disabled. "
-                                    + "Ask the user to switch permission to request_approval.")))
+                    .output(blocked)
                     .status(AgentToolExecutionStatus.FAILED)
                     .build());
         }
@@ -439,15 +442,6 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
 
     private static String stringVal(Object value) {
         return value == null ? null : String.valueOf(value);
-    }
-
-    private static int asInt(Object value) {
-        if (value instanceof Number n) return n.intValue();
-        try {
-            return value == null ? 0 : Integer.parseInt(String.valueOf(value));
-        } catch (Exception ex) {
-            return 0;
-        }
     }
 
     static Tool.Function.Property prop(String type, String description) {

@@ -61,6 +61,10 @@ final class CollabRoom {
         return revision;
     }
 
+    synchronized String documentJson() {
+        return document.toString();
+    }
+
     synchronized void join(CollabSession session) {
         sessions.put(session.sessionId(), session);
         session.send(snapshotMessage());

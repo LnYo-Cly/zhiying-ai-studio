@@ -1,0 +1,405 @@
+[ {
+  "type" : "function",
+  "function" : {
+    "name" : "ask_user",
+    "description" : "Ask the application user structured clarification questions when missing information blocks a safe next action. Split multiple clarifications into questions[] items: one short question per item with 2-4 concise choices; never enumerate sub-questions or numbered lists inside a single question string. The host will pause and resume after the user answers (like Claude Code AskUserQuestion).",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "blocking" : {
+          "description" : "Whether the host should pause the agent until the user answers",
+          "type" : "boolean"
+        },
+        "choices" : {
+          "description" : "Optional short choices for the host UI",
+          "items" : {
+            "description" : "One short answer choice",
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "defaultChoice" : {
+          "description" : "Optional recommended default choice",
+          "type" : "string"
+        },
+        "question" : {
+          "description" : "The exact question to show the user (legacy single-question form; prefer questions[])",
+          "type" : "string"
+        },
+        "questions" : {
+          "description" : "1-4 structured questions to ask the user in one batch. Prefer this over the top-level single-question fields whenever several clarifications are needed at once",
+          "items" : {
+            "description" : "One structured question: {question: string (required), reason?: string, choices?: string[], defaultChoice?: string, multiple?: boolean (allow choosing several choices)}",
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "reason" : {
+          "description" : "Why this answer is required before continuing",
+          "type" : "string"
+        }
+      },
+      "required" : [ ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "canvas_get_state",
+    "description" : "Read the current canvas from the server: nodes (id, kind, title, status), edges, worldbook size and the user's selected node. Includes edits other windows made this turn.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : { },
+      "required" : [ ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "canvas_read_text",
+    "description" : "Read the full text of one node (text body, prompt, audio script, markdown or a script node's screenplay) in pages of 8000 characters. Follow nextOffset until it is null.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "nodeId" : {
+          "description" : "Node id from canvas_get_state",
+          "type" : "string"
+        },
+        "offset" : {
+          "description" : "Character offset, default 0",
+          "type" : "integer"
+        }
+      },
+      "required" : [ "nodeId" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "canvas_read_storyboard",
+    "description" : "Read the shots of a script/storyboard node as a flat list (scene heading attached to each shot), up to 40 per page. Follow nextShot until it is null.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "fromShot" : {
+          "description" : "Index of the first shot to return, default 0",
+          "type" : "integer"
+        },
+        "limit" : {
+          "description" : "Shots per page, 1-40",
+          "type" : "integer"
+        },
+        "nodeId" : {
+          "description" : "Script node id",
+          "type" : "string"
+        }
+      },
+      "required" : [ "nodeId" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "workspace_propose_ops",
+    "description" : "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "episode" : {
+          "description" : "Episode declaration {index:int>=1, title?:string}. REQUIRED on the opening batch (first turn on an empty canvas) so the batch attaches to its episode task; pass it on follow-up batches of the same episode, omit it for unrelated canvas edits.",
+          "type" : "object"
+        },
+        "ops" : {
+          "description" : "Array of op objects. kind is one of: add-node {nodeKind, title?, detail?, config?}; update-node {nodeId, title?, detail?, config?}; delete-node {nodeId}; connect-nodes {sourceNodeId, targetNodeId, edgeKind?}; select-nodes {nodeIds[] or nodeId}; upsert-worldbook-entry {entry:{kind:character|scene|relationship|rule|timeline, title, summary, details?, tags?, hard?}} — promote durable project worldview facts (characters, scenes, rules) into the project worldbook; timeline ops edit the TimelineProject inside a smart-clip node (tracks[]→clips[], times in seconds): timeline.split {nodeId, atSeconds, clipIds?}; timeline.trim {nodeId, clipId, edge:\"start\"|\"end\", toSeconds}; timeline.removeClips {nodeId, clipIds[]}; timeline.moveClip {nodeId, clipId, trackId?, startSeconds}; timeline.duplicateClips {nodeId, clipIds[], dtSeconds}; timeline.updateClip {nodeId, clipId, patch{title?,text?,volume?,transitionOut?:\"cut\"|\"dissolve\",transitionMs?,start?,duration?}}; timeline.addCaption {nodeId, start, duration, text, title?}; timeline.setTrackFlag {nodeId, trackId, muted?, hidden?, locked?, name?}. Second-valued fields accept a number or a seconds string like \"12.5\" or \"1:23\".",
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "summary" : {
+          "description" : "Human-readable summary of the proposed changes",
+          "type" : "string"
+        }
+      },
+      "required" : [ "summary", "ops" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "list_models",
+    "description" : "List available generation/chat models by modality for the product catalog.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "modality" : {
+          "description" : "chat|image|video|embedding or empty for all",
+          "type" : "string"
+        }
+      },
+      "required" : [ ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "request_generation",
+    "description" : "Request an image/video generation task intent. Host validates credits and adapters; may require confirmation.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "aspectRatio" : {
+          "description" : "Optional aspect ratio e.g. 9:16",
+          "type" : "string"
+        },
+        "episodeIndex" : {
+          "description" : "Optional episode index (int>=1): pass through when this generation belongs to an episode so admin can group it; omit otherwise",
+          "type" : "integer"
+        },
+        "modality" : {
+          "description" : "image or video",
+          "type" : "string"
+        },
+        "modelId" : {
+          "description" : "Catalog model id such as agnes-video-2.5-flash or agnes-image-2.5-flash",
+          "type" : "string"
+        },
+        "prompt" : {
+          "description" : "Generation prompt",
+          "type" : "string"
+        }
+      },
+      "required" : [ "modality", "modelId", "prompt" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "serial_fan_out",
+    "description" : "Create the season's episode tasks in one call (idempotent): declare the season requirement/plan and every episode the user wants to produce, then drive them one by one. Creating tasks costs nothing and never touches the canvas; re-declaring an existing episode keeps its state and only refreshes the supplied title/brief.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "episodes" : {
+          "description" : "Array of {index:int>=1, title?:string, brief?:string}, at most 60. Index is the episode number in the season; title is e.g. \"第1集 天台重逢\"; brief is the one-line story of that episode and is what a later session reads back to continue it.",
+          "items" : {
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "season" : {
+          "description" : "Optional season plan object {title?:string, requirement:string, plan?:string, episodeCount?:int}. The requirement is the user's original one-sentence ask (verbatim); plan is the season brief (genre/style/characters/aspect/shot duration) that later episodes must follow. Re-declaring refreshes the supplied fields.",
+          "type" : "object"
+        }
+      },
+      "required" : [ "episodes" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "serial_status",
+    "description" : "Read the season progress: season title/requirement/plan, episode count, done count, current episode (lowest unfinished) and per-episode title/brief/progress. Always call it when resuming a season or an episode, before deciding what to work on.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : { },
+      "required" : [ ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "harness_context_get",
+    "description" : "Read the durable Harness context for this execution: current task, runnable tasks, waits, facts, decisions and evidence.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "taskId" : {
+          "description" : "Optional task to focus on.",
+          "type" : "string"
+        }
+      },
+      "required" : [ ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "harness_fact_record",
+    "description" : "Record or invalidate a durable fact with its source and evidence references.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "confidence" : {
+          "description" : "Confidence description.",
+          "type" : "string"
+        },
+        "evidenceIds" : {
+          "description" : "Evidence ids supporting the fact.",
+          "type" : "array"
+        },
+        "factId" : {
+          "description" : "Fact id.",
+          "type" : "string"
+        },
+        "metadata" : {
+          "description" : "Fact metadata.",
+          "type" : "object"
+        },
+        "operation" : {
+          "description" : "record or invalidate.",
+          "type" : "string"
+        },
+        "reason" : {
+          "description" : "Reason for invalidation.",
+          "type" : "string"
+        },
+        "source" : {
+          "description" : "Source of the fact.",
+          "type" : "string"
+        },
+        "statement" : {
+          "description" : "Fact statement for record.",
+          "type" : "string"
+        },
+        "taskId" : {
+          "description" : "Optional related task id.",
+          "type" : "string"
+        }
+      },
+      "required" : [ "operation" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "harness_decision_propose",
+    "description" : "Propose a durable decision, or resolve one only when acting as a permitted non-Agent arbiter.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "chosenOption" : {
+          "description" : "Chosen option for a proposal.",
+          "type" : "string"
+        },
+        "decisionId" : {
+          "description" : "Decision id for resolve.",
+          "type" : "string"
+        },
+        "evidenceIds" : {
+          "description" : "Evidence used by the decision.",
+          "type" : "array"
+        },
+        "factIds" : {
+          "description" : "Facts used by the decision.",
+          "type" : "array"
+        },
+        "operation" : {
+          "description" : "propose or resolve.",
+          "type" : "string"
+        },
+        "question" : {
+          "description" : "Question being decided.",
+          "type" : "string"
+        },
+        "rationale" : {
+          "description" : "Reasoning for the proposal or resolution.",
+          "type" : "string"
+        },
+        "status" : {
+          "description" : "ACCEPTED or REJECTED for resolve.",
+          "type" : "string"
+        },
+        "taskId" : {
+          "description" : "Optional related task id.",
+          "type" : "string"
+        }
+      },
+      "required" : [ "operation" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "harness_evidence_record",
+    "description" : "Record durable evidence produced by a tool, model step, test, or external system.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "contentRef" : {
+          "description" : "Reference to durable content.",
+          "type" : "string"
+        },
+        "evidenceId" : {
+          "description" : "Evidence id.",
+          "type" : "string"
+        },
+        "executionId" : {
+          "description" : "Optional related execution id.",
+          "type" : "string"
+        },
+        "kind" : {
+          "description" : "Evidence kind, such as test, file, api, or observation.",
+          "type" : "string"
+        },
+        "location" : {
+          "description" : "Location or command that produced the evidence.",
+          "type" : "string"
+        },
+        "summary" : {
+          "description" : "Human-readable evidence summary.",
+          "type" : "string"
+        },
+        "taskId" : {
+          "description" : "Optional related task id.",
+          "type" : "string"
+        }
+      },
+      "required" : [ ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
+    "name" : "harness_relation_manage",
+    "description" : "Create or inspect durable relations between Harness entities. Task dependencies and parent relations are checked for cycles.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "fromId" : {
+          "description" : "Source entity id.",
+          "type" : "string"
+        },
+        "fromKind" : {
+          "description" : "Source entity kind.",
+          "type" : "string"
+        },
+        "metadata" : {
+          "description" : "Application-neutral relation metadata.",
+          "type" : "object"
+        },
+        "operation" : {
+          "description" : "create, add, get, or list.",
+          "type" : "string"
+        },
+        "relationId" : {
+          "description" : "Relation id for get.",
+          "type" : "string"
+        },
+        "toId" : {
+          "description" : "Target entity id.",
+          "type" : "string"
+        },
+        "toKind" : {
+          "description" : "Target entity kind.",
+          "type" : "string"
+        },
+        "type" : {
+          "description" : "PARENT_OF, DEPENDS_ON, SUPPORTS, DERIVED_FROM, or EVIDENCE_FOR.",
+          "type" : "string"
+        }
+      },
+      "required" : [ "operation" ]
+    }
+  }
+} ]

@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** P1-5：生成终态事件（gen-done）——join 建房 → notify → 全员收到一次性事件（不落 log）。 */
@@ -205,6 +206,58 @@ class CanvasCollabCaseTest {
         String last = received.get(received.size() - 1);
         assertTrue(last.contains("\"type\":\"ops\"") && last.contains("n_live")
                 && last.contains("usr_a"), last);
+    }
+
+    // ---- Agent 读工具：WorkspaceDocumentPort ----
+
+    /** 活房间里尚未 flush 的 op 必须被 Agent 读到（2s 防抖窗口内用户刚改的内容）。 */
+    @Test
+    void readDocumentSeesUnflushedLiveRoomOps() throws Exception {
+        FakeWorkspaces workspaces = new FakeWorkspaces();
+        CanvasCollabCase collab = newCollabCase(workspaces);
+        RecordingSession member = new RecordingSession("s1", "usr_a", new ArrayList<>());
+        collab.join(PROJECT, member);
+        collab.handleOps(PROJECT, member, 1, List.of(titleOp()));
+
+        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow().json();
+
+        assertEquals(0, workspaces.flushCalls, "read must not wait for or trigger a flush");
+        assertTrue(json.contains("w5"), json);
+    }
+
+    /** 无房间时按行快照重建；只读不写库。 */
+    @Test
+    void readDocumentWithoutRoomLoadsSnapshot() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        var doc = mapper.createObjectNode();
+        doc.putObject("workflow").putArray("nodes").addObject().put("id", "n_saved");
+        FakeWorkspaces workspaces = new FakeWorkspaces();
+        workspaces.snapshot = new ProjectWorkspaceRepository.WorkspaceSnapshot(3L, 0L, doc.toString());
+        CanvasCollabCase collab = newCollabCase(workspaces);
+
+        String json = collab.readDocument(PROJECT, "usr_a").orElseThrow().json();
+
+        assertTrue(json.contains("n_saved"), json);
+        assertEquals(0, workspaces.flushCalls);
+    }
+
+    /** 成员可见但从未保存过（无行、无房间、无 op）：标为未保存，不能伪装成一张空画布。 */
+    @Test
+    void readDocumentForNeverSavedProjectIsUnsaved() {
+        CanvasCollabCase collab = newCollabCase(new FakeWorkspaces());
+
+        assertFalse(collab.readDocument(PROJECT, "usr_a").orElseThrow().saved());
+    }
+
+    /** 非成员读不到正文（与「项目不存在」不可区分）。 */
+    @Test
+    void readDocumentForNonMemberIsEmpty() {
+        FakeProjects projects = new FakeProjects();
+        projects.role = null;
+        CanvasCollabCase collab = new CanvasCollabCase(
+                new FakeWorkspaces(), new NoopOpLog(), projects, () -> "usr_x", new ObjectMapper(), 200, 60_000);
+
+        assertTrue(collab.readDocument(PROJECT, "usr_x").isEmpty());
     }
 
     private record RecordingSession(String sessionId, String actorId, List<String> received) implements CollabSession {
