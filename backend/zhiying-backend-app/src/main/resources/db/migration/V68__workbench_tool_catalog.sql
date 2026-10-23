@@ -48,11 +48,11 @@ insert into creative_catalog_item (
  '{"promptTemplate":"Improve the supplied dish photo for menu use: keep the actual ingredients and portion unchanged, clean the plate and table, add natural steam and fresh highlights, and use warm side light. Do not add ingredients that are not in the source and do not insert text or prices.","inputContract":{"promptRequired":false,"slots":[{"key":"dish","name":"菜品图","mediaTypes":["image"],"minCount":1,"maxCount":1,"required":true}]},"resultExample":{"description":"适合菜单/外卖平台的菜品图，食材与份量不变。"}}'::jsonb,
  'official', '知影官方', true, '["餐饮","商品"]'::jsonb, 100, 320, 'active', null),
 
-('cat_wb_flatlay', 'workbench_tool', '平铺转上身', null,
- '{"promptTemplate":"Show the garment from the flat-lay reference worn by a model matching the prompt. Keep the garment''s cut, color, pattern, buttons, seams and label placement faithful; let the fabric drape naturally on the body with realistic folds and shadows. Do not change the design or add accessories.","inputContract":{"promptRequired":true,"slots":[{"key":"garment","name":"服装平铺图","mediaTypes":["image"],"minCount":1,"maxCount":1,"required":true}]},"resultExample":{"description":"服装平铺图转为模特上身图，版型与图案不变。"}}'::jsonb,
+('cat_wb_flatlay', 'workbench_tool', '服装试穿', null,
+ '{"promptTemplate":"Show the garment from the flat-lay reference worn by a model matching the prompt. Keep the garment''s cut, color, pattern, buttons, seams and label placement faithful; let the fabric drape naturally on the body with realistic folds and shadows. Do not change the design or add accessories.","inputContract":{"promptRequired":true,"slots":[{"key":"garment","name":"衣物图","mediaTypes":["image"],"minCount":1,"maxCount":1,"required":true}]},"resultExample":{"description":"模特穿上这件衣物的效果图，版型与图案保持不变。"}}'::jsonb,
  'official', '知影官方', true, '["服装","电商"]'::jsonb, 110, 280, 'active', null),
 
-('cat_wb_multiview', 'workbench_tool', '商品多角度', null,
+('cat_wb_multiview', 'workbench_tool', '四视角展示', null,
  '{"promptTemplate":"Generate four consistent angles of the supplied product (front, three-quarter, side, top) on the same neutral background. Keep shape, color, material, seams, logo and label text identical across angles; use the same lighting and scale, with no extra props or text.","inputContract":{"promptRequired":false,"slots":[{"key":"product","name":"产品图","mediaTypes":["image"],"minCount":1,"maxCount":1,"required":true}]},"resultExample":{"description":"同一产品的四角度展示图，可用于详情页。"}}'::jsonb,
  'official', '知影官方', true, '["多角度","电商"]'::jsonb, 120, 240, 'active', null)
 on conflict (id) do nothing;
