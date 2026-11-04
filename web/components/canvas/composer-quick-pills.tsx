@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Bot, Clapperboard, FolderOpen, Parentheses, Plus, Sparkles, Tag, Wand2, X } from "lucide-react";
+import { Bot, Clapperboard, FolderOpen, Parentheses, Plus, Sparkles, Tag, Wand2, Wrench, X } from "lucide-react";
 import { ComposerIconButton, ComposerPill } from "./composer-shell";
 import { ComposerAssetPicker, type AssetPickItem, type AssetPickerMode } from "./composer-asset-picker";
 import { cn } from "@/lib/utils";
@@ -19,6 +19,7 @@ export function ComposerQuickPills({
   isImage, isVideo, isAudio, referenceOn, setReferenceOn, markOn, setMarkOn,
   draftOn, onDraftToggle,
   selectedEffect, selectedCamera, selectedStyle, setSelectedStyle, setCatalogOpen,
+  selectedTool, onClearTool,
   assetPickerOpen, setAssetPickerOpen, pickableNodes, assetLibrary, onPickAsset, insertToken,
 }: {
   isImage: boolean; isVideo: boolean; isAudio: boolean;
@@ -31,6 +32,8 @@ export function ComposerQuickPills({
   selectedStyle: CreativeCatalogItem | null;
   setSelectedStyle: (value: CreativeCatalogItem | null) => void;
   setCatalogOpen: (value: CreativeCatalogKind | null) => void;
+  selectedTool?: CreativeCatalogItem | null;
+  onClearTool?: () => void;
   assetPickerOpen: boolean; setAssetPickerOpen: (open: boolean) => void;
   pickableNodes: WorkflowNode[]; assetLibrary?: AssetLibrary | null;
   onPickAsset: (item: AssetPickItem) => void;
@@ -55,6 +58,10 @@ export function ComposerQuickPills({
         <ComposerIconButton label="标记" title="标记：开启后在引用缩略图上拖框" aria-pressed={markOn} className={cn("sm:size-7", markOn && activeClass)} onClick={() => setMarkOn((v) => !v)}>
           <Tag className="size-3.5" />
         </ComposerIconButton>
+        <ComposerIconButton label="工具" title={selectedTool ? `工具：${selectedTool.name}` : "工具"} aria-pressed={Boolean(selectedTool)} className={cn("sm:size-7", selectedTool && activeClass)} onClick={() => setCatalogOpen("workbench_tool")}>
+          <Wrench className="size-3.5" />
+        </ComposerIconButton>
+        {selectedTool ? <ComposerIconButton label="清除工具" className="sm:size-7" onClick={onClearTool}><X className="size-3.5" /></ComposerIconButton> : null}
         <ComposerIconButton label="风格" title={selectedStyle ? `风格：${selectedStyle.name}` : "风格"} aria-pressed={Boolean(selectedStyle)} className={cn("sm:size-7", selectedStyle && activeClass)} onClick={() => setCatalogOpen("style_preset")}>
           <Sparkles className="size-3.5" />
         </ComposerIconButton>

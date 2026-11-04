@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   deleteCreativeCatalogItem,
   favoriteCreativeCatalogItem,
+  kindLabel,
   listCreativeCatalog,
   listMineCreativeCatalog,
   listRecentCreativeCatalog,
@@ -22,6 +23,7 @@ const TABS: Record<CreativeCatalogKind, Array<[Tab, string]>> = {
   effect: [["square", "特效广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
   camera_move: [["square", "运镜广场"], ["favorite", "我的收藏"], ["recent", "我的运镜"]],
   style_preset: [["square", "风格广场"], ["favorite", "我的收藏"], ["recent", "最近使用"], ["mine", "我的风格"]],
+  workbench_tool: [["square", "工具广场"], ["favorite", "我的收藏"], ["recent", "最近使用"]],
 };
 
 /**
@@ -113,7 +115,7 @@ export function CreativeCatalogModal({
   }
 
   const tabDefs = TABS[kind] ?? TABS.style_preset;
-  const searchPh = kind === "camera_move" ? "搜索运镜名称" : kind === "effect" ? "搜索特效名称" : "搜索名称/作者";
+  const searchPh = kind === "camera_move" ? "搜索运镜名称" : kind === "effect" ? "搜索特效名称" : kind === "workbench_tool" ? "搜索工具名称" : "搜索名称/作者";
 
   const ui = (
     <>
@@ -123,7 +125,7 @@ export function CreativeCatalogModal({
         data-creative-catalog-modal
         className="flex max-h-[min(720px,88dvh)] w-[min(960px,94vw)] max-w-[960px] flex-col overflow-hidden rounded-[16px] border border-line-strong bg-surface-toolbar p-0 shadow-pop sm:max-w-[960px]"
       >
-        <DialogTitle className="sr-only">{kind === "camera_move" ? "运镜广场" : kind === "effect" ? "特效广场" : "风格广场"}</DialogTitle>
+        <DialogTitle className="sr-only">{kindLabel(kind)}广场</DialogTitle>
         <header className="flex shrink-0 items-center gap-2 border-b border-line-soft py-2.5 pl-3 pr-11 sm:gap-3 sm:pl-4">
           <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
             <Tabs value={tab} onValueChange={(next) => setTab(next as typeof tab)}>

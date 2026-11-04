@@ -164,6 +164,7 @@ export function buildComposerDraft(args: {
   selectedEffect?: CreativeCatalogItem | null;
   selectedCamera?: CreativeCatalogItem | null;
   selectedStyle?: CreativeCatalogItem | null;
+  selectedWorkbenchTool?: CreativeCatalogItem | null;
   pickableNodes: WorkflowNode[];
   modelIgnoresSize: boolean;
   /** G14 草稿模式：走低档模型 + 最低分辨率；payload 记 draft 与正片模型。 */
@@ -204,6 +205,7 @@ export function buildComposerDraft(args: {
       effectId: args.selectedEffect?.id,
       cameraMoveId: args.selectedCamera?.id,
       styleId: args.selectedStyle?.id,
+      workbenchToolId: args.selectedWorkbenchTool?.id,
       effectPrompt: args.selectedEffect?.promptPayload?.promptFragment,
       cameraPrompt: args.selectedCamera?.promptPayload?.promptFragment,
       stylePrompt: args.selectedStyle?.promptPayload?.promptFragment,

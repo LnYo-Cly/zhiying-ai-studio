@@ -1,6 +1,7 @@
 package io.github.lnyocly.zhiying.cases.catalog;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.lnyocly.zhiying.api.catalog.dto.CreativeCatalogItemDTO;
 import io.github.lnyocly.zhiying.api.catalog.dto.CreativeCatalogPageDTO;
@@ -22,7 +23,8 @@ import java.util.UUID;
 
 @Service
 public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
-    private static final Set<String> KINDS = Set.of("effect", "camera_move", "style_preset");
+    private static final Set<String> KINDS = Set.of("effect", "camera_move", "style_preset", "workbench_tool");
+    private static final Set<String> MEDIA_TYPES = Set.of("image", "video", "audio");
     private final CreativeCatalogRepository catalog;
     private final CurrentUserPort currentUser;
     private final ObjectMapper objectMapper;
@@ -86,6 +88,7 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
     @Override
     public CreativeCatalogItemDTO adminSave(SaveCreativeCatalogItemRequestDTO request) {
         String kind = normalizeKind(request.kind(), true);
+        if ("workbench_tool".equals(kind)) validateWorkbenchPayload(request.promptPayload());
         String id = blankToNull(request.id()) == null ? "cat_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16) : request.id().trim();
         Instant now = Instant.now();
         CreativeCatalogRepository.Item existing = catalog.find(id, currentUser.userId());
@@ -185,6 +188,72 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
         );
     }
 
+    /** workbench_tool 的 promptPayload 形状校验：字段路径写进 400 message，方便管理端定位。 */
+    private void validateWorkbenchPayload(JsonNode payload) {
+        if (payload == null || !payload.isObject()) throw invalidPayload("promptPayload");
+        JsonNode template = payload.get("promptTemplate");
+        if (template == null || !template.isTextual() || template.asText().isBlank()) {
+            throw invalidPayload("promptTemplate");
+        }
+        JsonNode contract = payload.get("inputContract");
+        if (contract == null || !contract.isObject()) throw invalidPayload("inputContract");
+        JsonNode promptRequired = contract.get("promptRequired");
+        if (promptRequired == null || !promptRequired.isBoolean()) {
+            throw invalidPayload("inputContract.promptRequired");
+        }
+        JsonNode slots = contract.get("slots");
+        if (slots == null || !slots.isArray()) throw invalidPayload("inputContract.slots");
+        Set<String> keys = new java.util.HashSet<>();
+        for (int index = 0; index < slots.size(); index++) {
+            JsonNode slot = slots.get(index);
+            String base = "inputContract.slots[" + index + "]";
+            if (slot == null || !slot.isObject()) throw invalidPayload(base);
+            String key = requiredText(slot, "key", base + ".key");
+            if (!keys.add(key)) throw invalidPayload(base + ".key");
+            requiredText(slot, "name", base + ".name");
+            JsonNode mediaTypes = slot.get("mediaTypes");
+            if (mediaTypes == null || !mediaTypes.isArray() || mediaTypes.isEmpty()) {
+                throw invalidPayload(base + ".mediaTypes");
+            }
+            for (JsonNode mediaType : mediaTypes) {
+                if (!mediaType.isTextual() || !MEDIA_TYPES.contains(mediaType.asText())) {
+                    throw invalidPayload(base + ".mediaTypes");
+                }
+            }
+            int minCount = requiredInt(slot, "minCount", base + ".minCount", 0);
+            int maxCount = requiredInt(slot, "maxCount", base + ".maxCount", 1);
+            if (minCount > maxCount) throw invalidPayload(base + ".minCount");
+            JsonNode required = slot.get("required");
+            if (required == null || !required.isBoolean()) throw invalidPayload(base + ".required");
+            if (required.asBoolean() && minCount < 1) throw invalidPayload(base + ".minCount");
+        }
+        JsonNode resultExample = payload.get("resultExample");
+        if (resultExample != null && !resultExample.isNull()) {
+            if (!resultExample.isObject()) throw invalidPayload("resultExample");
+            JsonNode description = resultExample.get("description");
+            if (description != null && !description.isNull() && !description.isTextual()) {
+                throw invalidPayload("resultExample.description");
+            }
+        }
+    }
+
+    private static String requiredText(JsonNode node, String field, String path) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isTextual() || value.asText().isBlank()) throw invalidPayload(path);
+        return value.asText();
+    }
+
+    private static int requiredInt(JsonNode node, String field, String path, int floor) {
+        JsonNode value = node.get(field);
+        if (value == null || !value.isIntegralNumber() || value.asInt() < floor) throw invalidPayload(path);
+        return value.asInt();
+    }
+
+    private static ApiProblem invalidPayload(String field) {
+        return new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_PROMPT_PAYLOAD",
+                "workbench_tool promptPayload 字段无效: " + field, false);
+    }
+
     private String normalizeKind(String kind, boolean required) {
         if (kind == null || kind.isBlank()) {
             if (required) throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_KIND", "kind required", false);
@@ -192,7 +261,7 @@ public class CreativeCatalogCaseImpl implements ICreativeCatalogCase {
         }
         String value = kind.trim();
         if (!KINDS.contains(value)) {
-            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_KIND", "kind must be effect|camera_move|style_preset", false);
+            throw new ApiProblem(HttpStatus.BAD_REQUEST, "INVALID_KIND", "kind must be effect|camera_move|style_preset|workbench_tool", false);
         }
         return value;
     }
