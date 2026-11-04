@@ -18,6 +18,7 @@ import io.github.lnyocly.zhiying.infrastructure.agent.llm.ModelProtocol;
 import io.github.lnyocly.zhiying.infrastructure.agent.llm.StudioLlmProperties;
 import io.github.lnyocly.zhiying.infrastructure.agent.replay.PerRunJsonlCaptureSink;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.billing.adapter.port.ProviderResolver;
 
@@ -35,6 +36,7 @@ final class StudioAgentFactory {
     private final ProviderResolver providerResolver;
     private final ObjectMapper objectMapper;
     private final AgentSkillResolver skillResolver;
+    private final SkillCatalogPort skillCatalog;
     private final IModelCatalogDao modelCatalogDao;
     private final Supplier<AgentSessionStore> sessionStore;
     private final Supplier<TraceConfig> traceConfig;
@@ -51,11 +53,12 @@ final class StudioAgentFactory {
                        ObjectMapper objectMapper, AgentSkillResolver skillResolver,
                        IModelCatalogDao modelCatalogDao, Supplier<AgentSessionStore> sessionStore,
                        Supplier<TraceConfig> traceConfig, Supplier<TraceExporter> traceExporter,
-                       Supplier<PerRunJsonlCaptureSink> captureSink) {
+                       Supplier<PerRunJsonlCaptureSink> captureSink, SkillCatalogPort skillCatalog) {
         this.llmProperties = llmProperties;
         this.providerResolver = providerResolver;
         this.objectMapper = objectMapper;
         this.skillResolver = skillResolver;
+        this.skillCatalog = skillCatalog;
         this.modelCatalogDao = modelCatalogDao;
         this.sessionStore = sessionStore;
         this.traceConfig = traceConfig;
@@ -231,7 +234,7 @@ final class StudioAgentFactory {
                                 + "Keep final answers concise."
                 )
                 .toolRegistry(new StaticToolRegistry(HostStudioToolExecutor.allToolSpecs()))
-                .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks, workspaceDocuments) {
+                .toolExecutor(new HostStudioToolExecutor(objectMapper, serialTasks, workspaceDocuments, skillCatalog) {
                     @Override
                     public String execute(io.github.lnyocly.ai4j.agent.tool.AgentToolCall call) throws Exception {
                         try {

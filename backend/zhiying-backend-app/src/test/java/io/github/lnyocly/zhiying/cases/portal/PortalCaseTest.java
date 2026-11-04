@@ -301,6 +301,21 @@ class PortalCaseTest {
         }
 
         @Override
+        public java.util.Optional<RuntimeSkill> findRuntimeSkill(String runtimeName) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
+        public List<String> listSkillFiles(String skillId) {
+            return List.of();
+        }
+
+        @Override
+        public java.util.Optional<String> readSkillFile(String skillId, String path) {
+            return java.util.Optional.empty();
+        }
+
+        @Override
         public void save(SkillDefinition skill) {
         }
 

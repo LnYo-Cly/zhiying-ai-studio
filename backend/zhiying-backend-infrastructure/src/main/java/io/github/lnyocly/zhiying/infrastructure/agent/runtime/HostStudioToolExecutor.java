@@ -18,6 +18,7 @@ import io.github.lnyocly.ai4j.platform.openai.tool.Tool;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentTurnContext;
 import io.github.lnyocly.zhiying.domain.agent.model.AgentPermissionMode;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.SerialTaskPort;
+import io.github.lnyocly.zhiying.domain.agent.adapter.port.SkillCatalogPort;
 import io.github.lnyocly.zhiying.domain.agent.adapter.port.WorkspaceDocumentPort;
 import io.github.lnyocly.zhiying.domain.agent.serial.SerialTaskPolicy;
 
@@ -31,6 +32,7 @@ import java.util.Set;
  * Project-local Root Agent tools, registered in {@link StudioTool}:
  * - ask_user (AskUserQuestion-style host pause)
  * - canvas_get_state / canvas_read_text / canvas_read_storyboard (server-side canvas reads)
+ * - skill_read_file (read a selected Skill's virtual sub-files)
  * - workspace_propose_ops (canvas co-pilot writes)
  * - list_models / request_generation (modality catalog + generation intent)
  */
@@ -61,22 +63,29 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
     private final SerialTaskPort serialTasks;
     private final HostSerialToolExecutor serialToolExecutor;
     private final HostCanvasReadTools canvasReads;
+    private final HostSkillReadTools skillReads;
 
     public HostStudioToolExecutor(ObjectMapper objectMapper) {
-        this(objectMapper, null, null);
+        this(objectMapper, null, null, null);
     }
 
     public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks) {
-        this(objectMapper, serialTasks, null);
+        this(objectMapper, serialTasks, null, null);
     }
 
     public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks,
                                   WorkspaceDocumentPort documents) {
+        this(objectMapper, serialTasks, documents, null);
+    }
+
+    public HostStudioToolExecutor(ObjectMapper objectMapper, SerialTaskPort serialTasks,
+                                  WorkspaceDocumentPort documents, SkillCatalogPort skills) {
         this.objectMapper = objectMapper;
         this.askUserToolExecutor = new HostAskUserToolExecutor(objectMapper);
         this.serialTasks = serialTasks;
         this.serialToolExecutor = new HostSerialToolExecutor(objectMapper, serialTasks);
         this.canvasReads = new HostCanvasReadTools(objectMapper, documents);
+        this.skillReads = new HostSkillReadTools(skills);
     }
 
     /** Advertised tool names for the system prompt: the host table plus the whitelisted governance tools. */
@@ -93,6 +102,7 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
         List<Object> tools = new ArrayList<>();
         tools.add(HostAskUserToolExecutor.toolSpec());
         tools.addAll(HostCanvasReadTools.toolSpecs());
+        tools.addAll(HostSkillReadTools.toolSpecs());
         tools.add(tool(WORKSPACE_PROPOSE_OPS,
                 "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
                 Map.of(
@@ -176,6 +186,8 @@ public class HostStudioToolExecutor implements AsyncToolExecutor {
                     canvasReads.readText(requireCtx(), readArgs(call.getArguments())));
             case CANVAS_READ_STORYBOARD -> objectMapper.writeValueAsString(
                     canvasReads.readStoryboard(requireCtx(), readArgs(call.getArguments())));
+            case SKILL_READ_FILE -> objectMapper.writeValueAsString(
+                    skillReads.read(readArgs(call.getArguments())));
             case WORKSPACE_PROPOSE_OPS -> workspaceProposeOps(call);
             case LIST_MODELS -> listModels(call);
             case REQUEST_GENERATION -> requestGeneration(call);

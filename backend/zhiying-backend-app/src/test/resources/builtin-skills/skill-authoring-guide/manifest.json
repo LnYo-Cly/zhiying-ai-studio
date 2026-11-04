@@ -1,0 +1,7 @@
+{
+  "runtimeName": "skill-authoring-guide",
+  "displayName": "技能写作指南",
+  "description": "说明如何把一个技能拆成 SKILL.md 入口与 references 子文件，并让 Agent 按需读取",
+  "category": "通用",
+  "version": 1
+}

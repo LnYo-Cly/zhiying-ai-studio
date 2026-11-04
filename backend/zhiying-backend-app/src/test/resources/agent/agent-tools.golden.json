@@ -100,6 +100,30 @@
 }, {
   "type" : "function",
   "function" : {
+    "name" : "skill_read_file",
+    "description" : "Read one file of an available Skill. Omit path (or pass a path that does not exist) to list the Skill's files. Text pages at 8000 characters; follow nextOffset until it is null.",
+    "parameters" : {
+      "type" : "object",
+      "properties" : {
+        "offset" : {
+          "description" : "Character offset, default 0",
+          "type" : "integer"
+        },
+        "path" : {
+          "description" : "Relative file path such as references/shot-design.md",
+          "type" : "string"
+        },
+        "skill" : {
+          "description" : "Skill runtime name shown in the catalog",
+          "type" : "string"
+        }
+      },
+      "required" : [ "skill" ]
+    }
+  }
+}, {
+  "type" : "function",
+  "function" : {
     "name" : "workspace_propose_ops",
     "description" : "Propose structured canvas operations for the host to preview/apply. Do not claim they are already applied.",
     "parameters" : {
