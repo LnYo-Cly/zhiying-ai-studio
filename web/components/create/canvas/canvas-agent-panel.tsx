@@ -61,14 +61,16 @@ type CanvasAgentPanelProps = {
   /** 宿主派生的本集阶段进度（null 时隐藏输入框上一行）。 */
   episodePlan?: EpisodePlanStep[] | null;
   queuedMessages?: AgentQueuedMessage[];
+  queuePaused?: boolean;
   removeQueuedMessage?: (id: string) => void;
+  resumeQueue?: () => void;
 };
 
 export function CanvasAgentPanel({
   pendingAskUser, pendingAsync, agentBusy, liveRun, handleAskUserAnswer, agentMessages, agentPreview, agentSnapshots,
   agentTargetTitle, agentFocusToken, agentPrefill, agentMentionItems, agentPresetMentions, attachableNode, selectedSessionId, sessionTitle, onClose, onExitFollow, handleAgentSubmit, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, handleRetryLast, handleCancelRun, applyAgentPreview, rejectAgentPreview,
   newAgentSession, undoAgentOperation, restoreAgentMessage, agentSessions,
-  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId, episodePlan, queuedMessages, removeQueuedMessage,
+  handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, modelCatalog, currentModel, handleSwitchModel, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove, projectId, episodePlan, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
 }: CanvasAgentPanelProps) {
   return (
     <div className="flex size-full min-h-0 flex-col">
@@ -83,7 +85,7 @@ export function CanvasAgentPanel({
         onSelectSession={handleSelectSession}
         onArchiveSession={handleArchiveSession} onRestoreSession={handleRestoreSession}
         models={modelCatalog} currentModel={currentModel} onSwitchModel={handleSwitchModel} onRetryLast={handleRetryLast} onCancelRun={handleCancelRun} projectId={projectId}
-        queuedMessages={queuedMessages} onRemoveQueued={removeQueuedMessage}
+        queuedMessages={queuedMessages} queuePaused={queuePaused} onRemoveQueued={removeQueuedMessage} onResumeQueue={resumeQueue}
         planStrip={episodePlan ? <EpisodePlanStrip steps={episodePlan} /> : null}
       /></div>
     </div>

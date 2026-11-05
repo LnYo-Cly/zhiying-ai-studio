@@ -17,7 +17,7 @@ export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
   messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, permissionMode, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
-  onSelectSkill, onPermissionModeChange, planStrip, queuedMessages = [], onRemoveQueued,
+  onSelectSkill, onPermissionModeChange, planStrip, queuedMessages = [], onRemoveQueued, queuePaused = false, onResumeQueue,
 }: AgentPanelProps) {
   // 宿主提供排队能力时，运行中仍可提交（问卷待答除外：答卷本身就是下一步输入）。
   const queueable = Boolean(onRemoveQueued) && !pendingAskUser;
@@ -154,7 +154,7 @@ export function AgentPanel({
       <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} />
     )}
     {planStrip}
-    {onRemoveQueued ? <AgentQueuedMessages items={queuedMessages} onRemove={onRemoveQueued} /> : null}
+    {onRemoveQueued ? <AgentQueuedMessages items={queuedMessages} paused={queuePaused} onRemove={onRemoveQueued} onResume={onResumeQueue} /> : null}
     <AgentPanelComposer
       queueable={queueable}
       composerRef={composerRef}

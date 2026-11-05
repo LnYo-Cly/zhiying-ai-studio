@@ -57,7 +57,9 @@ async function flush() {
 
 /** 等动态边界（next/dynamic）解析并挂载编辑器弹层；loading 壳没有「保存」键。 */
 async function waitForEditor(): Promise<void> {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
+  // 按时长等：满载时 chunk 转换远超固定 tick 数。
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
     const save = [...document.querySelectorAll("[role='dialog'] button")].find((button) =>
       (button.textContent ?? "").includes("保存"),
     );

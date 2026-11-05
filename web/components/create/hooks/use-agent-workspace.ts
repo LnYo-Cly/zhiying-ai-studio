@@ -22,7 +22,7 @@ export function useAgentWorkspace({ initialPrompt, initialSessionId, seedWorkflo
   const idle = !session.agentBusy && !session.liveRun && !session.pendingAskUser && !session.pendingAsync && !agentPreview;
   const queue = useAgentMessageQueue({ idle, submit: session.handleAgentSubmit });
   // 面板与剧本侧卡共用的提交入口走队列；技能直用/重试仍直达 session（空闲时才可触发）。
-  return { ...session, ...preview, handleAgentSubmit: queue.enqueueOrSubmit, queuedMessages: queue.queuedMessages, removeQueuedMessage: queue.removeQueued, agentPreview, setAgentPreview, agentSnapshots, setAgentSnapshots, agentFocusToken, setAgentFocusToken, agentPrefill, setAgentPrefill, highlightedNodeIds, currentModel };
+  return { ...session, ...preview, handleAgentSubmit: queue.enqueueOrSubmit, queuedMessages: queue.queuedMessages, queuePaused: queue.queuePaused, removeQueuedMessage: queue.removeQueued, resumeQueue: queue.resumeQueue, agentPreview, setAgentPreview, agentSnapshots, setAgentSnapshots, agentFocusToken, setAgentFocusToken, agentPrefill, setAgentPrefill, highlightedNodeIds, currentModel };
 }
 
 export type AgentWorkspace = ReturnType<typeof useAgentWorkspace>;

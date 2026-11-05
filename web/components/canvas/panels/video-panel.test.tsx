@@ -61,7 +61,9 @@ function fire(target: Element, type: string) {
 async function chooseReference(trigger: Element, label: string) {
   await act(async () => { fire(trigger, "mousedown"); });
   let option: Element | null = null;
-  for (let attempt = 0; attempt < 50 && !option; attempt += 1) {
+  // 按时长等弹层：满载时固定次数不够。
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && !option) {
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 5)); });
     // 用 aria-controls 锁定本次打开的弹层，避免命中上一个已关闭弹层的残留节点。
     const listId = trigger.getAttribute("aria-controls");

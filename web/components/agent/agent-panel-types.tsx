@@ -117,6 +117,9 @@ export type AgentPanelProps = {
   /** 排队待发的消息；提供 onRemoveQueued 时运行中输入框保持可编辑，提交即入队。 */
   queuedMessages?: AgentQueuedMessage[];
   onRemoveQueued?: (id: string) => void;
+  /** 出队那条发送失败后队列暂停；onResumeQueue 恢复。 */
+  queuePaused?: boolean;
+  onResumeQueue?: () => void;
 };
 
 /** parts 中 text 片段拼接（消息文本派生，同契约 content.text 派生规则）。 */
