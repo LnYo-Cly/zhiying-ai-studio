@@ -16,13 +16,17 @@ afterEach(() => { act(() => root?.unmount()); root = null; });
 /** 默认 submit 成功（本轮起跑）；宿主运行态由测试用 idle 驱动。 */
 async function setup(initialIdle: boolean, submit = vi.fn<Submit>(async () => true)) {
   const current: { value: Queue | null } = { value: null };
-  function Harness({ idle }: { idle: boolean }) {
-    current.value = useAgentMessageQueue({ idle, submit });
+  function Harness({ idle, sessionKey }: { idle: boolean; sessionKey: string | null }) {
+    current.value = useAgentMessageQueue({ idle, submit, sessionKey });
     return null;
   }
   root = createRoot(document.createElement("div"));
   // async act：把 submit 结果的 microtask 一并冲掉。
-  const render = (idle: boolean) => act(async () => { root!.render(createElement(Harness, { idle })); });
+  let session: string | null = "s1";
+  const render = (idle: boolean, sessionKey: string | null = session) => {
+    session = sessionKey;
+    return act(async () => { root!.render(createElement(Harness, { idle, sessionKey })); });
+  };
   const run = (fn: (queue: Queue) => void) => act(async () => { fn(current.value!); });
   await render(initialIdle);
   return { submit, render, run, queue: () => current.value! };
@@ -101,6 +105,38 @@ describe("useAgentMessageQueue", () => {
     await settle(false);
     expect(submit).toHaveBeenCalledTimes(1);
     expect(queue().queuePaused).toBe(true);
+  });
+
+  it("切到另一个空闲会话：排队消息被清掉，不发到新会话", async () => {
+    const { submit, render, run, queue } = await setup(false);
+    await run((q) => q.enqueueOrSubmit("给 s1 的"));
+    // 切换与空闲同一帧到来（applySessionSnapshot 一次性把 busy/preview 落成新会话的空闲态）。
+    await render(true, "s2");
+    expect(submit).not.toHaveBeenCalled();
+    expect(queue().queuedMessages).toEqual([]);
+  });
+
+  it("新建对话（会话 id 置空）也清掉排队与暂停", async () => {
+    const submit = vi.fn<Submit>(async () => false);
+    const { render, run, queue } = await setup(false, submit);
+    await run((q) => q.enqueueOrSubmit("一"));
+    await run((q) => q.enqueueOrSubmit("二"));
+    await render(true);
+    expect(queue().queuePaused).toBe(true);
+    await render(true, null);
+    expect(queue().queuedMessages).toEqual([]);
+    expect(queue().queuePaused).toBe(false);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it("首条消息建出会话（null→id）不清队列", async () => {
+    const { submit, render, run, queue } = await setup(false);
+    await render(false, null);
+    await run((q) => q.enqueueOrSubmit("建会话期间排的"));
+    await render(false, "s9");
+    expect(queue().queuedMessages.map((item) => item.text)).toEqual(["建会话期间排的"]);
+    await render(true);
+    expect(submit).toHaveBeenCalledWith("建会话期间排的", undefined);
   });
 
   it("队列清空后直接发送会清掉暂停", async () => {

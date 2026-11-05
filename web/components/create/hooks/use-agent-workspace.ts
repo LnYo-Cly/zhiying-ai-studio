@@ -20,8 +20,8 @@ export function useAgentWorkspace({ initialPrompt, initialSessionId, seedWorkflo
   const session = useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, worldbook, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner });
   const preview = useAgentPreview({ workflow, worldbook, agentPreview, setAgentPreview, selectedNodeId, setSelectedNodeId, studioSessionId: session.studioSessionId, permissionMode: session.permissionMode, setPermissionMode: session.setPermissionMode, agentSnapshots, setAgentSnapshots, setWorkflow, setWorldbook, setAgentMessages: session.setAgentMessages, setBanner, setHighlightedNodeIds, scrollNodesIntoView, readString: (value) => readString(value) ?? "", startRunStream: session.startRunStream });
   const idle = !session.agentBusy && !session.liveRun && !session.pendingAskUser && !session.pendingAsync && !agentPreview;
-  const queue = useAgentMessageQueue({ idle, submit: session.handleAgentSubmit });
-  // 面板与剧本侧卡共用的提交入口走队列；技能直用/重试仍直达 session（空闲时才可触发）。
+  const queue = useAgentMessageQueue({ idle, submit: session.handleAgentSubmit, sessionKey: session.studioSessionId });
+  // 画布 Agent 坞的提交入口走队列；技能直用/重试仍直达 session（空闲时才可触发）。
   return { ...session, ...preview, handleAgentSubmit: queue.enqueueOrSubmit, queuedMessages: queue.queuedMessages, queuePaused: queue.queuePaused, removeQueuedMessage: queue.removeQueued, resumeQueue: queue.resumeQueue, agentPreview, setAgentPreview, agentSnapshots, setAgentSnapshots, agentFocusToken, setAgentFocusToken, agentPrefill, setAgentPrefill, highlightedNodeIds, currentModel };
 }
 
