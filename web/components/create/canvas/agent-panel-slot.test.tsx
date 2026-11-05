@@ -5,7 +5,7 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, test, vi } from "vitest";
 
 vi.mock("@/lib/auth/auth-client", () => ({
   api: vi.fn(async () => ({ items: [], nextCursor: null, hasMore: false })),
@@ -17,14 +17,21 @@ import { AgentPanelSlot } from "./agent-panel-slot";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
+// AgentPanelSlot 的 CanvasAgentPanel 走 next/dynamic。全量并行时 vite 首次
+// 转换该 chunk 及其整条静态依赖链（agent-panel / tiptap / AI Elements 等）可耗数秒，
+// 若落在断言等待窗口里就会假红。这里在断言前先把整条链转换+求值完，
+// 让渲染阶段的 dynamic import 直接命中已缓存模块；等待窗口只负责 React.lazy 调度。
+beforeAll(async () => {
+  await import("./canvas-agent-panel");
+}, 60000);
+
 async function flush() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 250)); });
 }
 
-/** 面板经 next/dynamic：冷启动 chunk 首次解析要数秒（本机实测约 5.5s），轮询到挂载为止。 */
+/** chunk 已在 beforeAll 预热；这里只等 React.lazy 的异步解析与 act 内的重渲染。 */
 async function waitForRendered(assert: () => void): Promise<void> {
-  // 按时长等：满载时 chunk 转换远超固定 tick 数。
-  const deadline = Date.now() + 12000;
+  const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     try {
       assert();
