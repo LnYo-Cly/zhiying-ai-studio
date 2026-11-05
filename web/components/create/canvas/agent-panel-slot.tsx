@@ -23,7 +23,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
     setAgentOpen, setMobileAgentOpen, setFollowNodeId, handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
     handleNewSession, undoAgentOperation, restoreAgentMessage, handleSelectSession, handleArchiveSession, handleRestoreSession,
     handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel,
-    handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId, workflow,
+    handleSwitchModel, handleRetryLast, handleCancelRun, selectedNodeId, workflow, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
   } = props;
   return (
     <CanvasAgentPanel {...{
@@ -36,7 +36,7 @@ export function AgentPanelSlot(props: Record<string, any> & { selectedNodeId: Wo
       onClose: () => { setAgentOpen(false); setMobileAgentOpen?.(false); },
       onExitFollow: () => setFollowNodeId(null), handleAgentSubmit, applyAgentPreview, rejectAgentPreview, approveOpsForSession, permissionMode, setPermissionMode, disableAutoApprove,
       newAgentSession: handleNewSession, undoAgentOperation, restoreAgentMessage, agentSessions,
-      handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId,
+      handleSelectSession, handleArchiveSession, handleRestoreSession, handleRenameSession, handleUseSkill, handleSelectSkill, handleRemoveSkill, sessionSkills, modelCatalog, currentModel, handleSwitchModel, handleRetryLast, handleCancelRun, projectId: workflow?.projectId, queuedMessages, queuePaused, removeQueuedMessage, resumeQueue,
       episodePlan: deriveEpisodePlan(workflow?.nodes ?? []),
     }} />
   );

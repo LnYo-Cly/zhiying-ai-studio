@@ -23,7 +23,9 @@ async function flush() {
 
 /** 面板经 next/dynamic：冷启动 chunk 首次解析要数秒（本机实测约 5.5s），轮询到挂载为止。 */
 async function waitForRendered(assert: () => void): Promise<void> {
-  for (let attempt = 0; attempt < 60; attempt += 1) {
+  // 按时长等：满载时 chunk 转换远超固定 tick 数。
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
     try {
       assert();
       return;

@@ -80,12 +80,12 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
     text: string,
     attachments?: Array<{ kind: "asset" | "node"; assetId?: string; nodeId?: string }>,
     skillIds?: string[],
-  ) {
+  ): Promise<boolean> {
     if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
       setBanner(pendingAskUser ? "请先完成问卷再发送。"
         : pendingAsync ? "生成任务仍在进行，完成后 Agent 会自动继续。"
         : "上一轮仍在进行，请等待完成或停止生成后再发送。");
-      return;
+      return false;
     }
     const boundSkillIds = skillIds ?? skillIdsOf(sessionSkills);
     setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now(), role: "user", text }]);
@@ -104,11 +104,13 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
       });
       startRunStream(sent.run.id, sent.streamUrl);
       void refreshSessions(seedWorkflow.projectId || "local-canvas");
+      return true;
     } catch (error) {
       setAgentBusy(false);
       const message = error instanceof Error ? error.message : "创作 Agent 调用失败";
       setAgentMessages((current) => [...current, { id: "agent_message_" + Date.now() + "_err", role: "assistant", text: "", error: { code: "agent_unavailable", message } }]);
       setBanner("后端 Agent 调用失败，可重试。");
+      return false;
     }
   }
 

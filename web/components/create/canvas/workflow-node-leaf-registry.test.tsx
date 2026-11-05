@@ -18,9 +18,13 @@ async function flush() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
-/** 叶子走 next/dynamic：轮询到动态 chunk 解析挂载（断言回调通过）为止。 */
+/**
+ * 叶子走 next/dynamic：轮询到动态 chunk 解析挂载（断言回调通过）为止。
+ * 按时长而非轮数等待：满载时 vite 转换 chunk 远超 50 个 tick，按轮数会在空 DOM 上假红。
+ */
 async function waitForRendered(assert: () => void): Promise<void> {
-  for (let attempt = 0; attempt < 50; attempt += 1) {
+  const deadline = Date.now() + 12000;
+  while (Date.now() < deadline) {
     try {
       assert();
       return;
