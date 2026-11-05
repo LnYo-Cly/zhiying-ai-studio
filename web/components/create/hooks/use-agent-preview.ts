@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import * as studioAgentApi from "@/lib/zhiying/studio-agent/client";
 import { buildWorkspaceOpsFromAgent } from "../canvas/agent-workspace-ops";
 import type { AgentMessage, AgentOperationPreview } from "@/lib/zhiying/agent-operation-model";
@@ -36,6 +36,8 @@ type Args = {
   readString: (value: unknown) => string;
   /** 审批投递成功后订阅续跑 run 的 SSE（resume_approval 续同一 execution）。 */
   startRunStream: (runId: string, streamUrl: string) => void;
+  previewBusy: boolean;
+  setPreviewBusy: Dispatch<SetStateAction<boolean>>;
 };
 
 export function useAgentPreview({
@@ -58,8 +60,9 @@ export function useAgentPreview({
   scrollNodesIntoView,
   readString,
   startRunStream,
+  previewBusy,
+  setPreviewBusy,
 }: Args) {
-  const [previewBusy, setPreviewBusy] = useState(false);
   // 撤销快照 → 应用记录；只在本次挂载内有效（刷新后读回的快照无记录，撤销改走消息「恢复」）。
   const undoMarksRef = useRef(new WeakMap<WorkspaceSnapshot, AgentUndoMark>());
   // 最新画布：投递 await 期间闭包里的 workflow/worldbook 已过期，回滚判断读这里。
@@ -290,5 +293,5 @@ export function useAgentPreview({
     });
   }
 
-  return { previewBusy, applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, approveOpsForSession, disableAutoApprove: () => setPermissionMode("request_approval") };
+  return { applyAgentPreview, rejectAgentPreview, undoAgentOperation, restoreAgentMessage, approveOpsForSession, disableAutoApprove: () => setPermissionMode("request_approval") };
 }

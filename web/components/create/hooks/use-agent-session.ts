@@ -33,9 +33,10 @@ type Args = {
   setCurrentModel: Dispatch<SetStateAction<string>>;
   setAgentPreview: Dispatch<SetStateAction<AgentOperationPreview | null>>;
   setBanner: (value: string) => void;
+  previewBusy: boolean;
 };
 
-export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, worldbook, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner }: Args) {
+export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow, workflow, worldbook, selectedNodeId, currentModel, setCurrentModel, setAgentPreview, setBanner, previewBusy }: Args) {
   const [agentMessages, setAgentMessages] = useState<AgentMessage[]>([]);
   const [studioSessionId, setStudioSessionId] = useState<string | null>(initialSessionId);
   const [pendingAskUser, setPendingAskUser] = useState<AskUserPending | null>(null);
@@ -217,7 +218,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   function handleSwitchModel(modelId: string) {
-    if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
+    if (agentBusy || liveRun || pendingAskUser || pendingAsync || previewBusy) {
       setBanner("请先完成或停止当前运行，再切换模型。"); return;
     }
     setCurrentModel(modelId);
@@ -225,7 +226,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
   }
 
   async function handleNewSession() {
-    if (agentBusy || liveRun || pendingAskUser || pendingAsync) {
+    if (agentBusy || liveRun || pendingAskUser || pendingAsync || previewBusy) {
       setBanner("请先完成或停止当前运行，再新建对话。"); return;
     }
     const previousSessionId = studioSessionId;
@@ -244,7 +245,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   async function handleSelectSession(sessionId: string) {
     if (!sessionId || sessionId === studioSessionId) return;
-    if (agentBusy || liveRun) { setBanner("生成中无法切换会话，请先停止或等待完成。"); return; }
+    if (agentBusy || liveRun || previewBusy) { setBanner("生成中无法切换会话，请先停止或等待完成。"); return; }
     streamRef.current?.close();
     streamRef.current = null;
     setStudioSessionId(sessionId);
@@ -259,7 +260,7 @@ export function useAgentSession({ initialPrompt, initialSessionId, seedWorkflow,
 
   async function handleArchiveSession(sessionId: string) {
     if (!sessionId) return;
-    if (sessionId === studioSessionId && (agentBusy || liveRun)) { setBanner("当前会话生成中，请先停止再归档。"); return; }
+    if (sessionId === studioSessionId && (agentBusy || liveRun || previewBusy)) { setBanner("当前会话生成中，请先停止再归档。"); return; }
     try {
       await studioAgentApi.archiveSession(sessionId);
       if (sessionId === studioSessionId) { setStudioSessionId(null); resetPanel(); setSessionSkills([]); }
