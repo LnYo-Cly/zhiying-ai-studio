@@ -5,6 +5,7 @@ import { DIRECTOR_AUTO_ID, withDirectorPersona, type DirectorQuickAction } from 
 import { AgentChatBody } from "./agent-chat-body";
 import { AgentDirectorBar } from "./agent-director-bar";
 import { AgentPanelComposer } from "./agent-panel-composer";
+import { AgentQueuedMessages } from "./agent-queued-messages";
 import type { AgentComposerHandle } from "./use-agent-composer-editor";
 import { attachmentToken, mentionToken, pendingUploadToken } from "./agent-composer-tokens";
 import { AgentPanelHeader, type AgentPanelStatus } from "./agent-panel-header";
@@ -16,8 +17,10 @@ export type { AgentMentionItem } from "./agent-panel-types";
 
 export function AgentPanel({
   messages, liveRun, preview, pendingAskUser, pendingAsync, onAskUserAnswer, busy, canUndo, onSubmit, onUseSkill, sessionSkills, onRemoveSkill, attachableNode, selectedSessionId, sessionTitle, onRenameSession, onClose, onApply, onCancel, onApproveSession, permissionMode, onDisableAutoApprove, onNewSession, onUndo, contextTitle, focusToken, mentionItems = [], presetMentions, onInputEscape, sessions, onSelectSession, onArchiveSession, onRestoreSession, models = [], currentModel, onSwitchModel, onRetryLast, onCancelRun, onRestoreMessage, prefill, projectId,
-  onSelectSkill, onPermissionModeChange, planStrip,
+  onSelectSkill, onPermissionModeChange, planStrip, queuedMessages = [], onRemoveQueued,
 }: AgentPanelProps) {
+  // 宿主提供排队能力时，运行中仍可提交（问卷待答除外：答卷本身就是下一步输入）。
+  const queueable = Boolean(onRemoveQueued) && !pendingAskUser;
   // 输入区单一事实源 = TipTap doc（行内 mention/附件/Skill token）；面板经句柄读写。
   const composerRef = useRef<AgentComposerHandle | null>(null);
   const [tab, setTab] = useState<"chat" | "history">("chat");
@@ -36,7 +39,8 @@ export function AgentPanel({
   useEffect(() => { if (focusToken) composerRef.current?.focus(); }, [focusToken]);
 
   function submitPrompt() {
-    if (busy || pendingAskUser || liveRun || preview || pendingAsync) return;
+    if (pendingImageUploads > 0) return;
+    if (!queueable && (busy || pendingAskUser || liveRun || preview || pendingAsync)) return;
     const snap = composerRef.current?.snapshot();
     // text 已含行内 @mention（doc 序列化）；attachments 由 attachment 角色 token 派生（契约 §2.4）。
     const text = snap?.text.trim() ?? "";
@@ -150,7 +154,9 @@ export function AgentPanel({
       <AgentChatBody messages={messages} liveRun={liveRun} preview={preview} pendingAskUser={pendingAskUser} pendingAsync={pendingAsync} onAskUserAnswer={onAskUserAnswer} onSubmit={onSubmit} onUseSkill={onUseSkill} onApply={onApply} onCancel={onCancel} onApproveSession={onApproveSession} onRetryLast={onRetryLast} onCancelRun={onCancelRun} onRestoreMessage={onRestoreMessage} />
     )}
     {planStrip}
+    {onRemoveQueued ? <AgentQueuedMessages items={queuedMessages} onRemove={onRemoveQueued} /> : null}
     <AgentPanelComposer
+      queueable={queueable}
       composerRef={composerRef}
       contextTitle={contextTitle} lockedHint={lockedHint} status={composerStatus}
       mentionItems={mentionItems} presetMentions={presetMentions} prefill={prefill}

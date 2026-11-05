@@ -80,17 +80,21 @@ export type AgentComposerProps = {
   onPermissionModeChange?: (mode: AgentPermissionMode) => void;
   /** LibTV1.5 导演分身条插槽（AgentPanel 注入；composer 不认识人格语义）。 */
   directorBar?: ReactNode;
+  /** 运行中仍可输入并提交（宿主负责排队）；模型/权限/技能库照旧锁定。 */
+  queueable?: boolean;
 };
 
 export function AgentPanelComposer({
   composerRef, initialDraft, contextTitle, status, lockedHint, mentionItems = [], presetMentions, prefill, attachableNode,
   onSubmit, onDrop, onInputEscape, onPasteImages, attachmentsUploading,
   sessionSkills, onSelectSkill, onRemoveSkill, models, currentModel, onSwitchModel, usedTokens, onStop,
-  permissionMode, onPermissionModeChange, directorBar,
+  permissionMode, onPermissionModeChange, directorBar, queueable = false,
 }: AgentComposerProps) {
   const currentModelItem = models?.find((model) => model.id === currentModel);
   const maxTokens = currentModelItem?.contextWindowTokens ?? null;
   const locked = status === "submitted" || status === "streaming";
+  // 输入区自身的锁：可排队时运行中照常编辑与提交。
+  const inputLocked = locked && !queueable;
   const [skillsOpen, setSkillsOpen] = useState(false);
   const [inputHeight, setInputHeight] = useState(HEIGHT_DEFAULT);
   const skills = usePortalSkills();
@@ -101,7 +105,7 @@ export function AgentPanelComposer({
   const { editor, docState } = useAgentComposerEditor({
     composerRef,
     initialDraft,
-    locked,
+    locked: inputLocked,
     mentionItems,
     sessionSkills,
     onRemoveSkill,
@@ -111,7 +115,7 @@ export function AgentPanelComposer({
   });
 
   // `/词`、`、词` 尾部触发技能快捷建议；与 @ 建议弹层互斥。
-  const slashQuery = locked || suggestOpen ? null : docState.text.match(SLASH_PATTERN)?.[1] ?? null;
+  const slashQuery = inputLocked || suggestOpen ? null : docState.text.match(SLASH_PATTERN)?.[1] ?? null;
   const slashSuggestions = useMemo(() => {
     if (slashQuery === null) return [];
     const query = slashQuery.toLowerCase();
@@ -153,7 +157,7 @@ export function AgentPanelComposer({
   }
 
   function onEditorKeyDown(view: EditorView, event: KeyboardEvent): boolean {
-    if (locked) return false;
+    if (inputLocked) return false;
     // 斜杠技能建议打开期间接管 ↑↓/Enter/Esc（与 @ 建议同一手势集）。
     if (slashOpen && slashSuggestions.length) {
       if (event.key === "ArrowDown") { event.preventDefault(); setSlashIndex((i) => (i + 1) % slashSuggestions.length); return true; }
@@ -213,7 +217,9 @@ export function AgentPanelComposer({
   }
 
   const skillCount = sessionSkills?.length ?? 0;
-  const placeholder = locked
+  const placeholder = locked && queueable
+    ? "Agent 运行中：回车把消息排队，本轮结束后自动发送"
+    : locked
     ? (lockedHint ?? (status === "streaming" ? "生成中…" : "处理中…"))
     : contextTitle
       ? `围绕「${contextTitle}」告诉 Agent 下一步…`
@@ -224,7 +230,7 @@ export function AgentPanelComposer({
       {directorBar}
       <PromptInput
         className="rounded-[24px] border-line-soft bg-surface-input dark:border-line-soft dark:bg-surface-input has-disabled:bg-surface-input dark:has-disabled:bg-surface-input has-[[data-slot=input-group-control]:focus-visible]:border-line-strong has-[[data-slot=input-group-control]:focus-visible]:ring-0"
-        onSubmit={() => { if (!locked) onSubmit(); }}
+        onSubmit={() => { if (!inputLocked) onSubmit(); }}
         onDrop={onDrop}
       >
         {/* 输入区高度手柄：截图顶部居中 pill，60–240px，支持拖动与方向键。 */}
@@ -277,14 +283,14 @@ export function AgentPanelComposer({
               <Sparkles className="size-3.5 shrink-0" />
               <span className="whitespace-nowrap">Skills({skillCount})</span>
             </ComposerSelectorButton>
-            {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={addNodeAttachment} disabled={locked}><Magnet className="size-4" /></PromptInputButton> : null}
+            {attachableNode ? <PromptInputButton type="button" className="size-11 sm:size-8" tooltip={{ content: `引用选中节点「${attachableNode.label}」`, shortcut: "结构化上下文" }} onClick={addNodeAttachment} disabled={inputLocked}><Magnet className="size-4" /></PromptInputButton> : null}
           </div>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <AgentContextMeter usedTokens={usedTokens} maxTokens={maxTokens} />
             <PromptInputSubmit
               status={status}
               onStop={onStop}
-              disabled={!onStop && (attachmentsUploading || !docState.hasContent || locked)}
+              disabled={!onStop && (attachmentsUploading || !docState.hasContent || inputLocked)}
               className="size-11 rounded-full bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40 sm:size-7"
               aria-label={status === "streaming" && onStop ? "停止生成" : status === "streaming" ? "生成中" : status === "submitted" && onStop ? "停止本轮" : status === "submitted" ? "处理中" : "发送给 Agent"}
               title={onStop ? "停止本轮运行" : status === "streaming" ? "生成中，请等待本轮完成" : status === "submitted" ? "处理中，请稍候" : "发送给 Agent"}
