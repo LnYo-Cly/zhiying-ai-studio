@@ -2,14 +2,44 @@
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { addWorkflowNode, createEmptyWorkflow, getWorkflowNodeTemplate, type WorkflowNode, type WorkflowNodeKind } from "@/lib/zhiying/workflow-model";
 import { renderMiniPreview, workflowNodeLeafRenderers } from "./workflow-node-preview";
 import { WORKFLOW_NODE_KINDS } from "@/lib/zhiying/workflow-types";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-// 叶子走 next/dynamic 异步 chunk + 轮询；满载机器上会超过默认 5s，放宽本文件超时避免假红。
+// 叶子一律走 next/dynamic（见 nodes/leaf-registry.ts）。全量并行时 vite 首次转换
+// 这 14 个 chunk 及其重依赖链（recharts / streamdown / mediabunny 等）可耗数秒，
+// 若落在断言等待窗口里就会出现「空 DOM」假红。断言前把整条链转换+求值完，
+// 渲染阶段的 dynamic import 直接命中已缓存模块；不 mock next/dynamic，动态边界仍被覆盖。
+// 与 leaf-registry.ts 的 14 个 dynamic loader 一一对应；新增 kind 时「登记表覆盖 14 个」用例会先红。
+// 必须写成静态字面量 import()：vite 只在此形式下把模块纳入转换图，变量路径会绕过预转换。
+const LEAF_MODULE_LOADERS = [
+  () => import("./nodes/script-batch/batch-table-node-leaf"),
+  () => import("./nodes/display/chart-node-leaf"),
+  () => import("./nodes/image/colorgrade-node-leaf"),
+  () => import("./nodes/image/compare-node-leaf"),
+  () => import("./nodes/skill-config/config-node-leaf"),
+  () => import("./nodes/drawing/drawing-node-leaf"),
+  () => import("./nodes/frame/frame-node-leaf"),
+  () => import("./nodes/display/html-node-leaf"),
+  () => import("./nodes/display/markdown-node-leaf"),
+  () => import("./nodes/media/media-conversion-node"),
+  () => import("./nodes/image/panorama-node-leaf"),
+  () => import("./nodes/script-board/script-node-leaf"),
+  () => import("./nodes/skill-config/skill-node-leaf"),
+  () => import("./nodes/display/svg-node-leaf"),
+];
+
+beforeAll(async () => {
+  // 顺序预热：并行 import 会把 14 条重依赖链同时压到 vite 转换队列，反而放大满载尖峰。
+  for (const load of LEAF_MODULE_LOADERS) {
+    await load();
+  }
+}, 120000);
+
+// 叶子走 next/dynamic 异步 chunk + 轮询；预热后剩余只是 React.lazy 调度。
 vi.setConfig({ testTimeout: 15000 });
 
 const noop = () => {};
@@ -18,12 +48,9 @@ async function flush() {
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 }
 
-/**
- * 叶子走 next/dynamic：轮询到动态 chunk 解析挂载（断言回调通过）为止。
- * 按时长而非轮数等待：满载时 vite 转换 chunk 远超 50 个 tick，按轮数会在空 DOM 上假红。
- */
+/** chunk 已在 beforeAll 预热；这里只等 React.lazy 的异步解析与 act 内的重渲染。 */
 async function waitForRendered(assert: () => void): Promise<void> {
-  const deadline = Date.now() + 12000;
+  const deadline = Date.now() + 5000;
   while (Date.now() < deadline) {
     try {
       assert();
