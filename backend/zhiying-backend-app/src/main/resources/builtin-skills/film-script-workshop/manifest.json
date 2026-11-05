@@ -1,0 +1,7 @@
+{
+  "runtimeName": "film-script-workshop",
+  "displayName": "影视剧作工作坊",
+  "description": "从一句话判断创作阶段，按镜头语言拆分镜，再把专业术语改写成生成模型可用的自然语言",
+  "category": "影视创作",
+  "version": 1
+}

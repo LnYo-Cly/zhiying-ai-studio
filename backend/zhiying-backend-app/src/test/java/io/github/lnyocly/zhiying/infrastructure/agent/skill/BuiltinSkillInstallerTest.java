@@ -48,11 +48,12 @@ class BuiltinSkillInstallerTest {
         installer.run();
         String id = (String) dao.rows.get(RUNTIME_NAME).get("publicId");
         dao.files.get(id).put("references/manual.md", "旧文件");
+        int insertsAfterFirstRun = dao.insertCalls;
 
         installer.run();
 
         assertEquals(1, dao.rows.get(RUNTIME_NAME).get("version"));
-        assertEquals(1, dao.insertCalls);
+        assertEquals(insertsAfterFirstRun, dao.insertCalls);
         assertEquals(0, dao.updateCalls);
         assertNull(dao.files.get(id).get("references/manual.md"));
         assertEquals(2, dao.files.get(id).size());
@@ -107,11 +108,12 @@ class BuiltinSkillInstallerTest {
         installer.run();
         Map<String, Object> row = dao.rows.get(RUNTIME_NAME);
         row.put("deletedAt", Instant.now());
+        int insertsBeforeInstall = dao.insertCalls;
 
         installer.install(packageV2());
 
         assertEquals(1, row.get("version"));
-        assertEquals(1, dao.insertCalls);
+        assertEquals(insertsBeforeInstall, dao.insertCalls);
         assertEquals(0, dao.updateCalls);
     }
 
