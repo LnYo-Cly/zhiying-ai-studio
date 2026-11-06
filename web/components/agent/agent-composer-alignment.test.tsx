@@ -129,7 +129,7 @@ function SessionHarness({ capture }: { capture: { current: ReturnType<typeof use
   capture.current = useAgentSession({
     initialPrompt: "", initialSessionId: null, seedWorkflow: workflow, workflow,
     worldbook, selectedNodeId: null, currentModel: "model_a", setCurrentModel: () => {},
-    setAgentPreview: () => {}, setBanner: () => {},
+    setAgentPreview: () => {}, setBanner: () => {}, previewBusy: false,
   });
   return null;
 }
@@ -145,6 +145,7 @@ function PreviewHarness({ capture }: { capture: { current: PreviewCapture | null
     agentSnapshots: [], setAgentSnapshots: () => {}, setWorkflow: () => {}, setWorldbook: () => {},
     setAgentMessages: () => {}, setBanner: () => {}, setHighlightedNodeIds: () => {},
     scrollNodesIntoView: () => {}, readString: () => "", startRunStream: () => {},
+    previewBusy: false, setPreviewBusy: () => {},
   });
   capture.current = { setMode: setPermissionMode, setPreview: setAgentPreview };
   return null;

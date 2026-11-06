@@ -52,6 +52,8 @@ function Harness() {
     scrollNodesIntoView: () => undefined,
     readString: (value) => (typeof value === "string" ? value : ""),
     startRunStream: () => undefined,
+    previewBusy: false,
+    setPreviewBusy: () => undefined,
   });
   return null;
 }
