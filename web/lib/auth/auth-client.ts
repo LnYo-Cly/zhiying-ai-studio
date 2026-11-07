@@ -168,6 +168,65 @@ export async function apiRaw(
   return authorizedFetch(path, options);
 }
 
+/**
+ * 带上传进度的 multipart POST。与 `api()` 共用内存 access token、`/api/backend` 前缀、
+ * 同源 cookie 凭据、401 后 refreshSession 重试一次、以及 toAuthError 的异常形态；
+ * 只有传输层换成 XHR（fetch 不暴露 upload.onprogress）。onProgress 的 fraction 单调到 1。
+ */
+export async function apiUploadWithProgress<T>(
+  path: string,
+  formData: FormData,
+  onProgress?: (fraction: number) => void,
+): Promise<T> {
+  let token = getAccessToken();
+  if (!token && !refreshKnownDead) token = (await refreshSession())?.accessToken ?? "";
+
+  const first = await rawXhr<T>(path, formData, token, onProgress);
+  if (first.ok) {
+    onProgress?.(1);
+    return first.value as T;
+  }
+  if (first.status !== 401 || !token) throw first.error;
+
+  const session = await refreshSession();
+  if (!session?.accessToken) throw first.error;
+  const retry = await rawXhr<T>(path, formData, session.accessToken, onProgress);
+  if (!retry.ok) throw retry.error;
+  onProgress?.(1);
+  return retry.value as T;
+}
+
+type XhrResult<T> =
+  | { ok: true; value: T }
+  | { ok: false; status: number; error: AuthError };
+
+async function rawXhr<T>(
+  path: string,
+  formData: FormData,
+  token: string,
+  onProgress?: (fraction: number) => void,
+): Promise<XhrResult<T>> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/backend${path}`);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("Accept", "application/json");
+    if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) onProgress?.(Math.min(1, event.loaded / event.total));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ ok: true, value: xhr.status === 204 ? (undefined as T) : parseJson<T>(xhr.responseText) });
+        return;
+      }
+      resolve({ ok: false, status: xhr.status, error: toAuthError(xhr.status, parseJson<ApiErrorEnvelope>(xhr.responseText)) });
+    };
+    xhr.onerror = () => resolve({ ok: false, status: xhr.status || 0, error: toAuthError(xhr.status || 0) });
+    xhr.send(formData);
+  });
+}
+
 async function authorizedFetch(
   path: string,
   options: ApiOptions = {}

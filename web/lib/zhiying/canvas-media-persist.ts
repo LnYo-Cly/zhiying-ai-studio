@@ -64,6 +64,7 @@ export async function persistCanvasMediaFile(
   projectId: string,
   file: File,
   kind: "image" | "video" | "audio",
+  onProgress?: (fraction: number) => void,
 ): Promise<PersistedMedia> {
   const assetType = kind === "image" ? "reference_image" : kind === "video" ? "video" : "audio";
   const created = await createProjectAsset(projectId, {
@@ -72,7 +73,7 @@ export async function persistCanvasMediaFile(
     tags: ["canvas-upload", kind],
     metadata: { source: "canvas_upload", mimeType: file.type || undefined },
   });
-  const uploaded = await uploadProjectAssetFile(projectId, created.assetId, file, file.name || `${kind}.bin`);
+  const uploaded = await uploadProjectAssetFile(projectId, created.assetId, file, file.name || `${kind}.bin`, "original", onProgress);
   // 后端签发的是站内相对路径（/api/v1/...）；浏览器必须经 Next 的 /api/backend 代理访问，
   // 直连 3000 会 404。与 resolveAssetDeliveryUrl 用同一转换：调用方把这个 URL 直接写进
   // content.url / preview.assets 渲染，未转换时 img 坏图、loadImage 失败，本地变换全部走 catch。

@@ -8,6 +8,7 @@ const { apiMock, createAssetMock, uploadAssetMock } = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth/auth-client", () => ({
   api: apiMock,
+  apiUploadWithProgress: vi.fn(),
   getStoredUser: () => null,
 }));
 vi.mock("@/lib/zhiying/library-asset-api", async (importOriginal) => ({

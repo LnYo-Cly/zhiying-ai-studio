@@ -182,3 +182,74 @@ test("logout clears local state and posts the cookie-based server logout", async
   expect(logoutCall?.method).toBe("POST");
   expect(logoutCall?.body).toEqual({});
 });
+
+/** 可控 XHR：记录每次 open/send 的 Authorization，按序返回 401 → 200，并触发 upload.onprogress。 */
+type XhrRecord = { path: string; method: string; authorization?: string; withCredentials: boolean };
+function stubUploadXhr(records: XhrRecord[], statuses: number[], responseBodies: string[], progress: (f: number) => void) {
+  let index = 0;
+  class FakeUpload { onprogress: ((e: { lengthComputable: boolean; loaded: number; total: number }) => void) | null = null; }
+  class FakeXHR {
+    upload = new FakeUpload();
+    status = 0;
+    responseText = "";
+    withCredentials = false;
+    onload: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    private headers: Record<string, string> = {};
+    private method = "POST";
+    private path = "";
+    open(method: string, url: string) { const u = new URL(url, window.location.origin); this.method = method; this.path = u.pathname + u.search; }
+    setRequestHeader(name: string, value: string) { this.headers[name] = value; }
+    send() {
+      records.push({ path: this.path, method: this.method, authorization: this.headers.Authorization, withCredentials: this.withCredentials });
+      const step = index++;
+      if (this.upload.onprogress) {
+        this.upload.onprogress({ lengthComputable: true, loaded: 25, total: 100 });
+        progress(0.25);
+      }
+      this.status = statuses[Math.min(step, statuses.length - 1)];
+      this.responseText = responseBodies[Math.min(step, responseBodies.length - 1)];
+      this.onload?.();
+    }
+    abort() {}
+  }
+  vi.stubGlobal("XMLHttpRequest", FakeXHR);
+}
+
+test("apiUploadWithProgress 带 token 的上传 401 后刷新一次并重试，进度单调到 1", async () => {
+  router = (call) => {
+    if (call.path === "/api/backend/api/v1/auth/login") return json(sessionOf("at_stale"));
+    if (call.path === "/api/backend/api/v1/auth/refresh") return json(sessionOf("at_rotated"));
+    return unauthorized();
+  };
+  const records: XhrRecord[] = [];
+  const seen: number[] = [];
+  stubUploadXhr(records, [401, 200], [JSON.stringify({ error: { code: "unauthorized", message: "no session" } }), JSON.stringify({ fileId: "asf_1" })], () => undefined);
+  const { apiUploadWithProgress, loginWithEmail } = await loadAuthClient();
+  await loginWithEmail({ email: "creator@example.com", password: "password123" });
+
+  const value = await apiUploadWithProgress<{ fileId: string }>(
+    "/api/v1/projects/prj_1/assets/ast_1/files?kind=original",
+    new FormData(),
+    (f) => seen.push(f),
+  );
+
+  expect(value.fileId).toBe("asf_1");
+  expect(records).toHaveLength(2);
+  expect(records.map((r) => r.authorization)).toEqual(["Bearer at_stale", "Bearer at_rotated"]);
+  expect(records.every((r) => r.withCredentials && r.path === "/api/backend/api/v1/projects/prj_1/assets/ast_1/files?kind=original")).toBe(true);
+  expect(calls.filter((c) => c.path === "/api/backend/api/v1/auth/refresh")).toHaveLength(1);
+  expect(seen.at(-1)).toBe(1);
+  for (let i = 1; i < seen.length; i += 1) expect(seen[i]).toBeGreaterThanOrEqual(seen[i - 1]);
+});
+
+test("apiUploadWithProgress 把非 2xx 转成与 api() 一致的 AuthError 形态", async () => {
+  router = (call) => (call.path === "/api/backend/api/v1/auth/login" ? json(sessionOf("at_ok")) : unauthorized());
+  const records: XhrRecord[] = [];
+  stubUploadXhr(records, [500, 500], [JSON.stringify({ error: { code: "storage_down", message: "存储不可用", retryable: true, requestId: "req_9" } }), ""], () => undefined);
+  const { apiUploadWithProgress, loginWithEmail } = await loadAuthClient();
+  await loginWithEmail({ email: "creator@example.com", password: "password123" });
+
+  await expect(apiUploadWithProgress("/api/v1/projects/p/assets/a/files", new FormData(), () => undefined))
+    .rejects.toMatchObject({ status: 500, code: "storage_down", requestId: "req_9", retryable: true, message: "存储不可用" });
+});
