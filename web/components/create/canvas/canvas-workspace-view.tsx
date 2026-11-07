@@ -19,6 +19,7 @@ import { EditingSurfaceSlot, useTimelineOpenEvent, dispatchTimelineDeliver } fro
 import { AgentPanelSlot } from "./agent-panel-slot";
 import { WorkspaceHistoryDialog } from "./workspace-history-dialog";
 import { CanvasCommentsLayer } from "./canvas-comments-layer";
+import { getStoredUser } from "@/lib/auth/auth-client";
 import { useCommentMode } from "../hooks/use-comment-mode";
 import { StoryboardView } from "./storyboard-view";
 import { useStoryboardActions } from "./storyboard-actions";
@@ -104,7 +105,7 @@ export function CanvasWorkspaceView(props: Record<string, any> & { onEmptyTempla
       </section>
       {followNodeId ? <FollowPill title={getNodeTitle(workflow, followNodeId)} onCancel={() => setFollowNodeId(null)} /> : null}
       <WorkspaceHistoryDialog projectId={workflow.projectId} open={historyOpen} onOpenChange={setHistoryOpen} />
-      {props.launch?.localFixture ? null : <CanvasCommentsLayer projectId={workflow.projectId} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />}
+      {props.launch?.localFixture ? null : <CanvasCommentsLayer projectId={workflow.projectId} currentUserId={getStoredUser()?.userId ?? ""} commentMode={commentMode} canvasZoom={canvasZoom} canvasPan={canvasPan} pendingAnchor={pendingAnchor} onPendingConsumed={() => setPendingAnchor(null)} />}
 
       {persistenceState === "conflict" ? (
         <div className="absolute left-1/2 top-14 z-[80] flex max-w-[calc(100%-2rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-accent-warning/35 bg-surface-popover/95 px-3 py-2 text-xs text-ink shadow-pop backdrop-blur-xl" role="alert">

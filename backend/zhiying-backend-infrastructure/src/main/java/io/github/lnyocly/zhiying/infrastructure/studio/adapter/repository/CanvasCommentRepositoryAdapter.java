@@ -21,13 +21,28 @@ public class CanvasCommentRepositoryAdapter implements CanvasCommentRepository {
     }
 
     @Override
-    public void insert(String id, String projectId, String authorUserId, String nodeId,
-                       double canvasX, double canvasY, String body) {
-        dao.insert(id, projectId, authorUserId, nodeId, canvasX, canvasY, body);
+    public Item findById(String projectId, String commentId) {
+        return dao.findById(projectId, commentId);
     }
 
     @Override
-    public int markResolved(String projectId, String commentId, Instant resolvedAt) {
-        return dao.markResolved(projectId, commentId, resolvedAt);
+    public void insert(String id, String projectId, String authorUserId, String nodeId,
+                       double canvasX, double canvasY, String body, String parentId, String assigneeUserId) {
+        dao.insert(id, projectId, authorUserId, nodeId, canvasX, canvasY, body, parentId, assigneeUserId);
+    }
+
+    @Override
+    public int updateAssignee(String projectId, String commentId, String assigneeUserId) {
+        return dao.updateAssignee(projectId, commentId, assigneeUserId);
+    }
+
+    @Override
+    public int markResolved(String projectId, String commentId, Instant resolvedAt, String resolvedByUserId) {
+        return dao.markResolved(projectId, commentId, resolvedAt, resolvedByUserId);
+    }
+
+    @Override
+    public int reopen(String projectId, String commentId) {
+        return dao.reopen(projectId, commentId);
     }
 }

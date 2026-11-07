@@ -4,7 +4,7 @@
  * 画布评论层（CanvasCommentsLayer）回归。此前函数覆盖 11%。
  *
  * 覆盖：加载与未解决计数、pin 的 canvas→screen 换算、展开收起、解决评论、
- * 评论模式下的新建（发送门槛、置顶、锚点消费）。
+ * 评论模式下的新建（发送门槛、置顶、锚点消费）、回复串与「指派给我」筛选。
  */
 
 import assert from "node:assert/strict";
@@ -21,7 +21,12 @@ const resolveMock = vi.fn<() => Promise<void>>();
 vi.mock("@/lib/zhiying/canvas-comments-api", () => ({
   listCanvasComments: () => listMock(),
   addCanvasComment: () => addMock(),
+  assignCanvasComment: () => Promise.resolve({ id: "assigned", canvasX: 0, canvasY: 0, resolved: false, body: "" } as CanvasComment),
   resolveCanvasComment: () => resolveMock(),
+  reopenCanvasComment: () => Promise.resolve(),
+}));
+vi.mock("@/lib/zhiying/project-members-api", () => ({
+  loadProjectMembers: () => Promise.resolve({ projectId: "prj_1", members: [] }),
 }));
 
 const { CanvasCommentsLayer } = await import("./canvas-comments-layer");
@@ -57,6 +62,7 @@ function mount(overrides: Partial<Props> = {}) {
   const root = createRoot(host);
   act(() => root.render(<CanvasCommentsLayer
     projectId="prj_1"
+    currentUserId="usr_me"
     commentMode={false}
     canvasZoom={2}
     canvasPan={{ x: 30, y: 40 }}
@@ -147,4 +153,37 @@ test("取消新建会关闭输入并消费锚点", async () => {
   act(() => { buttonByText(host, "取消")!.click(); });
   assert.equal(host.querySelector("[data-comment-composer]"), null);
   assert.equal(onPendingConsumed.mock.calls.length, 1);
+});
+
+test("展开根评论渲染回复串与回复框", async () => {
+  const reply = { ...comment("r1", 100, 50), parentId: "c1", authorName: "小王", body: "已补光" } as CanvasComment;
+  listMock.mockResolvedValue([comment("c1", 100, 50), reply, comment("c2", 10, 10, true)]);
+  const { host } = mount();
+  await flush();
+  act(() => { pin(host, "c1")!.click(); });
+  const thread = host.querySelector("[data-comment-thread='c1']");
+  assert.ok(thread, "根评论展开后应显示回复串");
+  assert.match(thread!.textContent ?? "", /小王/);
+  assert.match(thread!.textContent ?? "", /已补光/);
+  assert.ok(thread!.querySelector("[data-comment-reply-input='c1']"), "回复串应带回复框");
+  assert.equal(pin(host, "r1"), null, "回复不应单独生成画布 pin");
+});
+
+test("筛选指派给我只显示当前用户被指派的根评论", async () => {
+  const mine = { ...comment("mine", 100, 50), assigneeUserId: "usr_me", assigneeName: "我", body: "归我处理" } as CanvasComment;
+  const others = { ...comment("others", 10, 10), assigneeUserId: "usr_other", assigneeName: "别人", body: "别人处理" } as CanvasComment;
+  listMock.mockResolvedValue([mine, others]);
+  const { host } = mount();
+  await flush();
+  assert.ok(pin(host, "mine"));
+  assert.ok(pin(host, "others"));
+  const filter = host.querySelector("[data-comment-filter]") as HTMLSelectElement;
+  assert.ok(filter, "评论层应提供筛选控件");
+  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+  act(() => {
+    setter.call(filter, "assigned_to_me");
+    filter.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  assert.ok(pin(host, "mine"), "指派给我的评论仍可见");
+  assert.equal(pin(host, "others"), null, "其他指派人的评论应隐藏");
 });
