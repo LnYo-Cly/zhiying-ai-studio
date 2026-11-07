@@ -106,7 +106,9 @@ export function applyLocalMediaFileImpl(deps: MediaActionDeps, nodeId: WorkflowN
     setBanner(`已加载本地预览（无 projectId，未持久化）：${file.name}`);
     return;
   }
-  void persistCanvasMediaFile(projectId, file, kind)
+  void persistCanvasMediaFile(projectId, file, kind, (fraction) => {
+    setBanner(`正在上传到存储… ${file.name} ${Math.round(fraction * 100)}%`);
+  })
     .then((persisted) => {
       setWorkflow((current) => ({
         ...current,

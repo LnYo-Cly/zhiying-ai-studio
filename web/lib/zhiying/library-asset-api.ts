@@ -203,6 +203,7 @@ export async function uploadProjectAssetFile(
   file: Blob,
   fileName: string,
   kind = "original",
+  onProgress?: (fraction: number) => void,
 ): Promise<{ fileId: string; deliveryUrl?: string | null }> {
-  return uploadAssetFileWithHandshake(projectId, assetId, file, fileName, kind);
+  return uploadAssetFileWithHandshake(projectId, assetId, file, fileName, kind, onProgress);
 }
