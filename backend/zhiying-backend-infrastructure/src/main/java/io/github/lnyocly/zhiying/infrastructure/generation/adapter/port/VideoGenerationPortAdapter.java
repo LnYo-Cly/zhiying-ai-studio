@@ -15,6 +15,7 @@ import io.github.lnyocly.zhiying.domain.generation.model.GenerationTaskStatus;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.net.UnknownHostException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -110,6 +111,13 @@ public class VideoGenerationPortAdapter implements VideoGenerationAdapter {
             // 其余 4xx：请求本身被 provider 拒绝，重试无意义。
             return new GenerationProviderException(GenerationFailureCategory.USER_INPUT, "generation_provider_request_rejected", false,
                     "video generation " + operationCode + " request was rejected: " + detail, context, exception);
+        }
+        if (hasCause(chain, UnknownHostException.class)) {
+            // 域名解析失败时请求从未离开本机，不可能到达 provider；submit 重放也安全。
+            return new GenerationProviderException(GenerationFailureCategory.PLATFORM,
+                    "generation_provider_unreachable", true,
+                    "video generation " + operationCode + " could not resolve the provider host: " + detail,
+                    context, exception);
         }
         if (hasCause(chain, AiServerErrorException.class) || hasCause(chain, AiTimeoutException.class)
                 || hasCause(chain, IOException.class)) {
