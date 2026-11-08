@@ -13,6 +13,7 @@ import io.github.lnyocly.zhiying.infrastructure.generation.gateway.VideoGenerati
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.net.UnknownHostException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -104,6 +105,41 @@ class VideoGenerationPortAdapterTest {
         assertEquals(401, failure.providerContext().get("status"));
         assertTrue(failure.getMessage().contains("你的密钥（byok实例）"),
                 "凭据归因必须指回用户自己的密钥");
+    }
+
+    @Test
+    void unknownHostSubmitAndPollAreRetryableBecauseRequestNeverLeftHost() throws Exception {
+        when(gateway.submit(task())).thenThrow(new UnknownHostException("video.example.invalid"));
+
+        GenerationProviderException submitFailure = assertThrows(GenerationProviderException.class,
+                () -> adapter.submit(task()));
+        assertEquals(GenerationFailureCategory.PLATFORM, submitFailure.category());
+        assertEquals("generation_provider_unreachable", submitFailure.code());
+        assertTrue(submitFailure.retryable(), "DNS 解析失败时 submit 从未到达 provider，可安全重放");
+        assertEquals("UnknownHostException", submitFailure.providerContext().get("exception"));
+
+        when(gateway.poll(task())).thenThrow(new UnknownHostException("video.example.invalid"));
+        GenerationProviderException pollFailure = assertThrows(GenerationProviderException.class,
+                () -> adapter.poll(task()));
+        assertEquals(GenerationFailureCategory.PLATFORM, pollFailure.category());
+        assertEquals("generation_provider_unreachable", pollFailure.code());
+        assertTrue(pollFailure.retryable(), "DNS 解析失败时 poll 可重试");
+    }
+
+    @Test
+    void wrappedUnknownHostSubmitIsRetryableThroughCauseChain() throws Exception {
+        when(gateway.submit(task())).thenThrow(new RuntimeException(
+                "你的密钥（byok实例）调用失败：域名解析失败",
+                new UnknownHostException("video.example.invalid")));
+
+        GenerationProviderException failure = assertThrows(GenerationProviderException.class,
+                () -> adapter.submit(task()));
+
+        assertEquals(GenerationFailureCategory.PLATFORM, failure.category());
+        assertEquals("generation_provider_unreachable", failure.code());
+        assertTrue(failure.retryable());
+        assertTrue(failure.getMessage().contains("你的密钥（byok实例）"),
+                "BYOK 归因前缀必须保留在展示消息中");
     }
 
     @Test

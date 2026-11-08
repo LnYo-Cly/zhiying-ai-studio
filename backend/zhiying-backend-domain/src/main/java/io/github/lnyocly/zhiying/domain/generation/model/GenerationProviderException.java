@@ -8,8 +8,8 @@ import java.util.Map;
  *
  * <p>ai4j 传输/错误类型只在 infrastructure 翻译成本异常的中立字段，domain 不认识 SDK。
  * retryable 只回答同一操作能否安全再试一次：submit 只有在 provider 明确拒绝（如 429）
- * 时才为 true；传输/5xx/超时导致结果未知时一律 false（当前适配器没有经过验证的
- * provider 幂等边界），未知结果以 provider_outcome_unknown 表达。
+ * 或域名解析失败、请求从未离开本机时才为 true；传输/5xx/超时导致结果未知时一律 false
+ * （当前适配器没有经过验证的 provider 幂等边界），未知结果以 provider_outcome_unknown 表达。
  */
 public class GenerationProviderException extends RuntimeException {
 
