@@ -1,4 +1,4 @@
-import { api } from "@/lib/auth/auth-client";
+import { api, apiUploadWithProgress } from "@/lib/auth/auth-client";
 
 /**
  * W3b 五步上传握手:① Web Crypto SHA-256 ② initiate 判重(命中秒传)
@@ -74,13 +74,18 @@ async function putAssetFileBytes(
   blob: Blob,
   fileName: string,
   kind: string,
+  onProgress?: (fraction: number) => void,
 ): Promise<UploadedAssetFile> {
   const form = new FormData();
   form.append("file", blob, fileName);
-  const value = await api<{ fileId?: string; deliveryUrl?: string | null }>(
-    `/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/files?kind=${encodeURIComponent(kind)}`,
-    { method: "POST", formData: form },
-  );
+  const url = `/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/files?kind=${encodeURIComponent(kind)}`;
+  let value: { fileId?: string; deliveryUrl?: string | null };
+  if (onProgress) {
+    const uploaded = await apiUploadWithProgress<{ fileId?: string; deliveryUrl?: string | null }>(url, form, onProgress);
+    value = uploaded ?? {};
+  } else {
+    value = await api<{ fileId?: string; deliveryUrl?: string | null }>(url, { method: "POST", formData: form });
+  }
   return { fileId: String(value.fileId ?? ""), deliveryUrl: value.deliveryUrl };
 }
 
@@ -94,11 +99,12 @@ export async function uploadAssetFileWithHandshake(
   blob: Blob,
   fileName: string,
   kind = "original",
+  onProgress?: (fraction: number) => void,
 ): Promise<UploadedAssetFile> {
   const base = `/api/v1/projects/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(assetId)}/files`;
   const contentHash = await sha256HexOfBlob(blob);
   if (!contentHash) {
-    return putAssetFileBytes(projectId, assetId, blob, fileName, kind);
+    return putAssetFileBytes(projectId, assetId, blob, fileName, kind, onProgress);
   }
 
   const initiate = await api<InitiateResponse>(`${base}/initiate`, {
@@ -112,10 +118,11 @@ export async function uploadAssetFileWithHandshake(
     },
   });
   if (initiate.status === "ready" && initiate.fileId) {
+    onProgress?.(1);
     return { fileId: initiate.fileId, deliveryUrl: initiate.deliveryUrl };
   }
 
-  const uploaded = await putAssetFileBytes(projectId, assetId, blob, fileName, kind);
+  const uploaded = await putAssetFileBytes(projectId, assetId, blob, fileName, kind, onProgress);
   const metadata = await extractClientMediaMetadata(blob);
   const completed = await api<{ fileId?: string; deliveryUrl?: string | null }>(`${base}/complete`, {
     method: "POST",
