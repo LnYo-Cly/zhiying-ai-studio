@@ -178,21 +178,29 @@ export async function apiUploadWithProgress<T>(
   formData: FormData,
   onProgress?: (fraction: number) => void,
 ): Promise<T> {
+  // 401 刷新后重试会从 0 重新上传；调用方只应看到单调值，把回退抑制在这一层。
+  let highest = 0;
+  const report = (fraction: number) => {
+    if (fraction <= highest) return;
+    highest = fraction;
+    onProgress?.(fraction);
+  };
+
   let token = getAccessToken();
   if (!token && !refreshKnownDead) token = (await refreshSession())?.accessToken ?? "";
 
-  const first = await rawXhr<T>(path, formData, token, onProgress);
+  const first = await rawXhr<T>(path, formData, token, report);
   if (first.ok) {
-    onProgress?.(1);
+    report(1);
     return first.value as T;
   }
   if (first.status !== 401 || !token) throw first.error;
 
   const session = await refreshSession();
   if (!session?.accessToken) throw first.error;
-  const retry = await rawXhr<T>(path, formData, session.accessToken, onProgress);
+  const retry = await rawXhr<T>(path, formData, session.accessToken, report);
   if (!retry.ok) throw retry.error;
-  onProgress?.(1);
+  report(1);
   return retry.value as T;
 }
 

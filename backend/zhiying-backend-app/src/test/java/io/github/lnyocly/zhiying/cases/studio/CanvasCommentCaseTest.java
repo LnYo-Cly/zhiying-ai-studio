@@ -153,6 +153,39 @@ class CanvasCommentCaseTest {
         assertFalse(comments.byId(reply.id()).parentId() == null);
     }
 
+    @Test
+    void resolveReopenAndAssignUseConsistentErrorCodesForNonRootAndMissingComments() {
+        CanvasCommentRepository.Item root = root("cmt_root", AUTHOR, ASSIGNEE, "根");
+        CanvasCommentRepository.Item reply = comments.add(replyRow("cmt_reply", root));
+        actingUser = ACTOR;
+        String missing = "cmt_missing";
+
+        for (String operation : List.of("assign", "resolve", "reopen")) {
+            ApiProblem nonRoot = callExpectingProblem(operation, reply.id());
+            assertEquals(HttpStatus.BAD_REQUEST.value(), nonRoot.status().value(),
+                    operation + " 对非根评论应返回 400");
+            assertEquals("invalid_request", nonRoot.code(),
+                    operation + " 对非根评论应使用 invalid_request");
+
+            ApiProblem absent = callExpectingProblem(operation, missing);
+            assertEquals(HttpStatus.NOT_FOUND.value(), absent.status().value(),
+                    operation + " 对不存在的评论应返回 404");
+            assertEquals("comment_not_found", absent.code(),
+                    operation + " 对不存在的评论应使用 comment_not_found");
+        }
+    }
+
+    private ApiProblem callExpectingProblem(String operation, String commentId) {
+        return assertThrows(ApiProblem.class, () -> {
+            switch (operation) {
+                case "assign" -> service.assign(PROJECT, commentId, null);
+                case "resolve" -> service.resolve(PROJECT, commentId);
+                case "reopen" -> service.reopen(PROJECT, commentId);
+                default -> throw new IllegalArgumentException(operation);
+            }
+        });
+    }
+
     private CanvasCommentRepository.Item root(String id, String author, String assignee, String body) {
         return comments.add(new CanvasCommentRepository.Item(id, PROJECT, author, "作者", null, null,
                 10.0, 20.0, body, null, null, assignee, "指派人", null, Instant.now()));

@@ -94,6 +94,7 @@ public class CanvasCommentCase {
         if (assignee != null) {
             requireMember(projectId, assignee);
         }
+        requireRoot(projectId, commentId);
         if (comments.updateAssignee(projectId, commentId, assignee) != 1) {
             throw problem(HttpStatus.NOT_FOUND, "comment_not_found", "根评论不存在");
         }
@@ -106,10 +107,7 @@ public class CanvasCommentCase {
 
     public void resolve(String projectId, String commentId) {
         accessGuard.requireAccess(projectId, ProjectRepository.ROLE_VIEWER);
-        CanvasCommentRepository.Item root = find(projectId, commentId);
-        if (root == null || root.parentId() != null) {
-            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "只能解决根评论");
-        }
+        CanvasCommentRepository.Item root = requireRoot(projectId, commentId);
         if (comments.markResolved(projectId, commentId, Instant.now(), currentUser.userId()) != 1) {
             throw problem(HttpStatus.NOT_FOUND, "comment_not_found", "评论不存在或已解决");
         }
@@ -119,10 +117,7 @@ public class CanvasCommentCase {
 
     public void reopen(String projectId, String commentId) {
         accessGuard.requireAccess(projectId, ProjectRepository.ROLE_VIEWER);
-        CanvasCommentRepository.Item root = find(projectId, commentId);
-        if (root == null || root.parentId() != null) {
-            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "只能重新打开根评论");
-        }
+        requireRoot(projectId, commentId);
         if (comments.reopen(projectId, commentId) != 1) {
             throw problem(HttpStatus.NOT_FOUND, "comment_not_found", "评论不存在或未解决");
         }
@@ -130,6 +125,18 @@ public class CanvasCommentCase {
 
     private CanvasCommentRepository.Item find(String projectId, String commentId) {
         return comments.findById(projectId, commentId);
+    }
+
+    /** assign/resolve/reopen 共用：不存在 → comment_not_found，回复 → invalid_request。 */
+    private CanvasCommentRepository.Item requireRoot(String projectId, String commentId) {
+        CanvasCommentRepository.Item root = find(projectId, commentId);
+        if (root == null) {
+            throw problem(HttpStatus.NOT_FOUND, "comment_not_found", "评论不存在");
+        }
+        if (root.parentId() != null) {
+            throw problem(HttpStatus.BAD_REQUEST, "invalid_request", "只能操作根评论");
+        }
+        return root;
     }
 
     private void requireMember(String projectId, String userId) {
@@ -142,9 +149,6 @@ public class CanvasCommentCase {
     }
 
     private void notify(String projectId, String actor, Set<String> recipients, String type, String title) {
-        if (notifications == null) {
-            return;
-        }
         recipients.stream()
                 .filter(userId -> userId != null && !userId.equals(actor))
                 .distinct()

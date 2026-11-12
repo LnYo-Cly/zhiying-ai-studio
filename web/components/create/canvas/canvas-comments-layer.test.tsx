@@ -12,21 +12,23 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, test, vi } from "vitest";
 
-import type { CanvasComment } from "@/lib/zhiying/canvas-comments-api";
+import type { AddCanvasCommentInput, CanvasComment } from "@/lib/zhiying/canvas-comments-api";
+import type { ProjectMemberList } from "@/lib/zhiying/project-members-api";
 
 const listMock = vi.fn<() => Promise<CanvasComment[]>>();
-const addMock = vi.fn<() => Promise<CanvasComment>>();
+const addMock = vi.fn<(input: AddCanvasCommentInput) => Promise<CanvasComment>>();
 const resolveMock = vi.fn<() => Promise<void>>();
+const membersMock = vi.fn<() => Promise<ProjectMemberList>>();
 
 vi.mock("@/lib/zhiying/canvas-comments-api", () => ({
   listCanvasComments: () => listMock(),
-  addCanvasComment: () => addMock(),
+  addCanvasComment: (_projectId: string, input: AddCanvasCommentInput) => addMock(input),
   assignCanvasComment: () => Promise.resolve({ id: "assigned", canvasX: 0, canvasY: 0, resolved: false, body: "" } as CanvasComment),
   resolveCanvasComment: () => resolveMock(),
   reopenCanvasComment: () => Promise.resolve(),
 }));
 vi.mock("@/lib/zhiying/project-members-api", () => ({
-  loadProjectMembers: () => Promise.resolve({ projectId: "prj_1", members: [] }),
+  loadProjectMembers: () => membersMock(),
 }));
 
 const { CanvasCommentsLayer } = await import("./canvas-comments-layer");
@@ -50,6 +52,7 @@ beforeEach(() => {
   listMock.mockReset().mockResolvedValue([comment("c1", 100, 50), comment("c2", 10, 10, true)]);
   addMock.mockReset().mockResolvedValue(comment("c3", 200, 120));
   resolveMock.mockReset().mockResolvedValue(undefined);
+  membersMock.mockReset().mockResolvedValue({ projectId: "prj_1", members: [] });
 });
 
 type Props = Parameters<typeof CanvasCommentsLayer>[0];
@@ -147,6 +150,34 @@ test("评论模式下有锚点显示新建输入，发送门槛与提交行为�
   assert.equal(onCountChange.mock.calls.at(-1)![0], 2, "新评论计入未解决");
 });
 
+test("新建根评论可直接选择指派人并随提交一起发送", async () => {
+  membersMock.mockResolvedValue({ projectId: "prj_1", members: [
+    { userId: "usr_assignee", email: "assignee@example.com", displayName: "小李", role: "editor", createdAt: "" },
+  ] });
+  const { host } = mount({ commentMode: true, pendingAnchor: { x: 200, y: 120, nodeId: null } });
+  await flush();
+  const composer = host.querySelector("[data-comment-composer]")!;
+
+  const select = composer.querySelector("[data-comment-new-assignee]") as HTMLSelectElement | null;
+  assert.ok(select, "新建输入框应提供指派人下拉");
+  assert.match(select!.textContent ?? "", /小李/, "下拉应复用项目成员列表");
+
+  const textarea = composer.querySelector("textarea") as HTMLTextAreaElement;
+  const textSetter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  const selectSetter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!;
+  act(() => {
+    textSetter.call(textarea, "请补光");
+    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    selectSetter.call(select, "usr_assignee");
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+  await act(async () => { buttonByText(host, "发送")!.click(); });
+  await flush();
+
+  assert.equal(addMock.mock.calls.length, 1);
+  assert.equal(addMock.mock.calls[0][0].assigneeUserId, "usr_assignee", "指派人应随新建请求一起发送");
+});
+
 test("取消新建会关闭输入并消费锚点", async () => {
   const { host, onPendingConsumed } = mount({ commentMode: true, pendingAnchor: { x: 10, y: 10, nodeId: null } });
   await flush();
@@ -167,6 +198,23 @@ test("展开根评论渲染回复串与回复框", async () => {
   assert.match(thread!.textContent ?? "", /已补光/);
   assert.ok(thread!.querySelector("[data-comment-reply-input='c1']"), "回复串应带回复框");
   assert.equal(pin(host, "r1"), null, "回复不应单独生成画布 pin");
+});
+
+test("重新打开已解决评论后不再显示原解决人", async () => {
+  const resolved = { ...comment("c1", 100, 50, true), resolvedByName: "原解决人", resolvedByUserId: "usr_resolver" } as CanvasComment;
+  listMock.mockResolvedValue([resolved]);
+  const { host } = mount();
+  await flush();
+  act(() => { pin(host, "c1")!.click(); });
+  const thread = host.querySelector("[data-comment-thread='c1']")!;
+  assert.match(thread.textContent ?? "", /解决人：原解决人/, "解决态应显示解决人");
+
+  await act(async () => { (host.querySelector("[data-comment-reopen='c1']") as HTMLElement).click(); });
+  await flush();
+
+  const after = host.querySelector("[data-comment-thread='c1']")!;
+  assert.doesNotMatch(after.textContent ?? "", /解决人：原解决人/, "重开后不得再显示原解决人");
+  assert.ok(after.querySelector("[data-comment-resolve='c1']"), "重开后应恢复解决入口");
 });
 
 test("筛选指派给我只显示当前用户被指派的根评论", async () => {
