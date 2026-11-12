@@ -85,10 +85,13 @@ export function useCanvasInteractions({
       && event.pointerType === "mouse" && event.button === 0 && !isInteractiveElement(event.target);
     if (!isBlankCanvasEvent(event) && !relaxedPan) return;
     const isMouseMiddlePan = event.pointerType === "mouse" && event.button === 1;
+    // 空白处右键：按下即起平移；未过阈值松开仍走右键菜单（见 shouldOpenCanvasContextMenu），
+    // 过了阈值则本次不弹菜单。节点上的右键不在此放宽（relaxedPan 只认左键）。
+    const isMouseRightPan = event.pointerType === "mouse" && event.button === 2 && isBlankCanvasEvent(event);
     const isMouseSpacePan = event.pointerType === "mouse" && event.button === 0 && spacePressedRef.current;
     const isMouseMoveToolPan = event.pointerType === "mouse" && event.button === 0 && moveToolActive;
     const isTouchOrPenPan = event.pointerType !== "mouse" && event.button === 0;
-    if (!isMouseMiddlePan && !isMouseSpacePan && !isMouseMoveToolPan && !isTouchOrPenPan || !canvasViewportRef.current) return;
+    if (!isMouseMiddlePan && !isMouseRightPan && !isMouseSpacePan && !isMouseMoveToolPan && !isTouchOrPenPan || !canvasViewportRef.current) return;
     cancelCanvasAnimation(); event.preventDefault(); panMovedRef.current = false;
     // 抓手是纯导航：本次按下后的 click 不改选区（复用既有抑制机制，click 后即时复位）
     if (isMouseMoveToolPan) {
@@ -131,6 +134,11 @@ export function useCanvasInteractions({
   }, [moveToolActive, spacePressedRef, canvasViewportRef, selectedNodeIds, setMarqueeDraft]);
 
   return { startNodeDrag, startGroupDrag, startNodeResize, startCanvasPan, startMarquee };
+}
+
+/** 右键菜单放行判定：节点上的菜单行为不变；空白处若本次右键手势已发生平移，则不弹菜单。 */
+export function shouldOpenCanvasContextMenu(isBlankCanvas: boolean, panMoved: boolean) {
+  return !isBlankCanvas || !panMoved;
 }
 
 /** 双击判空的浮层豁免：Portal/浮层内容的事件沿 React 树冒泡到视口，

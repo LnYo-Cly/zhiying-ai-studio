@@ -11,6 +11,8 @@ import io.github.lnyocly.zhiying.domain.identity.adapter.port.CurrentUserPort;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
+import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetDeliverySigner;
+import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import io.github.lnyocly.zhiying.domain.portal.adapter.repository.PortalRepository;
 import io.github.lnyocly.zhiying.domain.portal.model.PortalContent;
 import io.github.lnyocly.zhiying.domain.portal.model.PortalPublication;
@@ -37,6 +39,8 @@ public class PortalCaseImpl implements IPortalCase {
     private static final int RECENT_PROJECT_LIMIT = 8;
     private static final int WORK_LIMIT = 12;
     private static final int MAX_LIMIT = 50;
+    /** 与 AssetCaseImpl.deliver 同一投递 TTL；门户只负责拼出既有签名地址，不新造签名算法。 */
+    private static final long DELIVERY_TTL_SECONDS = 300;
     private static final Pattern PUBLIC_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:-]{0,127}");
     private static final List<String> ROUTES = List.of("/", "/canvas", "/login");
 
@@ -47,11 +51,12 @@ public class PortalCaseImpl implements IPortalCase {
     private final StorageService storage;
     private final SkillCatalogPort skillCatalog;
     private final PortalRepository portalRepository;
+    private final AssetDeliverySigner deliverySigner;
 
     @Autowired
     public PortalCaseImpl(ProjectRepository projects, CurrentUserPort currentUser, AssetRepository assets,
                           SkillCatalogPort skillCatalog, PortalRepository portalRepository,
-                          AssetFileRepository files, StorageService storage) {
+                          AssetFileRepository files, StorageService storage, AssetDeliverySigner deliverySigner) {
         this.projects = projects;
         this.currentUser = currentUser;
         this.assets = assets;
@@ -59,21 +64,29 @@ public class PortalCaseImpl implements IPortalCase {
         this.storage = storage;
         this.skillCatalog = skillCatalog;
         this.portalRepository = portalRepository;
+        this.deliverySigner = deliverySigner;
     }
 
     public PortalCaseImpl(ProjectRepository projects, CurrentUserPort currentUser,
                           AssetRepository assets, SkillCatalogPort skillCatalog) {
-        this(projects, currentUser, assets, skillCatalog, null, null, null);
+        this(projects, currentUser, assets, skillCatalog, null, null, null, null);
     }
 
     public PortalCaseImpl(ProjectRepository projects, CurrentUserPort currentUser,
                           AssetRepository assets, SkillCatalogPort skillCatalog,
                           PortalRepository portalRepository) {
-        this(projects, currentUser, assets, skillCatalog, portalRepository, null, null);
+        this(projects, currentUser, assets, skillCatalog, portalRepository, null, null, null);
+    }
+
+    /** case 单测入口：显式注入投递签名器以验证封面 URL，其余存储依赖保持可选。 */
+    public PortalCaseImpl(ProjectRepository projects, CurrentUserPort currentUser,
+                          AssetRepository assets, SkillCatalogPort skillCatalog,
+                          PortalRepository portalRepository, AssetDeliverySigner deliverySigner) {
+        this(projects, currentUser, assets, skillCatalog, portalRepository, null, null, deliverySigner);
     }
 
     public PortalCaseImpl(ProjectRepository projects, CurrentUserPort currentUser) {
-        this(projects, currentUser, null, null, null, null, null);
+        this(projects, currentUser, null, null, null, null, null, null);
     }
 
     @Override
@@ -132,10 +145,30 @@ public class PortalCaseImpl implements IPortalCase {
     @Override
     public List<PortalOverviewResponseDTO.RecentProjectResponseDTO> recentProjects(int limit) {
         if (!currentUser.authenticated()) return List.of();
-        return projects.listByOwner(currentUser.userId()).stream()
+        List<ProjectEntity> page = projects.listByOwner(currentUser.userId()).stream()
                 .limit(normalizeLimit(limit))
-                .map(this::recentProject)
                 .toList();
+        // 一次批量取全部工程封面，不在流式 map 里逐工程查库。
+        Map<String, String> covers = coverUrls(page.stream().map(ProjectEntity::getId).toList());
+        return page.stream()
+                .map(project -> recentProject(project, covers.get(project.getId())))
+                .toList();
+    }
+
+    private Map<String, String> coverUrls(List<String> projectIds) {
+        if (assets == null || deliverySigner == null || projectIds.isEmpty()) return Map.of();
+        Map<String, String> urls = new java.util.HashMap<>();
+        for (AssetRepository.AssetCover cover : assets.listLatestImageCovers(projectIds, currentUser.userId())) {
+            if (cover == null || cover.assetId() == null || cover.fileId() == null) continue;
+            long expires = Instant.now().plusSeconds(DELIVERY_TTL_SECONDS).getEpochSecond();
+            String signature = deliverySigner.sign(cover.projectId(), cover.assetId(), cover.fileId(),
+                    cover.ownerUserId(), expires);
+            urls.put(cover.projectId(), "/api/v1/projects/" + cover.projectId()
+                    + "/assets/" + cover.assetId()
+                    + "/files/" + cover.fileId()
+                    + "/content?expires=" + expires + "&signature=" + signature);
+        }
+        return urls;
     }
 
     @Override
@@ -247,10 +280,10 @@ public class PortalCaseImpl implements IPortalCase {
                 value.processAvailable(), value.publishedAt());
     }
 
-    private PortalOverviewResponseDTO.RecentProjectResponseDTO recentProject(ProjectEntity project) {
+    private PortalOverviewResponseDTO.RecentProjectResponseDTO recentProject(ProjectEntity project, String coverUrl) {
         return new PortalOverviewResponseDTO.RecentProjectResponseDTO(
                 project.getId(), project.getTitle(), null, null, project.getUpdatedAt(),
-                "archived".equals(project.getStatus()) ? "archived" : "active");
+                "archived".equals(project.getStatus()) ? "archived" : "active", coverUrl);
     }
 
     private List<PortalOverviewResponseDTO.SkillResponseDTO> publicSkills() {
