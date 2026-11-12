@@ -12,7 +12,6 @@ import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetReposito
 import io.github.lnyocly.zhiying.domain.library.adapter.port.StorageService;
 import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetFileRepository;
 import io.github.lnyocly.zhiying.domain.library.adapter.port.AssetDeliverySigner;
-import io.github.lnyocly.zhiying.domain.library.adapter.repository.AssetRepository;
 import io.github.lnyocly.zhiying.domain.portal.adapter.repository.PortalRepository;
 import io.github.lnyocly.zhiying.domain.portal.model.PortalContent;
 import io.github.lnyocly.zhiying.domain.portal.model.PortalPublication;
