@@ -213,11 +213,12 @@ export function collectRelatedNodeIds(
   return related;
 }
 
-/** 有可展示内容的图片/视频节点（头条工具条与图即卡的共用判定）。 */
+/** 有可展示内容的图片/视频/音频节点（头条工具条与图即卡的共用判定）。 */
 export function nodeHasMediaContent(node: WorkflowNode): boolean {
   const c = node.content;
   if (node.kind === "image") return Boolean((c?.kind === "image" && (c.url || c.base64 || c.urls?.length)) || node.preview.assets?.length);
   if (node.kind === "video") return Boolean((c?.kind === "video" && c.videoUrl) || node.preview.assets?.length);
+  if (node.kind === "audio") return Boolean((c?.kind === "audio" && c.audioUrl) || node.preview.assets?.length);
   return false;
 }
 

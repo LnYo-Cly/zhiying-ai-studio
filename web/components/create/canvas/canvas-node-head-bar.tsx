@@ -26,7 +26,7 @@ export function CanvasNodeHeadBar({ node, flipped, editing, onKeep, onLeave }: {
   onLeave: () => void;
 }) {
   const template = getWorkflowNodeTemplate(node.kind);
-  const mediaKind = node.kind === "image" || node.kind === "video" ? node.kind : null;
+  const mediaKind = node.kind === "image" || node.kind === "video" || node.kind === "audio" ? node.kind : null;
   const showText = nodeHasTextContent(node) && !editing;
   const showMedia = Boolean(mediaKind) && nodeHasMediaContent(node) && node.status !== "generating";
   if (!template || (!showText && !showMedia)) return null;

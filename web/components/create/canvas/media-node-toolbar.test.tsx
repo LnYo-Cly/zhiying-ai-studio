@@ -15,6 +15,8 @@ import { afterEach, test, vi } from "vitest";
 
 import { MediaLightbox } from "./media-lightbox";
 import { MediaNodeContentToolbar } from "./media-node-toolbar";
+import { dispatchMediaToolbarAction } from "./node-media-toolbar-actions";
+import { addWorkflowNode, createEmptyWorkflow } from "@/lib/zhiying/workflow-model";
 
 if (typeof globalThis.ResizeObserver !== "function") {
   Object.assign(globalThis, { ResizeObserver: class { observe() {} unobserve() {} disconnect() {} } });
@@ -85,6 +87,29 @@ test("视频节点渲染视频子菜单触发钮（重拍/逐帧拉片/创意片
     assert.ok(byLabel(label), `视频工具条缺子菜单「${label}」`);
   }
   assert.equal(byLabel("扩图"), null, "扩图是图片专属（OutpaintMenu），不应出现在视频节点");
+});
+
+test("图片/视频/音频工具条都有「历史版本」入口", () => {
+  const imageHost = render(<MediaNodeContentToolbar kind="image" onAction={vi.fn()} />);
+  assert.ok(imageHost.querySelector('[aria-label="历史版本"]'), "图片缺历史版本入口");
+  const videoHost = render(<MediaNodeContentToolbar kind="video" onAction={vi.fn()} />);
+  assert.ok(videoHost.querySelector('[aria-label="历史版本"]'), "视频缺历史版本入口");
+  const audioHost = render(<MediaNodeContentToolbar kind="audio" onAction={vi.fn()} />);
+  assert.ok(audioHost.querySelector('[aria-label="历史版本"]'), "音频缺历史版本入口");
+  assert.ok(audioHost.querySelector('[aria-label="音频内容工具条"]'), "音频应有自己的动作集");
+});
+
+test("「历史版本」动作派发节点历史事件（nodeId 认领）", () => {
+  const node = addWorkflowNode(createEmptyWorkflow(), "image", { x: 0, y: 0 }).workflow.nodes.at(-1)!;
+  const seen: Array<{ nodeId: string }> = [];
+  const onOpen = (event: Event) => seen.push((event as CustomEvent).detail);
+  window.addEventListener("zhiying:node-media-history-open", onOpen);
+  try {
+    dispatchMediaToolbarAction(node, "history", { onInpaint: () => {}, onExpand: () => false });
+  } finally {
+    window.removeEventListener("zhiying:node-media-history-open", onOpen);
+  }
+  assert.deepEqual(seen, [{ nodeId: node.id }]);
 });
 
 test("refine 动作由调用方注入并派发其 id", () => {

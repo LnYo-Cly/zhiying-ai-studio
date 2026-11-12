@@ -47,6 +47,14 @@ public interface ComposerSubmissionRepository {
         return 0;
     }
 
+    /**
+     * K4 节点级媒体版本历史：同项目同节点（composer_submission.project_id + shot_node_id）的成功提交，
+     * 按创建时间倒序取最近 {@code limit} 条。项目访问权限由 case 层先行判定。
+     */
+    default List<ComposerSubmission> listSucceededByShot(String projectId, String nodeId, int limit) {
+        return List.of();
+    }
+
     /** Reserved for a provider with a verifiable idempotency boundary; current worker is fail-closed. */
     default int requeue(String submissionId, Instant nextAttemptAt, Instant now) { return 0; }
 

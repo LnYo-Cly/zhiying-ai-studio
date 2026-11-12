@@ -96,6 +96,12 @@ public class ComposerSubmissionRepositoryAdapter implements ComposerSubmissionRe
     }
 
     @Override
+    public List<ComposerSubmission> listSucceededByShot(String projectId, String nodeId, int limit) {
+        return dao.listSucceededByShot(projectId, nodeId, Math.max(1, Math.min(limit, 100))).stream()
+                .map(ComposerSubmissionRepositoryAdapter::toDomain).toList();
+    }
+
+    @Override
     public List<ComposerSubmission> listForAdmin(String status, String modality, String userId,
                                                  int limit, int offset) {
         return dao.listForAdmin(status, modality, userId,

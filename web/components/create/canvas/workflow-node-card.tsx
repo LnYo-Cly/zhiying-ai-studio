@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useState } from "react";
 import { Lock } from "lucide-react";
 import { MediaLightbox } from "./media-lightbox";
 import { VideoSubtitleDialog } from "./video-subtitle-dialog";
+import { NodeMediaHistoryMount } from "./node-media-history-mount";
 import { NodeGeneratingShimmer } from "./node-generating-shimmer";
 import { InpaintOverlay } from "./inpaint-overlay";
 
@@ -294,6 +295,7 @@ function WorkflowNodeCardImpl({
       {lightbox ? <MediaLightbox src={lightbox.src} kind={lightbox.kind} onClose={() => setLightbox(null)} /> : null}
       {inpaintOpen ? <InpaintOverlay node={node} onClose={() => setInpaintOpen(false)} /> : null}
       {subtitleOpen ? <VideoSubtitleDialog node={node} onClose={() => setSubtitleOpen(false)} /> : null}
+      <NodeMediaHistoryMount projectId={projectId} nodeId={node.id} />
 
       {/* LibTV §11.9 inline TipTap editor overlay. Rendered as a sibling of the
           article (not inside it) so the floating toolbar can escape the
